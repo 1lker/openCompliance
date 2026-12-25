@@ -22,7 +22,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -61,7 +61,7 @@ function RosterStateMark({ row, asOfOn }: { row: PolicyRosterRow; asOfOn: string
   if (row.state === "overdue") {
     return <DueText date={row.dueOn} state="overdue" asOf={asOfOn} size="supporting" />;
   }
-  return <AuditLifecycleText kind="policy_acknowledgement" state={row.state} size="supporting" />;
+  return <LifecycleText kind="policy_acknowledgement" state={row.state} size="supporting" />;
 }
 
 function RosterRowDetail({ row }: { row: PolicyRosterRow }) {
@@ -498,7 +498,7 @@ export default function PolicyRosterInspectDrawer({
                     <ListRow
                       key={item.id}
                       title={(
-                        <AuditLifecycleText
+                        <LifecycleText
                           kind="follow_up"
                           state={item.resolved ? "resolved" : "open"}
                         />

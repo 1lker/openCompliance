@@ -1513,48 +1513,6 @@
   "noLikelihood": "Olasılık değerlendirilmedi",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Onaylandı",
-      "superseded": "Yerini yeni sürüm aldı"
-    },
-    "policy_acknowledgement": {
-      "pending": "Bekliyor",
-      "acknowledged": "Teyit edildi",
-      "excluded": "Hariç tutuldu",
-      "not_required": "Gerekli değil"
-    },
-    "follow_up": {
-      "open": "Açık",
-      "responded": "Yanıtlandı",
-      "resolved": "Çözüldü",
-      "superseded": "Yerini yeni sürüm aldı"
-    },
-    "risk_acceptance": {
-      "pending": "Onay bekliyor",
-      "approved": "Kabul edildi",
-      "review_due": "İnceleme zamanı geldi",
-      "rejected": "Kabul edilmedi",
-      "withdrawn": "Geri çekildi",
-      "lapsed": "Zamanında karar verilmedi",
-      "superseded": "Önceki revizyon"
-    },
-    "treatment_item": {
-      "open": "Açık",
-      "in_progress": "Devam ediyor",
-      "completed": "Tamamlandı"
-    },
-    "retention": {
-      "withdrawn": "Geri çekildi",
-      "tombstoned": "Silme kaydı oluşturuldu",
-      "redacted": "Maskelenmiş kopya"
-    },
-    "finding": {
-      "awaiting_report": "Asıl rapor bekleniyor",
-      "finding_confirmed": "Bulgu doğrulandı",
-      "still_open": "Hâlâ açık",
-      "inconclusive": "Kesin sonuç yok",
-      "resolved": "Çözüldü"
-    },
     "request": {
       "open": "Açık",
       "in_review": "Yanıt gönderime hazır",
@@ -1579,9 +1537,6 @@
     "sample": {
       "held": "Kanıt mevcut",
       "outstanding": "Kanıt bekleniyor"
-    },
-    "prowler_verdict": {
-      "excepted": "İstisna tanındı"
     }
   },
   "notSpecified": "yok",

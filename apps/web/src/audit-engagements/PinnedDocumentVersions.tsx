@@ -21,7 +21,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { personName, personStatus } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
 import { reasonDescription } from "./EngagementCommandDialogs";
 import {
@@ -73,7 +73,7 @@ function SelectedVersionFacts({ item, disposition }: {
             <Fragment key="tombstoned">{auditT("tombstoned")} <DateText value={item.tombstonedAt} withTime /></Fragment>
           ) : false,
           item.withdrawnAt && !titleStartsWithWithdrawn ? (
-            <AuditLifecycleText key="withdrawn" kind="retention" state="withdrawn" size="supporting" />
+            <LifecycleText key="withdrawn" kind="retention" state="withdrawn" size="supporting" />
           ) : false,
           item.withdrawnAt && withdrawnActor ? (
             <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
