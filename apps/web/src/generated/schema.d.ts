@@ -10508,6 +10508,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSystemAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/applicability-statements": {
         parameters: {
             query?: never;
@@ -45733,6 +45749,13 @@ export interface components {
             readOnly: boolean;
             roleId?: string | null;
         };
+        /**
+         * @description `high` where the system's own role model says it can change everything or who has access, `usual`
+         *     where it names a role that cannot, and `unknown` where the system states no role, or a name is
+         *     all there is, such as a group. A name never settles it, however it reads.
+         * @enum {string}
+         */
+        RoleReach: "high" | "usual" | "unknown";
         RoleRequest: {
             change: components["schemas"]["CustomRoleChange"];
             memberId: string;
@@ -48778,6 +48801,101 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        /** @description One account in one connected system. */
+        SystemAccount: {
+            /** @description What the system calls the account. */
+            account: string;
+            displayName: string | null;
+            email: string | null;
+            /**
+             * Format: date-time
+             * @description The first read that found it blocked, or no longer listed. Null while it is open, and when it
+             *     was already blocked at the first read, because nobody saw when that happened.
+             */
+            endedAt: string | null;
+            /**
+             * Format: date-time
+             * @description The first read that listed it, which says nothing about when it was created.
+             */
+            firstListedAt: string;
+            id: string;
+            /** Format: date-time */
+            lastActivity: string | null;
+            /** Format: date-time */
+            lastListedAt: string;
+            /** @description Whether two-factor sign-in is on; null when the system does not say. */
+            mfa: boolean | null;
+            person: components["schemas"]["SystemAccountPerson"] | null;
+            provider: string;
+            reach: components["schemas"]["RoleReach"];
+            /** @description The roles and groups the system states; empty when it states none. */
+            roles: string[];
+            /** @description Whether it matches more than one person, so it is not said whose it is. */
+            severalPeople: boolean;
+            state: components["schemas"]["SystemAccountState"];
+        };
+        SystemAccountPage: {
+            access: components["schemas"]["Member"];
+            accounts: components["schemas"]["SystemAccount"][];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+            sources: components["schemas"]["SystemAccountSource"][];
+            summary: components["schemas"]["SystemAccountSummary"];
+            /**
+             * Format: int64
+             * @description Accounts matching the filters.
+             */
+            total: number;
+        };
+        /** @description The directory person an account belongs to. */
+        SystemAccountPerson: {
+            displayName: string;
+            email: string | null;
+            id: string;
+            /**
+             * Format: date
+             * @description The day they left; null while they work here.
+             */
+            leftOn: string | null;
+        };
+        /** @description A connected system and how current its accounts are here. */
+        SystemAccountSource: {
+            /** @description Whether the latest attempt read nothing. The accounts shown are then those of `readAt`. */
+            failed: boolean;
+            provider: string;
+            /**
+             * Format: date-time
+             * @description When the shown accounts were read; null when none were read through this connection yet.
+             */
+            readAt: string | null;
+        };
+        /**
+         * @description Whether an account still works.
+         * @enum {string}
+         */
+        SystemAccountState: "open" | "blocked" | "closed";
+        /**
+         * @description Counts over every account of the list, before any filter. All but `ended` leave out accounts
+         *     whose access ended.
+         */
+        SystemAccountSummary: {
+            /** Format: int64 */
+            ended: number;
+            /** Format: int64 */
+            highAccess: number;
+            /** Format: int64 */
+            left: number;
+            /** Format: int64 */
+            mfaUnknown: number;
+            /** Format: int64 */
+            noMfa: number;
+            /** Format: int64 */
+            noPerson: number;
+            /** Format: int64 */
+            open: number;
         };
         TailscaleConnection: {
             access: components["schemas"]["Member"];
@@ -106618,6 +106736,71 @@ export interface operations {
                 };
             };
             /** @description Status change could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listSystemAccounts: {
+        parameters: {
+            query?: {
+                /** @description Search an account, its name, email or roles, or its person's name or email. */
+                q?: string;
+                /** @description `open` (default), `left`, `high_access`, `no_mfa`, `mfa_unknown`, `no_person` or `ended`. */
+                show?: "open" | "left" | "high_access" | "no_mfa" | "mfa_unknown" | "no_person" | "ended";
+                /** @description Only the accounts of this connected system. */
+                provider?: string;
+                /** @description 1-based page of up to 50 accounts. */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 accounts of the connected systems, first those still open for someone who left, then by person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemAccountPage"];
+                };
+            };
+            /** @description Invalid filter or page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Accounts could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

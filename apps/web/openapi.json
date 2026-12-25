@@ -66351,6 +66351,115 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/accounts": {
+      "get": {
+        "tags": [
+          "system_accounts"
+        ],
+        "operationId": "listSystemAccounts",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search an account, its name, email or roles, or its person's name or email.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "description": "`open` (default), `left`, `high_access`, `no_mfa`, `mfa_unknown`, `no_person` or `ended`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which accounts the list shows. Every filter but `ended` leaves out accounts whose access ended.",
+              "enum": [
+                "open",
+                "left",
+                "high_access",
+                "no_mfa",
+                "mfa_unknown",
+                "no_person",
+                "ended"
+              ]
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Only the accounts of this connected system.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 accounts.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 accounts of the connected systems, first those still open for someone who left, then by person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAccountPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Accounts could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/applicability-statements": {
       "get": {
         "tags": [
@@ -208368,6 +208477,15 @@
           }
         }
       },
+      "RoleReach": {
+        "type": "string",
+        "description": "`high` where the system's own role model says it can change everything or who has access, `usual`\nwhere it names a role that cannot, and `unknown` where the system states no role, or a name is\nall there is, such as a group. A name never settles it, however it reads.",
+        "enum": [
+          "high",
+          "usual",
+          "unknown"
+        ]
+      },
       "RoleRequest": {
         "type": "object",
         "required": [
@@ -218628,6 +218746,265 @@
           }
         },
         "additionalProperties": false
+      },
+      "SystemAccount": {
+        "type": "object",
+        "description": "One account in one connected system.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "displayName",
+          "email",
+          "person",
+          "severalPeople",
+          "roles",
+          "reach",
+          "mfa",
+          "lastActivity",
+          "state",
+          "firstListedAt",
+          "lastListedAt",
+          "endedAt"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "What the system calls the account."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The first read that found it blocked, or no longer listed. Null while it is open, and when it\nwas already blocked at the first read, because nobody saw when that happened."
+          },
+          "firstListedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The first read that listed it, which says nothing about when it was created."
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastActivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastListedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mfa": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether two-factor sign-in is on; null when the system does not say."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SystemAccountPerson",
+                "description": "Whose account it is; null when it matches nobody in the directory, or more than one person."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/RoleReach"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles and groups the system states; empty when it states none."
+          },
+          "severalPeople": {
+            "type": "boolean",
+            "description": "Whether it matches more than one person, so it is not said whose it is."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SystemAccountState"
+          }
+        }
+      },
+      "SystemAccountPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "accounts",
+          "sources",
+          "summary",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccount"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccountSource"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SystemAccountSummary"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accounts matching the filters."
+          }
+        }
+      },
+      "SystemAccountPerson": {
+        "type": "object",
+        "description": "The directory person an account belongs to.",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "leftOn"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day they left; null while they work here."
+          }
+        }
+      },
+      "SystemAccountSource": {
+        "type": "object",
+        "description": "A connected system and how current its accounts are here.",
+        "required": [
+          "provider",
+          "readAt",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "boolean",
+            "description": "Whether the latest attempt read nothing. The accounts shown are then those of `readAt`."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the shown accounts were read; null when none were read through this connection yet."
+          }
+        }
+      },
+      "SystemAccountState": {
+        "type": "string",
+        "description": "Whether an account still works.",
+        "enum": [
+          "open",
+          "blocked",
+          "closed"
+        ]
+      },
+      "SystemAccountSummary": {
+        "type": "object",
+        "description": "Counts over every account of the list, before any filter. All but `ended` leave out accounts\nwhose access ended.",
+        "required": [
+          "open",
+          "left",
+          "highAccess",
+          "noMfa",
+          "mfaUnknown",
+          "noPerson",
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "highAccess": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mfaUnknown": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "noMfa": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "noPerson": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "TailscaleConnection": {
         "type": "object",

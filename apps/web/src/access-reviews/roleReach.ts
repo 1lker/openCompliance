@@ -1,3 +1,4 @@
+import knownRoles from "./role-reach.json";
 import type { AccessReview, AccessReviewAccount } from "./transport";
 
 /**
@@ -8,37 +9,16 @@ import type { AccessReview, AccessReviewAccount } from "./transport";
 export type RoleReach = "high" | "usual" | "unknown";
 
 /**
- * The Microsoft Entra built-in roles Microsoft labels as privileged, by their names in
- * learn.microsoft.com/entra/identity/role-based-access-control/permissions-reference (read 22 December 2026).
+ * The names each connector reports whose reach is known; every other system reports group or project names only. The
+ * server reads the same file for the list of accounts under People. Where the names come from:
+ * - Entra: the built-in roles Microsoft labels as privileged, by their names in
+ *   learn.microsoft.com/entra/identity/role-based-access-control/permissions-reference (read 22 December 2026).
+ * - Sentry: docs.sentry.io/accounts/membership. An "admin" cannot change members or settings, but can remove projects.
+ * - Zendesk also reports "agent" for the custom roles of its Enterprise plans, which can hold admin permissions.
+ * - Anthropic: platform.claude.com/docs/en/manage-claude/admin-api. Only an admin manages users.
+ * - Doppler: docs.doppler.com/docs/workplace-team. Owners and admins have every project and environment.
  */
-const ENTRA_PRIVILEGED = [
-  "Agent ID Administrator", "AI Administrator", "AI Reader", "Application Administrator", "Application Developer",
-  "Attribute Provisioning Administrator", "Attribute Provisioning Reader", "Authentication Administrator",
-  "Authentication Extensibility Administrator", "Authentication Extensibility Password Administrator",
-  "B2C IEF Keyset Administrator", "Cloud Application Administrator", "Cloud Device Administrator",
-  "Conditional Access Administrator", "Directory Writers", "Domain Name Administrator", "Entra SOC Identity Responder",
-  "External Identity Provider Administrator", "Global Administrator", "Global Reader", "Helpdesk Administrator",
-  "Hybrid Identity Administrator", "Identity Governance Administrator", "Intune Administrator",
-  "Lifecycle Workflows Administrator", "Partner Tier1 Support", "Partner Tier2 Support", "Password Administrator",
-  "Privileged Authentication Administrator", "Privileged Role Administrator", "Security Administrator",
-  "Security Operator", "Security Reader", "Tenant Governance Administrator", "User Administrator",
-] as const;
-
-/** The names each connector reports whose reach is known; every other system reports group or project names only. */
-const KNOWN_ROLES: Readonly<Record<string, { high: readonly string[]; usual: readonly string[] }>> = {
-  github: { high: ["Owner"], usual: ["Member", "Outside collaborator"] },
-  google_workspace: { high: ["Super admin"], usual: ["User"] },
-  slack: { high: ["Owner", "Admin"], usual: ["Member"] },
-  // docs.sentry.io/accounts/membership: an "admin" cannot change members or settings, but can remove projects.
-  sentry: { high: ["owner", "manager"], usual: ["member", "billing"] },
-  // Zendesk also reports "agent" for the custom roles of its Enterprise plans, which can hold admin permissions.
-  zendesk: { high: ["admin"], usual: [] },
-  // platform.claude.com/docs/en/manage-claude/admin-api: only an admin manages users.
-  anthropic: { high: ["admin"], usual: ["user", "claude_code_user", "developer", "billing"] },
-  // docs.doppler.com/docs/workplace-team: owners and admins have every project and environment.
-  doppler: { high: ["owner", "admin"], usual: ["collaborator"] },
-  entra: { high: ENTRA_PRIVILEGED, usual: ["Member", "Guest"] },
-};
+const KNOWN_ROLES: Readonly<Record<string, { high: readonly string[]; usual: readonly string[] }>> = knownRoles;
 
 /** This workspace's own roles; a custom role follows them behind a marker and its reach is not known here. */
 const WORKSPACE_ROLES = {
