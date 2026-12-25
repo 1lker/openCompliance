@@ -597,8 +597,8 @@ impl DefenderClient {
     ///
     /// The `$skip` listing states no total. A machine that left it while the pages were read moved
     /// one not read yet onto an earlier page, so the pages before the last are read once more: a
-    /// machine that is new there was missed. It is judged too, and the list ends as a pagination
-    /// gap.
+    /// machine that is new there was missed. It is added, and the list ends as a pagination gap,
+    /// which leaves the check at insufficient evidence before any machine is judged.
     pub async fn machines(&self, token: &AccessToken, deadline: Instant) -> Listing<Machine> {
         let mut url = self.machines_page_url(0);
         let mut seen = BTreeSet::from([url.to_string()]);
