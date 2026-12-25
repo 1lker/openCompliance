@@ -878,7 +878,17 @@
     "textsMatch": "Ik heb beide teksten gelezen en ze zeggen hetzelfde.",
     "chooseLanguage": "Kies een taal.",
     "chooseAnotherLanguage": "Kies een andere taal dan de eerste.",
-    "choosePrevailingText": "Kies de leidende tekst."
+    "choosePrevailingText": "Kies de leidende tekst.",
+    "trustCenter": {
+      "open": "Publiceren in het Trust Center",
+      "change": "Publicatie in het Trust Center",
+      "automatic": "Het Trust Center toont de versie die van kracht is, en elke nieuwe versie zodra die ingaat.",
+      "manual": "In het Trust Center wacht elke nieuwe versie tot iemand die publiceert.",
+      "approveAutomatic": "Deze tekst wordt openbaar in het Trust Center zodra die ingaat.",
+      "approveManual": "Zodra deze versie ingaat, toont het Trust Center dit beleidsdocument niet meer totdat iemand de nieuwe versie publiceert.",
+      "batchAutomatic": "Wordt ook openbaar in het Trust Center: {{titles}}.",
+      "batchManual": "Verdwijnt uit het Trust Center totdat iemand de nieuwe versie publiceert: {{titles}}."
+    }
   },
   "ack": {
     "groupBy": "Groeperen op",

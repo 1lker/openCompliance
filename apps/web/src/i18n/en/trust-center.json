@@ -371,6 +371,46 @@
     "show": "Show all",
     "list": "Trust Center documents"
   },
+  "policies": {
+    "search": "Search policies",
+    "loading": "Loading policies",
+    "loadFailed": "Could not load policies",
+    "refreshFailed": "Could not refresh policies",
+    "empty": "No policy in force yet",
+    "emptyHint": "Once a policy is approved and in force, you can publish it here.",
+    "open": "Open Policies",
+    "revision": "Revision",
+    "effective": "Effective from",
+    "updates": "New revisions",
+    "automatic": "Automatic",
+    "manual": "By hand",
+    "updatesAutomatic": "New revisions go public automatically",
+    "updatesManual": "New revisions wait to be published",
+    "publish": "Publish",
+    "edit": "Edit",
+    "view": "View policy",
+    "withdraw": "Withdraw policy",
+    "publishTitle": "Publish {{title}}",
+    "editTitle": "How {{title}} is published",
+    "publishHint": "Anyone with the Trust Center link can read and download revision {{value}}. The file leaves out who owns and approved the policy.",
+    "question": "When a new revision takes effect",
+    "questionAutomatic": "Publish it automatically",
+    "automaticHint": "Visitors get the new text that same day. Nobody is asked again.",
+    "questionManual": "Take the policy off the page",
+    "manualHint": "It comes back once someone publishes the new revision.",
+    "choose": "Choose what happens when a new revision takes effect.",
+    "publishAction": "Publish policy",
+    "withdrawHint": "Visitors lose access to this policy immediately. Nothing changes under Policies.",
+    "published": "Policy published",
+    "saved": "Publication saved",
+    "withdrawn": "Policy withdrawn",
+    "changed": "This policy changed after you opened it. Nothing was saved. Check it, then try again.",
+    "gone": "This policy has no revision in force any more. Nothing was published.",
+    "publishFailed": "Could not publish the policy. Try again.",
+    "withdrawFailed": "Could not withdraw the policy. Try again.",
+    "hiddenHint": "Visitors see the policies you publish once the Trust Center is visible.",
+    "policy": "Policy"
+  },
   "ready": {
     "publish": "Publish Trust Center",
     "summary": "A summary under the heading",
@@ -488,6 +528,7 @@
   "tabs": {
     "overview": "Overview",
     "documents": "Documents",
+    "policies": "Policies",
     "branding": "Branding and domain",
     "updates": "Updates"
   },
@@ -571,6 +612,9 @@
     "onRequest": "<title/>, shared on request",
     "vendors": "Vendors that process data on this organization's behalf.",
     "updated": "Last updated",
+    "policies": "Policies",
+    "revision": "Revision {{value}}",
+    "effective": "Effective from",
     "name": "Enter your name.",
     "emailHint": "Enter your work email, such as name@company.com.",
     "companyHint": "Enter your company or organization.",
@@ -590,6 +634,12 @@
     "trust_center_document": {
       "published": "Published",
       "withdrawn": "Withdrawn"
+    },
+    "trust_center_policy": {
+      "not_public": "Not published",
+      "public": "Published",
+      "waiting_for_revision": "Update waiting",
+      "not_in_force": "No longer in force"
     },
     "trust_center_domain": {
       "unverified": "Not verified",

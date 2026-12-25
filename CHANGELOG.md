@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Trust Center** has a **Policies** tab: publish a policy in force and visitors read it there as a PDF. For each policy
+  you choose whether a new revision goes public when it takes effect, or the policy leaves the page until someone
+  publishes that revision. No policy is public until you publish it. Migration `0880_trust_center_policies`
+  ([Trust Center](docs/trust-center.md#publish-policies)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF

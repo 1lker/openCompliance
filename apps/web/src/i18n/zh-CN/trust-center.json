@@ -102,6 +102,9 @@
     "standards": "该组织据以管理其控制措施的标准。",
     "unavailable": "所选文件已不再按申请提供。请刷新页面后重试。",
     "updated": "最近更新",
+    "policies": "政策",
+    "revision": "第 {{value}} 版",
+    "effective": "生效日期",
     "vendors": "代表该组织处理数据的供应商。"
   },
   "document": {

@@ -878,7 +878,17 @@
     "textsMatch": "両方の本文を読み、同じ内容であることを確認しました。",
     "chooseLanguage": "言語を選択してください。",
     "chooseAnotherLanguage": "最初の言語とは別の言語を選択してください。",
-    "choosePrevailingText": "優先する本文を選択してください。"
+    "choosePrevailingText": "優先する本文を選択してください。",
+    "trustCenter": {
+      "open": "トラストセンターで公開",
+      "change": "トラストセンターでの公開設定",
+      "automatic": "トラストセンターには発効中の版が表示され、新しい版も発効すると表示されます。",
+      "manual": "トラストセンターでは、新しい版は誰かが公開するまで表示されません。",
+      "approveAutomatic": "この内容は、発効するとトラストセンターで公開されます。",
+      "approveManual": "この版が発効すると、誰かが新しい版を公開するまで、この方針はトラストセンターに表示されません。",
+      "batchAutomatic": "トラストセンターでも公開されます：{{titles}}。",
+      "batchManual": "誰かが新しい版を公開するまでトラストセンターから外れます：{{titles}}。"
+    }
   },
   "ack": {
     "groupBy": "グループ化",

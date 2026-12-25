@@ -1,0 +1,578 @@
+//! Policies on the public Trust Center.
+//!
+//! A member chooses each policy, and says for each whether later revisions become public on their
+//! own. The page reads the revision in force when it is asked for ([`PUBLIC_POLICY`]), so a new
+//! revision, a scheduled one that takes effect and a retirement need nobody to upload a file, and a
+//! draft is never there. Visitors get the text as a PDF without the names of owner and approvers.
+
+use std::time::Duration;
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue},
+    response::Response,
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::workspace_logo;
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
+use tokio::sync::Semaphore;
+use utoipa::ToSchema;
+
+use super::{PUBLICATION_ID_LEN, bind_actor, is_public_sql};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    control_register::policies::{
+        pdf::{MissingCharacters, Report, isolated, report_response, require_printable},
+        second_text::{SecondText, second_text_sql, whole},
+    },
+    errors::{self, conflict, invalid, not_found},
+    limits::TEXT_MAX,
+    people::{PersonRef, person_json},
+    route_guard, valid_id,
+    validation::{optional_text, positive_id},
+};
+
+const EVENT_POLICY_PUBLISHED: &str = "trust_center_policy_published";
+const EVENT_POLICY_UPDATED: &str = "trust_center_policy_updated";
+const EVENT_POLICY_WITHDRAWN: &str = "trust_center_policy_withdrawn";
+
+/// Policy files written for visitors at a time, so that anonymous downloads never take the
+/// processor from members.
+const PUBLIC_PDFS: usize = 2;
+static PDF_TURNS: Semaphore = Semaphore::const_new(PUBLIC_PDFS);
+/// How long a visitor's download waits for its turn before it is told to try again.
+const PDF_TURN_WAIT: Duration = Duration::from_secs(10);
+
+/// SQL: the policy publications `p` that visitors see now, each with its revision in force as
+/// `schedule`. Every public read selects from this, so none can show what another hides.
+pub(crate) const PUBLIC_POLICY: &str = "trust_center_policies p
+     JOIN program_policy_review_schedule schedule
+       ON (schedule.workspace_id, schedule.policy_id) = (p.workspace_id, p.policy_id)
+      AND p.withdrawn_at IS NULL
+      AND (p.automatic_updates OR p.revision = schedule.in_force_revision)";
+
+/// What visitors see of a policy.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub(crate) enum TrustCenterPolicyStatus {
+    /// Nobody chose it, or it was withdrawn.
+    NotPublic,
+    /// Its revision in force is listed.
+    Public,
+    /// A newer revision is in force than the one published, and new revisions wait for a member.
+    WaitingForRevision,
+    /// It was published and has no revision in force any more, because it was retired.
+    NotInForce,
+}
+
+/// A policy as the members who run the Trust Center see it.
+#[derive(Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TrustCenterPolicy {
+    policy_id: String,
+    /// The title of the revision in force, or of the one last published here.
+    title: String,
+    status: TrustCenterPolicyStatus,
+    #[schema(required = true)]
+    in_force_revision: Option<i32>,
+    #[schema(required = true)]
+    effective_from: Option<NaiveDate>,
+    /// The revision a member last published; null for a policy nobody published.
+    #[schema(required = true)]
+    published_revision: Option<i32>,
+    /// Whether later revisions become public when they take effect; null for a policy nobody
+    /// published.
+    #[schema(required = true)]
+    automatic_updates: Option<bool>,
+    #[schema(required = true)]
+    public_summary: Option<String>,
+    /// Send it back with a change; null for a policy nobody published.
+    #[schema(required = true)]
+    updated_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    updated_by: Option<PersonRef>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCenterPolicies {
+    access: Member,
+    policies: Vec<TrustCenterPolicy>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCenterPolicyResponse {
+    access: Member,
+    policy: TrustCenterPolicy,
+}
+
+/// Publish a policy, or change how it is published.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PublishTrustCenterPolicy {
+    workspace_id: String,
+    member_id: String,
+    /// The revision in force that the member read; refused when another one is in force by now.
+    revision: i32,
+    /// True: each later revision becomes public when it takes effect. False: the policy leaves the
+    /// page when a later revision takes effect, until a member publishes that one.
+    automatic_updates: bool,
+    /// Shown under the title, up to 2,000 characters.
+    #[serde(default)]
+    public_summary: Option<String>,
+    /// `updatedAt` as last read; null for a policy nobody published yet.
+    #[serde(default)]
+    expected_updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WithdrawTrustCenterPolicy {
+    workspace_id: String,
+    member_id: String,
+}
+
+/// One policy as anonymous visitors see it.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PublicTrustCenterPolicy {
+    pub(super) id: String,
+    pub(super) title: String,
+    #[schema(required = true)]
+    pub(super) summary: Option<String>,
+    pub(super) revision: i32,
+    pub(super) effective_from: NaiveDate,
+    /// Anonymous download path of the text as a PDF.
+    pub(super) download_path: String,
+}
+
+fn download_path(slug: &str, id: &str) -> String {
+    format!("/api/public/trust-center/{slug}/policies/{id}/download")
+}
+
+/// The policies of a workspace that can be published or are, or the one named by `policy_id`.
+async fn load(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_id: Option<i64>,
+) -> Result<Vec<TrustCenterPolicy>, AppError> {
+    let statement = format!(
+        "SELECT policy.id::text AS policy_id, named.title,
+                CASE WHEN p.policy_id IS NULL OR p.withdrawn_at IS NOT NULL THEN 'not_public'
+                     WHEN schedule.in_force_revision IS NULL THEN 'not_in_force'
+                     WHEN p.automatic_updates OR p.revision = schedule.in_force_revision THEN 'public'
+                     ELSE 'waiting_for_revision' END AS status,
+                schedule.in_force_revision, schedule.effective_from,
+                p.revision AS published_revision, p.automatic_updates, p.public_summary, p.updated_at,
+                {updated_by} AS updated_by
+         FROM program_policies policy
+         LEFT JOIN program_policy_review_schedule schedule
+           ON (schedule.workspace_id, schedule.policy_id) = (policy.workspace_id, policy.id)
+         LEFT JOIN trust_center_policies p
+           ON (p.workspace_id, p.policy_id) = (policy.workspace_id, policy.id)
+         JOIN program_policy_revisions named
+           ON (named.workspace_id, named.policy_id, named.revision)
+            = (policy.workspace_id, policy.id, COALESCE(schedule.in_force_revision, p.revision))
+         WHERE policy.workspace_id = $1
+           AND CASE WHEN $2::bigint IS NULL
+                    THEN schedule.in_force_revision IS NOT NULL OR p.withdrawn_at IS NULL
+                    ELSE policy.id = $2 END
+         ORDER BY lower(named.title), policy.id",
+        updated_by = person_json("p.workspace_id", "p.updated_by_member_id"),
+    );
+    sqlx::query_as(sqlx::AssertSqlSafe(statement))
+        .bind(workspace_id)
+        .bind(policy_id)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+async fn load_one(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_id: i64,
+) -> Result<TrustCenterPolicy, AppError> {
+    load(connection, workspace_id, Some(policy_id))
+        .await?
+        .pop()
+        .ok_or_else(not_found)
+}
+
+/// Holds the policy still: a revision is approved, published and retired under the same lock.
+async fn lock_policy(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_id: i64,
+) -> Result<(), AppError> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM program_policies WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(policy_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(|_| ())
+    .ok_or_else(not_found)
+}
+
+async fn record(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    policy_id: i64,
+    revision: i32,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, policy_id, policy_revision)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(policy_id)
+    .bind(revision)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+/// The text of one revision, in both languages when it has two.
+#[derive(FromRow)]
+struct StoredText {
+    title: String,
+    content: String,
+    second_text: Option<SqlJson<SecondText>>,
+}
+
+impl StoredText {
+    /// The title and text visitors get.
+    fn whole(&self) -> (String, String) {
+        whole(
+            &self.title,
+            &self.content,
+            self.second_text.as_ref().map(|SqlJson(second)| second),
+        )
+    }
+}
+
+#[utoipa::path(
+    get, path = "/api/trust-center/policies", operation_id = "listTrustCenterPolicies",
+    responses(
+        (status = 200, description = "Every policy with a revision in force, and published policies that have none any more, with what visitors see of each", body = TrustCenterPolicies),
+        (status = 500, description = "Policies could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<TrustCenterPolicies>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let policies = load(&mut tx, &member.workspace_id, None).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrustCenterPolicies {
+        access: member,
+        policies,
+    }))
+}
+
+#[utoipa::path(
+    put, path = "/api/trust-center/policies/{policyId}", operation_id = "publishTrustCenterPolicy",
+    params(("policyId" = String, Path, description = "Policy ID")),
+    request_body = PublishTrustCenterPolicy,
+    responses(
+        (status = 200, description = "The policy is published with these settings, recorded in Activity", body = TrustCenterPolicyResponse),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 404, description = "Policy not found in this workspace", body = ApiError),
+        (status = 409, description = "The revision is not the one in force (policy_revision_not_in_force), or the publication changed since it was read (revision_changed)", body = ApiError),
+        (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
+        (status = 500, description = "Policy could not be published", body = ApiError)
+    )
+)]
+pub async fn publish(
+    State(state): State<AppState>,
+    Path(policy_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<PublishTrustCenterPolicy>, JsonRejection>,
+) -> Result<Json<TrustCenterPolicyResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let policy_id = positive_id(&policy_id)?;
+    let public_summary = optional_text(input.public_summary.as_deref(), TEXT_MAX)?;
+    lock_policy(&mut tx, &member.workspace_id, policy_id).await?;
+
+    let text: Option<StoredText> = sqlx::query_as(concat!(
+        "SELECT r.title, r.content, ",
+        second_text_sql!("r"),
+        " AS second_text
+         FROM program_policy_review_schedule schedule
+         JOIN program_policy_revisions r
+           ON (r.workspace_id, r.policy_id, r.revision)
+            = (schedule.workspace_id, schedule.policy_id, schedule.in_force_revision)
+         WHERE schedule.workspace_id = $1 AND schedule.policy_id = $2
+           AND schedule.in_force_revision = $3",
+    ))
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .bind(input.revision)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let (title, content) = text
+        .ok_or_else(|| conflict(ErrorCode::PolicyRevisionNotInForce))?
+        .whole();
+    require_printable(&title)?;
+    require_printable(&content)?;
+
+    // The policy's lock also covers a publication that does not exist yet.
+    let stored: Option<(DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT updated_at, withdrawn_at IS NULL FROM trust_center_policies
+         WHERE workspace_id = $1 AND policy_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if stored.map(|(updated_at, _)| updated_at) != input.expected_updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+    let kind = if stored.is_some_and(|(_, published)| published) {
+        EVENT_POLICY_UPDATED
+    } else {
+        EVENT_POLICY_PUBLISHED
+    };
+
+    let id: String = access::random_token()
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
+        .chars()
+        .take(PUBLICATION_ID_LEN)
+        .collect();
+    // A policy published again keeps its public address.
+    sqlx::query(
+        "INSERT INTO trust_center_policies AS p
+             (workspace_id, policy_id, id, revision, automatic_updates, public_summary,
+              published_by_member_id, updated_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+         ON CONFLICT (workspace_id, policy_id) DO UPDATE
+         SET revision = EXCLUDED.revision,
+             automatic_updates = EXCLUDED.automatic_updates,
+             public_summary = EXCLUDED.public_summary,
+             published_by_member_id = CASE WHEN p.withdrawn_at IS NULL
+                 THEN p.published_by_member_id ELSE EXCLUDED.published_by_member_id END,
+             published_at = CASE WHEN p.withdrawn_at IS NULL
+                 THEN p.published_at ELSE statement_timestamp() END,
+             updated_by_member_id = EXCLUDED.updated_by_member_id,
+             updated_at = statement_timestamp(),
+             withdrawn_by_member_id = NULL,
+             withdrawn_at = NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .bind(&id)
+    .bind(input.revision)
+    .bind(input.automatic_updates)
+    .bind(&public_summary)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    record(&mut tx, &member, kind, policy_id, input.revision).await?;
+    let policy = load_one(&mut tx, &member.workspace_id, policy_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrustCenterPolicyResponse {
+        access: member,
+        policy,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/policies/{policyId}/withdraw", operation_id = "withdrawTrustCenterPolicy",
+    params(("policyId" = String, Path, description = "Policy ID")),
+    request_body = WithdrawTrustCenterPolicy,
+    responses(
+        (status = 200, description = "The policy is no longer public, recorded in Activity", body = TrustCenterPolicyResponse),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 404, description = "Policy not found in this workspace, or never published", body = ApiError),
+        (status = 500, description = "Policy could not be withdrawn", body = ApiError)
+    )
+)]
+pub async fn withdraw(
+    State(state): State<AppState>,
+    Path(policy_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<WithdrawTrustCenterPolicy>, JsonRejection>,
+) -> Result<Json<TrustCenterPolicyResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let policy_id = positive_id(&policy_id)?;
+    lock_policy(&mut tx, &member.workspace_id, policy_id).await?;
+    let withdrawn: Option<i32> = sqlx::query_scalar(
+        "UPDATE trust_center_policies
+         SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = $3,
+             updated_at = statement_timestamp(), updated_by_member_id = $3
+         WHERE workspace_id = $1 AND policy_id = $2 AND withdrawn_at IS NULL
+         RETURNING revision",
+    )
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let policy = load_one(&mut tx, &member.workspace_id, policy_id).await?;
+    if policy.published_revision.is_none() {
+        return Err(not_found());
+    }
+    if let Some(revision) = withdrawn {
+        // Activity names what visitors could read until now: the revision in force, where later
+        // ones became public on their own.
+        let shown = policy
+            .in_force_revision
+            .filter(|_| policy.automatic_updates == Some(true))
+            .unwrap_or(revision);
+        record(&mut tx, &member, EVENT_POLICY_WITHDRAWN, policy_id, shown).await?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrustCenterPolicyResponse {
+        access: member,
+        policy,
+    }))
+}
+
+/// The policies visitors of `slug` see now, by title. The caller has established that the page is
+/// public.
+pub(super) async fn load_public(
+    connection: &mut PgConnection,
+    slug: &str,
+) -> Result<Vec<PublicTrustCenterPolicy>, AppError> {
+    let rows: Vec<(String, String, Option<String>, i32, NaiveDate)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT p.id, named.title, p.public_summary, schedule.in_force_revision,
+                    schedule.effective_from
+             FROM {PUBLIC_POLICY}
+             JOIN program_policy_revisions r
+               ON (r.workspace_id, r.policy_id, r.revision)
+                = (p.workspace_id, p.policy_id, schedule.in_force_revision)
+             CROSS JOIN LATERAL (
+                 SELECT CASE WHEN r.prevailing_language = r.second_language
+                             THEN r.second_title ELSE r.title END AS title
+             ) named
+             WHERE p.workspace_id = $1
+             ORDER BY lower(named.title), p.id"
+        )))
+        .bind(slug)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, title, summary, revision, effective_from)| PublicTrustCenterPolicy {
+                download_path: download_path(slug, &id),
+                id,
+                title,
+                summary,
+                revision,
+                effective_from,
+            },
+        )
+        .collect())
+}
+
+#[derive(FromRow)]
+struct StoredPublicText {
+    revision: i32,
+    effective_from: NaiveDate,
+    #[sqlx(flatten)]
+    text: StoredText,
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/policies/{id}/download",
+    operation_id = "downloadPublicTrustCenterPolicy",
+    params(
+        ("slug" = String, Path, description = "Trust Center workspace slug"),
+        ("id" = String, Path, description = "Published policy ID")
+    ),
+    responses(
+        (status = 200, description = "The policy text in force as a PDF attachment, without the names of its owner and approvers", content_type = "application/pdf", body = Vec<u8>),
+        (status = 404, description = "Published policy not found", body = ApiError),
+        (status = 429, description = "Too many policy files are being written; try again shortly", body = ApiError),
+        (status = 500, description = "Policy could not be read or written as PDF", body = ApiError)
+    )
+)]
+pub async fn public_download(
+    State(state): State<AppState>,
+    Path((slug, id)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
+        return Err(not_found());
+    }
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let stored: StoredPublicText = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT schedule.in_force_revision AS revision, schedule.effective_from,
+                r.title, r.content, {second_text} AS second_text
+         FROM {PUBLIC_POLICY}
+         JOIN program_policy_revisions r
+           ON (r.workspace_id, r.policy_id, r.revision)
+            = (p.workspace_id, p.policy_id, schedule.in_force_revision)
+         WHERE p.workspace_id = $1 AND p.id = $2 AND {public}",
+        second_text = second_text_sql!("r"),
+        public = is_public_sql("p.workspace_id"),
+    )))
+    .bind(&slug)
+    .bind(&id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let logo = workspace_logo::load(&mut connection, &slug)
+        .await
+        .map_err(errors::database_unavailable)?;
+    // Neither waiting for a turn nor writing the file holds a database connection.
+    drop(connection);
+
+    let _turn = tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or_else(|| AppError::too_many_requests(ErrorCode::RateLimited))?;
+    let (title, content) = stored.text.whole();
+    let file_name = format!("{title}.pdf");
+    let report = Report {
+        footer: format!("{}, revision {}", isolated(&title), stored.revision),
+        title,
+        facts: vec![
+            ("Revision", stored.revision.to_string()),
+            (
+                "Effective from",
+                stored.effective_from.format("%-d %B %Y").to_string(),
+            ),
+        ],
+        content,
+    };
+    // A revision that became public on its own may hold a character no font carries. It prints as
+    // a mark, which serves a visitor better than no file.
+    let mut response = report_response(report, &file_name, logo, true).await?;
+    response.headers_mut().insert(
+        route_guard::X_ROBOTS_TAG,
+        HeaderValue::from_static(route_guard::NOINDEX),
+    );
+    Ok(response)
+}

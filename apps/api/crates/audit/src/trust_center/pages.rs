@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use super::{
     PublicPage, PublicTrustCenter, branding, extras::FrameworkStatus, has_public_content,
-    is_public_sql, listed_subprocessor_condition, load_public, public_url,
+    is_public_sql, listed_subprocessor_condition, load_public, policies::PUBLIC_POLICY, public_url,
 };
 use crate::{
     AppState, access,
@@ -257,8 +257,7 @@ fn structured_data(
     let documents: Vec<Value> = payload
         .documents
         .iter()
-        .enumerate()
-        .map(|(index, document)| {
+        .map(|document| {
             let mut item = json!({
                 "@type": "DigitalDocument",
                 "name": document.title,
@@ -272,8 +271,22 @@ fn structured_data(
             if let Some(summary) = &document.summary {
                 item["description"] = Value::String(summary.clone());
             }
-            json!({ "@type": "ListItem", "position": index + 1, "item": item })
+            item
         })
+        .chain(payload.policies.iter().map(|policy| {
+            let mut item = json!({
+                "@type": "DigitalDocument",
+                "name": policy.title,
+                "encodingFormat": "application/pdf",
+                "url": format!("{origin}{}", policy.download_path),
+            });
+            if let Some(summary) = &policy.summary {
+                item["description"] = Value::String(summary.clone());
+            }
+            item
+        }))
+        .enumerate()
+        .map(|(index, item)| json!({ "@type": "ListItem", "position": index + 1, "item": item }))
         .collect();
     let mut page = json!({
         "@context": "https://schema.org",
@@ -342,11 +355,14 @@ fn content(payload: &PublicTrustCenter) -> String {
             escape(&long_date(updated_at))
         );
     }
-    out.push_str("<section><h2>Published documents</h2>");
-    if payload.documents.is_empty() {
-        out.push_str("<p>Nothing published yet.</p>");
-    } else {
-        out.push_str("<ul>");
+    // A page with policies and no documents has something to show, so it does not say otherwise.
+    if payload.documents.is_empty() && payload.policies.is_empty() {
+        out.push_str(
+            "<section><h2>Published documents</h2><p>Nothing published yet.</p></section>",
+        );
+    }
+    if !payload.documents.is_empty() {
+        out.push_str("<section><h2>Published documents</h2><ul>");
         for document in &payload.documents {
             match &document.download_path {
                 Some(path) => {
@@ -372,9 +388,30 @@ fn content(payload: &PublicTrustCenter) -> String {
                 escape(&long_date(document.published_at))
             );
         }
-        out.push_str("</ul>");
+        out.push_str("</ul></section>");
     }
-    out.push_str("</section>");
+    if !payload.policies.is_empty() {
+        out.push_str("<section><h2>Policies</h2><ul>");
+        for policy in &payload.policies {
+            let _ = write!(
+                out,
+                "<li><a href=\"{}\">{}</a>",
+                escape(&policy.download_path),
+                escape(&policy.title)
+            );
+            if let Some(summary) = policy.summary.as_deref() {
+                paragraphs(&mut out, summary);
+            }
+            let _ = write!(
+                out,
+                "<p>Revision {} · in force since <time datetime=\"{}\">{}</time></p></li>",
+                policy.revision,
+                policy.effective_from,
+                policy.effective_from.format("%B %-d, %Y")
+            );
+        }
+        out.push_str("</ul></section>");
+    }
     if !payload.frameworks.is_empty() {
         out.push_str("<section><h2>Frameworks</h2><ul>");
         for framework in &payload.frameworks {
@@ -763,7 +800,9 @@ async fn sitemap_entries(
     // nothing public. `has_public_content` then decides, as it does for the page: the list counts
     // only when it is switched on and has a vendor the page would show.
     let statement = format!(
-        "SELECT w.id, d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL,
+        "SELECT w.id,
+                d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM {PUBLIC_POLICY} WHERE p.workspace_id = w.id),
                 COALESCE(s.subprocessors_enabled, false)
                     AND EXISTS (SELECT 1 FROM vendor_current v WHERE {listed}),
                 GREATEST(s.updated_at, d.published_at, u.published_at)
@@ -781,7 +820,9 @@ async fn sitemap_entries(
          ) u ON u.workspace_id = w.id
          WHERE w.id <> $1
            AND {public} AND COALESCE(s.indexing_enabled, true)
-           AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL)
+           AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL
+                OR EXISTS (SELECT 1 FROM trust_center_policies chosen
+                           WHERE chosen.workspace_id = w.id AND chosen.withdrawn_at IS NULL))
            AND (w.id = ANY($2)) = $3
          ORDER BY w.id",
         listed = listed_subprocessor_condition("w.id"),
@@ -846,6 +887,7 @@ mod tests {
                     "/api/public/trust-center/acme/documents/soc2/download".to_owned(),
                 ),
             }],
+            policies: Vec::new(),
             subprocessors_enabled: true,
             subprocessors: vec![PublicSubprocessor {
                 name: "Northwind Mail".to_owned(),

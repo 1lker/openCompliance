@@ -878,7 +878,17 @@
     "textsMatch": "Ich habe beide Texte gelesen und sie sagen dasselbe aus.",
     "chooseLanguage": "Wählen Sie eine Sprache.",
     "chooseAnotherLanguage": "Wählen Sie eine andere Sprache als die erste.",
-    "choosePrevailingText": "Wählen Sie den maßgeblichen Text."
+    "choosePrevailingText": "Wählen Sie den maßgeblichen Text.",
+    "trustCenter": {
+      "open": "Im Trust Center veröffentlichen",
+      "change": "Veröffentlichung im Trust Center",
+      "automatic": "Das Trust Center zeigt die geltende Version und jede neue, sobald sie in Kraft tritt.",
+      "manual": "Im Trust Center wartet jede neue Version, bis jemand sie veröffentlicht.",
+      "approveAutomatic": "Dieser Text wird im Trust Center öffentlich, sobald er in Kraft tritt.",
+      "approveManual": "Sobald diese Version in Kraft tritt, zeigt das Trust Center die Richtlinie nicht mehr, bis jemand die neue Version veröffentlicht.",
+      "batchAutomatic": "Wird auch im Trust Center öffentlich: {{titles}}.",
+      "batchManual": "Verschwindet aus dem Trust Center, bis jemand die neue Version veröffentlicht: {{titles}}."
+    }
   },
   "ack": {
     "groupBy": "Gruppieren nach",

@@ -102,6 +102,9 @@
     "standards": "Standar yang dijadikan acuan organisasi ini untuk kontrolnya.",
     "unavailable": "Dokumen yang dipilih tidak lagi dibagikan atas permintaan. Muat ulang halaman dan coba lagi.",
     "updated": "Terakhir diperbarui",
+    "policies": "Kebijakan",
+    "revision": "Revisi {{value}}",
+    "effective": "Berlaku sejak",
     "vendors": "Vendor yang memproses data atas nama organisasi ini."
   },
   "document": {

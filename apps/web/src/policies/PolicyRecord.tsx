@@ -33,7 +33,8 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
+import { trustCenterHref } from "../trust-center/admin/route";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
@@ -375,6 +376,12 @@ export default function PolicyRecord({
       });
     }
   }
+  if (inForceRevision !== null && !retired && meets(access, "program_management:workspace")) {
+    items.push({
+      label: t(policy.trustCenter ? "policies.trustCenter.change" : "policies.trustCenter.open"),
+      href: trustCenterHref({ section: "policies", q: inForceRevision.title }),
+    });
+  }
   if (approved) {
     items.push(
       ...(items.length > 0 ? [{ type: "divider" as const }] : []),
@@ -676,6 +683,9 @@ export default function PolicyRecord({
               ]}
             />
           )}
+          {!historical && !retired && policy.trustCenter && (
+            <Text type="supporting" color="secondary">{t(`policies.trustCenter.${policy.trustCenter}`)}</Text>
+          )}
           {shown.secondText && <PolicyLanguageSwitch second={shown.secondText} value={language} onChange={setLanguage} />}
           <PeekBlock isFramed>
             {/* The page title is the first text's, so the other text brings its own. */}
@@ -870,6 +880,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         if (activeAction === "review") {
           return (
             <PolicyReviewForm
+              policy={policy}
               revision={currentRevision}
               busy={writing}
               error={error}
@@ -883,6 +894,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         }
         return (
           <PolicyPublishConfirmation
+            policy={policy}
             revision={currentRevision}
             busy={writing}
             error={error}

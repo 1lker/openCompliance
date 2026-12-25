@@ -14,10 +14,11 @@ import { ContentStack } from "../ui/layout";
 import { utcTodayIso, validatePolicyDecisionDates } from "./dates";
 import { OutdatedTextNotice } from "./PolicyTextLanguage";
 import PlaceholderRefusal from "./PlaceholderRefusal";
-import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
+import { TrustCenterEffect } from "./trustCenterEffect";
+import { normalizePolicyReason, type Policy, type PolicyReview, type PolicyRevision } from "./transport";
 import { TEXT_MAX } from "../shared/limits";
 
-type DecisionProps = { revision: PolicyRevision; busy: boolean; error: string; onCancel: () => void };
+type DecisionProps = { policy: Policy; revision: PolicyRevision; busy: boolean; error: string; onCancel: () => void };
 type Errors = { decision?: string; reason?: string; effectiveFrom?: string; nextReviewOn?: string };
 
 const DISMISS_CONFIRM_CODES = new Set([
@@ -27,7 +28,7 @@ const DISMISS_CONFIRM_CODES = new Set([
   "revision_changed",
 ]);
 
-export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, onSave, onCancel, memberId }: DecisionProps & {
+export function PolicyReviewForm({ policy, revision, busy, error, errorCode, refusal, onSave, onCancel, memberId }: DecisionProps & {
   memberId: string;
   onSave: (review: PolicyReview) => void;
   errorCode?: string;
@@ -144,6 +145,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
             ? t("policies.signatureRequestsHint")
             : t("policies.theLastApproverSetsTheEffectiveDate")}</Text>
         )}
+        {approving && <TrustCenterEffect policy={policy} />}
         </ContentStack>
         {decision === "approved" && !deferPublication && (
           <FormSection title={t("schedule")}>
@@ -206,12 +208,17 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   );
 }
 
-export function PolicyPublishConfirmation({ revision, busy, error, onPublish, onCancel }: DecisionProps & { onPublish: () => void }) {
+export function PolicyPublishConfirmation({ policy, revision, busy, error, onPublish, onCancel }: DecisionProps & { onPublish: () => void }) {
   const { t } = useTranslation("policies-risks-checks");
   return (
     <ConfirmDialog
       title={t("policies.confirmRevision", { value: formatInlineCount(revision.revision) })}
-      description={t("policies.revisionEffect", { value: formatInlineCount(revision.revision) })}
+      description={policy.trustCenter ? (
+        <>
+          <Text as="p" color="secondary">{t("policies.revisionEffect", { value: formatInlineCount(revision.revision) })}</Text>
+          <TrustCenterEffect policy={policy} />
+        </>
+      ) : t("policies.revisionEffect", { value: formatInlineCount(revision.revision) })}
       actionLabel={t("policies.putInForce")}
       actionVariant="primary"
       isBusy={busy}

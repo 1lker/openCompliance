@@ -378,6 +378,46 @@
     "show": "Mostrar todo",
     "list": "Documentos del Centro de confianza"
   },
+  "policies": {
+    "search": "Buscar políticas",
+    "loading": "Cargando políticas",
+    "loadFailed": "No se pudieron cargar las políticas",
+    "refreshFailed": "No se pudieron actualizar las políticas",
+    "empty": "Aún no hay políticas en vigor",
+    "emptyHint": "Cuando una política esté aprobada y en vigor, podrá publicarla aquí.",
+    "open": "Abrir Políticas",
+    "revision": "Revisión",
+    "effective": "En vigor desde",
+    "updates": "Nuevas revisiones",
+    "automatic": "Automáticas",
+    "manual": "A mano",
+    "updatesAutomatic": "Las nuevas revisiones se publican automáticamente",
+    "updatesManual": "Las nuevas revisiones esperan a que se publiquen",
+    "publish": "Publicar",
+    "edit": "Editar",
+    "view": "Ver política",
+    "withdraw": "Retirar política",
+    "publishTitle": "Publicar {{title}}",
+    "editTitle": "Cómo se publica {{title}}",
+    "publishHint": "Cualquier persona con el enlace del Centro de confianza puede leer y descargar la revisión {{value}}. El archivo no indica quién es responsable de la política ni quién la aprobó.",
+    "question": "Cuando una nueva revisión entre en vigor",
+    "questionAutomatic": "Publicarla automáticamente",
+    "automaticHint": "Los visitantes verán el nuevo texto ese mismo día. No se volverá a preguntar.",
+    "questionManual": "Quitar la política de la página",
+    "manualHint": "Volverá cuando alguien publique la nueva revisión.",
+    "choose": "Elija qué ocurre cuando una nueva revisión entra en vigor.",
+    "publishAction": "Publicar política",
+    "withdrawHint": "Los visitantes perderán de inmediato el acceso a esta política. Nada cambia en Políticas.",
+    "published": "Política publicada",
+    "saved": "Publicación guardada",
+    "withdrawn": "Política retirada",
+    "changed": "Esta política cambió después de abrirla. No se guardó nada. Revísela e inténtelo de nuevo.",
+    "gone": "Esta política ya no tiene ninguna revisión en vigor. No se publicó nada.",
+    "publishFailed": "No se pudo publicar la política. Inténtelo de nuevo.",
+    "withdrawFailed": "No se pudo retirar la política. Inténtelo de nuevo.",
+    "hiddenHint": "Los visitantes verán las políticas publicadas cuando el Centro de confianza sea visible.",
+    "policy": "Política"
+  },
   "ready": {
     "publish": "Publicar el Trust Center",
     "summary": "Un resumen bajo el encabezado",
@@ -495,6 +535,7 @@
   "tabs": {
     "overview": "Resumen",
     "documents": "Documentos",
+    "policies": "Políticas",
     "branding": "Marca y dominio",
     "updates": "Novedades"
   },
@@ -578,6 +619,9 @@
     "onRequest": "<title/>, previa solicitud",
     "vendors": "Proveedores que tratan datos por cuenta de esta organización.",
     "updated": "Última actualización",
+    "policies": "Políticas",
+    "revision": "Revisión {{value}}",
+    "effective": "En vigor desde",
     "name": "Introduzca su nombre.",
     "emailHint": "Introduzca su correo profesional, como name@company.com.",
     "companyHint": "Introduzca su empresa u organización.",
@@ -597,6 +641,12 @@
     "trust_center_document": {
       "published": "Publicado",
       "withdrawn": "Retirado"
+    },
+    "trust_center_policy": {
+      "not_public": "No publicada",
+      "public": "Publicada",
+      "waiting_for_revision": "Actualización pendiente",
+      "not_in_force": "Ya no está en vigor"
     },
     "trust_center_domain": {
       "unverified": "Sin verificar",

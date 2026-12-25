@@ -1,7 +1,7 @@
 //! Trust Center (IAN-15) and read-only subprocessor list (IAN-311).
 //!
 //! Operators with program management choose existing workspace evidence documents to publish
-//! publicly, withdraw them immediately, and toggle the read-only subprocessor list sourced live
+//! publicly, withdraw them immediately, choose policies to publish ([`policies`]), and toggle the read-only subprocessor list sourced live
 //! from the vendor register (`vendor_current`). Anonymous visitors read only currently published
 //! documents and, when enabled, only the public subprocessor fields named by IAN-311.
 
@@ -40,6 +40,7 @@ pub mod extras;
 pub mod mail;
 pub mod nda_pdf;
 pub mod pages;
+pub mod policies;
 pub mod privacy;
 pub mod proof_expiry;
 pub mod questionnaires;
@@ -512,6 +513,8 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     updated_at: Option<DateTime<Utc>>,
     documents: Vec<PublicTrustCenterDocument>,
+    /// Published policies with a revision in force, by title.
+    policies: Vec<policies::PublicTrustCenterPolicy>,
     updates: Vec<updates::TrustCenterUpdate>,
     email_enabled: bool,
     privacy_requests_enabled: bool,
@@ -2351,7 +2354,8 @@ pub(crate) struct PublicPage {
     share_image_path: Option<String>,
 }
 
-/// Whether a Trust Center has public content: a published update, a document not withdrawn
+/// Whether a Trust Center has public content: a published update, a document not withdrawn, a
+/// policy visitors see ([`policies::PUBLIC_POLICY`])
 /// or a subprocessor list that is switched on and has a vendor to show
 /// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
 /// empty list, which the page does not show. The page asks crawlers to index itself, and the
@@ -2533,6 +2537,7 @@ async fn load_public(
         })
         .collect();
 
+    let policies = policies::load_public(&mut tx, &slug).await?;
     let subprocessors = if subprocessors_enabled {
         load_subprocessors(&mut tx, &slug).await?
     } else {
@@ -2562,7 +2567,7 @@ async fn load_public(
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     let has_content = has_public_content(
-        !documents.is_empty() || !updates.is_empty(),
+        !documents.is_empty() || !policies.is_empty() || !updates.is_empty(),
         !subprocessors.is_empty(),
     );
     Ok(Some(PublicPage {
@@ -2577,6 +2582,7 @@ async fn load_public(
             privacy_requests_enabled,
             questionnaire_uploads_enabled,
             documents,
+            policies,
             subprocessors_enabled,
             subprocessors,
             frameworks,
@@ -2875,7 +2881,7 @@ pub struct PublishedTrustEntry {
     get, path = "/api/public/trust-center/{slug}/entries", operation_id = "listPublishedTrustEntries",
     params(("slug" = String, Path, description = "Public Trust Center slug")),
     responses(
-        (status = 200, description = "Published document titles and summaries", body = [PublishedTrustEntry]),
+        (status = 200, description = "Titles and summaries of published documents, then of published policies", body = [PublishedTrustEntry]),
         (status = 404, description = "Page unavailable", body = ApiError)
     )
 )]
@@ -2896,6 +2902,15 @@ pub async fn public_entries(
             title: doc.title,
             summary: doc.summary,
         })
+        .chain(
+            page.payload
+                .policies
+                .into_iter()
+                .map(|policy| PublishedTrustEntry {
+                    title: policy.title,
+                    summary: policy.summary,
+                }),
+        )
         .collect();
     // Anonymous cross-origin reads only. No credentialed CORS or member fields.
     Ok(([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(entries)).into_response())

@@ -151,7 +151,11 @@ const SUMMARY_SELECT: &str = concat!("SELECT policy.id::text AS id,head.title,he
     CASE WHEN policy.template_id IS NULL THEN NULL
          ELSE json_build_object('id',policy.template_id,'version',policy.template_version,'language',policy.template_language) END AS template,
     schedule.in_force_revision,schedule.effective_from,schedule.next_review_on,
-    COALESCE(schedule.review_due,false) AS review_due,policy.retired_at
+    COALESCE(schedule.review_due,false) AS review_due,policy.retired_at,
+    (SELECT CASE WHEN chosen.automatic_updates THEN 'automatic' ELSE 'manual' END
+       FROM trust_center_policies chosen
+      WHERE (chosen.workspace_id,chosen.policy_id)=(policy.workspace_id,policy.id)
+        AND chosen.withdrawn_at IS NULL) AS trust_center
     FROM program_policies policy
     JOIN LATERAL (
         SELECT revision,title FROM program_policy_revisions
@@ -489,6 +493,17 @@ struct PolicyRevision {
     publication: Option<PolicyPublication>,
 }
 
+/// What a new revision of a published policy does to the public Trust Center when it takes effect.
+#[derive(Clone, Copy, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+enum TrustCenterPublication {
+    /// It becomes public on its own.
+    Automatic,
+    /// The policy leaves the page until a member publishes the new revision.
+    Manual,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct PolicySummary {
@@ -524,6 +539,9 @@ struct PolicySummary {
     review_due: bool,
     #[schema(required = true)]
     retired_at: Option<DateTime<Utc>>,
+    /// How the policy is published on the public Trust Center; null while it is not.
+    #[schema(required = true)]
+    trust_center: Option<TrustCenterPublication>,
 }
 
 #[derive(Serialize, ToSchema)]
