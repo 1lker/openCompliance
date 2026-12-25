@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
+  already could: the list as it is filtered, every page of it, and only what the person can see. The files open as columns
+  in Excel in Turkish and German too, and all but the incidents can be imported into another workspace
+  ([Download a list as a CSV file](docs/migrations.md#download-a-list-as-a-csv-file)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
