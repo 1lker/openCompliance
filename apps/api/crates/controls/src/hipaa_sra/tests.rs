@@ -362,6 +362,8 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
     assert_eq!(safeguards, catalogue.safeguard_ids());
     assert_eq!(threats, catalogue.threat_keys());
 
+    // An open version says so on every row.
+    assert!(rows.iter().all(|row| &row[14] == "1, not completed"));
     let encryption = rows.iter().find(|row| &row[1] == ENCRYPTION).unwrap();
     assert_eq!(&encryption[5], "Implemented");
     assert_eq!(&encryption[11], "'=HYPERLINK(\"https://example.test\")");

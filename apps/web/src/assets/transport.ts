@@ -3,11 +3,9 @@ import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import { postRecordBatch } from "../controls/ownerBatchTransport";
-import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import { requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { readApiError } from "../shared/apiError";
 import { isRecord, isTimestamp } from "../shared/decoders";
-import { parseFilename } from "../shared/download";
 import { hasSavedChanges, saveOverRead } from "../shared/savedChanges";
 
 export type Asset = components["schemas"]["Asset"];
@@ -236,22 +234,6 @@ export async function recordSystem(
     signal,
   });
   return decodeDetail(payload);
-}
-
-/** The filtered list as CSV, every page of it, with the file name the server chose. */
-export async function exportAssets(
-  access: WorkspaceAccess,
-  query: AssetListQuery,
-  signal: AbortSignal,
-): Promise<{ blob: Blob; filename: string }> {
-  if (access.role !== "operator") throw new ControlScopeError();
-  const suffix = assetListParams({ ...query, page: 1 }).toString();
-  const response = await fetch(`/api/assets/export${suffix ? `?${suffix}` : ""}`, { cache: "no-store", signal });
-  if (!response.ok) throw await readApiError(response);
-  return {
-    blob: await response.blob(),
-    filename: parseFilename(response.headers.get("Content-Disposition"), "assets.csv"),
-  };
 }
 
 export type AssetSkipReason = components["schemas"]["AssetBatchSkipReason"];

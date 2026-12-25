@@ -25,7 +25,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { reviewerDisplayName } from "./helpers";
 import { listApprovedIso27001SoaVersions } from "./iso27001Transport";
@@ -255,7 +255,7 @@ function IsoSoaInspectorDrawer({
             <Text>{auditT("isoIEC27001")}{version.edition}</Text>
           </MetadataListItem>
           <MetadataListItem label={auditT("status")}>
-            <AuditLifecycleText
+            <LifecycleText
               kind="record"
               state="approved"
               detail={version.singleOperator ? auditT("noIndependentApprover") : undefined}
@@ -514,7 +514,7 @@ export default function SelectedIsoSoaSection({
           <MetadataListItem label={auditT("version2")}>
             <TightStack>
               <Text weight="semibold">{auditT("versionVersionNumberTitle", { title: soa.title, versionNumber: inlineCount(soa.versionNumber) })}</Text>
-              <AuditLifecycleText
+              <LifecycleText
                 kind="record"
                 state="approved"
                 detail={soa.singleOperator ? auditT("noIndependentApprover") : undefined}

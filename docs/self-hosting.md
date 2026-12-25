@@ -154,6 +154,44 @@ It takes seconds, and data, password and settings stay the same. If it is interr
 
 Keep a proxy in front of the app: don't publish the app's own port to other machines. The limits for each visitor rely on the address the proxy passes on.
 
+### Automatic certificate
+
+On a server the internet reaches, the proxy can get its certificate from [Let's Encrypt](https://letsencrypt.org) and renew it by itself. It is free and asks for no email address. The proxy registers the server at Let's Encrypt and accepts the [Subscriber Agreement](https://letsencrypt.org/repository/) for you, so read it before the first start.
+
+1. Point a DNS record for the host name, such as `compliance.example.com`, at the server.
+2. Let the internet reach ports 80 and 443. Let's Encrypt checks the host name on port 80, at the first start and at every renewal, so keep it open. Everything else that comes in there moves on to HTTPS. If a router sends the internet's port 80 to another port of this machine, name that one with `OPEN_COMPLIANCE_HTTP_PORT` in `.env`, and `OPEN_COMPLIANCE_HTTPS_PORT` for 443.
+3. Run the setup with the host name, for a new server or for one it set up before, and start the server:
+
+   ```sh
+   scripts/setup.sh --https compliance.example.com
+   docker compose up -d --wait
+   ```
+
+The setup adds `compose.auto-https.yaml`, the host name and `OPEN_COMPLIANCE_AUTH_MODE=preview` (invitation links, passwords and passkeys) to `.env`. For [shared sign-in](sign-in-and-access.md#shared-sign-in-with-oidc), change that line to `oidc` and add its settings. The proxy is the one described below, and it counts as healthy only once it has a certificate.
+
+**Moving a server that has records** to a new address does two things. The server takes itself for a [restored copy](workspace-recovery.md#restore-without-duplicate-collection) and pauses connectors, schedules and email until you confirm that it is the same one:
+
+```sh
+docker compose exec -T app open-compliance-api confirm-instance production
+```
+
+And passkeys belong to the address they were added at, so members sign in another way once and add them again.
+
+**If the certificate does not come**, `docker compose logs proxy` names the reason, mostly a DNS record that leads elsewhere or a closed port 80. The proxy tries again after about 1, 10 and 100 minutes, then less often. Once the cause is fixed, `docker compose restart proxy` tries at once. Let's Encrypt limits how often one name may fail in an hour. To try your setup without counting against that, set `OPEN_COMPLIANCE_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory`: browsers do not trust its certificates. Remove the line and run `docker compose up -d` for the real one. The same setting takes the ACME address of another issuer that lets any server register and that the proxy's system certificates trust.
+
+**A server the internet does not reach**, in an office network or behind a VPN, uses a certificate of your own, for example from your company's certificate authority or one your DNS provider's tool renews. Both files are PEM; the proxy runs as user 101, which must be able to read them:
+
+```sh
+scripts/setup.sh --https compliance.example.com \
+  --certificate /secure/open-compliance/fullchain.pem --key /secure/open-compliance/privkey.pem
+```
+
+You renew that certificate, and recreate the proxy afterwards with `docker compose up -d --force-recreate proxy`. A server without a host name stays at `http://127.0.0.1:3000`; reach it from other machines over an SSH tunnel.
+
+`open-compliance-api check-deployment --live` and **Setup check** in the app show when the certificate ends. A failed renewal is reported only in the proxy's log, and the container stays "healthy", so look there now and then: with fewer than 14 days left, `docker compose logs proxy` names what stops the renewal. The certificate and its key are in the volume `certificates`. They are not part of a backup, because a new server gets its own.
+
+### Your own certificate
+
 Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.
 
 Use a dedicated HTTPS hostname. The proxy sends a one-year HSTS policy for that hostname; the app sends `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
@@ -177,11 +215,11 @@ EOF
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d
 ```
 
-These commands start a new server from source. To move a server you installed with `scripts/setup.sh` to HTTPS and keep its data, add the same settings to its `.env` (with `OPEN_COMPLIANCE_AUTH_MODE=preview` unless you set up shared sign-in), add `:compose.https.yaml` to the end of the `COMPOSE_FILE` line there, and run `docker compose up -d --wait` in its folder. The app then answers only at the new address. Passkeys belong to the address they were added at, so members sign in another way once and add them again.
+These commands start a new server from source. To move a server you installed with `scripts/setup.sh` to HTTPS and keep its data, run the script again with `--https`, as [Automatic certificate](#automatic-certificate) shows, also for a certificate of your own. The app then answers only at the new address, and keeps connectors and email paused until you confirm that it is the same server.
 
 For document uploads and connector credentials saved in the app, also add `-f compose.evidence-store.yaml -f compose.encryption-secret.yaml`, here and in every later command for this server, with the [server encryption secret](server-encryption.md) in place first.
 
-Set the authority to the ASCII hostname or canonical IPv4 address clients use. Supply only the host and, when needed, a port from 1 to 65535. Include a non-default port in the public callback. The overlay derives the app origin from this authority and serves only HTTPS on the published address and port. The operator supplies and renews certificates. Recreate the proxy after replacing its certificate or key.
+Set the authority to the ASCII hostname or canonical IPv4 address clients use. Supply only the host and, when needed, a port from 1 to 65535. Include a non-default port in the public callback. The overlay derives the app origin from this authority and serves only HTTPS on the published address and port. With this file you supply and renew the certificate. Recreate the proxy after replacing its certificate or key.
 
 To use [external PostgreSQL](#use-external-postgresql) with this ingress, apply its overlay before the HTTPS overlay. Set its URL file as documented above and use the same Compose options for maintenance commands.
 
@@ -274,6 +312,10 @@ Compose runs `app`, `db`, and `proxy` without container memory or process limits
 Every member opens **My work** from the navigation to see only the work assigned to them, grouped as overdue, due soon, upcoming, waiting for you and no due date. Members see the records they own as those come due, such as controls, policies, risk treatment actions, vendors and obligations, and the evidence requests and tasks assigned to them. They also see the decisions waiting for them, such as submitted evidence, changes, risk and vulnerability acceptances, and policies to publish. A record whose owner left or cannot open it goes to the members who can act on it. The owner of an incident follow-up or a risk treatment action completes it there, whatever their permissions, and reads only that action. Reviewers see their audit engagements and the exception proposals waiting for their decision, listed by how long they have waited and never as overdue. Testers see their findings and participants the policies they have to acknowledge. Overdue means the same as on **Home**, measured against the database clock. A group shows 30 items and a **Show more** button for the rest.
 
 An administrator chooses how many days ahead count as **Due soon** under **Reminders** on **Settings > Notifications**. The choice applies to every page and to the daily digest. `OPEN_COMPLIANCE_DUE_SOON_DAYS`, a whole number of days greater than zero, is the starting value of a workspace that has not saved these settings. Saving it empty turns **Due soon** off. Without either, dated work that is not overdue is listed as upcoming. Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: when the days are saved empty or not set at all, they still count as due soon that many days ahead. An invalid value stops the server at startup and fails `check-deployment`.
+
+### Periods
+
+Under **Periods** on **Settings > Workspace**, an administrator chooses how many days a failed check, a review finding or a nonconformity may stay open for each severity (30 for critical and high, 90 for medium and 180 for low until changed), how early the end of a document published on the Trust Center is announced, and the longest auditor access and API token life. A new choice applies from then on: dates already set stay.
 
 ### Optional areas
 

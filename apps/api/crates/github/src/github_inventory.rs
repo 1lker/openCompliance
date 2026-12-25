@@ -4,16 +4,17 @@ use serde::Serialize;
 use sqlx::{Connection as _, PgConnection, PgPool};
 use utoipa::ToSchema;
 
-use std::{num::NonZeroU64, sync::Arc};
+use std::{io, num::NonZeroU64, sync::Arc};
 
 use crate::{
     AppState,
+    config::invalid_setting,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
     },
     connector_inventory::{
-        Bootstrap, SecretProblem, SecretReference,
+        Bootstrap, SecretProblem, SecretReference, lock_provider,
         secret_reference::{self, ReferenceError},
         selects, store,
     },
@@ -242,9 +243,15 @@ pub async fn key_in_force(connection: &Connection, pool: Option<&PgPool>) -> Act
     let Ok(mut database) = pool.acquire().await else {
         return connection.bootstrap_key();
     };
-    active_key(&mut database, connection)
-        .await
-        .unwrap_or_else(|_| connection.bootstrap_key())
+    // A key rotated for another GitHub never signs for this one, as in [`use_server`].
+    match previous_server(&mut database, connection.workspace()).await {
+        Ok(host) if host == connection.transport().server().host() => {
+            active_key(&mut database, connection)
+                .await
+                .unwrap_or_else(|_| connection.bootstrap_key())
+        }
+        _ => connection.bootstrap_key(),
+    }
 }
 
 /// Reads the active key again when the one in memory could not be read, so a key file that
@@ -274,6 +281,188 @@ async fn schedule_existing(
         .await?;
     }
     tx.commit().await
+}
+
+pub(crate) const GITHUB_COM: &str = "github.com";
+
+/// Why a connection cannot be used with the records its workspace already holds: GitHub numbers
+/// everything anew on each server, so records of two of them would be read as one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerConflict {
+    /// The installation number was used with another GitHub.
+    Installation,
+    /// The workspace has records of another GitHub Enterprise.
+    SecondEnterprise,
+}
+
+/// What stands against using `connection` in its workspace. Moving between github.com and one GitHub
+/// Enterprise is fine, as github.com's numbers are far from those a company's own server gives.
+pub async fn server_conflict(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<Option<ServerConflict>, sqlx::Error> {
+    let (installation, second_enterprise): (bool, bool) = sqlx::query_as(
+        "WITH recorded AS (
+             SELECT used.installation_id, COALESCE(server.host, $4) AS host
+             FROM (SELECT installation_id FROM github_repositories
+                   WHERE workspace_id = $1 AND decision IS NOT NULL
+                   UNION SELECT installation_id FROM github_collection_runs WHERE workspace_id = $1
+                   UNION SELECT installation_id FROM github_scheduled_check_runs WHERE workspace_id = $1
+                   UNION SELECT installation_id FROM github_organization_reads WHERE workspace_id = $1
+                  ) used
+             LEFT JOIN github_installation_servers server
+               ON (server.workspace_id, server.installation_id) = ($1, used.installation_id))
+         SELECT EXISTS (SELECT 1 FROM recorded
+                        WHERE installation_id = $2::text::numeric AND host <> $3)
+                OR EXISTS (SELECT 1 FROM github_repositories
+                           LEFT JOIN github_installation_servers server
+                             USING (workspace_id, installation_id)
+                           WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+                             AND COALESCE(server.host, $4) <> $3),
+                $3 <> $4 AND EXISTS (SELECT 1 FROM recorded WHERE host NOT IN ($3, $4))",
+    )
+    .bind(connection.workspace())
+    .bind(connection.installation_id().to_string())
+    .bind(connection.transport().server().host())
+    .bind(GITHUB_COM)
+    .fetch_one(database)
+    .await?;
+    Ok(if second_enterprise {
+        Some(ServerConflict::SecondEnterprise)
+    } else if installation {
+        Some(ServerConflict::Installation)
+    } else {
+        None
+    })
+}
+
+/// The GitHub the workspace's connection was used with last.
+async fn previous_server(
+    database: &mut PgConnection,
+    workspace: &str,
+) -> Result<String, sqlx::Error> {
+    Ok(sqlx::query_scalar(
+        "SELECT host FROM github_installation_servers WHERE workspace_id = $1
+         ORDER BY connected_at DESC, installation_id LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(database)
+    .await?
+    .unwrap_or_else(|| GITHUB_COM.to_owned()))
+}
+
+impl ServerConflict {
+    /// What the server says of the refused address.
+    fn refusal(self) -> io::Error {
+        invalid_setting(
+            github_routes::ADDRESS_SETTING,
+            match self {
+                Self::Installation => {
+                    "is another GitHub than the one this installation ID was used with; enter the installation ID the App has on this GitHub"
+                }
+                Self::SecondEnterprise => {
+                    "is a second GitHub Enterprise; this workspace already holds results of another one and can use only that one and github.com"
+                }
+            },
+        )
+    }
+}
+
+/// Records which GitHub the connection's installation is on, or refuses it, recording nothing, when
+/// a [`ServerConflict`] stands against it. A key rotated in the inventory was given for
+/// the GitHub used before, so a move to another one goes back to the key in the connection's own
+/// settings.
+pub async fn use_server(
+    pool: &PgPool,
+    connection: &Connection,
+) -> Result<io::Result<()>, sqlx::Error> {
+    let workspace = connection.workspace();
+    let host = connection.transport().server().host();
+    let mut tx = pool.begin().await?;
+    lock_provider(&mut tx, workspace, Provider::Github).await?;
+    if let Some(conflict) = server_conflict(&mut tx, connection).await? {
+        return Ok(Err(conflict.refusal()));
+    }
+    let previous = previous_server(&mut tx, workspace).await?;
+    sqlx::query(
+        "INSERT INTO github_installation_servers (workspace_id, installation_id, host)
+         VALUES ($1, $2::text::numeric, $3)
+         ON CONFLICT (workspace_id, installation_id) DO UPDATE
+         SET host = EXCLUDED.host, connected_at = EXCLUDED.connected_at",
+    )
+    .bind(workspace)
+    .bind(connection.installation_id().to_string())
+    .bind(host)
+    .execute(&mut *tx)
+    .await?;
+    if previous != host {
+        use_settings_key(&mut tx, workspace).await?;
+    }
+    tx.commit().await?;
+    Ok(Ok(()))
+}
+
+/// Puts the key of the connection's own settings back in force, in place of one rotated in the
+/// inventory.
+pub async fn use_settings_key(
+    database: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE connector_inventory
+         SET secret_reference = NULL, previous_secret_reference = NULL
+         WHERE workspace_id = $1 AND provider = $2 AND secret_reference IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(Provider::Github.as_str())
+    .execute(database)
+    .await?;
+    Ok(())
+}
+
+/// Whether an edited connection may be saved.
+pub enum EditCheck {
+    Accepted,
+    /// The server would refuse the settings, for this reason.
+    Refused(io::Error),
+    /// GitHub does not accept the new private key for this App and installation.
+    KeyUnverified,
+}
+
+/// Checks an edit of a connected GitHub before it is saved. `edited` is what
+/// [`github_routes::configure_with`] makes of the settings with the edit in them. `new_key` says that
+/// it replaces the private key and nothing else, so the key has to open the App's installation now.
+pub async fn check_edit(
+    pool: &PgPool,
+    edited: io::Result<Option<Connection>>,
+    new_key: bool,
+) -> Result<EditCheck, sqlx::Error> {
+    let connection = match edited {
+        Ok(Some(connection)) => connection,
+        // Without an installation the App is still being set up, which is no longer this connection.
+        Ok(None) => {
+            return Ok(EditCheck::Refused(invalid_setting(
+                "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID",
+                "must be the numeric ID of the App's installation",
+            )));
+        }
+        Err(refused) => return Ok(EditCheck::Refused(refused)),
+    };
+    let mut database = pool.acquire().await?;
+    if let Some(conflict) = server_conflict(&mut database, &connection).await? {
+        return Ok(EditCheck::Refused(conflict.refusal()));
+    }
+    drop(database);
+    let Ok(credentials) = connection.active().credentials else {
+        return Ok(EditCheck::Refused(invalid_setting(
+            "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
+            "does not hold a private key GitHub gave for the App",
+        )));
+    };
+    if new_key && !validate(&connection, &credentials, &[]).await.verified() {
+        return Ok(EditCheck::KeyUnverified);
+    }
+    Ok(EditCheck::Accepted)
 }
 
 /// Load the active key before attempting the optional schedule backfill. An unreadable key

@@ -260,4 +260,34 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         &saved,
         &[set(site, "southwind")]
     ));
+    // So is a GitHub whose server another authority vouches for; the certificate itself is public.
+    let authority = "OPEN_COMPLIANCE_GITHUB_CA_FILE";
+    let key = "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE";
+    let github = connection(Provider::Github).expect("GitHub connects from the app");
+    let saved: Vec<Current> = github
+        .fields
+        .iter()
+        .map(|field| Current {
+            field,
+            source: Source::App,
+            value: None,
+        })
+        .collect();
+    let replaced = set(authority, "new authority");
+    assert!(sends_kept_secret_elsewhere(&saved, &[replaced]));
+    assert!(sends_kept_secret_elsewhere(
+        &saved,
+        &[set(
+            "OPEN_COMPLIANCE_GITHUB_URL",
+            "https://github.example.net"
+        )]
+    ));
+    assert!(!sends_kept_secret_elsewhere(
+        &saved,
+        &[set(authority, "new authority"), set(key, "new")]
+    ));
+    assert!(!sends_kept_secret_elsewhere(
+        &saved,
+        &[(authority.to_owned(), Change::Clear)]
+    ));
 }

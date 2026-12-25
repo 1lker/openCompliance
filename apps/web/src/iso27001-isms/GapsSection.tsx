@@ -1,13 +1,8 @@
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -26,13 +21,11 @@ import {
   EmptyState,
   FilterBar,
   FilterFooter,
-  InlineFact,
   InlineFacts,
-  ItemLines,
-  RegisterTable,
   RequirementCode,
-  RowHoverActions,
 } from "../ui/layout";
+import { DecisionGroup } from "../ui/layout/DecisionRows";
+import { ProofRow } from "../ui/layout/ProofRows";
 import { GAP_KIND_LABELS, gapReason } from "./labels";
 import { iso27001IsmsKeys } from "./queries";
 import { ISO27001_PACK_KEY, type Iso27001Route } from "./route";
@@ -47,6 +40,21 @@ const GAP_KIND_OPTIONS = [
     get label() { return GAP_KIND_LABELS[kind]; },
   })),
 ];
+
+/** The groups in the order a reader works them: what holds back the most requirements first, single checks last. */
+const GAP_GROUPS: readonly IsmsGapKind[] = [
+  "required_policy_not_in_force",
+  "risk_no_treatment",
+  "risk_accepted_unapproved",
+  "treatment_item_overdue",
+  "annex_a_unlinked",
+  "annex_a_evidence_not_defined",
+  "annex_a_evidence_missing_or_stale",
+  "annex_a_check_failed",
+];
+
+/** How many gaps of one kind show before the rest is one press away. */
+const GAPS_PREVIEW = 5;
 
 function gapHref(gap: IsmsGap): string {
   switch (gap.targetKind) {
@@ -108,7 +116,7 @@ export default function GapsSection({
     return gaps.filter((gap) => {
       if (route.gapKind && gap.kind !== route.gapKind) return false;
       if (term) {
-        const hay = `${gap.referenceCode ?? ""} ${gap.title} ${gapReason(gap)} ${GAP_KIND_LABELS[gap.kind]}`.toLowerCase();
+        const hay = `${gap.referenceCode ?? ""} ${gap.parentTitle ?? ""} ${gap.title} ${gapReason(gap)} ${GAP_KIND_LABELS[gap.kind]}`.toLowerCase();
         if (!hay.includes(term)) return false;
       }
       return true;
@@ -116,108 +124,24 @@ export default function GapsSection({
   }, [gaps, route.gapKind, searchField.draft]);
 
   const hasFilters = Boolean(route.gapKind || searchField.draft.trim());
-  const hasInlinePolicyAction = filteredGaps.some(
-    (gap) => gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId,
-  );
+  const groups = GAP_GROUPS
+    .map((kind) => ({ kind, items: filteredGaps.filter((gap) => gap.kind === kind) }))
+    .filter(({ items }) => items.length > 0);
 
-  const columns: TableColumn<IsmsGap>[] = [
-    {
-      key: "title",
-      header: t("gap"),
-      width: proportional(3.2, { minWidth: 0 }),
-      renderCell: (gap) => (
-        <ItemLines
-          lead={(
-            <Link href={gapHref(gap)} color="inherit">
-              {gap.title}
-            </Link>
-          )}
-          body={gapReason(gap)}
-        />
-      ),
-    },
-    {
-      key: "reference",
-      header: t("reference"),
-      width: pixel(120),
-      renderCell: (gap) => (
-        gap.referenceCode ? <Text><RequirementCode>{gap.referenceCode}</RequirementCode></Text> : <Text color="secondary">—</Text>
-      ),
-    },
-    {
-      key: "kind",
-      header: t("gapKind"),
-      width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (gap) => (
-        <Text weight={gap.kind === "annex_a_evidence_not_defined" ? "semibold" : undefined}>
-          {GAP_KIND_LABELS[gap.kind]}
-        </Text>
-      ),
-    },
-    ...(hasInlinePolicyAction ? [{
-      key: "actions",
-      header: <VisuallyHidden>{t("actions")}</VisuallyHidden>,
-      width: pixel(56),
-      align: "end" as const,
-      renderCell: (gap: IsmsGap) => (
-        gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
-          <RowHoverActions>
-            <MoreMenu
-              label={t("actionsFor", { title: gap.title })}
-              alignment="end"
-              items={[{
-                label: t("linkPolicy"),
-                onClick: () => setLinkingPolicyControlId(gap.targetId),
-              }]}
-            />
-          </RowHoverActions>
-        ) : null
-      ),
-    }] : []),
-  ];
-
-  const narrowColumns: TableColumn<IsmsGap>[] = [
-    {
-      key: "title",
-      header: t("gap"),
-      renderCell: (gap) => (
-        <ItemLines
-          lead={(
-            <Link href={gapHref(gap)} color="inherit">
-              {gap.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>{GAP_KIND_LABELS[gap.kind]}</InlineFact>
-              {gap.referenceCode && <InlineFact><RequirementCode>{gap.referenceCode}</RequirementCode></InlineFact>}
-            </InlineFacts>
-          )}
-          body={gapReason(gap)}
-        />
-      ),
-    },
-    ...(hasInlinePolicyAction ? [{
-      key: "actions",
-      header: <VisuallyHidden>{t("actions")}</VisuallyHidden>,
-      width: pixel(56),
-      align: "end" as const,
-      renderCell: (gap: IsmsGap) => (
-        gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
-          <RowHoverActions>
-            <MoreMenu
-              label={t("actionsFor", { title: gap.title })}
-              alignment="end"
-              items={[{
-                label: t("linkPolicy"),
-                onClick: () => setLinkingPolicyControlId(gap.targetId),
-              }]}
-            />
-          </RowHoverActions>
-        ) : null
-      ),
-    }] : []),
-  ];
+  function gapRow(gap: IsmsGap) {
+    const canLinkPolicy = gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && Boolean(gap.targetId);
+    return (
+      <ProofRow
+        key={gap.id}
+        tone={gap.severity === "high" ? "danger" : "attention"}
+        title={gap.title}
+        detail={<InlineFacts items={[gap.parentTitle, gapReason(gap)]} />}
+        state={gap.referenceCode && !gap.requirements.includes(gap.referenceCode) ? <RequirementCode>{gap.referenceCode}</RequirementCode> : undefined}
+        href={gapHref(gap)}
+        action={canLinkPolicy ? { label: t("linkPolicy"), onClick: () => setLinkingPolicyControlId(gap.targetId) } : undefined}
+      />
+    );
+  }
 
   if (needsSoaSetup) {
     return (
@@ -276,15 +200,11 @@ export default function GapsSection({
         />
       </FilterBar>
 
-      <RegisterTable<IsmsGap>
-        kind="records"
-        aria-label={t("iso27001ISMSGaps")}
-        data={filteredGaps}
-        idKey="id"
-        columns={columns}
-        narrowColumns={narrowColumns}
-        isOneColumnList
-        emptyState={hasFilters ? (
+      {groups.length > 0 ? groups.map(({ kind, items }) => (
+        <DecisionGroup key={kind} title={GAP_KIND_LABELS[kind]} count={items.length} preview={GAPS_PREVIEW}>
+          {items.map(gapRow)}
+        </DecisionGroup>
+      )) : hasFilters ? (
           <EmptyState
             variant="no-results"
             placement="region"
@@ -305,7 +225,6 @@ export default function GapsSection({
           >
             {t("noOpenISMSGapsFound")}</EmptyState>
         )}
-      />
       <FilterFooter total={gaps.length} matching={filteredGaps.length} onClear={filteredGaps.length ? clearFilters : undefined} />
 
       <OverlayPresence value={linkingPolicyControlId ?? null}>

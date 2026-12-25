@@ -46,6 +46,7 @@ import {
 } from "./queries";
 import { engagementBackLink } from "./EngagementBackLink";
 import { useFrameworkReferenceLabels } from "./frameworks";
+import { ProseBlock } from "./ProseBlock";
 import { InternalAuditRevisionItem } from "./RevisionHistoryEntries";
 import { internalAuditHref, nonconformityHref, type AuditRecordTab } from "./route";
 import { InternalAuditOutcome } from "./InternalAuditOutcome";
@@ -58,15 +59,6 @@ const TABS: readonly AuditRecordTab[] = ["overview", "findings", "history"];
 
 function resolveTab(raw: string | null): AuditRecordTab {
   return TABS.includes(raw as AuditRecordTab) ? (raw as AuditRecordTab) : "overview";
-}
-
-function ProseBlock({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TightStack>
-      <Text type="label" color="secondary">{label}</Text>
-      {children}
-    </TightStack>
-  );
 }
 
 function InternalAuditHistory({

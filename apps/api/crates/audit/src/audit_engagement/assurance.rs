@@ -235,6 +235,43 @@ fn in_scope_sql() -> String {
     )
 }
 
+/// SQL: whether the scope register holds the entry `alias.scope_entry_id` in scope on `from` or a
+/// later day.
+pub(super) fn in_scope_after(alias: &str, from: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM program_scope_periods stretch
+                 WHERE (stretch.workspace_id, stretch.scope_entry_id)
+                       = ({alias}.workspace_id, {alias}.scope_entry_id)
+                   AND (stretch.retired_on IS NULL
+                        OR stretch.retired_on > GREATEST(stretch.in_scope_from, {from})))"
+    )
+}
+
+/// The scope entries of the engagement that are in scope on a day after its period, as the scope
+/// register names and dates them now.
+pub(super) async fn scope_after(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Vec<ScopeEntryRef>, AppError> {
+    let sqlx::types::Json(entries) = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT COALESCE(json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', s.name,
+                                                    'inScope', {})
+                                  ORDER BY s.name, s.id), '[]'::json)
+         FROM audit_engagement_scope_entries a
+         JOIN program_scope_current_entries s ON (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
+         WHERE a.workspace_id = $1 AND a.engagement_id = $2 AND {}",
+        in_scope_sql(),
+        in_scope_after("a", "$3")
+    )))
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(engagement.period_until)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(entries)
+}
+
 /// Selected next to the columns of `audit_engagements e`. A closed engagement names its scope
 /// entries and their in-scope stretches as they stood at close. Without `changes`, the
 /// engagement's fieldwork changes are left out.

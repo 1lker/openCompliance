@@ -27,6 +27,8 @@ pub struct SettingsTests {
     member_id: String,
     /// The GitHub App installation, as a decimal string, to link to its settings.
     installation_id: String,
+    /// The GitHub the App is installed on, such as `https://github.com`.
+    github_url: String,
     #[serde(flatten)]
     report: report::Report,
 }
@@ -39,11 +41,16 @@ pub struct RunRequest {
     member_id: String,
 }
 
-fn respond(member: Member, installation: String, report: report::Report) -> SettingsTests {
+fn respond(
+    member: Member,
+    connection: &github_routes::Connection,
+    report: report::Report,
+) -> SettingsTests {
     SettingsTests {
         workspace_id: member.workspace_id,
         member_id: member.member_id,
-        installation_id: installation,
+        installation_id: connection.installation_id().to_string(),
+        github_url: connection.transport().server().web().to_owned(),
         report,
     }
 }
@@ -79,7 +86,7 @@ pub async fn list(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(respond(member, installation.to_string(), report)))
+    Ok(Json(respond(member, connection, report)))
 }
 
 /// Refuses a run once GitHub is disconnected, or while the selection leaves out the deployment's
@@ -191,5 +198,5 @@ pub async fn run_now(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(respond(member, installation.to_string(), report)))
+    Ok(Json(respond(member, connection, report)))
 }

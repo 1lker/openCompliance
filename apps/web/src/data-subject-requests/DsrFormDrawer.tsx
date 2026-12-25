@@ -38,6 +38,7 @@ import {
   DSR_MAX_AFFECTED_SYSTEMS,
   DSR_PROCESSING_ROLES,
   DSR_REF_MAX,
+  DSR_REF_PATTERN,
   DSR_REQUESTER_TYPES,
   DSR_RIGHT_TYPES,
   DSR_TEXT_MAX,
@@ -287,9 +288,13 @@ function DsrFormDrawerBody({
       ? t("dsr.summaryLimit", { value: formatNumber(DSR_TEXT_MAX) })
       : "";
   const refTrimmed = fields.requesterRef.trim();
-  const refError = !isEdit && [...refTrimmed].length > DSR_REF_MAX
-    ? t("dsr.referenceLimit", { value: formatInlineCount(DSR_REF_MAX) })
-    : "";
+  const refError = isEdit || !refTrimmed
+    ? ""
+    : [...refTrimmed].length > DSR_REF_MAX
+      ? t("dsr.referenceLimit", { value: formatInlineCount(DSR_REF_MAX) })
+      : DSR_REF_PATTERN.test(refTrimmed)
+        ? ""
+        : t("dsr.referenceCharacters");
   const ownerError = !fields.ownerMemberId ? t("dsr.ownerRequired") : "";
   const systemsError = fields.affectedSystemIds.length > DSR_MAX_AFFECTED_SYSTEMS
     ? t("dsr.systemsLimit", { value: formatInlineCount(DSR_MAX_AFFECTED_SYSTEMS) })
