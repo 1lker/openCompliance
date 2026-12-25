@@ -898,6 +898,8 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     )
     .await;
     counted("expired", [0, 1, 0]).await;
+    let zip = f.exported(control, None).await;
+    assert!(zip.contains("The later run passed, but it no longer counts"));
     f.next_run_on("pinned", "broken", "failed", 0).await;
     counted("broken", [1, 0, 0]).await;
 
