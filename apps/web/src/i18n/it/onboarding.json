@@ -115,8 +115,7 @@
     "loading": "Caricamento delle bozze…",
     "failed": "Impossibile caricare le bozze.",
     "retry": "Riprova",
-    "nothingLeft": "Tutto ciò che potremmo suggerire è già nell’area di lavoro.",
-    "countryUnknown": "Non ancora noto"
+    "nothingLeft": "Tutto ciò che potremmo suggerire è già nell’area di lavoro."
   },
   "team": {
     "title": "Chi partecipa alla configurazione?",

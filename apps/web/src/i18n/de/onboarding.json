@@ -113,8 +113,7 @@
     "loading": "Entwürfe werden geladen…",
     "failed": "Die Entwürfe konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
-    "nothingLeft": "Alle Vorschläge sind bereits in Ihrem Arbeitsbereich vorhanden.",
-    "countryUnknown": "Noch nicht bekannt"
+    "nothingLeft": "Alle Vorschläge sind bereits in Ihrem Arbeitsbereich vorhanden."
   },
   "team": {
     "title": "Wer unterstützt Sie bei der Einrichtung?",

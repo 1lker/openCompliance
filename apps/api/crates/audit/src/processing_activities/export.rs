@@ -477,7 +477,10 @@ fn bool_str(value: bool) -> &'static str {
 fn join_vendors(vendors: &[LinkedVendorRef]) -> String {
     vendors
         .iter()
-        .map(|v| format!("{} ({})", v.name, v.country))
+        .map(|v| match &v.country {
+            Some(country) => format!("{} ({country})", v.name),
+            None => v.name.clone(),
+        })
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -535,7 +538,7 @@ mod tests {
             processors: vec![LinkedVendorRef {
                 id: "2".to_owned(),
                 name: "Stripe".to_owned(),
-                country: "Ireland".to_owned(),
+                country: Some("Ireland".to_owned()),
             }],
             third_country_transfers: Some("United States".to_owned()),
             transfer_safeguard: Some("EU Standard Contractual Clauses".to_owned()),

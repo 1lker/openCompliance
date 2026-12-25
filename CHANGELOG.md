@@ -9,9 +9,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
-  tools. Each list can be changed or left out before anything is saved. Policies start as drafts with the company's
-  details filled in, vendors as proposed, and risks with suggested ratings to check
-  ([Installation](docs/install.md)).
+  tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
+  saved. Policies start as drafts with the company's details filled in. Risks start as drafts with suggested ratings
+  and count as assessed once someone reassesses them. Vendors start as proposed: the data they receive, their role and
+  their country stay open until someone states them, which their tier and approval need
+  ([Installation](docs/install.md)). In the API, `dataShared`, `processingRole` and `country` of a vendor can be null
+  while it is proposed. Upgrade applies migration `0820_drafts_from_setup`.
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,

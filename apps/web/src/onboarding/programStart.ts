@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { invalidateControlData } from "../controls/useControlRegister";
 import type { PackSummary } from "../framework-packs/transport";
 import type { Language } from "../i18n";
-import { linkPolicyControls } from "../policies/linksTransport";
+import { linkPolicyControls, listPolicyControls } from "../policies/linksTransport";
 import { invalidatePolicyData, policyLinkKeys } from "../policies/queries";
 import { planTemplate } from "../policies/templatePlan";
 import { startingDraft } from "../policies/templateProfile";
@@ -12,6 +12,7 @@ import { listPolicies, writePolicy } from "../policies/transport";
 import type { ProgramAnswers } from "../program-profile/transport";
 import { riskRegisterKeys } from "../risk-register/queries";
 import { sessionScopeKey } from "../shared/access";
+import { apiErrorCode } from "../shared/apiError";
 import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
@@ -81,14 +82,27 @@ export function offeredVendors(vendors: readonly CatalogVendor[], suggested: rea
 }
 
 /** What the registers already hold, so a second pass through the flow never offers it again. */
-export type ProgramRecords = { policies: { templateId: string; policyId: string }[]; catalogVendorIds: string[]; vendorNames: string[] };
+export type ProgramRecords = {
+  policies: { templateId: string; policyId: string }[];
+  /** Titles in lower case, so a policy written by hand or imported counts as well. */
+  policyTitles: string[];
+  catalogVendorIds: string[];
+  vendorNames: string[];
+};
+
+/** Whether a policy made from the template, or one with its title in any language, is in the register. */
+export function holdsPolicy(records: ProgramRecords, template: PolicyTemplate): boolean {
+  return records.policies.some(({ templateId }) => templateId === template.id)
+    || [template, ...template.translations].some(({ title }) => records.policyTitles.includes(title.trim().toLowerCase()));
+}
 
 async function readRecords(access: WorkspaceAccess, signal: AbortSignal): Promise<ProgramRecords> {
-  const records: ProgramRecords = { policies: [], catalogVendorIds: [], vendorNames: [] };
+  const records: ProgramRecords = { policies: [], policyTitles: [], catalogVendorIds: [], vendorNames: [] };
   let before: string | null = null;
   do {
     const page = await listPolicies(access, before, withRequestTimeout(signal));
     records.policies.push(...page.items.flatMap(({ id, template }) => (template ? [{ templateId: template.id, policyId: id }] : [])));
+    records.policyTitles.push(...page.items.map(({ title }) => title.trim().toLowerCase()));
     before = page.nextBefore;
   } while (before !== null);
   do {
@@ -128,23 +142,41 @@ export function startingControls(library: StarterLibrary, packs: readonly PackSu
   return initiallySelected(library, offeredEntries(library, keys), keys);
 }
 
-/** The catalog's facts as a proposed vendor. What it holds is the catalog's typical use, for a person to check at approval. */
-function vendorFields(access: WorkspaceAccess, vendor: CatalogVendor, countryUnknown: string): VendorFields & { catalogVendorId: string } {
-  const { country, legalEntity, website, trustPageUrl, securityPageUrl, subprocessorsUrl, ...fill } = catalogFill(vendor);
-  const isPersonal = vendor.typicalDataAccess.some((kind) => kind.endsWith("-personal-data"));
+/**
+ * The vendor's name, service and links as the catalog has them. The data it receives, its role, the contracting entity
+ * and the country depend on the company's own contract, so they stay open until a person states them for the approval.
+ */
+function vendorFields(access: WorkspaceAccess, vendor: CatalogVendor): VendorFields & { catalogVendorId: string } {
+  const { name, service, website, trustPageUrl, securityPageUrl, subprocessorsUrl } = catalogFill(vendor);
   return {
-    ...fill,
-    country: country || countryUnknown,
-    legalEntity: legalEntity || null,
+    name,
+    service,
     website: website || null,
     trustPageUrl: trustPageUrl || null,
     securityPageUrl: securityPageUrl || null,
     subprocessorsUrl: subprocessorsUrl || null,
     ownerMemberId: access.memberId,
-    dataShared: isPersonal ? "personal" : "internal",
-    processingRole: isPersonal ? "processor" : "none",
+    dataShared: null,
+    processingRole: null,
+    country: null,
     catalogVendorId: vendor.id,
   };
+}
+
+/** Links the policy to the controls it is not linked to yet. Another administrator can link one in between: then it looks once more. */
+async function linkMissingControls(
+  access: WorkspaceAccess, policyId: string, controlIds: readonly string[], requestIdFor: (content: string) => string, isRetry = false,
+): Promise<void> {
+  const links = await listPolicyControls(access, policyId, withRequestTimeout());
+  const linked = new Set(links.filter(({ unlinkedAt }) => unlinkedAt === null).map(({ controlId }) => controlId));
+  const missing = controlIds.filter((id) => !linked.has(id));
+  if (!missing.length) return;
+  try {
+    await linkPolicyControls(access, policyId, missing, requestIdFor(`${policyId}:${missing.join()}`), withRequestTimeout());
+  } catch (error) {
+    if (isRetry || apiErrorCode(error) !== "control_already_linked") throw error;
+    await linkMissingControls(access, policyId, controlIds, requestIdFor, true);
+  }
 }
 
 /**
@@ -153,7 +185,7 @@ function vendorFields(access: WorkspaceAccess, vendor: CatalogVendor, countryUnk
  * ID for the same content.
  */
 export async function createProgram(access: WorkspaceAccess, queryClient: QueryClient, {
-  picks, packs, templates, vendors, answers, workspaceName, language, countryUnknown, requestIdFor,
+  picks, packs, templates, vendors, answers, workspaceName, language, requestIdFor,
 }: {
   picks: ProgramPicks;
   packs: readonly PackSummary[];
@@ -163,7 +195,6 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
   workspaceName: string;
   /** The language the drafts are written in, where the texts have it. */
   language: Language;
-  countryUnknown: string;
   requestIdFor: (content: string) => string;
 }): Promise<void> {
   const signal = () => withRequestTimeout();
@@ -182,7 +213,7 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
       const risks = await readStarterRisks(access, riskLanguage, signal());
       const entryIds = risks.entries.filter(({ id, riskId }) => riskId === null && picks.risks.includes(id)).map(({ id }) => id);
       if (entryIds.length) {
-        const input = { language: riskLanguage, libraryVersion: risks.version, entryIds, ownerMemberId: access.memberId };
+        const input = { language: riskLanguage, libraryVersion: risks.version, entryIds, ownerMemberId: access.memberId, asDrafts: true };
         await adoptStarterRisks(access, { ...input, requestId: requestIdFor(JSON.stringify(input)) }, signal());
       }
     }
@@ -194,10 +225,10 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
       const policyId = held?.policies.find(({ templateId }) => templateId === template.id)?.policyId
         ?? (await writePolicy(access, { kind: "create", ...start }, requestIdFor(JSON.stringify(start)), signal())).policyId;
       const controlIds = planTemplate(template, library).links.map(({ controlId }) => controlId);
-      if (controlIds.length) await linkPolicyControls(access, policyId, controlIds, requestIdFor(`${policyId}:${controlIds.join()}`), signal());
+      if (controlIds.length) await linkMissingControls(access, policyId, controlIds, requestIdFor);
     }
     for (const vendor of vendors.filter(({ id }) => picks.vendors.includes(id) && !held?.catalogVendorIds.includes(id))) {
-      const fields = vendorFields(access, vendor, countryUnknown);
+      const fields = vendorFields(access, vendor);
       await createVendor(access, requestIdFor(JSON.stringify(fields)), fields, signal());
     }
   } finally {

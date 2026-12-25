@@ -712,6 +712,9 @@ pub async fn record(
             let tier = draft
                 .tier
                 .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
+            let data_shared = draft
+                .data_shared
+                .ok_or_else(|| conflict(ErrorCode::VendorDetailsRequired))?;
             let today = today(&mut tx).await?;
             if input.reviewed_on > today {
                 return Err(errors::invalid_code(ErrorCode::ReviewDateInFuture));
@@ -739,7 +742,7 @@ pub async fn record(
                             super::questionnaire_draft::normalize_stored_answers_for_vendor(
                                 super::questions::shipped()?,
                                 tier,
-                                draft.data_shared,
+                                data_shared,
                                 draft.tier_answers.as_ref(),
                                 raw,
                             )?;

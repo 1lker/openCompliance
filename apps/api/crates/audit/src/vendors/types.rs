@@ -174,9 +174,10 @@ pub(super) struct Draft {
     pub(super) name: String,
     pub(super) service: String,
     pub(super) owner_member_id: String,
-    pub(super) data_shared: DataShared,
-    pub(super) processing_role: ProcessingRole,
-    pub(super) country: String,
+    /// Open, like the role and the country, while nobody has said it about a proposed vendor.
+    pub(super) data_shared: Option<DataShared>,
+    pub(super) processing_role: Option<ProcessingRole>,
+    pub(super) country: Option<String>,
     pub(super) contract_reference: Option<String>,
     pub(super) contract_signed_on: Option<NaiveDate>,
     pub(super) dpa_reference: Option<String>,
@@ -263,7 +264,7 @@ impl Draft {
         }
         let rule = tiering::rule()?;
         if let Some(answers) = &self.tier_answers {
-            if let Some(tier) = rule.tier(self.data_shared, answers) {
+            if let Some(tier) = self.data_shared.and_then(|data| rule.tier(data, answers)) {
                 if self.tier != Some(tier) {
                     self.tier = Some(tier);
                     self.tier_assessed_on = Some(today);
@@ -288,7 +289,14 @@ impl Draft {
             _ => None,
         };
         if self.status.scheduled()
-            && self.data_shared.personal()
+            && (self.data_shared.is_none()
+                || self.processing_role.is_none()
+                || self.country.is_none())
+        {
+            return Err(errors::invalid_code(ErrorCode::VendorDetailsRequired));
+        }
+        if self.status.scheduled()
+            && self.data_shared.is_some_and(DataShared::personal)
             && self.dpa_reference.is_none()
             && self.dpa_url.is_none()
             && self.dpa_exemption_reason.is_none()
@@ -367,9 +375,13 @@ pub(crate) struct Vendor {
     /// The owner by display name.
     #[sqlx(json)]
     owner: PersonRef,
-    data_shared: DataShared,
-    processing_role: ProcessingRole,
-    country: String,
+    /// Null, like `processingRole` and `country`, until someone states it. A vendor needs all three before approval.
+    #[schema(required = true)]
+    data_shared: Option<DataShared>,
+    #[schema(required = true)]
+    processing_role: Option<ProcessingRole>,
+    #[schema(required = true)]
+    country: Option<String>,
     #[schema(required = true)]
     contract_reference: Option<String>,
     #[schema(required = true)]

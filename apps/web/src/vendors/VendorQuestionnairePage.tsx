@@ -81,6 +81,7 @@ import {
 import { vendorListHref, type VendorRoute } from "./route";
 import {
   dataSharedLabels,
+  lacksDetails,
   tierLabels,
   type ReviewQuestion,
   type Vendor,
@@ -634,7 +635,6 @@ function LoadedQuestionnairePage({
 
   const effectivePhase = vendor.tier === null ? "tier_required" : vm.phase;
   const tier = vm.data?.tier ?? vendor.tier;
-  const dataShared = vm.data?.dataShared ?? vendor.dataShared;
   const showHighTierNote = Boolean(
     effectivePhase === "ready"
     && vm.data
@@ -657,7 +657,7 @@ function LoadedQuestionnairePage({
   const summaryFacts = effectivePhase === "ready" && vm.data ? (() => {
     const items: FactItem[] = [
       { label: tVendor("tier"), value: <Text>{tier ? tierLabels[tier] : tVendor("noTier")}</Text> },
-      { label: tVendor("dataShared"), value: <Text>{dataSharedLabels[dataShared]}</Text> },
+      { label: tVendor("dataShared"), value: <Text>{dataSharedLabels[vm.data.dataShared]}</Text> },
       {
         label: tVendor("answered"),
         value: <Text hasTabularNumbers>{tVendor("answeredCount", { done: formatInlineCount(vm.answeredCount), total: formatInlineCount(vm.data.questions.length) })}</Text>,
@@ -870,8 +870,8 @@ function LoadedQuestionnairePage({
         <EmptyState
           headingLevel={2}
           title={tVendor("tierRequired")}
-          description={tVendor(applicableTierQuestions(vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")}
-          actions={!isVendorEnded
+          description={tVendor(lacksDetails(vendor) ? "opening.detailsWhy" : applicableTierQuestions(vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")}
+          actions={!isVendorEnded && !lacksDetails(vendor)
             ? <Button label={tierTaskLabel(vendor, detail.tiering)} variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
             : undefined}
         />

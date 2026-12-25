@@ -198,7 +198,7 @@ pub async fn edit(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, nobody has said which data it receives (vendor_details_required), or the request ID belongs to a different change", body = ApiError),
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
@@ -227,8 +227,11 @@ pub async fn answer_tier(
         },
         |mut draft, today, _| {
             draft.require_open()?;
+            let data_shared = draft
+                .data_shared
+                .ok_or_else(|| conflict(ErrorCode::VendorDetailsRequired))?;
             let tier = tiering::rule()?
-                .tier(draft.data_shared, answers)
+                .tier(data_shared, answers)
                 .ok_or_else(invalid)?;
             draft.tier = Some(tier);
             draft.tier_answers = Some(answers.clone());
@@ -245,7 +248,7 @@ pub async fn answer_tier(
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Approval recorded with the approver, date and conditions", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason", body = ApiError),
+        (status = 400, description = "Invalid fields, the data shared, role or country is not stated (vendor_details_required), or personal data shared without a data processing agreement reference, link or recorded reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),

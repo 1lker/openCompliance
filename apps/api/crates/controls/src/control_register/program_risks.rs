@@ -43,15 +43,15 @@ pub mod snapshots;
 pub mod treatment_controls;
 pub mod treatment_items;
 
-// Version 1 adoptions were drafts until reassessed. Keep that history and the
-// outstanding drafts intact when later catalogues start active.
-macro_rules! legacy_adoptions {
+// Adoptions whose risks are drafts until reassessed: those of library version 1 and those the first
+// setup makes. Every other adoption starts active.
+macro_rules! draft_adoptions {
     () => {
         "FROM starter_risk_adoption_entries adopted
          JOIN starter_risk_adoptions batch
            ON (batch.workspace_id, batch.id) = (adopted.workspace_id, adopted.adoption_id)
          WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
-           AND batch.library_version = 1"
+           AND batch.as_drafts"
     };
 }
 
@@ -65,7 +65,7 @@ macro_rules! risk_fields_head {
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
     EXISTS (
         SELECT 1 ",
-            legacy_adoptions!(),
+            draft_adoptions!(),
             " AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)
     ) AS draft, ",
             person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
@@ -434,7 +434,7 @@ struct ProgramRisk {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
-    /// Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,
+    /// Adopted from the starter risk library as a draft and not reassessed by this revision: its likelihood,
     /// impact and treatment are the library's suggestions until the team reassesses it. A revision
     /// that only changes the owner does not end the draft.
     #[schema(required = false)]
@@ -728,7 +728,7 @@ fn facets_sql(
 
 /// The register's status filter bound to `$status`; a missing value matches every risk.
 fn status_sql(status: u8) -> String {
-    let legacy = legacy_adoptions!();
+    let adopted_as_draft = draft_adoptions!();
     let own_review_on = reviews::OWN_REVIEW_ON_SQL;
     format!(
         "(
@@ -742,7 +742,7 @@ fn status_sql(status: u8) -> String {
              OR (${status} = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
                  AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
              OR (${status} = 'draft' AND risk.closed_at IS NULL AND EXISTS (
-                 SELECT 1 {legacy}
+                 SELECT 1 {adopted_as_draft}
                    AND adopted.reassessed_revision IS NULL))
          )"
     )

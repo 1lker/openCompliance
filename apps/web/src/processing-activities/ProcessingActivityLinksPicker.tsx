@@ -261,7 +261,7 @@ export interface SharedLinkPickerProps {
 
 function vendorOption(vendor: Vendor, t: TFunction<"privacy">): LinkedRecordOption {
   const details = [
-    vendor.processingRole !== "none" ? t(`processing.roles.${vendor.processingRole}`) : undefined,
+    vendor.processingRole && vendor.processingRole !== "none" ? t(`processing.roles.${vendor.processingRole}`) : undefined,
     vendor.country || undefined,
   ].filter(Boolean);
   return {

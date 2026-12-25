@@ -86,6 +86,14 @@ export const processingRoleLabels: Record<ProcessingRole, string> = {
   get subprocessor() { return translate("subprocessor"); },
 };
 
+/**
+ * Whether a proposed vendor still lacks what its tier and approval need: the data it receives, its role and where it
+ * processes data. The first setup proposes vendors without them.
+ */
+export function lacksDetails(vendor: Vendor): boolean {
+  return vendor.status === "proposed" && (vendor.dataShared === null || vendor.processingRole === null || vendor.country === null);
+}
+
 export const examinedKindNouns: Record<ExaminedKind, string> = {
   get report() { return translate("reportNoun"); },
   get questionnaire() { return translate("questionnaireNoun"); },
@@ -258,13 +266,13 @@ function decodeVendor(value: unknown): Vendor {
     || !isNonEmptyString(value.id)
     || typeof value.name !== "string"
     || typeof value.service !== "string"
-    || typeof value.country !== "string"
+    || !isNullableString(value.country)
     || typeof value.ownerMemberId !== "string"
     || typeof value.createdByMemberId !== "string"
     || typeof value.revisedByMemberId !== "string"
     || !isOneOf(VALID_STATUSES, value.status)
-    || !isOneOf(VALID_DATA_SHARED, value.dataShared)
-    || !isOneOf(VALID_PROCESSING_ROLES, value.processingRole)
+    || (value.dataShared !== null && !isOneOf(VALID_DATA_SHARED, value.dataShared))
+    || (value.processingRole !== null && !isOneOf(VALID_PROCESSING_ROLES, value.processingRole))
     || !isOneOf(VALID_REVIEW_STATES, value.reviewState)
     || !isOneOf(VALID_CERTIFICATE_STATES, value.certificateState)
     || !isOneOf(VALID_CHANGES, value.change)
@@ -1240,6 +1248,7 @@ export const reasonMessages: Record<string, string> = {
   get vendor_not_proposed() { return translate("vendor_not_proposed"); },
   get approval_required() { return translate("approval_required"); },
   get tier_required() { return translate("tier_required"); },
+  get vendor_details_required() { return translate("vendor_details_required"); },
   get role_not_allowed() { return translate("role_not_allowed"); },
   get review_date_in_future() { return translate("review_date_in_future"); },
   get review_evidence_required() { return translate("review_evidence_required"); },

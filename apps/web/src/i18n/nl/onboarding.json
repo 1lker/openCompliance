@@ -113,8 +113,7 @@
     "loading": "Concepten laden…",
     "failed": "De concepten konden niet worden geladen.",
     "retry": "Opnieuw proberen",
-    "nothingLeft": "Alles wat we zouden voorstellen staat al in je werkruimte.",
-    "countryUnknown": "Nog niet bekend"
+    "nothingLeft": "Alles wat we zouden voorstellen staat al in je werkruimte."
   },
   "team": {
     "title": "Wie helpt je bij het instellen?",

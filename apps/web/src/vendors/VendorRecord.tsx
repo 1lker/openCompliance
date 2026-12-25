@@ -59,6 +59,7 @@ import {
   listVendors,
   changeVendor,
   dataSharedLabels,
+  lacksDetails,
   decisionLabels,
   dispositionLabels,
   processingRoleLabels,
@@ -105,6 +106,7 @@ export function primaryTask(
   { canManage, canApprove }: VendorCapabilities = { canManage: true, canApprove: true },
 ): VendorTask | null {
   if (vendor.status === "ended") return null;
+  if (lacksDetails(vendor)) return canManage ? "edit" : null;
   if (canManage) {
     if (!vendor.tier) return "tier";
     if (awaitsFirstReview(vendor)) return "review";
@@ -118,6 +120,7 @@ export function primaryTask(
 
 /** Button labels of the tasks that have one; a typed constant, so a label read by its key is never empty. */
 export const primaryLabels = {
+  get edit() { return translate("addDetails"); },
   get approve() { return translate("approve"); },
   get use() { return translate("markInUse"); },
   get review() { return translate("recordReview"); },
@@ -166,8 +169,8 @@ function vendorDetailItems(
   if (vendor.status === "ended") return [];
   const recordsReview = vendor.tier && (primary !== "review" || startsAtQuestionnaire);
   return [
-    { label: translate("editDetails"), onClick: () => run("edit") },
-    ...(primary !== "tier" ? [{ label: tierTaskLabel(vendor, tiering), onClick: () => run("tier") }] : []),
+    ...(primary !== "edit" ? [{ label: translate("editDetails"), onClick: () => run("edit") }] : []),
+    ...(primary !== "tier" && !lacksDetails(vendor) ? [{ label: tierTaskLabel(vendor, tiering), onClick: () => run("tier") }] : []),
     { label: translate("assessRisk"), onClick: () => run("risk") },
     ...(recordsReview ? [{ label: translate("recordReview"), onClick: () => run("review") }] : []),
   ];
@@ -179,7 +182,7 @@ function vendorTransitions(vendor: Vendor, { canApprove, canManage }: VendorCapa
   });
   if (vendor.status === "ended") return canManage ? [transition("reopen", translate("reopenVendor"))] : [];
   return [
-    ...(canApprove && vendor.status === "proposed" && (vendor.tier || !canManage)
+    ...(canApprove && vendor.status === "proposed" && !lacksDetails(vendor) && (vendor.tier || !canManage)
       ? [transition("approve", primaryLabels.approve)] : []),
     ...(canManage && vendor.tier && vendor.status === "approved" ? [transition("use", primaryLabels.use)] : []),
     ...(canManage ? [transition("offboard", translate("offboard"), "destructive")] : []),
@@ -469,12 +472,12 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewI
           ? tVendor("reviewHint")
           : tVendor("reviewDescription")
         : canManage
-          ? tVendor(applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierRequiredHint" : "tierScopeHint")
+          ? tVendor(lacksDetails(detail.vendor) ? "opening.detailsWhy" : applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierRequiredHint" : "tierScopeHint")
           : tVendor("noTierAnswers");
     const action = !canManage || ended
       ? undefined
       : !detail.vendor.tier
-        ? (primary === "tier" ? undefined : <Button label={tierTaskLabel(detail.vendor, detail.tiering)} variant="secondary" onClick={onRecord} />)
+        ? (primary === "tier" || lacksDetails(detail.vendor) ? undefined : <Button label={tierTaskLabel(detail.vendor, detail.tiering)} variant="secondary" onClick={onRecord} />)
         : primary === "review" && !startsAtQuestionnaire
           ? undefined
           : <Button label={tVendor("recordReview")} variant="secondary" onClick={onRecord} />;
@@ -671,9 +674,9 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
     ? vendor.dpaExemptionReason ? <>{agreementOnRecord}{tVendor("previousReason")} {vendor.dpaExemptionReason}</> : agreementOnRecord
     : vendor.dpaExemptionReason ? tVendor("noneReason", { reason: vendor.dpaExemptionReason }) : tVendor("noAgreementRecorded");
   const serviceItems: FactItem[] = [
-    { label: tVendor("dataShared"), value: dataSharedLabels[vendor.dataShared] },
-    { label: tVendor("processingRole"), value: processingRoleLabels[vendor.processingRole] },
-    { label: tVendor("country"), value: vendor.country },
+    { label: tVendor("dataShared"), value: vendor.dataShared ? dataSharedLabels[vendor.dataShared] : tVendor("notRecorded") },
+    { label: tVendor("processingRole"), value: vendor.processingRole ? processingRoleLabels[vendor.processingRole] : tVendor("notRecorded") },
+    { label: tVendor("country"), value: vendor.country ?? tVendor("notRecorded") },
     { label: tVendor("legalEntity"), value: vendor.legalEntity ?? tVendor("notRecorded") },
   ];
   const agreementItems: FactItem[] = [

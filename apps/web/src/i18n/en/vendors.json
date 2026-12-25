@@ -273,6 +273,7 @@
   "recordReview": "Record review",
   "startReview": "Start review",
   "editDetails": "Edit details",
+  "addDetails": "Add details",
   "assessRisk": "Assess risk",
   "reopenVendor": "Reopen vendor",
   "offboard": "Offboard",
@@ -421,6 +422,7 @@
   "vendor_not_proposed": "This vendor already has an approval decision.",
   "approval_required": "Approve the vendor before marking it in use.",
   "tier_required": "Answer the tier questions before recording a review.",
+  "vendor_details_required": "Say what data this vendor receives, its processing role and its country first.",
   "role_not_allowed": "Your role cannot change vendors.",
   "review_date_in_future": "The review date cannot be after today.",
   "review_evidence_required": "The review must examine what this vendor's tier requires.",
@@ -677,7 +679,9 @@
     "overdueFindings": "Overdue findings",
     "openFindings": "Open findings",
     "closedFindings": "Closed findings",
-    "late": "Was due"
+    "late": "Was due",
+    "noDetails": "This vendor's details are not complete.",
+    "detailsWhy": "Its tier and approval need the data shared, the processing role and the country."
   },
   "signalChanges": {
     "title": "What changed",

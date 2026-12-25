@@ -149,13 +149,15 @@ export function OptionCard({ mark, supporting, isSelected, isDisabled, isCompact
 /**
  * One group the flow filled in by itself: its name, one line on what comes in and how much of it is picked, a tick
  * for the whole group, and `Choose`, which unfolds the group's own list under it. The tick shows while anything in
- * the group is picked.
+ * the group is picked; assistive technology hears a part of the group as partly pressed, with the count.
  */
-export function OptionFold({ title, supporting, count, isSelected, onToggle, chooseLabel, isOpen, onOpenChange, children }: {
+export function OptionFold({ title, supporting, count, isSelected, isPartial, onToggle, chooseLabel, isOpen, onOpenChange, children }: {
   title: string;
   supporting: string;
   count: string;
   isSelected: boolean;
+  /** Whether some of the group is left out. */
+  isPartial?: boolean;
   onToggle: () => void;
   chooseLabel?: string;
   isOpen?: boolean;
@@ -166,7 +168,8 @@ export function OptionFold({ title, supporting, count, isSelected, onToggle, cho
   const id = useId();
   return (
     <div className="oc-ob-fold" data-on={isSelected || undefined}>
-      <button type="button" className="oc-ob-option" aria-pressed={isSelected} onClick={onToggle}>
+      <button type="button" className="oc-ob-option" aria-pressed={isSelected && isPartial ? "mixed" : isSelected}
+        aria-describedby={`${id}-count`} onClick={onToggle}>
         <span className="oc-ob-option-text">
           <span className="oc-ob-option-lead">{title}</span>
           <span className="oc-ob-sub">{supporting}</span>
@@ -174,7 +177,7 @@ export function OptionFold({ title, supporting, count, isSelected, onToggle, cho
         <Check />
       </button>
       <div className="oc-ob-fold-foot">
-        <span className="oc-ob-sub">{count}</span>
+        <span className="oc-ob-sub" id={`${id}-count`}>{count}</span>
         {children !== undefined && onOpenChange && (
           <button type="button" className="oc-ob-fold-choose" aria-expanded={isOpen} aria-controls={id}
             aria-label={`${chooseLabel}: ${title}`} onClick={() => onOpenChange(!isOpen)}>
@@ -185,7 +188,7 @@ export function OptionFold({ title, supporting, count, isSelected, onToggle, cho
           </button>
         )}
       </div>
-      <div id={id} className="oc-ob-fold-body" hidden={!isOpen}>{isOpen && children}</div>
+      <div id={id} className="oc-ob-fold-body" data-choices hidden={!isOpen}>{isOpen && children}</div>
     </div>
   );
 }

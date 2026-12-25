@@ -115,8 +115,7 @@
     "loading": "Chargement des brouillons…",
     "failed": "Impossible de charger les brouillons.",
     "retry": "Réessayer",
-    "nothingLeft": "Tout ce que nous pourrions suggérer figure déjà dans votre espace de travail.",
-    "countryUnknown": "Pas encore connu"
+    "nothingLeft": "Tout ce que nous pourrions suggérer figure déjà dans votre espace de travail."
   },
   "team": {
     "title": "Qui participe à la configuration ?",

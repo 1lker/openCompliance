@@ -89,7 +89,7 @@
   inline-size: 20px; block-size: 20px; margin-block-start: 1px; border-radius: var(--radius-inner);
   border: 1.5px solid var(--color-border-emphasized); color: transparent;
 }
-[aria-pressed="true"] > .oc-ob-check { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+[aria-pressed="true"] > .oc-ob-check, [aria-pressed="mixed"] > .oc-ob-check { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
 /* A group the flow filled in: its tick on top, its own list folded under it. */
 .oc-ob-fold { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); }
 .oc-ob-fold[data-on] {

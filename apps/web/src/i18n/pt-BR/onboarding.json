@@ -115,8 +115,7 @@
     "loading": "Carregando os rascunhos…",
     "failed": "Não foi possível carregar os rascunhos.",
     "retry": "Tentar novamente",
-    "nothingLeft": "Tudo o que sugeriríamos já está no seu espaço de trabalho.",
-    "countryUnknown": "Ainda não informado"
+    "nothingLeft": "Tudo o que sugeriríamos já está no seu espaço de trabalho."
   },
   "team": {
     "title": "Quem vai configurar tudo com você?",

@@ -91003,7 +91003,7 @@
             }
           },
           "201": {
-            "description": "Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names",
+            "description": "Risks created at revision 1, active or as drafts, with the suggested assessment and treatment, each linked to the adopted controls its entry names",
             "content": {
               "application/json": {
                 "schema": {
@@ -100719,7 +100719,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason",
+            "description": "Invalid fields, the data shared, role or country is not stated (vendor_details_required), or personal data shared without a data processing agreement reference, link or recorded reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -103259,7 +103259,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "description": "Expected revision is stale, the vendor has ended, nobody has said which data it receives (vendor_details_required), or the request ID belongs to a different change",
             "content": {
               "application/json": {
                 "schema": {
@@ -112925,6 +112925,10 @@
               "ownerMemberId"
             ],
             "properties": {
+              "asDrafts": {
+                "type": "boolean",
+                "description": "Whether the risks stay drafts until someone reassesses them, for a caller that adopts them before anyone has\nlooked at the suggested ratings. Without it they start active."
+              },
               "entryIds": {
                 "type": "array",
                 "items": {
@@ -148309,6 +148313,7 @@
           "use_close_endpoint",
           "vendor_catalog_unavailable",
           "vendor_domain_limit",
+          "vendor_details_required",
           "vendor_ended",
           "vendor_not_ended",
           "vendor_not_proposed",
@@ -171647,7 +171652,11 @@
         ],
         "properties": {
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null while nobody has stated where a proposed vendor processes data."
           },
           "id": {
             "type": "string"
@@ -194681,7 +194690,7 @@
           },
           "draft": {
             "type": "boolean",
-            "description": "Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
+            "description": "Adopted from the starter risk library as a draft and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
           },
           "exceptions": {
             "type": "array",
@@ -229996,7 +230005,10 @@
             "format": "date"
           },
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -230016,7 +230028,15 @@
             ]
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Null, like `processingRole` and `country`, until someone states it. A vendor needs all three before approval."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dispositionConfirmation": {
             "type": [
@@ -230093,7 +230113,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "publicSignals": {
             "oneOf": [
@@ -230451,10 +230478,7 @@
         "required": [
           "name",
           "service",
-          "ownerMemberId",
-          "dataShared",
-          "processingRole",
-          "country"
+          "ownerMemberId"
         ],
         "properties": {
           "contacts": {
@@ -230482,11 +230506,22 @@
             "format": "date"
           },
           "country": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Country where the vendor processes data, up to 160 characters."
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Leave out, like `processingRole` and `country`, while it is not known. An approved vendor needs all three."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dpaReference": {
             "type": [
@@ -230524,7 +230559,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "risk": {
             "oneOf": [

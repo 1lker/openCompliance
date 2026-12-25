@@ -17,7 +17,7 @@ import { catalogMark } from "../vendors/catalog";
 import { catalogQuery } from "../vendors/queries";
 import { Mark } from "../ui/marks/Mark";
 import {
-  NO_PICKS, offeredVendors, policyTemplatesQuery, PROGRAM_GROUPS, programRecordsQuery, startingControls, suggestedPolicies,
+  NO_PICKS, holdsPolicy, offeredVendors, policyTemplatesQuery, PROGRAM_GROUPS, programRecordsQuery, startingControls, suggestedPolicies,
   suggestedRisks, suggestedVendors, type ProgramGroup, type ProgramPicks,
 } from "./programStart";
 import type { MarkRef } from "../ui/marks/manifest";
@@ -63,7 +63,7 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
 
     const controlIds = startingControls(controls.data, packs);
     const policyIds = suggestedPolicies(templates.data, packs);
-    const policies = first(policyIds, templates.data.filter(({ id }) => !held.policies.some(({ templateId }) => templateId === id))
+    const policies = first(policyIds, templates.data.filter((template) => !holdsPolicy(held, template))
       .map((template) => ({ id: template.id, label: templateIn(template, language).template.title })));
     const riskIds = suggestedRisks(risks.data, answers);
     const offeredRisks = first(riskIds, risks.data.entries.filter(({ riskId }) => riskId === null).map(({ id, title }) => ({ id, label: title })));
@@ -97,6 +97,12 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
     choices,
     suggested,
     picks,
+    /** What the registers already hold, so that the last page of a setup taken up again does not offer to start it. */
+    held: {
+      controls: controls.data !== undefined && packs.length > 0 && choices.controls.length === 0,
+      policies: (records.data?.policies.length ?? 0) > 0,
+      risks: risks.data?.entries.some(({ riskId }) => riskId !== null) ?? false,
+    },
     isReady,
     isFailed: failed.length > 0,
     hasChoices: PROGRAM_GROUPS.some((group) => choices[group].length > 0),
@@ -131,14 +137,14 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
 export type ProgramStart = ReturnType<typeof useProgramStart>;
 
 /** The step's groups, each ticked from the answers, with its own list to change under it. */
-export function ProgramStep({ start }: { start: ProgramStart }) {
+export function ProgramStep({ start, onRetry }: { start: ProgramStart; onRetry: () => void }) {
   const { t } = useTranslation("onboarding");
   const [open, setOpen] = useState<ProgramGroup>();
   const [showsAll, setShowsAll] = useState<readonly ProgramGroup[]>([]);
   const { choices, picks, suggested } = start;
 
   if (start.isFailed) {
-    return <Notice status="error" title={t("start.failed")} action={<Button label={t("start.retry")} variant="secondary" onClick={start.retry} />} />;
+    return <Notice status="error" title={t("start.failed")} action={<Button label={t("start.retry")} variant="secondary" onClick={onRetry} />} />;
   }
   if (!start.isReady) return <OnboardingNote>{t("start.loading")}</OnboardingNote>;
   const groups = PROGRAM_GROUPS.filter((group) => choices[group].length > 0);
@@ -159,7 +165,7 @@ export function ProgramStep({ start }: { start: ProgramStart }) {
     return (
       <OptionFold key={group} title={t(`start.${group}`)} supporting={t(`start.${group}Detail`)}
         count={t("start.selected", { selected: picked.length, total: all.length })}
-        isSelected={picked.length > 0} onToggle={toggle}
+        isSelected={picked.length > 0} isPartial={picked.length < all.length} onToggle={toggle}
         chooseLabel={t("start.choose")} isOpen={open === group} onOpenChange={(isOpen) => setOpen(isOpen ? group : undefined)}>
         {group === "controls" ? undefined : (
           <>
@@ -170,7 +176,13 @@ export function ProgramStep({ start }: { start: ProgramStart }) {
             </CheckboxList>
             {listed.length < all.length && (
               <Actions>
-                <Button label={t("start.showAll", { total: all.length })} variant="ghost" onClick={() => setShowsAll([...showsAll, group])} />
+                <Button label={t("start.showAll", { total: all.length })} variant="ghost" onClick={(event) => {
+                  // The button goes away, so the focus moves to the first choice it brought.
+                  const list = event.currentTarget.closest("[data-choices]");
+                  const first = all.findIndex((choice) => !listed.includes(choice));
+                  setShowsAll([...showsAll, group]);
+                  requestAnimationFrame(() => list?.querySelectorAll<HTMLElement>('input[type="checkbox"]')[first]?.focus());
+                }} />
               </Actions>
             )}
           </>

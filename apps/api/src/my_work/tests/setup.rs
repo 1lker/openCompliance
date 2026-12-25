@@ -350,6 +350,54 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
         !step_ids(&setup_step_items(&app, &manager).await).contains(&"risks_assessed".to_owned())
     );
 
+    // A risk adopted as a draft carries a rating nobody chose, so the step waits until it is reassessed.
+    let (status, library) = call(&app, "/api/starter-risks", Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{library}");
+    let (status, adopted) = call(
+        &app,
+        "/api/starter-risks/adoptions",
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "setup-risk-draft",
+            "libraryVersion": library["version"],
+            "entryIds": ["phishing"],
+            "ownerMemberId": "manager",
+            "asDrafts": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    assert!(
+        step_ids(&setup_step_items(&app, &manager).await).contains(&"risks_assessed".to_owned())
+    );
+    let draft = adopted["adoption"]["created"][0]["riskId"]
+        .as_str()
+        .unwrap();
+    let (status, confirmed) = call(
+        &app,
+        &format!("/api/program/risks/{draft}/revisions"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "setup-risk-confirm",
+            "expectedRevision": 1,
+            "title": "Phishing",
+            "riskStatement": "Someone could hand over a password.",
+            "ownerMemberId": "manager",
+            "likelihood": "high",
+            "impact": "high",
+            "treatment": {"strategy": "mitigate", "rationale": "Training."},
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{confirmed}");
+    assert!(
+        !step_ids(&setup_step_items(&app, &manager).await).contains(&"risks_assessed".to_owned())
+    );
+
     // 7. Creating an engagement without an auditor switches auditor_invited to "invite";
     //    inviting an auditor removes it.
     sqlx::query(

@@ -301,10 +301,14 @@ pub(crate) struct VendorFields {
     /// The service provided, up to 2,000 characters after trimming.
     pub(super) service: String,
     pub(super) owner_member_id: String,
-    pub(super) data_shared: DataShared,
-    pub(super) processing_role: ProcessingRole,
+    /// Leave out, like `processingRole` and `country`, while it is not known. An approved vendor needs all three.
+    #[serde(default)]
+    pub(super) data_shared: Option<DataShared>,
+    #[serde(default)]
+    pub(super) processing_role: Option<ProcessingRole>,
     /// Country where the vendor processes data, up to 160 characters.
-    pub(super) country: String,
+    #[serde(default)]
+    pub(super) country: Option<String>,
     #[serde(default)]
     pub(super) contract_reference: Option<String>,
     #[serde(default)]
@@ -355,7 +359,7 @@ impl VendorFields {
         }
         self.name = text(&self.name, TITLE_MAX)?;
         self.service = text(&self.service, TEXT_MAX)?;
-        self.country = text(&self.country, TITLE_MAX)?;
+        self.country = optional_text(self.country.as_deref(), TITLE_MAX)?;
         self.contract_reference = optional_text(self.contract_reference.as_deref(), TITLE_MAX)?;
         self.dpa_reference = optional_text(self.dpa_reference.as_deref(), TITLE_MAX)?;
         self.legal_entity = optional_text(self.legal_entity.as_deref(), TITLE_MAX)?;
@@ -390,9 +394,9 @@ impl VendorFields {
             name: String::new(),
             service: String::new(),
             owner_member_id: String::new(),
-            data_shared: DataShared::None,
-            processing_role: ProcessingRole::None,
-            country: String::new(),
+            data_shared: None,
+            processing_role: None,
+            country: None,
             contract_reference: None,
             contract_signed_on: None,
             dpa_reference: None,

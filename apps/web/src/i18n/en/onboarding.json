@@ -113,8 +113,7 @@
     "loading": "Loading the drafts…",
     "failed": "Could not load the drafts.",
     "retry": "Try again",
-    "nothingLeft": "Everything we would suggest is already in your workspace.",
-    "countryUnknown": "Not known yet"
+    "nothingLeft": "Everything we would suggest is already in your workspace."
   },
   "team": {
     "title": "Who is setting this up with you?",

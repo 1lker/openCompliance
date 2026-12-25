@@ -115,8 +115,7 @@
     "loading": "Cargando los borradores…",
     "failed": "No se pudieron cargar los borradores.",
     "retry": "Volver a intentar",
-    "nothingLeft": "Todo lo que sugeriríamos ya está en su espacio de trabajo.",
-    "countryUnknown": "Aún no se conoce"
+    "nothingLeft": "Todo lo que sugeriríamos ya está en su espacio de trabajo."
   },
   "team": {
     "title": "¿Quién le ayudará con la configuración?",

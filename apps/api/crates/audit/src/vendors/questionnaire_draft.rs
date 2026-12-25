@@ -194,7 +194,7 @@ fn normalize_answer(
 #[derive(FromRow)]
 struct DraftVendorScope {
     status: VendorStatus,
-    data_shared: DataShared,
+    data_shared: Option<DataShared>,
     tier: Option<Tier>,
     #[sqlx(json(nullable))]
     tier_answers: Option<BTreeMap<String, String>>,
@@ -223,8 +223,7 @@ pub(super) fn normalize_stored_answers_for_vendor(
 ) -> Result<BTreeMap<String, QuestionnaireDraftAnswer>, AppError> {
     let (normalized_answers, _) = normalize_draft_for_vendor(
         set,
-        Some(tier),
-        data_shared,
+        Some((tier, data_shared)),
         tier_answers,
         answers,
         Vec::new(),
@@ -235,14 +234,14 @@ pub(super) fn normalize_stored_answers_for_vendor(
 
 fn normalize_draft_for_vendor(
     set: &QuestionSet,
-    tier: Option<Tier>,
-    data_shared: DataShared,
+    // The tier with the data shared it rests on, or nothing before the vendor has a tier.
+    tier: Option<(Tier, DataShared)>,
     tier_answers: Option<&BTreeMap<String, String>>,
     answers: BTreeMap<String, QuestionnaireDraftAnswer>,
     excluded_rule_ids: Vec<String>,
     out_of_scope: OutOfScope,
 ) -> Result<(BTreeMap<String, QuestionnaireDraftAnswer>, Vec<String>), AppError> {
-    let Some(tier) = tier else {
+    let Some((tier, data_shared)) = tier else {
         return match out_of_scope {
             OutOfScope::Reject => Err(conflict(ErrorCode::TierRequired)),
             OutOfScope::Drop => Ok((BTreeMap::new(), Vec::new())),
@@ -359,8 +358,7 @@ pub(super) async fn prune_stored_drafts_for_vendor(
     for row in rows {
         let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
             set,
-            Some(tier),
-            data_shared,
+            Some((tier, data_shared)),
             tier_answers,
             row.answers.clone(),
             row.excluded_rule_ids.clone(),
@@ -474,8 +472,7 @@ pub async fn read(
     if let Some(mut saved) = draft.take() {
         let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
             questions::shipped()?,
-            scope.tier,
-            scope.data_shared,
+            scope.tier.zip(scope.data_shared),
             scope.tier_answers.as_ref(),
             saved.answers,
             saved.excluded_rule_ids,
@@ -554,11 +551,11 @@ pub async fn save(
     }
     let tier = scope
         .tier
+        .zip(scope.data_shared)
         .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
     let (answers, excluded_rule_ids) = normalize_draft_for_vendor(
         set,
         Some(tier),
-        scope.data_shared,
         scope.tier_answers.as_ref(),
         input.answers,
         input.excluded_rule_ids,

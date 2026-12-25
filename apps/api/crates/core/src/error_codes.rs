@@ -816,6 +816,7 @@ define_error_codes! {
     UseCloseEndpoint => "use_close_endpoint",
     VendorCatalogUnavailable => "vendor_catalog_unavailable",
     VendorDomainLimit => "vendor_domain_limit",
+    VendorDetailsRequired => "vendor_details_required",
     VendorEnded => "vendor_ended",
     VendorNotEnded => "vendor_not_ended",
     VendorNotProposed => "vendor_not_proposed",

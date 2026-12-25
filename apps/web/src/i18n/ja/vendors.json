@@ -273,6 +273,7 @@
   "recordReview": "レビューを記録",
   "startReview": "レビューを開始",
   "editDetails": "詳細を編集",
+  "addDetails": "詳細を追加",
   "assessRisk": "リスクを評価",
   "reopenVendor": "ベンダーの利用を再開",
   "offboard": "利用を終了",
@@ -421,6 +422,7 @@
   "vendor_not_proposed": "このベンダーの承認判断は完了しています。",
   "approval_required": "利用中にする前にベンダーを承認してください。",
   "tier_required": "レビューを記録する前にランク判定の質問に回答してください。",
+  "vendor_details_required": "先に、このベンダーが受け取るデータ、処理上の役割、国を入力してください。",
   "role_not_allowed": "現在の役割ではベンダーを変更できません。",
   "review_date_in_future": "レビュー日に未来の日付は指定できません。",
   "review_evidence_required": "ベンダーのランクに応じて必要な項目を確認してください。",
@@ -677,7 +679,9 @@
     "overdueFindings": "期限超過の指摘事項",
     "openFindings": "未完了の指摘事項",
     "closedFindings": "完了した指摘事項",
-    "late": "期限超過"
+    "late": "期限超過",
+    "noDetails": "このベンダーの詳細がまだ揃っていません。",
+    "detailsWhy": "ランクの判定と承認には、共有データ、処理上の役割、国が必要です。"
   },
   "signalChanges": {
     "title": "変更点",

@@ -14,7 +14,7 @@ import {
 } from "../framework-packs/frameworkFamilies";
 import { packKeys, packsQuery } from "../framework-packs/queries";
 import { activatePacks, type PackSummary } from "../framework-packs/transport";
-import { hideFirstRun, markFirstRunOpened } from "../home/FirstRunGuide";
+import { hideFirstRun, markFirstRunOpened, markSetupFinishing } from "../home/FirstRunGuide";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "../members/BulkInviteResultsDialog";
 import { readInvitationList, type InvitedPerson } from "../members/bulkInvite";
@@ -100,7 +100,8 @@ function activationPack(entry: FrameworkEntry): PackSummary | undefined {
  * settle the company, its frameworks, its tools, the drafts its program starts with and its first teammates, with
  * the workspace taking shape beside them. Every suggestion is shown to be changed. Nothing is saved before Finish: then the name, website and logo,
  * the frameworks, the company profile, the drafts and the invitations are written through the routes each already has, in an
- * order that can be picked up again after a failure. Leaving early saves nothing; Home offers the flow again.
+ * order that can be picked up again after a failure. Leaving early saves nothing. Home offers the flow again, also when
+ * the page closed before Finish was through: the answers are saved by then, and only what is missing is offered.
  */
 export default function FirstSignIn({ access, onNavigate, onClose }: {
   access: WorkspaceAccess;
@@ -243,6 +244,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
 
   const finish = useMutation({
     mutationFn: async () => {
+      markSetupFinishing(access);
       const once = async (key: string, write: () => Promise<void>) => {
         if (written.current.has(key)) return;
         await write();
@@ -307,7 +309,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           try {
             await createProgram(access, queryClient, {
               picks: start.picks, packs: pickedPacks, templates: start.templates, vendors: start.vendors, answers,
-              workspaceName: trimmed, language: start.language, countryUnknown: t("start.countryUnknown"),
+              workspaceName: trimmed, language: start.language,
               requestIdFor: (content) => {
                 const id = requestIds.current.get(content) ?? createRequestId();
                 requestIds.current.set(content, id);
@@ -514,7 +516,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     content = (
       <>
         <OnboardingStep title={t("start.title")} titleRef={titleRef} lede={offersDrafts ? t("start.lede") : undefined}>
-          <ProgramStep start={start} />
+          <ProgramStep start={start} onRetry={() => { start.retry(); titleRef.current?.focus(); }} />
           {offersDrafts && (
             <Actions><Button label={t("start.without")} variant="ghost" onClick={withoutDrafts} /></Actions>
           )}
@@ -560,12 +562,12 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
             first && firstHref
               ? { key: "connect", lead: t("done.connect", { name: providerDisplay[first].label }), supporting: t("done.connectDetail"), action: <ActionLink href={firstHref} label={t("done.connectAction")} /> }
               : { key: "connect", lead: t("done.connectors"), supporting: t("done.connectorsDetail"), action: <ActionLink href={workspaceHref("connectors")} label={t("done.connectAction")} /> },
-            created.controls.length === 0
-              ? { key: "controls", lead: t("done.controls"), supporting: t("done.controlsDetail"), action: <ActionLink href={workspaceHref("controls", { starter: "frameworks" })} label={t("done.controlsAction")} /> }
-              : created.risks.length > 0
-                ? { key: "risks", lead: t("done.risks"), supporting: t("done.risksDetail"), action: <ActionLink href={workspaceHref("risk-register")} label={t("done.controlsAction")} /> }
+            created.risks.length > 0 || start.held.risks
+              ? { key: "risks", lead: t("done.risks"), supporting: t("done.risksDetail"), action: <ActionLink href={workspaceHref("risk-register")} label={t("done.controlsAction")} /> }
+              : created.controls.length === 0 && !start.held.controls
+                ? { key: "controls", lead: t("done.controls"), supporting: t("done.controlsDetail"), action: <ActionLink href={workspaceHref("controls", { starter: "frameworks" })} label={t("done.controlsAction")} /> }
                 : { key: "controls", lead: t("done.ownControls"), supporting: t("done.ownControlsDetail"), action: <ActionLink href={workspaceHref("controls")} label={t("done.controlsAction")} /> },
-            created.policies.length > 0
+            created.policies.length > 0 || start.held.policies
               ? { key: "policies", lead: t("done.drafts"), supporting: t("done.draftsDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> }
               : { key: "policies", lead: t("done.policies"), supporting: t("done.policiesDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> },
           ]} />

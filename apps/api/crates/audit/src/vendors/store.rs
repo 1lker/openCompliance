@@ -374,7 +374,7 @@ pub(super) async fn revise(
                 if let Some(catalog_vendor_id) = change.catalog_vendor_id {
                     link_catalog_vendor(&mut tx, &member, id, catalog_vendor_id).await?;
                 }
-                if let Some(tier) = next.tier
+                if let (Some(tier), Some(data_shared)) = (next.tier, next.data_shared)
                     && (next.data_shared != before.data_shared
                         || next.tier != before.tier
                         || next.tier_answers != before.tier_answers)
@@ -384,7 +384,7 @@ pub(super) async fn revise(
                         &member.workspace_id,
                         id,
                         tier,
-                        next.data_shared,
+                        data_shared,
                         next.tier_answers.as_ref(),
                     )
                     .await?;

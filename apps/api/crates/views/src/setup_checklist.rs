@@ -740,8 +740,16 @@ pub(crate) async fn count_records(
     .await?;
     let (assessed, risks) = pair(
         connection,
+        // A draft's rating and treatment are the library's: they count once someone has reassessed the risk.
         "SELECT count(*) FILTER (WHERE latest.likelihood IS NOT NULL AND latest.impact IS NOT NULL
-                                   AND latest.treatment_strategy IS NOT NULL),
+                                   AND latest.treatment_strategy IS NOT NULL
+                                   AND NOT EXISTS (
+                    SELECT 1 FROM starter_risk_adoption_entries adopted
+                    JOIN starter_risk_adoptions batch
+                      ON (batch.workspace_id, batch.id) = (adopted.workspace_id, adopted.adoption_id)
+                    WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
+                      AND batch.as_drafts AND adopted.reassessed_revision IS NULL
+                )),
                 count(*)
          FROM program_risks risk
          CROSS JOIN LATERAL (

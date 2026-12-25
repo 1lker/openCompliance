@@ -76,8 +76,8 @@ function fieldRows(tiering: Tiering): FieldRow[] {
       const answer = vendor.tierAnswers?.[question.id];
       return answer ? tierAnswer(answer, question.options.find((option) => option.id === answer)?.label ?? answer) : null;
     })),
-    textRow(translate("dataShared"), (vendor) => dataSharedLabels[vendor.dataShared]),
-    textRow(translate("processingRole"), (vendor) => processingRoleLabels[vendor.processingRole]),
+    textRow(translate("dataShared"), (vendor) => vendor.dataShared && dataSharedLabels[vendor.dataShared]),
+    textRow(translate("processingRole"), (vendor) => vendor.processingRole && processingRoleLabels[vendor.processingRole]),
     textRow(translate("country"), (vendor) => vendor.country),
     textRow(translate("legalEntity"), (vendor) => vendor.legalEntity),
     textRow(translate("website"), (vendor) => vendor.website),

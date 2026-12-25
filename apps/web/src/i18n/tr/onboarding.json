@@ -113,8 +113,7 @@
     "loading": "Taslaklar yükleniyor…",
     "failed": "Taslaklar yüklenemedi.",
     "retry": "Tekrar dene",
-    "nothingLeft": "Önereceğimiz her şey çalışma alanınızda zaten var.",
-    "countryUnknown": "Henüz bilinmiyor"
+    "nothingLeft": "Önereceğimiz her şey çalışma alanınızda zaten var."
   },
   "team": {
     "title": "Bunu sizinle kim kuruyor?",
