@@ -733,10 +733,11 @@ export default function ManagementReviewRecord({
                     key={nc.id}
                     title={nc.title}
                     href={nonconformityHref(nc.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
-                    status={<><SeverityFact severity={nc.severity} isLabelled /><NonconformityStatusText status={nc.status} /></>}
+                    status={<NonconformityStatusText status={nc.status} />}
                     meta={(
                       <InlineFacts>
                         <InlineFact>{t("actionId", { id: nc.id })}</InlineFact>
+                        <InlineFact><SeverityFact severity={nc.severity} /></InlineFact>
                         <InlineFact>{correctiveDueFact(nc)}</InlineFact>
                       </InlineFacts>
                     )}
