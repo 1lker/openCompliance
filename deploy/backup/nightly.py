@@ -6,11 +6,13 @@ After every try the result goes to a small file the app reads: the app tells the
 no backup has finished in time, also when this program does not run at all.
 """
 
+import contextlib
 import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -131,19 +133,19 @@ https://github.com/1lker/openCompliance/blob/main/docs/workspace-recovery.md#res
 def hand_over(folder):
     """Gives the backup to the owner of the backup folder, who can then copy and restore it."""
     owner = BACKUPS.stat()
-    refused = None
+    kept = False
     for path in (*folder.iterdir(), folder):
-        try:
-            path.chmod(0o700 if path == folder else 0o600)
-        except OSError as error:
-            refused = error
-        try:
+        mode = 0o700 if path == folder else 0o600
+        with contextlib.suppress(OSError):
+            path.chmod(mode)
+        with contextlib.suppress(OSError):
             os.chown(path, owner.st_uid, owner.st_gid)
-        except OSError as error:
-            refused = error
-    if refused:
+        # Some refuse, others agree and change nothing: only a look afterwards tells.
+        now = path.stat()
+        kept |= (stat.S_IMODE(now.st_mode), now.st_uid, now.st_gid) != (mode, owner.st_uid, owner.st_gid)
+    if kept:
         # Many network shares and USB disks have one owner and one set of rights for every file.
-        say(f"The disk or share keeps its own rights ({refused.strerror}): it decides who can read the backups.")
+        say("The disk or share keeps its own rights: it decides who can read the backups.")
 
 
 def back_up(now):
@@ -171,18 +173,33 @@ def back_up(now):
     return folder.rename(BACKUPS / now.strftime(STAMP))
 
 
+def delete(path):
+    """Deletes a file or folder. One that cannot be deleted is named and never stops a backup."""
+    try:
+        shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
+        return True
+    except OSError as error:
+        say(f"{path.name} could not be deleted ({error}). Please delete it yourself.")
+        return False
+
+
 def remove(backup):
     """Removes an old backup. Cut off halfway, it is a leftover and never looks like a backup."""
-    shutil.rmtree(backup.rename(BACKUPS / f".unfinished-{backup.name}"))
+    try:
+        leftover = backup.rename(BACKUPS / f".unfinished-{backup.name}")
+    except OSError as error:
+        say(f"The old backup {backup.name} could not be removed ({error}).")
+        return False
+    return delete(leftover)
 
 
 def remove_leftovers():
     """Removes what a try left behind that was cut off, and nothing else."""
     for entry in BACKUPS.iterdir():
         if UNFINISHED.fullmatch(entry.name) and not entry.is_symlink():
-            shutil.rmtree(entry)
+            delete(entry)
     for entry in WORK.iterdir():
-        shutil.rmtree(entry) if entry.is_dir() and not entry.is_symlink() else entry.unlink()
+        delete(entry)
 
 
 def main():
@@ -191,8 +208,8 @@ def main():
         signal.signal(stop, lambda *_: sys.exit(0))
     os.umask(0o077)
     at, keep = settings()
-    newest = newest_backup(datetime.now(timezone.utc))
-    write_status(**({"lastSuccess": iso(started_at(newest))} if newest else {}))
+    write_status()
+    told = None
     say(f"Backing up every day at {at[0]:02}:{at[1]:02} UTC, keeping the newest {keep}.")
     # Counted on a clock nobody can set.
     next_try = time.monotonic()
@@ -204,18 +221,23 @@ def main():
                 if not MARKER.is_file():
                     raise RuntimeError(f"the backup folder has no {MARKER.name} file; is its disk mounted?")
                 newest = newest_backup(now)
+                if newest and newest != told:
+                    # Also puts right what was written while the clock was wrong.
+                    write_status(lastSuccess=iso(started_at(newest)))
+                    told = newest
                 if not newest or started_at(newest) < last_due(now, at):
                     remove_leftovers()
                     say("Starting a backup.")
                     made = back_up(now)
                     size = sum(path.stat().st_size for path in made.iterdir())
                     failures = 0
+                    told = made
                     write_status(lastSuccess=iso(now), lastTry=iso(now), failed=False)
                     say(f"Finished backup {made.name}, {size / 1_000_000:.1f} MB.")
                     # Only a new backup makes an old one go, so failures never use up the good ones.
                     for old in finished_backups(now)[:-keep]:
-                        remove(old)
-                        say(f"Removed backup {old.name}: {keep} newer ones are kept.")
+                        if remove(old):
+                            say(f"Removed backup {old.name}. The newest {keep} are kept.")
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             wait = RETRY_AFTER_SECONDS[min(failures, len(RETRY_AFTER_SECONDS) - 1)]
             failures += 1
