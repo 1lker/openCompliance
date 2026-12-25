@@ -58,6 +58,8 @@ export type AssignCopy = {
   openTitle: string;
   subtitle: string;
   severityDescription: string;
+  /** What the owner gets to read through the task that they could not read before. */
+  ownerSees?: string;
   dueDescription?: string;
   itemNoun?: string;
 };
@@ -292,6 +294,7 @@ export default function AssignTaskDrawer({
           <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={[task?.owner, suggested].filter((person) => person != null)} />
+          {copy.ownerSees && <Text color="secondary">{copy.ownerSees}</Text>}
           {existingTask ? (
             (task?.severity || fixedDue) && (
               <TightStack>

@@ -44307,6 +44307,7 @@ export interface components {
             dueReason?: string | null;
             /** Format: date-time */
             failedAt: string;
+            findingDetail?: components["schemas"]["TaskFinding"] | null;
             fixDocument?: components["schemas"]["FixDocument"] | null;
             /**
              * Format: date-time
@@ -49834,6 +49835,20 @@ export interface components {
          * @enum {string}
          */
         TaskCheckResult: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /**
+         * @description The external finding a task names, as its assignee reads it on the task. It holds no report
+         *     file and no reference to one: those stay on the finding.
+         */
+        TaskFinding: {
+            /**
+             * Format: date
+             * @description The day of the assessment the newest report describes; absent before the first one.
+             */
+            assessedOn: string | null;
+            /** @description The summary of the newest report; absent before the first one. */
+            reportSummary: string | null;
+            scope: string;
+        };
         TaskObservation: {
             detail: string;
             label: string;

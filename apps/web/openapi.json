@@ -204509,6 +204509,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "findingDetail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskFinding",
+                "description": "What the external finding is about, read through the task by the member who owns it while the\ntask is open; absent for everyone else, in lists and on other sources."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "fixDocument": {
             "oneOf": [
               {
@@ -223265,6 +223276,35 @@
           "insufficient_evidence",
           "not_applicable"
         ]
+      },
+      "TaskFinding": {
+        "type": "object",
+        "description": "The external finding a task names, as its assignee reads it on the task. It holds no report\nfile and no reference to one: those stay on the finding.",
+        "required": [
+          "scope",
+          "reportSummary",
+          "assessedOn"
+        ],
+        "properties": {
+          "assessedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the assessment the newest report describes; absent before the first one."
+          },
+          "reportSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The summary of the newest report; absent before the first one."
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
       },
       "TaskObservation": {
         "type": "object",

@@ -1551,6 +1551,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "The owner of a remediation task for an external finding reads its scope, severity and latest report summary on the task until the task closes.",
     "task": {
       "repeat": {
         "none": "Does not repeat",

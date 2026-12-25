@@ -1574,6 +1574,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Il responsabile di un’attività di intervento correttivo per un rilievo esterno ne legge nell’attività l’ambito, la gravità e la sintesi dell’ultimo rapporto fino alla chiusura.",
     "task": {
       "repeat": {
         "none": "Non si ripete",

@@ -115,6 +115,7 @@ export function AssignFindingRemediationDrawer({
     openTitle: t("assignRemediation"),
     subtitle: findingTitle,
     severityDescription: severityDescription(isConfirmed),
+    ownerSees: t("ownerSeesFinding"),
   };
 
   return (
