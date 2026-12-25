@@ -41,6 +41,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
   CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
   semicolons or tabs is read also below a title row.
+- With outgoing email, a visitor confirms a Trust Center document request from an email before it reaches the team. Program
+  managers can decline all waiting requests at once, and block addresses and domains under **Blocked senders**. A public
+  form sends at most three emails a day to an address that has not confirmed. A request whose email cannot be sent still
+  reaches the team, marked **Address not confirmed**. In the API, the answer to a document request says so in
+  `confirmByEmail`, and a request in `emailConfirmedAt`. Migration `0688_trust_center_request_confirmation`
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`

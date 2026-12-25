@@ -13068,6 +13068,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/access-requests/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmTrustCenterAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/trust-center/{slug}/access-requests/unconfirmed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readUnconfirmedTrustCenterAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/access/{token}": {
         parameters: {
             query?: never;
@@ -14918,6 +14950,22 @@ export interface paths {
         get: operations["listTrustCenterAccessRequests"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/access-requests/decline-waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["declineWaitingTrustCenterAccessRequests"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17305,9 +17353,14 @@ export interface components {
         };
         /**
          * @description Response to a visitor's request. The same answer is given whether the address already had a
-         *     waiting request or not.
+         *     waiting request, was blocked or neither.
          */
         AccessRequestReceived: {
+            /**
+             * @description Whether the visitor must confirm their address, from the email they get, before the team
+             *     sees the request. False on a server that sends no email.
+             */
+            confirmByEmail: boolean;
             received: boolean;
         };
         /**
@@ -22870,6 +22923,10 @@ export interface components {
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
+        /** @description The token from the email that asks a visitor to confirm their request. */
+        ConfirmAccessRequest: {
+            token: string;
+        };
         ConfirmDocumentPin: {
             /**
              * Format: int32
@@ -26212,6 +26269,22 @@ export interface components {
             /** @description Note kept with the decision, up to 2,000 characters. It is not sent to the requester. */
             reason?: string | null;
             workspaceId: string;
+        };
+        /** @description Request body to decline many waiting access requests at once. */
+        DeclineWaitingRequests: {
+            memberId: string;
+            /** @description The requests the member saw, 1 to 200. One that was decided since stays as it is. */
+            requestIds: string[];
+            workspaceId: string;
+        };
+        /** @description Response after declining many waiting requests. */
+        DeclinedWaitingRequests: {
+            access: components["schemas"]["Member"];
+            /**
+             * Format: int64
+             * @description How many requests this call declined.
+             */
+            declined: number;
         };
         /** @description Assessment stored in the receipt and returned on the connection view. */
         DeelAssessment: {
@@ -52353,6 +52426,12 @@ export interface components {
             documents: components["schemas"]["AccessRequestDocument"][];
             /** Format: int64 */
             downloadCount: number;
+            /**
+             * Format: date-time
+             * @description When the requester confirmed that the address is theirs; null when they did not, because
+             *     the server could not send them the email that asks.
+             */
+            emailConfirmedAt: string | null;
             /** Format: date-time */
             expiresAt: string | null;
             id: string;
@@ -52603,6 +52682,8 @@ export interface components {
              *     only while the server can send email.
              */
             autoApproveDomains: string[];
+            /** @description Addresses and domains whose access requests, questionnaires and subscriptions are dropped. */
+            blockedSenders: string[];
             brandAccent: components["schemas"]["BrandAccent"] | null;
             /** @description Security commitments the public page shows, in order. */
             commitments: components["schemas"]["TrustCenterCommitment"][];
@@ -52690,6 +52771,17 @@ export interface components {
             starterEntryId: string;
             /** @description The policy's name in the pack list. */
             title: string;
+        };
+        /** @description What a visitor is about to confirm. */
+        UnconfirmedRequest: {
+            /** @description Public titles of the requested documents that are still shared on request. */
+            documents: string[];
+            /** @description The address that receives the access link. */
+            email: string;
+            /** @description What was typed with the request, which the team reads once it is confirmed. */
+            name: string;
+            organisation: string;
+            purpose: string | null;
         };
         UndoPersonDeparture: {
             memberId: string;
@@ -53185,6 +53277,8 @@ export interface components {
             accessDays?: number | null;
             /** @description The full list of work domains approved on arrival; omitted preserves it. */
             autoApproveDomains?: string[] | null;
+            /** @description The full list of addresses and domains whose requests are dropped; omitted preserves it. */
+            blockedSenders?: string[] | null;
             brandAccent?: components["schemas"]["BrandAccent"] | null;
             /** @description The full list of security commitments, in order; omitted preserves it. */
             commitments?: components["schemas"]["TrustCenterCommitment"][] | null;
@@ -122444,7 +122538,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Request received. A repeated request from an address that already waits adds the documents to it */
+            /** @description Request received. With outgoing email, the visitor first confirms their address from the email they get. A repeated request from an address that already waits adds the documents to it */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -122473,6 +122567,103 @@ export interface operations {
             };
             /** @description Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmTrustCenterAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Address confirmed; the team can now decide on the request */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown, expired or used link, or none of the documents is still shared on request */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests are waiting; the link still works later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readUnconfirmedTrustCenterAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description What the visitor is about to confirm; nothing changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnconfirmedRequest"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown, expired or used link, or none of the documents is still shared on request */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -131234,6 +131425,66 @@ export interface operations {
                 };
             };
             /** @description Access requests could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    declineWaitingTrustCenterAccessRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclineWaitingRequests"];
+            };
+        };
+        responses: {
+            /** @description The named requests that still waited are declined, each recorded in Activity. Others, and IDs this workspace does not have, are left out of the count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclinedWaitingRequests"];
+                };
+            };
+            /** @description Invalid decision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decisions could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;

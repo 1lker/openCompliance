@@ -43,6 +43,19 @@
     "done": "Sie haben die Mitteilungen abbestellt.",
     "invalid": "Wenn Sie diesen Link bereits verwendet haben, sind Sie abgemeldet. Andernfalls verwenden Sie den Abmeldelink in der letzten E-Mail mit einer Mitteilung."
   },
+  "request": {
+    "sentTitle": "Prüfen Sie Ihren Posteingang",
+    "sent": "Öffnen Sie den Link in unserer E-Mail, um Ihre Anfrage zu bestätigen.",
+    "sentLimit": "Wir senden höchstens drei E-Mails pro Tag.",
+    "title": "Anfrage bestätigen",
+    "description": "Das Team sieht Ihre Dokumentenanfrage, sobald Sie sie bestätigen.",
+    "asked": "Das Team sieht diese Angaben, sobald Sie bestätigen. Wenn sie nicht von Ihnen stammen, bestätigen Sie nicht.",
+    "submit": "Anfrage bestätigen",
+    "done": "Anfrage gesendet. Bei Genehmigung erhalten Sie einen privaten Link.",
+    "invalid": "Wenn Sie bereits bestätigt haben, wurde Ihre Anfrage gesendet. Andernfalls fragen Sie die Dokumente erneut an, um einen neuen Link zu erhalten.",
+    "failure": "Ihre Anfrage konnte nicht bestätigt werden. Versuchen Sie es erneut.",
+    "purpose": "Zweck"
+  },
   "privacy": {
     "title": "Datenschutzanfrage",
     "emailHint": "Das Datenschutzteam antwortet an diese Adresse und bittet Sie gegebenenfalls um einen Identitätsnachweis.",
