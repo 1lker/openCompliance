@@ -300,6 +300,8 @@ test("a new policy drawer names what is missing, restores focus on cancel, and c
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("main").getByText("Scanned.pdf")).toBeVisible();
   await expect(page.getByRole("main").getByText("Pictures or embedded files were left out: Remote work.docx")).toBeVisible();
+  // The scan is not among them: it never reaches the server.
+  expect(imports.map(({ fileName }) => fileName)).toEqual(["Vendor access.md", "Remote work.docx"]);
   expect(imports.slice(0, 1).map(({ fileName, fileContent }) => [fileName, Buffer.from(fileContent, "base64").toString("utf8")])).toEqual([
     ["Vendor access.md", "# Vendor access policy\n\nVendors get access only for contracted work, for 72¹ hours."],
   ]);

@@ -12,9 +12,9 @@ In **Policies**, open the menu beside **New policy** and choose **Import policie
 
 A Word file keeps its headings, lists, tables, links, and bold and italic text. After the import, the app names each file whose draft differs from it, and says how:
 
-- **Left out:** pictures and embedded files, text boxes, footnotes and endnotes, headers and footers with words or pictures, comments, and symbols and checkboxes from Word's older form fields.
-- **Changed:** tracked changes count as accepted. Merged cells and tables inside tables are split into plain cells. Raised or lowered text stands on the line, so 72¹ reads 721, and equations are written on one line.
-- **In the draft without its mark:** struck-out text, and hidden text that Word does not show.
+- **Left out:** pictures and embedded files, text boxes, footnotes and endnotes, headers and footers that hold more than the page number, comments, symbols, checkboxes and drop-down choices from Word's older form fields, and list numbers that Word takes from a list style.
+- **Changed:** tracked changes count as accepted. Merged cells are split into plain cells, and the cells of a table inside a table are joined as plain text in the cell around it. Raised or lowered text stands on the line, so 72¹, for example, reads 721. Equations are written on one line without fraction bars, so a fraction a/b reads ab.
+- **In the draft without its mark:** struck-out text, and hidden text that Word does not show, whether set on the text itself or by its style.
 - **Parts may have been left out.** The app could not look through the file. Compare the whole draft with it.
 
 A PDF only says where its letters stand, so headings, paragraphs, lists and tables are worked out from the size and place of the text. **Compare the draft with the PDF before you submit it.** When you have the Word file, import that instead.

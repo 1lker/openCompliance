@@ -124,6 +124,8 @@ function sheetHead(part: Uint8Array): { text: string; isCut: boolean } {
 }
 
 function parseXml(text: string): Document | null {
+  // No Office program writes one, and the entities it can declare may unfold without end.
+  if (text.includes("<!DOCTYPE")) throw new UnreadableFileError("A part of the file declares a document type");
   const parsed = new DOMParser().parseFromString(text, "application/xml");
   return parsed.getElementsByTagName("parsererror").length > 0 ? null : parsed;
 }

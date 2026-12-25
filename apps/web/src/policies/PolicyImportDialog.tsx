@@ -55,6 +55,7 @@ const DOUBT_LABELS: Record<ImportDoubt["kind"], string> = {
   get headers() { return translate("policies.headersLeftOut"); },
   get comments() { return translate("policies.commentsLeftOut"); },
   get symbols() { return translate("policies.symbolsLeftOut"); },
+  get numbers() { return translate("policies.listNumbersLeftOut"); },
   get tracked() { return translate("policies.trackedChangesAccepted"); },
   get tables() { return translate("policies.mergedCellsSplit"); },
   get raised() { return translate("policies.raisedTextLevel"); },
