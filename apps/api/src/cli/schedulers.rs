@@ -893,6 +893,15 @@ pub(super) async fn start_and_layer(
         router = configs.layer(router, config);
     }
 
+    // The public example runs it too: its accounts are made up and read from no connector, and
+    // without it the list of accounts would stay empty there.
+    let system_accounts = (background || state.access.approval_example).then(|| {
+        tokio::spawn(open_compliance_audit::system_accounts::schedule::run(
+            state.clone(),
+            crate::router::account_readers::registry,
+            configs.0.clone(),
+        ))
+    });
     let access_review_schedule = background.then(|| {
         tokio::spawn(access_reviews::schedule::run(
             state.clone(),
@@ -921,6 +930,7 @@ pub(super) async fn start_and_layer(
         overdue_access_reviews,
         ending_proofs,
         access_review_schedule,
+        system_accounts,
         interrupted_reads,
         receipt_cleanup,
         evidence_retention_job,
