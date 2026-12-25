@@ -2513,7 +2513,7 @@
     "comparePdf": "Soruları PDF ile karşılaştırın",
     "pdfAsCsv": "PDF'te doldurulacak form alanı yok, bu nedenle yanıtlarınız CSV olarak dışa aktarılacak.",
     "pdfNotRead": "Okunamadı, örneğin tarama olduğu için",
-    "pdfTables": "Bir tabloda eksik veya yarım kalmış sorular olabilir",
+    "pdfTables": "Sorular eksik veya bölünmüş olabilir",
     "pdfOnPages_one": "{{reason}} (sayfa {{pages}}).",
     "pdfOnPages_other": "{{reason}} (sayfa {{pages}}).",
     "filePdfLocked": "Bu PDF parolayla korunuyor. Parolayı kaldırıp yeniden yükleyin.",
