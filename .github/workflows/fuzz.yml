@@ -1,12 +1,12 @@
 name: Parser fuzzing
-# Runs the import parsers' fuzz targets (scripts/security-scan/fuzz) for a fixed time each week:
-# Prowler JSON, uploaded evidence files, CSV redaction, change record CSV fields, and the
-# migration archives. A crash fails the run and its input is uploaded as an artifact; reproduce it
-# locally as scripts/security-scan.md describes. Nothing here runs for pull requests.
-# Scheduled runs happen only on the public upstream repository, where standard runners are free.
+# Runs the fuzz targets for files and answers that people outside can send (scripts/security-scan/fuzz)
+# for a fixed time: evidence and scanner files, CSV, migration archives, customer questionnaires, Word
+# policies, publishers' framework files and SAML answers.
+# security-daily.yml runs this every night. A crash fails the run; the crashing input goes to code
+# scanning, where only maintainers see it, because this repository's logs and artifacts are public.
+# Nothing here runs for pull requests.
 on:
-  schedule:
-    - cron: "47 4 * * 6"
+  workflow_call:
   workflow_dispatch:
     inputs:
       seconds:
@@ -26,40 +26,39 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     permissions:
-      actions: read
+      actions: read # read the corpus an earlier night saved
       contents: read
+      security-events: write # upload findings to the Security tab
     env:
       # Same nightly and cargo-fuzz as the local scan (scripts/security-scan.md).
       NIGHTLY: nightly-2026-12-09
       CARGO_FUZZ_VERSION: 0.13.2
-      FUZZ_SECONDS: ${{ inputs.seconds || '300' }}
+      FUZZ_SECONDS: ${{ inputs.seconds || '1800' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Restore the corpus from the last successful run on this branch
+      - name: Restore the newest corpus of this branch
         env:
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY_ID: ${{ github.repository_id }}
         run: |
           set -euo pipefail
-          if ! run_id=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/fuzz.yml/runs" \
-            -f branch="$GITHUB_REF_NAME" -f status=success -F per_page=1 \
-            --jq '.workflow_runs[0].id // empty'); then
-            result="miss (run lookup failed)"
-          elif [[ -z "$run_id" ]]; then
-            result="miss (no successful run yet)"
-          else
-            # Keep partial downloads out of the corpus if the artifact expired or retrieval failed.
-            if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name parser-corpus \
-                --dir "$RUNNER_TEMP/restored-corpus"; then
-              mkdir -p "$RUNNER_TEMP/fuzz"
-              mv "$RUNNER_TEMP/restored-corpus" "$RUNNER_TEMP/fuzz/corpus"
-              result="hit (run $run_id)"
-            else
-              result="miss (artifact unavailable for run $run_id)"
-            fi
+          # A pull request from a fork could upload an artifact of the same name, so only runs of
+          # this repository's own branch count.
+          run_id=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+            -f name=parser-corpus -F per_page=100 --jq "[.artifacts[] | select(.expired | not)
+              | select(.workflow_run.head_branch == \"$GITHUB_REF_NAME\")
+              | select(.workflow_run.head_repository_id == $REPOSITORY_ID)][0].workflow_run.id // empty") || run_id=""
+          result="none"
+          # Partial downloads stay out of the corpus.
+          if [[ -n "$run_id" ]] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+              --name parser-corpus --dir "$RUNNER_TEMP/restored-corpus"; then
+            mkdir -p "$RUNNER_TEMP/fuzz"
+            mv "$RUNNER_TEMP/restored-corpus" "$RUNNER_TEMP/fuzz/corpus"
+            result="run $run_id"
           fi
-          echo "### Parser corpus cache: $result" >> "$GITHUB_STEP_SUMMARY"
+          echo "Corpus restored from: $result" >> "$GITHUB_STEP_SUMMARY"
       - name: Install the nightly toolchain and cargo-fuzz
         run: |
           rustup toolchain install "$NIGHTLY" --profile minimal
@@ -83,40 +82,48 @@ jobs:
           [[ "$FUZZ_SECONDS" =~ ^[1-9][0-9]*$ ]] || { echo "seconds must be a whole number above 0" >&2; exit 2; }
           triple=$(rustc +"$NIGHTLY" -vV | awk '/^host:/ { print $2 }')
           mkdir -p artifacts logs
-          status=0
-          # Two at a time on the runner's four cores, each capped at 2 GB.
+          # Two at a time on the runner's four cores, each capped at 2 GB. Exit codes and logs are
+          # read by fuzz_report.py; the logs show what crashed, so they are never printed here.
           run_target() {
             mkdir -p "corpus/$1"
-            "target/$triple/release/$1" "corpus/$1" -artifact_prefix="artifacts/$1-" \
+            local code=0
+            # The outer redirection hides what bash itself says about a target that a signal ended.
+            { "target/$triple/release/$1" "corpus/$1" -artifact_prefix="artifacts/$1-" \
               -max_total_time="$FUZZ_SECONDS" -max_len=65536 -rss_limit_mb=2048 -timeout=10 \
-              -print_final_stats=1 >"logs/$1.log" 2>&1
+              -print_final_stats=1 >"logs/$1.log" 2>&1 || code=$?; } 2>/dev/null
+            echo "$code" >"logs/$1.exit"
           }
-          for pair in "prowler_json uploaded_evidence" "csv_redaction csv_change_records_public" "migration_archives register_csv"; do
-            pids=()
-            for target in $pair; do run_target "$target" & pids+=("$!"); done
-            for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          running=0
+          for source in fuzz_targets/*.rs; do
+            grep -q 'fuzz_target!' "$source" || continue # a module that targets share
+            if (( running == 2 )); then wait -n; running=1; fi
+            run_target "$(basename "$source" .rs)" &
+            running=$((running + 1))
           done
-          for log in logs/*.log; do
-            printf '### %s\n\n~~~\n%s\n~~~\n' "$(basename "$log" .log)" "$(grep -E '^(stat::|==[0-9]+==ERROR|SUMMARY)' "$log" | head -20)" >>"$GITHUB_STEP_SUMMARY"
-          done
-          if [ -n "$(ls artifacts)" ] || [ "$status" != 0 ]; then
-            echo "A fuzz target crashed or stopped early; see the logs and the fuzz-crashes artifact." >&2
-            exit 1
-          fi
-      - name: Save the corpus for the next weekly run
+          wait
+      - name: Verdict
+        id: verdict
+        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        run: |
+          set -uo pipefail
+          status=0
+          python3 scripts/security-scan/fuzz_report.py "$RUNNER_TEMP/fuzz" "$RUNNER_TEMP/fuzz/findings.sarif" \
+            >> "$GITHUB_STEP_SUMMARY" || status=$?
+          if [ "$status" != 0 ]; then echo "::error::A fuzz target crashed or did not run; the Security tab says which."; fi
+          exit "$status"
+      - name: Upload the findings where only maintainers see them
+        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' && !github.event.repository.private }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/security-scan/findings.py upload "$RUNNER_TEMP/fuzz/findings.sarif"
+      - name: Save the corpus for the next night
+        # Only after a clean night: artifacts are public, and the corpus of a target that crashed stops
+        # short and holds inputs close to the crash. The next night then starts from the last clean one.
+        if: ${{ !cancelled() && steps.verdict.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: parser-corpus
           overwrite: true
           path: ${{ runner.temp }}/fuzz/corpus
           if-no-files-found: error
-          retention-days: 30
-      - name: Upload crashes and logs
-        if: ${{ failure() && steps.fuzz.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-crashes
-          path: |
-            ${{ runner.temp }}/fuzz/artifacts
-            ${{ runner.temp }}/fuzz/logs
           retention-days: 30

@@ -107,11 +107,14 @@ function parse(source: string) {
   if (/<\/?[a-z!][^>]*>|!\[|^\s*\[.+?\]:|^\s*[-+*] \[[ xX]\]/im.test(withoutPictures(source))) return null;
   const doc = schema.nodeFromJSON(markdown.parse(source));
   doc.check();
-  let unsafe = false;
-  doc.descendants(node => {
-    if (node.marks.some(mark => mark.type.name === "link" && !safeLink(mark.attrs.href))) unsafe = true;
+  let unsupported = false;
+  doc.descendants((node, _position, parent) => {
+    // A number without text has nothing to keep: it is left out of the saved text, and a policy that already
+    // holds one opens as plain text, so its other numbers never change.
+    if (parent?.type.name === "orderedList" && node.childCount === 1 && isEmptyParagraph(node.firstChild)) unsupported = true;
+    if (node.marks.some(mark => mark.type.name === "link" && !safeLink(mark.attrs.href))) unsupported = true;
   });
-  return unsafe ? null : doc;
+  return unsupported ? null : doc;
 }
 
 // Compare the source before accepting an import. Allow Markdown spelling
@@ -168,7 +171,7 @@ function serialize(doc: Node, value: string) {
     const parsed = parse(source);
     return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;
   } catch {
-    // An empty numbered item or quote reads back as a document the schema refuses.
+    // An empty quote reads back as a document the schema refuses.
     return null;
   }
 }

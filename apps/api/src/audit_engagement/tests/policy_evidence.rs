@@ -1270,6 +1270,33 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     let p1_aid = assignment_for(&round, "p1");
     let (bilingual_id, bilingual_file) = f.bilingual_policy(&p1_cookie, &p1_aid).await;
     f.acknowledge(&p1_cookie, "p1", &p1_aid, "ho-ack-p1").await;
+    // Exempt in the window, and exempt until before it.
+    for (days_ago, last_day) in [(5, today + Days::new(30)), (60, today - Days::new(20))] {
+        sqlx::query(
+            "WITH person AS (
+                 INSERT INTO policy_directory_people (workspace_id, display_name)
+                 VALUES ($1, 'Exempt Person ' || $3::int) RETURNING id
+             ), proposed AS (
+                 INSERT INTO policy_exceptions (workspace_id, policy_id, policy_revision, person_id, reason,
+                     expires_on, proposed_at, proposed_by_member_id, request_id)
+                 SELECT $1, $2::bigint, 1, id, 'Private reason', $4,
+                        now() - make_interval(days => $3), 'operator', 'exempt-' || $3
+                 FROM person RETURNING id
+             )
+             INSERT INTO policy_exception_decisions (workspace_id, exception_id, decision, reason, decided_at,
+                 decided_by_member_id, request_id)
+             SELECT $1, id, 'approved', 'Private rationale', now() - make_interval(days => $3), 'approver',
+                    'decide-' || $3
+             FROM proposed",
+        )
+        .bind(&f.workspace)
+        .bind(&policy_id)
+        .bind(days_ago)
+        .bind(last_day)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
 
     let eng = f
         .create_and_release(json!({
@@ -1396,6 +1423,76 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     assert!(policy_md.contains(&format!("![Flow](pictures/{picture_digest}.png)")));
     let picture_file = format!("policies/{policy_id}/r1/pictures/{picture_digest}.png");
     assert_eq!(read_entry(&picture_file), picture);
+    // The package and the page name the exception of the window, and neither names the older one.
+    assert_eq!(hp["exceptionCount"], 1, "{hp}");
+    assert_eq!(hp["exceptions"][0]["exempt"], "Exempt Person 5", "{hp}");
+    assert!(
+        policy_md.contains("Exempt Person 5 (person)"),
+        "{policy_md}"
+    );
+    assert!(!policy_md.contains("Exempt Person 60"), "{policy_md}");
+    let policy_of =
+        |engagement: &str| format!("{ENGAGEMENTS}/{engagement}/policies/{policy_id}/revisions/1");
+    let (_, shown) = call(&f.app, &policy_of(&eng_id), &f.auditor, None).await;
+    assert_eq!(shown["policy"]["exceptions"], hp["exceptions"], "{shown}");
+
+    // An engagement that shares redacted copies only says that there is one, not who or why.
+    let restricted = f
+        .create_and_release(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "eng-ho-restricted",
+            "title": "Redacted copies only",
+            "reviewerMemberId": "auditor",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+            "policyVersionSelections": [{"policyId": policy_id, "revision": 1}],
+            "restrictedExportClasses": ["check_receipts"],
+        }))
+        .await;
+    let restricted_id = restricted["id"].as_str().unwrap();
+    let (status, shown) = call(&f.app, &policy_of(restricted_id), &f.auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    let exceptions = &shown["policy"]["exceptions"];
+    assert_eq!(exceptions.as_array().unwrap().len(), 1, "{shown}");
+    for secret in ["Exempt Person", "Private"] {
+        assert!(!exceptions.to_string().contains(secret), "{shown}");
+    }
+
+    // Its retirement ends an exception: inside the window on that day, before it the audit has none.
+    for (days_ago, shown_count) in [(2, 1), (3650, 0)] {
+        let retired_on: NaiveDate = sqlx::query_scalar(
+            "UPDATE program_policies SET retired_at = now() - make_interval(days => $3),
+                    retired_by_member_id = 'operator', retirement_request_id = 'ho-retire'
+             WHERE workspace_id = $1 AND id = $2::bigint
+             RETURNING (retired_at AT TIME ZONE 'UTC')::date",
+        )
+        .bind(&f.workspace)
+        .bind(&policy_id)
+        .bind(days_ago)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        let (status, shown) = call(&f.app, &policy_of(&eng_id), &f.auditor, None).await;
+        assert_eq!(status, StatusCode::OK, "{shown}");
+        let exceptions = shown["policy"]["exceptions"].as_array().unwrap();
+        assert_eq!(exceptions.len(), shown_count, "{shown}");
+        for exception in exceptions {
+            assert_eq!(exception["inForceUntil"], json!(retired_on), "{shown}");
+        }
+    }
+    sqlx::query(
+        "UPDATE program_policies SET retired_at = NULL, retired_by_member_id = NULL, retirement_request_id = NULL
+         WHERE workspace_id = $1 AND id = $2::bigint",
+    )
+    .bind(&f.workspace)
+    .bind(&policy_id)
+    .execute(&f.pool)
+    .await
+    .unwrap();
 
     let roster_json_artifact: Value =
         serde_json::from_slice(&read_entry(&roster_json_file)).unwrap();
@@ -1512,7 +1609,13 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     let exported = files(&zip);
     let held = |target: &str| exported.iter().find(|(name, _)| name == target);
     assert_eq!(held(&picture_file).unwrap().1, picture);
-    assert_eq!(held(&policy_file).unwrap().1, policy_md.as_bytes());
+    // Outside an audit the same text says nothing of exceptions.
+    let (before, after) = policy_md
+        .split_once("- Exceptions in force during the audit: 1\n")
+        .unwrap();
+    let after = &after[after.find("\n---\n").unwrap()..];
+    let archived = String::from_utf8(held(&policy_file).unwrap().1.clone()).unwrap();
+    assert_eq!(archived, format!("{before}{after}"));
     let list = String::from_utf8(held("evidence.csv").unwrap().1.clone()).unwrap();
     let missing: Vec<&String> = large
         .iter()

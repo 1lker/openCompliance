@@ -1128,9 +1128,9 @@ async fn rippling_disconnect_serializes_and_fences_in_flight_runs() {
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
     let (_dir, token_path) = token_file();
-    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+    crate::mdm_races::assert_mdm_disconnect_serializes_and_fences_runs(
         pool,
-        crate::test_support::MdmRaceTarget::Rippling(fake.origin.clone(), token_path),
+        crate::mdm_races::MdmRaceTarget::Rippling(fake.origin.clone(), token_path),
         |pool, workspace| async move {
             seed_settings(&pool, &workspace, "priya", &parameters()).await;
         },

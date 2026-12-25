@@ -347,7 +347,6 @@ export default function OnePasswordConnection({ access }: {
             <OnePasswordAccessRegion
               scopes={connection.scopes}
               configured={false}
-              description={t("providers.onepassword.theReadOnlyOAuthAppUsesAnOperator")}
             />
           ),
         }}

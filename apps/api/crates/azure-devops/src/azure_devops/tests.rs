@@ -42,7 +42,7 @@ use super::{
             self, AuditStreamsReadStatus, AuditingProbeStatus, JudgedAuditingStreams,
         },
         normalize_ref_name,
-        pr_approval::{self, ObservedPullRequest},
+        pr_approval::{self, ObservedPullRequest, PrVerdict, RetrospectiveApproval},
     },
     store::{
         NotCoveredReason, RepositoryDecision, StoredRepository, not_covered_repositories,
@@ -1056,6 +1056,54 @@ fn endpoint_validation_normalization_health_dto_denial_and_secret_scrubbing() {
         fixed_time(),
     );
     assert_eq!(receipt.verdict.outcome(), Outcome::InsufficientEvidence);
+
+    // An approver recorded by address is kept as the resolved ID alone, also in what is replayed,
+    // except where the address shows that the author approved their own change.
+    let settings = pr_settings(Some("emergency"), Some(3));
+    let closed_at = fixed_time() - Duration::days(10);
+    for (address, kept, verdict) in [
+        (
+            "carol@northwind.example",
+            None,
+            PrVerdict::EmergencyRetroApproved,
+        ),
+        (
+            "alice@northwind.example",
+            Some("alice@northwind.example"),
+            PrVerdict::EmergencyPastDeadline,
+        ),
+    ] {
+        let observed = ObservedPullRequest {
+            pull_request: base_pr(
+                1000,
+                ALICE_GUID,
+                "alice@northwind.example",
+                closed_at,
+                vec![],
+            ),
+            labels: Some(vec!["emergency".to_owned()]),
+            retrospective_approval: Some(RetrospectiveApproval {
+                approver_member_id: "operator".to_owned(),
+                approver_ado_id: Some(address.to_owned()),
+                approver_resolved_id: Some(CAROL_GUID.to_owned()),
+                approved_at: closed_at + Duration::days(1),
+                reason: "Hotfix".to_owned(),
+                recorded_by_name: None,
+            }),
+        };
+        let receipt = pr_approval::evaluate_pr(
+            REPO_ID,
+            REPO_NAME,
+            PROD_BRANCH,
+            &observed,
+            &settings,
+            fixed_time(),
+        );
+        assert_eq!(receipt.verdict, verdict);
+        let recorded = receipt.retrospective_approval.as_ref().unwrap();
+        assert_eq!(recorded.approver_ado_id.as_deref(), kept);
+        pr_approval::verify_pr_receipt(&receipt, PROD_BRANCH, &settings, fixed_time()).unwrap();
+    }
 }
 
 // =============================================================================

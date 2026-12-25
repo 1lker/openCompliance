@@ -1,6 +1,6 @@
 //! Synthetic Jira Cloud + Jira Service Management server and fixture builders for tests.
-//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/project/search`, `/changelog`, `/remotelink`, and
-//! `GET /ex/jira/{cloudId}/rest/servicedeskapi/request/{key}/approval`. No test calls a live
+//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/project/search`,
+//! `/issuetype`, `/status`, `/changelog`, `/remotelink`, and `GET /ex/jira/{cloudId}/rest/servicedeskapi/request/{key}/approval`. No test calls a live
 //! Atlassian API.
 
 use std::{
@@ -33,6 +33,23 @@ pub const API_TOKEN: &str = "atlassian-fixture-scoped-token-8a4d2c9e";
 /// Synthetic requester and independent approver Atlassian account IDs.
 pub const REQUESTER_ID: &str = "557058:req-alice-0001";
 pub const APPROVER_ID: &str = "557058:app-priya-0002";
+
+/// The issue types this server has.
+const SITE_TYPES: [&str; 2] = ["Change", "Access Request"];
+
+/// Whether every issue type in the search is one this server has.
+fn jql_types_exist(jql: &str) -> bool {
+    let Some((_, rest)) = jql.split_once("issuetype IN (") else {
+        return true;
+    };
+    rest.split(')').next().is_some_and(|names| {
+        names.split(", ").all(|name| {
+            SITE_TYPES
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(name.trim_matches('"')))
+        })
+    })
+}
 
 /// One scripted HTTP response from [`FakeJira`].
 #[derive(Clone)]
@@ -362,6 +379,7 @@ struct Inner {
     expected_auth: Option<String>,
     refuse_auth: bool,
     hidden_projects: HashSet<String>,
+    refuse_name_lists: bool,
     search_pages: HashMap<String, Vec<Page>>,
     changelogs: HashMap<(String, usize), Vec<Page>>,
     approvals: HashMap<(String, usize), Vec<Page>>,
@@ -415,6 +433,11 @@ impl FakeJira {
             .unwrap()
             .hidden_projects
             .insert(key.to_owned());
+    }
+
+    /// Answers 401 to `GET /rest/api/3/issuetype` and `/status` alone, like a token with fewer scopes.
+    pub fn refuse_name_lists(&self) {
+        self.inner.lock().unwrap().refuse_name_lists = true;
     }
 
     /// Scripts responses for `GET /rest/api/3/search/jql` keyed by `nextPageToken` (`""` for page 1).
@@ -708,14 +731,36 @@ async fn handle(
         return Page::ok(json!({ "isLast": true, "values": projects })).into_response();
     }
 
+    if inner.refuse_name_lists && matches!(rest, "/rest/api/3/issuetype" | "/rest/api/3/status") {
+        return Page::status(StatusCode::UNAUTHORIZED).into_response();
+    }
+
+    if rest == "/rest/api/3/issuetype" {
+        let types: Vec<Value> = SITE_TYPES
+            .iter()
+            .map(|name| json!({ "name": name }))
+            .collect();
+        return Page::ok(json!(types)).into_response();
+    }
+
+    if rest == "/rest/api/3/status" {
+        return Page::ok(json!([
+            { "name": "Approved" }, { "name": "Implemented" }, { "name": "Done" },
+            { "name": "Granted" }, { "name": "Provisioned" }
+        ]))
+        .into_response();
+    }
+
     if rest == "/rest/api/3/search/jql" {
         inner.search_queries.push(query.clone());
-        // Jira refuses a search that names a project the account cannot browse.
+        // Jira refuses a search that names a project the account cannot browse, or an issue type it
+        // does not have.
         let jql = query.get("jql").map(String::as_str).unwrap_or_default();
         if inner
             .hidden_projects
             .iter()
             .any(|key| jql.to_ascii_uppercase().contains(&key.to_ascii_uppercase()))
+            || !jql_types_exist(jql)
         {
             return Page::status(StatusCode::BAD_REQUEST).into_response();
         }

@@ -419,6 +419,10 @@ impl Synthetic {
             )
             .route("/repos/{owner}/{name}/issues", get(repository_issues))
             .route("/repositories/{id}/issues", get(repository_issues_by_id))
+            .route(
+                "/repos/{owner}/{name}/labels/{label}",
+                get(repository_label),
+            )
             .route("/orgs/{org}", get(organization))
             .route("/orgs/{org}/{listing}", get(organization_accounts))
             .route(
@@ -1081,6 +1085,16 @@ async fn code_security_repositories(
         &format!("/orgs/{org}/code-security/configurations/{id}/repositories"),
         true,
     )
+}
+
+/// Every label exists, unless its path is refused.
+async fn repository_label(
+    State(source): State<Synthetic>,
+    Path((owner, name, label)): Path<(String, String, String)>,
+) -> Response {
+    source
+        .answer_response(format!("/repos/{owner}/{name}/labels/{label}"))
+        .unwrap_or_else(|| Json(json!({"name": label})).into_response())
 }
 
 async fn repository_issues_by_id(

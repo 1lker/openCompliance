@@ -801,7 +801,7 @@ export default function RipplingConnection({ access }: {
           )}
         </Facts>
         {!run ? (
-          <Text as="p" color="secondary">{t("providers.rippling.noRunYetChooseRunNowToRead5")}</Text>
+          <Text as="p" color="secondary">{t("providers.common.notRunYet")}</Text>
         ) : inScope.length > 0 ? (
           <DevicesTable devices={inScope} />
         ) : null}
@@ -811,7 +811,7 @@ export default function RipplingConnection({ access }: {
         meta={roster ? <>{t("providers.rippling.read")} <DateText value={roster.asOf} withTime /></> : undefined}
         description={t("providers.rippling.eachPersonSStatusDatesWorkEmailManager")}>
         {!roster ? (
-          <Text as="p" color="secondary">{t("providers.rippling.noRunHasReadTheRosterYetChoose", { v0: runLabel })}</Text>
+          <Text as="p" color="secondary">{t("providers.rippling.noRunHasReadTheRosterYetChoose")}</Text>
         ) : !roster.complete ? (
           <Text as="p" color="secondary">{t("providers.rippling.theLatestRunDidNotReadTheRoster")}</Text>
         ) : (
@@ -832,7 +832,7 @@ export default function RipplingConnection({ access }: {
         </Region>
       )}
 
-      <Region title={t("providers.common.access")} description={t("providers.rippling.theReadOnlyScopesTheAPITokenNeeds")}>
+      <Region title={t("providers.common.access")}>
         <Rows aria-label={t("providers.rippling.ripplingAccess")}>
           {connection.scopes.map((scope) => (
             <ListItem
