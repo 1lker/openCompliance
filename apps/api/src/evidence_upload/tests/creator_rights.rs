@@ -859,6 +859,35 @@ async fn a_token_stops_working_like_an_unknown_token_when_its_creator_is_deactiv
     assert_eq!(returned.status, StatusCode::UNAUTHORIZED);
     assert_eq!(returned.error(), "api_token_revoked");
 
+    // The update does the same for a member who was removed and added again before it.
+    let migration = open_compliance_migrations::MIGRATOR
+        .iter()
+        .find(|step| step.description == "end api tokens of removed members")
+        .unwrap();
+    let mut before = fixture.pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE api_tokens SET revoked_at = NULL, revoked_by_member_id = NULL
+         WHERE workspace_id = $1 AND created_by_member_id = 'alice'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&mut *before)
+    .await
+    .unwrap();
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&mut *before)
+        .await
+        .unwrap();
+    let live: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM api_tokens
+         WHERE workspace_id = $1 AND created_by_member_id = 'alice' AND revoked_at IS NULL",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&mut *before)
+    .await
+    .unwrap();
+    assert_eq!(live, 0);
+    before.rollback().await.unwrap();
+
     // Nothing was uploaded by any refused attempt.
     assert_eq!(fixture.count("evidence_documents").await, 0);
     assert_eq!(fixture.object_count(), 0);

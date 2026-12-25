@@ -451,6 +451,10 @@ fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
             date: day("opensOn"),
             ..Said::new("headline.engagement_invited")
         },
+        K::BackupOverdue => Said {
+            date: day("since"),
+            ..Said::new("headline.backup_overdue")
+        },
         K::TrustCenterProofExpiring | K::TrustCenterProofExpired => Said {
             date: day("validUntil"),
             ..about(kind.as_str())
@@ -628,6 +632,10 @@ fn message_for(
             K::TrustCenterProofExpired => {
                 let day = day_in_words(first, "validUntil").unwrap_or_default();
                 format!("Trust Center proof was valid until {day}: {title}")
+            }
+            K::BackupOverdue => {
+                let day = day_in_words(first, "since").unwrap_or_default();
+                format!("No nightly backup has finished since {day}")
             }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")

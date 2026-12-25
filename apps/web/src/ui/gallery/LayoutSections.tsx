@@ -11,6 +11,7 @@ import { Identifier } from "../Identifier";
 import { PageHeader } from "../PageHeader";
 import { Person, personFact, type PersonRecord } from "../Person";
 import { SortMenu } from "../SortMenu";
+import { AsideSection, AsideSections } from "../layout/AsideSection";
 import { CountLinks } from "../layout/CountLinks";
 import { Facts } from "../layout/Facts";
 import { DateRangeFilter, type DateRangeValue } from "../layout/DateRangeFilter";
@@ -23,7 +24,7 @@ import { RegisterTable } from "../layout/RegisterTable";
 import { SeverityGrid, SeverityLegend } from "../layout/SeverityGrid";
 import type { Severity } from "../layout/SeverityCell";
 import { SegmentedBar } from "../SegmentedBar";
-import { DividerRows, FoldedRows, ListRow, RowSection, RowSections, RowSummary, Rows } from "../layout/Rows";
+import { DividerRows, FoldedRows, ListRow, RowSection, RowSections, RowGoEnd, RowSummary, Rows } from "../layout/Rows";
 import { SettingRow, SettingRows } from "../layout/SettingRow";
 import { SettingsGroup } from "../layout/SettingsGroup";
 import { TimelineEntry } from "../layout/TimelineEntry";
@@ -250,6 +251,16 @@ export function PageLayoutGroups() {
             ]}
           />
           <SegmentedBar
+            total={5000}
+            tone="solid"
+            isLead
+            segments={[
+              { label: "Failed", count: 1, variant: "error" },
+              { label: "Insufficient evidence", count: 2, variant: "info" },
+              { label: "Passed", count: 4996, variant: "success" },
+            ]}
+          />
+          <SegmentedBar
             total={48}
             tone="muted"
             segments={[
@@ -301,6 +312,26 @@ export function PageLayoutGroups() {
             ]}
           />
         </Specimen>
+      </Group>
+
+      <Group id="gallery-aside-section" title="Repeated parts of a page">
+        <WideSpecimen id="aside-section" label="What it is and its facts on the left, its records on the right">
+          <AsideSections>
+            {["Context and scope", "Leadership"].map((title) => (
+              <AsideSection
+                key={title}
+                title={title}
+                state={<LifecycleText kind="record" state="active" />}
+                facts={<Facts placement="peek" aria-label={`${title} facts`} items={[{ label: "Active entries", value: "5" }]} />}
+              >
+                <Rows kind="links" aria-label={`${title} records`}>
+                  <ListRow title="Program scope" href="#aside-section" status={<RowGoEnd count={5} />} />
+                  <ListRow title="Interested parties" href="#aside-section" status={<RowGoEnd count="None yet" />} />
+                </Rows>
+              </AsideSection>
+            ))}
+          </AsideSections>
+        </WideSpecimen>
       </Group>
 
       <Group id="gallery-settings" title="Settings">

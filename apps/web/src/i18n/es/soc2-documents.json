@@ -37,7 +37,8 @@
     "pages": "Páginas de documentos SOC 2",
     "pageFailed": "No se pudieron cargar más documentos",
     "loading": "Cargando documentos SOC 2",
-    "failed": "No se pudieron cargar los documentos SOC 2"
+    "failed": "No se pudieron cargar los documentos SOC 2",
+    "status": "Estado"
   },
   "create": {
     "title": "Nuevo documento",

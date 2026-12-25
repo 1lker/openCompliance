@@ -131,10 +131,12 @@ pub enum NotificationEventKind {
     ReturnedForChanges,
     /// The fix of a finding was verified; its tester is told that the retest can start.
     RetestReady,
+    /// No nightly backup of the installation has finished in time.
+    BackupOverdue,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -165,6 +167,7 @@ impl NotificationEventKind {
         Self::RequestedTaskFinished,
         Self::ReturnedForChanges,
         Self::RetestReady,
+        Self::BackupOverdue,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -199,6 +202,7 @@ impl NotificationEventKind {
             Self::RequestedTaskFinished => "requested_task_finished",
             Self::ReturnedForChanges => "returned_for_changes",
             Self::RetestReady => "retest_ready",
+            Self::BackupOverdue => "backup_overdue",
         }
     }
 
@@ -234,6 +238,7 @@ impl NotificationEventKind {
             "requested_task_finished" => Some(Self::RequestedTaskFinished),
             "returned_for_changes" => Some(Self::ReturnedForChanges),
             "retest_ready" => Some(Self::RetestReady),
+            "backup_overdue" => Some(Self::BackupOverdue),
             _ => None,
         }
     }
@@ -253,6 +258,7 @@ impl NotificationEventKind {
             | Self::AccessReviewNotStarted
             | Self::TrustCenterProofExpiring
             | Self::TrustCenterProofExpired
+            | Self::BackupOverdue
             | Self::VendorSignalChanged => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested
             | Self::ApprovalRequested

@@ -28,10 +28,14 @@
     "audit_request_message": "Há uma nova mensagem na solicitação de auditoria {{title}}",
     "audit_completed": "O auditor concluiu a auditoria {{title}}",
     "trust_center_proof_expiring": "{{title}} é válido até {{date}}. Depois disso, seu Trust Center mostra apenas o nome do referencial, sem “Conformidade declarada”.",
+    "backup_overdue": "Nenhum backup noturno foi concluído desde {{date}}",
     "trust_center_proof_expired": "{{title}} foi válido até {{date}}. Seu Trust Center agora mostra apenas o nome do referencial, sem “Conformidade declarada”.",
     "requested_task_finished": "A tarefa que você solicitou foi concluída: {{title}}",
     "returned_for_changes": "{{title}} foi devolvido a você para alterações",
     "retest_ready": "A correção foi verificada, você já pode testar de novo: {{title}}"
+  },
+  "consequence": {
+    "backup_overdue": "No servidor, “docker compose logs backup” mostra o motivo."
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

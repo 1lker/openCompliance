@@ -22,7 +22,7 @@ Connected looks like this: the **Jira Cloud** row on **Connectors** reads **Conn
 
 ## Deployment settings and authentication
 
-Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+With server settings, credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter logs, checks, or receipts. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 Two read-only Atlassian token modes work against the same `https://api.atlassian.com/ex/jira/{cloudId}` gateway and classic scopes:
 

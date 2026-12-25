@@ -68,7 +68,11 @@
     "erase": "Apagar dados de contato",
     "erased": "Dados de contato apagados",
     "refreshFailed": "Não foi possível atualizar as solicitações de acesso",
-    "titleWithdrawn": "{{title}} (retirado)"
+    "titleWithdrawn": "{{title}} (retirado)",
+    "columnRequester": "Solicitante",
+    "columnDocuments": "Documentos",
+    "columnActions": "Ações",
+    "columnAccess": "Acesso"
   },
   "access": {
     "daysError": "Informe um número inteiro de dias entre 1 e {{max}}.",
@@ -378,6 +382,52 @@
     "show": "Mostrar tudo",
     "list": "Documentos da Central de Confiança"
   },
+  "policies": {
+    "search": "Buscar políticas",
+    "loading": "Carregando políticas",
+    "loadFailed": "Não foi possível carregar as políticas",
+    "refreshFailed": "Não foi possível atualizar as políticas",
+    "empty": "Nenhuma política em vigor ainda",
+    "emptyHint": "Quando uma política estiver aprovada e em vigor, você poderá publicá-la aqui.",
+    "open": "Abrir Políticas",
+    "revision": "Revisão",
+    "effective": "Em vigor desde",
+    "updates": "Novas revisões",
+    "automatic": "Automáticas",
+    "manual": "Manuais",
+    "updatesAutomatic": "Novas revisões são publicadas automaticamente",
+    "updatesManual": "Sai da página quando uma nova revisão entra em vigor",
+    "publish": "Publicar",
+    "edit": "Editar a publicação",
+    "view": "Ver política",
+    "withdraw": "Retirar política",
+    "publishTitle": "Publicar {{title}}",
+    "editTitle": "Editar como {{title}} é publicada",
+    "publishHint": "Qualquer pessoa com o link da Central de Confiança pode ler e baixar a revisão {{value}}. O arquivo não informa o responsável nem os aprovadores da política. Os assinantes não recebem e-mail sobre isso.",
+    "question": "Quando uma nova revisão entrar em vigor",
+    "questionAutomatic": "Publicar automaticamente",
+    "automaticHint": "Os visitantes veem o novo texto no mesmo dia. Ninguém é consultado de novo.",
+    "questionManual": "Tirar a política da página",
+    "manualHint": "Ela volta quando alguém publicar a nova revisão.",
+    "choose": "Escolha o que acontece quando uma nova revisão entra em vigor.",
+    "publishAction": "Publicar política",
+    "withdrawHint": "Os visitantes perdem o acesso a esta política imediatamente. Nada muda em Políticas.",
+    "published": "Política publicada",
+    "saved": "Publicação salva",
+    "withdrawn": "Política retirada",
+    "changed": "Esta política mudou depois que você a abriu. Nada foi salvo. Verifique-a e tente novamente.",
+    "gone": "Esta política não tem mais nenhuma revisão em vigor. Nada foi publicado.",
+    "publishFailed": "Não foi possível publicar a política. Tente novamente.",
+    "withdrawFailed": "Não foi possível retirar a política. Tente novamente.",
+    "hiddenHint": "Os visitantes verão as políticas publicadas quando a Central de Confiança estiver visível.",
+    "policy": "Política",
+    "updatesWaiting": "A revisão {{value}} aguarda publicação",
+    "scheduledHint": "A revisão {{value}} já está aprovada e ficará pública em {{date}}.",
+    "count_one": "{{value}} política",
+    "count_many": "{{value}} políticas",
+    "count_other": "{{value}} políticas",
+    "status": "Status"
+  },
   "ready": {
     "publish": "Publicar o Trust Center",
     "heading": "Um cabeçalho com o nome da sua empresa",
@@ -497,6 +547,7 @@
   "tabs": {
     "overview": "Visão geral",
     "documents": "Documentos",
+    "policies": "Políticas",
     "branding": "Marca e domínio",
     "updates": "Atualizações"
   },
@@ -580,6 +631,9 @@
     "onRequest": "<title/>, sob solicitação",
     "vendors": "Fornecedores que tratam dados em nome desta organização.",
     "updated": "Última atualização",
+    "policies": "Políticas",
+    "revision": "Revisão {{value}}",
+    "effective": "Em vigor desde",
     "name": "Digite seu nome.",
     "emailHint": "Digite seu e-mail corporativo, como name@company.com.",
     "companyHint": "Informe sua empresa ou organização.",
@@ -593,12 +647,19 @@
     "email": "E-mail corporativo",
     "company": "Empresa",
     "purpose": "Por que você precisa dos documentos",
-    "nda": "Antes do download, você precisará aceitar um acordo de confidencialidade."
+    "nda": "Antes do download, você precisará aceitar um acordo de confidencialidade.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
       "published": "Publicado",
       "withdrawn": "Retirado"
+    },
+    "trust_center_policy": {
+      "not_public": "Não publicada",
+      "public": "Publicada",
+      "waiting_for_revision": "Atualização pendente",
+      "not_in_force": "Não está mais em vigor"
     },
     "trust_center_domain": {
       "unverified": "Não verificado",

@@ -244,6 +244,15 @@
     "settings": "ajustes de notificaciones"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} elemento está sin resolver.",
+    "openUnresolved_many": "{{number}} elementos están sin resolver.",
+    "openUnresolved_other": "{{number}} elementos están sin resolver.",
+    "openMigrated_one": "Se migró {{number}} registro.",
+    "openMigrated_many": "Se migraron {{number}} registros.",
+    "openMigrated_other": "Se migraron {{number}} registros.",
+    "openNone": "No queda nada sin resolver.",
+    "openNoRecords": "No se migró ningún registro.",
+    "barMigrated": "Migrados",
     "upload": "Subir exportación",
     "previewFindings": "Vista previa de hallazgos",
     "report": "Informe de importación",
@@ -1565,6 +1574,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "El responsable de una tarea de corrección de un hallazgo externo lee en ella su alcance, su gravedad y el resumen del último informe hasta que la tarea se cierre.",
     "task": {
       "repeat": {
         "none": "No se repite",
@@ -1748,7 +1758,6 @@
       "devices": "Sus dispositivos",
       "unnamed": "Dispositivo sin nombre",
       "encrypted": "Cifrado",
-      "notEncrypted": "Sin cifrar",
       "notReported": "Sin datos",
       "completed": "{{done}} de {{total}}",
       "incomplete": "{{source}} · Última sincronización incompleta"
