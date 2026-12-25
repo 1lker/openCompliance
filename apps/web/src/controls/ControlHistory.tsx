@@ -512,7 +512,6 @@ export default function ControlHistory({
                 headingLevel={subsectionLevel}
                 variant="first-use"
                 placement="region"
-                hint={t("savedRevisionsAppearHereAfterThisControlIs")}
               >
                 {t("noRevisionsRecorded")}
               </EmptyState>
