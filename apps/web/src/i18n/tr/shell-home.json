@@ -788,7 +788,8 @@
     "commentReply": "Yoruma yanıt",
     "requestedTaskFinished": "İstenen görev tamamlandı",
     "returnedForChanges": "Değişiklik için geri gönderildi",
-    "retestReady": "Yeniden teste hazır"
+    "retestReady": "Yeniden teste hazır",
+    "oneAttempt": "1 deneme, tekrar yok"
   },
   "inbox": {
     "accessEnded": "Bu kayda artık erişimin yok",
@@ -2112,5 +2113,24 @@
     "miB": "{{value}} MiB"
   },
   "languageFailed": "{{language}} dili yüklenemedi. Tekrar denemek için sayfayı yenileyin. Kaydedilmemiş değişiklikler kaybolur.",
-  "stepDue": "Son tarih <date/>"
+  "stepDue": "Son tarih <date/>",
+  "help": {
+    "title": "Yardım",
+    "whatsNew": "Yenilikler",
+    "fullChangelog": "Tüm sürüm notları",
+    "documentation": "Dokümantasyon",
+    "changelog": "Sürüm notları",
+    "running": "Çalışan sürüm: {{version}}",
+    "unreleased": "Henüz yayınlanmadı",
+    "loading": "Sürüm notları yükleniyor",
+    "failed": "Sürüm notları yüklenemedi",
+    "onGitHub": "GitHub'daki sürümler",
+    "news": {
+      "policyPdf": "PDF'ten politika içe aktarma",
+      "allAccounts": "Tüm hesaplar tek listede",
+      "auditFromEarlier": "Önceki denetimden başlama",
+      "questionnaireFiles": "Müşteri dosyasında yanıtlama",
+      "testTickets": "Başarısız testten iş kaydı"
+    }
+  }
 }

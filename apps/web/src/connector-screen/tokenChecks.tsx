@@ -51,7 +51,6 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
   tests: readonly (readonly [ruleId: string, titleKey: string])[];
   /** What the connected account is called: `common.team`, `common.organization`. */
   accountLabel: string;
-  accessDescription: string;
   refusedAdvice: string;
   tokenUnreadable: readonly [title: string, description: string];
   tokenRefused: readonly [title: string, description: string];
@@ -81,8 +80,6 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
     access: {
       grants: (connection) => connection.permissions,
       noun: "permission",
-      get setupDescription() { return text(options.accessDescription); },
-      get connectedDescription() { return text(options.accessDescription); },
       get refusedAdvice() { return text(options.refusedAdvice); },
     },
     runResult: (run, ruleId) => {

@@ -52,7 +52,7 @@
   "render": {
     "createKey": "Ga in het Render Dashboard naar Account Settings > API Keys > Create API key. Geef de sleutel een naam en selecteer je workspace.",
     "openApiKeys": "API-sleutels openen",
-    "permissions": "Kies Clear all en geef daarna alleen deze rijen Read. Kies nooit de voorinstelling Read only: die kan geheimen lezen.",
+    "permissions": "Kies Clear all en geef daarna alleen deze rijen Read. Kies nooit de voorinstelling Read only: die kan geheimen lezen. De rij Workspaces kan ook webhook-ondertekeningsgeheimen lezen; dat doen wij nooit.",
     "plan": "Alleen een Admin van een Pro-, Scale- of Enterprise-workspace moet Audit logs selecteren. Sla dit over bij Hobby. Selecteer Generate API key en kopieer de sleutel meteen. Render toont hem maar één keer volledig.",
     "auditLog": "Optioneel bij Scale of Enterprise. Een Org Owner kan in het workspacemenu de organisatie selecteren en daarna Settings > Audit Logs > Audit Log API Keys > Create API key openen. Kopieer deze aparte sleutel meteen.",
     "connect": "Kies „Verbinding maken met Render”, plak de API-sleutel (en met een auditlogsleutel ook de organisatie-ID) en sla op. Kies daarna op deze pagina nog een keer „Verbinding maken met Render” en de werkruimte."
