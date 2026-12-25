@@ -48940,6 +48940,7 @@ export interface components {
             access: components["schemas"]["Member"];
             entries: components["schemas"]["StatementEntry"][];
             nextBefore: string | null;
+            standing: components["schemas"]["StatementStanding"];
             statement: components["schemas"]["StatementHeader"];
         };
         StatementEntry: {
@@ -48987,6 +48988,22 @@ export interface components {
         StatementResponse: {
             access: components["schemas"]["Member"];
             statement: components["schemas"]["StatementHeader"];
+        };
+        /** @description Where every pinned control of a statement stood when it was recorded, whichever page of them is read. */
+        StatementStanding: {
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            implemented: number;
+            /** Format: int32 */
+            inProgress: number;
+            /** Format: int32 */
+            notImplemented: number;
+            /**
+             * Format: int32
+             * @description Applicable controls recorded without an implementation status.
+             */
+            notRecorded: number;
         };
         /** @enum {string} */
         Status: "ok" | "warning" | "failed" | "skipped";
