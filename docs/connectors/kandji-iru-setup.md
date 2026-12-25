@@ -9,7 +9,7 @@ The **Connect Kandji (Iru)** form asks for **API address** and **API token**.
 1. Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.
 2. Go to **Settings** > **Access**. Under **API Token**, choose **Add API Token** for the first token or **Add Token** for another.
 3. Name it `Open Compliance`, enter a description and choose **Create**. Choose **Copy Token** while the token is visible (shown once).
-4. Choose **Next**, then **Configure** in **Manage API Permissions**. Grant only the Prism read permissions for **Device information** and **FileVault**. Never grant recovery key, bypass code or write permissions. Choose **Save**. Copy **Your organization's API URL**, such as `https://example.api.kandji.io`. It appears after you create the first token.
+4. Choose **Next**, then **Configure** in **Manage API Permissions**. Grant only the Prism read permissions for **Device information**, **FileVault** and, to show the firewall of each Mac in **People > Devices**, **Application firewall**. Never grant recovery key, bypass code or write permissions. Choose **Save**. Copy **Your organization's API URL**, such as `https://example.api.kandji.io`. It appears after you create the first token.
 5. In Open Compliance, open **Connectors** > **Kandji (Iru)**, choose **Connect Kandji (Iru)**, fill both values and choose **Save and connect**.
 
 Connected looks like this: the **Kandji (Iru)** row on **Connectors** reads **Connected** and its checks show results. If the reads answer `404`, ask Kandji support to turn on API access.
