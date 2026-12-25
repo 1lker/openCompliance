@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
+  workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
+  library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
+  answers behind them are. An uploaded questionnaire may also be a CSV file separated by semicolons. Migration
+  `0679_questionnaire_answer_imports`
+  ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
   **Export CSV** before.
 - The gaps of ISO/IEC 27001 say why something is a gap in the reader's language. The activity log names the asset that was
@@ -46,6 +52,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   those who decided, stay visible to auditors.
 - Sign-in limits count failed attempts more exactly: valid codes apart from wrong ones, wrong passwords for an email
   per address, and an IPv6 /64 as one address ([Sign-in throttling](docs/operations.md#sign-in-throttling)).
+- A change of a member's role, permissions or custom role ends their unused sign-in link, unless whoever made it may
+  still make one for the member. The unused links a member made for others end the same way when their role changes or
+  they leave. The update ends unused links of internal members that no administrator made; make new ones for people who
+  have not used theirs yet. Migration `0677_unused_sign_in_links`. See [Sign-in and access](docs/sign-in-and-access.md).
+- An administrator by custom role connects **Task sync** only for people who have no more permissions than they have. A
+  holder of the Administrator role still maps anyone. If only they have saved connection settings, nothing changes.
+  Otherwise an administrator may need to save the set-up again with its signing secret; the page says when. Migration
+  `0678_task_sync_saved_by`. See [Task sync](docs/task-sync.md).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so

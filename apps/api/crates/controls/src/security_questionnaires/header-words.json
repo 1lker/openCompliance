@@ -1,5 +1,5 @@
 {
-  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. An answer or comment column is ours to fill only when its name has no words but those of `answer` or `comment` and `ours`: \"Vendor response\", but not \"Response rating\" or \"Incident response\". Words of `other` tell \"Question ID\" from a question. A word of `theirs`, also in brackets, as in \"Response (auditor)\", names a column that is not ours. Words of `lower` head another table below the questions, where nothing is filled in. A phrase of `closed` anywhere in a title, a header or the name of a sheet says that the customer fills in what stands below, unless a word of `ours` stands right beside it. A phrase of `titles` says the same on a line of its own in a document, where a language needs more than `closed` has. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
+  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. An answer or comment column is ours to fill only when its name has no words but those of `answer` or `comment` and `ours`: \"Vendor response\", but not \"Response rating\" or \"Incident response\". Words of `other` tell \"Question ID\" from a question. A word of `theirs`, also in brackets, as in \"Response (auditor)\", names a column that is not ours. Words of `lower` head another table below the questions, where nothing is filled in. A phrase of `closed` anywhere in a title, a header or the name of a sheet says that the customer fills in what stands below, unless a word of `ours` stands right beside it. A phrase of `titles` says the same on a line of its own in a document, where a language needs more than `closed` has. A short text in an answer cell that starts with one of `prompts` only asks for a choice, so it is no answer. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
   "question": {
     "de": ["frage", "fragen", "fragestellung"],
     "en": ["question", "questions"],
@@ -147,5 +147,21 @@
     "tr": ["iç kullanım", "kurum içi kullanım", "doldurmayınız", "doldurmayın", "müşteri tarafından doldurulacak"],
     "uk": ["для внутрішнього використання", "не заповнювати", "заповнює замовник"],
     "zh-CN": ["内部使用", "请勿填写", "无需填写", "由客户填写"]
+  },
+  "prompts": {
+    "de": ["auswählen", "bitte wählen", "bitte auswählen", "wählen sie", "wähle", "option auswählen"],
+    "en": ["select", "please select", "choose", "please choose", "pick one"],
+    "es": ["seleccione", "selecciona", "seleccionar", "elija", "elige", "elegir"],
+    "fr": ["sélectionnez", "sélectionner", "veuillez sélectionner", "choisissez", "choisir", "veuillez choisir"],
+    "id": ["pilih", "silakan pilih"],
+    "it": ["selezionare", "seleziona", "selezioni", "scegliere", "scegli"],
+    "ja": ["選択してください", "お選びください", "選んでください"],
+    "ko": ["선택하세요", "선택하십시오", "선택해 주세요"],
+    "nl": ["selecteer", "kies", "maak een keuze"],
+    "pl": ["wybierz", "proszę wybrać"],
+    "pt-BR": ["selecione", "selecionar", "escolha", "escolher"],
+    "tr": ["seçiniz", "seçin", "lütfen seçiniz", "lütfen seçin", "bir seçenek seçin", "bir öğe seçin"],
+    "uk": ["виберіть", "оберіть", "вибрати"],
+    "zh-CN": ["请选择"]
   }
 }
