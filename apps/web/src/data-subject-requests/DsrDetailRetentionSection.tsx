@@ -172,7 +172,6 @@ function DsrErasureDrawer({
   const [sessionKey, setSessionKey] = useState(0);
   const [errorKey, setErrorKey] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
-  const heldNoticeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -187,16 +186,6 @@ function DsrErasureDrawer({
   }, [defaultEvidenceClass, isOpen, request.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
-
-  // The notice stands above the fields, out of view on a phone when the button was pressed further down.
-  useEffect(() => {
-    if (blockedItems.length === 0 || busy) return;
-    const frame = window.requestAnimationFrame(() => {
-      heldNoticeRef.current?.focus({ preventScroll: true });
-      heldNoticeRef.current?.scrollIntoView({ block: "nearest" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [blockedItems, busy]);
 
   const activeEvidenceClass = allowedClasses.includes(evidenceClass) ? evidenceClass : defaultEvidenceClass;
   const trimmedRecordId = recordId.trim();
@@ -329,8 +318,6 @@ function DsrErasureDrawer({
     >
       {blockedItems.length > 0 && (
         <Banner
-          ref={heldNoticeRef}
-          tabIndex={-1}
           status="warning"
           role="status"
           title={t("dsr.heldRecord")}
