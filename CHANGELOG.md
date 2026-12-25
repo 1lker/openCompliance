@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
+  rest are shorter.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
@@ -34,6 +36,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- The ISO/IEC 27001 pages explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Frameworks, program scope, starter sets and applicability statements explain less: helper texts that repeated a label
+  or a button are gone, and the rest are shorter.
 - Controls and control reviews explain less: helper texts that repeated a label or a button are gone, and the rest are
   shorter.
 - Privacy screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are

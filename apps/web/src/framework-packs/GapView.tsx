@@ -315,7 +315,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
               : t("all1PreviouslyMappedControlsWereRetiredMap", { value: formatInlineCount(requirement.retiredControlCount ?? 0) }))
             : requirement.notAdopted.length > 0
               ? t("notAdoptedFromTheStarterSet1Map", { value: requirement.notAdopted.map((entry) => entry.title).join(", ") })
-              : t("mapAControlToCoverThisRequirement")} />}
+              : undefined} />}
         columns={[
           {
             key: "title", header: t("control"),
@@ -778,7 +778,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
         stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
       {!tree.length && (
         <OcEmptyState variant={isFiltering ? "no-results" : "first-use"} keepsFilters
-          hint={t("changeOrClearTheSearchAndFiltersToText")}
           action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
           {t("noRequirementsMatch")}
         </OcEmptyState>

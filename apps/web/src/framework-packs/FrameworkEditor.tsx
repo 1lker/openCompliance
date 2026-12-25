@@ -246,7 +246,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
           setError("");
           setInitial(selected);
         }}>
-        <Selector label={t("framework")} labelTooltip={t("createAFrameworkResumeASharedDraftOr")} value={source} onChange={(value) => { setSource(value ?? "@new"); setError(""); }}
+        <Selector label={t("framework")} value={source} onChange={(value) => { setSource(value ?? "@new"); setError(""); }}
           options={[{ value: "@new", label: t("createCustomFramework") }, ...(catalogue.data ?? []).map((choice) => ({
             value: choice.framework, label: t(choice.draft ? "resumeDraft" : "newVersion", { name: choice.name }),
           }))]} hasSearch />
