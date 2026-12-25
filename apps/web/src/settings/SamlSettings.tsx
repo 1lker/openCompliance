@@ -19,7 +19,7 @@ import { Identifier } from "../ui/Identifier";
 import { Facts, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import { deleteSaml, readSaml, samlKey, saveSaml, SAML_TEST_NOT_FINISHED, testSaml, type SamlSettings } from "./saml";
+import { deleteSaml, readSaml, samlKey, saveSaml, samlTestReturn, testSaml, type SamlSettings } from "./saml";
 import { canManageSignIn } from "../workspace-session/capabilities";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
@@ -35,16 +35,16 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
   const queryKey = samlKey(access);
   const query = useQuery({ queryKey, queryFn: ({ signal }) => readSaml(access, signal) });
   const test = useMutation({ mutationFn: () => testSaml(access) });
-  // The server sends a test that was cancelled at the provider or refused back here with this fragment.
-  const [testNotFinished, setTestNotFinished] = useState(() => window.location.hash === SAML_TEST_NOT_FINISHED);
+  // The server sends a test that did not finish back here with its reason in the fragment.
+  const [testReturn, setTestReturn] = useState(() => samlTestReturn(window.location.hash));
   function saved(settings: SamlSettings) {
     void client.cancelQueries({ queryKey, exact: true });
     client.setQueryData(queryKey, settings);
     setEdit(null);
     setDeleting(null);
     // The settings are new, so the last test says nothing about them, also after a reload.
-    if (testNotFinished) {
-      setTestNotFinished(false);
+    if (testReturn) {
+      setTestReturn(undefined);
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
     }
   }
@@ -74,8 +74,9 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
             </InlineRow>
       } />
       {test.isError && <SettingRow label={t("saml.testFailed")} description={t("saml.testRetry")} />}
-      {testNotFinished && test.isIdle
-        && <SettingRow label={t("saml.testNotFinished")} description={t("saml.testNotFinishedHint")} />}
+      {testReturn && test.isIdle && (testReturn === "too_many_attempts"
+        ? <SettingRow label={t("returns.too_many_attempts.title")} description={t("returns.too_many_attempts.description")} />
+        : <SettingRow label={t("saml.testNotFinished")} description={t(testReturn === "server_busy" ? "saml.testServerBusyHint" : "saml.testNotFinishedHint")} />)}
       {edit && <SamlDrawer settings={edit} access={access} close={() => setEdit(null)} saved={saved} />}
       {deleting && <ConfirmDialog cancelLabel={t("saml.cancel")} title={t("saml.deleteTitle")}
         description={t("saml.deleteWarning")}

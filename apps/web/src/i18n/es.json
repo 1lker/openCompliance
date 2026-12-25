@@ -356,6 +356,7 @@
     "testRetry": "Revise la configuración del proveedor de identidad e inténtelo de nuevo.",
     "testNotFinished": "La prueba no terminó",
     "testNotFinishedHint": "La conexión no ha cambiado. Compruebe la configuración del proveedor de identidad y vuelva a intentarlo.",
+    "testServerBusyHint": "La conexión no ha cambiado. El servidor estaba ocupado o falló durante la prueba. Vuelva a intentarlo en un momento.",
     "delete": "Eliminar conexión",
     "deleteTitle": "¿Eliminar la conexión SAML?",
     "deleteWarning": "Se cerrarán todas las sesiones SAML, se cancelarán los inicios de sesión pendientes y se eliminará la obligación de usar SAML en esos dominios. Los miembros podrán usar el método de inicio de sesión existente del servidor.",
@@ -540,6 +541,14 @@
     "provider_no_member": {
       "title": "Esa cuenta no pertenece a ningún miembro de aquí",
       "description": "Pida a un administrador que le añada con la dirección de correo de esa cuenta, o inicie sesión de otra forma."
+    },
+    "too_many_attempts": {
+      "title": "Demasiados intentos de inicio de sesión",
+      "description": "Espere hasta media hora y vuelva a intentarlo."
+    },
+    "server_busy": {
+      "title": "El servidor no pudo completar ese inicio de sesión",
+      "description": "No se ha cambiado nada. Inténtelo de nuevo en un momento. Si sigue ocurriendo, consulte a un administrador."
     }
   },
   "session": {

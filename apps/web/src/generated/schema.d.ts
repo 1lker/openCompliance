@@ -127612,7 +127612,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, or `signIn=provider_no_member` when the account belongs to no member), or to the workspace settings for an administrator's connection test */
+            /** @description Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, `signIn=provider_no_member` when the account belongs to no member, `signIn=too_many_attempts` or `signIn=server_busy`), or to the workspace settings for an administrator's connection test */
             303: {
                 headers: {
                     [name: string]: unknown;
