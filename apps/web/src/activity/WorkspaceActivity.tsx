@@ -2,6 +2,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -696,16 +697,17 @@ export default function WorkspaceActivity({
     >
       {activity.data && (
         events.length === 0 && page === 1 && !activity.failure ? (
-          <EmptyState
-            title={filtered ? t("activityNoMatches") : t("activityNone")}
-            description={filtered
-              ? trimmedSearch !== "" && activeFilterSummaryParts.length === 1
+          filtered ? (
+            <OcEmptyState variant="no-results" headingLevel={2}
+              hint={trimmedSearch !== "" && activeFilterSummaryParts.length === 1
                 ? t("activityNoQueryResults", { query: trimmedSearch })
-                : t("activityNoFilterResults", { filters: activeFilterSummaryParts.join(" · ") })
-              : t("activityEmptyHint")}
-            headingLevel={2}
-            actions={filtered ? <Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} /> : undefined}
-          />
+                : t("activityNoFilterResults", { filters: activeFilterSummaryParts.join(" · ") })}
+              action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+              {t("activityNoMatches")}
+            </OcEmptyState>
+          ) : (
+            <EmptyState title={t("activityNone")} description={t("activityEmptyHint")} headingLevel={2} />
+          )
         ) : (
           <ContentStack as="section" aria-label={t("activityRecorded")}>
             {events.length === 0 ? (

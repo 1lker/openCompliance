@@ -1,0 +1,99 @@
+# HTTPS with a certificate the proxy gets and renews itself, free of charge from Let's Encrypt. It takes
+# the place of compose.https.yaml, which serves a certificate of your own; name only one of the two.
+# scripts/setup.sh --https HOST adds this file. The host name must lead to this server, and ports 80
+# and 443 must be reachable from the internet (docs/self-hosting.md, "Automatic certificate").
+services:
+  app:
+    ports: !reset []
+    environment:
+      APP_ORIGIN: "https://${OPEN_COMPLIANCE_HTTPS_AUTHORITY:?Set the HTTPS host and any non-default port}"
+      # As in compose.https.yaml: only the proxy below reaches the app, and it overwrites the forwarded address.
+      OPEN_COMPLIANCE_TRUSTED_PROXY_IPS: "${OPEN_COMPLIANCE_TRUSTED_PROXY_IPS:-172.16.0.0/12,192.168.0.0/16}"
+
+  proxy:
+    # The release compose.https.yaml pins, in the build that has nginx's own certificate module.
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: "${OPEN_COMPLIANCE_PROXY_MEM_LIMIT:-0}"
+    pids_limit: "${OPEN_COMPLIANCE_PROXY_PIDS_LIMIT:-0}"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+    depends_on:
+      app:
+        condition: service_healthy
+      certificate-store:
+        condition: service_completed_successfully
+    environment:
+      OPEN_COMPLIANCE_HTTPS_AUTHORITY: "${OPEN_COMPLIANCE_HTTPS_AUTHORITY:?Set the HTTPS host and any non-default port}"
+      OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS: "${OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS:-}"
+      # Set, it makes the entrypoint ask this service for the certificate instead of reading files.
+      OPEN_COMPLIANCE_ACME_DIRECTORY: "${OPEN_COMPLIANCE_ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directory}"
+      NGINX_ENVSUBST_FILTER: "^OPEN_COMPLIANCE_HTTPS_AUTHORITY$"
+      NGINX_ENVSUBST_OUTPUT_DIR: /tmp
+    entrypoint: ["/bin/sh", "/etc/nginx/open-compliance-entrypoint.sh"]
+    command: ["nginx", "-c", "/tmp/open-compliance.conf", "-g", "daemon off;"]
+    healthcheck:
+      # Any answer over TLS, so the proxy counts as healthy only once it has a certificate.
+      test: ["CMD", "curl", "-ks", "-o", "/dev/null", "--max-time", "5", "https://127.0.0.1:8443/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 2s
+    ports:
+      # Let's Encrypt checks the host name on port 80. Everything else there moves on to HTTPS.
+      - target: 8080
+        published: "${OPEN_COMPLIANCE_HTTP_PORT:-80}"
+        host_ip: "${OPEN_COMPLIANCE_HTTPS_BIND:-0.0.0.0}"
+        protocol: tcp
+      - target: 8443
+        published: "${OPEN_COMPLIANCE_HTTPS_PORT:-443}"
+        host_ip: "${OPEN_COMPLIANCE_HTTPS_BIND:-0.0.0.0}"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: ./deploy/nginx/entrypoint.sh
+        target: /etc/nginx/open-compliance-entrypoint.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./deploy/nginx/open-compliance.conf.template
+        target: /etc/nginx/templates/open-compliance.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+      # The certificate, its key and the account at Let's Encrypt, kept across restarts and updates.
+      - certificates:/var/lib/open-compliance-certificates
+    networks:
+      - frontend
+
+  # Gives a new volume to the proxy's user, then ends. Each `up` runs it again, and a volume that is the
+  # proxy's already stays as it is: this container has no right to change another user's folder.
+  certificate-store:
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: "no"
+    user: "0:0"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    network_mode: none
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ "$$(stat -c %u /certificates)" = 101 ] || { chmod 0700 /certificates && chown 101:101 /certificates; }'
+    volumes:
+      - certificates:/certificates
+
+volumes:
+  certificates:

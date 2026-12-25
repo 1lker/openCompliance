@@ -1513,48 +1513,6 @@
   "noLikelihood": "Likelihood not assessed",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Approved",
-      "superseded": "Superseded"
-    },
-    "policy_acknowledgement": {
-      "pending": "Pending",
-      "acknowledged": "Acknowledged",
-      "excluded": "Excluded",
-      "not_required": "Not required"
-    },
-    "follow_up": {
-      "open": "Open",
-      "responded": "Responded",
-      "resolved": "Resolved",
-      "superseded": "Superseded"
-    },
-    "risk_acceptance": {
-      "pending": "Awaiting approval",
-      "approved": "Accepted",
-      "review_due": "Review due",
-      "rejected": "Not accepted",
-      "withdrawn": "Withdrawn",
-      "lapsed": "Not decided in time",
-      "superseded": "Earlier revision"
-    },
-    "treatment_item": {
-      "open": "Open",
-      "in_progress": "In progress",
-      "completed": "Completed"
-    },
-    "retention": {
-      "withdrawn": "Withdrawn",
-      "tombstoned": "Tombstoned",
-      "redacted": "Redacted copy"
-    },
-    "finding": {
-      "awaiting_report": "Awaiting original report",
-      "finding_confirmed": "Finding confirmed",
-      "still_open": "Still open",
-      "inconclusive": "Inconclusive",
-      "resolved": "Resolved"
-    },
     "request": {
       "open": "Open",
       "in_review": "Answer ready to send",
@@ -1579,9 +1537,6 @@
     "sample": {
       "held": "Evidence held",
       "outstanding": "Evidence outstanding"
-    },
-    "prowler_verdict": {
-      "excepted": "Excepted"
     }
   },
   "notSpecified": "none",
