@@ -427,14 +427,17 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
                 }
                 if sqlx::query(sqlx::AssertSqlSafe(format!(
                     // One whose email was never sent waits for the team, unless its page is hidden,
-                    // but not for ever. One still being emailed is the mailer's. Nothing expires in
-                    // a workspace whose requests could not be handed over, which $4 names; it is
-                    // null, and so matches none, when that is not known.
+                    // but not for ever. One still being emailed is the mailer's. In a workspace
+                    // whose requests could not be handed over, they wait longer for that; $4 names
+                    // these, and is null, so that none matches, when that is not known. A copy for
+                    // a restore drill never hands over, so there the usual limit holds.
                     "DELETE FROM trust_center_unconfirmed_requests u
                      WHERE u.requested_at <= statement_timestamp() - interval '24 hours'
                        AND (u.next_attempt IS NULL
-                            OR ({} AND u.workspace_id <> ALL($4)
-                                AND u.requested_at <= statement_timestamp() - make_interval(days => $3))
+                            OR u.requested_at <= statement_timestamp() - make_interval(days => $5)
+                            OR (u.requested_at <= statement_timestamp() - make_interval(days => $3)
+                                AND (({} AND u.workspace_id <> ALL($4))
+                                     OR EXISTS (SELECT FROM installation_identity WHERE mode = 'drill')))
                             OR (u.requested_at <= statement_timestamp() - interval '5 days'
                                 AND NOT {}))",
                     access_requests::UNSENT_SQL,
@@ -444,6 +447,7 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
                 .bind(access_requests::CONFIRMATION_ATTEMPTS)
                 .bind(access_requests::KEPT_DAYS)
                 .bind(handed_over.ok())
+                .bind(access_requests::KEPT_DAYS_AT_MOST)
                 .execute(&state.pool)
                 .await
                 .is_err()

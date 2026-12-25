@@ -71,6 +71,8 @@ const REQUEST_ID_LEN: usize = 32;
 const MAX_KEPT_REQUESTS: i64 = 1000;
 /// Days a request is kept at most while it finds no place on the list.
 pub(super) const KEPT_DAYS: i32 = 30;
+/// Days after which a request goes in any case, also one that could never be handed over.
+pub(super) const KEPT_DAYS_AT_MOST: i32 = 90;
 /// Most emails one public form sends in a day to an address nobody confirmed, so that it cannot be
 /// used to fill a stranger's mailbox.
 pub(super) const MAX_UNCONFIRMED_MAILS: usize = 3;
@@ -775,9 +777,10 @@ pub async fn approve(
     let sends_email = mailer.is_some();
     let delivery = LinkDelivery::prepare(&mut tx, mailer, &request, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    fill_places(&state, &member.workspace_id, sends_email).await;
     let access_url = access_url(&state.access, &member.workspace_id, &token);
     let link_email = delivery.send(&request, &access_url, false).await;
+    // After the email, which a browser that gives up meanwhile must not cost.
+    fill_places(&state, &member.workspace_id, sends_email).await;
     Ok(Json(AccessRequestDecision {
         access: member,
         request,
@@ -1463,7 +1466,7 @@ async fn kept_count(
 }
 
 /// Gives the team every request whose visitor could not be asked to confirm it, and answers the
-/// workspaces whose requests stayed where they were: nothing of theirs may expire unseen.
+/// workspaces whose requests stayed where they were: theirs wait longer, up to [`KEPT_DAYS_AT_MOST`].
 pub(super) async fn hand_over_due(
     state: &AppState,
     sends_email: bool,
@@ -1519,9 +1522,8 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
         if room == 0 {
             break;
         }
-        let kept: Vec<sqlx::types::Json<CreateAccessRequest>> =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-                "WITH unsent AS (
+        let kept: Vec<serde_json::Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "WITH unsent AS (
                  DELETE FROM trust_center_unconfirmed_requests
                  WHERE workspace_id = $3 AND id IN (
                      SELECT u.id FROM trust_center_unconfirmed_requests u
@@ -1529,19 +1531,23 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
                      ORDER BY u.id LIMIT $4)
                  RETURNING id, request)
              SELECT request FROM unsent ORDER BY id"
-            )))
-            .bind(sends_email)
-            .bind(CONFIRMATION_ATTEMPTS)
-            .bind(slug)
-            .bind(room)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
+        )))
+        .bind(sends_email)
+        .bind(CONFIRMATION_ATTEMPTS)
+        .bind(slug)
+        .bind(room)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
         if kept.is_empty() {
             break;
         }
-        for sqlx::types::Json(request) in kept {
-            // A request the rules of a newer version refuse cannot be shown either.
+        for request in kept {
+            // A request that a newer version cannot read or refuses cannot be shown either, and must
+            // not hold up the others.
+            let Ok(request) = serde_json::from_value::<CreateAccessRequest>(request) else {
+                continue;
+            };
             let Ok(mut request) = request.check() else {
                 continue;
             };
