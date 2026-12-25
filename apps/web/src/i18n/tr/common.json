@@ -127,7 +127,8 @@
       "not_public": "Yayımlanmadı",
       "public": "Yayımlandı",
       "waiting_for_revision": "Güncelleme bekliyor",
-      "not_in_force": "Artık yürürlükte değil"
+      "not_in_force": "Artık yürürlükte değil",
+      "page_hidden": "Yayımlandı, sayfa gizli"
     },
     "trust_center_domain": {
       "unverified": "Doğrulanmadı",

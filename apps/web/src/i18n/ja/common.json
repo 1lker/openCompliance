@@ -127,7 +127,8 @@
       "not_public": "未公開",
       "public": "公開中",
       "waiting_for_revision": "更新待ち",
-      "not_in_force": "失効済み"
+      "not_in_force": "失効済み",
+      "page_hidden": "公開設定済み、ページ非公開"
     },
     "trust_center_domain": {
       "unverified": "未確認",

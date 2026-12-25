@@ -424,7 +424,11 @@
     "scheduledHint": "Versie {{value}} is al goedgekeurd en wordt openbaar op {{date}}.",
     "count_one": "{{value}} beleidsdocument",
     "count_other": "{{value}} beleidsdocumenten",
-    "status": "Status"
+    "status": "Status",
+    "publishHintHidden": "Het Trust Center is nu verborgen. Zodra het zichtbaar is, kan iedereen met de link versie {{value}} lezen en downloaden. In het bestand staat niet wie eigenaar is of wie het heeft goedgekeurd. Abonnees krijgen hierover geen e-mail.",
+    "scheduledHidden": "Versie {{value}} is al goedgekeurd en gaat in op {{date}}.",
+    "withdrawHintHidden": "Het beleidsdocument staat niet op de pagina als het Trust Center weer zichtbaar is. Onder Beleidsdocumenten verandert er niets.",
+    "publishedHidden": "Beleidsdocument gepubliceerd. Bezoekers zien het zodra het Trust Center zichtbaar is."
   },
   "ready": {
     "publish": "Trust Center publiceren",
@@ -664,7 +668,8 @@
       "not_public": "Niet gepubliceerd",
       "public": "Gepubliceerd",
       "waiting_for_revision": "Update wacht",
-      "not_in_force": "Niet meer van kracht"
+      "not_in_force": "Niet meer van kracht",
+      "page_hidden": "Gepubliceerd, pagina verborgen"
     },
     "trust_center_domain": {
       "unverified": "Niet geverifieerd",

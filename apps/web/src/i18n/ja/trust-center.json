@@ -424,7 +424,11 @@
     "scheduledHint": "版 {{value}} は承認済みで、{{date}} に公開されます。",
     "count_one": "方針{{value}}件",
     "count_other": "方針{{value}}件",
-    "status": "ステータス"
+    "status": "ステータス",
+    "publishHintHidden": "トラストセンターは現在非公開です。表示すると、リンクを知っている人は誰でも第{{value}}版を閲覧、ダウンロードできます。ファイルには方針の責任者と承認者は記載されません。購読者にメールは送信されません。",
+    "scheduledHidden": "版 {{value}} は承認済みで、{{date}} に発効します。",
+    "withdrawHintHidden": "トラストセンターを再び表示しても、この方針はページに掲載されません。「方針」の内容は変わりません。",
+    "publishedHidden": "方針を公開設定にしました。トラストセンターを表示すると訪問者に表示されます。"
   },
   "ready": {
     "publish": "Trust Center を公開",
@@ -664,7 +668,8 @@
       "not_public": "未公開",
       "public": "公開中",
       "waiting_for_revision": "更新待ち",
-      "not_in_force": "失効済み"
+      "not_in_force": "失効済み",
+      "page_hidden": "公開設定済み、ページ非公開"
     },
     "trust_center_domain": {
       "unverified": "未確認",
