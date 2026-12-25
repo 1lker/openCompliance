@@ -25,6 +25,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
+  DividerRows,
   Facts,
   InlineFact,
   InlineFacts,
@@ -38,6 +39,7 @@ import {
   Rows,
   TabPanel,
   TechnicalDetails,
+  TimelineEntry,
 } from "../ui/layout";
 import { OutcomeSection } from "../ui/layout/OutcomePanel";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -298,24 +300,20 @@ function renderImplementationApproval(record: ChangeRecord) {
 
 function HistoryEntry({ event }: { event: ChangeHistoryEvent }) {
   const { t } = useTranslation("security-operations");
-  const actor = event.actor ? personName(event.actor) : t("changes.unknownMember");
   const transition = event.fromState && event.toState && event.fromState !== event.toState
     ? t("changes.transition", { from: t(CHANGE_STATE_LABEL_KEYS[event.fromState]), to: t(CHANGE_STATE_LABEL_KEYS[event.toState]) })
     : null;
   return (
-    <ListItem
-      label={<Text weight="semibold">{t(CHANGE_HISTORY_ACTION_LABEL_KEYS[event.action])}</Text>}
-      description={(
-        <ItemLines>
-          <InlineFacts>
-            <InlineFact>{actor}</InlineFact>
-            <InlineFact><DateText value={event.occurredAt} withTime /></InlineFact>
-            {transition && <InlineFact>{transition}</InlineFact>}
-          </InlineFacts>
-          {event.note && <WrittenText>{event.note}</WrittenText>}
-        </ItemLines>
-      )}
-    />
+    <TimelineEntry
+      title={t(CHANGE_HISTORY_ACTION_LABEL_KEYS[event.action])}
+      meta={[
+        event.actor ? <Person key="by" person={event.actor} inline /> : t("changes.unknownMember"),
+        <DateText key="at" value={event.occurredAt} withTime />,
+        transition,
+      ]}
+    >
+      {event.note && <WrittenText as="p">{event.note}</WrittenText>}
+    </TimelineEntry>
   );
 }
 
@@ -936,11 +934,11 @@ export default function ChangeRecordPage({
           <Region title={t("changes.auditTimeline")} meta={historyMeta}>
             {historyCount > 0 ? (
               <ContentStack>
-                <Rows aria-label={t("changes.changeHistory")}>
+                <DividerRows aria-label={t("changes.changeHistory")}>
                   {detail.history.map((event) => (
                     <HistoryEntry key={event.id} event={event} />
                   ))}
-                </Rows>
+                </DividerRows>
                 {historyPaginated && (
                   <Pager
                     label={t("changes.historyPages")}

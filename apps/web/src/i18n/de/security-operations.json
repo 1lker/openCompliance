@@ -818,7 +818,7 @@
     "changeStatus": "Status ändern",
     "add": "Schwachstelle hinzufügen",
     "moreActions": "Weitere Aktionen für das Schwachstellenregister",
-    "importCsv": "CSV importieren",
+    "importCsv": "Aus CSV importieren",
     "deadlinePolicy": "Fristenregelung",
     "refreshFailed": "Schwachstellen konnten nicht aktualisiert werden",
     "lastList": "Die zuletzt geladene Liste wird angezeigt.",

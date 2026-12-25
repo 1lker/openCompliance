@@ -22,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DescriptionTip, usePageHelp } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, Rows, ListRow, TableRowButton } from "../ui/layout";
+import { DividerRows, EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, TableRowButton, TimelineEntry } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -352,22 +352,18 @@ export default function ResponsibilitiesView({
               ]} />
               <PeekBand title={t("responsibilities.history")}>
                 {changes.length ? (
-                  <Rows aria-label={t("responsibilities.historyTable")}>
+                  <DividerRows aria-label={t("responsibilities.historyTable")}>
                     {changes.map((change) => (
-                      <ListRow
+                      <TimelineEntry
                         key={change.revision}
                         title={changeText(change)}
-                        body={(
-                          <InlineRow>
-                            <Person person={change.changedBy} size="supporting" inline />
-                            <Text type="supporting" color="secondary">
-                              <DateText value={change.changedAt} withTime hasRelativeHint />
-                            </Text>
-                          </InlineRow>
-                        )}
+                        meta={[
+                          <Person key="by" person={change.changedBy} inline />,
+                          <DateText key="at" value={change.changedAt} withTime hasRelativeHint />,
+                        ]}
                       />
                     ))}
-                  </Rows>
+                  </DividerRows>
                 ) : (
                   <EmptyState placement="region" variant="first-use">{t("responsibilities.historyEmpty")}</EmptyState>
                 )}

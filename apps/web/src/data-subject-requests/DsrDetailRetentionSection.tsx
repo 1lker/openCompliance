@@ -24,8 +24,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  DividerRows,
   Facts,
-  InlineFact,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -33,6 +33,7 @@ import {
   Region,
   Rows,
   TightStack,
+  TimelineEntry,
   TruncatedMachineValue,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -105,18 +106,15 @@ function AuditEventRow({ event }: { event: DsrAuditEvent }) {
   const { t } = useTranslation("privacy");
   const detail = auditDetail(event.kind, event.detail);
   return (
-    <ListItem
-      label={<Text>{t(EVENT_KEYS[event.kind])}</Text>}
-      description={(
-        <ItemLines>
-          <InlineFacts>
-            <InlineFact>{event.actor ? personName(event.actor) : t("dsr.workspace")}</InlineFact>
-            <InlineFact><DateText value={event.occurredAt} withTime /></InlineFact>
-          </InlineFacts>
-          {detail && <WrittenText>{formatEventDetail(detail)}</WrittenText>}
-        </ItemLines>
-      )}
-    />
+    <TimelineEntry
+      title={t(EVENT_KEYS[event.kind])}
+      meta={[
+        event.actor ? <Person key="by" person={event.actor} inline /> : t("dsr.workspace"),
+        <DateText key="at" value={event.occurredAt} withTime />,
+      ]}
+    >
+      {detail && <WrittenText as="p">{formatEventDetail(detail)}</WrittenText>}
+    </TimelineEntry>
   );
 }
 
@@ -594,11 +592,11 @@ export function DsrDetailRetentionSection({
             ) : (
               <ContentStack>
                 {events.length > 0 && (
-                  <Rows kind="log" aria-label={t("dsr.auditTrail")}>
+                  <DividerRows aria-label={t("dsr.auditTrail")}>
                     {events.map((event) => (
                       <AuditEventRow key={event.id} event={event} />
                     ))}
-                  </Rows>
+                  </DividerRows>
                 )}
                 {(pageNumber > 1 || nextBefore !== null) && (
                   <Pager

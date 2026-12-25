@@ -12,7 +12,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -31,15 +30,15 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  DividerRows,
   Facts,
   InlineFacts,
-  ItemLines,
   Page,
   PageFailure,
   Region,
-  Rows,
   TabPanel,
   TightStack,
+  TimelineEntry,
 } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -883,7 +882,7 @@ function ActivityTab({
   }
 
   return (
-    <Region title={t("processing.eventLog")}>
+    <Region title={t("processing.eventLog")} isTitleHidden>
       <ContentStack>
         {failed && (
           <PageFailure
@@ -910,27 +909,21 @@ function ActivityTab({
             }
           />
         ) : (
-          <Rows kind="log" aria-label={t("processing.events")}>
+          <DividerRows aria-label={t("processing.events")}>
             {pageEvents.map((event) => (
-              <ListItem
+              <TimelineEntry
                 key={event.id}
-                label={<Text weight="semibold">{event.title}</Text>}
-                description={(
-                  <ItemLines>
-                    <Person
-                      person={event.actor}
-                      inline
-                      secondary={[
-                        event.singleOperator ? t("processing.noIndependentApprover") : null,
-                        <DateText value={event.at} withTime />,
-                      ]}
-                    />
-                    {event.detail && <WrittenText>{event.detail}</WrittenText>}
-                  </ItemLines>
-                )}
-              />
+                title={event.title}
+                meta={[
+                  <Person key="by" person={event.actor} inline />,
+                  <DateText key="at" value={event.at} withTime />,
+                  event.singleOperator && t("processing.noIndependentApprover"),
+                ]}
+              >
+                {event.detail && <WrittenText as="p">{event.detail}</WrittenText>}
+              </TimelineEntry>
             ))}
-          </Rows>
+          </DividerRows>
         )}
 
         {showPagination && (

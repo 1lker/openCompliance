@@ -818,7 +818,7 @@
     "changeStatus": "状態を変更",
     "add": "脆弱性を追加",
     "moreActions": "脆弱性台帳のその他の操作",
-    "importCsv": "CSV をインポート",
+    "importCsv": "CSV からインポート",
     "deadlinePolicy": "期限ポリシー",
     "refreshFailed": "脆弱性を更新できませんでした",
     "lastList": "前回読み込んだ一覧を表示しています。",

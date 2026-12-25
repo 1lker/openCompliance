@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, PageFailure, Region, TimelineEntry } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -50,17 +50,17 @@ const GENERATION_FAILURE: Record<DraftFailure, string> = {
 function DraftHistory({ draft }: { draft: CheckDraft }) {
   const { t } = useTranslation("policies-risks-checks");
   return (
-    <DividerRows as="ol" kind="log" aria-label={t("drafts.activity")}>
+    <DividerRows as="ol" aria-label={t("drafts.activity")}>
       {draft.history.map((event, index) => {
         const replaced = index > 0 && draft.history[index - 1]!.text !== event.text;
         return (
-          <TightStack key={event.version}>
-            <Person
-              person={event.actor}
-              secondary={[t(ACTION[event.action]), formatInlineDate(event.recordedAt, true)]}
-            />
+          <TimelineEntry
+            key={event.version}
+            title={t(ACTION[event.action])}
+            meta={[<Person key="by" person={event.actor} inline />, formatInlineDate(event.recordedAt, true)]}
+          >
             {replaced && <WrittenText as="p" color="secondary">{event.text}</WrittenText>}
-          </TightStack>
+          </TimelineEntry>
         );
       })}
     </DividerRows>

@@ -830,7 +830,7 @@
     "changeStatus": "Alterar status",
     "add": "Adicionar vulnerabilidade",
     "moreActions": "Mais ações do registro de vulnerabilidades",
-    "importCsv": "Importar CSV",
+    "importCsv": "Importar de CSV",
     "deadlinePolicy": "Política de prazos",
     "refreshFailed": "Não foi possível atualizar as vulnerabilidades",
     "lastList": "Exibindo a última lista carregada.",
