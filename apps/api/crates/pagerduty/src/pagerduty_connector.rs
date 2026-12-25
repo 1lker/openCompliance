@@ -552,42 +552,41 @@ async fn fetch_core_resources(
         inputs.incidents_error = incidents.error;
     }
 
-    if inputs.incidents_error.is_none() {
-        for incident in &mut inputs.incidents {
-            let status_norm = incident.status.trim();
-            let needs_logs = status_norm.eq_ignore_ascii_case("resolved")
-                || (status_norm.eq_ignore_ascii_case("acknowledged")
-                    && incident.acknowledgements.is_empty());
-            if !needs_logs {
-                continue;
-            }
-            if tokio::time::Instant::now() >= deadline {
-                inputs.incident_logs_error = Some(SourceError::Unavailable);
-                break;
-            }
-            let logs = client
-                .incident_log_entries(auth_header, &incident.id, deadline)
-                .await;
-            if let Some(error) = logs.error {
-                if error == SourceError::ScopeDenied {
-                    record_missing_scope(inputs, SCOPE_INCIDENTS);
-                }
-                inputs.incident_logs_error = Some(error);
-                break;
-            }
-            incident.log_acknowledged_at = logs
-                .items
-                .iter()
-                .filter(|entry| client::is_acknowledge_log_entry(&entry.kind))
-                .map(|entry| entry.created_at)
-                .min();
-            incident.log_resolved_at = logs
-                .items
-                .iter()
-                .filter(|entry| client::is_resolve_log_entry(&entry.kind))
-                .map(|entry| entry.created_at)
-                .max();
+    // Also for a listing that broke off: an incident read before the gap can fail a test.
+    for incident in &mut inputs.incidents {
+        let status_norm = incident.status.trim();
+        let needs_logs = status_norm.eq_ignore_ascii_case("resolved")
+            || (status_norm.eq_ignore_ascii_case("acknowledged")
+                && incident.acknowledgements.is_empty());
+        if !needs_logs {
+            continue;
         }
+        if tokio::time::Instant::now() >= deadline {
+            inputs.incident_logs_error = Some(SourceError::Unavailable);
+            break;
+        }
+        let logs = client
+            .incident_log_entries(auth_header, &incident.id, deadline)
+            .await;
+        if let Some(error) = logs.error {
+            if error == SourceError::ScopeDenied {
+                record_missing_scope(inputs, SCOPE_INCIDENTS);
+            }
+            inputs.incident_logs_error = Some(error);
+            break;
+        }
+        incident.log_acknowledged_at = logs
+            .items
+            .iter()
+            .filter(|entry| client::is_acknowledge_log_entry(&entry.kind))
+            .map(|entry| entry.created_at)
+            .min();
+        incident.log_resolved_at = logs
+            .items
+            .iter()
+            .filter(|entry| client::is_resolve_log_entry(&entry.kind))
+            .map(|entry| entry.created_at)
+            .max();
     }
 }
 

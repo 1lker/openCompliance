@@ -514,6 +514,21 @@ fn evaluate_members(inputs: &Inputs) -> Evaluation {
 }
 
 fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
+    // A token that was read and fails is a failure whatever was not read.
+    if let (Some(_), Some(error)) = (&inputs.data.service_accounts, inputs.tokens_error) {
+        let mut read = inputs.clone();
+        read.tokens_error = None;
+        let mut evaluation = evaluate_tokens(&read);
+        if evaluation.outcome == ContractOutcome::Failed {
+            evaluation.coverage = evaluation.coverage.and(true, coverage_reason(error));
+            evaluation.summary = format!(
+                "{} {} Only what was read is counted.",
+                source_error_reason(error),
+                evaluation.summary
+            );
+            return evaluation;
+        }
+    }
     let now = inputs.observed_at;
     let days = inputs.parameters.max_idle_days;
     let mut facts = TokenFacts::default();

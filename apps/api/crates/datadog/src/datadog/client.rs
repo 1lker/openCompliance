@@ -1161,14 +1161,17 @@ impl Datadog {
                             }),
                         };
                     };
-                    expected_total = Some(total);
+                    // The largest total stands: a record deleted between pages lowers the next one and
+                    // moves a record not read yet onto a page already read.
+                    expected_total = expected_total.max(Some(total));
                 }
             }
 
             let page_len = raw_rules.len();
+            let seen_before = seen_ids.len();
             for raw in raw_rules {
                 let id = raw.id.trim();
-                if id.is_empty() || !seen_ids.insert(id.to_owned()) {
+                if id.is_empty() {
                     return Listing {
                         items: if first { Vec::new() } else { items },
                         error: Some(if first {
@@ -1177,6 +1180,10 @@ impl Datadog {
                             SourceError::PaginationGap
                         }),
                     };
+                }
+                // A rule added meanwhile moved this one onto the next page; it is read already.
+                if !seen_ids.insert(id.to_owned()) {
+                    continue;
                 }
                 let name = raw
                     .name
@@ -1217,7 +1224,8 @@ impl Datadog {
                 if seen_ids.len() == total {
                     return Listing { items, error: None };
                 }
-                if seen_ids.len() > total || page_len < SECURITY_RULES_PAGE_SIZE {
+                let nothing_new = seen_ids.len() == seen_before;
+                if seen_ids.len() > total || nothing_new || page_len < SECURITY_RULES_PAGE_SIZE {
                     return Listing {
                         items,
                         error: Some(SourceError::PaginationGap),
@@ -1247,9 +1255,20 @@ impl Datadog {
         let mut items = Vec::new();
         let mut seen_ids = HashSet::new();
         let mut page_number = 0usize;
+        // The pages before the last are read once more. Datadog states no total, and a monitor
+        // deleted while the pages were read moved one not read yet onto an earlier page: a
+        // monitor that is new there was missed.
+        let mut last_page: Option<usize> = None;
+        let mut missed = false;
 
         loop {
-            let first = page_number == 0;
+            if last_page == Some(page_number) {
+                return Listing {
+                    items,
+                    error: missed.then_some(SourceError::PaginationGap),
+                };
+            }
+            let first = page_number == 0 && last_page.is_none();
             let url = self.monitors_url(page_number);
             let bytes = match self
                 .fetch_json(url, Endpoint::Monitors, api_key, app_key, deadline)
@@ -1281,17 +1300,12 @@ impl Datadog {
                 }
             };
             let page_len = raw_monitors.len();
+            let seen_before = seen_ids.len();
             for raw in raw_monitors {
                 if !seen_ids.insert(raw.id) {
-                    return Listing {
-                        items: if first { Vec::new() } else { items },
-                        error: Some(if first {
-                            SourceError::InvalidResponse
-                        } else {
-                            SourceError::PaginationGap
-                        }),
-                    };
+                    continue;
                 }
+                missed |= last_page.is_some();
                 let name = raw
                     .name
                     .as_deref()
@@ -1333,10 +1347,16 @@ impl Datadog {
                 });
             }
 
-            if page_len < MONITORS_PAGE_SIZE {
-                return Listing { items, error: None };
+            if last_page.is_some() {
+                page_number += 1;
+                continue;
             }
-            if page_number + 1 >= self.max_pages {
+            if page_len < MONITORS_PAGE_SIZE {
+                last_page = Some(page_number);
+                page_number = 0;
+                continue;
+            }
+            if seen_ids.len() == seen_before || page_number + 1 >= self.max_pages {
                 return Listing {
                     items,
                     error: Some(SourceError::PaginationGap),

@@ -239,127 +239,173 @@ impl Doppler {
     ) -> Result<(), SourceError> {
         data.workplace = Some(self.workplace(token, target, deadline).await?);
         let mut seen = BTreeSet::new();
+        let mut last_page = None;
         for page_number in 1..=MAX_PAGES {
-            let page: UsersPage = self
-                .read(
-                    USERS_PATH,
-                    &[
-                        ("settings", "true".to_owned()),
-                        ("page", page_number.to_string()),
-                    ],
-                    token,
-                    deadline,
-                )
-                .await?;
-            if page.workplace_users.is_empty() {
-                return if data.members.is_empty() {
-                    Err(SourceError::InvalidResponse)
-                } else {
-                    Ok(())
-                };
+            let users = self.users_page(page_number, token, deadline).await?;
+            if users.is_empty() {
+                last_page = Some(page_number - 1);
+                break;
             }
-            for user in page.workplace_users {
+            let seen_before = seen.len();
+            for user in users {
                 let member = user.member().ok_or(SourceError::InvalidResponse)?;
-                if !seen.insert(member.id.clone()) {
-                    return Err(SourceError::PaginationGap);
+                if seen.insert(member.id.clone()) {
+                    data.members.push(member);
                 }
-                data.members.push(member);
+            }
+            if seen.len() == seen_before {
+                return Err(SourceError::PaginationGap);
             }
         }
-        Err(SourceError::PaginationGap)
+        let last_page = last_page.ok_or(SourceError::PaginationGap)?;
+        if data.members.is_empty() {
+            return Err(SourceError::InvalidResponse);
+        }
+        // Read once more, for the reason given in `list_pages`.
+        let mut missed = false;
+        for page_number in 1..last_page {
+            for user in self.users_page(page_number, token, deadline).await? {
+                let member = user.member().ok_or(SourceError::InvalidResponse)?;
+                if seen.insert(member.id.clone()) {
+                    data.members.push(member);
+                    missed = true;
+                }
+            }
+        }
+        if missed {
+            return Err(SourceError::PaginationGap);
+        }
+        Ok(())
     }
 
-    /// Reads a listing page by page until Doppler returns an empty page.
+    async fn users_page(
+        &self,
+        page_number: usize,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Result<Vec<WorkplaceUser>, SourceError> {
+        let page: UsersPage = self
+            .read(
+                USERS_PATH,
+                &[
+                    ("settings", "true".to_owned()),
+                    ("page", page_number.to_string()),
+                ],
+                token,
+                deadline,
+            )
+            .await?;
+        Ok(page.workplace_users)
+    }
+
+    /// Reads a listing page by page into `all` until Doppler returns an empty page.
+    ///
+    /// Doppler states no total. An entry deleted while the pages were read moved one not read yet
+    /// onto an earlier page, so the pages before the last are read once more: an entry that is new
+    /// there was missed. What was read stays in `all` when this fails.
     async fn list_pages<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         token: &AuthToken,
         deadline: Instant,
         items: impl Fn(T) -> Vec<serde_json::Value>,
-    ) -> Result<Vec<serde_json::Value>, SourceError> {
-        let mut all = Vec::new();
+        all: &mut Vec<serde_json::Value>,
+    ) -> Result<(), SourceError> {
         let mut seen = BTreeSet::new();
+        let mut last_page = None;
         for page_number in 1..=MAX_PAGES {
-            let page: T = self
-                .read(
-                    path,
-                    &[
-                        ("page", page_number.to_string()),
-                        ("per_page", PER_PAGE.to_string()),
-                    ],
-                    token,
-                    deadline,
-                )
-                .await?;
-            let page = items(page);
+            let page = items(self.page(path, page_number, token, deadline).await?);
             // Doppler documents a default page size but no maximum, so a short page does not
-            // prove the end: only an empty page does. A slug seen twice means the endpoint
-            // ignored the page number, and the listing cannot be trusted as complete.
+            // prove the end: only an empty page does. A page without anything new means the
+            // endpoint ignored the page number.
             if page.is_empty() {
-                return Ok(all);
+                last_page = Some(page_number - 1);
+                break;
             }
-            for item in page {
-                let slug = item
-                    .get("slug")
-                    .and_then(serde_json::Value::as_str)
-                    .ok_or(SourceError::InvalidResponse)?;
-                if !seen.insert(slug.to_owned()) {
-                    return Err(SourceError::PaginationGap);
-                }
-                all.push(item);
+            if add_new(page, &mut seen, all)? == 0 {
+                return Err(SourceError::PaginationGap);
             }
         }
-        Err(SourceError::PaginationGap)
+        let last_page = last_page.ok_or(SourceError::PaginationGap)?;
+        let mut missed = 0;
+        for page_number in 1..last_page {
+            let page = items(self.page(path, page_number, token, deadline).await?);
+            missed += add_new(page, &mut seen, all)?;
+        }
+        if missed > 0 {
+            return Err(SourceError::PaginationGap);
+        }
+        Ok(())
     }
 
-    /// Reads every service account and the API tokens of each, after checking that the token
-    /// belongs to the connected workplace.
+    async fn page<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        page_number: usize,
+        token: &AuthToken,
+        deadline: Instant,
+    ) -> Result<T, SourceError> {
+        self.read(
+            path,
+            &[
+                ("page", page_number.to_string()),
+                ("per_page", PER_PAGE.to_string()),
+            ],
+            token,
+            deadline,
+        )
+        .await
+    }
+
+    /// Reads every service account and the API tokens of each into `accounts`, after checking that
+    /// the token belongs to the connected workplace. What was read stays there when this fails.
     pub(super) async fn collect_service_accounts(
         &self,
         token: &AuthToken,
         target: &str,
         deadline: Instant,
-    ) -> Result<Vec<ServiceAccount>, SourceError> {
+        accounts: &mut Vec<ServiceAccount>,
+    ) -> Result<(), SourceError> {
         let me: Me = self.read(ME_PATH, &[], token, deadline).await?;
         if me.workplace.slug != target {
             return Err(SourceError::NotFound);
         }
-        let listed = self
+        let mut listed = Vec::new();
+        let mut complete = self
             .list_pages(
                 SERVICE_ACCOUNTS_PATH,
                 token,
                 deadline,
                 |p: ServiceAccountsPage| p.service_accounts,
+                &mut listed,
             )
-            .await?;
-        let mut seen = BTreeSet::new();
-        let mut accounts = Vec::new();
+            .await;
         for value in listed {
             let listed: ListedServiceAccount =
                 serde_json::from_value(value).map_err(|_| SourceError::InvalidResponse)?;
             if !valid_doppler_id(&listed.slug) || !plain_text(&listed.name, NAME_MAX) {
                 return Err(SourceError::InvalidResponse);
             }
-            if !seen.insert(listed.slug.clone()) {
-                return Err(SourceError::PaginationGap);
-            }
             let path = format!(
                 "{SERVICE_ACCOUNTS_PATH}/service_account/{}/tokens",
                 listed.slug
             );
-            let mut token_slugs = BTreeSet::new();
+            let mut values = Vec::new();
+            let tokens_read = self
+                .list_pages(
+                    &path,
+                    token,
+                    deadline,
+                    |p: TokensPage| p.api_tokens,
+                    &mut values,
+                )
+                .await;
             let mut tokens = Vec::new();
-            for value in self
-                .list_pages(&path, token, deadline, |p: TokensPage| p.api_tokens)
-                .await?
-            {
+            for value in values {
                 let api_token: ApiToken =
                     serde_json::from_value(value).map_err(|_| SourceError::InvalidResponse)?;
                 if !valid_doppler_id(&api_token.slug) || !plain_text(&api_token.name, NAME_MAX) {
                     return Err(SourceError::InvalidResponse);
-                }
-                if !token_slugs.insert(api_token.slug.clone()) {
-                    return Err(SourceError::PaginationGap);
                 }
                 tokens.push(api_token);
             }
@@ -368,9 +414,34 @@ impl Doppler {
                 name: listed.name,
                 tokens,
             });
+            // A gap leaves the other accounts readable; after any other failure they are not.
+            match tokens_read {
+                Ok(()) => {}
+                Err(SourceError::PaginationGap) => complete = complete.and(tokens_read),
+                Err(error) => return Err(error),
+            }
         }
-        Ok(accounts)
+        complete
     }
+}
+
+/// Adds the entries of `page` whose slug was not seen yet to `all`, and says how many those were.
+fn add_new(
+    page: Vec<serde_json::Value>,
+    seen: &mut BTreeSet<String>,
+    all: &mut Vec<serde_json::Value>,
+) -> Result<usize, SourceError> {
+    let before = all.len();
+    for item in page {
+        let slug = item
+            .get("slug")
+            .and_then(serde_json::Value::as_str)
+            .ok_or(SourceError::InvalidResponse)?;
+        if seen.insert(slug.to_owned()) {
+            all.push(item);
+        }
+    }
+    Ok(all.len() - before)
 }
 
 #[derive(Deserialize)]
