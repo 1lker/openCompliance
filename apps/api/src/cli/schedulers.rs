@@ -5,23 +5,27 @@ use std::{error::Error, io, sync::Arc};
 use axum::{Extension, Router};
 use open_compliance_audit::vendors::signal_schedule;
 use open_compliance_connectors::{
-    connector_contract::Provider, repository_scope::ScmDeploymentScope, startup::enabled_or_off,
+    connector_contract::Provider,
+    repository_scope::ScmDeploymentScope,
+    startup::enabled_or_off,
+    token_account::{self, Connector, TokenAccount},
 };
 use open_compliance_core::server_secret::{self, EncryptionSecret};
 use open_compliance_email_domain::public_signals::breaches;
 use tokio::task::JoinHandle;
 
 use crate::{
-    AppState, access_reviews, audit_engagement, auth0, aws_connector, azure, azure_devops,
-    azure_entra_groups, bamboohr, bitbucket, check_drafts, cloudflare, config::DueSoonWindow,
-    control_register, crowdstrike_falcon, datadog, deel, digitalocean_connector, email_domain,
-    entra, evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
-    google_cloud, google_routes, google_schedule, handoff_package, intune, jamf_pro, jira,
-    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
-    mongodb_atlas_connector, netlify, new_hires, notifications, offboarding, okta_connector,
-    onepassword, ops_metrics, pagerduty_connector, people_source, personio, platform_migration,
-    qualys_vmdr, render_connector, rippling, sentinelone, signin_throttle, slack_connector,
-    snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm, test_owners, vercel,
+    AppState, access::AccessPolicy, access_reviews, audit_engagement, auth0, aws_connector, azure,
+    azure_devops, azure_entra_groups, bamboohr, bitbucket, check_drafts, cloudflare,
+    config::DueSoonWindow, control_register, crowdstrike_falcon, datadog, deel,
+    digitalocean_connector, email_domain, entra, evidence_documents, evidence_retention, fleet,
+    github_routes, github_schedule, gitlab, google_cloud, google_routes, google_schedule,
+    handoff_package, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, new_hires, notifications,
+    offboarding, okta_connector, onepassword, ops_metrics, pagerduty_connector, people_source,
+    personio, platform_migration, qualys_vmdr, render_connector, rippling, sentinelone,
+    signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale,
+    tenable_vm, test_owners, vercel,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
@@ -134,6 +138,28 @@ fn for_each_workspace<T>(
     server_secret::configure()?
         .map(|secret| configure(&secret))
         .transpose()
+}
+
+/// A connector that reads one account with a token and keeps no connection of its own, with its
+/// schedule: on the installation's settings or, in `multi` mode, on those each workspace saved.
+fn account_connector<A: TokenAccount>(
+    state: &AppState,
+    oidc: bool,
+    name: &'static str,
+    load: fn(&AccessPolicy, bool) -> io::Result<Option<Arc<A>>>,
+) -> (Option<Arc<Connector<A>>>, Option<JoinHandle<()>>) {
+    let connector = enabled_or_off(
+        name,
+        if state.access.multi_workspace {
+            for_each_workspace(|secret| Connector::for_each_workspace(secret, state.pool.clone()))
+        } else {
+            load(&state.access, oidc).map(|account| account.map(Connector::of))
+        },
+    );
+    let schedule = connector
+        .clone()
+        .map(|connector| tokio::spawn(token_account::schedule(state.pool.clone(), connector)));
+    (connector, schedule)
 }
 
 pub(super) async fn start_and_layer(
@@ -311,31 +337,13 @@ pub(super) async fn start_and_layer(
             config,
         ))
     });
-    let supabase = enabled_or_off("Supabase", supabase::Config::load(&state.access, oidc));
-    let supabase_schedule = supabase
-        .clone()
-        .map(|config| tokio::spawn(supabase::schedule(state.pool.clone(), config)));
-    let vercel = enabled_or_off("Vercel", vercel::Config::load(&state.access, oidc));
-    let vercel_schedule = vercel
-        .clone()
-        .map(|config| tokio::spawn(vercel::schedule(state.pool.clone(), config)));
-    let cloudflare = enabled_or_off(
-        "Cloudflare",
-        if state.access.multi_workspace {
-            for_each_workspace(|secret| {
-                cloudflare::Connector::for_each_workspace(secret, state.pool.clone())
-            })
-        } else {
-            cloudflare::Connector::load(&state.access, oidc)
-        },
-    );
-    let cloudflare_schedule = cloudflare
-        .clone()
-        .map(|connector| tokio::spawn(cloudflare::schedule(state.pool.clone(), connector)));
-    let netlify = enabled_or_off("Netlify", netlify::Config::load(&state.access, oidc));
-    let netlify_schedule = netlify
-        .clone()
-        .map(|config| tokio::spawn(netlify::schedule(state.pool.clone(), config)));
+    let (supabase, supabase_schedule) =
+        account_connector(state, oidc, "Supabase", supabase::Config::load);
+    let (vercel, vercel_schedule) = account_connector(state, oidc, "Vercel", vercel::Config::load);
+    let (cloudflare, cloudflare_schedule) =
+        account_connector(state, oidc, "Cloudflare", cloudflare::Config::load);
+    let (netlify, netlify_schedule) =
+        account_connector(state, oidc, "Netlify", netlify::Config::load);
     let render = enabled_or_off(
         "Render",
         if state.access.multi_workspace {

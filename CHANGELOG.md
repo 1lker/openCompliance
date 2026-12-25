@@ -360,6 +360,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   saved key stays unless you enter a new one; a new address, site or region asks for it again. Slack and Google
   Workspace have **Change credentials** too, an added AWS account can be edited, Google Cloud can be disconnected on
   its page, and a turned-off connector's settings can be removed there.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
+  Supabase organization and Vercel team from Connectors.
 - A saved key, token or password shows as saved in every form that has one: dots stand in its field, and the line under
   its name says that typing a new one replaces it.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external

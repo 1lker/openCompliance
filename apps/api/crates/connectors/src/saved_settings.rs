@@ -70,7 +70,10 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Digitalocean,
     Provider::Jumpcloud,
     Provider::MongodbAtlas,
+    Provider::Netlify,
     Provider::Render,
+    Provider::Supabase,
+    Provider::Vercel,
 ];
 
 /// The first part of the additional data of a workspace's own setting. No provider has this name,
@@ -285,12 +288,11 @@ pub async fn in_use<'e>(
 /// saved settings every time; none for one that seals a copy of the secret with its connection.
 fn read_every_time(provider: Provider) -> Option<&'static str> {
     match provider {
-        // Its one secret field in the registry, so the key is written in one place.
-        Provider::Cloudflare => connection(provider)?
-            .fields
-            .iter()
-            .find(|field| field.secret)
-            .map(|field| field.key),
+        // Their one secret field in the registry, so the key is written in one place.
+        Provider::Cloudflare | Provider::Netlify | Provider::Supabase | Provider::Vercel => {
+            let mut fields = connection(provider)?.fields.iter();
+            fields.find(|field| field.secret).map(|field| field.key)
+        }
         _ => None,
     }
 }
