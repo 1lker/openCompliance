@@ -22,7 +22,6 @@ export function ApprovalLinkField({ value, onChange, isDisabled, submitted }: {
       label={t("providers.common.approvalLink")}
       labelTooltip={t("providers.common.approvalLinkHint")}
       type="url"
-      placeholder="https://"
       isOptional
       isDisabled={isDisabled}
       value={value}
