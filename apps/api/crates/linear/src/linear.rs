@@ -512,7 +512,11 @@ async fn collect_issues_with_auth(
     let target_set: BTreeSet<String> = filter.target_states.iter().cloned().collect();
 
     let mut unseen_labels = label_set.clone();
-    let mut unseen_states = target_set.clone();
+    let mut unseen_states: BTreeSet<String> = target_set
+        .iter()
+        .chain(filter.approved_states)
+        .cloned()
+        .collect();
     let configured_labels = ConfiguredNames::new(
         filter
             .ticket_labels
@@ -712,8 +716,8 @@ async fn collect_issues_with_auth(
         });
     }
 
-    // A name on no issue that was read may be one nobody uses yet, or a misspelled one whose
-    // issues were left out.
+    // A name on no issue that was read may be one nobody uses yet, or a misspelled one: then
+    // issues were left out, or an approval was missed.
     for (kind, names) in [
         (client::NameKind::Label, unseen_labels),
         (client::NameKind::State, unseen_states),

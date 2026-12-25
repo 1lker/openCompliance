@@ -147,13 +147,31 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
         )]
     );
 
-    // A type or status Jira does not have leaves tickets out without an error. The failure stays,
-    // without a complete list; nothing passes.
-    for (types, statuses, missing) in [
-        (vec!["Change", "Chnage"], vec!["Implemented"], "chnage"),
-        (vec!["Change"], vec!["Implemented", "Closd"], "closd"),
+    // A type or status Jira does not have leaves tickets out, or misses an approval, without an
+    // error. The failure stays, without a complete list; nothing passes.
+    for (types, statuses, approved, missing) in [
+        (
+            vec!["Change", "Chnage"],
+            vec!["Implemented"],
+            "Approved",
+            "chnage",
+        ),
+        (
+            vec!["Change"],
+            vec!["Implemented", "Closd"],
+            "Approved",
+            "closd",
+        ),
+        (vec!["Change"], vec!["Implemented"], "Aproved", "aproved"),
     ] {
-        let misspelled = settings_with(Some(vec!["CHG"]), Some(types), Some(statuses), Some(30));
+        let misspelled = settings_with(Some(vec!["CHG"]), Some(types), Some(statuses), Some(30))
+            .with_for(
+                rules::PARAMETERS.parameters,
+                rules::APPROVED_STATUSES.key,
+                crate::test_settings::Value::Names {
+                    names: vec![approved.to_owned()],
+                },
+            );
         for expected in [Outcome::Failed, Outcome::InsufficientEvidence] {
             if expected == Outcome::Failed {
                 fake.serve_self_approved(Utc::now());

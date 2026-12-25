@@ -529,7 +529,11 @@ async fn collect_tickets(
             .map(String::as_str),
     );
     let configured_label = ConfiguredNames::new(spec.emergency_label);
-    let mut unseen_statuses = target_status_set.clone();
+    let mut unseen_statuses: BTreeSet<String> = target_status_set
+        .iter()
+        .chain(spec.approved_statuses)
+        .cloned()
+        .collect();
     for listed in &mut listing.items {
         configured_types.adopt(&mut listed.issue_type);
         configured_statuses.adopt(&mut listed.current_status);
@@ -707,8 +711,8 @@ async fn collect_tickets(
         });
     }
 
-    // A status on no ticket that was read may be one nobody uses yet, or a misspelled one whose
-    // tickets were left out.
+    // A status on no ticket that was read may be one nobody uses yet, or a misspelled one: then
+    // tickets were left out, or an approval was missed.
     if unseen_statuses.is_empty() || inputs.listing_error.is_some() || state.auth_revoked {
         return;
     }
