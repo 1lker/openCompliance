@@ -113,6 +113,7 @@
     "passwordFailed": "Kaydedilemedi. Tekrar deneyin.",
     "passwordTooShort_one": "En az {{count}} karakter kullanın.",
     "passwordTooShort_other": "En az {{count}} karakter kullanın.",
+    "passwordGuessable": "Bu şifre çok kolay tahmin edilir. Başka bir şifre seçin.",
     "passwordState_one": "<date/> tarihinde değişti · {{count}} kurtarma kodu kaldı",
     "passwordState_other": "<date/> tarihinde değişti · {{count}} kurtarma kodu kaldı",
     "passwordLoadError": "Giriş yöntemleriniz yüklenemedi.",

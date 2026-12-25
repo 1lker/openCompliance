@@ -113,6 +113,7 @@
     "passwordFailed": "Não foi possível salvar. Tente novamente.",
     "passwordTooShort_one": "Use pelo menos {{count}} caractere.",
     "passwordTooShort_other": "Use pelo menos {{count}} caracteres.",
+    "passwordGuessable": "Esta senha é fácil demais de adivinhar. Escolha outra.",
     "passwordState_one": "Alterada <date/> · resta {{count}} código de recuperação",
     "passwordState_other": "Alterada <date/> · restam {{count}} códigos de recuperação",
     "passwordLoadError": "Não foi possível carregar suas formas de acesso.",

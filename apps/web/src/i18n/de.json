@@ -113,6 +113,7 @@
     "passwordFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
     "passwordTooShort_one": "Verwenden Sie mindestens {{count}} Zeichen.",
     "passwordTooShort_other": "Verwenden Sie mindestens {{count}} Zeichen.",
+    "passwordGuessable": "Dieses Passwort ist zu leicht zu erraten. Wählen Sie ein anderes.",
     "passwordState_one": "Geändert <date/> · {{count}} Wiederherstellungscode übrig",
     "passwordState_other": "Geändert <date/> · {{count}} Wiederherstellungscodes übrig",
     "passwordLoadError": "Ihre Anmeldemethoden konnten nicht geladen werden.",

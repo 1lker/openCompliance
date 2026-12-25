@@ -113,6 +113,7 @@
     "passwordFailed": "Could not save. Try again.",
     "passwordTooShort_one": "Use at least {{count}} character.",
     "passwordTooShort_other": "Use at least {{count}} characters.",
+    "passwordGuessable": "This password is too easy to guess. Choose another one.",
     "passwordState_one": "Changed <date/> · {{count}} recovery code left",
     "passwordState_other": "Changed <date/> · {{count}} recovery codes left",
     "passwordLoadError": "Could not load your sign-in methods.",

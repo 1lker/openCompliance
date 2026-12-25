@@ -113,6 +113,7 @@
     "passwordFailed": "No se pudo guardar. Inténtelo de nuevo.",
     "passwordTooShort_one": "Use al menos {{count}} carácter.",
     "passwordTooShort_other": "Use al menos {{count}} caracteres.",
+    "passwordGuessable": "Esta contraseña es demasiado fácil de adivinar. Elija otra.",
     "passwordState_one": "Cambiada <date/> · queda {{count}} código de recuperación",
     "passwordState_other": "Cambiada <date/> · quedan {{count}} códigos de recuperación",
     "passwordLoadError": "No se pudieron cargar sus métodos de inicio de sesión.",

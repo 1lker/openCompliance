@@ -113,6 +113,7 @@
     "passwordFailed": "保存できませんでした。再度お試しください。",
     "passwordTooShort_one": "{{count}}文字以上にしてください。",
     "passwordTooShort_other": "{{count}}文字以上にしてください。",
+    "passwordGuessable": "このパスワードは推測されやすすぎます。別のものにしてください。",
     "passwordState_one": "変更日 <date/> · 残りの復旧コード {{count}} 件",
     "passwordState_other": "変更日 <date/> · 残りの復旧コード {{count}} 件",
     "passwordLoadError": "サインイン方法を読み込めませんでした。",

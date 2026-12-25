@@ -1604,7 +1604,7 @@
             }
           },
           "422": {
-            "description": "`credentials_invalid`: the current password is wrong. `password_too_short`",
+            "description": "`credentials_invalid`: the current password is wrong. `password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -1704,7 +1704,7 @@
             }
           },
           "422": {
-            "description": "`password_too_short`",
+            "description": "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -91698,7 +91698,7 @@
             }
           },
           "422": {
-            "description": "`password_too_short`",
+            "description": "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -151661,6 +151661,7 @@
           "passkey_already_added",
           "passkey_limit_reached",
           "password_already_set",
+          "password_guessable",
           "password_too_short",
           "pause_interval_overlaps",
           "payload_too_large",
