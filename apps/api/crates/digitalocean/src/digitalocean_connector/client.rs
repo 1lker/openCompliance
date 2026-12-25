@@ -460,9 +460,9 @@ impl DigitaloceanClient {
                     pages_read = pages_read.saturating_add(1);
                     let (page_items, next_link, meta_total) = page.split();
                     items.extend(page_items);
-                    if let Some(total) = meta_total {
-                        expected_total = Some(total);
-                    }
+                    // The largest total stands: a record deleted between pages lowers the next one and
+                    // moves a record not read yet onto a page already read.
+                    expected_total = expected_total.max(meta_total);
                     match next_link
                         .as_deref()
                         .map(str::trim)
@@ -589,9 +589,9 @@ impl DigitaloceanClient {
                         }
                     }
                     items.extend(page_items);
-                    if let Some(total) = meta_total {
-                        expected_total = Some(total);
-                    }
+                    // The largest total stands: a record deleted between pages lowers the next one and
+                    // moves a record not read yet onto a page already read.
+                    expected_total = expected_total.max(meta_total);
                     match next_link
                         .as_deref()
                         .map(str::trim)
@@ -1872,6 +1872,7 @@ impl DigitaloceanClient {
         let mut unavailable: BTreeSet<String> = BTreeSet::new();
         let mut visited: BTreeSet<String> = BTreeSet::new();
         let mut pages_read = 0_usize;
+        let mut expected_total: Option<usize> = None;
 
         loop {
             if pages_read >= MAX_PAGES || !visited.insert(next_url.as_str().to_owned()) {
@@ -1902,6 +1903,9 @@ impl DigitaloceanClient {
                             delete_requested_at: s.delete_requested_at,
                         });
                     }
+                    // The largest total stands: a record deleted between pages lowers the next one and
+                    // moves a record not read yet onto a page already read.
+                    expected_total = expected_total.max(page.meta.and_then(|m| m.total));
                     let next = page
                         .links
                         .and_then(|l| l.pages)
@@ -1910,8 +1914,7 @@ impl DigitaloceanClient {
                         .filter(|s| !s.is_empty());
                     match next {
                         None => {
-                            let expected = page.meta.and_then(|m| m.total);
-                            let err = expected
+                            let err = expected_total
                                 .is_some_and(|total| items.len() < total)
                                 .then_some(SourceError::PaginationGap);
                             return (items, unavailable.into_iter().collect(), err);

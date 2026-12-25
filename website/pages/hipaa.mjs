@@ -11,7 +11,7 @@ export default guide({
   eyebrow: "HIPAA",
   h1: "HIPAA Security Rule compliance",
   lead: "If you build software that creates, receives, stores or sends electronic protected health information for US healthcare organizations, the HIPAA Security Rule applies to you. Here is what it requires.",
-  updated: "2026-12-14",
+  updated: "2026-12-25",
   facts: [
     ["Rule", "45 CFR Part 164, Subpart C (§§ 164.302 to 164.318)"],
     ["Enforced by", "HHS Office for Civil Rights (OCR)"],
@@ -53,7 +53,7 @@ export default guide({
     intro: `<p>Open Compliance ships the HIPAA Security Rule as a framework pack: the general rules, standards and all required and addressable implementation specifications, with the official regulatory text in each requirement.</p>`,
     points: [
       "See each implementation specification with whether it is required or addressable, and record your decision for addressable ones.",
-      "Run the risk analysis in the risk register and keep the treatment for every risk.",
+      "Answer each safeguard and rate each threat in a HIPAA risk assessment, then send the risks to the risk register for treatment.",
       "Track business associates as vendors, with their BAAs and security reviews.",
       "Collect technical safeguard evidence, such as MFA, encryption and logging, from your cloud and identity providers.",
       "Keep policies, training records and incidents with a full activity log, under retention periods you set.",

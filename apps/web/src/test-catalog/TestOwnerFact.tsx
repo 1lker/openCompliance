@@ -1,6 +1,5 @@
 import { translate } from "../i18n/securityOperations";
 import { Trans, useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -8,6 +7,7 @@ import { controlHref } from "../controls/links";
 import { isAuthError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { TightStack } from "../ui/layout";
+import { FactAction } from "../ui/layout/FactAction";
 import { OwnerField } from "../ui/people/OwnerField";
 import { personName } from "../ui/Person";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -89,7 +89,7 @@ export function TestOwnerFact({
       />
       {origin}
       {canChange && owner?.source === "chosen" && control && (
-        <Button
+        <FactAction
           label={t("tests.useControlOwner")}
           variant="ghost"
           isLoading={resetting}
