@@ -314,7 +314,7 @@ export function EngagementCommandDialogs({ access, open, engagement, reviewers, 
         busy={busy} error={open === "extend" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onExtend} onClose={onClose} />
       <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={auditT("reopenTitle", { title: engagement.title })} submitLabel={auditT("reopen")} withEndDate={false}
-        description={`${auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")} ${auditT("reviewersMayNeedANewLink")}`}
+        description={auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")}
         busy={busy} error={open === "reopen" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onReopen} onClose={onClose} />
       <ConfirmDialog
