@@ -61,13 +61,13 @@ Set these under **Settings** once the repository is public:
    - The page has 10 files: the Helm chart, the two cloud templates, the dependency list, the two API clients and the example documents, the last three each with a checksum file.
    - A missing or wrong file cannot be repaired, and the version number cannot be used again, even if the release is deleted. Fix the cause and release the next patch version.
 
-### Weekly cadence
+### Release cadence
 
-A release goes out about once a week, so each one stays small. Every Monday at 06:00 UTC the [Release draft workflow](../.github/workflows/release-draft.yml) reads what merged to `main` since the last release tag and posts the draft notes, with the new migrations, as a comment on the issue `Release vX.Y.Z`. It opens that issue when there is none, rewrites its own comment each week until the release is tagged, and posts nothing in a week without changes. It never tags and never publishes: a maintainer reads the draft, then follows the five steps above. The draft suggests the next patch number; raise the middle number by hand when it lists new features.
+Releases go out often, so each one stays small: about one a day while a lot merges, about one a week when less does. Every day at 06:00 UTC the [Release draft workflow](../.github/workflows/release-draft.yml) reads what merged to `main` since the last release tag and posts the draft notes, with the new migrations, as a comment on the issue `Release vX.Y.Z`. It opens that issue when there is none, rewrites its own comment each day until the release is tagged, and posts nothing while `main` has no change since the last release. A draft does not mean that a release is due that day. It never tags and never publishes: a maintainer reads the draft, then follows the five steps above and closes the issue. The draft suggests the next patch number; raise the middle number by hand when it lists new features.
 
 - Read the same draft at any time with `scripts/release-draft.sh` (after `git fetch origin main --tags`), or start the workflow by hand from the Actions tab.
-- A security fix does not wait for Monday. Merge it, add its line to the changelog and tag the next patch version the same day.
-- A pull request that is not merged when the release is cut waits for the next week's release.
+- A security fix does not wait for the next planned release. Merge it, add its line to the changelog and tag the next patch version the same day.
+- A pull request that is not merged when the release is cut waits for the next one.
 
 ## Release stages
 

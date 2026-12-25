@@ -3,7 +3,7 @@ import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineRow, TightStack, TimelineEntry, type TimelineChange } from "../ui/layout";
 import { Person } from "../ui/Person";
@@ -412,6 +412,7 @@ export function InternalAuditRevisionItem({
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, hasUnseenFields) : undefined}
+      revision={rev.revision}
       full={<FullRevisionFacts facts={snapshot} />}
     />
   );
@@ -626,12 +627,16 @@ export function ManagementReviewRevisionItem({
       by={[
         rev.revision === 1 && auditT("created"),
         rev.revisedBy ? personName(rev.revisedBy) : auditT("recorded"),
-        auditT("topicsCoveredCount", { covered: formatCount(coveredCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) }),
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, hasUnseenFields) : undefined}
+      revision={rev.revision}
       full={<FullRevisionFacts facts={snapshot} />}
-    />
+    >
+      <Text as="p" color="secondary">
+        {auditT("topicsCoveredCount", { covered: formatCount(coveredCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) })}
+      </Text>
+    </TimelineEntry>
   );
 }
 
@@ -800,13 +805,16 @@ export function NonconformityRevisionItem({
         rev.revision === 1 && t("created"),
         rev.handover && t("handedOver"),
         rev.revisedBy ? personName(rev.revisedBy) : t("recorded"),
-        <Fragment key="due"><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={rev.dueOn} /> }} /></Fragment>,
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, false) : undefined}
+      revision={rev.revision}
       full={<FullRevisionFacts facts={snapshot} />}
     >
       {rev.handover && <WrittenText as="p">{rev.handover.reason}</WrittenText>}
+      <Text as="p" color="secondary">
+        <Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={rev.dueOn} /> }} />
+      </Text>
     </TimelineEntry>
   );
 }

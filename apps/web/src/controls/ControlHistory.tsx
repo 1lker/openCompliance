@@ -449,6 +449,7 @@ function RevisionEntry({
       ]}
       changes={changes.map((change) => ({ ...change, isProse: PROSE_FIELD_KEYS.has(change.key) }))}
       noChanges={revision.revision > 1 && compared ? t("noDefinitionFieldsChanged") : undefined}
+      revision={revision.revision}
       full={<FullRevisionFacts control={revision} entries={entries} />}
     >
       {revision.handover && <WrittenText as="p">{revision.handover.reason}</WrittenText>}

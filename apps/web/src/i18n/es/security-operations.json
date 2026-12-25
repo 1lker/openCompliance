@@ -94,6 +94,9 @@
     "openCheck": "Abrir comprobación",
     "observations": "Observaciones",
     "externalFinding": "Hallazgo externo",
+    "findingScope": "Alcance",
+    "findingSeverity": "Gravedad",
+    "latestReport": "Último informe",
     "openFinding": "Abrir hallazgo",
     "vendorFinding": "Hallazgo del proveedor",
     "openVendor": "Abrir proveedor",
@@ -749,7 +752,8 @@
       "prowler_workspace": "Espacio de trabajo para importar desde Prowler",
       "tls_certificate": "Certificado HTTPS",
       "evidence_directory": "Almacenamiento de documentos",
-      "clock_skew": "Reloj de la base de datos"
+      "clock_skew": "Reloj de la base de datos",
+      "database_role": "Permisos en la base de datos"
     },
     "connection": "Conexión a {{provider}}",
     "connectorWorkspace": "Espacio de trabajo del conector de {{provider}}",
@@ -2786,6 +2790,8 @@
     "database_unavailable": "No se pudo leer la base de datos. Corrija primero la conexión a la base de datos.",
     "clock_skew_invalid_setting": "Asigne a OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS un número entero de segundos.",
     "clock_skew_exceeded": "La diferencia entre el reloj de la base de datos y el de este host supera el límite configurado. Sincronice ambos con un servidor de hora.",
+    "database_role_bundled_superuser": "La aplicación se conecta al PostgreSQL incluido como superusuario, algo que las instalaciones nuevas ya no hacen. Después de una copia de seguridad, detenga la aplicación, ejecute scripts/restrict-database-role.sh en el servidor y vuelva a iniciarla. Los datos y la contraseña no cambian. La guía de autoalojamiento explica los pasos y cómo volver atrás.",
+    "database_role_broad": "El rol de base de datos de la aplicación es superusuario o puede crear otros roles, algo que la aplicación no necesita. Haga que se conecte con un rol que sea propietario de su base de datos y sin más permisos que crear bases de datos, para la copia previa a una actualización.",
     "clock_in_sync": "No se ha definido un límite. La diferencia medida se muestra a título informativo.",
     "public_demo": "La demostración pública no requiere inicio de sesión, por lo que no hay operadores que comprobar.",
     "no_active_operator": "No hay operadores, por lo que nadie puede abrir el espacio de trabajo. Conceda acceso con: open-compliance-api issue-access <workspace> <member> operator",

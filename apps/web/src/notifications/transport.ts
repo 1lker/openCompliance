@@ -71,6 +71,7 @@ export const deliveryEvents = [
   "mention",
   "comment_reply",
   "requested_task_finished",
+  "backup_overdue",
   "test",
 ] as const;
 /** The server's own channels. */

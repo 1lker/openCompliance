@@ -1,0 +1,77 @@
+# A backup every night of the bundled database and the uploaded documents, into a folder on this machine or
+# a disk mounted on it. scripts/setup.sh --nightly-backup FOLDER adds this file and prepares the folder
+# (docs/workspace-recovery.md, "Back up every night"). Use it after compose.evidence-store.yaml.
+# The app reads the result and tells the administrators when no backup has finished in time.
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_BACKUP_STATUS_FILE: /var/lib/open-compliance/backup-status/status.json
+    volumes:
+      - backup-status:/var/lib/open-compliance/backup-status:ro
+
+  backup:
+    build: ./deploy/backup
+    restart: unless-stopped
+    # Root in the container, with three rights: to read the app's documents, and to give each backup to the
+    # owner of the folder, also on a disk where every file belongs to one user (FOWNER). It gets no access to Docker, no way out to the internet and never the server's
+    # encryption secret.
+    user: "0:0"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+      - CHOWN
+      - FOWNER
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: portable
+      PGDATABASE: portable
+      PGPASSWORD: "${OPEN_COMPLIANCE_POSTGRES_PASSWORD:?The nightly backup needs the bundled database}"
+      # In UTC. A server that was off at that time makes the backup when it is back.
+      OPEN_COMPLIANCE_BACKUP_TIME: "${OPEN_COMPLIANCE_BACKUP_TIME:-02:30}"
+      OPEN_COMPLIANCE_BACKUP_KEEP: "${OPEN_COMPLIANCE_BACKUP_KEEP:-14}"
+      # Names only, for the list of secrets a restore needs again. Never a value or a path.
+      OPEN_COMPLIANCE_BACKUP_SECRET_NAMES: >-
+        OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE
+        ${OPEN_COMPLIANCE_SMTP_PASSWORD_FILE:+OPEN_COMPLIANCE_SMTP_PASSWORD_FILE}
+        ${OPEN_COMPLIANCE_OIDC_CLIENT_SECRET:+OPEN_COMPLIANCE_OIDC_CLIENT_SECRET}
+        ${OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE:+OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE}
+        ${OPEN_COMPLIANCE_PLATFORM_KEY_FILE:+OPEN_COMPLIANCE_PLATFORM_KEY_FILE}
+        ${OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE:+OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE}
+    tmpfs:
+      # The image declares a volume here, which this container has no use for.
+      - /var/lib/postgresql/data
+    volumes:
+      # Folders, not files, so the scripts of a newer release are used from the next backup on.
+      - type: bind
+        source: ./scripts
+        target: /opt/open-compliance/scripts
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./deploy/backup
+        target: /opt/open-compliance/backup
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${OPEN_COMPLIANCE_BACKUP_DIRECTORY:?Set the folder the backups go to}"
+        target: /backups
+        bind:
+          create_host_path: false
+      - evidence-data:/var/lib/open-compliance/evidence:ro
+      - backup-status:/var/lib/open-compliance/backup-status
+      - backup-tmp:/tmp
+    networks:
+      - backend
+
+volumes:
+  backup-status:
+  backup-tmp:
