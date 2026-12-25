@@ -422,7 +422,11 @@
     "count_one": "{{value}} política",
     "count_many": "{{value}} políticas",
     "count_other": "{{value}} políticas",
-    "status": "Estado"
+    "status": "Estado",
+    "publishHintHidden": "El Centro de confianza está oculto ahora. Cuando sea visible, cualquier persona con el enlace podrá leer y descargar la revisión {{value}}. El archivo no indica quién es responsable de la política ni quién la aprobó. Los suscriptores no reciben ningún correo sobre ello.",
+    "scheduledHidden": "La revisión {{value}} ya está aprobada y entra en vigor el {{date}}.",
+    "withdrawHintHidden": "La política no estará en la página cuando el Centro de confianza vuelva a ser visible. Nada cambia en Políticas.",
+    "publishedHidden": "Política publicada. Los visitantes la verán cuando el Centro de confianza sea visible."
   },
   "ready": {
     "publish": "Publicar el Trust Center",
@@ -655,7 +659,8 @@
       "not_public": "No publicada",
       "public": "Publicada",
       "waiting_for_revision": "Actualización pendiente",
-      "not_in_force": "Ya no está en vigor"
+      "not_in_force": "Ya no está en vigor",
+      "page_hidden": "Publicada, página oculta"
     },
     "trust_center_domain": {
       "unverified": "Sin verificar",

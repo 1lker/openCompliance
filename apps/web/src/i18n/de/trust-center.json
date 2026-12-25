@@ -414,7 +414,11 @@
     "scheduledHint": "Version {{value}} ist bereits freigegeben und wird am {{date}} öffentlich.",
     "count_one": "{{value}} Richtlinie",
     "count_other": "{{value}} Richtlinien",
-    "status": "Status"
+    "status": "Status",
+    "publishHintHidden": "Das Trust Center ist derzeit ausgeblendet. Sobald es sichtbar ist, können alle mit dem Link Version {{value}} lesen und herunterladen. Die Datei nennt weder die verantwortliche noch die genehmigenden Personen. Abonnenten erhalten dazu keine E-Mail.",
+    "scheduledHidden": "Version {{value}} ist bereits freigegeben und tritt am {{date}} in Kraft.",
+    "withdrawHintHidden": "Die Richtlinie fehlt auf der Seite, wenn das Trust Center wieder sichtbar ist. Unter „Richtlinien“ ändert sich nichts.",
+    "publishedHidden": "Richtlinie veröffentlicht. Besucher sehen sie, sobald das Trust Center sichtbar ist."
   },
   "ready": {
     "publish": "Trust Center veröffentlichen",
@@ -647,7 +651,8 @@
       "not_public": "Nicht veröffentlicht",
       "public": "Veröffentlicht",
       "waiting_for_revision": "Aktualisierung ausstehend",
-      "not_in_force": "Nicht mehr in Kraft"
+      "not_in_force": "Nicht mehr in Kraft",
+      "page_hidden": "Veröffentlicht, Seite ausgeblendet"
     },
     "trust_center_domain": {
       "unverified": "Nicht bestätigt",

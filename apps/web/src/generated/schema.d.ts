@@ -51993,7 +51993,7 @@ export interface components {
          * @description How a published policy stands on the public Trust Center, and what a new revision does to it there.
          * @enum {string}
          */
-        TrustCenterPublication: "automatic" | "manual" | "waiting";
+        TrustCenterPublication: "automatic" | "manual" | "waiting" | "hidden_automatic" | "hidden_manual";
         /** @description Workspace Trust Center display and subprocessor publication settings. */
         TrustCenterSettings: {
             /**
@@ -121884,7 +121884,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many policy files are being written; try again shortly */
+            /** @description This address asked for too many policy files, or too many are being written; try again later */
             429: {
                 headers: {
                     [name: string]: unknown;
