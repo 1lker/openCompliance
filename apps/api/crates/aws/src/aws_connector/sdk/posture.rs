@@ -16,7 +16,7 @@ use super::{
     xml,
 };
 use crate::aws_connector::{
-    collect::policy_match::aws_partition,
+    collect::policy_match::{COMMERCIAL_PARTITION, aws_partition},
     source::{
         CallError, Certificate, CertificateRoots, Distribution, FlowLog, KmsKey, Page,
         RegionalService, Vpc,
@@ -133,26 +133,37 @@ pub(super) async fn probe(
     }
 }
 
-pub(super) async fn kms_key(
-    session: &Session,
-    region: &str,
-    key: &str,
-) -> Result<KmsKey, CallError> {
-    let output = aws_sdk_kms::Client::new(&session.regional(region))
-        .describe_key()
-        .key_id(key)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    let metadata = output.key_metadata().ok_or(CallError::Unavailable)?;
-    Ok(KmsKey {
+/// What the tests need of the metadata DescribeKey returns.
+pub(super) fn described_key(metadata: &aws_sdk_kms::types::KeyMetadata) -> KmsKey {
+    KmsKey {
         manager: metadata
             .key_manager()
             .map(|value| value.as_str().to_owned()),
         spec: metadata.key_spec().map(|value| value.as_str().to_owned()),
         origin: metadata.origin().map(|value| value.as_str().to_owned()),
         state: metadata.key_state().map(|value| value.as_str().to_owned()),
-    })
+    }
+}
+
+/// Asks KMS only for a key this run has not described yet.
+pub(super) async fn kms_key(
+    session: &Session,
+    region: &str,
+    key: &str,
+) -> Result<KmsKey, CallError> {
+    if let Some(described) = session.described_keys.get(region, key) {
+        return Ok(described);
+    }
+    let output = aws_sdk_kms::Client::new(&session.regional(region))
+        .describe_key()
+        .key_id(key)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    output
+        .key_metadata()
+        .map(described_key)
+        .ok_or(CallError::Unavailable)
 }
 
 pub(super) async fn kms_key_rotation(
@@ -291,7 +302,8 @@ async fn list_certificates(
     sigv4::post_json_with_retry(session, &post, request).await
 }
 
-/// A partition without Amazon N2 roots refuses the filter that asks for them, and holds none.
+/// A partition without Amazon N2 roots refuses the filter that asks for them, and holds none. The
+/// commercial partition has them, so there a refusal is a gap.
 pub(super) async fn certificates(
     session: &Session,
     region: &str,
@@ -304,6 +316,7 @@ pub(super) async fn certificates(
         Err(error)
             if roots == CertificateRoots::AmazonN2
                 && token.is_none()
+                && aws_partition(region) != COMMERCIAL_PARTITION
                 && error.code.as_deref() == Some(INVALID_REQUEST) =>
         {
             Ok(Page {

@@ -7,7 +7,10 @@ use chrono::{DateTime, Utc};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Failure, Gap, RegionVerdict, all_pages, by, empty_as, rds::counted, regional,
+    Evaluation, Failure, Gap, RegionVerdict, all_pages, by, empty_as, fact,
+    policy_match::{COMMERCIAL_PARTITION, aws_partition},
+    rds::counted,
+    regional,
 };
 use crate::{
     aws_connector::{
@@ -20,6 +23,9 @@ use crate::{
 };
 
 const CERTIFICATES_CALL: &str = "ACM ListCertificates";
+/// The Region CloudFront takes its ACM certificates from.
+/// https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html
+const CLOUDFRONT_REGION: &str = "us-east-1";
 
 /// The certificates of every selected Region, in the order of the Regions.
 pub(crate) struct Reads(Vec<(String, Result<Vec<Certificate>, CallError>)>);
@@ -57,11 +63,25 @@ pub(crate) fn not_expiring(reads: &Reads, settings: &Settings, now: DateTime<Utc
         };
         verdicts.push((region.clone(), verdict));
     }
-    let evaluation = regional(
+    let mut evaluation = regional(
         "ACM certificates in use",
         "AWS Certificate Manager ListCertificates",
         verdicts,
     );
+    if let Some((first, _)) = reads.0.first()
+        && aws_partition(first) == COMMERCIAL_PARTITION
+        && !reads
+            .0
+            .iter()
+            .any(|(region, _)| region == CLOUDFRONT_REGION)
+    {
+        evaluation.facts.push(fact(
+            "cloudfront-certificates",
+            "Certificates of CloudFront",
+            format!("Not read: CloudFront takes its certificates from {CLOUDFRONT_REGION}, which is not a selected Region."),
+            "Selected Regions",
+        ));
+    }
     // Without a selected Region nothing was read, which is no proof that there is no certificate.
     facts.read_incomplete =
         reads.0.is_empty() || evaluation.coverage.state() != CoverageState::Complete;

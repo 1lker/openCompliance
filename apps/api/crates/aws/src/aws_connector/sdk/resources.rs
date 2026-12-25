@@ -33,7 +33,7 @@ use aws_sdk_ssm::{
 };
 use aws_sdk_sts::error::ProvideErrorMetadata;
 
-use super::{PROBE_NAME, Session, classify, named, next_page, sigv4};
+use super::{PROBE_NAME, Session, classify, named, next_page, posture::described_key, sigv4};
 use crate::aws_connector::{
     collect::policy_match::aws_partition,
     source::{CallError, FunctionUrl, Page, PolicyRead, PolicyResource, UrlAuth},
@@ -640,8 +640,14 @@ pub(super) async fn listed(
     }
 }
 
-/// The policy of one listed resource in the Region of `config`.
-pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &str) -> PolicyRead {
+/// The policy of one listed resource of a Region.
+pub(super) async fn policy(
+    session: &Session,
+    kind: PolicyResource,
+    region: &str,
+    resource: &str,
+) -> PolicyRead {
+    let config = &session.regional(region);
     let call = kind.policy_call();
     match kind {
         PolicyResource::Queue => {
@@ -683,10 +689,12 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
             let client = aws_sdk_kms::Client::new(config);
             let manager = match client.describe_key().key_id(resource).send().await {
                 Err(error) => return policy_error(DESCRIBE_KEY, &error),
-                Ok(output) => output
-                    .key_metadata()
-                    .and_then(|metadata| metadata.key_manager())
-                    .cloned(),
+                Ok(output) => output.key_metadata().and_then(|metadata| {
+                    session
+                        .described_keys
+                        .insert(region, resource, described_key(metadata));
+                    metadata.key_manager().cloned()
+                }),
             };
             if let Some(read) = key_scope(manager.as_ref()) {
                 return read;

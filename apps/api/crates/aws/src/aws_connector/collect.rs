@@ -1909,8 +1909,8 @@ async fn test_by(deadline: Instant, test: impl Future<Output = Evaluation>) -> E
 /// Runs every test by the deadline and returns each with its rule (in [`rules::ALL`] order)
 /// alongside the single `finished_at` timestamp minted after all provider reads complete so
 /// time-sensitive evaluations and offline replay judges observe the exact same UTC instant.
-/// The credential report is requested first and read last, so IAM generates it while the
-/// other tests read.
+/// The credential report is requested first and read near the end, so IAM generates it while
+/// the other tests read.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_all<S: Source>(
     source: &S,
@@ -2156,12 +2156,19 @@ pub(crate) async fn run_all<S: Source>(
     let msk_public = critical::msk_not_public(source, regions, deadline).await;
     let sagemaker_direct_internet =
         critical::sagemaker_notebook_no_direct_internet(source, regions, deadline).await;
-    let key_rotation = key_rotation::enabled(source, regions, deadline).await;
-    let flow_logs = flow_logs::enabled(source, regions, deadline).await;
-    let certificates = certificates::read(source, regions, deadline).await;
-    let distributions = cloudfront::read(source, deadline).await;
+    // Read beside the credential report: an account with many keys must not use up the time the
+    // report needs, nor a slow report the time of these reads.
+    let (report, (key_rotation, flow_logs, certificates, distributions)) =
+        tokio::join!(report_when_ready(source, requested, deadline), async {
+            (
+                key_rotation::enabled(source, regions, deadline).await,
+                flow_logs::enabled(source, regions, deadline).await,
+                certificates::read(source, regions, deadline).await,
+                cloudfront::read(source, deadline).await,
+            )
+        });
     let iam = IamFacts {
-        report: report_when_ready(source, requested, deadline).await,
+        report,
         summary,
         authorization,
     };

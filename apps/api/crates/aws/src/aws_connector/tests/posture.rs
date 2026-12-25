@@ -7,7 +7,7 @@ use serde_json::json;
 use super::{
     ACCOUNT, Answer, CallError, Certificate, CertificateRoots, Distribution, EU, Fake, FlowLog,
     KmsKey, LeftOut, Outcome, Page, PolicyResource, RegionalService, RuleIdentity, US, Vpc,
-    evaluated, healthy, left_out, page, replay_eval, rules, settled,
+    evaluated, evaluated_in, healthy, left_out, page, regions, replay_eval, rules, settled,
 };
 use crate::aws_connector::sdk::posture::{certificates_page, distributions_page};
 
@@ -314,6 +314,16 @@ pub(super) async fn nothing_unread_passes() {
                 "{days}, {change}"
             );
         }
+    }
+
+    // Without us-east-1 the result says that CloudFront's certificates were not read.
+    for (regions, said) in [(vec![EU.to_owned()], true), (regions(), false)] {
+        let evaluation = evaluated_in(&healthy(), rules::ACM_CERTIFICATES, &regions).await;
+        let names_cloudfront = evaluation
+            .facts
+            .iter()
+            .any(|fact| fact.detail.contains("CloudFront"));
+        assert_eq!(names_cloudfront, said, "{regions:?}");
     }
 
     let whole = distribution_xml(true, [REDIRECT, "https-only"], WEB_ACL, "direct");

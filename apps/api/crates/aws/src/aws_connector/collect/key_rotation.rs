@@ -1,15 +1,18 @@
 //! `aws-kms-key-rotation-enabled`: automatic rotation of the customer managed KMS keys that can
 //! rotate by themselves, per selected Region.
 
+use futures_util::future::join_all;
 use tokio::time::Instant;
 
 use super::{
     Evaluation, Failure, Gap, RegionVerdict, all_pages, by, empty_as, rds::counted, regional,
 };
-use crate::aws_connector::source::{KmsKey, PolicyResource, Source};
+use crate::aws_connector::source::{CallError, KmsKey, PolicyResource, Source};
 
 const DESCRIBE_CALL: &str = "KMS DescribeKey";
 const ROTATION_CALL: &str = "KMS GetKeyRotationStatus";
+/// How many keys are read at once, so that an account with hundreds of them is read in time.
+const KEYS_AT_ONCE: usize = 8;
 
 /// What the test does with a key.
 enum Scope {
@@ -82,6 +85,21 @@ pub(crate) async fn enabled<S: Source>(
     )
 }
 
+/// What KMS says about one key, and whether it rotates when the test judges it.
+async fn read_key<S: Source>(
+    source: &S,
+    region: &str,
+    id: &str,
+    deadline: Instant,
+) -> Result<(Scope, Option<Result<bool, CallError>>), CallError> {
+    let scope = scope(&by(deadline, source.kms_key(region, id)).await?);
+    let rotates = match scope {
+        Scope::Judged => Some(by(deadline, source.kms_key_rotation(region, id)).await),
+        _ => None,
+    };
+    Ok((scope, rotates))
+}
+
 async fn region_verdict<S: Source>(source: &S, region: &str, deadline: Instant) -> RegionVerdict {
     let kind = PolicyResource::Key;
     let keys = match by(
@@ -96,16 +114,20 @@ async fn region_verdict<S: Source>(source: &S, region: &str, deadline: Instant) 
     let (mut judged, mut manual) = (0, 0);
     let mut failures = Vec::new();
     let mut gaps = Vec::new();
-    for id in &keys {
+    let mut reads = Vec::with_capacity(keys.len());
+    for some in keys.chunks(KEYS_AT_ONCE) {
+        reads.extend(join_all(some.iter().map(|id| read_key(source, region, id, deadline))).await);
+    }
+    for (id, read) in keys.iter().zip(reads) {
         let subject = format!("KMS key {id}");
-        let key = match by(deadline, source.kms_key(region, id)).await {
-            Ok(key) => key,
+        let (scope, rotates) = match read {
+            Ok(read) => read,
             Err(error) => {
                 gaps.push(Gap::call_for(DESCRIBE_CALL, &subject, error));
                 continue;
             }
         };
-        match scope(&key) {
+        match scope {
             Scope::Skipped => continue,
             Scope::Manual => {
                 manual += 1;
@@ -120,15 +142,15 @@ async fn region_verdict<S: Source>(source: &S, region: &str, deadline: Instant) 
             }
             Scope::Judged => judged += 1,
         }
-        match by(deadline, source.kms_key_rotation(region, id)).await {
-            Ok(true) => {}
-            Ok(false) => failures.push(Failure::regional(
+        match rotates {
+            None | Some(Ok(true)) => {}
+            Some(Ok(false)) => failures.push(Failure::regional(
                 "kms-key",
                 region,
                 id,
                 format!("Automatic rotation is off: {subject}."),
             )),
-            Err(error) => gaps.push(Gap::call_for(ROTATION_CALL, &subject, error)),
+            Some(Err(error)) => gaps.push(Gap::call_for(ROTATION_CALL, &subject, error)),
         }
     }
     let left_out = if manual == 0 {

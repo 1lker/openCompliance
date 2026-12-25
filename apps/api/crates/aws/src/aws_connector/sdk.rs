@@ -234,6 +234,29 @@ impl ProbeTargetCache {
     }
 }
 
+/// What DescribeKey said about each key on one [`Session`], by Region and key ID: the test of key
+/// policies and the test of key rotation both need it, and a run asks once. Only an answer is
+/// kept, never an error.
+#[derive(Default)]
+struct DescribedKeys(Mutex<HashMap<(String, String), KmsKey>>);
+
+impl DescribedKeys {
+    fn get(&self, region: &str, key: &str) -> Option<KmsKey> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&(region.to_owned(), key.to_owned()))
+            .cloned()
+    }
+
+    fn insert(&self, region: &str, key: &str, described: KmsKey) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((region.to_owned(), key.to_owned()), described);
+    }
+}
+
 /// Credentials of one run, checked against the configured account.
 pub struct Session {
     config: SdkConfig,
@@ -242,6 +265,7 @@ pub struct Session {
     http: reqwest::Client,
     identity_center_probe_targets: ProbeTargetCache,
     agentcore_unavailable_regions: Mutex<HashSet<String>>,
+    described_keys: DescribedKeys,
     left_out: Arc<LeftOut>,
 }
 
@@ -372,6 +396,7 @@ impl Session {
             http,
             identity_center_probe_targets: ProbeTargetCache::default(),
             agentcore_unavailable_regions: Mutex::new(HashSet::new()),
+            described_keys: DescribedKeys::default(),
             left_out: Arc::default(),
         })
     }
@@ -2178,7 +2203,7 @@ impl Source for Session {
         region: &str,
         resource: &str,
     ) -> PolicyRead {
-        resources::policy(&self.regional(region), kind, resource).await
+        resources::policy(self, kind, region, resource).await
     }
 
     async fn function_urls(
