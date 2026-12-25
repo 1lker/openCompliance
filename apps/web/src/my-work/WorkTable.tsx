@@ -250,6 +250,8 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_review",
   "review_follow_up",
   "exception_decision",
+  "policy_exception_decision",
+  "policy_exception_ending",
   "finding",
 ]);
 

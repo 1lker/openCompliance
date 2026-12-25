@@ -96,6 +96,7 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get audit_completed() { return t("notifications.auditCompleted"); },
   get trust_center_proof_expiring() { return t("notifications.trustCenterProofExpiring"); },
   get trust_center_proof_expired() { return t("notifications.trustCenterProofExpired"); },
+  get policy_exception_ending() { return t("notifications.policyExceptionEnding"); },
   get mention() { return t("notifications.mention"); },
   get comment_reply() { return t("notifications.commentReply"); },
   get requested_task_finished() { return t("notifications.requestedTaskFinished"); },

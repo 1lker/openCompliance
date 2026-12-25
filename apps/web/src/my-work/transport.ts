@@ -76,6 +76,8 @@ const workActions: readonly WorkAction[] = [
   "upload_evidence",
   "open_check",
   "decide_exception",
+  "decide_policy_exception",
+  "renew_policy_exception",
   "acknowledge_policy",
   "record_report",
   "record_retest",
@@ -153,6 +155,8 @@ export const allWorkKinds: readonly WorkKind[] = [
   "remediation_task",
   "exception_decision",
   "expired_exception",
+  "policy_exception_decision",
+  "policy_exception_ending",
   "policy_acknowledgement",
   "finding",
   "engagement",
@@ -699,6 +703,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       // The live check opens the exception's renewal, which names its owner; the exception's own
       // revision is read-only history.
       return item.checkId ? renewalHref(item.checkId, item.id) : views.evidence.href;
+    case "policy_exception_decision":
+    case "policy_exception_ending":
+      return item.parentId ? policyRecordHref(item.parentId, { tab: "exceptions" }) : views.policies.href;
     case "policy_acknowledgement": {
       const isOwn = !access || item.owner == null || item.owner.id === access.memberId;
       if (!isOwn || (access && isRoleRestricted(access, "assigned-policies"))) {

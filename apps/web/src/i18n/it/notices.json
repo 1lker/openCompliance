@@ -29,6 +29,7 @@
     "audit_completed": "L’auditor ha completato l’audit {{title}}",
     "trust_center_proof_expiring": "{{title}} è valido fino al {{date}}. Dopo, il suo Trust Center mostra solo il nome del framework, senza «Conforme».",
     "trust_center_proof_expired": "{{title}} era valido fino al {{date}}. Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme».",
+    "policy_exception_ending": "Un’eccezione a {{title}} termina dopo il {{date}}",
     "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}"
   },
   "mention": {

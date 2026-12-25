@@ -429,6 +429,11 @@ export const policyEventLabelResolvers = new Map([
   ["policy_control_unlinked", () => translate("events.policy_control_unlinked")],
   ["policy_control_link_restored", () => translate("events.policy_control_link_restored")],
   ["policy_owner_changed", () => translate("events.policy_owner_changed")],
+  ["policy_exception_proposed", () => translate("events.policy_exception_proposed")],
+  ["policy_exception_approved", () => translate("events.policy_exception_approved")],
+  ["policy_exception_rejected", () => translate("events.policy_exception_rejected")],
+  ["policy_exception_withdrawn", () => translate("events.policy_exception_withdrawn")],
+  ["policy_exception_ended", () => translate("events.policy_exception_ended")],
 ]);
 
 /** Signature request events, which name no policy: the request keeps the document it is about. */

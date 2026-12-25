@@ -118,6 +118,10 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     const match = /^Trust Center proof (?:was )?valid until (\d+ \w+ \d{4}): (.+)\. (?:After that day|Your Trust Center now) /.exec(title);
     if (match) return notice(`headline.${event}`, { title: match[2], date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
   }
+  if (event === "policy_exception_ending") {
+    const match = /^An exception to (.+) ends after (\d+ \w+ \d{4})$/.exec(title);
+    if (match) return notice(`headline.${event}`, { title: match[1], date: formatDate(new Date(`${match[2]} UTC`).toISOString()) });
+  }
   if (event === "work_digest") {
     const match = /^(\d+) items? due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);
     if (match) {

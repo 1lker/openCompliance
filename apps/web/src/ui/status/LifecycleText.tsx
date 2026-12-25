@@ -190,6 +190,7 @@ export const LIFECYCLES = {
     get expired() { return attention(recordText("status.expired")); },
     get lapsed() { return plain(recordText("status.lapsed")); },
     get undecidable() { return plain(recordText("status.undecidable")); },
+    get ended() { return plain(recordText("policyExceptions.ended")); },
   },
   risk_acceptance: {
     get pending() { return progress(recordText("risks.awaitingApproval")); },

@@ -29,6 +29,7 @@
     "audit_completed": "El auditor completó la auditoría {{title}}",
     "trust_center_proof_expiring": "{{title}} es válido hasta el {{date}}. Después, su Trust Center solo muestra el nombre del marco, sin «Cumplimiento declarado».",
     "trust_center_proof_expired": "{{title}} fue válido hasta el {{date}}. Su Trust Center ahora solo muestra el nombre del marco, sin «Cumplimiento declarado».",
+    "policy_exception_ending": "Una excepción a {{title}} termina después del {{date}}",
     "requested_task_finished": "La tarea que solicitó está terminada: {{title}}"
   },
   "mention": {

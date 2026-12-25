@@ -29,6 +29,7 @@
     "audit_completed": "監査人が監査「{{title}}」を完了しました",
     "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です。その後、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
     "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした。現在、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
+    "policy_exception_ending": "{{title}}の例外は{{date}}を過ぎると終了します",
     "requested_task_finished": "依頼したタスクが完了しました: {{title}}"
   },
   "mention": {

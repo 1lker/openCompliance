@@ -29,6 +29,7 @@
     "audit_completed": "L’auditeur a terminé l’audit {{title}}",
     "trust_center_proof_expiring": "{{title}} est valable jusqu’au {{date}}. Ensuite, votre Trust Center n’affiche que le nom du référentiel, sans « Conformité déclarée ».",
     "trust_center_proof_expired": "{{title}} était valable jusqu’au {{date}}. Votre Trust Center n’affiche plus que le nom du référentiel, sans « Conformité déclarée ».",
+    "policy_exception_ending": "Une dérogation à {{title}} prend fin après le {{date}}",
     "requested_task_finished": "La tâche que vous avez demandée est terminée : {{title}}"
   },
   "mention": {

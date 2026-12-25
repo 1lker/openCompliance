@@ -1760,6 +1760,8 @@
       "remediation_task": "Remédiation",
       "exception_decision": "Décision de dérogation",
       "expired_exception": "Dérogation expirée",
+      "policy_exception_decision": "Décision sur une dérogation à une politique",
+      "policy_exception_ending": "Dérogation à une politique bientôt terminée",
       "policy_acknowledgement": "Accusé de lecture d’une politique",
       "finding": "Constat externe",
       "engagement": "Mission d’audit",

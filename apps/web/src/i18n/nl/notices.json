@@ -29,6 +29,7 @@
     "audit_completed": "De auditor heeft de audit {{title}} afgerond",
     "trust_center_proof_expiring": "{{title}} is geldig tot en met {{date}}. Daarna toont je Trust Center alleen de naam van het normenkader, zonder ‘Voldoet’.",
     "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}. Je Trust Center toont nu alleen de naam van het normenkader, zonder ‘Voldoet’.",
+    "policy_exception_ending": "Een uitzondering op {{title}} eindigt na {{date}}",
     "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}"
   },
   "mention": {
