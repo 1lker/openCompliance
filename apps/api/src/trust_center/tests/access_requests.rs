@@ -31,10 +31,11 @@ async fn ask(fx: &Fixture, slug: &str, email: &str, documents: &[&str]) -> (Stat
         Method::POST,
         &format!("/api/public/trust-center/{slug}/access-requests"),
         None,
+        // The team reads both names without the characters that are not shown.
         Some(json!({
-            "name": "Ana Lopez",
+            "name": "Ana\u{200b} Lopez\u{202e}",
             "email": email,
-            "organisation": "Example Buyer Ltd",
+            "organisation": "\u{202e}Example Buyer Ltd",
             "purpose": "Vendor security review",
             "documentIds": documents,
         })),

@@ -5,6 +5,7 @@
 use std::ops::Range;
 
 use chrono::NaiveDate;
+use open_compliance_core::validation::{is_blank, is_unseen, seen};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
@@ -220,31 +221,6 @@ struct Period {
     from: Option<String>,
     to: Option<String>,
     quote: Option<String>,
-}
-
-/// Whether the character only changes how text is shown, or is not shown at all.
-fn is_unseen(character: char) -> bool {
-    matches!(character,
-        // Joiners, direction marks and other format characters.
-        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
-        | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
-        // Khmer vowels without a shape, and controls of shorthand and music.
-        | '\u{17b4}' | '\u{17b5}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
-        // Variation selectors, and tag characters, which spell out text that nobody sees.
-        | '\u{fe00}'..='\u{fe0f}' | '\u{e0000}'..='\u{e0fff}')
-}
-
-/// Whether the character is a letter that shows as a blank: the Hangul fillers.
-fn is_blank(character: char) -> bool {
-    matches!(character, '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}')
-}
-
-/// The text without what is never shown, and with a space for a letter that shows as one.
-fn seen(text: &str) -> String {
-    text.chars()
-        .filter(|character| !is_unseen(*character))
-        .map(|character| if is_blank(character) { ' ' } else { character })
-        .collect()
 }
 
 /// Characters that only change how text is shown could make a quote read as something else.

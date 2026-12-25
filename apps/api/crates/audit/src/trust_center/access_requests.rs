@@ -41,7 +41,7 @@ use crate::{
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
-    validation::{optional_text, single_line_text, valid_mailbox},
+    validation::{hides_or_reorders, optional_text, single_line_text, valid_mailbox},
     workspace_logo::{self, PrintLogo, StoredLogo},
 };
 
@@ -328,6 +328,16 @@ struct CheckedRequest {
     document_ids: Vec<String>,
 }
 
+/// A name typed into a public form, without the characters that
+/// [hide or reorder](hides_or_reorders) the text around them.
+fn typed_name(value: &str) -> Option<String> {
+    let shown: String = value
+        .chars()
+        .filter(|character| !hides_or_reorders(*character))
+        .collect();
+    single_line_text(&shown, TITLE_MAX)
+}
+
 impl CreateAccessRequest {
     fn check(self) -> Result<CheckedRequest, AppError> {
         let mut document_ids = self.document_ids;
@@ -340,8 +350,8 @@ impl CreateAccessRequest {
             return Err(invalid());
         }
         Ok(CheckedRequest {
-            name: single_line_text(&self.name, TITLE_MAX).ok_or_else(invalid)?,
-            organisation: single_line_text(&self.organisation, TITLE_MAX).ok_or_else(invalid)?,
+            name: typed_name(&self.name).ok_or_else(invalid)?,
+            organisation: typed_name(&self.organisation).ok_or_else(invalid)?,
             email: valid_mailbox(&self.email).ok_or_else(invalid)?,
             purpose: optional_text(self.purpose.as_deref(), TEXT_MAX)?,
             language: self.language,
@@ -2189,7 +2199,7 @@ pub async fn accept_terms(
 ) -> Result<Json<PublicAccessGrant>, AppError> {
     public_slug(&state, &slug)?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
+    let name = typed_name(&input.name).ok_or_else(invalid)?;
     let mut tx = state
         .pool
         .begin()

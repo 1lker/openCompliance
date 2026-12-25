@@ -110,17 +110,44 @@ pub fn single_line_text(value: &str, maximum: usize) -> Option<String> {
         .then(|| value.to_owned())
 }
 
-/// Whether a character reorders, hides or breaks the text around it without showing itself:
-/// bidirectional controls, zero-width characters, the line and paragraph separators.
-pub const fn hides_or_reorders(character: char) -> bool {
+/// Whether a character only changes how text is shown, or is not shown at all.
+pub const fn is_unseen(character: char) -> bool {
     matches!(
         character,
-        '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
-            | '\u{FEFF}'
+        // Joiners, direction marks and other format characters.
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
+        | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
+        // Khmer vowels without a shape, and controls of shorthand and music.
+        | '\u{17b4}' | '\u{17b5}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+        // Variation selectors, and tag characters, which spell out text that nobody sees.
+        | '\u{fe00}'..='\u{fe0f}' | '\u{e0000}'..='\u{e0fff}'
     )
+}
+
+/// Whether a character is a letter that shows as a blank: the Hangul fillers.
+pub const fn is_blank(character: char) -> bool {
+    matches!(character, '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}')
+}
+
+/// The text as a reader sees it: without what is never shown, and with a space for a letter that
+/// shows as one. What a language model is sent and what it answers go through this, so a person who
+/// reads either reads all of it.
+pub fn seen(text: &str) -> String {
+    text.chars()
+        .filter(|character| !is_unseen(*character))
+        .map(|character| if is_blank(character) { ' ' } else { character })
+        .collect()
+}
+
+/// Whether a character reorders, hides or breaks the text around it without showing itself. A
+/// variation selector does not count: it picks the form of the letter before it, as in some
+/// Japanese names.
+pub const fn hides_or_reorders(character: char) -> bool {
+    match character {
+        '\u{2028}' | '\u{2029}' => true,
+        '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}' => false,
+        _ => is_unseen(character) || is_blank(character),
+    }
 }
 
 /// A person's display name: [`single_line_text`] that also holds no character that
@@ -150,14 +177,24 @@ const NOT_IN_A_MAILBOX: [char; 14] = [
 ];
 
 /// An address people outside the workspace write to or are written at: [`valid_email`], one plain
-/// mailbox at a whole domain name, such as `security@example.com`.
+/// mailbox at a whole domain name, such as `security@example.com`. It holds only characters that are
+/// shown, and a domain in letters of another script comes back in its ASCII form (`xn--…`).
 pub fn valid_mailbox(value: &str) -> Option<String> {
     let address = valid_email(value)?;
-    let (_, domain) = address.split_once('@')?;
-    (!address.contains(NOT_IN_A_MAILBOX)
-        && domain.contains('.')
-        && domain.split('.').all(|label| !label.is_empty()))
-    .then_some(address)
+    if address.contains(NOT_IN_A_MAILBOX) || address.chars().any(|c| is_unseen(c) || is_blank(c)) {
+        return None;
+    }
+    let (local, domain) = address.split_once('@')?;
+    let domain = match domain.is_ascii() {
+        true => domain.to_owned(),
+        false => match url::Host::parse(domain).ok()? {
+            url::Host::Domain(ascii) => ascii,
+            url::Host::Ipv4(_) | url::Host::Ipv6(_) => return None,
+        },
+    };
+    (domain.contains('.') && domain.split('.').all(|label| !label.is_empty()))
+        .then(|| format!("{local}@{domain}"))
+        .filter(|address| address.chars().count() <= EMAIL_MAX)
 }
 
 /// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
