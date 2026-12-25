@@ -411,7 +411,7 @@ export function VendorRecord({
       tabs={navigation}
       facts={summaryFacts}
       plainFacts
-      leadFacts={[tVendor("owner"), tVendor("nextReview")]}
+      leadFacts={[tVendor("owner"), tVendor("nextReview"), tVendor("tier")]}
       notice={notice}
       overlays={overlays}
     >
@@ -469,15 +469,13 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewI
   if (detail.reviews.length === 0) {
     const ended = detail.vendor.status === "ended";
     const description = ended
-      ? tVendor("endedWithoutReviews")
+      ? undefined
       : detail.vendor.tier
-        ? startsAtQuestionnaire
-          ? tVendor("reviewHint")
-          : tVendor("reviewDescription")
+        ? startsAtQuestionnaire ? tVendor("reviewHint") : undefined
         : canManage
           // The panel above already says what is missing.
           ? lacksDetails(detail.vendor) ? undefined
-            : tVendor(applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierRequiredHint" : "tierScopeHint")
+            : tVendor(applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")
           : tVendor("noTierAnswers");
     const action = !canManage || ended
       ? undefined

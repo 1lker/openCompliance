@@ -48,7 +48,7 @@ use super::{
         NotCoveredReason, RepositoryDecision, StoredRepository, not_covered_repositories,
         repo_coverage_judged,
     },
-    test_support::{FakeAdo, ScriptedResponse, TEST_CLIENT_ID, TEST_TENANT_ID},
+    test_support::{FakeAdo, MISSING_BRANCH, ScriptedResponse, TEST_CLIENT_ID, TEST_TENANT_ID},
 };
 use crate::{
     access::AccessPolicy,
@@ -1168,6 +1168,18 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         .await
         .expect("an old entry still parses");
     assert_eq!((stale.entry_count, stale.has_more), (0, false));
+
+    // A branch is looked up by its whole name, though the filter is a prefix.
+    for (branch, found) in [
+        ("main", Ok(())),
+        (MISSING_BRANCH, Err(SourceError::BranchNotFound)),
+    ] {
+        let branch = format!("refs/heads/{branch}");
+        let read = client
+            .require_branch("Apps", "repo-1", &branch, deadline)
+            .await;
+        assert_eq!(read, found);
+    }
 
     // Empty object `{}` without expected fields is rejected as InvalidResponse.
     fake.enqueue_path(

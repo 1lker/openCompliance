@@ -237,7 +237,6 @@ export default function ControlDocumentPins({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint={t("pinAVersionFromEvidenceDocumentsToKeep")}
         >
           {t("noPinnedDocuments")}
         </EmptyState>

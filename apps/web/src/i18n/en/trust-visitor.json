@@ -118,5 +118,9 @@
   "commitments": {
     "title": "Security commitments",
     "other": "Other"
+  },
+  "download": {
+    "wait": "Too many policies are being downloaded right now. Try again later.",
+    "failure": "Could not download {{title}}. Try again."
   }
 }

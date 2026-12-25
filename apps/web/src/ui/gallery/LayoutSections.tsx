@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -13,6 +14,7 @@ import { Person, personFact, type PersonRecord } from "../Person";
 import { SortMenu } from "../SortMenu";
 import { AsideSection, AsideSections } from "../layout/AsideSection";
 import { CountLinks } from "../layout/CountLinks";
+import { FactPills } from "../layout/FactPills";
 import { Facts } from "../layout/Facts";
 import { DateRangeFilter, type DateRangeValue } from "../layout/DateRangeFilter";
 import { FilterBar, FilterSelector, NarrowFilters } from "../layout/FilterBar";
@@ -357,6 +359,18 @@ export function InlineFactsGroup() {
       </Specimen>
       <Specimen id="inline-facts-body" label="Body size, spaced">
         <InlineFacts tone="body" separator="space" items={["5 failed", "2 insufficient evidence"]} />
+      </Specimen>
+      <Specimen id="fact-pills" label="A record's facts where they have no room beside the content">
+        <FactPills
+          labels={["Owner", "Review due"]}
+          status={<LifecycleText kind="record" state="active" />}
+          facts={[
+            <MetadataListItem key="owner" label="Owner"><Person person={priya} inline /></MetadataListItem>,
+            <MetadataListItem key="review" label="Review due"><DateText value="2026-12-03" /></MetadataListItem>,
+            <MetadataListItem key="tier" label="Tier">High</MetadataListItem>,
+            <MetadataListItem key="certificate" label="Certificate">SOC 2 Type 2</MetadataListItem>,
+          ]}
+        />
       </Specimen>
     </Group>
   );

@@ -107,6 +107,7 @@ fn disabled_target() -> Target {
         kandji: ConnectorSetup::Disabled,
         fleet: ConnectorSetup::Disabled,
         personio: ConnectorSetup::Disabled,
+        hibob: ConnectorSetup::Disabled,
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
