@@ -8,7 +8,7 @@ use super::*;
 use crate::github_transport::fake_listing;
 
 pub(super) const MAIN_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
-const FIXTURE_REPOSITORY_ID: u64 = 987;
+pub(super) const FIXTURE_REPOSITORY_ID: u64 = 987;
 pub(super) const FIXTURE_PULL_REQUEST: u32 = 10;
 
 pub(super) async fn scratch_pool(variable: &str) -> sqlx::PgPool {
@@ -164,6 +164,39 @@ pub(super) async fn github_source() -> (Url, tokio::task::JoinHandle<()>) {
         .route(
             "/repos/example/app/issues/10/events",
             get(|| async { Json(json!([])) }),
+        )
+        // An emergency change nobody reviewed, and the account that approved it afterwards.
+        .route(
+            "/repos/example/app/pulls/11",
+            get(|| async {
+                Json(json!({
+                    "id": 747,
+                    "number": 11,
+                    "base": {"repo": {"id": FIXTURE_REPOSITORY_ID, "full_name": "example/app"}},
+                    "head": {"sha": "abcdef0123abcdef0123abcdef0123abcdef0123"},
+                    "user": {"id": 1},
+                    "labels": [{"name": "Emergency"}],
+                    "merged": true,
+                    "merged_at": Utc::now() - chrono::TimeDelta::hours(1)
+                }))
+            }),
+        )
+        .route(
+            "/repos/example/app/pulls/11/reviews",
+            get(|| async { Json(json!([])) }),
+        )
+        .route(
+            "/repos/example/app/issues/11/events",
+            get(|| async { Json(json!([])) }),
+        )
+        .route(
+            "/repos/example/app/collaborators/{login}/permission",
+            get(
+                |axum::extract::Path(login): axum::extract::Path<String>| async move {
+                    let id = if login == "author" { 1 } else { 2 };
+                    Json(json!({"permission": "write", "user": {"id": id, "login": login}}))
+                },
+            ),
         );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
