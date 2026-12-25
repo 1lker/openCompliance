@@ -1197,7 +1197,11 @@ impl Falcon {
             on_page(resources, first, &mut seen_ids)?;
 
             // The latest total, not the largest: a record that closes while the pages are read
-            // lowers it, and a cursor, unlike a page number, does not move because of that.
+            // lowers it, and a cursor, unlike a page number, does not move because of that. An
+            // empty page is no proof that the rest closed: the total stated before it still holds.
+            if page_len == 0 && expected_total.is_some_and(|total| total > before_seen) {
+                return Err(SourceError::PaginationGap);
+            }
             expected_total = pagination.total.or(expected_total);
 
             if let Some(total) = expected_total {
