@@ -32146,9 +32146,9 @@ export interface components {
             missingEmail: number;
             /**
              * Format: int32
-             * @description How many people an earlier run read no longer come back and may have left. While nobody who
-             *     left is read, a confirmation that nobody has left does not count and no people roster is
-             *     published. Otherwise the roster lists them with an unknown status.
+             * @description How many people an earlier run read no longer come back and may have left. The check does not
+             *     pass then. While nobody who left is read, no people roster is published either. Otherwise the
+             *     roster lists them with an unknown status.
              */
             noLongerShown: number;
             /**
