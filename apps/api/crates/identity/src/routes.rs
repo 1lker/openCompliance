@@ -77,8 +77,7 @@ pub fn routes() -> ApiRoutes {
                 saml::consume,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K))
-            .layer(axum::middleware::from_fn(saml::throttle_acs))
-            .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
+            .layer(axum::middleware::from_fn(saml::throttle_acs)),
         )
         .route(
             "/workspace/scim",
