@@ -75,7 +75,6 @@ export const sentryScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.sentryRefused"); },
   },
-  get consequence() { return translate("connections.sentryRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

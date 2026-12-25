@@ -101,7 +101,6 @@ export const dopplerScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.dopplerSetup"); },
     get refusedAdvice() { return translate("connections.dopplerRefused"); },
   },
-  get consequence() { return translate("connections.dopplerRequired"); },
   runResult: (run, ruleId) => {
     const result = assessmentOf(run, ruleId);
     if (!result) return null;

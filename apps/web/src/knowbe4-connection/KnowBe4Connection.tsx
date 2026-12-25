@@ -113,7 +113,6 @@ export default function KnowBe4Connection({ access }: {
       connected: t("providers.knowbe4.knowbe4IsConnectedAgain"),
       reconnectFailed: t("providers.knowbe4.knowbe4CouldNotBeReconnectedTryAgain"),
       menu: t("providers.knowbe4.knowbe4ConnectionActions"),
-      subtitle: t("providers.knowbe4.scheduledRunsReadKnowBe4AtThisIntervalIn"),
       confirm: t("providers.knowbe4.disconnectKnowBe4"),
       hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
       runAgain: t("providers.common.runAgain2"),
@@ -152,7 +151,6 @@ export default function KnowBe4Connection({ access }: {
         provider="knowbe4"
         setup={{
           access,
-          consequence: t("providers.knowbe4.securityAwarenessTrainingCompletionChecksCannotRunUntil"),
           permissions: (
             <KnowBe4AccessRegion
               scopes={connection.scopes}

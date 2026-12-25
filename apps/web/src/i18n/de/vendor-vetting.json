@@ -16,7 +16,6 @@
   "answered": "Bereits beantwortet",
   "source": "Quelle",
   "references": "Website-Verweise",
-  "domainHelp": "Wir suchen auf der Website auch nach Sicherheitsinformationen, um Antworten für den Fragebogen vorzuschlagen.",
   "kinds": {
     "security": "Sicherheitsübersicht",
     "dpa": "Auftragsverarbeitungsvertrag",

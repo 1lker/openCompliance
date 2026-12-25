@@ -141,7 +141,6 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
           <EmptyState
             headingLevel={2}
             title={tVendor("noDomainsListed")}
-            description={ended ? tVendor("endedWithoutDomain") : undefined}
             actions={addButton ?? undefined}
           />
         </Region>
@@ -207,7 +206,6 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
   onAdded: (signals: VendorPublicSignals, domain: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation("vendor-vetting");
   const { t: tVendor } = useTranslation("vendors");
   const [value, setValue] = useState(initial);
   const [touched, setTouched] = useState(false);
@@ -243,7 +241,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
     >
       <TextInput
         label={tVendor("domainName")}
-        labelTooltip={`${tVendor("domainHint")} ${t("domainHelp")}`}
+        labelTooltip={tVendor("domainHint")}
         value={value}
         placeholder={tVendor("domainPlaceholder")}
         isDisabled={add.isPending}

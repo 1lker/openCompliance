@@ -57,7 +57,6 @@ import {
 import { useGitlabConnection, type GitlabSettingEntry } from "./useGitlabConnection";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
-const scheduleSubtitleText = () => connectorText("providers.gitlab.scheduledRunsCollectGitLabMergeRequestsAndProject");
 
 type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -494,7 +493,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     return (
       <ConnectorScreen
         provider="gitlab"
-        setup={{ access: effectiveAccess, consequence: t("providers.gitlab.gitlabMergeRequestAndApprovalTestsCannotRun") }}
+        setup={{ access: effectiveAccess }}
       />
     );
   }
@@ -638,7 +637,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           intervalHours={intervalHours}
           busy={scheduleMutation.isPending}
           error={scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => handleScheduleChange(hours, true, true)}
           onClose={() => { setEditingSchedule(false); setScheduleError(""); }}
         />
