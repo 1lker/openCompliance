@@ -30,6 +30,7 @@ use crate::{
     connector_contract::Provider,
     hr_roster::{Person, Recorded, Roster, Status as HrStatus},
     test_settings::{Settings, Value as SettingValue},
+    token_account::test_support::OwnAccounts,
 };
 
 /// The only Scoped PAT accepted by the synthetic Supabase API.
@@ -86,6 +87,16 @@ struct Inner {
     hits: HashMap<String, usize>,
     non_get_hits: usize,
     revoked: bool,
+    accounts: OwnAccounts,
+}
+
+/// What Supabase answers on `path` to the token of the organization `slug` alone.
+fn own_organization(slug: &str, path: &str) -> Page {
+    if path == format!("/v1/organizations/{slug}") {
+        Page::ok(json!({ "id": slug, "slug": slug, "name": slug }))
+    } else {
+        Page::status(StatusCode::NOT_FOUND)
+    }
 }
 
 #[derive(Clone)]
@@ -276,6 +287,11 @@ pub fn auth_config_payload(totp_enroll: bool, totp_verify: bool, max_factors: i6
 }
 
 impl FakeSupabase {
+    /// The accounts this server has besides its usual one.
+    pub fn accounts(&self) -> OwnAccounts {
+        self.inner.lock().unwrap().accounts.clone()
+    }
+
     /// Starts a synthetic Supabase Management API seeded with a healthy Pro organization where
     /// all 15 checks pass (when HR roster & settings are supplied).
     pub async fn start() -> Self {
@@ -469,6 +485,11 @@ async fn handle(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
+    let accounts = inner.lock().unwrap().accounts.clone();
+    if let Some(own) = accounts.opened_by(&headers).await {
+        let page = own_organization(&own, uri.path());
+        return (page.status, axum::Json(page.body)).into_response();
+    }
     let mut inner = inner.lock().unwrap();
     if method != Method::GET {
         inner.non_get_hits += 1;

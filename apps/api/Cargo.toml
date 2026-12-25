@@ -80,6 +80,7 @@ open-compliance-openai.workspace = true
 open-compliance-clerk.workspace = true
 open-compliance-doppler.workspace = true
 open-compliance-hetzner.workspace = true
+open-compliance-terraform.workspace = true
 open-compliance-kubernetes.workspace = true
 open-compliance-sentry.workspace = true
 open-compliance-posthog.workspace = true
@@ -120,6 +121,7 @@ lopdf.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 rcgen.workspace = true
 open-compliance-core = { workspace = true, features = ["test-support"] }
+open-compliance-connectors = { workspace = true, features = ["test-support"] }
 open-compliance-github-client = { workspace = true, features = ["test-support"] }
 open-compliance-github = { workspace = true, features = ["test-support"] }
 open-compliance-google = { workspace = true, features = ["test-support"] }

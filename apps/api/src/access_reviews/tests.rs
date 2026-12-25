@@ -2461,7 +2461,7 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     );
     fixture.app = fixture
         .app
-        .layer(axum::Extension(config))
+        .layer(axum::Extension(crate::vercel::Connector::of(config)))
         .layer(axum::Extension(snowflake.clone()));
     let row = json!({"uid":"member_1","email":"dana@example.com","role":"OWNER","confirmed":true});
     let invited = json!({"uid":"member_2","email":"invited@example.com","confirmed":false});

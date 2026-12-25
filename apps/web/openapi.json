@@ -26216,7 +26216,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -26288,7 +26288,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -26360,7 +26360,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -26452,7 +26452,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -34568,6 +34568,239 @@
           },
           "404": {
             "description": "No Tenable VM connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/terraform": {
+      "get": {
+        "tags": [
+          "terraform::routes"
+        ],
+        "operationId": "readTerraformConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Terraform connection, required permissions, current check parameters, the organization, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerraformConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/terraform/runs": {
+      "post": {
+        "tags": [
+          "terraform::routes"
+        ],
+        "operationId": "runTerraformCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerraformOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerraformConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Terraform organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (terraform_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/terraform/schedule": {
+      "post": {
+        "tags": [
+          "terraform::routes"
+        ],
+        "operationId": "scheduleTerraformCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerraformScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerraformConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Terraform organization is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -129358,6 +129591,7 @@
           "clerk",
           "doppler",
           "hetzner",
+          "terraform",
           "kubernetes",
           "sentry",
           "posthog",
@@ -148218,6 +148452,7 @@
           "clerk_run_in_progress",
           "doppler_run_in_progress",
           "hetzner_run_in_progress",
+          "terraform_run_in_progress",
           "kubernetes_run_in_progress",
           "sentry_run_in_progress",
           "posthog_run_in_progress",
@@ -177804,7 +178039,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Netlify team configured in deployment settings."
+            "description": "Whether this workspace has a Netlify team configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the team slug and token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -193625,9 +193860,11 @@
           "clerk_connection",
           "doppler_connection",
           "hetzner_connection",
+          "terraform_connection",
           "clerk_workspace",
           "doppler_workspace",
           "hetzner_workspace",
+          "terraform_workspace",
           "kubernetes_connection",
           "sentry_connection",
           "posthog_connection",
@@ -219495,7 +219732,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Supabase organization connected in the deployment settings."
+            "description": "Whether this workspace has a Supabase organization connected: in the deployment settings or,\non a server that hosts several workspaces, with the organization slug and token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -221940,6 +222177,473 @@
             "type": "string"
           }
         }
+      },
+      "TerraformAdministrator": {
+        "type": "object",
+        "description": "One person or token account that owns or administers the organization.",
+        "required": [
+          "userId",
+          "name",
+          "owner",
+          "teams",
+          "serviceAccount"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "boolean",
+            "description": "Whether they are in the owners team."
+          },
+          "serviceAccount": {
+            "type": "boolean",
+            "description": "The account behind a team's API token, which is not counted as a person."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The teams that give them these rights."
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformAssessment": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "reason",
+          "failingResources",
+          "workspaces",
+          "unmatchedNames",
+          "administrators"
+        ],
+        "properties": {
+          "administrators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformAdministrator"
+            },
+            "description": "Owners and admins; empty for the other tests."
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "failingResources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailingResource"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TerraformOutcome"
+          },
+          "reason": {
+            "type": "string",
+            "description": "What the run found, or why it could not read the source."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "unmatchedNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of production workspaces and projects that match nothing the token sees; empty for\nthe other tests."
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformWorkspaceResult"
+            },
+            "description": "Production workspaces with their result; empty for the other tests."
+          }
+        }
+      },
+      "TerraformConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "target",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "organization",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Terraform organization configured."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "organization": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformOrganization",
+                "description": "What the latest run read of the organization itself; null before a run read it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/TerraformParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Terraform organization the connection reads, as host and name."
+          }
+        }
+      },
+      "TerraformOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformOrganization": {
+        "type": "object",
+        "description": "The organization as the latest run read it.",
+        "required": [
+          "ssoEnabled",
+          "visibleWorkspaces"
+        ],
+        "properties": {
+          "ssoEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether SAML single sign-on is on; null when Terraform did not say."
+          },
+          "visibleWorkspaces": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many workspaces the token's team can see; null when they were not all read.",
+            "minimum": 0
+          }
+        }
+      },
+      "TerraformOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "TerraformParameters": {
+        "type": "object",
+        "required": [
+          "productionWorkspaces",
+          "productionProjects",
+          "maxAdmins"
+        ],
+        "properties": {
+          "maxAdmins": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "productionProjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productionWorkspaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TerraformPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run could not tell."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "TerraformRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "results"
+        ],
+        "properties": {
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TerraformOutcome"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformRunResult"
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/TerraformRunTrigger"
+          }
+        }
+      },
+      "TerraformRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach Terraform.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "TerraformRunResult": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/TerraformAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          }
+        }
+      },
+      "TerraformRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "TerraformSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "TerraformScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformWorkspaceResult": {
+        "type": "object",
+        "description": "Per-workspace result of the approval test.",
+        "required": [
+          "workspaceId",
+          "name",
+          "project",
+          "standing"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/TerraformWorkspaceStanding"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformWorkspaceStanding": {
+        "type": "string",
+        "description": "What the approval test established for one production workspace.",
+        "enum": [
+          "needs_approval",
+          "applies_automatically",
+          "runs_locally",
+          "not_reported"
+        ]
       },
       "TestApplicability": {
         "type": "object",
@@ -231639,7 +232343,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Vercel team configured in the deployment settings."
+            "description": "Whether this workspace has a Vercel team configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the team ID and token it saved."
           },
           "disconnected": {
             "type": "boolean",

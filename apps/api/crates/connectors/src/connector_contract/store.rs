@@ -71,7 +71,7 @@ pub async fn record_with_batch_key(
     result: &CheckResult,
     batch_key: Option<&str>,
 ) -> Result<String, StoreError> {
-    write(connection, workspace, result, batch_key, &[]).await
+    write(connection, workspace, result, batch_key, None).await
 }
 
 /// A resource a run did not test because a member left it out, with the entry of its history that
@@ -82,15 +82,62 @@ pub struct LeftOutAsset {
     pub event_id: i64,
 }
 
-/// Like [`record`], for a run that left resources out of its test. They are written before the
-/// run is compared with the ones before it: whether an exception still covers it depends on them.
+/// Like [`record`], for a run that can leave resources out of its test. They are written before the
+/// run is compared with the ones before it: whether an exception still covers it depends on them. So
+/// are the resources earlier runs left out that the source no longer lists, which the caller has
+/// already told the asset inventory.
 pub async fn record_leaving_out(
     connection: &mut PgConnection,
     workspace: &str,
     result: &CheckResult,
     left_out: &[LeftOutAsset],
 ) -> Result<String, StoreError> {
-    write(connection, workspace, result, None, left_out).await
+    write(connection, workspace, result, None, Some(left_out)).await
+}
+
+/// Notes the resources that earlier runs of the check's test left out and that the run which began
+/// at `started_at` did not list: they are deleted, or their Region is no longer read. When the run
+/// tried their listing or their account and failed notes nothing, because the resource may still be
+/// there. Nor does one that didn't list the Region of an S3 bucket: the bucket tests read every
+/// Region at once, so it may have tested the bucket.
+async fn note_gone(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+    started_at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, gone)
+         SELECT DISTINCT ON (skipped.asset_id) $1, $2, skipped.asset_id, skipped.event_id, true
+         FROM connector_check_records run
+         JOIN connector_check_records earlier
+           ON (earlier.workspace_id, earlier.provider, earlier.rule_id, earlier.target_id)
+            = (run.workspace_id, run.provider, run.rule_id, run.target_id)
+         JOIN connector_check_left_out skipped
+           ON (skipped.workspace_id, skipped.check_id) = (earlier.workspace_id, earlier.check_id)
+         JOIN assets asset
+           ON (asset.workspace_id, asset.id) = (skipped.workspace_id, skipped.asset_id)
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(bool_or(NOT listing.complete), false) AS failed,
+                    COALESCE(bool_or(listing.complete AND listing.source = asset.source), false) AS listed
+             FROM asset_syncs listing
+             WHERE (listing.workspace_id, listing.provider, listing.kind)
+                 = (asset.workspace_id, asset.provider, asset.kind)
+               AND listing.source IN (asset.source, split_part(asset.source, '/', 1))
+               AND listing.attempted_at >= $3
+         ) listing
+         WHERE (run.workspace_id, run.check_id) = ($1, $2) AND NOT skipped.gone
+           AND asset.last_seen_at < $3 AND NOT listing.failed
+           AND (listing.listed OR asset.details->>'service' IS DISTINCT FROM 'S3')
+         ORDER BY skipped.asset_id, skipped.event_id DESC
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(started_at)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 async fn write(
@@ -98,7 +145,7 @@ async fn write(
     workspace: &str,
     result: &CheckResult,
     batch_key: Option<&str>,
-    left_out: &[LeftOutAsset],
+    left_out: Option<&[LeftOutAsset]>,
 ) -> Result<String, StoreError> {
     if workspace == DEMO_WORKSPACE {
         return Err(StoreError::DemoWorkspace);
@@ -137,7 +184,7 @@ async fn write(
         .execute(&mut *write)
         .await?;
         insert(&mut write, workspace, &check_id, collection, &document).await?;
-        if !left_out.is_empty() {
+        if let Some(left_out) = left_out {
             let (assets, events): (Vec<i64>, Vec<i64>) = left_out
                 .iter()
                 .map(|asset| (asset.asset_id, asset.event_id))
@@ -152,6 +199,7 @@ async fn write(
             .bind(events)
             .execute(&mut *write)
             .await?;
+            note_gone(&mut write, workspace, &check_id, collection.run.started_at).await?;
         }
         let provider = collection.rule.provider;
         if provider.reads_one_account() && collection.target.id != provider.as_str() {
