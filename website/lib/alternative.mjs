@@ -2,7 +2,6 @@ import { site } from "../site.config.mjs";
 import { faq, icon, markup } from "./html.mjs";
 import { breadcrumbSchema, ctaBand, faqSchema } from "./layout.mjs";
 import { facts, namedFrameworks } from "./facts.mjs";
-import { releasedAfter } from "./release.mjs";
 
 // An honest comparison page for people searching for an alternative to a hosted compliance tool.
 // Only state facts about the other product that its own public pages show, and date them.
@@ -88,8 +87,7 @@ ${ctaBand({ title: `Try an open-source alternative to ${vendor}`, text: "Install
 
 // What carries over from the other product, what needs a person, and what does not carry over.
 function moving(vendor, importer) {
-  // Importing a policy from a PDF file came after 0.3.1.
-  const policyFiles = releasedAfter("0.3.1") ? "Markdown, Word or PDF files" : "Markdown or Word files";
+  const policyFiles = "Markdown, Word or PDF files";
   const lists = "Risks, vendors, assets and people, each from a CSV file with our columns.";
   if (importer) {
     return [
