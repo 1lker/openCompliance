@@ -1598,6 +1598,11 @@
   "administratorAccounts": "Contas de administrador",
   "acknowledgementRosterOfLabel": "Lista de ciência de {{label}}",
   "administratorAccountsInLabel": "Contas de administrador em {{label}}",
+  "administratorsReadInFull": "Lida por completo em {{date}}",
+  "administratorsNotReadInFull": "Sem leitura completa. A conexão mostra o que falta.",
+  "administratorsNeedRun": "Sem leitura completa desde o início do período. Execute a conexão novamente.",
+  "openDirectoryConnection": "Abrir {{name}}",
+  "noCompleteListOfAdministrators": "Não há lista completa de administradores. Verifique a conexão e execute-a novamente.",
   "requestNumber": "Solicitação R-{{number}}",
   "opensOffboardingRecord": "abre o registro de desligamento",
   "plan": {

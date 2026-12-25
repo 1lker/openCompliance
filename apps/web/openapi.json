@@ -8447,7 +8447,7 @@
             }
           },
           "409": {
-            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, or the population is too large",
+            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, the population is too large, or no complete list of administrators was read since the period started",
             "content": {
               "application/json": {
                 "schema": {
@@ -117199,6 +117199,15 @@
           }
         }
       },
+      "AdministratorDirectory": {
+        "type": "string",
+        "description": "A directory whose administrators a connector reads.",
+        "enum": [
+          "google_workspace",
+          "okta",
+          "entra"
+        ]
+      },
       "AdoptStarterControls": {
         "allOf": [
           {
@@ -152212,6 +152221,7 @@
           "objectId",
           "displayName",
           "userPrincipalName",
+          "enabled",
           "kind",
           "roles",
           "exclusion"
@@ -152222,6 +152232,13 @@
               "string",
               "null"
             ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null for an application, for an account that could not be read, and on a run made before\nOpen Compliance kept it."
           },
           "exclusion": {
             "oneOf": [
@@ -152263,6 +152280,10 @@
         "properties": {
           "held": {
             "$ref": "#/components/schemas/EntraRoleHeld"
+          },
+          "onDemand": {
+            "type": "boolean",
+            "description": "Whether the role takes effect only once it is activated through Privileged Identity\nManagement; left out when it is active, and on a run made before Open Compliance kept it."
           },
           "role": {
             "type": "string"
@@ -152645,6 +152666,7 @@
           "access_window_too_long",
           "ai_assistant_access_off",
           "ai_assistant_token_limit",
+          "administrators_not_read_in_full",
           "already_accepted",
           "already_anonymised",
           "already_on_register",
@@ -159808,6 +159830,17 @@
               "null"
             ],
             "description": "An engagement control the population tests."
+          },
+          "directory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdministratorDirectory",
+                "description": "The directory, for administrator account populations. Google Workspace when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "$ref": "#/components/schemas/PopulationKind"
@@ -199053,11 +199086,24 @@
           "label"
         ],
         "properties": {
+          "directory": {
+            "$ref": "#/components/schemas/AdministratorDirectory",
+            "description": "The directory, for administrator account populations."
+          },
           "kind": {
             "$ref": "#/components/schemas/PopulationKind"
           },
           "label": {
             "type": "string"
+          },
+          "needsRun": {
+            "type": "boolean",
+            "description": "Sent with true when `readAt` is left out although the last run missed nothing: running the\nconnection again is all it takes. Otherwise the connection shows what could not be read."
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "For administrator account populations, when the list the population would hold was read to\nits end. Left out when no read since the period started was complete: such a list is\nrefused."
           },
           "repositoryId": {
             "type": "string",

@@ -58,7 +58,7 @@ const NON_PERSONAL: &[&str] = &[
     "decidedByMemberId", "decision", "decisionNotes", "decisionReason", "declineReason",
     "defaultDueOn", "delayReason", "deletedAt", "deletionReason", "deletionTrigger", "description", "design",
     "destination", "destinations", "detail", "details", "detectedAt", "deviceId", "digest",
-    "discardedAt", "discoveredOn", "dismissedAt", "disposition", "dispositionConfirmation", "documentDigest",
+    "directory", "discardedAt", "discoveredOn", "dismissedAt", "disposition", "dispositionConfirmation", "documentDigest",
     "documentId", "documentReference", "documentTitle", "domain", "dpaExemptionReason",
     "dpaReference", "dpaSignedOn", "dpaUrl", "dpiaStatus", "dpoAdvice", "drawId", "drawnAt",
     "dsrId", "dsrRef", "dsrRequestId", "dueAt", "dueChangeReason", "dueDate", "dueOn", "dueReason",
