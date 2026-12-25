@@ -42,6 +42,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
   `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
 - The summary of an audit package names each risk's treatment. The column was always empty.
+- The plan of a new audit engagement ends its follow-ups on the last day of the audit team's access. They used to start
+  after it, when the auditor could no longer resolve them. Access that ends before the audited period does leaves no such
+  day, so set those dates by hand. A plan whose dates were saved keeps them.
+- **Leavers** says **Nothing tracked** where no system or item applies to somebody, in place of **Nothing to check**, and
+  the side panel names the accounts still to check, as the person's own page does.
+- Suggested evidence that a control does not have reads **Not added** instead of **Missing**, since the control does not
+  require it. **Select all active people** leaves out external auditors and testers. Inviting somebody as an
+  administrator alone says that they cannot open controls, policies or audits.
 - In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
