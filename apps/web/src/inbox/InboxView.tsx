@@ -19,12 +19,20 @@ import { useIsCompact } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
+import { guide } from "../ui/GuideLinks";
 import { InboxList, InboxReading, InboxReadingRow, InboxRow, InboxShowAll } from "../ui/InboxLayout";
 import { Actions, EmptyState, FilterBar, InlineFacts, Page, PageFailure, Rows, SplitView } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
 const t = i18n.getFixedT(null, "shell-home");
+
+/** What to do about a missing backup is on the server, so its notice leads to the guide instead of a page of the app. */
+const BACKUP_GUIDE_URL = guide("workspace-recovery", "back-up-every-night").site;
+
+function guideUrl(item: InboxItem): string | undefined {
+  return item.event === "backup_overdue" ? BACKUP_GUIDE_URL : undefined;
+}
 
 function categoryLabel(category: string): string {
   return (notificationCategories as readonly string[]).includes(category)
@@ -227,13 +235,18 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
 
   function itemRow(item: InboxItem, isNested = false, linkRef?: Ref<HTMLAnchorElement>) {
     const nextSearch = itemSearch(String(item.id));
+    const guideHref = guideUrl(item);
     return (
       <InboxRow
         key={item.id}
         tile={tileOf(item)}
-        href={compact ? item.linkPath : hrefForViewSearch(nextSearch)}
+        href={compact ? guideHref ?? item.linkPath : hrefForViewSearch(nextSearch)}
         isCurrent={!isRun && selected === item}
-        onActivate={() => open([item], item.linkPath, nextSearch)}
+        onActivate={() => {
+          if (!compact || !guideHref) return open([item], item.linkPath, nextSearch);
+          markOpened([item]);
+          window.open(guideHref, "_blank", "noopener");
+        }}
         title={isNested ? runCheckName(item) : inboxTitle(item)}
         isUnread={item.readAt === null}
         unreadLabel={t("inbox.new")}
@@ -352,7 +365,16 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
           <DateText value={isRun ? selectedEntry.newest.createdAt : selected.createdAt} withTime />
         </InlineFacts>
       )}
-      action={selected.accessEnded ? undefined : (
+      action={selected.accessEnded ? undefined : !isRun && guideUrl(selected) ? (
+        <Button
+          variant="primary"
+          label={t("inbox.openBackupGuide")}
+          href={guideUrl(selected)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => markOpened([selected])}
+        />
+      ) : (
         <Button
           variant="primary"
           label={isRun ? t(isUndecided(selectedEntry.newest) ? "inbox.viewChecks" : "inbox.viewFailedChecks") : t("inbox.openRecord")}

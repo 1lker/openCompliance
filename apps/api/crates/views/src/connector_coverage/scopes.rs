@@ -125,15 +125,20 @@ enum Listed {
     Unlisted,
 }
 
-/// The one account a connector without a connection of its own reads for `workspace`, if any.
+/// The one account a connector without a connection of its own reads, if any.
+fn one_account<A: TokenAccount>(account: Option<&A>) -> (Provider, Listed) {
+    let read = account.map(|account| account.target().to_owned());
+    (A::PROVIDER, Listed::Only(read.into_iter().collect()))
+}
+
+/// [`one_account`] for `workspace`.
 async fn account_read<A: TokenAccount>(
     connector: &Option<Extension<Arc<token_account::Connector<A>>>>,
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(Provider, Listed), sqlx::Error> {
     let account = token_account::configured_for(connector, connection, workspace).await?;
-    let read = account.map(|account| account.target().to_owned());
-    Ok((A::PROVIDER, Listed::Only(read.into_iter().collect())))
+    Ok(one_account(account.as_deref()))
 }
 
 const ADO_ORGANIZATION_RULES: &[&str] = &[
@@ -537,10 +542,10 @@ impl Configured {
             }
         }
         listed.push((Provider::Oci, Listed::Only(oci_scopes)));
-        let mut anthropic_scopes = BTreeSet::new();
         let mut anthropic_decided = BTreeSet::new();
-        if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
-            anthropic_scopes.insert(config.target().to_owned());
+        let anthropic =
+            token_account::configured_for(&platforms.anthropic, connection, workspace).await?;
+        if let Some(config) = &anthropic {
             for rule in anthropic::rules::RULES {
                 if anthropic::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -549,11 +554,11 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Anthropic, Listed::Only(anthropic_scopes)));
-        let mut openai_scopes = BTreeSet::new();
+        listed.push(one_account(anthropic.as_deref()));
         let mut openai_decided = BTreeSet::new();
-        if let Some(config) = openai::routes::configured_for(&platforms.openai, workspace) {
-            openai_scopes.insert(config.target().to_owned());
+        let openai =
+            token_account::configured_for(&platforms.openai, connection, workspace).await?;
+        if let Some(config) = &openai {
             for rule in openai::rules::RULES {
                 if openai::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -562,11 +567,10 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Openai, Listed::Only(openai_scopes)));
-        let mut clerk_scopes = BTreeSet::new();
+        listed.push(one_account(openai.as_deref()));
         let mut clerk_decided = BTreeSet::new();
-        if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
-            clerk_scopes.insert(config.target().to_owned());
+        let clerk = token_account::configured_for(&platforms.clerk, connection, workspace).await?;
+        if let Some(config) = &clerk {
             for rule in clerk::rules::RULES {
                 if clerk::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -575,11 +579,11 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
-        let mut doppler_scopes = BTreeSet::new();
+        listed.push(one_account(clerk.as_deref()));
         let mut doppler_decided = BTreeSet::new();
-        if let Some(config) = doppler::routes::configured_for(&platforms.doppler, workspace) {
-            doppler_scopes.insert(config.target().to_owned());
+        let doppler =
+            token_account::configured_for(&platforms.doppler, connection, workspace).await?;
+        if let Some(config) = &doppler {
             for rule in doppler::rules::RULES {
                 if doppler::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -588,7 +592,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Doppler, Listed::Only(doppler_scopes)));
+        listed.push(one_account(doppler.as_deref()));
         let mut hetzner_scopes = BTreeSet::new();
         if let Some(config) = hetzner::routes::configured_for(&platforms.hetzner, workspace) {
             hetzner_scopes.insert(config.target().to_owned());

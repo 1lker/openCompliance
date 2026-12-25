@@ -229,6 +229,26 @@ pub(super) fn routes() -> ApiRoutes {
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
+        .route(
+            "/trust-center/policies",
+            route_guard::get(Members(MANAGE_PROGRAM), trust_center::policies::list),
+        )
+        .route(
+            "/trust-center/policies/{policyId}",
+            route_guard::put(
+                DirectMembers(MANAGE_PROGRAM),
+                trust_center::policies::publish,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/policies/{policyId}/withdraw",
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                trust_center::policies::withdraw,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
         .merge(public_trust_center())
 }
 
@@ -286,6 +306,15 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
                     "serves a published Trust Center document attachment to anonymous visitors while published",
                 ),
                 trust_center::public_download,
+            ),
+        )
+        .route(
+            "/public/trust-center/{slug}/policies/{id}/download",
+            route_guard::get(
+                Public(
+                    "serves the revision in force of a policy a member published on the Trust Center, as a PDF without the names of owner and approvers",
+                ),
+                trust_center::policies::public_download,
             ),
         )
         .route(

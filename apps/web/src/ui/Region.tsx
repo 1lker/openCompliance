@@ -107,9 +107,8 @@ export function Region({
   ) : (
     <Text
       as={headingTag}
-      type={level === 2 ? "label" : "supporting"}
-      weight="medium"
-      color={level === 2 ? undefined : "secondary"}
+      type="label"
+      weight={level === 2 ? "medium" : "semibold"}
       display="block"
       id={id}
       tabIndex={tabIndex}
@@ -133,8 +132,10 @@ export function Region({
       {metaLabel && <span>{metaLabel} </span>}{meta}
     </Text>
   ) : null;
+  // A bare count stays at the end of the title's last line, also when the title wraps.
+  const isCount = typeof meta === "number" || (typeof meta === "string" && /^\d+$/.test(meta));
   const titleGroup = metaNode || tip ? (
-    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
+    <HStack gap={2} vAlign="center" wrap={isCount ? "nowrap" : "wrap"} className="oc-region-title-group" data-count={isCount || undefined}>
       {tip ? <div className="oc-region-title-line">{markedHeading}{tip}</div> : markedHeading}
       {metaNode}
     </HStack>

@@ -244,6 +244,13 @@
     "settings": "bildirim ayarlarından"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} öğe çözülemedi.",
+    "openUnresolved_other": "{{number}} öğe çözülemedi.",
+    "openMigrated_one": "{{number}} kayıt aktarıldı.",
+    "openMigrated_other": "{{number}} kayıt aktarıldı.",
+    "openNone": "Çözülemeyen öğe kalmadı.",
+    "openNoRecords": "Hiçbir kayıt aktarılmadı.",
+    "barMigrated": "Aktarılan",
     "upload": "Dışa aktarılan dosyayı yükle",
     "previewFindings": "Bulguları önizle",
     "report": "İçe aktarma raporu",
@@ -1544,6 +1551,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Dış denetim bulgusu için açılan düzeltme görevinin sorumlusu, görev kapanana kadar bulgunun kapsamını, önem derecesini ve son raporun özetini görevinde okur.",
     "task": {
       "repeat": {
         "none": "Tekrarlanmaz",
@@ -1716,7 +1724,6 @@
       "devices": "Cihazlarınız",
       "unnamed": "Adsız cihaz",
       "encrypted": "Şifreli",
-      "notEncrypted": "Şifrelenmemiş",
       "notReported": "Bildirilmedi",
       "completed": "{{done}} / {{total}}",
       "incomplete": "{{source}} · Son eşitleme tamamlanmadı"
