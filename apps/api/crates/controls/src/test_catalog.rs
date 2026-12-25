@@ -63,17 +63,29 @@ pub const SHIPPED: &[CatalogRule] = &[
     CatalogRule {
         rule: github::RULE,
         resource_scope: "Merged pull requests in the repository the GitHub connection is set up for.",
-        how_to_fix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
-        versions: &[RuleVersion {
-            version: github::RULE.version,
-            why_it_matters: Some(
-                "A final review can catch risky changes added after an earlier approval.",
-            ),
-            checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
-            passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge.",
-            fails_when: "The pull request was merged without an independent approval of its final head, or the reviewer later requested changes.",
-            insufficient_when: "Reviews or dismissals could not be read in full, for example because a permission is missing, GitHub limited requests or the source was unavailable.",
-        }],
+        how_to_fix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. For an emergency change, set the emergency change label and the retrospective approval window, then record the independent approval on the GitHub connection within that window. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
+        versions: &[
+            RuleVersion {
+                version: github::RULE.version,
+                why_it_matters: Some(
+                    "A final review can catch risky changes added after an earlier approval.",
+                ),
+                checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged, or is an emergency change that was approved independently afterwards.",
+                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge, or the pull request carries the emergency change label and someone other than its author approved it in Open Compliance within the days set after the merge.",
+                fails_when: "The pull request was merged without an independent approval of its final head and is not an emergency change, a reviewer had requested changes, or an emergency change passed its approval window without an independent approval.",
+                insufficient_when: "Reviews, dismissals or labels could not be read in full, an emergency change still waits inside its approval window, or only one of the two emergency change settings is set and the pull request needs the other.",
+            },
+            RuleVersion {
+                version: crate::github_approval::RULE_VERSION_V1,
+                why_it_matters: Some(
+                    "A final review can catch risky changes added after an earlier approval.",
+                ),
+                checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
+                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge.",
+                fails_when: "The pull request was merged without an independent approval of its final head, or the reviewer later requested changes.",
+                insufficient_when: "Reviews or dismissals could not be read in full, for example because a permission is missing, GitHub limited requests or the source was unavailable.",
+            },
+        ],
     },
     CatalogRule {
         rule: google::ADMIN_RULE,
@@ -924,6 +936,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
         .chain(zendesk::rules::PARAMETERS)
+        .chain([github::EMERGENCY_PARAMETERS])
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
         .chain(aws::IDENTITY_CENTER_PARAMETERS)
