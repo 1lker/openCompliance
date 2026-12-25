@@ -39741,8 +39741,8 @@ export interface components {
              */
             reviewedSystems: number;
             /**
-             * @description Whether somebody else has the same work email, so an account listed only by it may be neither's:
-             *     someone who works here, or for a person who left anybody else, also one who left.
+             * @description Whether an account may be missing because it could be somebody else's too: another active person
+             *     has the same work email, or a system's account matches more than one person.
              */
             sharedEmail: boolean;
             /** @description Their accounts in the connected systems, as of each system's last complete read. */

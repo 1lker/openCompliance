@@ -105,8 +105,8 @@ pub struct PersonRecord {
     system_sources: Vec<SystemAccountSource>,
     /// How many systems an access review has covered so far.
     reviewed_systems: i64,
-    /// Whether somebody else has the same work email, so an account listed only by it may be neither's:
-    /// someone who works here, or for a person who left anybody else, also one who left.
+    /// Whether an account may be missing because it could be somebody else's too: another active person
+    /// has the same work email, or a system's account matches more than one person.
     shared_email: bool,
 }
 
@@ -205,36 +205,36 @@ async fn accounts(
     .map_err(database_unavailable)
 }
 
-/// Names, for each reviewed account, the same account as its system lists it now: the one of that
-/// name, else the only one with its email, since a review keeps the name an account had then. An account
-/// first listed after the review started was not the one reviewed.
+/// Names, for each reviewed account, the same account as its system lists it now: the one with the ID
+/// the review kept as its name, else the one of that name, else the only one with its email that was
+/// already listed when the review started.
 fn match_listed(reviewed: &mut [PersonAccount], listed: &[SystemAccount]) {
-    let find = |account: &PersonAccount, by_email: bool, taken: &[String]| {
-        let mut same =
-            listed.iter().filter(|now| {
+    let is_same: [fn(&PersonAccount, &SystemAccount) -> bool; 3] = [
+        |then, now| then.account == now.account_key,
+        |then, now| then.account == now.account,
+        |then, now| {
+            now.first_listed_at <= then.as_of
+                && then
+                    .email
+                    .as_ref()
+                    .zip(now.email.as_ref())
+                    .is_some_and(|(then, now)| then.to_lowercase() == now.to_lowercase())
+        },
+    ];
+    let mut taken = Vec::new();
+    for is_same in is_same {
+        for account in reviewed.iter_mut() {
+            if account.system_account_id.is_some() {
+                continue;
+            }
+            let mut same = listed.iter().filter(|now| {
                 account.provider.as_deref() == Some(now.provider.as_str())
                     && !taken.contains(&now.id)
-                    && if by_email {
-                        now.first_listed_at <= account.as_of
-                            && account.email.as_ref().zip(now.email.as_ref()).is_some_and(
-                                |(then, now)| then.to_lowercase() == now.to_lowercase(),
-                            )
-                    } else {
-                        account.account == now.account
-                    }
+                    && is_same(account, now)
             });
-        same.next()
-            .filter(|_| same.next().is_none())
-            .map(|now| now.id.clone())
-    };
-    let mut taken = Vec::new();
-    for by_email in [false, true] {
-        for account in reviewed.iter_mut() {
-            if account.system_account_id.is_none()
-                && let Some(id) = find(account, by_email, &taken)
-            {
-                taken.push(id.clone());
-                account.system_account_id = Some(id);
+            if let (Some(now), None) = (same.next(), same.next()) {
+                taken.push(now.id.clone());
+                account.system_account_id = Some(now.id.clone());
             }
         }
     }
@@ -271,25 +271,13 @@ pub async fn read(
     let policies = policies(&mut tx, workspace, id).await?;
     let trainings = trainings(&mut tx, workspace, id).await?;
     let mut accounts = accounts(&mut tx, workspace, id, shared_email).await?;
-    let (system_accounts, system_sources) =
+    let (system_accounts, system_sources, is_left_out) =
         system_accounts::of_person(&mut tx, &state, &connections, workspace, id).await?;
     match_listed(&mut accounts, &system_accounts);
     let reviewed_systems = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM ({NEWEST_REVIEWS}) newest"
     )))
     .bind(workspace)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(database_unavailable)?;
-    let shared_email = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM policy_directory_people other
-                        WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-                          AND other.details_erased_at IS NULL AND (other.active OR NOT person.active)
-                          AND lower(btrim(other.email)) = lower(btrim(person.email)))
-         FROM policy_directory_people person WHERE (person.workspace_id, person.id) = ($1, $2)",
-    )
-    .bind(workspace)
-    .bind(id)
     .fetch_one(&mut *tx)
     .await
     .map_err(database_unavailable)?;
@@ -315,6 +303,6 @@ pub async fn read(
         system_accounts,
         system_sources,
         reviewed_systems,
-        shared_email,
+        shared_email: shared_email || is_left_out,
     }))
 }

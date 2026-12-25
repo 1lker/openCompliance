@@ -103,6 +103,9 @@ pub struct SystemAccountPerson {
 pub struct SystemAccount {
     pub id: String,
     pub provider: String,
+    /// The system's own ID of the account where it states one, which a review may have kept as its name.
+    #[serde(skip)]
+    pub account_key: String,
     /// What the system calls the account.
     pub account: String,
     #[schema(required = true)]
@@ -247,7 +250,7 @@ fn accounts_sql(only: &str) -> String {
 
 /// SQL: a `SystemAccount` from each row of `listed`.
 const SELECTED: &str =
-    "SELECT id::text AS id, provider, account, display_name, email, several_people, roles, reach,
+    "SELECT id::text AS id, provider, account_key, account, display_name, email, several_people, roles, reach,
                 mfa, last_activity, state, first_listed_at, last_listed_at,
                 COALESCE(blocked_at, closed_at) AS ended_at,
                 CASE WHEN person_id IS NOT NULL THEN jsonb_build_object(
@@ -326,19 +329,19 @@ async fn sources(
     Ok((sources, shown, through))
 }
 
-/// Every account of one person in the systems connected now, those still open first, and how current
-/// each system's list is.
+/// Every account of one person in the systems connected now, those still open first, how current each
+/// system's list is, and whether an account is left out because it matches somebody else as well.
 pub async fn of_person(
     db: &mut PgConnection,
     state: &AppState,
     connections: &Connections,
     workspace: &str,
     person: i64,
-) -> Result<(Vec<SystemAccount>, Vec<SystemAccountSource>), AppError> {
+) -> Result<(Vec<SystemAccount>, Vec<SystemAccountSource>, bool), AppError> {
     let (sources, shown, through) = sources(&mut *db, state, connections, workspace).await?;
-    let accounts = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
+    let matching = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
         "{} {SELECTED}
-         WHERE person_id = $4
+         WHERE person_id = $4 OR several_people
          ORDER BY state <> 'open', provider, lower(account), id",
         accounts_sql(&format!(
             "EXISTS (SELECT 1 FROM policy_directory_people person
@@ -352,7 +355,13 @@ pub async fn of_person(
     .fetch_all(db)
     .await
     .map_err(database_unavailable)?;
-    Ok((accounts, sources))
+    let matched = matching.len();
+    let accounts: Vec<_> = matching
+        .into_iter()
+        .filter(|account| !account.several_people)
+        .collect();
+    let is_left_out = accounts.len() < matched;
+    Ok((accounts, sources, is_left_out))
 }
 
 #[utoipa::path(
