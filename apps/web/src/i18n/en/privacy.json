@@ -1601,6 +1601,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Shown",
     "assessment": "Assessment",
     "riskAssessment": "Risk assessment",
     "navigation": "Assessment navigation",

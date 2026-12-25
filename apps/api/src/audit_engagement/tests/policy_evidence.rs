@@ -801,6 +801,25 @@ async fn operating_period_engagement_covers_every_version_in_force_and_refuses_d
         })],
     );
 
+    // The preview of a policy names the versions the engagement takes, not only the latest one.
+    let (status, preview) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/period-preview"),
+        &f.operator,
+        Some(json!({
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-07-01",
+            "records": [{"kind": "policy", "policyId": policy_a}],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        preview["records"][0]["policyRevisions"],
+        json!([1, 2]),
+        "{preview}"
+    );
+
     // Valid Type 2 operating-period engagement pins BOTH v1 (started before period, superseded mid-period)
     // and v2 (took effect mid-period).
     let mut good = base_eng("valid-type2");
