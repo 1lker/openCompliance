@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Geschwärzte Kopie erstellt",
     "theRedactedCopyCouldNotBeCreated": "Geschwärzte Kopie konnte nicht erstellt werden. Versuchen Sie es erneut.",
     "fieldsToHide": "Auszublendende Felder",
-    "replacedWithREDACTEDInTheCopyThe": "Diese Felder werden in der Kopie durch [REDACTED] ersetzt. Der ursprüngliche Nachweis bleibt unverändert.",
+    "replacedWithREDACTEDInTheCopyThe": "Diese Felder werden in der Kopie durch [REDACTED] ersetzt. Der ursprüngliche Nachweis bleibt unverändert. Begründungen und Notizen Ihres Teams zum Ergebnis und die Namen der Entscheidenden bleiben für Prüfer sichtbar.",
     "otherFieldsToHide": "Weitere auszublendende Felder",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Geben Sie die Feldnamen aus dem heruntergeladenen Nachweis durch Kommas getrennt ein. Verbinden Sie bei verschachtelten Feldern beide Namen mit einem Punkt, etwa observations.actor.",
     "textValuesCanBeHiddenOnThe": "Auf dem Server lassen sich Textwerte nur in Klartext- und CSV-Dokumenten ausblenden.",

@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Redacted copy created",
     "theRedactedCopyCouldNotBeCreated": "The redacted copy could not be created. Try again.",
     "fieldsToHide": "Fields to hide",
-    "replacedWithREDACTEDInTheCopyThe": "Replaced with [REDACTED] in the copy; the original evidence stays unchanged.",
+    "replacedWithREDACTEDInTheCopyThe": "Replaced with [REDACTED] in the copy; the original evidence stays unchanged. Reasons and notes your team wrote about the result, and the names of those who decided, stay visible to auditors.",
     "otherFieldsToHide": "Other fields to hide",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Field names from the downloaded evidence, separated by commas. A field inside another takes both names joined by a dot, such as observations.actor.",
     "textValuesCanBeHiddenOnThe": "Text values can be hidden on the server only in plain text and CSV documents.",

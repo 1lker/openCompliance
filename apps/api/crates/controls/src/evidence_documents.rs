@@ -47,7 +47,8 @@ pub use ingest::offered;
 pub(crate) use storage::{discard_unreferenced, record, workspace_document};
 
 pub use open_compliance_core::document_access::{
-    NamesDocuments, is_readable, names_as_seen_by, readable_sql, require_nameable, require_readable,
+    NamesDocuments, is_nameable, is_readable, names_as_seen_by, readable_sql, require_nameable,
+    require_readable,
 };
 use settings::DocumentLimits;
 

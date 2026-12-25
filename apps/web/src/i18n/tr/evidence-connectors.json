@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Maskelenmiş kopya oluşturuldu",
     "theRedactedCopyCouldNotBeCreated": "Maskelenmiş kopya oluşturulamadı. Tekrar deneyin.",
     "fieldsToHide": "Gizlenecek alanlar",
-    "replacedWithREDACTEDInTheCopyThe": "Kopyada bu alanların yerine [REDACTED] yazılır. Asıl kanıt değişmez.",
+    "replacedWithREDACTEDInTheCopyThe": "Kopyada bu alanların yerine [REDACTED] yazılır. Asıl kanıt değişmez. Ekibinizin sonuçla ilgili yazdığı gerekçeler ve notlar ile karar verenlerin adları denetçiye görünmeye devam eder.",
     "otherFieldsToHide": "Gizlenecek diğer alanlar",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "İndirilen kanıttaki alan adlarını virgülle ayırın. İç içe alanlarda adları observations.actor örneğindeki gibi noktayla birleştirin.",
     "textValuesCanBeHiddenOnThe": "Sunucuda yalnızca düz metin ve CSV belgelerindeki metin değerleri gizlenebilir.",

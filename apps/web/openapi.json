@@ -166747,13 +166747,21 @@
           "severity",
           "referenceCode",
           "title",
-          "detail",
+          "parentTitle",
+          "reason",
+          "requirements",
+          "dueOn",
           "targetKind",
           "targetId"
         ],
         "properties": {
-          "detail": {
-            "type": "string"
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day an overdue treatment item was due; null on every other gap."
           },
           "id": {
             "type": "string"
@@ -166761,11 +166769,28 @@
           "kind": {
             "$ref": "#/components/schemas/IsmsGapKind"
           },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/IsmsGapReason"
+          },
           "referenceCode": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every requirement the gap holds back, in pack order; empty for a risk or a treatment item."
           },
           "secondaryId": {
             "type": [
@@ -166783,7 +166808,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The evidence item, check, control, policy, risk or treatment item the gap is about."
           }
         }
       },
@@ -166797,6 +166823,34 @@
           "required_policy_not_in_force",
           "risk_no_treatment",
           "risk_accepted_unapproved",
+          "treatment_item_overdue"
+        ]
+      },
+      "IsmsGapReason": {
+        "type": "string",
+        "description": "Why the record is a gap; the interface words it in the reader's language.",
+        "enum": [
+          "no_control_mapped",
+          "evidence_item_missing",
+          "evidence_item_stale",
+          "evidence_not_defined",
+          "evidence_never_provided",
+          "evidence_stale",
+          "evidence_not_collected",
+          "check_failed",
+          "check_insufficient_evidence",
+          "check_not_reported",
+          "control_not_adopted",
+          "no_policy_linked",
+          "policy_not_in_force",
+          "no_treatment",
+          "acceptance_not_proposed",
+          "acceptance_pending",
+          "acceptance_rejected",
+          "acceptance_withdrawn",
+          "acceptance_lapsed",
+          "acceptance_superseded",
+          "acceptance_review_due",
           "treatment_item_overdue"
         ]
       },
@@ -172550,7 +172604,6 @@
           "name",
           "service",
           "region",
-          "reason",
           "decidedBy",
           "decidedAt"
         ],
@@ -172569,7 +172622,11 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent beside a redacted copy of the check, because it can repeat what the copy masks."
           },
           "region": {
             "type": "string"
@@ -197246,7 +197303,7 @@
       },
       "ProgramRecord": {
         "type": "object",
-        "description": "The framework an event is about, named as it was then, or the person, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased.",
+        "description": "The framework an event is about, named as it was then, or the person or asset, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased; an asset has none for a reader who may not\nopen Assets, or once it was deleted.",
         "required": [
           "id",
           "displayName",

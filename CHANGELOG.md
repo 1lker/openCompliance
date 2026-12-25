@@ -9,6 +9,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
   **Export CSV** before.
+- The gaps of ISO/IEC 27001 say why something is a gap in the reader's language. The activity log names the asset that was
+  added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
+  for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
+  `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
@@ -36,6 +40,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
   emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
   reader's language too.
+- Search in **Incidents** finds words of the description for auditors too, who already read it. The text beside the switch
+  that redacts a shared incident now says that they see the description.
+- **Create redacted copy** on a test result says that the reasons and notes your team wrote about it, and the names of
+  those who decided, stay visible to auditors.
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0940_policy_pictures`
@@ -48,8 +56,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
 - Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
   The update does the same for memberships that ended before it, also of members who were added again since. An
-  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
-  applies migration `0671_end_api_tokens_of_removed_members`.
+  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Look
+  through the list of tokens once after the update: where the activity log no longer reaches back to a removal, older
+  tokens stay as they are. Undoing a departure does not bring tokens or connections back either. Upgrade applies
+  migration `0671_end_api_tokens_of_removed_members`.
 - `scripts/setup.sh --https compliance.example.com` serves a Docker Compose install over HTTPS with a free certificate
   from Let's Encrypt, which the bundled proxy gets and renews itself. It asks for no email address, and using it
   accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
