@@ -2776,6 +2776,8 @@
     "uncounted": "Continua a essere eseguito e i suoi risultati non contano.",
     "loadError": "Impossibile caricare le decisioni alla base di questo controllo",
     "peopleList": "Elenco delle persone",
-    "listConfirmed": "Tenuto a mano e confermato"
+    "listConfirmed": "Tenuto a mano e confermato",
+    "leftOut": "Esclusi da questo test",
+    "leftOutHint": "Qualcuno ha deciso che questi non vengono testati. Nessuno conta come superato."
   }
 }

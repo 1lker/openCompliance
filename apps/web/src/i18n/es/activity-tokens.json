@@ -197,6 +197,8 @@
     "api_token_status_read": "Estado consultado con un token de API",
     "asset_recorded": "Activo registrado",
     "asset_retired": "Activo retirado",
+    "asset_left_out_of_tests": "Activo excluido de las pruebas",
+    "asset_tested_again": "Activo de nuevo en las pruebas",
     "asset_updated": "Activo actualizado",
     "auditStatementRead": "Se consultó la declaración de aplicabilidad fijada",
     "audit_access_extended": "Se amplió el acceso del equipo de auditoría",

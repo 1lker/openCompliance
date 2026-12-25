@@ -246,6 +246,15 @@ pub const MANAGE_SIGN_IN: Admits = Admits {
 pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
 /// Approval: publishing policies, approving vendors and deciding check exceptions.
 pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspace);
+/// An approver who also manages the program: leaving a resource of the asset inventory, which program
+/// management reads, out of the tests.
+pub const APPROVE_AND_MANAGE_PROGRAM: Admits = Admits {
+    internal: Internal::HoldingAll(&[
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Approval, Reach::Workspace),
+    ]),
+    external: &[],
+};
 /// Reads of the policy library: program management and approval (read-only access to policies an
 /// approver reviews and publishes).
 pub const READ_POLICIES: Admits = Admits {

@@ -2725,6 +2725,8 @@
     "uncounted": "Er läuft weiter, seine Ergebnisse zählen nicht.",
     "loadError": "Die Entscheidungen hinter dieser Prüfung konnten nicht geladen werden",
     "peopleList": "Personenliste",
-    "listConfirmed": "Von Hand geführt und bestätigt"
+    "listConfirmed": "Von Hand geführt und bestätigt",
+    "leftOut": "Von diesem Test ausgenommen",
+    "leftOutHint": "Jemand hat entschieden, dass diese nicht getestet werden. Keines davon gilt als bestanden."
   }
 }

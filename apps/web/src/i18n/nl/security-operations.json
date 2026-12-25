@@ -2725,6 +2725,8 @@
     "uncounted": "De test blijft draaien en de resultaten tellen niet mee.",
     "loadError": "De beslissingen achter deze controle konden niet worden geladen",
     "peopleList": "Personenlijst",
-    "listConfirmed": "Met de hand bijgehouden en bevestigd"
+    "listConfirmed": "Met de hand bijgehouden en bevestigd",
+    "leftOut": "Uitgesloten van deze test",
+    "leftOutHint": "Iemand heeft besloten dat deze niet worden getest. Geen ervan telt als geslaagd."
   }
 }

@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 297] {
+fn writers() -> [Writer; 298] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1672,6 +1672,13 @@ fn writers() -> [Writer; 297] {
             path: "/api/assets/1/retire",
             body: |_, _| json!({}),
             event: Some("asset_retired"),
+        },
+        Writer {
+            name: "leave an asset out of the tests",
+            method: Method::PUT,
+            path: "/api/assets/1/tests",
+            body: |_, _| json!({"tested": false, "reason": "A trial database."}),
+            event: Some("asset_left_out_of_tests"),
         },
         Writer {
             name: "create a free-form task",

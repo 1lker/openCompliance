@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     access::{self, Member},
-    checks::TASK_OPEN,
+    checks::{TASK_OPEN, on_earlier_failure},
     control_register::date_overdue,
     github_inventory,
     notices::{self, Change},
@@ -177,8 +177,11 @@ pub(crate) async fn open(
                    AND task.failure_check_id = $6)
            )
            AND {TASK_OPEN}
+           AND NOT ($2 = 'connector_check' AND {earlier})
            AND {current_org}
-         ORDER BY task.id DESC LIMIT 1 FOR UPDATE",
+         -- A task on an earlier failure may be open beside a newer one: the check's own comes first.
+         ORDER BY (task.failure_check_id = $6) DESC NULLS LAST, task.id DESC LIMIT 1 FOR UPDATE",
+        earlier = on_earlier_failure("task", "$6"),
         current_org = github_inventory::current_organization_check(
             "task.workspace_id",
             "task.failure_check_id",

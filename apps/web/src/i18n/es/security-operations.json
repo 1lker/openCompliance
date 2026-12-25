@@ -2776,6 +2776,8 @@
     "uncounted": "Se sigue ejecutando y sus resultados no cuentan.",
     "loadError": "No se pudieron cargar las decisiones en las que se basa esta comprobación",
     "peopleList": "Lista de personas",
-    "listConfirmed": "Mantenida a mano y confirmada"
+    "listConfirmed": "Mantenida a mano y confirmada",
+    "leftOut": "Excluidos de esta prueba",
+    "leftOutHint": "Alguien decidió que estos no se prueban. Ninguno cuenta como superado."
   }
 }

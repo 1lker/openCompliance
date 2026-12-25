@@ -197,6 +197,8 @@
     "api_token_status_read": "Statut consulté avec un jeton API",
     "asset_recorded": "Actif enregistré",
     "asset_retired": "Actif retiré",
+    "asset_left_out_of_tests": "Actif exclu des tests",
+    "asset_tested_again": "Actif de nouveau dans les tests",
     "asset_updated": "Actif mis à jour",
     "auditStatementRead": "Déclaration épinglée consultée",
     "audit_access_extended": "Accès de l’équipe d’audit prolongé",

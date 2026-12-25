@@ -196,6 +196,8 @@
     "api_token_status_read": "Status per API-Token gelesen",
     "asset_recorded": "Asset erfasst",
     "asset_retired": "Asset stillgelegt",
+    "asset_left_out_of_tests": "Asset von Tests ausgenommen",
+    "asset_tested_again": "Asset wieder in den Tests",
     "asset_updated": "Asset aktualisiert",
     "auditStatementRead": "Fixierte Erklärung angesehen",
     "audit_access_extended": "Zugriff des Auditteams verlängert",

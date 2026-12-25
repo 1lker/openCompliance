@@ -196,6 +196,8 @@
     "api_token_status_read": "Status read with an API token",
     "asset_recorded": "Asset recorded",
     "asset_retired": "Asset retired",
+    "asset_left_out_of_tests": "Asset left out of tests",
+    "asset_tested_again": "Asset back in the tests",
     "asset_updated": "Asset updated",
     "auditStatementRead": "Pinned statement viewed",
     "audit_access_extended": "Audit team access extended",

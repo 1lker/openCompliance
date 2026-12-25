@@ -124,6 +124,8 @@ In **Assets**, filter by source, cloud account, region and resource type. **Down
 
 A complete listing marks a missing resource **Not seen** with the date. It stays there until it returns or a member retires it. An incomplete listing or an excluded region leaves its assets unchanged. An optional tag read can fail while the resource listing succeeds. The record then shows tags as unavailable. Absence detection and run coverage still use the resource listing. Check the read permissions and run collection again. The asset listing, connector health and individual test results are separate.
 
+A database, file system or bucket that should not be tested, such as a trial one, can be [left out with a reason](../tests.md#leave-one-resource-out) on its asset record.
+
 ## Permissions
 
 The default role shipped in [`deploy/aws/open-compliance-read-only-role.yaml`](../../deploy/aws/open-compliance-read-only-role.yaml) and [`deploy/aws/create-read-only-role.sh`](../../deploy/aws/create-read-only-role.sh) holds the AWS managed `SecurityAudit` policy plus one narrow read-only inline policy (`OpenComplianceBackupRestoreReadOnly`) granting `backup:ListRestoreJobs`.

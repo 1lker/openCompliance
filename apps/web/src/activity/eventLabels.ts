@@ -384,6 +384,8 @@ const labels = new Map<string, () => string>([
   ["asset_recorded", () => translate("events.asset_recorded")],
   ["asset_updated", () => translate("events.asset_updated")],
   ["asset_retired", () => translate("events.asset_retired")],
+  ["asset_left_out_of_tests", () => translate("events.asset_left_out_of_tests")],
+  ["asset_tested_again", () => translate("events.asset_tested_again")],
   ["ad_hoc_task_recorded", () => translate("events.ad_hoc_task_recorded")],
   ["ad_hoc_task_created", () => translate("events.ad_hoc_task_created")],
   ["ad_hoc_task_updated", () => translate("events.ad_hoc_task_updated")],

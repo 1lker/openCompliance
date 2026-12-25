@@ -2776,6 +2776,8 @@
     "uncounted": "Ele continua sendo executado e seus resultados não contam.",
     "loadError": "Não foi possível carregar as decisões por trás desta verificação",
     "peopleList": "Lista de pessoas",
-    "listConfirmed": "Mantida manualmente e confirmada"
+    "listConfirmed": "Mantida manualmente e confirmada",
+    "leftOut": "Fora deste teste",
+    "leftOutHint": "Alguém decidiu que estes não são testados. Nenhum deles conta como aprovado."
   }
 }
