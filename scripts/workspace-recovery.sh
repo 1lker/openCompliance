@@ -834,7 +834,7 @@ sha256() {
 # - https://www.postgresql.org/docs/current/app-pgrestore.html
 # - https://www.postgresql.org/docs/current/runtime-config-preset.html (server_version_num = major * 10000 + minor)
 POSTGRES_IMAGE_15="postgres:15-alpine"
-POSTGRES_IMAGE_16="postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
+POSTGRES_IMAGE_16="postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
 POSTGRES_IMAGE_17="postgres:17-alpine"
 POSTGRES_IMAGE_18="postgres:18-alpine"
 POSTGRES_CLIENT_IMAGE="$POSTGRES_IMAGE_16"

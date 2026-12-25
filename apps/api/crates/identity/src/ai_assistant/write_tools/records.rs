@@ -2852,6 +2852,11 @@ pub(super) const EXTENDED: &[WriteTool] = &[
                     "administrator_accounts",
                 ]),
             ),
+            optional(
+                "directory",
+                "directory",
+                OneOf(&["google_workspace", "okta", "entra"]),
+            ),
             optional("repository_id", "repositoryId", Line(LINE_MAX)),
             optional("roster_id", "rosterId", Line(LINE_MAX)),
         ],
