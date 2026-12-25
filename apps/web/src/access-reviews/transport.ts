@@ -38,9 +38,9 @@ export type AccessReviewDetail = {
   needsOtherDecision: boolean;
   /** Everybody who may still sign the open review off took part in it. */
   participantSigns: boolean;
-  /** Program managers who could have signed instead of somebody who took part, but lost the role while it was open. */
   /** The members who may sign the open review off; empty for a reader of only a part of it. */
   nextSigners: components["schemas"]["PersonRef"][];
+  /** Program managers who could have signed instead of somebody who took part, but lost the role while it was open. */
   formerManagers: AccessReviewFormerManager[];
   /** Where program management added the signed-off review as evidence, and the control to offer first. */
   evidence: AccessReviewEvidence | null;
