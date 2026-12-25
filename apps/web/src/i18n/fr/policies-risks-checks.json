@@ -2101,7 +2101,24 @@
     "subjects_many": "{{affected}} sur {{total}} sujets",
     "matches_many": "{{value}} règles correspondantes",
     "count_many": "{{value}} règles",
-    "interval_many": "Toutes les {{value}} heures"
+    "interval_many": "Toutes les {{value}} heures",
+    "say": {
+      "failed_one": "Échec pour {{value}} sujet sur {{total}}.",
+      "failed_many": "Échec pour {{value}} des {{total}} sujets.",
+      "failed_other": "Échec pour {{value}} des {{total}} sujets.",
+      "insufficient_one": "Preuves insuffisantes pour {{value}} sujet sur {{total}}.",
+      "insufficient_many": "Preuves insuffisantes pour {{value}} des {{total}} sujets.",
+      "insufficient_other": "Preuves insuffisantes pour {{value}} des {{total}} sujets.",
+      "passed_one": "Réussite pour {{value}} sujet sur {{total}}.",
+      "passed_many": "Réussite pour {{value}} des {{total}} sujets.",
+      "passed_other": "Réussite pour {{value}} des {{total}} sujets.",
+      "noneApplied": "La règle ne s’appliquait à aucun sujet.",
+      "retired": "Retrait le {{date}} : aucun nouveau résultat n’est attendu.",
+      "late": "Aucun résultat n’est arrivé dans le délai prévu.",
+      "waits": "La règle attend son premier résultat.",
+      "noLongerCount": "Les derniers résultats ne comptent plus.",
+      "shared": "Le résultat le plus récent partagé avec vous date du {{date}}."
+    }
   },
   "exceptions": {
     "compensatingControl": "Mesure compensatoire",
@@ -2466,6 +2483,28 @@
       "fleet_devices": "Appareils Fleet",
       "rippling_devices": "Appareils Rippling"
     },
-    "ticket": "Ticket"
+    "ticket": "Ticket",
+    "say": {
+      "failed_one": "Les conditions ne sont pas remplies pour {{value}} ressource sur {{total}}.",
+      "failed_many": "Les conditions ne sont pas remplies pour {{value}} des {{total}} ressources.",
+      "failed_other": "Les conditions ne sont pas remplies pour {{value}} des {{total}} ressources.",
+      "alsoUndecided_one": "{{value}} autre est indéterminée.",
+      "alsoUndecided_many": "{{value}} autres sont indéterminées.",
+      "alsoUndecided_other": "{{value}} autres sont indéterminées.",
+      "undecided_one": "Le résultat est indéterminé pour {{value}} ressource sur {{total}}.",
+      "undecided_many": "Le résultat est indéterminé pour {{value}} des {{total}} ressources.",
+      "undecided_other": "Le résultat est indéterminé pour {{value}} des {{total}} ressources.",
+      "passed_one": "Les conditions sont remplies pour la seule ressource concernée par le test.",
+      "passed_many": "Les conditions sont remplies pour les {{value}} ressources concernées par le test.",
+      "passed_other": "Les conditions sont remplies pour les {{value}} ressources concernées par le test.",
+      "notDecided": "Le dernier résultat ne permet pas de conclure.",
+      "earlierPage": "Des résultats antérieurs figurent ci-dessous.",
+      "noLongerCounts": "Le dernier résultat ne compte plus.",
+      "late": "Le test ne s’est pas exécuté au moment prévu.",
+      "undecidedPart": "Indéterminé",
+      "waits": "Le test attend sa première exécution.",
+      "unread": "Toutes les données n’ont pas été lues : le test ne peut pas conclure.",
+      "outdated": "Les données sont trop anciennes pour que le test puisse conclure."
+    }
   }
 }

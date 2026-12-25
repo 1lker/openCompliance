@@ -2315,7 +2315,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "{{value}} onvoldoende",
     "excepted": "Uitzondering",
-    "active": "Actief"
+    "active": "Actief",
+    "say": {
+      "failed_one": "Mislukt: {{value}} van {{total}} bevinding.",
+      "failed_other": "Mislukt: {{value}} van de {{total}} bevindingen.",
+      "insufficient_one": "Onvoldoende bewijs bij {{value}} van {{total}} bevinding.",
+      "insufficient_other": "Onvoldoende bewijs bij {{value}} van de {{total}} bevindingen.",
+      "passed_one": "Geslaagd: {{value}} van {{total}} bevinding.",
+      "passed_other": "Geslaagd: {{value}} van de {{total}} bevindingen.",
+      "suppressed_one": "Het rapport onderdrukt {{value}} bevinding.",
+      "suppressed_other": "Het rapport onderdrukt {{value}} bevindingen.",
+      "noFindings": "De scan bevat geen bevindingen.",
+      "noScope": "Wat de scan had moeten dekken, is niet ingesteld.",
+      "scopeAssessed": "Alles wat werd verwacht, is gedekt.",
+      "scopeMissing_one": "Niet beoordeeld: {{value}} van {{total}} verwacht item.",
+      "scopeMissing_other": "Niet beoordeeld: {{value}} van de {{total}} verwachte items."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Auto Scaling-startconfiguraties beschrijven",

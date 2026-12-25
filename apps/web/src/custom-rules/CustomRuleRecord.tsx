@@ -48,9 +48,10 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import { conditionsText, joinConditions, sourceLabel } from "./conditions";
 import { hidesOldPass, ReportStateText, ResultCounts } from "./CustomRules";
+import { CustomRuleOutcome, ResourcesToReview } from "./CustomRuleOutcome";
 import CustomTestDrawer from "./CustomTestDrawer";
 import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
-import { EvaluatedResources, EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
+import { EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
 import { useCustomRule } from "./queries";
 import { cadenceLabel, isConnectedTest, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
@@ -333,11 +334,12 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         </Facts>
       )}
     >
+      <CustomRuleOutcome entry={entry} latest={detail.page === 1 ? results[0] : undefined} isReviewer={access.role === "reviewer"} />
       {latest && (
         <Region title={t("customTests.resources")} level={2}>
           <EvaluationCaution evaluation={latest} />
           {latest.resources.length > 0
-            ? <EvaluatedResources resources={latest.resources} total={latest.failed + latest.undecided} />
+            ? <ResourcesToReview evaluation={latest} />
             : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
           {ticketAction}
         </Region>

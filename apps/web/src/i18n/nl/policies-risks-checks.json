@@ -2018,7 +2018,21 @@
     "savedRule": "{{title}} opgeslagen",
     "saveFailed": "Kan regel niet opslaan. Probeer het opnieuw.",
     "retiredRule": "{{title}} uitgefaseerd",
-    "retireFailed": "Kan regel niet uitfaseren. Probeer het opnieuw."
+    "retireFailed": "Kan regel niet uitfaseren. Probeer het opnieuw.",
+    "say": {
+      "failed_one": "Mislukt bij {{value}} van {{total}} onderwerp.",
+      "failed_other": "Mislukt bij {{value}} van de {{total}} onderwerpen.",
+      "insufficient_one": "Onvoldoende bewijs bij {{value}} van {{total}} onderwerp.",
+      "insufficient_other": "Onvoldoende bewijs bij {{value}} van de {{total}} onderwerpen.",
+      "passed_one": "Geslaagd bij {{value}} van {{total}} onderwerp.",
+      "passed_other": "Geslaagd bij {{value}} van de {{total}} onderwerpen.",
+      "noneApplied": "De regel gold voor geen enkel onderwerp.",
+      "retired": "Buiten gebruik sinds {{date}}, dus er wordt geen nieuw resultaat verwacht.",
+      "late": "Er kwam geen resultaat binnen de verwachte tijd.",
+      "waits": "De regel wacht op het eerste resultaat.",
+      "noLongerCount": "De laatste resultaten tellen niet meer.",
+      "shared": "Het nieuwste resultaat dat met u is gedeeld, is van {{date}}."
+    }
   },
   "exceptions": {
     "compensatingControl": "Compenserende maatregel",
@@ -2373,6 +2387,24 @@
       "fleet_devices": "Fleet-apparaten",
       "rippling_devices": "Rippling-apparaten"
     },
-    "ticket": "Ticket"
+    "ticket": "Ticket",
+    "say": {
+      "failed_one": "Bij {{value}} van {{total}} resource is niet aan de voorwaarden voldaan.",
+      "failed_other": "Bij {{value}} van de {{total}} resources is niet aan de voorwaarden voldaan.",
+      "alsoUndecided_one": "Nog {{value}} is onbeslist.",
+      "alsoUndecided_other": "Nog {{value}} zijn onbeslist.",
+      "undecided_one": "Bij {{value}} van {{total}} resource is het resultaat onbeslist.",
+      "undecided_other": "Bij {{value}} van de {{total}} resources is het resultaat onbeslist.",
+      "passed_one": "Bij de enige resource waarvoor de test geldt, is aan de voorwaarden voldaan.",
+      "passed_other": "Bij alle {{value}} resources waarvoor de test geldt, is aan de voorwaarden voldaan.",
+      "notDecided": "Het laatste resultaat beslist niets.",
+      "earlierPage": "Hieronder staan eerdere resultaten.",
+      "noLongerCounts": "Het laatste resultaat telt niet meer.",
+      "late": "De test is niet op het verwachte moment uitgevoerd.",
+      "undecidedPart": "Onbeslist",
+      "waits": "De test wacht op de eerste uitvoering.",
+      "unread": "Niet alle gegevens zijn gelezen, dus de test kan niet beslissen.",
+      "outdated": "De gegevens zijn te oud, dus de test kan niet beslissen."
+    }
   }
 }
