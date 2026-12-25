@@ -31,6 +31,7 @@ import "./settings-dialog.css";
 import "./person-avatar.css";
 import "./layout/row-facts.css";
 import "./layout/timeline.css";
+import "./layout/message-entry.css";
 import "./layout/record-texts.css";
 import "./forms/markdown.css";
 import "./displayOptions.css";

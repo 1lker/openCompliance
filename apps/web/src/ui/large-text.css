@@ -513,26 +513,6 @@
     white-space: normal;
   }
 
-  /* An event is a sentence: it wraps, and its time follows on the next line. */
-  div.oc-activity-line,
-  .oc-activity-line > span.oc-activity-event {
-    flex-wrap: wrap;
-    row-gap: 0;
-    white-space: normal;
-  }
-
-  .oc-activity-line > .oc-activity-actor,
-  .oc-activity-line > span.oc-activity-event {
-    max-inline-size: 100%;
-    flex-basis: 100%;
-  }
-
-  .oc-activity-line .oc-activity-event > *,
-  .oc-activity-line .oc-activity-event .astryx-text {
-    max-inline-size: 100%;
-    white-space: normal;
-  }
-
   /* Dates in a row's facts wrap between their parts. */
   .oc-list-row-date,
   .oc-list-row-date * {

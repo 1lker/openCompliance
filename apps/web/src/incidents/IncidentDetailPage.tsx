@@ -1,3 +1,4 @@
+import { eventSign } from "../activity/eventSign";
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { checklistItems } from "./constants";
 import { Trans, useTranslation } from "react-i18next";
@@ -12,7 +13,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -41,7 +41,6 @@ import {
   PageHeaderMenu,
   RecordTexts,
   Region,
-  RegisterTable,
   Rows,
   TabPanel,
   TightStack,
@@ -114,7 +113,6 @@ import { unpinIncidentFromEngagement } from "./transport";
 import {
   isBreachKind,
   type BreachAssessment,
-  type IncidentActivityEvent,
   type IncidentDetail,
   type IncidentFollowUp,
   type IncidentSettings,
@@ -798,50 +796,6 @@ function ActivityTab({
   const events = page?.events ?? [];
   const pageNumber = cursors.length + 1;
 
-  const narrowColumns: TableColumn<IncidentActivityEvent>[] = [{
-    key: "event",
-    header: t("event"),
-    width: proportional(1, { minWidth: 0 }),
-    renderCell: (event) => (
-      <ItemLines>
-        <Text>
-          {activityKindLabel(event.kind)}
-          {event.auditEngagementTitle ? ` · ${event.auditEngagementTitle}` : ""}
-        </Text>
-        <InlineRow>
-          <Person person={event.member} inline />
-          <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="activityDate" components={{ date: <DateText value={event.recordedAt} withTime /> }} /></Text>
-        </InlineRow>
-      </ItemLines>
-    ),
-  }];
-
-  const desktopColumns: TableColumn<IncidentActivityEvent>[] = [
-    {
-      key: "time",
-      header: t("time"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (event) => <DateText value={event.recordedAt} withTime />,
-    },
-    {
-      key: "actor",
-      header: t("actor"),
-      width: proportional(2, { minWidth: 0 }),
-      renderCell: (event) => <Person person={event.member} />,
-    },
-    {
-      key: "action",
-      header: t("action"),
-      width: proportional(3, { minWidth: 0 }),
-      renderCell: (event) => (
-        <Text>
-          {activityKindLabel(event.kind)}
-          {event.auditEngagementTitle ? ` · ${event.auditEngagementTitle}` : ""}
-        </Text>
-      ),
-    },
-  ];
-
   return (
     <ContentStack>
       {query.isError && (
@@ -872,16 +826,20 @@ function ActivityTab({
           description={t("changesAndAuditReadsForThisIncident")}
         />
       ) : (
-        <RegisterTable
-          kind="log"
-          aria-label={t("incidentActivity")}
-          aria-busy={query.isFetching}
-          data={events}
-          idKey="id"
-          columns={desktopColumns}
-          narrowColumns={narrowColumns}
-          verticalAlign="middle"
-          pagination={(pageNumber > 1 || page?.nextBefore !== null) ? (
+        <>
+          <Timeline kind="log" aria-label={t("incidentActivity")} aria-busy={query.isFetching}>
+            {events.map((event) => (
+              <TimelineEntry
+                key={event.id}
+                {...eventSign(event.kind)}
+                title={activityKindLabel(event.kind)}
+                by={[<Person key="by" person={event.member} inline size="supporting" />]}
+                at={<DateText value={event.recordedAt} withTime />}
+                status={event.auditEngagementTitle && <Text type="supporting" color="secondary"><bdi>{event.auditEngagementTitle}</bdi></Text>}
+              />
+            ))}
+          </Timeline>
+          {(pageNumber > 1 || page?.nextBefore !== null) && (
             <Pager
               label={t("activityPages")}
               page={pageNumber}
@@ -894,8 +852,8 @@ function ActivityTab({
                 else if (target < pageNumber) setCursors(cursors.slice(0, Math.max(target - 1, 0)));
               }}
             />
-          ) : undefined}
-        />
+          )}
+        </>
       )}
     </ContentStack>
   );
