@@ -13,16 +13,17 @@ import {
   ContentStack,
   DetailRegion,
   EmptyState,
-  type FactItem,
   Facts,
   ItemLines,
   NestedWorkItemRow,
   Notice,
   ProseMeasure,
+  RecordTexts,
   Region,
   Rows,
   StatTile,
   TileGrid,
+  type FactItem,
 } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import { Person } from "../ui/Person";
@@ -169,7 +170,7 @@ export function ExerciseTab({
             <ObjectiveTile label={t("recoveryTimeRto")} result={exercise.recoveryTime} />
             <ObjectiveTile label={t("recoveryPointRpo")} result={exercise.recoveryPoint} />
           </TileGrid>
-          {reasons.length > 0 && <ProseMeasure><Facts placement="stack" items={reasons} /></ProseMeasure>}
+          {reasons.length > 0 && <RecordTexts items={reasons} />}
         </ContentStack>
       </Region>
 
@@ -187,8 +188,7 @@ export function ExerciseTab({
       >
         {hasProof ? (
           <ProseMeasure>
-            <Facts
-              placement="stack"
+            <RecordTexts
               items={[
                 ...(exercise.restoredSummary ? [{
                   label: t("whatWasRestored"),

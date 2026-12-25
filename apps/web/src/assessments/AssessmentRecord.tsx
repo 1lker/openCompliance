@@ -10,7 +10,7 @@ import { processingActivityRecordHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
-import { Facts, ListRow, PageFailure, Region, Rows, TextLink, TightStack } from "../ui/layout";
+import { Facts, ListRow, PageFailure, RecordText, RecordTexts, Region, Rows, TextLink, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -88,9 +88,9 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
   const f = row.fields;
   const fact = (key: keyof Fields, value = f[key], label = t(`assessment.${key}`)) =>
     value ? (
-      <MetadataListItem key={key} label={label}>
+      <RecordText key={key} label={label}>
         <WrittenText>{String(value)}</WrittenText>
-      </MetadataListItem>
+      </RecordText>
     ) : null;
   const links = (risks: string[] = [], controls: string[] = []) =>
     data && (
@@ -139,7 +139,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
       {kind === "transfer" ? (
         <>
           <Region title={t("assessment.parties")}>
-            <Facts placement="stack">
+            <RecordTexts>
               {fact("exporter")}
               {fact("importer")}
               {fact(
@@ -154,45 +154,45 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
               )}
               {fact("categories")}
               {fact("law")}
-            </Facts>
+            </RecordTexts>
           </Region>
           <Region title={t("assessment.supplementary")}>
-            <Facts placement="stack">
+            <RecordTexts>
               {fact("technical", f.technical || t("processing.missing"))}
               {fact("contractual")}
               {fact("organisational")}
               {fact("measures")}
-            </Facts>
+            </RecordTexts>
           </Region>
         </>
       ) : (
         <>
           <Region title={t("assessment.processing")}>
-            <Facts placement="stack">
+            <RecordTexts>
               {fact("purposes", f.purposes || t("processing.missing"))}
               {fact("necessity")}
               {fact("measures")}
-            </Facts>
+            </RecordTexts>
           </Region>
           {f.harms?.map((h, index) => (
             <Region key={index} title={t("assessment.riskNumber", { number: index + 1 })}>
               <WrittenText>{h.harm}</WrittenText>
-              <Facts placement="stack">
-                <MetadataListItem label={t("assessment.likelihood")}>
+              <RecordTexts>
+                <RecordText label={t("assessment.likelihood")}>
                   {t(`assessment.${h.likelihood}`)}
-                </MetadataListItem>
-                <MetadataListItem label={t("assessment.severity")}>
+                </RecordText>
+                <RecordText label={t("assessment.severity")}>
                   {t(`assessment.${h.severity}`)}
-                </MetadataListItem>
-                <MetadataListItem label={t("assessment.response")}>
+                </RecordText>
+                <RecordText label={t("assessment.response")}>
                   <WrittenText>{h.measures}</WrittenText>
-                </MetadataListItem>
-              </Facts>
+                </RecordText>
+              </RecordTexts>
               <TightStack>{links(h.riskIds, h.controlIds)}</TightStack>
             </Region>
           ))}
           <Region title={t("assessment.consultation")}>
-            <Facts placement="stack">
+            <RecordTexts>
               {fact("dpoAdvice")}
               {fact("subjectViews")}
               {fact(
@@ -201,12 +201,12 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
                   ? t("processing.missing")
                   : t(f.priorConsultation ? "assessment.yes" : "assessment.no"),
               )}
-            </Facts>
+            </RecordTexts>
           </Region>
         </>
       )}
       <Region title={t("assessment.result")} headingId={ASSESSMENT_RESULT_ID} isFocusTarget>
-        <Facts placement="stack">
+        <RecordTexts>
           {fact(
             "outcome",
             f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"),
@@ -216,7 +216,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
           )}
           {fact("conclusion")}
           {fact("residualRisk")}
-        </Facts>
+        </RecordTexts>
       </Region>
       {data && canManage(access) && (
         <Region title={t("assessment.sharing")}>

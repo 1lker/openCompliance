@@ -4,9 +4,7 @@ import { inlineCount, translate } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
 import {
   MANAGEMENT_REVIEW_INPUTS,
 } from "../internal-audits/constants";
@@ -30,7 +28,17 @@ import type {
   SelectedNonconformity,
 } from "../internal-audits/types";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ProseMeasure, Rows, RowSummary, TightStack } from "../ui/layout";
+import {
+  ContentStack,
+  DividerRows,
+  InlineFacts,
+  InlineRow,
+  RecordText,
+  RecordTexts,
+  RowSummary,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
@@ -39,12 +47,7 @@ import { PinnedPages } from "./PinnedPages";
 
 /** A written fact of a pinned record. */
 function PinnedText({ children }: { children: string }) {
-  return <ProseMeasure><WrittenText as="p"><bdi>{children}</bdi></WrittenText></ProseMeasure>;
-}
-
-/** What a pinned record says, each part beside its label, so a reader finds one part without reading the others. */
-function PinnedFacts({ children }: { children: ReactNode }) {
-  return <Facts placement="peek">{children}</Facts>;
+  return <WrittenText as="p"><bdi>{children}</bdi></WrittenText>;
 }
 
 function PinnedAudit({
@@ -77,13 +80,13 @@ function PinnedAudit({
           ]}
         />
       </TightStack>
-      <PinnedFacts>
-        {audit.scope && <MetadataListItem label={auditT("scope")}><PinnedText>{audit.scope}</PinnedText></MetadataListItem>}
-        {audit.criteria && <MetadataListItem label={auditT("criteria")}><PinnedText>{audit.criteria}</PinnedText></MetadataListItem>}
-        {audit.independenceNote && <MetadataListItem label={auditT("independenceNote")}><PinnedText>{audit.independenceNote}</PinnedText></MetadataListItem>}
-        {audit.summary && <MetadataListItem label={auditT("summary")}><PinnedText>{audit.summary}</PinnedText></MetadataListItem>}
+      <RecordTexts>
+        {audit.scope && <RecordText label={auditT("scope")}><PinnedText>{audit.scope}</PinnedText></RecordText>}
+        {audit.criteria && <RecordText label={auditT("criteria")}><PinnedText>{audit.criteria}</PinnedText></RecordText>}
+        {audit.independenceNote && <RecordText label={auditT("independenceNote")}><PinnedText>{audit.independenceNote}</PinnedText></RecordText>}
+        {audit.summary && <RecordText label={auditT("summary")}><PinnedText>{audit.summary}</PinnedText></RecordText>}
         {audit.findings.length > 0 && (
-          <MetadataListItem label={auditT("pinnedFindings", { value: inlineCount(audit.findings.length) })}>
+          <RecordText label={auditT("pinnedFindings", { value: inlineCount(audit.findings.length) })}>
             <Rows aria-label={auditT("pinnedFindingsForTitle", { title: audit.title })}>
               {audit.findings.map((finding) => (
                 <ListItem
@@ -109,9 +112,9 @@ function PinnedAudit({
                 />
               ))}
             </Rows>
-          </MetadataListItem>
+          </RecordText>
         )}
-      </PinnedFacts>
+      </RecordTexts>
     </ContentStack>
   );
 }
@@ -143,10 +146,10 @@ function PinnedReview({
           ]}
         />
       </TightStack>
-      <PinnedFacts>
-        {review.summary && <MetadataListItem label={auditT("summary")}><PinnedText>{review.summary}</PinnedText></MetadataListItem>}
+      <RecordTexts>
+        {review.summary && <RecordText label={auditT("summary")}><PinnedText>{review.summary}</PinnedText></RecordText>}
         {review.decisions.length > 0 && (
-          <MetadataListItem label={auditT("decisions", { value: inlineCount(review.decisions.length) })}>
+          <RecordText label={auditT("decisions", { value: inlineCount(review.decisions.length) })}>
             <Rows aria-label={auditT("pinnedDecisionsForTitle", { title: review.title })}>
               {review.decisions.map((decision, idx) => (
                 <ListItem
@@ -156,10 +159,10 @@ function PinnedReview({
                 />
               ))}
             </Rows>
-          </MetadataListItem>
+          </RecordText>
         )}
         {review.actions.length > 0 && (
-          <MetadataListItem label={auditT("pinnedActions", { value: inlineCount(review.actions.length) })}>
+          <RecordText label={auditT("pinnedActions", { value: inlineCount(review.actions.length) })}>
             <Rows aria-label={auditT("pinnedActionsForTitle", { title: review.title })}>
               {review.actions.map((action) => (
                 <ListItem
@@ -181,9 +184,9 @@ function PinnedReview({
                 />
               ))}
             </Rows>
-          </MetadataListItem>
+          </RecordText>
         )}
-      </PinnedFacts>
+      </RecordTexts>
     </ContentStack>
   );
 }
@@ -215,12 +218,12 @@ function PinnedNonconformity({
           ]}
         />
       </TightStack>
-      <PinnedFacts>
-        {nc.description && <MetadataListItem label={auditT("description")}><PinnedText>{nc.description}</PinnedText></MetadataListItem>}
-        {nc.rootCause && <MetadataListItem label={auditT("rootCause")}><PinnedText>{nc.rootCause}</PinnedText></MetadataListItem>}
-        {nc.correctiveAction && <MetadataListItem label={auditT("correctiveAction")}><PinnedText>{nc.correctiveAction}</PinnedText></MetadataListItem>}
+      <RecordTexts>
+        {nc.description && <RecordText label={auditT("description")}><PinnedText>{nc.description}</PinnedText></RecordText>}
+        {nc.rootCause && <RecordText label={auditT("rootCause")}><PinnedText>{nc.rootCause}</PinnedText></RecordText>}
+        {nc.correctiveAction && <RecordText label={auditT("correctiveAction")}><PinnedText>{nc.correctiveAction}</PinnedText></RecordText>}
         {nc.effectivenessReviews.length > 0 && (
-          <MetadataListItem label={auditT("effectivenessReviews", { value: inlineCount(nc.effectivenessReviews.length) })}>
+          <RecordText label={auditT("effectivenessReviews", { value: inlineCount(nc.effectivenessReviews.length) })}>
             <Rows aria-label={auditT("pinnedEffectivenessReviewsForTitle", { title: nc.title })}>
               {nc.effectivenessReviews.map((review) => (
                 <ListItem
@@ -246,9 +249,9 @@ function PinnedNonconformity({
                 />
               ))}
             </Rows>
-          </MetadataListItem>
+          </RecordText>
         )}
-      </PinnedFacts>
+      </RecordTexts>
     </ContentStack>
   );
 }
