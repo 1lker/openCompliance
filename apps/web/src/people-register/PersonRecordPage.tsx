@@ -1,5 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
+import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,15 +15,20 @@ import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { inlineCount } from "../i18n/people";
+import { inlineCount, translate } from "../i18n/people";
 import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, Rows } from "../ui/layout";
+import { formatDate } from "../ui/format";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
+import { LateFact } from "../ui/layout/RowFacts";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import { StatusMark } from "../ui/status/StatusMark";
+import { SourceNotices, systemsText } from "./AccountParts";
+import type { SystemAccount } from "./accountsTransport";
 import MarkLeftDialog from "./MarkLeftDialog";
 import { NewHireChanges } from "./NewHireChanges";
 import NewHireChecklist from "./NewHireChecklist";
@@ -30,7 +36,7 @@ import { PeopleStatus } from "./PeopleStatus";
 import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
 import { roleLabels, sourceLabels } from "./personLabels";
 import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
-import { isHeld, personSentence } from "./personSentence";
+import { awaitsRemoval, isRemovedButListed, isOpenAccount, knownAccounts, personSentence } from "./personSentence";
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
@@ -79,34 +85,106 @@ function heldRole({ source, role, groups }: PersonAccount): ReactNode {
   return held ? <bdi>{held}</bdi> : null;
 }
 
-/** The accounts the newest access review of each system lists, and why an account may be missing from them. */
+/** What the system says now that the reader should notice: how the access ended, or that it is open although the person left. */
+function listedState(account: SystemAccount): { label: string; endedAt: string | null } | null {
+  if (account.state === "open") return account.person?.leftOn ? { label: translate("accountList.stateOpen"), endedAt: null } : null;
+  return { label: translate(account.state === "blocked" ? "accountList.blocked" : "accountList.closed"), endedAt: account.endedAt };
+}
+
+/** The account in the Accounts tab, which holds everything its system states about it. */
+function listedHref({ id, provider, account, state }: SystemAccount): string {
+  return peopleHref({ tab: "accounts", show: state === "open" ? "open" : "ended", system: provider, q: account, peek: id });
+}
+
+/** The login and the role the access review recorded, where its system states others now. */
+function reviewedOtherwise(listed: SystemAccount, reviewed: PersonAccount): ReactNode {
+  const { account, role, groups } = reviewed;
+  const then = role === null ? groups ?? [] : [role];
+  const isSameRole = [...then].sort().join("\n") === [...listed.roles].sort().join("\n");
+  const value = [
+    account !== listed.account && account,
+    !isSameRole && (then.join(", ") || translate("personRecord.roleUnknown")),
+  ].filter(Boolean).join(", ");
+  return value && <bdi>{translate("personRecord.inReview", { value })}</bdi>;
+}
+
+function ListedAccountRow({ listed, reviewed }: { listed: SystemAccount; reviewed?: PersonAccount }) {
+  const { t } = useTranslation("people");
+  const state = listedState(listed);
+  const isStillListed = isRemovedButListed({ key: listed.id, listed, reviewed });
+  const ended = state?.endedAt ? <DateText value={state.endedAt} /> : undefined;
+  return (
+    <ListRow
+      title={<bdi>{systemName(listed.provider)}</bdi>}
+      href={listedHref(listed)}
+      wrapMeta
+      meta={<InlineFacts items={[
+        <bdi key="account">{listed.account}</bdi>,
+        // The review's decision takes the mark's place, so the system's own word stands here.
+        reviewed && state && (listed.state === "open" ? <LateFact>{state.label}</LateFact> : <>{state.label} {ended}</>),
+        listed.reach === "high" && t("accountList.highAccess"),
+        listed.roles.length > 0 ? <bdi key="roles">{listed.roles.join(", ")}</bdi> : t("personRecord.roleUnknown"),
+        listed.mfa === null ? t("accountList.mfaUnknown") : listed.mfa ? t("accountList.mfaEnabled") : <LateFact>{t("accountList.noMfa")}</LateFact>,
+        reviewed && reviewedOtherwise(listed, reviewed),
+        isStillListed && reviewed?.removedOn && (
+          <LateFact>{t("personRecord.removalStillListed", { removed: formatDate(reviewed.removedOn), read: formatDate(listed.lastListedAt) })}</LateFact>
+        ),
+        reviewed && (
+          <Link href={accessReviewsHref({ reviewId: reviewed.reviewId })} type="supporting" color="inherit">
+            {t("personRecord.reviewedAsOf")} <DateText value={reviewed.asOf} />
+          </Link>
+        ),
+      ]} />}
+      status={reviewed ? <AccountStatus account={reviewed} />
+        : state && <StatusMark form={listed.state === "open" ? "attention" : "plain"} label={state.label} detail={ended} />}
+    />
+  );
+}
+
+function ReviewedAccountRow({ account }: { account: PersonAccount }) {
+  const { t } = useTranslation("people");
+  return (
+    <ListRow
+      title={<bdi>{accountSystem(account)}</bdi>}
+      href={accessReviewsHref({ reviewId: account.reviewId })}
+      wrapMeta
+      meta={<InlineFacts items={[
+        // A workspace member's account is their member ID, which no screen shows.
+        account.source !== "workspace_members" && <bdi>{account.account}</bdi>,
+        heldRole(account) ?? t("personRecord.roleUnknown"),
+        <>{t("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>,
+      ]} />}
+      status={<AccountStatus account={account} />}
+    />
+  );
+}
+
+/**
+ * Every account known of the person, each once: as its connected system lists it now, with where it stands in the
+ * newest access review, and those only a review lists. Says which systems could not be read and why an account may be missing.
+ */
 function Accounts({ record }: { record: PersonRecord }) {
   const { t } = useTranslation("people");
-  const { person, accounts, reviewedSystems, sharedEmail } = record;
+  const { person, reviewedSystems, systemSources, sharedEmail } = record;
+  const known = knownAccounts(record);
+  const isRead = systemSources.some(({ readAt }) => readAt);
+  const isWaiting = !isRead && systemSources.length > 0 && systemSources.every(({ failed }) => !failed);
   const gap = !person.email ? t("personRecord.accountsNoEmail") : sharedEmail ? t("personRecord.accountsSharedEmail") : null;
   return (
     <ContentStack>
-      {accounts.length > 0 ? (
+      <SourceNotices sources={systemSources} />
+      {known.length > 0 ? (
         <Rows aria-label={t("personRecord.accounts")}>
-          {accounts.map((account, index) => (
-            <ListRow
-              key={`${account.reviewId}:${index}`}
-              title={<bdi>{accountSystem(account)}</bdi>}
-              href={accessReviewsHref({ reviewId: account.reviewId })}
-              wrapMeta
-              meta={<InlineFacts items={[
-                // A workspace member's account is their member ID, which no screen shows.
-                account.source !== "workspace_members" && <bdi>{account.account}</bdi>,
-                heldRole(account) ?? t("personRecord.roleUnknown"),
-                <>{t("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>,
-              ]} />}
-              status={<AccountStatus account={account} />}
-            />
-          ))}
+          {known.map(({ key, listed, reviewed }) => listed
+            ? <ListedAccountRow key={key} listed={listed} reviewed={reviewed} />
+            : reviewed && <ReviewedAccountRow key={key} account={reviewed} />)}
         </Rows>
       ) : (
-        <Text color="secondary">{t(reviewedSystems === 0 ? "personRecord.noReviews" : "personRecord.noAccounts")}</Text>
+        <Text color="secondary">
+          {t(isRead ? "personRecord.accountsNone" : reviewedSystems === 0 ? "personRecord.noReviews" : "personRecord.noAccounts")}
+        </Text>
       )}
+      {isWaiting && <Text color="secondary">{t("accountList.waitingHint", { systems: systemsText(systemSources) })}</Text>}
       {gap && <Text color="secondary">{gap}</Text>}
     </ContentStack>
   );
@@ -180,19 +258,20 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
     );
   }
 
-  const { person, directoryPerson, accounts } = record;
+  const { person, directoryPerson } = record;
   const actions = [
     ...personActionItems(person, setAction),
     person.active
       ? { label: policyText("ack.markLeft"), variant: "destructive" as const, onClick: () => setDeparture("mark") }
       : undoDepartureItem(access, directoryPerson.appMembership, () => setDeparture("undo")),
   ];
-  const removals = accounts.filter((account) => account.state === "removal_open").length;
-  const held = accounts.filter(isHeld).length;
+  const known = knownAccounts(record);
+  const removals = known.filter(awaitsRemoval).length;
+  const toCheck = known.filter((account) => isOpenAccount(account) && !awaitsRemoval(account)).length;
   const open = [
     // Someone who left has nothing to finish: what is open is the access they may still have.
-    ...(!person.active && held > removals
-      ? [{ key: "held", target: { sectionId: ACCOUNTS_SECTION }, label: t("personRecord.checkAccounts", { count: held - removals, value: inlineCount(held - removals) }) }]
+    ...(!person.active && toCheck > 0
+      ? [{ key: "held", target: { sectionId: ACCOUNTS_SECTION }, label: t("personRecord.checkAccounts", { count: toCheck, value: inlineCount(toCheck) }) }]
       : []),
     ...(removals > 0
       ? [{ key: "removals", target: { sectionId: ACCOUNTS_SECTION }, label: t("personRecord.removalsOpen", { count: removals, value: inlineCount(removals) }) }]
