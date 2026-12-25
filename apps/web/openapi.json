@@ -4479,7 +4479,7 @@
             }
           },
           "404": {
-            "description": "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace",
+            "description": "The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -4489,7 +4489,7 @@
             }
           },
           "409": {
-            "description": "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts",
+            "description": "Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -5356,6 +5356,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateConflict"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/carry-over": {
+      "get": {
+        "tags": [
+          "audit_engagement::carry_over"
+        ],
+        "operationId": "readAuditEngagementCarryOver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a new engagement can take over from this one, and what it cannot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementCarryOver"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller's role cannot create engagements; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The engagement could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -124621,6 +124693,130 @@
           }
         }
       },
+      "CarriedControl": {
+        "type": "object",
+        "description": "A control the new engagement can select.",
+        "required": [
+          "id",
+          "title",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current revision, which the new engagement would pin."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRecord": {
+        "type": "object",
+        "description": "A record the new engagement can select.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequest": {
+        "type": "object",
+        "description": "A request of the earlier engagement, without its answers, messages and dates.",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "detail",
+          "owner",
+          "ownerAnswers"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Its text, which the new audit team reads as it stands; empty without one."
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who prepared the answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerAnswers": {
+            "type": "boolean",
+            "description": "Whether the owner may still answer requests. Without it the new request starts with no\nowner."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequests": {
+        "type": "object",
+        "description": "Requests of an earlier engagement to ask again in a new one.",
+        "required": [
+          "engagementId",
+          "requestIds"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string",
+            "description": "The earlier engagement."
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CarriedReviewer": {
+        "type": "object",
+        "description": "A reviewer of the earlier engagement.",
+        "required": [
+          "person",
+          "lead",
+          "availability"
+        ],
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/ReviewerAvailability"
+          },
+          "lead": {
+            "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
       "CatalogCertification": {
         "type": "object",
         "description": "One certification or assurance claim stated by the vendor on a public source page.",
@@ -132960,6 +133156,17 @@
                   "null"
                 ]
               },
+              "carriedRequests": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CarriedRequests",
+                    "description": "Requests of an earlier engagement to ask again in this one, without their answers."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "controlIds": {
                 "type": "array",
                 "items": {
@@ -133042,6 +133249,13 @@
                   "type": "string"
                 },
                 "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 300-item limit."
+              },
+              "otherReviewerMemberIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Existing reviewer members on the audit team next to the lead, who must be named with them."
               },
               "periodFrom": {
                 "type": [
@@ -146721,6 +146935,78 @@
               "$ref": "#/components/schemas/AuditRequest"
             },
             "description": "In request number order."
+          }
+        }
+      },
+      "EngagementCarryOver": {
+        "type": "object",
+        "description": "What a new engagement can take over from an earlier one.",
+        "required": [
+          "access",
+          "engagement",
+          "scopeEntries",
+          "controls",
+          "policies",
+          "vendors",
+          "leftOut",
+          "reviewers",
+          "requests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedControl"
+            },
+            "description": "Controls not retired by the end of the earlier period."
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutRecord"
+            },
+            "description": "Records that ended by the end of the earlier period, which are not offered."
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Policies published and not retired by the end of the earlier period."
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRequest"
+            },
+            "description": "The requests in number order, without withdrawn ones and those about a sampled record."
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedReviewer"
+            },
+            "description": "The audit team, the lead first, with those who cannot be taken over."
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRef"
+            },
+            "description": "Scope entries in scope on a day after the earlier period."
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Vendors not ended by the end of the earlier period."
           }
         }
       },
@@ -170751,6 +171037,31 @@
           "version": {
             "type": "string",
             "description": "The newest release, such as `0.1.6`."
+          }
+        }
+      },
+      "LeftOutKind": {
+        "type": "string",
+        "enum": [
+          "scope_entry",
+          "control",
+          "policy",
+          "vendor"
+        ]
+      },
+      "LeftOutRecord": {
+        "type": "object",
+        "description": "A record of the earlier engagement that ended by the end of its period.",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LeftOutKind"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -207795,6 +208106,14 @@
             "format": "int64"
           }
         }
+      },
+      "ReviewerAvailability": {
+        "type": "string",
+        "enum": [
+          "available",
+          "removed",
+          "no_access"
+        ]
       },
       "ReviseControl": {
         "allOf": [

@@ -53,6 +53,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   not set up or cannot be sent, the approval stands and the app says so and shows the link to copy
   ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)). In the API, `linkEmail` says what became of
   the email. Migration `0655_trust_center_request_language`.
+- Start an audit from an earlier one: choose it under **Start from an earlier audit** when you create an engagement, or
+  **Start next audit from this one** in its menu. Scope, controls, policies, vendors, audit team and requests are filled
+  in for you to change. Evidence, answers, approvals and sign-offs stay with the earlier audit, and the form names the
+  people and records it leaves out ([Your first audit](docs/first-audit.md#create-the-engagement)).
+- The requests of an audit that is not released yet show under its **Requests** tab. They reach their owners' My work
+  with the release.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).

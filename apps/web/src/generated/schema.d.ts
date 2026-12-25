@@ -867,6 +867,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/carry-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAuditEngagementCarryOver"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}": {
         parameters: {
             query?: never;
@@ -21339,6 +21355,48 @@ export interface components {
             checkId: string;
             outcome: components["schemas"]["Outcome"];
         };
+        /** @description A control the new engagement can select. */
+        CarriedControl: {
+            id: string;
+            /**
+             * Format: int32
+             * @description The current revision, which the new engagement would pin.
+             */
+            revision: number;
+            title: string;
+        };
+        /** @description A record the new engagement can select. */
+        CarriedRecord: {
+            id: string;
+            title: string;
+        };
+        /** @description A request of the earlier engagement, without its answers, messages and dates. */
+        CarriedRequest: {
+            /** @description Its text, which the new audit team reads as it stands; empty without one. */
+            detail: string;
+            id: string;
+            /** Format: int32 */
+            number: number;
+            owner: components["schemas"]["PersonRef"] | null;
+            /**
+             * @description Whether the owner may still answer requests. Without it the new request starts with no
+             *     owner.
+             */
+            ownerAnswers: boolean;
+            title: string;
+        };
+        /** @description Requests of an earlier engagement to ask again in a new one. */
+        CarriedRequests: {
+            /** @description The earlier engagement. */
+            engagementId: string;
+            requestIds: string[];
+        };
+        /** @description A reviewer of the earlier engagement. */
+        CarriedReviewer: {
+            availability: components["schemas"]["ReviewerAvailability"];
+            lead: boolean;
+            person: components["schemas"]["PersonRef"];
+        };
         /** @description One certification or assurance claim stated by the vendor on a public source page. */
         CatalogCertification: {
             access: components["schemas"]["CertificationAccess"] | null;
@@ -23957,6 +24015,7 @@ export interface components {
              */
             assuranceType?: components["schemas"]["AssuranceType"];
             auditorFirm?: string | null;
+            carriedRequests?: components["schemas"]["CarriedRequests"] | null;
             /** @description Control register records pinned at their current revision, included in the shared 300-item limit. */
             controlIds?: string[];
             /** @description Document versions pinned to controls, frozen with their digest and included in the shared 300-item limit. */
@@ -23982,6 +24041,8 @@ export interface components {
              *     shared 300-item limit.
              */
             nonconformityIds?: string[];
+            /** @description Existing reviewer members on the audit team next to the lead, who must be named with them. */
+            otherReviewerMemberIds?: string[];
             /**
              * Format: date
              * @description First included UTC date of the operating period. Not for a point-in-time type.
@@ -27831,6 +27892,25 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description In request number order. */
             requests: components["schemas"]["AuditRequest"][];
+        };
+        /** @description What a new engagement can take over from an earlier one. */
+        EngagementCarryOver: {
+            access: components["schemas"]["Member"];
+            /** @description Controls not retired by the end of the earlier period. */
+            controls: components["schemas"]["CarriedControl"][];
+            engagement: components["schemas"]["AuditEngagement"];
+            /** @description Records that ended by the end of the earlier period, which are not offered. */
+            leftOut: components["schemas"]["LeftOutRecord"][];
+            /** @description Policies published and not retired by the end of the earlier period. */
+            policies: components["schemas"]["CarriedRecord"][];
+            /** @description The requests in number order, without withdrawn ones and those about a sampled record. */
+            requests: components["schemas"]["CarriedRequest"][];
+            /** @description The audit team, the lead first, with those who cannot be taken over. */
+            reviewers: components["schemas"]["CarriedReviewer"][];
+            /** @description Scope entries in scope on a day after the earlier period. */
+            scopeEntries: components["schemas"]["ScopeEntryRef"][];
+            /** @description Vendors not ended by the end of the earlier period. */
+            vendors: components["schemas"]["CarriedRecord"][];
         };
         EngagementCheckDisposition: {
             disposition: components["schemas"]["RecordedDisposition"];
@@ -34614,6 +34694,13 @@ export interface components {
             publishedAt?: string | null;
             /** @description The newest release, such as `0.1.6`. */
             version: string;
+        };
+        /** @enum {string} */
+        LeftOutKind: "scope_entry" | "control" | "policy" | "vendor";
+        /** @description A record of the earlier engagement that ended by the end of its period. */
+        LeftOutRecord: {
+            kind: components["schemas"]["LeftOutKind"];
+            title: string;
         };
         /** @description A resource a run did not test, with the decision it followed. */
         LeftOutResource: {
@@ -45456,6 +45543,8 @@ export interface components {
             /** Format: int64 */
             waitingForReview: number;
         };
+        /** @enum {string} */
+        ReviewerAvailability: "available" | "removed" | "no_access";
         ReviseControl: components["schemas"]["ControlWriteInput"] & {
             /** Format: int32 */
             expectedRevision: number;
@@ -57640,7 +57729,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace */
+            /** @description The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -57649,7 +57738,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Selected records outside the period or unavailable (listed in refused), or the request ID conflicts */
+            /** @description Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58324,6 +58413,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateConflict"];
+                };
+            };
+        };
+    };
+    readAuditEngagementCarryOver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a new engagement can take over from this one, and what it cannot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementCarryOver"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The caller's role cannot create engagements; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
