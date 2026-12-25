@@ -375,7 +375,6 @@
   "timelinePages": "Zaman çizelgesi sayfaları",
   "breachAssessment": "İhlal değerlendirmesi",
   "noBreachAssessmentRecordedYet": "Henüz ihlal değerlendirmesi kaydedilmedi",
-  "recordAwarenessTimeAffectedDataAndNotification": "İhlalin öğrenilme zamanını, etkilenen verileri ve bildirim kararlarını kaydedin (GDPR md. 33–34).",
   "updateAssessment": "Değerlendirmeyi güncelle",
   "approx": "yaklaşık {{approximateDataSubjects}}",
   "approxRecords": "yaklaşık {{approximateRecords}}",
@@ -387,7 +386,6 @@
   "controllerInformed": "Veri sorumlusuna bildirim",
   "notNotifiedYet": "Henüz bildirilmedi",
   "decision": "Karar",
-  "decider": "Kararı veren",
   "notifiedAt": "Bildirim zamanı",
   "notificationReference": "Bildirim referansı",
   "phasedUpdateReferences": "Aşamalı güncelleme referansları",
@@ -407,7 +405,6 @@
   "gdprArt34": "GDPR md. 34",
   "restrictedDecisionReasoningIsRedactedForAudit": "Kısıtlı karar gerekçeleri denetim incelemesi için maskelenir.",
   "affectedPeopleAndData": "Etkilenen kişiler ve veriler",
-  "noAffectedPeopleDataCategoriesConsequencesOr": "Etkilenen kişiler, veri kategorileri, sonuçlar veya önlemler kaydedilmedi.",
   "likelyConsequences": "Olası sonuçlar",
   "measuresTaken": "Alınan önlemler",
   "authorityNotificationChecklist": "Makam bildirimi kontrol listesi",
@@ -2353,5 +2350,7 @@
     "stepReport": "Son rapor",
     "stepFix": "Düzeltme kaydedildi",
     "stepVerified": "Düzeltme doğrulandı"
-  }
+  },
+  "notifications": "Bildirimler",
+  "notRecorded": "Kaydedilmedi"
 }

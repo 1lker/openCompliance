@@ -29,6 +29,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- Evidence screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Tests, exceptions, custom rules and tickets explain less: helper texts that repeated a label or a button are gone, and
+  the rest are shorter.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
@@ -98,6 +102,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Legal holds** name the document beside its number, for whoever may open that document.
+- Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
+  governance record, a management review, a personal data breach assessment and a change without an implementation record.
 
 ## 0.4.0 (2026-12-25)
 
@@ -204,8 +211,6 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
 **Everything that changed**
 
-- **Legal holds** and the erasure of a data subject request name the document beside its number, for whoever may open
-  that document.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
