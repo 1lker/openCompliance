@@ -41,7 +41,6 @@ import { TextLink } from "../ui/layout/TextLink";
 import type { GoogleAdminCoverageReason, GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 
-const scheduleSubtitleText = () => connectorText("providers.googleWorkspace.scheduledRunsCollectWithTheStoredRefreshToken");
 
 /** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
 function currentTarget(
@@ -345,7 +344,7 @@ export default function GoogleWorkspaceConnector({
     return (
       <ConnectorScreen
         provider="google_workspace"
-        setup={{ access, consequence: t("providers.googleWorkspace.googleWorkspaceCollectionsAndScheduledCollectionAreNot") }}
+        setup={{ access }}
       />
     );
   }
@@ -375,11 +374,10 @@ export default function GoogleWorkspaceConnector({
   const hasLatest = viewState.latest !== null;
 
   if (notSetUp && !hasLatest) {
-    const consequence = t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilTheServer");
     return (
       <ConnectorScreen
         provider="google_workspace"
-        setup={{ access, consequence }}
+        setup={{ access }}
         notice={viewState.refreshFailed ? (
           <PageFailure
             kind="refresh"
@@ -536,7 +534,6 @@ export default function GoogleWorkspaceConnector({
           intervalHours={intervalHours}
           busy={action === "schedule"}
           error={scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => void submitSchedule(hours)}
           onClose={() => setEditingSchedule(false)}
         />

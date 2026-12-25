@@ -152,7 +152,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(offboardSubmit).toBeEnabled();
   await offboardSubmit.click();
   const confirm = page.getByRole("alertdialog", { name: "Offboard Courier Mail?" });
-  await expect(confirm).toContainText("Its reviews and history stay.");
+  await expect(confirm).toContainText("Reviews and history stay.");
   expect(writes).toHaveLength(2);
   await confirm.getByRole("button", { name: "Offboard vendor" }).click();
   await expect(toast(page, "Courier Mail ended.")).toBeVisible();

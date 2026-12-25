@@ -84,7 +84,6 @@ export const qualysVmdrScreen: ConnectorScreenDefinition<Connection> = {
     cautionInDescription: true,
     get refusedAdvice() { return translate("connections.qualysRefused"); },
   },
-  get consequence() { return translate("connections.qualysRequired"); },
   runResult: (run, ruleId) => {
     const assessment = ruleId === SCANNED_RULE_ID ? run.scanned : ruleId === SLA_RULE_ID ? run.sla : null;
     if (!assessment) return null;

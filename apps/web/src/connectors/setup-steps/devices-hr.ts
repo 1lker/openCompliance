@@ -35,6 +35,14 @@ export const devicesHrSetupSteps: SetupSteps = {
     { text: text("personio.scope") },
     { text: text("personio.connect") },
   ],
+  hibob: () => [
+    { text: text("hibob.admin") },
+    { text: text("hibob.serviceUser") },
+    { text: text("hibob.group") },
+    { text: text("hibob.leavers") },
+    { text: text("hibob.fields") },
+    { text: text("hibob.connect") },
+  ],
   rippling: () => [
     { text: text("rippling.owner"), link: { href: "https://app.rippling.com", label: "app.rippling.com" } },
     { text: text("rippling.token"), code: "workers.read\ndepartments.read\ndevices.read" },

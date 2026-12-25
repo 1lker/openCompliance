@@ -1263,7 +1263,8 @@ fn error_priority(error: SourceError) -> u8 {
         SourceError::ResponseTooLarge => 5,
         SourceError::InvalidResponse => 6,
         SourceError::Unavailable => 7,
-        SourceError::PlanUnavailable => 8,
+        SourceError::BranchNotFound => 8,
+        SourceError::PlanUnavailable => 9,
     }
 }
 
