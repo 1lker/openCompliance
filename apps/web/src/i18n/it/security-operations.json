@@ -1573,6 +1573,7 @@
     "importedApproval": "Approvazione importata",
     "externalApproval": "Approvazione esterna registrata",
     "approver": "Approvatore",
+    "approverSubmitted": "Approvatore, ha anche inviato questa modifica",
     "rejectedBy": "Respinta da",
     "noOtherApprover": "Nessun altro approvatore in questa area di lavoro",
     "addApprover": "Aggiungerne uno in <members>Membri</members> per poter approvare questa modifica.",

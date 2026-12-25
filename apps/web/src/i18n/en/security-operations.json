@@ -1544,6 +1544,7 @@
     "importedApproval": "Imported approval",
     "externalApproval": "External approval recorded",
     "approver": "Approver",
+    "approverSubmitted": "Approver, also submitted this change",
     "rejectedBy": "Rejected by",
     "noOtherApprover": "No other approver in this workspace",
     "addApprover": "Add one in <members>Members</members> so that this change can be approved.",

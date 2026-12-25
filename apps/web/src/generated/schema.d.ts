@@ -38424,6 +38424,7 @@ export interface components {
         NonconformityResponse: {
             access: components["schemas"]["Member"];
             nonconformity: components["schemas"]["NonconformityDetail"];
+            reportedDone: components["schemas"]["ReportedDone"] | null;
         };
         /** @description A nonconformity as one of its revisions recorded it. */
         NonconformityRevision: components["schemas"]["NonconformitySummary"] & {
@@ -43133,7 +43134,8 @@ export interface components {
             profile: components["schemas"]["ProgramProfile"] | null;
         };
         /**
-         * @description The framework an event is about, named as it was then, or the person or asset, by the name they have now.
+         * @description The framework an event is about, named as it was then, or the person or asset, by the name they have now;
+         *     or a setting, with no name of its own and its values before and after as the other two names.
          *     The three names can be people's names, which AI assistants never receive. A person has none for a
          *     reader who may not open People, or once they were erased; an asset has none for a reader who may not
          *     open Assets, or once it was deleted.
@@ -46240,6 +46242,16 @@ export interface components {
         ReportStart: "aware" | "classified" | "handled" | "incident_notification" | "initial_notification" | "intermediate_report";
         /** @enum {string} */
         ReportedCoverage: "complete" | "partial" | "unknown";
+        /**
+         * @description Who stood behind a corrective action when it was last reported done. Neither of them can review
+         *     its effectiveness, also after a handover.
+         */
+        ReportedDone: {
+            /** @description Whoever saved it as done. */
+            by: components["schemas"]["PersonRef"];
+            /** @description Its owner until then, also where the same save gave it to somebody else. */
+            owner: components["schemas"]["PersonRef"];
+        };
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
         /**
@@ -106044,7 +106056,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer is the corrective action owner, nonconformity already closed, corrective action missing for effective closure, or request ID reused */
+            /** @description Reviewer is the corrective action owner, was when it was reported done or reported it, nonconformity already closed, corrective action missing for effective closure, or request ID reused */
             409: {
                 headers: {
                     [name: string]: unknown;

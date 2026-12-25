@@ -189,6 +189,22 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
         .await
         .unwrap();
     let proof = mint(recipient).await;
+    // Activity keeps who took the link.
+    let taken: Vec<(String, String)> = sqlx::query_as(
+        "SELECT member_id, program_record ->> 'id' FROM access_events
+         WHERE workspace_id = $1 AND kind = 'people_acknowledgement_link_issued'",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        taken,
+        [(
+            "operator".to_owned(),
+            guest["id"].as_str().unwrap().to_owned()
+        )]
+    );
     let missing = call(
         &f.app,
         read,

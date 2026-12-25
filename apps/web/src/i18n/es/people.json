@@ -480,6 +480,7 @@
     "saveDeadline": "Guardar plazo",
     "daysAfterTheEndDate": "Días tras la fecha de fin",
     "zeroDaysHint": "0 indica hasta el final del propio día de baja. La mayoría de las políticas de acceso indican 1.",
+    "deadlineEffect": "El nuevo plazo también se aplica a las bajas anteriores.",
     "addASystem": "Añadir un sistema",
     "checklistItemAdded": "Elemento añadido a la lista.",
     "systemAdded": "Sistema añadido.",

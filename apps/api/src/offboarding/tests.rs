@@ -1691,6 +1691,36 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
         assert_eq!(system["ownerEligible"], true);
         keys.push(format!("system:{}", system["id"].as_str().unwrap()));
     }
+    // Another deadline counts for who left already, so Activity keeps each change of it.
+    for removal_days in [5, 5, 1] {
+        let (status, body) = f
+            .write(
+                Method::PUT,
+                &format!("{OFFBOARDING}/settings"),
+                &f.priya,
+                "priya",
+                json!({ "removalDays": removal_days }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let changes: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT member_id, program_record ->> 'previousName', program_record ->> 'currentName'
+         FROM access_events
+         WHERE workspace_id = $1 AND kind = 'offboarding_removal_days_changed' ORDER BY id",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        changes,
+        [("1", "5"), ("5", "1")].map(|(from, to)| (
+            "priya".to_owned(),
+            from.to_owned(),
+            to.to_owned()
+        ))
+    );
     let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let completion = |key: &str| json!({ "itemKey": key, "removedOn": today(), "reference": " " });
     // Nothing applies to the leaver, which is no proof of a removal on time.
