@@ -1506,48 +1506,6 @@
   "noLikelihood": "Waarschijnlijkheid niet beoordeeld",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Goedgekeurd",
-      "superseded": "Vervangen"
-    },
-    "policy_acknowledgement": {
-      "pending": "In afwachting",
-      "acknowledged": "Bevestigd",
-      "excluded": "Uitgesloten",
-      "not_required": "Niet vereist"
-    },
-    "follow_up": {
-      "open": "Open",
-      "responded": "Beantwoord",
-      "resolved": "Opgelost",
-      "superseded": "Vervangen"
-    },
-    "risk_acceptance": {
-      "pending": "Wacht op goedkeuring",
-      "approved": "Geaccepteerd",
-      "review_due": "Beoordeling nodig",
-      "rejected": "Niet geaccepteerd",
-      "withdrawn": "Teruggetrokken",
-      "lapsed": "Niet op tijd besloten",
-      "superseded": "Eerdere versie"
-    },
-    "treatment_item": {
-      "open": "Open",
-      "in_progress": "In uitvoering",
-      "completed": "Voltooid"
-    },
-    "retention": {
-      "withdrawn": "Teruggetrokken",
-      "tombstoned": "Gemarkeerd als verwijderd",
-      "redacted": "Afgeschermde kopie"
-    },
-    "finding": {
-      "awaiting_report": "Wacht op oorspronkelijk rapport",
-      "finding_confirmed": "Bevinding bevestigd",
-      "still_open": "Nog open",
-      "inconclusive": "Geen uitsluitsel",
-      "resolved": "Opgelost"
-    },
     "request": {
       "open": "Open",
       "in_review": "Antwoord klaar voor verzending",
@@ -1572,9 +1530,6 @@
     "sample": {
       "held": "Bewijs aanwezig",
       "outstanding": "Bewijs nog nodig"
-    },
-    "prowler_verdict": {
-      "excepted": "Uitzondering"
     }
   },
   "notSpecified": "geen",

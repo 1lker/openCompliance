@@ -149,12 +149,15 @@ export async function findInstallations(scope: RepositoryScope, signal: AbortSig
     }
     return { id: entry.id, account: entry.account };
   });
-  const app = payload.appUrl === null ? null : validGitHubAppUrl(payload.appUrl);
+  const app = payload.appUrl === null ? null : validGitHubAppUrl(payload.appUrl, true);
   return { appSaved: payload.appSaved, installUrl: app ? githubAppInstallUrl(app) : null, installations };
 }
 
-/** Validates that a GitHub App page URL uses the strict `https://github.com/apps/<slug>` origin and path. */
-export function validGitHubAppUrl(raw: string): string | null {
+/**
+ * A GitHub App page's address without a trailing slash: `/apps/<slug>`, on github.com unless `onAnyGitHub`. The
+ * server has checked an App's page against the GitHub it is connected to, whose own server uses `/github-apps/<slug>`.
+ */
+export function validGitHubAppUrl(raw: string, onAnyGitHub = false): string | null {
   if (raw.includes("..")) return null;
   let parsed: URL;
   try {
@@ -163,7 +166,7 @@ export function validGitHubAppUrl(raw: string): string | null {
     return null;
   }
   if (
-    parsed.origin !== "https://github.com"
+    (onAnyGitHub ? parsed.protocol !== "https:" : parsed.origin !== "https://github.com")
     || parsed.username !== ""
     || parsed.password !== ""
     || parsed.search !== ""
@@ -172,8 +175,8 @@ export function validGitHubAppUrl(raw: string): string | null {
     return null;
   }
   const path = parsed.pathname.endsWith("/") ? parsed.pathname.slice(0, -1) : parsed.pathname;
-  if (!/^\/apps\/[A-Za-z0-9_-]+$/.test(path)) return null;
-  return `https://github.com${path}`;
+  if (!(onAnyGitHub ? /^\/(?:github-)?apps\/[A-Za-z0-9_-]+$/ : /^\/apps\/[A-Za-z0-9_-]+$/).test(path)) return null;
+  return `${parsed.origin}${path}`;
 }
 
 /** The installation URL of a created App. `htmlUrl` is the one `convertManifest` already checked and normalized. */

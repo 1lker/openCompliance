@@ -20,8 +20,13 @@ import { ASSESSMENT_RESULT_ID } from "./AssessmentOutcome";
 import { isEnteredForApprover } from "./openingSentence";
 import { type Kind, type Version, type Fields, canManage, useOptions, useSelection } from "./queries";
 
-export function ReviewDate({ fields }: { fields: Fields }) {
+export function ReviewDate({ fields, isLabelled = false }: {
+  fields: Fields;
+  /** It stands in a column named for it, so the date comes without its label. */
+  isLabelled?: boolean;
+}) {
   const { t } = useTranslation("privacy");
+  if (isLabelled && fields.reviewDate) return <DateText value={fields.reviewDate} />;
   return fields.reviewDate ? (
     <DueText date={fields.reviewDate} state="none" prefix={t("assessment.reviewDate")} />
   ) : (
@@ -81,9 +86,9 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
   const data = options.data;
   const share = useSelection(access, kind, row.id);
   const f = row.fields;
-  const fact = (key: keyof Fields, value = f[key]) =>
+  const fact = (key: keyof Fields, value = f[key], label = t(`assessment.${key}`)) =>
     value ? (
-      <MetadataListItem key={key} label={t(`assessment.${key}`)}>
+      <MetadataListItem key={key} label={label}>
         <WrittenText>{String(value)}</WrittenText>
       </MetadataListItem>
     ) : null;
@@ -202,7 +207,13 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
       )}
       <Region title={t("assessment.result")} headingId={ASSESSMENT_RESULT_ID} isFocusTarget>
         <Facts placement="stack">
-          {fact("outcome", f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"))}
+          {fact(
+            "outcome",
+            f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"),
+            // Until the version is approved, the sentence above calls it proposed, and so does its label. A record from
+            // before the full form holds a decision that was made.
+            f.outcome && !row.legacy && (row.awaitingApproval || f.status !== "approved") ? t("assessment.opening.proposedDecision") : undefined,
+          )}
           {fact("conclusion")}
           {fact("residualRisk")}
         </Facts>

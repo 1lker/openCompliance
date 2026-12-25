@@ -74,6 +74,9 @@
     "noChecksHint": "Vastgelegde controleresultaten verschijnen hier."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Open"
+    },
     "record": {
       "in_review": "In beoordeling",
       "in_force": "Van kracht",

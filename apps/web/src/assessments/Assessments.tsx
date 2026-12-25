@@ -235,7 +235,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
           statusSize="long"
           columns={[
             { key: "owner", size: "person", content: person(r) },
-            { key: "review", size: "time", content: review(r) },
+            { key: "review", size: "time", content: <ReviewDate fields={r.fields} isLabelled /> },
           ]}
           meta={person(r)}
           date={review(r)}
