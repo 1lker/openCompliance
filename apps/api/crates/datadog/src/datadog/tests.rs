@@ -19,7 +19,10 @@ use super::{
     observe,
     rules::{JUDGE, Outcome, RULE, result},
     run_complete,
-    test_support::{API_KEY, APP_KEY, FakeDatadog, key_files, key_files_with, settings_with},
+    test_support::{
+        API_KEY, APP_KEY, FakeDatadog, Page, SECURITY_RULES_FIRST_PAGE, key_files, key_files_with,
+        security_rule, security_rules_page, settings_with,
+    },
 };
 use crate::{
     access::AccessPolicy,
@@ -250,6 +253,46 @@ async fn fixture_1_passing_run_and_offline_replay_with_zero_secret_leakage() {
         assert!(!receipt_json.contains(secret), "receipt leaked {secret}");
         assert!(!check_json.contains(secret), "check leaked {secret}");
     }
+
+    // A rule deleted while the pages are read lowers the total and moves another one, never read,
+    // onto the first page.
+    let rules = (0..100)
+        .map(|n| {
+            security_rule(
+                &format!("r-{n}"),
+                "Rule",
+                true,
+                false,
+                "log_detection",
+                "high",
+            )
+        })
+        .collect();
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(rules, Some(101), None))],
+    );
+    server.set(
+        &SECURITY_RULES_FIRST_PAGE.replace("%5D=0", "%5D=1"),
+        vec![Page::ok(security_rules_page(vec![], Some(100), None))],
+    );
+    let shrunk = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    assert_eq!(
+        shrunk.receipt.inputs.security_rules_error,
+        Some(super::rules::SourceError::PaginationGap)
+    );
+
+    // A rule added meanwhile only repeats one on the next page, which is read on.
+    let added = ["r-99", "r-100"]
+        .map(|id| security_rule(id, "Rule", true, false, "log_detection", "high"))
+        .to_vec();
+    server.set(
+        &SECURITY_RULES_FIRST_PAGE.replace("%5D=0", "%5D=1"),
+        vec![Page::ok(security_rules_page(added, Some(101), None))],
+    );
+    let repeated = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    assert_eq!(repeated.receipt.inputs.security_rules_error, None);
+    assert_eq!(repeated.receipt.inputs.security_rules.len(), 101);
 }
 
 #[derive(Clone, Default)]

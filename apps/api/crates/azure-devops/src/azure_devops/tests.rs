@@ -1352,4 +1352,14 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
             Err(SourceError::InvalidResponse { .. })
         ));
     }
+
+    // An organization without any user left them out: nobody was compared with the people list.
+    fake.enqueue_path(
+        "/northwind/_apis/userentitlements",
+        ScriptedResponse::ok_json(json!({"items": [], "totalCount": 0})),
+    );
+    assert!(matches!(
+        client.user_entitlements(deadline).await,
+        Err(SourceError::InvalidResponse { .. })
+    ));
 }

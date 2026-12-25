@@ -33,6 +33,7 @@ use crate::{
 
 pub mod acceptances;
 pub mod closure;
+pub mod export;
 pub mod import;
 pub mod method;
 pub mod ratings;
@@ -809,16 +810,29 @@ pub async fn list(
     query: Result<Query<RiskListQuery>, QueryRejection>,
 ) -> Result<Json<ProgramRiskPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let scope = member.risk_read_scope()?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
+    if !(1..=LARGEST_PAGE).contains(&page_size) {
+        return Err(invalid());
+    }
+    let page = read_page(&state, &mut tx, member, &query, page_size).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(page))
+}
+
+/// The list under `query`, `page_size` risks at a time, as `member` may read it.
+async fn read_page(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: Member,
+    query: &RiskListQuery,
+    page_size: usize,
+) -> Result<ProgramRiskPage, AppError> {
+    let scope = member.risk_read_scope()?;
     let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = query.page.as_deref().map(positive_id).transpose()?;
     if before.is_some() && (page.is_some() || sort != RiskSort::Newest) {
-        return Err(invalid());
-    }
-    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
-    if !(1..=LARGEST_PAGE).contains(&page_size) {
         return Err(invalid());
     }
     let offset = match page {
@@ -879,7 +893,7 @@ pub async fn list(
     .bind(query.status.map(RiskStatusFilter::as_str))
     .bind(query.rating.map(RiskRatingFilter::as_str))
     .bind(offset)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
     let has_more = risks.len() > page_size;
@@ -918,7 +932,7 @@ pub async fn list(
     .bind(&member.workspace_id)
     .bind(owner_scope)
     .bind(include_acceptances)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?
     .into_iter()
@@ -948,19 +962,18 @@ pub async fn list(
     .bind(query.treatment.map(RiskTreatmentFilter::as_str))
     .bind(query.rating.map(RiskRatingFilter::as_str))
     .bind(open_status)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
-    settle_exceptions(&state, &mut tx, &member.workspace_id, &mut risks).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(ProgramRiskPage {
+    settle_exceptions(state, tx, &member.workspace_id, &mut risks).await?;
+    Ok(ProgramRiskPage {
         access: member,
         risks,
         next_before,
         has_more,
         owners,
         counts: RiskListCounts { open, closed },
-    }))
+    })
 }
 
 #[utoipa::path(

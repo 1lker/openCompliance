@@ -52,6 +52,7 @@ import { useMissingInput } from "../ui/forms/useMissingInput";
 const DEFAULT_NAME = "Open Compliance";
 const APP_ID = "OPEN_COMPLIANCE_GITHUB_APP_ID";
 const INSTALLATION_ID = "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID";
+const ADDRESS = "OPEN_COMPLIANCE_GITHUB_URL";
 
 /**
  * An App is saved and no usable installation is: none at all, or one typed here that the server refused (a
@@ -106,6 +107,8 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
       return saveConnectorSettings(access, "github", [
         { key: "OPEN_COMPLIANCE_GITHUB_APP_ID", value: app.appId },
         { key: "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE", value: app.privateKey },
+        // The App and its key belong to github.com, so they never go to another GitHub's address.
+        ...(current.fields.some((field) => field.key === ADDRESS && field.source === "app") ? [{ key: ADDRESS, value: null }] : []),
         ...(staleInstallation ? [{ key: "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID", value: null }] : []),
       ]);
     },
@@ -243,6 +246,8 @@ export function useCreateGitHubApp(
   const toast = useActionToast();
   const access = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
   const settings = useQuery(connectorSettingsQueryOptions(access, "github"));
+  // The one-click App is created on github.com, so a connection to another GitHub is not offered it.
+  const readsAnotherGitHub = settings.data?.fields.some((field) => field.key === ADDRESS && field.source !== "unset") ?? false;
   // The App is saved and no installation is: the page finds the installation itself, or asks for the install.
   const awaitsInstall = settings.data !== undefined && lacksInstallation(settings.data);
   const [foundInstallUrl, setFoundInstallUrl] = useState<string | null>(null);
@@ -335,7 +340,7 @@ export function useCreateGitHubApp(
     }
   }
 
-  const action = <Button label={t("providers.github.createGitHubApp")} variant="primary" onClick={() => setEditing(true)} />;
+  const action = readsAnotherGitHub ? undefined : <Button label={t("providers.github.createGitHubApp")} variant="primary" onClick={() => setEditing(true)} />;
   const notice = returnFailure
     ? <Banner status="error" role="alert" title={returnFailure} />
     : awaitsInstall && !install.isPending && typeof install.data === "string" && install.data !== "set"
@@ -398,7 +403,7 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
   return (
     <>
       {notice}
-      <PageHeaderActions>{action}</PageHeaderActions>
+      {action && <PageHeaderActions>{action}</PageHeaderActions>}
       {overlays}
     </>
   );

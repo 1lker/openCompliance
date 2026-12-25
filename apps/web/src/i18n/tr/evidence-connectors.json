@@ -1056,8 +1056,6 @@
     "permissionsItNeeds": "Gereken izinler",
     "adminConnect": "Bağlantıyı burada bir yönetici kurar. Anahtarlar sunucuda şifrelenir ve bir daha gösterilmez.",
     "setItUpOnTheServerInstead": "Bunun yerine sunucuda yapılandır",
-    "degradedRateLimitedOrPartial": "Kısıtlı: istek sınırı aşıldı veya kısmen okundu",
-    "failingAccessRefusedOrUnreachable": "Başarısız: erişim reddedildi veya kaynağa ulaşılamıyor",
     "noRepositorySelected": "Kod deposu seçilmedi",
     "validatedOnly": "{{repositories}}, yalnızca doğrulandı",
     "collectedValidatedOnly": "{{repository}} için veri toplandı, {{others}} depo yalnızca doğrulandı",
@@ -1747,6 +1745,14 @@
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
         "hint": "GitHub’ın size verdiği .pem dosyası"
+      },
+      "GITHUB_URL": {
+        "label": "GitHub adresi",
+        "hint": "github.com için boş bırakın; GitHub Enterprise için https://github.example.com veya https://example.ghe.com gibi"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Sertifika yetkilisi",
+        "hint": "Yalnızca GitHub’ınızın sertifikasını şirketinizin kendi yetkilisi imzaladıysa: bu yetkilinin PEM biçimindeki sertifikası"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Erişim belirteci",
@@ -3867,6 +3873,7 @@
       "githubLimitedRequests": "GitHub istekleri sınırladı.",
       "githubNoLongerListsItSoItCannot": "GitHub artık listelemediği için seçilemez.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub bu depoyu artık listelemediği için depo seçilemiyor. Depoları yeniden doğrulayın veya depoyu kapsam dışında bırakın.",
+      "repositoryNumberUsedOnAnotherGitHub": "Bu deponun numarası, başka bir GitHub’da daha önce karar verdiğiniz bir deponunkiyle aynı olduğu için seçilemiyor.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub bu depoyu artık listelemiyor. Yeniden listelenene kadar yalnızca kapsam dışında bırakılabilir.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub izinler doldurulmuş olarak açılır. İzinleri orada inceleyip uygulamayı oluşturun.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub istek sınırına ulaşıldı. Daha sonra tekrar deneyin.",
@@ -6426,6 +6433,8 @@
     "refusedCredential": "{{setting}} geçerli bir kimlik bilgisi içermiyor",
     "refusedMissing": "{{setting}} eksik veya geçersiz",
     "refusedValue": "{{setting}} geçersiz ({{detail}})",
+    "refusedOtherGithub": "{{setting}}, bu kurulum kimliğinin kullanıldığı GitHub’dan farklı bir GitHub. Uygulamanın bu GitHub’daki kurulum kimliğini girin",
+    "refusedSecondGithubEnterprise": "{{setting}}, ikinci bir GitHub Enterprise. Bu çalışma alanında başka birinin sonuçları zaten var; yalnızca o ve github.com kullanılabilir",
     "slackLeaversManyRosters": "Ayrılan kişilerin Slack {{team}} alanındaki hesapları değerlendirilemedi: birden fazla İK kaynağında kişi listesi var ({{sources}}). Artık kullanmadıklarınızın bağlantısını kesin ve testi yeniden çalıştırın.",
     "refusedOneOf": "{{first}} ve {{second}} ayarlarından yalnızca birini ayarlayın",
     "refusedEitherFile": "{{first}} veya {{second}} ayarı, kimlik bilgisi dosyasını göstermelidir"
