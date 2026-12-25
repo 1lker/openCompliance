@@ -2666,10 +2666,9 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "password_too_short"})
         )
     );
-    let (status, _, body) = reset(
-        json!({"token": first_link, "password": "qwerty123456", "recoveryCode": recovery[1]}),
-    )
-    .await;
+    let common = "PasswordPassword";
+    let (status, _, body) =
+        reset(json!({"token": first_link, "password": common, "recoveryCode": recovery[1]})).await;
     assert_eq!(
         (status, body),
         (
