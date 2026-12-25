@@ -21,7 +21,6 @@ export const netlifyScreen = tokenChecksScreen<components["schemas"]["NetlifyCon
   accountLabel: "common.team",
   accessDescription: "netlify.theNetlifyTeamRolePermissionsEachReadNeeds",
   refusedAdvice: "netlify.checksThatNeedMissingRolePermissionsRecordInsufficient",
-  consequence: "netlify.netlifySecurityChecksCannotRunUntilAnAdministrator",
   tokenUnreadable: ["common.theAPITokenCouldNotBeRead", "netlify.nothingWasReadCheckThatOPENCOMPLIANCENETLIFY"],
   tokenRefused: ["netlify.netlifyRefusedTheAPIToken", "netlify.nothingWasReadTheTokenMayHaveExpired"],
   secretSetting: "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",

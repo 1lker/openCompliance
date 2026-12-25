@@ -365,6 +365,7 @@
   "kandji-filevault-enabled": "Cifrado de disco de FileVault activo en equipos Mac gestionados",
   "fleet-disk-encryption-enabled": "Cifrado de disco activado en equipos de Fleet",
   "personio-roster-complete": "La lista de personas de Personio está completa",
+  "hibob-roster-complete": "La lista de personas de HiBob está completa",
   "auth0-mfa-required": "El tenant de Auth0 siempre exige autenticación multifactor",
   "tailscale-device-key-expiry-enabled": "Los dispositivos de usuario de Tailscale mantienen activada la caducidad de la clave",
   "sentinelone-agent-protection-enabled": "Los agentes de SentinelOne protegen y no están desactivados",

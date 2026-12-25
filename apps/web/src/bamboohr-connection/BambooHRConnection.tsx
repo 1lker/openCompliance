@@ -279,7 +279,6 @@ export default function BambooHRConnection({ access }: {
       connected: t("providers.bamboohr.bamboohrIsConnectedAgain"),
       reconnectFailed: t("providers.bamboohr.bamboohrCouldNotBeReconnectedTryAgain"),
       menu: t("providers.bamboohr.bamboohrConnectionActions"),
-      subtitle: t("providers.bamboohr.scheduledRunsReadBambooHRAtThisIntervalIn"),
       confirm: t("providers.bamboohr.disconnectBambooHR"),
       hint: t("providers.bamboohr.noNewRunStartsIncludingScheduledRunsAnd"),
       runAgain: t("providers.common.runAgain"),
@@ -321,7 +320,6 @@ export default function BambooHRConnection({ access }: {
         provider="bamboohr"
         setup={{
           access,
-          consequence: t("providers.bamboohr.theBambooHRPeopleRosterCheckAndDownstreamOffboarding"),
           permissions: (
             <BambooHRAccessRegion
               scopes={connection.scopes}

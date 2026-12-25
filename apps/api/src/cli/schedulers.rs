@@ -20,7 +20,7 @@ use crate::{
     config::DueSoonWindow, control_register, crowdstrike_falcon, datadog, deel,
     digitalocean_connector, email_domain, entra, evidence_documents, evidence_retention, fleet,
     github_routes, github_schedule, gitlab, google_cloud, google_routes, google_schedule,
-    handoff_package, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
+    handoff_package, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, new_hires, notifications,
     offboarding, okta_connector, onepassword, ops_metrics, pagerduty_connector, people_source,
     personio, platform_migration, qualys_vmdr, render_connector, rippling, sentinelone,
@@ -417,6 +417,10 @@ pub(super) async fn start_and_layer(
     let personio_schedule = personio
         .clone()
         .map(|config| tokio::spawn(personio::schedule(state.pool.clone(), config)));
+    let hibob = enabled_or_off("HiBob", hibob::Config::load(&state.access, oidc));
+    let hibob_schedule = hibob
+        .clone()
+        .map(|config| tokio::spawn(hibob::schedule(state.pool.clone(), config)));
     let auth0 = enabled_or_off("Auth0", auth0::Config::load(&state.access, oidc));
     let auth0_schedule = auth0
         .clone()
@@ -809,6 +813,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = personio {
         router = configs.layer(router, config);
     }
+    if let Some(config) = hibob {
+        router = configs.layer(router, config);
+    }
     if let Some(config) = auth0 {
         router = configs.layer(router, config);
     }
@@ -981,6 +988,7 @@ pub(super) async fn start_and_layer(
         kandji_schedule,
         fleet_schedule,
         personio_schedule,
+        hibob_schedule,
         auth0_schedule,
         tailscale_schedule,
         sentinelone_schedule,

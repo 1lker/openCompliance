@@ -1762,6 +1762,7 @@
   "tailscaleTailnet": "Tailscale-Tailnet",
   "auth0Tenant": "Auth0-Mandant",
   "personioAccount": "Personio-Konto",
+  "hibobAccount": "HiBob-Konto",
   "posthogProject": "PostHog-Organisation und -Projekt",
   "ociTenancy": "OCI-Tenancy",
   "anthropicOrganization": "Anthropic-Organisation",
