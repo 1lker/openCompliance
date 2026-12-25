@@ -14,21 +14,25 @@ const MIN_FOLDED_FACTS = 2;
  * and "N more", which opens the others in place as label and value pairs. A person who owns the record needs no visible
  * word for it; every other fact, and an owner nobody has taken, says what it is.
  */
-export function FactPills({ facts, labels, status, "aria-label": ariaLabel }: {
+export function FactPills({ facts, labels: named, status, keepsFirst = false, "aria-label": ariaLabel }: {
   facts: readonly ReactElement[];
   labels: readonly string[];
   status?: ReactNode;
+  /** The first fact stands before the named ones, whatever its label: the account a connection reads. */
+  keepsFirst?: boolean;
   "aria-label"?: string;
 }) {
   const { t } = useTranslation(["shell-home", "security-operations"]);
   const [isOpen, setIsOpen] = useState(false);
   const restId = useId();
   const all = facts as readonly Fact[];
+  const first = keepsFirst && all[0] && !named.includes(all[0].props.label) ? [all[0].props.label] : [];
+  const labels = [...first, ...named];
   const others = all.filter((fact) => !labels.includes(fact.props.label));
   const folded = others.length < MIN_FOLDED_FACTS ? [] : others;
   // In the order of `labels`, so a kind of record always reads the same way: who, then when.
-  const named = labels.flatMap((label) => all.filter((fact) => fact.props.label === label));
-  const shown = folded.length > 0 ? named : [...named, ...others];
+  const lead = labels.flatMap((label) => all.filter((fact) => fact.props.label === label));
+  const shown = folded.length > 0 ? lead : [...lead, ...others];
   const ownerLabel = t("security-operations:common.owner");
   if (!status && all.length === 0) return null;
   return (

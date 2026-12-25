@@ -244,6 +244,7 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
           onRetry={() => { void versions.refetch(); void uses.refetch(); }} />
       ) : undefined}
       plainFacts
+      leadFacts={[t("evidence.owner"), t("evidence.lastUploaded"), t("evidence.classification")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("evidence.owner")}><MemberPerson person={document.owner} /></MetadataListItem>

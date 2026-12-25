@@ -288,6 +288,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   );
   return (
     <Page
+      leadFacts={[t("connections.latest")]}
       {...(showConnection ? page : { title: page.title, notice: page.notice })}
       type="connection"
       mark={mark}

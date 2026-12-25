@@ -69,9 +69,9 @@ export const RecordPropertiesContext = createContext<"peek" | undefined>(undefin
 
 /**
  * Where a record's facts have no room beside its content, its page draws them under the title as pills (`FactPills`): the
- * record's state, the facts named by `labels`, and the others behind "N more".
+ * record's state, the facts named by `labels` (after the first fact with `keepsFirst`), and the others behind "N more".
  */
-export const LeadFactsContext = createContext<{ labels: readonly string[]; status?: ReactNode } | undefined>(undefined);
+export const LeadFactsContext = createContext<{ labels: readonly string[]; status?: ReactNode; keepsFirst?: boolean } | undefined>(undefined);
 
 /** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
 const WIDE_FACT_ATTRIBUTE = "data-oc-fact-wide";
@@ -381,7 +381,7 @@ export function Facts({
     return () => observer.disconnect();
   });
 
-  if (lead) return <FactPills facts={facts} labels={lead.labels} status={lead.status} aria-label={ariaLabel} />;
+  if (lead) return <FactPills facts={facts} labels={lead.labels} status={lead.status} keepsFirst={lead.keepsFirst} aria-label={ariaLabel} />;
 
   if (itemCount === 0) return null;
 

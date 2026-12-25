@@ -1992,6 +1992,11 @@ export function EngagementDetailSheet({
         notice={notice}
         facts={facts}
         plainFacts
+        leadFacts={[
+          engagement.asOfOn ? auditT("asOfUTC") : auditT("periodUTC"),
+          auditT("access"),
+          ...(isAuditTypeStated(engagement.assuranceType) ? [] : [auditT("auditType")]),
+        ]}
         overlays={overlays}
       >
         {(isOverview || hasReviewSummary) && (
