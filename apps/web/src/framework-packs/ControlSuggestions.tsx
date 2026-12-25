@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
@@ -9,6 +9,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 import { RowWithAction, TightStack } from "../ui/layout";
@@ -194,6 +195,7 @@ function SuggestionsDrawer({ access, pack, name, suggestions, withoutSuggestion,
             onRemove: () => removeKey(suggestionKey(item)),
           }))}
           count={chosen.length}
+          note={chosen.length > 0 ? t("dismissedStayAway") : undefined}
           isDisabled={decide.isPending}
         />
       </FormDrawerFooterContent>
@@ -202,22 +204,26 @@ function SuggestionsDrawer({ access, pack, name, suggestions, withoutSuggestion,
 }
 
 /** How many requirements without a control have one suggested, with the way to review them. */
-export function ControlSuggestionsNotice({ access, pack, name, found, onDecided }: {
+export function ControlSuggestionsNotice({ access, pack, name, found, otherAction, onDecided }: {
   access: WorkspaceAccess;
   pack: PackKey;
   /** The framework's name, under the drawer's title. */
   name: string;
   found: NonNullable<ReturnType<typeof useControlSuggestions>>;
+  /** A quieter action the page offers for the same gap: before this one, and under it on a phone. */
+  otherAction?: ReactNode;
   onDecided: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  const narrow = useIsNarrow();
   const [open, setOpen] = useState(false);
   const count = new Set(found.suggestions.map((item) => item.requirementIdentifier)).size;
+  const review = <Button label={t("reviewSuggestions")} variant="secondary" onClick={() => setOpen(true)} />;
   return (
     <>
       <RowWithAction
         summary={<Text>{t("requirementsWithSuggestion", { count, value: formatInlineCount(count) })}</Text>}
-        action={<Button label={t("reviewSuggestions")} variant="secondary" onClick={() => setOpen(true)} />}
+        action={<>{!narrow && otherAction}{review}{narrow && otherAction}</>}
       />
       <OverlayPresence value={open}>
         <SuggestionsDrawer access={access} pack={pack} name={name} suggestions={found.suggestions}

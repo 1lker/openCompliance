@@ -2159,6 +2159,7 @@
   "searchRequirementsOrControls": "Buscar requisitos o controles",
   "noSuggestionsLeft": "No quedan sugerencias",
   "noSuggestionsMatch": "Ninguna sugerencia coincide",
+  "dismissedStayAway": "Las sugerencias descartadas no vuelven.",
   "noFurtherSuggestion": "Las correspondencias incluidas no sugieren ningún otro control.",
   "suggestionsChanged": "Las sugerencias han cambiado. Revise su selección.",
   "couldNotSaveSuggestions": "No se pudo guardar su decisión. Inténtelo de nuevo.",

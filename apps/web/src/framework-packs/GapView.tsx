@@ -1023,6 +1023,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const hasOriginLabel = view.pack.origin === "custom" || Boolean(view.pack.assignedIdentifiers);
   const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : suggested && suggested.suggestions.length > 0 ? (
     <ControlSuggestionsNotice access={access} pack={pack} name={packListName(view.pack)} found={suggested}
+      otherAction={packUpdates.length > 0
+        ? <Button label={t("reviewMappings")} variant="ghost" onClick={() => onAddStarter("mappings")} />
+        : undefined}
       onDecided={() => void gaps.load()} />
   ) : packUpdates.length > 0 ? (
     <RowWithAction

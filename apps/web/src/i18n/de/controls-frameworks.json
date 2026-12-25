@@ -2104,6 +2104,7 @@
   "searchRequirementsOrControls": "Anforderungen oder Maßnahmen suchen",
   "noSuggestionsLeft": "Keine Vorschläge mehr",
   "noSuggestionsMatch": "Keine passenden Vorschläge",
+  "dismissedStayAway": "Verworfene Vorschläge kommen nicht wieder.",
   "noFurtherSuggestion": "Die mitgelieferten Zuordnungen schlagen keine weitere Maßnahme vor.",
   "suggestionsChanged": "Die Vorschläge haben sich geändert. Prüfen Sie Ihre Auswahl.",
   "couldNotSaveSuggestions": "Ihre Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut.",

@@ -2104,6 +2104,7 @@
   "searchRequirementsOrControls": "Gereksinim veya kontrol ara",
   "noSuggestionsLeft": "Öneri kalmadı",
   "noSuggestionsMatch": "Eşleşen öneri yok",
+  "dismissedStayAway": "Yok sayılan öneriler geri gelmez.",
   "noFurtherSuggestion": "Hazır eşleştirmeler başka kontrol önermiyor.",
   "suggestionsChanged": "Öneriler değişti. Seçiminizi kontrol edin.",
   "couldNotSaveSuggestions": "Kararınız kaydedilemedi. Tekrar deneyin.",

@@ -2104,6 +2104,7 @@
   "searchRequirementsOrControls": "Zoek eisen of maatregelen",
   "noSuggestionsLeft": "Geen voorstellen meer",
   "noSuggestionsMatch": "Geen passende voorstellen",
+  "dismissedStayAway": "Genegeerde voorstellen komen niet terug.",
   "noFurtherSuggestion": "De meegeleverde koppelingen stellen geen andere maatregel voor.",
   "suggestionsChanged": "De voorstellen zijn gewijzigd. Controleer uw selectie.",
   "couldNotSaveSuggestions": "Kan uw beslissing niet opslaan. Probeer het opnieuw.",
