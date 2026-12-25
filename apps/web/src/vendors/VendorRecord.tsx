@@ -668,7 +668,8 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
   // A reason recorded while there was no agreement stays on the record after one is given.
   const agreementOnRecord = vendor.dpaReference && vendor.dpaSignedOn
     ? <>{vendor.dpaReference}{tVendor("signedDate")} <DateText value={vendor.dpaSignedOn} /></>
-    : vendor.dpaUrl ? tVendor("linkedBelow") : null;
+    : vendor.dpaUrl && isHttpsLink(vendor.dpaUrl)
+      ? <TextLink href={vendor.dpaUrl} isExternalLink>{tVendor("openAgreement")}</TextLink> : null;
   const agreement = agreementOnRecord
     ? vendor.dpaExemptionReason ? <>{agreementOnRecord}{tVendor("previousReason")} {vendor.dpaExemptionReason}</> : agreementOnRecord
     : vendor.dpaExemptionReason ? tVendor("noneReason", { reason: vendor.dpaExemptionReason }) : tVendor("noAgreementRecorded");

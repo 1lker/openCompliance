@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Sommige letters kunnen verkeerd zijn",
     "textMayBeStruck": "Er kan doorgehaalde tekst in staan",
     "orderMayBeWrong": "De volgorde van de tekst kan verkeerd zijn",
-    "picturesLeftOut": "Afbeeldingen of ingesloten bestanden zijn weggelaten",
+    "picturesLeftOut": "Sommige afbeeldingen of ingesloten bestanden zijn weggelaten",
+    "pictureWithoutDescription": "Afbeelding zonder beschrijving",
+    "pictureNotShown": "Afbeelding kon niet worden getoond: {{description}}",
     "textBoxesLeftOut": "Tekstvakken zijn weggelaten",
     "footnotesLeftOut": "Voetnoten of eindnoten zijn weggelaten",
     "headersLeftOut": "Kopteksten of voetteksten zijn weggelaten",
@@ -785,7 +787,7 @@
     "effectiveOn": "Van kracht op <date/>",
     "supersededOn": "Vervangen op <date/>",
     "approvalBy": "Goedgekeurd door <person/>",
-    "draftDetails": "Opgesteld door <person/> · <date/>",
+    "draftedBy": "Opgesteld door <person/>",
     "effectiveFromDate": "Van kracht vanaf <date/>",
     "nextReviewDate": "Volgende beoordeling <date/>",
     "acknowledgedAt": "Bevestigd op <date/>",
@@ -2266,7 +2268,8 @@
       "notNamed_other": "{{value}} andere mislukte resources zijn niet genoemd, dus ze accepteert niet het hele resultaat.",
       "other": "Een andere uitzondering accepteert het mislukte resultaat tot {{date}}.",
       "onlyNamed": "Elke andere fout telt nog steeds.",
-      "passedEnds": "De test is later geslaagd, en een fout daarna valt er niet onder."
+      "passedEnds": "De test is later geslaagd, en een fout daarna valt er niet onder.",
+      "runIncomplete": "De run heeft niet alles gelezen, dus de uitzondering accepteert niet het hele resultaat."
     }
   },
   "status": {

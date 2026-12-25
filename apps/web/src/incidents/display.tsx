@@ -36,6 +36,7 @@ export {
   NOTIFICATION_DECISION_LABELS,
   PROCESSING_ROLE_LABELS,
   severityLabel,
+  TIMELINE_KIND_ICONS,
   TIMELINE_KIND_LABELS,
 } from "./constants";
 
