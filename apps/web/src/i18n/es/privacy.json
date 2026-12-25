@@ -1531,6 +1531,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Use un máximo de {{value}} caracteres para el resumen.",
     "referenceLimit": "Use un máximo de {{value}} caracteres para la referencia seudonimizada.",
+    "referenceCharacters": "Use solo las letras de la A a la Z sin tilde, números, guiones y guiones bajos en la referencia seudonimizada.",
     "methodLimit": "Use un máximo de {{value}} caracteres para el método de verificación.",
     "nameLimit": "Use un máximo de {{value}} caracteres para el nombre completo.",
     "emailLimit": "Use un máximo de {{value}} caracteres para el correo de contacto.",

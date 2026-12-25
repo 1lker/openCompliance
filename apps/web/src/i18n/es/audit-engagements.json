@@ -1550,48 +1550,6 @@
   "noLikelihood": "Probabilidad sin evaluar",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Aprobada",
-      "superseded": "Sustituida"
-    },
-    "policy_acknowledgement": {
-      "pending": "Pendiente",
-      "acknowledged": "Recibo confirmado",
-      "excluded": "Excluido",
-      "not_required": "No obligatorio"
-    },
-    "follow_up": {
-      "open": "Abierto",
-      "responded": "Con respuesta",
-      "resolved": "Resuelto",
-      "superseded": "Sustituido"
-    },
-    "risk_acceptance": {
-      "pending": "Pendiente de aprobación",
-      "approved": "Aceptado",
-      "review_due": "Revisión pendiente",
-      "rejected": "Sin aceptar",
-      "withdrawn": "Retirado",
-      "lapsed": "Sin decisión a tiempo",
-      "superseded": "Revisión anterior"
-    },
-    "treatment_item": {
-      "open": "Abierto",
-      "in_progress": "En curso",
-      "completed": "Completado"
-    },
-    "retention": {
-      "withdrawn": "Retirado",
-      "tombstoned": "Marcado como eliminado",
-      "redacted": "Copia con datos ocultos"
-    },
-    "finding": {
-      "awaiting_report": "En espera del informe original",
-      "finding_confirmed": "Hallazgo confirmado",
-      "still_open": "Sigue abierto",
-      "inconclusive": "No concluyente",
-      "resolved": "Resuelto"
-    },
     "request": {
       "open": "Abierta",
       "in_review": "Respuesta lista para enviar",
@@ -1616,9 +1574,6 @@
     "sample": {
       "held": "Evidencia disponible",
       "outstanding": "Evidencia pendiente"
-    },
-    "prowler_verdict": {
-      "excepted": "Con excepción"
     }
   },
   "notSpecified": "ninguno",

@@ -14,7 +14,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { AuditRequestReadinessText } from "./AuditStatus";
+import { AuditRequestReadinessText } from "../ui/status/AuditRequestReadinessText";
 import { auditEngagementKeys } from "./queries";
 import {
   importRequests,

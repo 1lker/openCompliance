@@ -1460,7 +1460,7 @@
       "released": "Levé",
       "redacted": "Copie expurgée",
       "withdrawn": "Retiré",
-      "tombstoned": "Suppression logique",
+      "tombstoned": "Marqué comme supprimé",
       "not_set": "Non défini",
       "restricted_export": "Export restreint"
     },
