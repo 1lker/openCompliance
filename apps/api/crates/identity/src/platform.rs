@@ -296,6 +296,9 @@ pub async fn delete(
     {
         return Err(errors::conflict(ErrorCode::Conflict));
     }
+    open_compliance_core::evidence_store::queue_removals(&mut tx, &candidates)
+        .await
+        .map_err(db)?;
     sqlx::query("UPDATE platform_calls SET status=204 WHERE id=$1")
         .bind(call.id())
         .execute(&mut *tx)

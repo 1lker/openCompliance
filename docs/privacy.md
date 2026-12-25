@@ -55,6 +55,8 @@ A legal hold on every people record also stops the erasure of a Trust Center req
 
 A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items and the updates mailed in summaries stay until you choose a period for **Notices** on **Settings > Evidence retention**. The delivery log stays either way, because it shows which reminders were sent. A notice that an offboarding or a new hire step is overdue stays after an erasure too, with the entry's number or member ID instead of the name. The stored copies of summary emails list overdue leavers and new hires by name only, so an erasure replaces all of those lines in the workspace with a general one, such as "Offboarding is overdue".
 
+The files of an erased record are removed from the evidence folder right after the erasure, unless another record uses the same file. If the server stops before that, or the folder refuses the removal, the server tries again every ten minutes and names the file in its log until it is gone.
+
 A [backup](workspace-recovery.md) still holds what was erased after it was taken. Keep backups only as long as you need them, and repeat the erasure if you restore one.
 
 ## Publish a cookie banner

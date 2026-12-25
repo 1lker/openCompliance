@@ -18,6 +18,10 @@ See [Backup, restore, and upgrade](workspace-recovery.md) for backups and recove
 | Sign-in throttling (`sign_in_throttled` Activity events / HTTP `429` on `POST /api/session`) | Repeated throttle bursts from one source or targeting one member | Possible access-code brute-force attempt or misconfigured proxy allowlist (`OPEN_COMPLIANCE_TRUSTED_PROXY_IPS`). |
 | OIDC policy invalidations (`oidc_policy_invalidated` Activity events) | Unexpected event outside a planned authentication change | Sign-in policy changed and existing preview or prior-generation OIDC sessions were invalidated. |
 
+## Server clock
+
+Keep time synchronisation (NTP) on for the server. Schedules store the date of their next run, so a clock that ran ahead leaves the next connector reads, access reviews and waiting notices at that later date after it is corrected, and results recorded meanwhile stay the newest until then.
+
 ## Health checks: liveness and readiness
 
 | Endpoint | Purpose | Success | Failure |

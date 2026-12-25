@@ -3568,6 +3568,10 @@ pub async fn execute_erasure(
     .await
     .map_err(errors::database_unavailable)?;
 
+    crate::evidence_store::queue_removals(connection, &candidate_digests)
+        .await
+        .map_err(errors::database_unavailable)?;
+
     Ok(ExecuteErasureOutcome {
         tombstones,
         retained_items,
