@@ -92,6 +92,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Legal holds** name the document beside its number, for whoever may open that document.
 
 ## 0.4.0 (2026-12-25)
 
@@ -198,8 +199,6 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
 **Everything that changed**
 
-- **Legal holds** and the erasure of a data subject request name the document beside its number, for whoever may open
-  that document.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
