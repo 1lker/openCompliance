@@ -30,7 +30,7 @@ GitHub Enterprise Cloud organizations on `github.com` connect as above. Follow t
 
 1. On your GitHub, [create the App by hand](#create-the-github-app-by-hand) with the permissions listed there and generate a private key.
 2. Install it on the repositories in scope. Copy the App ID from the App's settings page and the installation ID from the end of the installation's address.
-3. In Open Compliance, open **Connectors** > **GitHub**, choose **Connect GitHub** and enter the App ID, installation ID, private key and **GitHub address**, without a path. Leave **GitHub address** empty for `github.com`.
+3. In Open Compliance, open **Connectors** > **GitHub**, choose **Connect GitHub** and enter the App ID, installation ID and private key. Open **GitHub Enterprise** in the same form and enter **GitHub address**, without a path. Leave it empty for `github.com`.
 4. If your company's own authority signed your GitHub's certificate, paste that authority's PEM certificate under **Certificate authority**. The certificate is always checked and there is no setting that skips it.
 5. Choose **Save and connect**, then **Verify repositories**.
 
@@ -39,7 +39,7 @@ What to know:
 - The address must be `https`. Your GitHub may be on a private network that the Open Compliance server can reach. An address that leads to the server itself, or to a link-local or cloud metadata address, is refused each time the server connects.
 - If **Verify repositories** says GitHub is unavailable, check that the server reaches the address and that **Certificate authority** holds the authority of your GitHub's certificate.
 - To change the App ID, installation ID, private key, address or certificate authority later, choose **Edit connection** in the menu of the GitHub page. The server checks the change before it saves it, and a new private key alone also has to open the installation on your GitHub.
-- The private key belongs to the address it was entered for. Changing **GitHub address** or replacing **Certificate authority** asks for the private key again. While the server's environment sets `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY`, set both there too: the app does not accept them.
+- The private key belongs to the address it was entered for. Changing **GitHub address** or adding or replacing **Certificate authority** asks for the private key again. While the server's environment sets `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY`, set both there too: the app does not accept them.
 - Another installation has repositories of its own: after a change of **Installation ID**, verify and select them again. What the former installation brought stays as evidence.
 - GitHub numbers installations and repositories separately on each address. Each installation is recorded with the GitHub it belongs to, and the same number from another GitHub is refused rather than mixed with the earlier results. After a move to another address, results already recorded stay in the history.
 - A workspace can move from `github.com` to one GitHub Enterprise address and back. Once results of that address are recorded, a second, different GitHub Enterprise address is refused, because both servers count from 1 and their records would be mixed up.

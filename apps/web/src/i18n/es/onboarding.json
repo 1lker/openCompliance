@@ -97,6 +97,26 @@
     "hrSystems": "RR. HH.",
     "deviceManagement": "Dispositivos"
   },
+  "start": {
+    "title": "Empiece con borradores listos",
+    "lede": "Seleccionados según sus respuestas. Puede cambiarlos ahora o más adelante.",
+    "controls": "Controles",
+    "controlsDetail": "Se añaden juntos para sus marcos, con usted como responsable. Podrá cambiarlos después.",
+    "policies": "Políticas",
+    "policiesDetail": "Borradores con los datos de su empresa. No se publica nada.",
+    "risks": "Riesgos",
+    "risksDetail": "Riesgos habituales con valoraciones sugeridas que debe revisar.",
+    "vendors": "Proveedores",
+    "vendorsDetail": "De las herramientas elegidas, añadidos como propuestos.",
+    "selected": "Seleccionados: {{selected}} de {{total}}",
+    "choose": "Elegir",
+    "showAll": "Mostrar todo ({{total}})",
+    "without": "Empezar sin borradores",
+    "loading": "Cargando los borradores…",
+    "failed": "No se pudieron cargar los borradores.",
+    "retry": "Volver a intentar",
+    "nothingLeft": "Todo lo que sugeriríamos ya está en su espacio de trabajo."
+  },
   "team": {
     "title": "¿Quién le ayudará con la configuración?",
     "lede": "Responsables de controles, políticas o evidencias. Puede omitir este paso e invitarles más adelante.",
@@ -124,6 +144,8 @@
     "title": "Se ha configurado {{name}}",
     "lede": "Tres pasos para obtener su primera evidencia.",
     "next": "Próximos pasos",
+    "leftovers": "Siguen en su espacio de trabajo aunque ya no estén seleccionados",
+    "leftoversDetail": "Un intento anterior ya los había añadido. Quite lo que no necesite en su registro.",
     "connect": "Conectar {{name}}",
     "connectDetail": "Importa registros y ejecuta las primeras comprobaciones.",
     "connectors": "Conectar su primera herramienta",
@@ -135,7 +157,13 @@
     "policies": "Empezar con plantillas de políticas",
     "policiesDetail": "Las políticas previstas en sus marcos.",
     "policiesAction": "Abrir",
-    "open": "Abrir espacio de trabajo"
+    "open": "Abrir espacio de trabajo",
+    "risks": "Revisar sus riesgos",
+    "risksDetail": "Las valoraciones son sugerencias. Ajústelas a su empresa.",
+    "ownControls": "Revisar sus controles",
+    "ownControlsDetail": "Asigne cada uno a la persona que lo lleva a cabo.",
+    "drafts": "Terminar los borradores de políticas",
+    "draftsDetail": "Complete lo que falta y envíelos para su aprobación."
   },
   "preview": {
     "caption": "Su espacio de trabajo según sus respuestas",
@@ -147,11 +175,13 @@
     "evidence": "Evidencia",
     "connectors": "Conectores",
     "people": "Personas",
-    "controlsReady": "Controles iniciales disponibles para adoptar"
+    "controlsReady": "Controles iniciales disponibles para adoptar",
+    "program": "Su programa"
   },
   "resume": {
     "title": "Terminar la configuración",
-    "body": "Datos de la empresa, marcos, herramientas y equipo en pocos pasos.",
+    "body": "Datos de la empresa, marcos, herramientas, primeros borradores y equipo en pocos pasos.",
+    "cutShort": "La configuración se detuvo antes de añadirlo todo. Continúe para añadir el resto.",
     "start": "Iniciar configuración",
     "continue": "Continuar configuración",
     "hide": "Ocultar"

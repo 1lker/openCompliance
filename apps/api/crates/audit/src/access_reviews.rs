@@ -1226,7 +1226,7 @@ async fn replay_start(
     request_body = StartAccessReview,
     responses(
         (status = 200, description = "The review this requestId already started", body = AccessReviewDetail),
-        (status = 424, description = "No review started. failedSources lists the systems to retry or omit.", body = AccessReviewCollectionFailure),
+        (status = 424, description = "No review started. failedSources lists the systems to retry or omit, or, with the error access_review_no_accounts, the systems in which nobody holds a role.", body = AccessReviewCollectionFailure),
         (status = 201, description = "Review started with its list of accounts frozen now", body = AccessReviewDetail),
         (status = 400, description = "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible)", body = list_file::AccessReviewStartRefused),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -1277,6 +1277,16 @@ pub async fn start(
                 Json(AccessReviewCollectionFailure {
                     error: "access_review_collection_failed".into(),
                     failed_sources: failed,
+                }),
+            )
+                .into_response());
+        }
+        if live::nobody_listed(&reads) {
+            return Ok((
+                StatusCode::FAILED_DEPENDENCY,
+                Json(AccessReviewCollectionFailure {
+                    error: "access_review_no_accounts".into(),
+                    failed_sources: valid.providers,
                 }),
             )
                 .into_response());
