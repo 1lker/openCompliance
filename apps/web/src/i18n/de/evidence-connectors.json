@@ -7,7 +7,6 @@
     "filesCount": "Dateien {{countText}}",
     "requiredCount": "Erforderlich {{countText}}",
     "uploadNamedItem": "{{name}} hochladen",
-    "versionUploadedAt": "Hochgeladen am",
     "versionRetention": "Aufbewahrung",
     "uploadForItem": "Hochladen",
     "finding": {
@@ -180,7 +179,6 @@
     "rBACAccessReviewMatrix": "RBAC- und Zugriffsprüfmatrix",
     "heldBy": "Löschung gesperrt durch",
     "version": "Version {{version}}",
-    "uploadedBy": "Hochgeladen von",
     "deletedUnderRetention": "Gemäß Aufbewahrungsrichtlinie gelöscht",
     "downloadNotAvailable": "Download nicht verfügbar",
     "retentionDue": "Aufbewahrungsfrist endet am",

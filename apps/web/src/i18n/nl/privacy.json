@@ -1601,6 +1601,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Weergegeven",
     "assessment": "Beoordeling",
     "riskAssessment": "Risicobeoordeling",
     "navigation": "Navigatie voor beoordelingen",

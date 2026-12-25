@@ -1642,6 +1642,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Affichée",
     "assessment": "Appréciation",
     "riskAssessment": "Appréciation du risque",
     "navigation": "Navigation dans l’évaluation",

@@ -1601,6 +1601,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "表示中",
     "assessment": "アセスメント",
     "riskAssessment": "リスクアセスメント",
     "navigation": "アセスメントのナビゲーション",
