@@ -104,10 +104,10 @@ function LastStep({ exception }: { exception: PolicyException }) {
 }
 
 /** What a reader must see without opening the row. */
-function warnings({ decision, decidableAs, subject }: PolicyException): string[] {
+function warnings({ decision, decidableAs, subject }: PolicyException, retired: boolean): string[] {
   return [
     ...(decision?.singleOperator ? [translate("exceptions.noIndependentApprover")] : []),
-    ...(decidableAs === "involved" ? [translate("policyExceptions.anotherApprover")] : []),
+    ...(decidableAs === "involved" && !retired ? [translate("policyExceptions.anotherApprover")] : []),
     ...(subject.personLeft ? [translate("policyExceptions.personLeft")] : []),
   ];
 }
@@ -134,7 +134,7 @@ function Course({ exception }: { exception: PolicyException }) {
       <TimelineEntry icon="oc:add" title={t("policyExceptions.proposed")}
         at={<DateText value={exception.proposedAt} withTime />} by={[<MemberPerson key="who" person={exception.proposedBy} inline />]}>
         <InlineFacts items={[
-          t("policies.atRevision", { value: formatInlineCount(exception.policyRevision) }),
+          t("policies.numberedRevision", { value: formatInlineCount(exception.policyRevision) }),
           <Fragment key="until">{t("exceptions.requestedUntil")} <DateText value={exception.expiresOn} /></Fragment>,
         ]} />
       </TimelineEntry>
@@ -284,7 +284,7 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
             )}
             {overByRetirement && <DecisionValue>{t("policies.thisPolicyIsRetired")}</DecisionValue>}
             <DecisionValue><LastStep exception={exception} /></DecisionValue>
-            <DecisionFlags reasons={warnings(exception)} />
+            <DecisionFlags reasons={warnings(exception, retired)} />
           </>
         )}
         end={hasDecision ? mayDecide(exception) && (

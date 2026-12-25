@@ -843,12 +843,16 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
         (-15, 5, "approved", true),
         (-25, -1, "expired", true),
     ] {
-        sqlx::query("UPDATE policy_directory_people SET active = $2 WHERE id = $1::bigint")
-            .bind(&person)
-            .bind(active)
-            .execute(pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE policy_directory_people SET active = $2, left_on = CASE WHEN NOT $2 THEN current_date END,
+                    left_at = CASE WHEN NOT $2 THEN statement_timestamp() END
+             WHERE id = $1::bigint",
+        )
+        .bind(&person)
+        .bind(active)
+        .execute(pool)
+        .await
+        .unwrap();
         // What was recorded cannot be moved in time, so each stage is a copy with its own days.
         let copy: String = sqlx::query_scalar(
             "WITH copy AS (
