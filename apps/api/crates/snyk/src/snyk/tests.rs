@@ -191,29 +191,6 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
     }
     let stopped = passes_once_stopped(&[failed], &[issues(&deactivated)]);
     assert_eq!(stopped.len(), 1);
-    // Neither is deactivating one of a repository's projects proof that its scans were current.
-    let active = deactivated
-        .projects
-        .iter()
-        .position(|project| project.status == "active")
-        .unwrap();
-    let mut extra = deactivated.projects[active].clone();
-    extra.id = "extra".to_owned();
-    extra.status = "inactive".to_owned();
-    deactivated.projects.push(extra);
-    let monitored = monitored_result(
-        "northwind",
-        &deactivated,
-        &collected.receipt.monitored,
-        &collected.monitored_settings,
-        collected.started_at,
-    );
-    assert!(
-        monitored
-            .passed_over()
-            .unwrap()
-            .contains(&"deactivated-project/extra".to_owned())
-    );
     inputs
         .missing_permissions
         .push(super::model::PERM_VIEW_PROJECTS.to_owned());

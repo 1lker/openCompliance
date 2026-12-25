@@ -976,27 +976,19 @@ async fn observe_with_tokens_latest(
     inputs.services = services.items;
     inputs.services_error = services.error;
 
-    // The domains of a suspended service are read only to tell which ones a pass passed over, so a
-    // read that fails is no gap in the run. They come last, so that they never use up the rate limit
-    // an active service needs.
-    let mut web_or_static: Vec<(String, bool, bool)> = inputs
+    let web_or_static: Vec<(String, bool)> = inputs
         .services
         .iter()
-        .filter(|svc| svc.has_custom_domains())
+        .filter(|svc| svc.is_active() && svc.has_custom_domains())
         .map(|svc| {
             (
                 svc.id.clone(),
-                svc.is_active(),
                 svc.service_type.eq_ignore_ascii_case("static_site"),
             )
         })
         .collect();
-    web_or_static.sort_by_key(|(_, is_active, _)| !is_active);
-    for (service_id, is_active, is_static) in web_or_static {
+    for (service_id, is_static) in web_or_static {
         let domains = render.custom_domains(token, &service_id, deadline).await;
-        if !is_active && domains.error.is_some() {
-            continue;
-        }
         inputs.service_custom_domains.insert(
             service_id.clone(),
             CustomDomainsRead {
@@ -1004,7 +996,7 @@ async fn observe_with_tokens_latest(
                 error: domains.error,
             },
         );
-        if is_active && is_static {
+        if is_static {
             let headers = render.service_headers(token, &service_id, deadline).await;
             inputs.service_headers.insert(
                 service_id,
@@ -1100,6 +1092,28 @@ async fn observe_with_tokens_latest(
     let env_groups = render.env_groups(token, &owner_id, deadline).await;
     inputs.env_groups = env_groups.items;
     inputs.env_groups_error = env_groups.error;
+
+    // The domains of a suspended service are read only to tell which ones a pass passed over, so a
+    // read that fails is no gap in the run. They come last, so that they never use up the rate limit
+    // the reads a test needs depend on.
+    let suspended: Vec<String> = inputs
+        .services
+        .iter()
+        .filter(|svc| !svc.is_active() && svc.has_custom_domains())
+        .map(|svc| svc.id.clone())
+        .collect();
+    for service_id in suspended {
+        let domains = render.custom_domains(token, &service_id, deadline).await;
+        if domains.error.is_none() {
+            inputs.service_custom_domains.insert(
+                service_id,
+                CustomDomainsRead {
+                    domains: domains.items,
+                    error: None,
+                },
+            );
+        }
+    }
 
     let primary_errors = [
         inputs.owner_error,

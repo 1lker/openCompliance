@@ -2678,18 +2678,6 @@ fn overdue_issues(inputs: &Inputs, assessment: &SlaAssessment) -> Option<Vec<Fai
         .collect()
 }
 
-/// The deactivated projects, whose scans the monitoring test passes over. A failure that names projects
-/// is about repositories without an active one, and a pass means each has one again, so these names
-/// match none of its own. They keep a pass from proving any other failure fixed, such as a stale scan.
-fn deactivated_projects(inputs: &Inputs) -> Vec<String> {
-    inputs
-        .projects
-        .iter()
-        .filter(|project| project.status != "active")
-        .map(|project| format!("deactivated-project/{}", project.id))
-        .collect()
-}
-
 /// The open issues the deadline test passes over because their project is deactivated, named as its
 /// failures name them.
 fn issues_of_inactive_projects(inputs: &Inputs) -> Vec<String> {
@@ -2853,7 +2841,6 @@ pub(crate) fn monitored_result_with_judged(
         workspace,
         result.with_failing_resources(failed_projects(inputs, assessment)),
     )
-    .passing_over(deactivated_projects(inputs))
 }
 
 /// Builds the connector-contract [`CheckResult`] for `snyk.repositories-monitored@1`, trimming

@@ -31,7 +31,7 @@ A later pass proves a failure fixed only when its run tested again what had fail
 - **Cloudflare**: a zone that is paused, or that the account holds only as a secondary or internal zone
 - **Netlify**: a site that is disabled
 - **PagerDuty**: a service that is disabled
-- **Snyk**: a project that is deactivated, with its open issues
+- **Snyk**: an open issue of a project that is deactivated, in the test of deadlines
 
 The failure then counts as over, so a new failure gets its own alert and task, but the task is not verified and an accepted exception stays in force. You can close the task without proof, or wait for a run that tests the resource again. A resource the source no longer lists is gone, and a later pass is the proof. In the record of a failure that does not name everything that failed, no single resource can be compared: a pass proves it fixed only when its run skipped nothing that is stopped and read every Region the failed run did.
 
