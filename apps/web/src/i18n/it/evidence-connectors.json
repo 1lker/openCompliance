@@ -259,7 +259,7 @@
     "redactedCopyCreated": "Copia oscurata creata",
     "theRedactedCopyCouldNotBeCreated": "Impossibile creare la copia oscurata. Riprovare.",
     "fieldsToHide": "Campi da nascondere",
-    "replacedWithREDACTEDInTheCopyThe": "Nella copia vengono sostituiti con [REDACTED]. L’evidenza originale resta invariata.",
+    "replacedWithREDACTEDInTheCopyThe": "Nella copia vengono sostituiti con [REDACTED]. L’evidenza originale resta invariata. Gli auditor vedono comunque le motivazioni scritte per eccezioni e attività chiuse, e chi ha deciso.",
     "otherFieldsToHide": "Altri campi da nascondere",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Nomi dei campi dell’evidenza scaricata, separati da virgole. Per un campo annidato unire i due nomi con un punto, ad esempio observations.actor.",
     "textValuesCanBeHiddenOnThe": "Sul server è possibile nascondere valori testuali solo nei documenti di testo semplice e CSV.",

@@ -13,6 +13,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
+- Search in **Incidents** finds words of the description for auditors too, who already read it. The text beside the switch
+  that redacts a shared incident now says that they see the description.
+- **Create redacted copy** on a test result says that the reasons written for exceptions and closed tasks, and who decided
+  them, stay visible to auditors.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so

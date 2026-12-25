@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Afgeschermde kopie aangemaakt",
     "theRedactedCopyCouldNotBeCreated": "Kan de afgeschermde kopie niet maken. Probeer het opnieuw.",
     "fieldsToHide": "Te verbergen velden",
-    "replacedWithREDACTEDInTheCopyThe": "In de kopie vervangen door [REDACTED]. Het oorspronkelijke bewijs blijft ongewijzigd.",
+    "replacedWithREDACTEDInTheCopyThe": "In de kopie vervangen door [REDACTED]. Het oorspronkelijke bewijs blijft ongewijzigd. Een auditor ziet nog steeds de redenen bij uitzonderingen en gesloten taken, en wie erover heeft beslist.",
     "otherFieldsToHide": "Andere te verbergen velden",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Veldnamen uit het gedownloade bewijs, gescheiden door komma’s. Verbind bij een genest veld de twee namen met een punt, zoals in observations.actor.",
     "textValuesCanBeHiddenOnThe": "De server kan tekstwaarden alleen verbergen in plattetekstbestanden en CSV-documenten.",

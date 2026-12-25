@@ -1270,17 +1270,19 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     assert_eq!(st, StatusCode::OK, "{rev_list_after}");
     assert_eq!(rev_list_after["incidents"][0]["engagementCount"], 1);
 
-    // Reviewer search cannot act as an oracle on description / redacted text.
-    let (st, rev_search) = send_json(
-        &f.app,
-        Method::GET,
-        &format!("{INCIDENTS}?search=SENSITIVE_MARKER_XYZ"),
-        Some(&reviewer),
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK, "{rev_search}");
-    assert_eq!(rev_search["total"], 0);
+    // Reviewer search finds what the reviewer reads, the description too, and never redacted text.
+    for (search, found) in [("SENSITIVE_MARKER_XYZ", 1), ("Confidential", 0)] {
+        let (st, rev_search) = send_json(
+            &f.app,
+            Method::GET,
+            &format!("{INCIDENTS}?search={search}"),
+            Some(&reviewer),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{rev_search}");
+        assert_eq!(rev_search["total"], found, "{search}");
+    }
 
     // Reviewer read was recorded in access_events.
     let read_events: i64 = sqlx::query_scalar(
