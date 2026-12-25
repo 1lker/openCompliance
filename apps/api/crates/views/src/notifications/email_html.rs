@@ -149,8 +149,8 @@ fn lines(text: &str) -> String {
 }
 
 /// The web address `word` starts with, without the punctuation after it. `None` when a letter outside
-/// ASCII follows at once, or an apostrophe and more text follow a path: they may belong to the address or
-/// to the sentence, and a link must not guess.
+/// ASCII, or an apostrophe in a path, follows at once: it may belong to the address or to the sentence,
+/// and a link must not guess.
 fn address(word: &str) -> Option<&str> {
     let end = word
         .find(|character: char| !character.is_ascii_graphic() || "\"'<>".contains(character))
@@ -159,12 +159,7 @@ fn address(word: &str) -> Option<&str> {
     let rest = &word[end..];
     // An apostrophe never stands in a host's name, so there it starts a suffix ("https://acme.com'da").
     let in_path = address.split_once("//")?.1.contains(['/', '?', '#']);
-    let unclear = if in_path && rest.starts_with(['\'', '’']) {
-        rest.contains(char::is_alphanumeric)
-    } else {
-        rest.starts_with(char::is_alphanumeric)
-    };
-    if unclear {
+    if rest.starts_with(char::is_alphanumeric) || in_path && rest.starts_with(['\'', '’']) {
         return None;
     }
     while let Some(last) = address.chars().next_back() {
