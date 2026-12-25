@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,6 +8,7 @@ import { LinkedEvidenceSource } from "../activity/ActivityRecordCell";
 import { controlEventLabels, controlEvidenceConfirmed, controlEvidenceRemoved, dueDateChanged } from "../activity/controlEventLabels";
 import { actionLabel, controlReviewOutcomeText, linkedEvidenceText } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
+import { eventSign } from "../activity/eventSign";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
@@ -16,7 +16,7 @@ import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { ContentStack, InlineFacts, InlineRow, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, PageFailure, Timeline, TimelineEntry } from "../ui/layout";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -59,25 +59,29 @@ function actorOf(event: ActivityEvent) {
   return event.member ?? event.memberId;
 }
 
-function ActionCell({ event }: { event: ActivityEvent }) {
+function ControlEvent({ event }: { event: ActivityEvent }) {
   const { t } = useTranslation("controls-frameworks");
   const label = event.unreadableKind !== null
     ? actionLabel(event)
     : eventLabels.get(event.kind)?.() ?? policyEventLabels.get(event.kind) ?? t("recordedActivity");
-  const parts: string[] = [];
-  const outcome = controlReviewOutcomeText(event);
-  if (outcome !== null) parts.push(outcome);
-  const evidence = linkedEvidenceText(event);
-  if (evidence !== null) parts.push(evidence);
-  if (event.controlRevision !== null) parts.push(t("revisionNumber", { value: event.controlRevision }));
-  if (event.policyTitle !== null) {
-    parts.push(event.policyRevision !== null ? t("revisionOfItem", { value: event.policyTitle, second: event.policyRevision }) : event.policyTitle);
-  }
-  if (event.evidenceRequestPrompt !== null) parts.push(event.evidenceRequestPrompt);
+  const actor = actorOf(event);
+  const facts = [
+    controlReviewOutcomeText(event),
+    linkedEvidenceText(event),
+    event.controlRevision !== null && t("revisionNumber", { value: event.controlRevision }),
+    event.policyTitle !== null && (event.policyRevision !== null
+      ? t("revisionOfItem", { value: event.policyTitle, second: event.policyRevision })
+      : event.policyTitle),
+    event.evidenceRequestPrompt,
+  ].filter(Boolean);
   return (
-    <TightStack>
-      <Text>{label}</Text>
-      {parts.length > 0 && <InlineFacts items={parts} />}
+    <TimelineEntry
+      {...eventSign(event.kind)}
+      title={label}
+      by={[<MemberPerson key="by" person={typeof actor === "string" ? undefined : actor} inline size="supporting" />]}
+      at={<DateText value={event.recordedAt} withTime />}
+      status={facts.length > 0 && <InlineFacts items={facts} />}
+    >
       <LinkedEvidenceSource event={event} />
       {event.kind === dueDateChanged && event.previousDueOn !== null && event.dueOn !== null && (
         <Text type="supporting" color="secondary">
@@ -85,43 +89,9 @@ function ActionCell({ event }: { event: ActivityEvent }) {
         </Text>
       )}
       {event.dueChangeReason !== null && <WrittenText type="supporting" color="secondary">{event.dueChangeReason}</WrittenText>}
-    </TightStack>
+    </TimelineEntry>
   );
 }
-
-const WIDE_COLUMNS: TableColumn<ActivityEvent>[] = [
-  { key: "time", get header() { return translate("time"); }, width: proportional(1), renderCell: (event) => <DateText value={event.recordedAt} withTime /> },
-  {
-    key: "actor",
-    get header() { return translate("actor"); },
-    width: proportional(1),
-    renderCell: (event) => {
-      const actor = actorOf(event);
-      return <MemberPerson person={typeof actor === "string" ? undefined : actor} />;
-    },
-  },
-  { key: "action", get header() { return translate("action"); }, width: proportional(2), renderCell: (event) => <ActionCell event={event} /> },
-];
-
-const STACKED_COLUMNS: TableColumn<ActivityEvent>[] = [
-  {
-    key: "event",
-    get header() { return translate("events"); },
-    width: proportional(1),
-    renderCell: (event) => {
-      const actor = actorOf(event);
-      return (
-        <TightStack>
-          <InlineRow>
-            <MemberPerson person={typeof actor === "string" ? undefined : actor} />
-            <Text type="supporting" color="secondary"><DateText value={event.recordedAt} withTime /></Text>
-          </InlineRow>
-          <ActionCell event={event} />
-        </TightStack>
-      );
-    },
-  },
-];
 
 /** Activity recorded for one control (DESIGN.md pattern 17), read from workspace activity. */
 export default function ControlActivity({ access, controlId, onAccessError }: {
@@ -242,16 +212,9 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
             />
           )}
           {state.loaded.events.length > 0 ? (
-            <RegisterTable
-              kind="log"
-              aria-label={t("controlActivity")}
-              aria-busy={state.turning}
-              data={state.loaded.events}
-              idKey="id"
-              emptyState={false}
-              columns={WIDE_COLUMNS}
-              narrowColumns={STACKED_COLUMNS}
-            />
+            <Timeline kind="log" aria-label={t("controlActivity")} aria-busy={state.turning}>
+              {state.loaded.events.map((event) => <ControlEvent key={event.id} event={event} />)}
+            </Timeline>
           ) : (
             <EmptyState
               isCompact
