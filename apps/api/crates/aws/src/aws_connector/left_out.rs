@@ -86,8 +86,8 @@ pub(crate) struct LeftOut {
     met: Mutex<BTreeMap<(&'static str, usize), BTreeSet<String>>>,
     /// Rule IDs of the tests that judged no single resource.
     alone: Mutex<BTreeSet<&'static str>>,
-    /// The positions of the servers that are stopped: a test does not judge the services they need.
-    stopped: Mutex<BTreeSet<usize>>,
+    /// The positions of the servers EC2 lists as running: a test judges the services only these need.
+    running: Mutex<BTreeSet<usize>>,
 }
 
 /// A run in which nothing is left out.
@@ -95,7 +95,7 @@ pub(crate) static NOTHING: LeftOut = LeftOut {
     resources: Vec::new(),
     met: Mutex::new(BTreeMap::new()),
     alone: Mutex::new(BTreeSet::new()),
-    stopped: Mutex::new(BTreeSet::new()),
+    running: Mutex::new(BTreeSet::new()),
 };
 
 impl LeftOut {
@@ -104,7 +104,7 @@ impl LeftOut {
             resources,
             met: Mutex::default(),
             alone: Mutex::default(),
-            stopped: Mutex::default(),
+            running: Mutex::default(),
         }
     }
 
@@ -207,9 +207,9 @@ impl LeftOut {
         alone
     }
 
-    /// Notes that a left-out server is stopped.
-    pub(crate) fn stopped(&self, region: &str, id: &str) {
-        self.stopped
+    /// Notes that a left-out server is running.
+    pub(crate) fn runs(&self, region: &str, id: &str) {
+        self.running
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .extend(
@@ -239,7 +239,7 @@ impl LeftOut {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(rule);
-        let stopped = self.stopped.lock().unwrap_or_else(PoisonError::into_inner);
+        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         self.met
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -249,7 +249,8 @@ impl LeftOut {
                 asset_id: self.resources[*position].asset_id,
                 event_id: self.resources[*position].event_id,
                 parts: parts.iter().cloned().collect(),
-                alone: alone && !stopped.contains(position),
+                alone: alone
+                    && (self.resources[*position].service != SERVERS || running.contains(position)),
             })
             .collect()
     }

@@ -137,8 +137,8 @@ pub(crate) async fn read_ec2_instances<S: Source>(
                     source
                         .left_out()
                         .meet(rules, (left_out::SERVERS, region), &server.id, None);
-                if server.left_out && !server.running {
-                    source.left_out().stopped(region, &server.id);
+                if server.left_out && server.running {
+                    source.left_out().runs(region, &server.id);
                 }
             }
             listed
@@ -636,9 +636,13 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
                         })
                         .iter()
                         .filter(|row| {
-                            row.resource_type
-                                .as_deref()
-                                .is_some_and(|kind| normalize_token(kind) != "aws_ec2_instance")
+                            let is = |value: &Option<String>, expected: &str| {
+                                value
+                                    .as_deref()
+                                    .map(|value| normalize_token(value) == expected)
+                            };
+                            is(&row.resource_type, "aws_ec2_instance") == Some(false)
+                                && is(&row.status_code, "active") == Some(true)
                         })
                         .count();
                     judged = judged.saturating_add(covered);
