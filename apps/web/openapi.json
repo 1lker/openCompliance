@@ -73891,6 +73891,429 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policies/{id}/exceptions": {
+      "get": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "listPolicyExceptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 exceptions to the policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member who neither manages the program nor approves; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exceptions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "proposePolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposePolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original proposal for an identical request by this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Exception proposed; an approver decides it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC, or not after the last day of the exception it renews) or a last day beyond the maximum length (expiry_beyond_maximum)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or renewed exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, policy_revision_not_in_force (no version is in force), exempt_person_unavailable (nobody current in People has this ID), exception_already_renewed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The exception could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions/{exception_id}/decision": {
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "decidePolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecidePolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded decision, or the original one for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member without approval, or an approver who proposed the exception or is exempt by it: independent_approver_required, also with the single-operator mark while another approver is left; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, exception_already_decided, exception_withdrawn, exception_expired or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions/{exception_id}/end": {
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "endPolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndPolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A pending exception withdrawn by its proposer or an administrator, or an approved one ended today, or the original answer for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed, for a member who is no administrator (not_exception_proposer); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, exception_already_decided (it was rejected), exception_withdrawn (it was withdrawn or ended), exception_expired or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The end could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policies/{id}/governance": {
       "post": {
         "tags": [
@@ -141331,6 +141754,39 @@
         },
         "additionalProperties": false
       },
+      "DecidePolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/PolicyExceptionDecisionKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve as the proposer or the exempt person because no other approver is left. The decision keeps\nthis mark."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideProwlerFrameworkSuggestionRequest": {
         "type": "object",
         "description": "Request body for `POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision`.",
@@ -149047,6 +149503,26 @@
         },
         "additionalProperties": false
       },
+      "EndPolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EngagementActor": {
         "type": "object",
         "required": [
@@ -150887,6 +151363,7 @@
           "exception_not_eligible",
           "exception_pending",
           "exception_withdrawn",
+          "exempt_person_unavailable",
           "exclusion_rationale_required",
           "exercise_already_approved",
           "exercise_approver_is_owner",
@@ -194540,6 +195017,258 @@
         },
         "additionalProperties": false
       },
+      "PolicyException": {
+        "type": "object",
+        "required": [
+          "id",
+          "policyId",
+          "policyRevision",
+          "subject",
+          "reason",
+          "expiresOn",
+          "state",
+          "proposedAt",
+          "proposedBy",
+          "renewsExceptionId",
+          "renewed",
+          "decision",
+          "end",
+          "decidableAs"
+        ],
+        "properties": {
+          "decidableAs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionDecider",
+                "description": "How the caller may decide it; null when it is not pending or they are no approver."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force."
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version in force when it was proposed."
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "renewed": {
+            "type": "boolean",
+            "description": "Whether a renewal of it waits for a decision or was approved."
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyExceptionState"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/PolicyExceptionSubject"
+          }
+        }
+      },
+      "PolicyExceptionDecider": {
+        "type": "string",
+        "description": "How the caller may decide a pending exception.",
+        "enum": [
+          "independent",
+          "single_operator",
+          "involved"
+        ]
+      },
+      "PolicyExceptionDecision": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "decidedAt",
+          "decidedBy",
+          "singleOperator"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PolicyExceptionDecisionKind"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or the exempt person approved it because no other approver was left."
+          }
+        }
+      },
+      "PolicyExceptionDecisionKind": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "rejected"
+        ]
+      },
+      "PolicyExceptionEnd": {
+        "type": "object",
+        "description": "Its withdrawal before a decision, or its early end after the approval.",
+        "required": [
+          "endedAt",
+          "endedBy"
+        ],
+        "properties": {
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "PolicyExceptionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "policyId",
+          "exceptions",
+          "nextBefore",
+          "latestExpiresOn",
+          "maximumMonths"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyException"
+            },
+            "description": "Those the caller may decide first, then the other pending ones, the approved ones and the rest, each\npart with the newest first."
+          },
+          "latestExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The latest last day an exception proposed today may have."
+          },
+          "maximumMonths": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest an exception may run, in months."
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policyId": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyExceptionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "exception"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exception": {
+            "$ref": "#/components/schemas/PolicyException"
+          }
+        }
+      },
+      "PolicyExceptionState": {
+        "type": "string",
+        "description": "Where an exception stands today, in UTC.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "expired",
+          "lapsed",
+          "withdrawn",
+          "ended"
+        ]
+      },
+      "PolicyExceptionSubject": {
+        "type": "object",
+        "description": "Who or what is exempt.",
+        "required": [
+          "personId",
+          "name",
+          "personLeft"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The person's name as People says it now, or the words the proposer wrote."
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person in People, or null for a team, system or device."
+          },
+          "personLeft": {
+            "type": "boolean",
+            "description": "Whether the exempt person has left, so that the exception cannot be renewed."
+          }
+        }
+      },
       "PolicyFeedbackTarget": {
         "oneOf": [
           {
@@ -198839,6 +199568,59 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProposePolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force: after today and at most 12 months away."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exempt person's ID in People. Give either this or `subject`."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved or expired exception of the same person or subject that this one follows."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exempt team, system or device. Give either this or `personId`.",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -238779,6 +239561,8 @@
           "open_risk_treatment",
           "review_risk",
           "record_policy_review",
+          "decide_policy_exception",
+          "renew_policy_exception",
           "revise_policy",
           "sign_document",
           "review_governance_record",
@@ -239108,6 +239892,8 @@
           "policy_review",
           "policy_publication",
           "policy_changes",
+          "policy_exception_decision",
+          "policy_exception_ending",
           "document_signature",
           "privacy_approval",
           "ai_system_review",

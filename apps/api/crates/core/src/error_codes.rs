@@ -262,6 +262,7 @@ define_error_codes! {
     ExceptionNotEligible => "exception_not_eligible",
     ExceptionPending => "exception_pending",
     ExceptionWithdrawn => "exception_withdrawn",
+    ExemptPersonUnavailable => "exempt_person_unavailable",
     ExclusionRationaleRequired => "exclusion_rationale_required",
     ExerciseAlreadyApproved => "exercise_already_approved",
     ExerciseApproverIsOwner => "exercise_approver_is_owner",

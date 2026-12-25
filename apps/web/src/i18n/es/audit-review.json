@@ -24,7 +24,6 @@
   "pinnedReadOnly": "Se muestra la revisión fijada {{revision}} en modo de solo lectura.",
   "clauseNumber": "Cláusula {{ref}}",
   "correctiveActionId": "Acción correctiva NC-{{id}}",
-  "signedOff": "Visto bueno de {{name}}",
   "topicRatio": "{{covered}} de {{total}}",
   "ownerNote": "responsable",
   "youNote": "usted",
@@ -717,13 +716,9 @@
   "editDraft": "Editar borrador",
   "managementReviewInputs": "Entradas de la revisión por la dirección",
   "attendeesAndSignOff": "Asistentes y visto bueno",
-  "noAttendeesRecordedYet": "Aún no se han registrado asistentes.",
-  "meetingAttendees": "Asistentes a la reunión",
   "operator": "Operador",
   "linkedInternalAudits": "Auditorías internas vinculadas",
-  "noInternalAuditsLinkedToThisReview": "No hay auditorías internas vinculadas a esta revisión.",
   "linkedCorrectiveActions": "Acciones correctivas vinculadas",
-  "noCorrectiveActionsLinkedToThisReview": "No hay acciones correctivas vinculadas a esta revisión.",
   "recordedDecisions": "Decisiones registradas",
   "noDecisionsRecorded": "Sin decisiones registradas",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Registre las decisiones de la dirección sobre mejora continua, cambios del programa o asignación de recursos.",
@@ -859,5 +854,6 @@
     "pinnedActions_many": "En esta revisión del registro, {{total}} acciones están abiertas.",
     "auditToday": "Esta auditoría está prevista para hoy.",
     "meetingToday": "La reunión es hoy."
-  }
+  },
+  "linkedRecords": "Registros vinculados"
 }

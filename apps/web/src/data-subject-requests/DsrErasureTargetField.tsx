@@ -337,7 +337,6 @@ function UploadedDocumentTargetPicker({
       noun={t("dsr.documentsNoun")}
       columns={{ record: t("dsr.document"), result: t("dsr.classification"), date: t("dsr.uploaded") }}
       searchLabel={t("dsr.searchDocuments")}
-      searchDescription={t("dsr.searchDocumentsHint")}
       emptyText={t("dsr.noDocuments")}
       noMatchText={t("dsr.noMatchingDocuments")}
       loadErrorMessage={t("dsr.documentsFailed")}

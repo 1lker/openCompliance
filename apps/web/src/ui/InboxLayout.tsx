@@ -44,6 +44,7 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   audit_completed: { glyph: ClipboardCheck, tint: "blue" },
   trust_center_proof_expiring: { glyph: FileText, tint: "teal" },
   trust_center_proof_expired: { glyph: FileText, tint: "teal" },
+  policy_exception_ending: { glyph: FileText, tint: "teal" },
   backup_overdue: { glyph: DatabaseBackup, tint: "teal" },
   auditor_resolved: { glyph: CircleCheck, tint: "blue" },
   engagement_access: { glyph: KeyRound, tint: "pink" },
