@@ -1,3 +1,5 @@
+pub mod docx;
+
 /// Longest policy body, in Unicode characters.
 pub const CONTENT_MAX: usize = 16_000;
 

@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
-use open_compliance_parsers::evidence_documents::file_type::{DOCX, content_matches};
+use crate::evidence_documents::file_type::{DOCX, content_matches};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 

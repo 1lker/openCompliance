@@ -46,17 +46,15 @@ use open_compliance_core::{
     csv_export::{LF, write_row},
 };
 
-mod active;
-mod document;
 pub mod draft;
 pub mod form;
 mod language;
 pub mod library;
 pub mod original;
-pub mod parse;
 pub mod suggest;
 pub(crate) mod topics;
-pub mod workbook;
+
+pub use open_compliance_parsers::security_questionnaires::{document, parse, workbook};
 
 /// Whether a questionnaire is still being answered or was completed and sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
@@ -1488,8 +1486,6 @@ mod tests {
              Access,'=Do you enforce MFA?,\n\
              Access,'=Do you enforce MFA?,\n"
         );
-        workbook::tests::only_the_answer_cells_change_and_no_answer_becomes_a_formula();
-        document::tests::only_the_answer_places_change_and_a_tick_box_takes_no_answer();
         form::tests::only_the_answered_field_changes_and_a_script_is_never_given_back();
     }
 }

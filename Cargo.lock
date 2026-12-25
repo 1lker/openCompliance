@@ -4077,7 +4077,6 @@ dependencies = [
  "url",
  "utoipa",
  "whatlang",
- "yaml-rust2",
  "zip",
 ]
 
@@ -4818,6 +4817,7 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "yaml-rust2",
  "zip",
 ]
 

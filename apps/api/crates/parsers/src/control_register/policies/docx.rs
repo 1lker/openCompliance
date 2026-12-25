@@ -26,7 +26,7 @@ use super::{CONTENT_MAX, allowed_content_char};
 use crate::limits;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum DocxError {
+pub enum DocxError {
     /// Not a Word document this reader can read.
     Invalid,
     /// A part unpacks to more than an import request may carry, or the text is longer than a
@@ -1084,7 +1084,7 @@ impl<'a> Converter<'a> {
 }
 
 /// The document's text as Markdown.
-pub(super) fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
+pub fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
     let mut package = Package::open(bytes)?;
     let main = match package.part("_rels/.rels")? {
         Some(xml) => relationships(&xml)?

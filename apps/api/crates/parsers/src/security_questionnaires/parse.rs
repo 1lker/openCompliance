@@ -124,7 +124,7 @@ pub struct SheetPreview {
 }
 
 /// A row's filled cells by 0-based column.
-pub(super) type Row = BTreeMap<u32, String>;
+pub type Row = BTreeMap<u32, String>;
 
 /// The longest header or sample text a preview carries.
 const PREVIEW_TEXT_MAX: usize = 120;
@@ -268,12 +268,12 @@ fn is_ours(name: &str, words: &[String]) -> bool {
 }
 
 /// Whether a cell or a line says nothing but that an answer goes beside or below it.
-pub(super) fn names_answer(cell: &str) -> bool {
+pub fn names_answer(cell: &str) -> bool {
     is_ours(without_brackets(cell), &WORDS.answer)
 }
 
 /// Whether a cell says that the question itself stands beside it.
-pub(super) fn heads_question(cell: &str) -> bool {
+pub fn heads_question(cell: &str) -> bool {
     is_plain_question(without_brackets(cell))
 }
 
@@ -1036,7 +1036,7 @@ fn is_closed(title: &str) -> bool {
 }
 
 /// The same for a line of its own in a document.
-pub(super) fn is_closing_line(line: &str) -> bool {
+pub fn is_closing_line(line: &str) -> bool {
     is_closed(line) || has_phrase(line, &WORDS.titles)
 }
 
@@ -1076,14 +1076,14 @@ fn is_not_ours(cell: &str) -> bool {
 
 /// Whether a form field's label only names an answer or a comment, such as "Answer 3", and so
 /// asks nothing.
-pub(super) fn is_answer_label(label: &str) -> bool {
+pub fn is_answer_label(label: &str) -> bool {
     let name = label.replace(char::is_numeric, "");
     is_ours(&name, &WORDS.answer) || is_ours(&name, &WORDS.comment)
 }
 
 /// Whether a form field's label says that the customer fills it in. A word such as "internal" in a
 /// whole question says nothing about that.
-pub(super) fn is_theirs_label(label: &str) -> bool {
+pub fn is_theirs_label(label: &str) -> bool {
     !asks(label) && (is_closed(label) || (is_short(label) && is_theirs(label)))
 }
 
@@ -1161,7 +1161,7 @@ fn is_sentence(cell: &str) -> bool {
 }
 
 /// Whether a cell asks something, with or without a hint such as "(Yes/No)" after it.
-pub(super) fn asks(cell: &str) -> bool {
+pub fn asks(cell: &str) -> bool {
     [cell, without_brackets(cell)]
         .iter()
         .any(|cell| cell.trim_end().ends_with(['?', '？']))
@@ -1843,7 +1843,7 @@ fn columns(rows: &[(u32, Row)], header_row: Option<u32>) -> Vec<ColumnPreview> {
     columns.into_values().collect()
 }
 
-pub(super) fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
+pub fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
     // A byte order mark shows as nothing, so alone it is no text.
     let value =
         value.trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
@@ -2672,5 +2672,9 @@ mod tests {
                 Err(ParseFailure::UnknownChoice)
             );
         }
+        super::super::workbook::tests::only_the_answer_cells_change_and_no_answer_becomes_a_formula(
+        );
+        super::super::document::tests::only_the_answer_places_change_and_a_tick_box_takes_no_answer(
+        );
     }
 }

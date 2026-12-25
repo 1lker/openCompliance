@@ -1,14 +1,13 @@
 //! Importing existing policies: a Markdown or Word file becomes a new policy draft with the file's
 //! text as Markdown, titled by its first heading or else by its file name.
 
-mod docx;
-
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
 use base64::Engine;
+use open_compliance_parsers::control_register::policies::docx;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::Deserialize;
 use utoipa::ToSchema;
