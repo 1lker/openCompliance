@@ -37,7 +37,7 @@ use super::{
         IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
         KmsKey, LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter,
-        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
+        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents, MetadataService,
         MetricTransformation, MskCluster, NetworkInterface, Organization, OrganizationStatus, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
         PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService,
@@ -3943,8 +3943,9 @@ mod lease {
     use sqlx::PgPool;
 
     use super::{
-        ACCOUNT, Fake, db_instance, db_resource, details, evaluated_in, healthy, kms, lease, page,
-        regions, stored,
+        ACCOUNT, EU, Fake, US, db_instance, db_resource, details, evaluated_in,
+        fixtures::{LINUX_INSTANCE_ID, WIN_INSTANCE_ID, ec2_instance, gd_ec2_coverage},
+        healthy, kms, lease, page, regions, stored,
     };
     use crate::{
         access,
@@ -3959,7 +3960,7 @@ mod lease {
             store_run,
         },
         connector_contract::{
-            Outcome, Provider,
+            Outcome, Provider, RuleIdentity,
             health::{self, HealthChange, HealthState},
         },
     };
@@ -4266,6 +4267,7 @@ mod lease {
 
         a_resource_left_out_proves_nothing_fixed(&pool, &config, &workspace).await;
         super::a_server_a_function_and_a_cluster_left_out().await;
+        a_pass_proves_only_what_it_tested_again(&pool, &config, &workspace).await;
     }
 
     /// A database fails, then a member leaves it out: the next run passes on the others, names it,
@@ -4296,18 +4298,7 @@ mod lease {
         .execute(pool)
         .await
         .unwrap();
-        sqlx::query(
-            "INSERT INTO remediation_tasks
-                (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
-                 owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
-             VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
-                     'priya', 'priya', 'priya', 'medium', current_date, current_date)",
-        )
-        .bind(workspace)
-        .bind(&failure.0)
-        .execute(pool)
-        .await
-        .unwrap();
+        open_task(pool, workspace, &failure.0).await;
         sqlx::query(
             "WITH listed AS (
                  INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
@@ -4649,18 +4640,123 @@ mod lease {
         )
         .await
         .unwrap();
+        latest_check(pool, &config.workspace, rules::RDS_ENCRYPTED).await
+    }
+
+    /// The latest check of the test `rule` with its result.
+    async fn latest_check(pool: &PgPool, workspace: &str, rule: RuleIdentity) -> (String, String) {
         sqlx::query_as(
             "SELECT checks.id, checks.status::text FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE record.workspace_id = $1 AND record.rule_id = $2 AND record.target_id = $3
              ORDER BY checks.checked_at DESC LIMIT 1",
         )
-        .bind(&config.workspace)
-        .bind(rules::RDS_ENCRYPTED.id)
+        .bind(workspace)
+        .bind(rule.id)
         .bind(ACCOUNT)
         .fetch_one(pool)
         .await
         .unwrap()
+    }
+
+    /// Opens a task on the failed check `failure`.
+    async fn open_task(pool: &PgPool, workspace: &str, failure: &str) {
+        sqlx::query(
+            "INSERT INTO remediation_tasks
+                (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                 owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+             VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
+                     'priya', 'priya', 'priya', 'medium', current_date, current_date)",
+        )
+        .bind(workspace)
+        .bind(failure)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// A pass closes the task on a failure only when its run tested again what had failed: not while
+    /// the server is stopped, nor while a service is judged in another Region alone. A member may
+    /// close it by decision until a run tests it again, or no longer finds the server.
+    async fn a_pass_proves_only_what_it_tested_again(
+        pool: &PgPool,
+        config: &Config,
+        workspace: &str,
+    ) {
+        let rule = rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE;
+        let servers = |region: &str, running: [bool; 2]| {
+            let ids = [LINUX_INSTANCE_ID, WIN_INSTANCE_ID];
+            let listed = ids.into_iter().zip(running);
+            let listed = listed.map(|(id, running)| ec2_instance(id, running, false, false));
+            ((region.to_owned(), None), page(listed.collect()))
+        };
+        let mut monitoring_off = healthy();
+        let detector = (EU.to_owned(), format!("detector-{EU}"));
+        let off = monitoring_off
+            .guardduty_detector
+            .get_mut(&detector)
+            .unwrap();
+        off.as_mut().unwrap().features.pop();
+        let mut idle_region = monitoring_off.clone();
+        idle_region.ec2_instances.extend([servers(EU, [false; 2])]);
+
+        let mut unhealthy = healthy();
+        let sick = gd_ec2_coverage(LINUX_INSTANCE_ID, "UNHEALTHY", None, None, None);
+        let well = gd_ec2_coverage(WIN_INSTANCE_ID, "HEALTHY", None, None, None);
+        unhealthy.guardduty_coverage.insert(
+            (US.to_owned(), format!("detector-{US}"), None),
+            page(vec![sick, well.clone()]),
+        );
+        let mut stopped = unhealthy.clone();
+        stopped.ec2_instances.extend([servers(US, [false, true])]);
+        let mut deleted = unhealthy.clone();
+        let remaining = page(vec![ec2_instance(WIN_INSTANCE_ID, true, false, false)]);
+        deleted
+            .ec2_instances
+            .insert((US.to_owned(), None), remaining);
+        deleted.guardduty_coverage.insert(
+            (US.to_owned(), format!("detector-{US}"), None),
+            page(vec![well]),
+        );
+
+        /// After the runs of the test on what a member left out.
+        const FIRST_RUN_MINUTES: i64 = 20;
+        let both = regions();
+        let us_only = vec![US.to_owned()];
+        let mut failure = String::new();
+        for (minutes, (run, fake, read_regions, status, proves)) in (FIRST_RUN_MINUTES..).zip([
+            ("monitoring off", &monitoring_off, &both, "failed", false),
+            ("no server runs there", &idle_region, &both, "passed", false),
+            ("Region not read", &healthy(), &us_only, "passed", false),
+            ("monitoring on", &healthy(), &both, "passed", true),
+            ("server unhealthy", &unhealthy, &both, "failed", false),
+            ("server stopped", &stopped, &both, "passed", false),
+            ("server deleted", &deleted, &both, "passed", true),
+        ]) {
+            let started_at = Utc::now() + chrono::Duration::minutes(minutes);
+            let mut read = collected_from(config, fake, started_at).await;
+            read.accounts[0].reading.regions.clone_from(read_regions);
+            let mut connection = pool.acquire().await.unwrap();
+            store_run(
+                &mut connection,
+                config,
+                Trigger::Manual,
+                Some("priya"),
+                read,
+            )
+            .await
+            .unwrap();
+            let check = latest_check(pool, workspace, rule).await;
+            assert_eq!(check.1, status, "{run}");
+            if status == "failed" {
+                failure = check.0;
+                open_task(pool, workspace, &failure).await;
+                continue;
+            }
+            let (proof, closable, _) = proof_of(pool, workspace, &failure, &check.0).await;
+            assert_eq!(proof, proves.then_some(check.0), "{run}");
+            assert_eq!(closable, !proves, "{run}");
+        }
     }
 
     #[tokio::test]

@@ -253,6 +253,7 @@ fn settled(
             )
         }),
         failing_resources: Some(failing),
+        passed_over: Vec::new(),
     }
 }
 

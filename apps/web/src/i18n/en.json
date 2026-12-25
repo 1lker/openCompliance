@@ -350,6 +350,7 @@
     "testRetry": "Check the identity provider settings and try again.",
     "testNotFinished": "The test did not finish",
     "testNotFinishedHint": "The connection is unchanged. Check the identity provider settings and try again.",
+    "testServerBusyHint": "The connection is unchanged. The server was busy or failed on the way. Try again in a moment.",
     "delete": "Delete connection",
     "deleteTitle": "Delete SAML connection?",
     "deleteWarning": "This ends all SAML sessions, cancels pending sign-ins and removes domain enforcement. Members can use the server’s existing sign-in method.",
@@ -530,6 +531,14 @@
     "provider_no_member": {
       "title": "That account does not belong to a member here",
       "description": "Ask an administrator to add you with the email address of that account, or sign in another way."
+    },
+    "too_many_attempts": {
+      "title": "Too many sign-in attempts",
+      "description": "Wait up to half an hour, then try again."
+    },
+    "server_busy": {
+      "title": "The server could not finish that sign-in",
+      "description": "Nothing was changed. Try again in a moment. If it keeps happening, ask an administrator."
     }
   },
   "session": {

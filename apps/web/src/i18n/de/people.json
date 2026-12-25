@@ -466,6 +466,7 @@
     "saveDeadline": "Frist speichern",
     "daysAfterTheEndDate": "Tage nach dem Enddatum",
     "zeroDaysHint": "0 bedeutet bis zum Ablauf des letzten Tages. Die meisten Zugriffsrichtlinien sehen 1 vor.",
+    "deadlineEffect": "Die neue Frist gilt auch für frühere Austritte.",
     "addASystem": "System hinzufügen",
     "checklistItemAdded": "Checklistenpunkt hinzugefügt.",
     "systemAdded": "System hinzugefügt.",

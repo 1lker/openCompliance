@@ -349,6 +349,24 @@ pub(crate) const CLOUDFRONT_WAF: RuleIdentity = identity(
     "Every enabled CloudFront distribution has an AWS WAF web ACL.",
 );
 
+pub(crate) const EC2_IMDSV2: RuleIdentity = identity(
+    "aws-ec2-imdsv2-required",
+    "aws-ec2-imdsv2-required@1",
+    "aws-ec2-imdsv2-required",
+    &["ec2:DescribeRegions", "ec2:DescribeInstances"],
+    "EC2 instances require IMDSv2",
+    "Every EC2 instance answers metadata requests only with a session token (IMDSv2) or not at all, in every selected Region.",
+);
+
+pub(crate) const S3_HTTPS_ONLY: RuleIdentity = identity(
+    "aws-s3-buckets-https-only",
+    "aws-s3-buckets-https-only@1",
+    "aws-s3-buckets-https-only",
+    &["s3:ListAllMyBuckets", "s3:GetBucketPolicy"],
+    "S3 buckets require HTTPS",
+    "The policy of every general purpose S3 bucket refuses all requests over plain HTTP.",
+);
+
 pub(crate) const RDS_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
     "aws-rds-snapshots-not-public",
     "aws-rds-snapshots-not-public@1",
@@ -1305,7 +1323,7 @@ pub(crate) const SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET: RuleIdentity = identity(
 );
 
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 85] = [
+pub const ALL: [RuleIdentity; 87] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -1391,6 +1409,8 @@ pub const ALL: [RuleIdentity; 85] = [
     ACM_CERTIFICATES,
     CLOUDFRONT_HTTPS,
     CLOUDFRONT_WAF,
+    EC2_IMDSV2,
+    S3_HTTPS_ONLY,
 ];
 
 /// Historical `@1` versions of the ten parameterized AWS Essential Eight rules, kept so older
@@ -1858,6 +1878,38 @@ pub const CATALOG_CLOUDFRONT_WAF: CatalogRule = catalog(
         passes_when: "Every enabled distribution has a web ACL. Not applicable when the account has no enabled distribution.",
         fails_when: "An enabled distribution has no web ACL; the result names it.",
         insufficient_when: "A distribution with a web ACL serves several tenants, each of which may turn the web ACL off, or CloudFront did not report the web ACL. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
+    }],
+);
+
+pub const CATALOG_EC2_IMDSV2: CatalogRule = catalog(
+    EC2_IMDSV2,
+    REGION_SCOPE,
+    "First update the software on each instance named here that still uses IMDSv1. Then choose Actions, Instance settings, Modify instance metadata options in the EC2 console and set IMDSv2 to Required. Set it in the launch template too, or a new instance brings the fault back.",
+    &[RuleVersion {
+        version: EC2_IMDSV2.version,
+        why_it_matters: Some(
+            "Through a flaw in a web application, an attacker can fetch the server's AWS credentials when no token is needed.",
+        ),
+        checks: "The metadata options of every EC2 instance in each selected Region, stopped ones included, as Security Hub CSPM EC2.8 does. An instance whose metadata service is off meets the test too. Terminated instances are skipped.",
+        passes_when: "Every instance requires IMDSv2 or has its metadata service off, in every selected Region. Not applicable when there is no instance in any selected Region.",
+        fails_when: "An instance also answers without a token (IMDSv1); the result names it.",
+        insufficient_when: "EC2 did not report the metadata options of an instance, or is still applying a change to them. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
+    }],
+);
+
+pub const CATALOG_S3_HTTPS_ONLY: CatalogRule = catalog(
+    S3_HTTPS_ONLY,
+    "Every general purpose S3 bucket of the connected AWS account, whatever Regions are selected.",
+    "Add a statement to the policy of each bucket named here that denies s3:* to everyone, on the bucket and its objects, when aws:SecureTransport is false. A bucket that serves a website from its S3 website address works only over HTTP: put CloudFront in front of it, or leave it out of the tests with the reason.",
+    &[RuleVersion {
+        version: S3_HTTPS_ONLY.version,
+        why_it_matters: Some(
+            "Over plain HTTP, others on the network can read or change the files on their way.",
+        ),
+        checks: "The policy of every general purpose bucket, as Security Hub CSPM S3.5 does: whether it denies every action to everyone over plain HTTP (aws:SecureTransport false), on the bucket and all its objects.",
+        passes_when: "Every bucket has such a policy. Not applicable when the account has no bucket.",
+        fails_when: "A bucket has no policy, or its policy refuses no or only some requests over plain HTTP; the result names it.",
+        insufficient_when: "A policy limits plain HTTP in a form this test cannot judge, or could not be parsed. Also when a call was denied, for example because the role lacks a permission or the bucket's own policy blocks it, AWS limited requests, or AWS did not answer. The result names the bucket.",
     }],
 );
 

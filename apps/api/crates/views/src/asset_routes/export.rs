@@ -11,7 +11,7 @@ use open_compliance_core::register_csv_export::{
 use serde_json::Value;
 
 use super::{
-    ASSET_COLUMNS, Asset, ConnectorDecision, FILTERS, FilterQuery, Filters, OPENAPI_TAG,
+    ASSET_COLUMNS, Asset, ConnectorDecision, FILTERS, FilterQuery, Filters, OPENAPI_TAG, ORDER,
     RECORD_DETAILS,
 };
 use crate::{ApiError, AppError, AppState, access, errors, limits::EXPORT_ROWS_MAX};
@@ -112,7 +112,7 @@ pub async fn export(
     let sql = format!(
         "SELECT {ASSET_COLUMNS}, {RECORD_DETAILS}
          FROM assets asset WHERE {FILTERS}
-         ORDER BY lower(asset.name), asset.id LIMIT $10"
+         ORDER BY {ORDER} LIMIT $11"
     );
     let assets = filters
         .bind(
