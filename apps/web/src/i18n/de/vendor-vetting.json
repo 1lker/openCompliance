@@ -29,8 +29,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "Öffentliche Meldungen zu Datenlecks",
-  "breachesNone": "Für diese Domain ist kein Datenleck verzeichnet.",
-  "breachesUnread": "Der Katalog der Datenlecks wurde nicht ausgelesen.",
   "breachesUnreadable_one": "{{number}} verzeichnetes Datenleck konnte nicht gelesen werden.",
   "breachesUnreadable_other": "{{number}} verzeichnete Datenlecks konnten nicht gelesen werden.",
   "breachAccounts_one": "{{number}} Konto",

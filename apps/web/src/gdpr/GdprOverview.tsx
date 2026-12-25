@@ -144,7 +144,8 @@ function OverviewTiles({ data, notMetHref }: { data: GdprReadinessResponse; notM
   );
 
   const vendorsHref = workspaceHref("vendors");
-  const processorsTile = processors.personalDataVendors === 0 && processors.activitiesWithTransfers === 0 ? (
+  const dataNotRecorded = processors.dataNotRecorded > 0 ? t("gdpr.dataNotRecorded", quantity(processors.dataNotRecorded)) : undefined;
+  const processorsTile = processors.personalDataVendors === 0 && processors.dataNotRecorded === 0 && processors.activitiesWithTransfers === 0 ? (
     <StatTile
       label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
       value={<NothingRecorded />}
@@ -155,12 +156,13 @@ function OverviewTiles({ data, notMetHref }: { data: GdprReadinessResponse; notM
     <StatTile
       label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
       value={<Count>{t("gdpr.vendors", quantity(processors.personalDataVendors))}</Count>}
+      unit={dataNotRecorded}
       facts={[
         <Fact key="agreement">{t("gdpr.withoutAgreement", quantity(processors.withoutAgreement))}</Fact>,
         <Fact key="safeguard">{t("gdpr.withoutSafeguard", quantity(processors.transfersWithoutSafeguard))}</Fact>,
       ]}
       href={vendorsHref}
-      linkLabel={t("gdpr.processorsLink", quantity(processors.withoutAgreement))}
+      linkLabel={[t("gdpr.processorsLink", quantity(processors.withoutAgreement)), dataNotRecorded].filter(Boolean).join(", ")}
     />
   );
 

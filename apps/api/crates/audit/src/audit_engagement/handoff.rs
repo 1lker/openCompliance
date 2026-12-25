@@ -64,6 +64,7 @@ use crate::{
     people::profile_display_name_sql,
     validation::positive_id,
 };
+use open_compliance_core::csv_export::CsvSeparator;
 
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
 pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -1349,7 +1350,7 @@ async fn assemble(
             snapshot.round_number,
             "json",
         );
-        let csv_bytes = render_csv(&snapshot)?;
+        let csv_bytes = render_csv(&snapshot, CsvSeparator::Comma)?;
         let json_bytes = render_json(&snapshot)?;
         artifacts.push(PackageArtifact {
             path: csv_file.clone(),

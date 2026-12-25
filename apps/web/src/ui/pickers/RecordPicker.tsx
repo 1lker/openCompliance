@@ -441,7 +441,7 @@ export function RecordPicker({
           </div>
         </>
       )}
-      {atLimit && limit !== undefined && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
+      {atLimit && limit !== undefined && limit > 1 && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
       {hasMore && !loading && (
         <Button
           label={translate("moreRecordsToLoad", { noun })}
