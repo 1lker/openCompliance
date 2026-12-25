@@ -2157,7 +2157,6 @@
       "backfill": "Compléter une période plus courte",
       "updateFailed": "Impossible de mettre à jour la planification. Réessayez.",
       "runsFailed": "Impossible de charger les exécutions. Réessayez.",
-      "disableSchedule": "Désactiver la planification",
       "latestRuns": "Dernières exécutions",
       "olderRuns": "Exécutions antérieures",
       "githubSchedule": "Planification GitHub",

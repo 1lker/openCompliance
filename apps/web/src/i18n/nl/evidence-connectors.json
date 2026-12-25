@@ -2117,7 +2117,6 @@
       "backfill": "Kortere periode aanvullen",
       "updateFailed": "Kan de planning niet bijwerken. Probeer het opnieuw.",
       "runsFailed": "Kan de uitvoeringen niet laden. Probeer het opnieuw.",
-      "disableSchedule": "Planning uitschakelen",
       "latestRuns": "Laatste uitvoeringen",
       "olderRuns": "Eerdere uitvoeringen",
       "githubSchedule": "GitHub-planning",
