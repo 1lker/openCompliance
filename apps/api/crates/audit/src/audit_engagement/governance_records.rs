@@ -281,6 +281,7 @@ pub async fn raise_nonconformity(
         Json(NonconformityResponse {
             access: member,
             nonconformity,
+            reported_done_by: None,
         }),
     ))
 }

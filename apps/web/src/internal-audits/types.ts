@@ -428,6 +428,8 @@ export type NonconformityDetail = {
     title: string;
   } | null;
   effectivenessReviews: EffectivenessReview[];
+  /** Whose work the action was when it was last reported done; they cannot review it, also after a handover. */
+  reportedDoneBy: PersonRecord | null;
   revisionCount: number;
 };
 

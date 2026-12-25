@@ -392,9 +392,9 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
         "{rev_nc_list}"
     );
 
-    // The owner reports the action done and hands it over: neither they nor the new owner may
-    // find it effective.
-    for (request_id, owner, expected) in [("nc-done", "op-a", 2), ("nc-handover", "op-b", 3)] {
+    // The owner reports the action done and gives it to somebody else in the same save: neither
+    // of the two may find it effective, and the answer names the one it goes back to.
+    let revise = async |request_id: &str, owner: &str, expected: i32| {
         let (status, revised) = post(
             &app,
             &format!("/api/nonconformities/{nc_id}/revisions"),
@@ -415,9 +415,10 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "{revised}");
-    }
-    for (member, cookie) in [("op-a", &op_a), ("op-b", &op_b)] {
-        let refused = post(
+        assert_eq!(revised["reportedDoneBy"]["id"], "op-a", "{revised}");
+    };
+    let review = async |member: &str, cookie: &str, expected: i32| {
+        post(
             &app,
             &format!("/api/nonconformities/{nc_id}/effectiveness-reviews"),
             cookie,
@@ -425,15 +426,18 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
                 "workspaceId": workspace,
                 "memberId": member,
                 "requestId": "nc-own-review",
-                "expectedRevision": 4,
+                "expectedRevision": expected,
                 "reviewedOn": today,
                 "outcome": "effective",
                 "notes": "Reviewed."
             }),
         )
-        .await;
+        .await
+    };
+    revise("nc-done", "op-b", 2).await;
+    for (member, cookie) in [("op-a", &op_a), ("op-b", &op_b)] {
         assert_eq!(
-            refused,
+            review(member, cookie, 3).await,
             (
                 StatusCode::CONFLICT,
                 json!({ "error": "same_person_effectiveness_review" })
@@ -441,6 +445,11 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
             "{member}"
         );
     }
+    // A team of two is not stuck: the action goes back to its earlier owner, and the other one
+    // reviews it.
+    revise("nc-back", "op-a", 3).await;
+    let (status, reviewed) = review("op-b", &op_b, 4).await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
 }
 
 #[tokio::test]

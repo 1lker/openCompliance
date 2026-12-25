@@ -1166,6 +1166,7 @@ function decodeNonconformityDetail(payload: Record<string, unknown>, access: Wor
     },
     ...sources,
     effectivenessReviews,
+    reportedDoneBy: decodePerson(payload.reportedDoneBy),
     revisionCount,
   };
 }

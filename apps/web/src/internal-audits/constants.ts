@@ -138,9 +138,11 @@ export const DECISION_CATEGORY_LABELS: Record<ManagementReviewDecisionCategory, 
 export function isReadyForEffectivenessReview(
   memberId: string,
   nc: { status: NonconformityStatus; ownerMemberId: string; correctiveAction: string | null },
+  reportedDoneBy: { id: string } | null,
 ): boolean {
   return nc.status === "action_completed"
     && nc.ownerMemberId !== memberId
+    && reportedDoneBy?.id !== memberId
     && Boolean(nc.correctiveAction?.trim());
 }
 

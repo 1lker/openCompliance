@@ -184776,7 +184776,8 @@
         "type": "object",
         "required": [
           "access",
-          "nonconformity"
+          "nonconformity",
+          "reportedDoneBy"
         ],
         "properties": {
           "access": {
@@ -184784,6 +184785,17 @@
           },
           "nonconformity": {
             "$ref": "#/components/schemas/NonconformityDetail"
+          },
+          "reportedDoneBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Whose work the action was when it was last reported done. They cannot review its\neffectiveness, also after a handover. Null in a shared or an earlier revision."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

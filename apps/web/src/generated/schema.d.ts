@@ -38106,6 +38106,7 @@ export interface components {
         NonconformityResponse: {
             access: components["schemas"]["Member"];
             nonconformity: components["schemas"]["NonconformityDetail"];
+            reportedDoneBy: components["schemas"]["PersonRef"] | null;
         };
         /** @description A nonconformity as one of its revisions recorded it. */
         NonconformityRevision: components["schemas"]["NonconformitySummary"] & {
