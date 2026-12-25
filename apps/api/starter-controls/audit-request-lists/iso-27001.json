@@ -10,8 +10,8 @@
   "requests": [
     {
       "id": "isms-scope",
-      "title": "Scope of the information security management system",
-      "detail": "The boundaries, locations, systems and teams covered, and what is left out and why.",
+      "title": "What the security program covers and what it leaves out",
+      "detail": "The locations, systems and teams it includes, where it meets outside parties, and the reason for anything left out.",
       "kind": "point_in_time",
       "items": [
         "program-scope-and-context/scope-statement",
@@ -31,18 +31,19 @@
     {
       "id": "isms-processes",
       "title": "How the management system runs through the year",
-      "detail": "Its processes, how they connect, and the calendar of recurring work.",
+      "detail": "Its processes, how they connect, the calendar of recurring work, and records that the work was done as planned.",
       "kind": "point_in_time",
       "items": [
         "program-operation/program-process-map",
         "program-operation/program-calendar",
-        "operational-planning/process-criteria"
+        "operational-planning/process-criteria",
+        "operational-planning/process-records"
       ]
     },
     {
       "id": "security-policies",
-      "title": "Information security policy and topic policies, with approvals",
-      "detail": "The versions in force, when management approved them and where staff read them.",
+      "title": "The security policies in force and who approved them",
+      "detail": "The main policy and those on single topics, when management approved them, and where staff read them.",
       "kind": "point_in_time",
       "items": [
         "security-policy/information-security-policy",
@@ -230,17 +231,18 @@
     },
     {
       "id": "legal-requirements",
-      "title": "Legal, regulatory and contract requirements",
-      "detail": "",
+      "title": "Laws, contracts and licences the company has to follow",
+      "detail": "Which ones apply and how each is met. Include the licences held for software and other material of others.",
       "kind": "point_in_time",
       "items": [
         "legal-requirements/legal-requirements-register",
-        "legal-requirements/customer-contract-commitments"
+        "legal-requirements/customer-contract-commitments",
+        "legal-requirements/licence-compliance"
       ]
     },
     {
       "id": "outside-contacts",
-      "title": "Contacts with authorities and security groups",
+      "title": "Who the company would call at an authority, and the expert groups it follows",
       "detail": "",
       "kind": "point_in_time",
       "items": [
@@ -251,8 +253,8 @@
     {
       "id": "threat-intelligence",
       "title": "Threat information collected and how it is used",
-      "detail": "",
-      "kind": "sample",
+      "detail": "The sources followed, and recent examples of what was read and what came of it.",
+      "kind": "point_in_time",
       "items": [
         "threat-intelligence/threat-sources",
         "threat-intelligence/threat-reviews"
@@ -270,8 +272,8 @@
     },
     {
       "id": "asset-inventory",
-      "title": "Inventory of information and assets with owners",
-      "detail": "",
+      "title": "List of data, systems and equipment, each with its owner",
+      "detail": "A complete list, for sampling, with the date it was last checked.",
       "kind": "population",
       "items": [
         "asset-inventory/asset-inventory",
@@ -291,12 +293,13 @@
     },
     {
       "id": "acceptable-use",
-      "title": "Acceptable use rules and staff acknowledgements",
-      "detail": "",
+      "title": "Staff acceptance of the policies and of the rules for using company equipment",
+      "detail": "The rules, and the dated acceptance of sampled people.",
       "kind": "sample",
       "items": [
         "acceptable-use/acceptable-use-policy",
-        "acceptable-use/acceptable-use-acknowledgements"
+        "acceptable-use/acceptable-use-acknowledgements",
+        "security-policy/policy-acknowledgements"
       ]
     },
     {
@@ -312,11 +315,12 @@
     {
       "id": "access-control",
       "title": "Access control rules and who can reach what",
-      "detail": "",
+      "detail": "Include the tools that can get around normal controls, and who may use them.",
       "kind": "point_in_time",
       "items": [
         "access-control-rules/access-control-policy",
-        "access-control-rules/role-permission-matrix"
+        "access-control-rules/role-permission-matrix",
+        "privileged-access/utility-program-restrictions"
       ]
     },
     {
@@ -386,22 +390,24 @@
     {
       "id": "incident-procedure",
       "title": "How security events are reported and handled",
-      "detail": "The plan, how staff report an event, and the latest exercise.",
+      "detail": "The plan, how staff report an event, how evidence of an incident is collected and kept, and the latest exercise.",
       "kind": "point_in_time",
       "items": [
         "incident-response/incident-response-plan",
         "incident-response/event-reporting-channel",
-        "incident-response/incident-exercises"
+        "incident-response/incident-exercises",
+        "incident-review/evidence-handling"
       ]
     },
     {
       "id": "incidents",
-      "title": "Security incidents and what was learned from them",
-      "detail": "",
+      "title": "Reported security events, those treated as incidents, and what was learned",
+      "detail": "A complete list, with who judged each event and why.",
       "kind": "population",
       "items": [
         "incident-response/incident-register",
-        "incident-review/post-incident-reviews"
+        "incident-review/post-incident-reviews",
+        "incident-response/event-triage-decisions"
       ]
     },
     {
@@ -439,11 +445,12 @@
     {
       "id": "independent-reviews",
       "title": "Independent reviews of security and checks against policy",
-      "detail": "",
+      "detail": "Include how audit tests on live systems are agreed, so that they do not disturb the service.",
       "kind": "point_in_time",
       "items": [
         "internal-audit/independent-reviews",
-        "internal-audit/compliance-checks"
+        "internal-audit/compliance-checks",
+        "internal-audit/audit-test-plan"
       ]
     },
     {
@@ -452,7 +459,8 @@
       "detail": "A complete list with dates, for sampling.",
       "kind": "population",
       "items": [
-        "leavers-and-movers/leaver-mover-list"
+        "leavers-and-movers/leaver-mover-list",
+        "background-checks/screening-results"
       ]
     },
     {
@@ -468,12 +476,13 @@
     },
     {
       "id": "leaver-records",
-      "title": "Access removal and returned equipment for sampled leavers",
-      "detail": "",
+      "title": "Access removal, returned equipment and lasting duties for sampled leavers",
+      "detail": "Include how each person was told which duties, such as confidentiality, continue after they left.",
       "kind": "sample",
       "items": [
         "leavers-and-movers/access-removal-evidence",
-        "leavers-and-movers/asset-return-records"
+        "leavers-and-movers/asset-return-records",
+        "leavers-and-movers/continuing-duties-notice"
       ]
     },
     {
@@ -498,24 +507,27 @@
     {
       "id": "physical-security",
       "title": "Physical security of offices and equipment",
-      "detail": "Entry controls, a clear desk and screen, and the hosting providers' own assurance.",
+      "detail": "Entry controls, how the premises are watched, the rules for rooms with sensitive work, a clear desk and screen, and the hosting providers' own assurance.",
       "kind": "point_in_time",
       "items": [
         "physical-access/site-perimeters",
         "physical-access/physical-access-review",
         "physical-access/provider-physical-assurance",
-        "acceptable-use/clear-desk-checks"
+        "acceptable-use/clear-desk-checks",
+        "physical-access/premises-monitoring",
+        "physical-access/secure-area-rules"
       ]
     },
     {
       "id": "equipment",
       "title": "Protection and upkeep of equipment and utilities",
-      "detail": "Hosting providers can answer this for equipment the company does not run.",
+      "detail": "Power, cooling and cabling, and the upkeep of equipment. Hosting providers can answer this for what the company does not run.",
       "kind": "point_in_time",
       "items": [
         "equipment-protection/environmental-protections",
         "equipment-protection/utility-protections",
-        "equipment-protection/maintenance-log"
+        "equipment-protection/maintenance-log",
+        "equipment-protection/cabling-protection"
       ]
     },
     {
@@ -543,12 +555,13 @@
     {
       "id": "configuration",
       "title": "Secure configurations and operating procedures",
-      "detail": "",
+      "detail": "Include the procedure for changing production systems.",
       "kind": "point_in_time",
       "items": [
         "configuration-management/configuration-baselines",
         "configuration-management/operating-procedures",
-        "configuration-management/software-installation-restrictions"
+        "configuration-management/software-installation-restrictions",
+        "change-approval/change-management-procedure"
       ]
     },
     {
@@ -608,12 +621,14 @@
     {
       "id": "network-security",
       "title": "Network security and separation",
-      "detail": "",
+      "detail": "The network and its filtering rules, what network providers promise on security, and how harmful websites are blocked.",
       "kind": "point_in_time",
       "items": [
         "network-security/network-diagram",
         "network-security/firewall-rules",
-        "network-security/firewall-rule-review"
+        "network-security/firewall-rule-review",
+        "network-security/network-service-agreements",
+        "network-security/web-filtering-settings"
       ]
     },
     {
@@ -631,12 +646,14 @@
     {
       "id": "secure-development",
       "title": "Secure development rules and code access",
-      "detail": "",
+      "detail": "The rules developers follow, the design principles behind them, the security requirements set before building, and who can reach the code.",
       "kind": "point_in_time",
       "items": [
         "secure-development/secure-development-policy",
         "secure-development/secure-coding-standard",
-        "source-code-access/repository-access-list"
+        "source-code-access/repository-access-list",
+        "secure-development/secure-engineering-principles",
+        "secure-development/security-requirements"
       ]
     },
     {
@@ -662,7 +679,7 @@
     },
     {
       "id": "environments",
-      "title": "Separation of development, test and production, and protection of test data",
+      "title": "How development and test systems, and the data in them, are kept apart from production",
       "detail": "",
       "kind": "point_in_time",
       "items": [
@@ -677,8 +694,7 @@
       "detail": "A complete list, for sampling.",
       "kind": "population",
       "items": [
-        "change-approval/deployment-log",
-        "change-approval/change-management-procedure"
+        "change-approval/deployment-log"
       ]
     },
     {

@@ -61,14 +61,16 @@ function countsFacts(requests: readonly ReadyRequest[]) {
   });
 }
 
-/** The ISO/IEC 27001 pack's framework, which an engagement of that type may leave unnamed. */
+/** The ISO/IEC 27001 pack's framework: the list for every audit of that type, whichever pack it is tied to. */
 const ISO_27001_FRAMEWORK = "iso-iec-27001";
 
-/** The list to open on: the one for the engagement's framework or type, else the first. */
+/** The list to open on: the one for the engagement's framework, else for its audit type, else the first. */
 function suggestedList(lists: readonly AuditRequestListSummary[] | undefined, engagement: AuditEngagement) {
-  const framework = engagement.frameworkPack?.framework
-    ?? (engagement.assuranceType?.startsWith("iso27001_") ? ISO_27001_FRAMEWORK : undefined);
-  return lists?.find((list) => framework !== undefined && list.frameworks.includes(framework)) ?? lists?.[0];
+  const listFor = (framework: string | undefined) =>
+    lists?.find((list) => framework !== undefined && list.frameworks.includes(framework));
+  return listFor(engagement.frameworkPack?.framework)
+    ?? listFor(engagement.assuranceType?.startsWith("iso27001_") ? ISO_27001_FRAMEWORK : undefined)
+    ?? lists?.[0];
 }
 
 /**
