@@ -29,25 +29,25 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
-  type FactItem,
   Facts,
   InlineFacts,
   InlineRow,
   ItemLines,
+  ListRow,
   MachineText,
   NestedWorkItemRow,
   Page,
   PageFailure,
   PageHeaderMenu,
-  ProseMeasure,
+  RecordTexts,
   Region,
   RegisterTable,
-  ListRow,
   Rows,
   TabPanel,
   TightStack,
   Timeline,
   TimelineEntry,
+  type FactItem,
 } from "../ui/layout";
 import { OutcomeBody, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -441,7 +441,7 @@ function BreachAssessmentTab({
       <Region title={t("supervisoryAuthorityNotification")} meta={t("gdprArt331And335")}>
         <ContentStack>
           <Facts placement="page" items={authoritySummaryItems} />
-          {authorityProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={authorityProseItems} /></ProseMeasure>}
+          {authorityProseItems.length > 0 && <RecordTexts items={authorityProseItems} />}
           {redacted && <Text color="secondary">{t("restrictedReasoningAndNotificationReferencesAreRedacted")}</Text>}
         </ContentStack>
       </Region>
@@ -449,7 +449,7 @@ function BreachAssessmentTab({
       <Region title={t("dataSubjectNotification")} meta={t("gdprArt34")}>
         <ContentStack>
           <Facts placement="page" items={dataSubjectSummaryItems} />
-          {dataSubjectProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={dataSubjectProseItems} /></ProseMeasure>}
+          {dataSubjectProseItems.length > 0 && <RecordTexts items={dataSubjectProseItems} />}
           {redacted && <Text color="secondary">{t("restrictedDecisionReasoningIsRedactedForAudit")}</Text>}
         </ContentStack>
       </Region>
@@ -729,8 +729,7 @@ function DetailsTab({
           <ContentStack>
             {recordLinkItems.length > 0 && <Facts placement={narrow ? "stack" : "page"} items={recordLinkItems} />}
             {incident.engagements.length > 0 && (
-              <Facts
-                placement="stack"
+              <RecordTexts
                 items={[
                   {
                     label: t("auditEngagements"),

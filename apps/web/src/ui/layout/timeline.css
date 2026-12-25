@@ -99,7 +99,7 @@
 
 /* Who and when close the name's line, so the names and texts keep the left column to themselves. */
 .oc-timeline-head > .oc-facts-line {
-  max-inline-size: 22rem;
+  max-inline-size: 26rem;
   font-size: 0.8125rem;
   line-height: 1.375rem;
   justify-content: flex-end;
