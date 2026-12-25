@@ -321,7 +321,8 @@ async fn sources(
             Source::Connected(reader) => (
                 Some(
                     schedule::connection(&mut *db, state, connections, workspace, known, &reader)
-                        .await?
+                        .await
+                        .map_err(database_unavailable)?
                         .scope,
                 ),
                 false,

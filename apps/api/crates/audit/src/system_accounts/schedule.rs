@@ -78,24 +78,24 @@ pub async fn read_due(
 
 /// What a reader was opened for.
 #[derive(PartialEq)]
-pub(super) struct Connection {
+pub(crate) struct Connection {
     /// The digest of what it reads, such as the organization, since it was last disconnected or
     /// its settings last came to name an account that may be another one.
-    pub(super) scope: String,
+    pub(crate) scope: String,
     /// The digest of the scope and of everything else an administrator can change, such as the secret.
     digest: String,
     /// The AWS accounts it reads: its own and those an administrator added.
     aws_accounts: Vec<String>,
 }
 
-pub(super) async fn connection(
+pub(crate) async fn connection(
     db: &mut PgConnection,
     state: &AppState,
     connections: &Connections,
     workspace: &str,
     provider: Provider,
     reader: &accounts::Reader,
-) -> Result<Connection, AppError> {
+) -> Result<Connection, sqlx::Error> {
     let account = connections.account(state, provider);
     let mut aws_accounts: Vec<String> = if provider == Provider::Aws {
         sqlx::query_scalar(
@@ -104,8 +104,7 @@ pub(super) async fn connection(
         )
         .bind(workspace)
         .fetch_all(&mut *db)
-        .await
-        .map_err(database_unavailable)?
+        .await?
     } else {
         Vec::new()
     };
@@ -116,8 +115,7 @@ pub(super) async fn connection(
     .bind(workspace)
     .bind(provider.as_str())
     .fetch_optional(db)
-    .await
-    .map_err(database_unavailable)?;
+    .await?;
     let scope = serde_json::json!([reader.scope(), account, generation.unwrap_or_default()]);
     let whole = serde_json::json!([scope, reader.connection(), aws_accounts]);
     aws_accounts.push(account);
@@ -156,7 +154,9 @@ async fn read_one(
             return tx.commit().await.map_err(database_unavailable);
         }
     };
-    let connection = connection(&mut tx, state, connections, workspace, provider, &reader).await?;
+    let connection = connection(&mut tx, state, connections, workspace, provider, &reader)
+        .await
+        .map_err(database_unavailable)?;
     let collected_at = reader
         .recorded()
         .then_some(reader.source.collected_at)
@@ -204,7 +204,8 @@ async fn read_one(
                 provider,
                 &snapshot.reader,
             )
-            .await?;
+            .await
+            .map_err(database_unavailable)?;
             if read_through != connection {
                 return Ok(());
             }

@@ -281,20 +281,27 @@ impl Connections {
         mut rows: Vec<ReviewIdentity>,
     ) -> Result<Vec<ReviewIdentity>, sqlx::Error> {
         let mut db = state.pool.acquire().await?;
-        let entra = self.source(&mut db, state, workspace, Provider::Entra);
-        if !matches!(entra.await?, Source::Connected(_)) {
+        let entra = Provider::Entra;
+        let Source::Connected(reader) = self.source(&mut db, state, workspace, entra).await? else {
             return Ok(rows);
-        }
+        };
+        // A list read before a reconnection may be another tenant's.
+        let connection = crate::system_accounts::schedule::connection(
+            &mut db, state, self, workspace, entra, &reader,
+        )
+        .await?;
         let known: BTreeMap<String, bool> = sqlx::query_as::<_, (String, bool, DateTime<Utc>)>(
             "SELECT account.account_key, account.mfa, source.read_at
              FROM system_accounts account
              JOIN system_account_sources source
                ON (source.workspace_id, source.provider) = (account.workspace_id, account.provider)
              WHERE (account.workspace_id, account.provider) = ($1, $2) AND account.mfa IS NOT NULL
-               AND account.last_listed_at = source.read_at AND account.superseded_at IS NULL",
+               AND account.last_listed_at = source.read_at AND account.superseded_at IS NULL
+               AND source.scope = $3",
         )
         .bind(workspace)
-        .bind(Provider::Entra.as_str())
+        .bind(entra.as_str())
+        .bind(&connection.scope)
         .fetch_all(&mut *db)
         .await?
         .into_iter()
