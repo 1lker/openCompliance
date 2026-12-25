@@ -34,6 +34,20 @@
       "hint": "Legen Sie fest, wer geschäftliche, technische und sicherheitsbezogene Fragen zu diesem Anbieter beantwortet.",
       "saved": "Ansprechpersonen aktualisiert"
     },
+    "ictContracts": {
+      "title": "IKT-Verträge",
+      "add": "IKT-Vertrag hinzufügen",
+      "edit": "IKT-Vertrag bearbeiten",
+      "empty": "Keine IKT-Verträge erfasst",
+      "saved": "IKT-Verträge aktualisiert"
+    },
+    "ictProvider": {
+      "title": "IKT-Dienstleister",
+      "add": "Angaben zum Dienstleister hinzufügen",
+      "edit": "Angaben zum Dienstleister bearbeiten",
+      "empty": "Keine Angaben zum Dienstleister erfasst",
+      "saved": "Angaben zum Dienstleister aktualisiert"
+    },
     "role": "Rolle",
     "member": "Mitglied des Arbeitsbereichs",
     "responsibility": "Zuständigkeit",
@@ -747,5 +761,6 @@
       "failed": "Die Apps in {{provider}} konnten beim letzten Lauf nicht gelesen werden. Der nächste Lauf versucht es erneut.",
       "not_read_yet": "Der nächste Lauf von {{provider}} liest die App-Liste."
     }
-  }
+  },
+  "doraRegister": "DORA-Register"
 }

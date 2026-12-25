@@ -150,6 +150,11 @@ impl RegisterCsv {
         }
     }
 
+    /// The file's text, for a file that goes into an archive.
+    pub fn into_text(self) -> String {
+        self.out
+    }
+
     /// The file as a download named after the register and today's date.
     pub fn download(self, register: &str) -> Response {
         attachment::response(

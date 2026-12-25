@@ -34,6 +34,20 @@
       "hint": "Indique quién atiende las cuestiones comerciales, técnicas y de seguridad de este proveedor.",
       "saved": "Partes interesadas actualizadas"
     },
+    "ictContracts": {
+      "title": "Contratos de TIC",
+      "add": "Añadir contrato de TIC",
+      "edit": "Editar contrato de TIC",
+      "empty": "No hay contratos de TIC registrados",
+      "saved": "Contratos de TIC actualizados"
+    },
+    "ictProvider": {
+      "title": "Proveedor de TIC",
+      "add": "Añadir datos del proveedor",
+      "edit": "Editar datos del proveedor",
+      "empty": "No hay datos del proveedor registrados",
+      "saved": "Datos del proveedor actualizados"
+    },
     "role": "Rol",
     "member": "Miembro del espacio de trabajo",
     "responsibility": "Responsabilidad",
@@ -762,5 +776,6 @@
       "failed": "No se pudieron leer las aplicaciones de {{provider}} en la última ejecución. La próxima lo intentará de nuevo.",
       "not_read_yet": "La próxima ejecución de {{provider}} leerá su lista de aplicaciones."
     }
-  }
+  },
+  "doraRegister": "Registro DORA"
 }

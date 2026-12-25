@@ -29,7 +29,8 @@ import { DocumentField } from "./DocumentField";
 import { formatInlineCount } from "./labels";
 import { stakeholderQuery } from "./queries";
 import {
-  agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Agreement, type Item, type Section, type SectionName,
+  agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Agreement, type PlainItem as Item, type PlainSectionName as SectionName,
+  type Section,
 } from "./sections";
 import { dataSharedLabels, type Vendor } from "./transport";
 import { useMissingInput } from "../ui/forms/useMissingInput";
@@ -67,7 +68,7 @@ type Props = {
 export function SectionDrawer({ section, base, index, access, vendor, busy, error, onAccessChange, onClose, onSave }: Props) {
   const { t } = useTranslation("vendors");
   const people = knownMembers(access, vendor);
-  const current = base.items[index];
+  const current = base.items[index] as Item | undefined;
   const available = stakeholderRoles.filter(role =>
     !base.items.some((item, i) => i !== index && "role" in item && item.role === role));
   const [initial] = useState<Item>(() => {

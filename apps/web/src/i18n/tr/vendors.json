@@ -34,6 +34,20 @@
       "hint": "Tedarikçiyle ilgili iş, teknik destek ve güvenlik konularından sorumlu kişileri belirleyin.",
       "saved": "Paydaşlar güncellendi"
     },
+    "ictContracts": {
+      "title": "BİT sözleşmeleri",
+      "add": "BİT sözleşmesi ekle",
+      "edit": "BİT sözleşmesini düzenle",
+      "empty": "Kayıtlı BİT sözleşmesi yok",
+      "saved": "BİT sözleşmeleri güncellendi"
+    },
+    "ictProvider": {
+      "title": "BİT sağlayıcısı",
+      "add": "Sağlayıcı bilgisi ekle",
+      "edit": "Sağlayıcı bilgisini düzenle",
+      "empty": "Kayıtlı sağlayıcı bilgisi yok",
+      "saved": "Sağlayıcı bilgisi güncellendi"
+    },
     "role": "Rol",
     "member": "Çalışma alanı üyesi",
     "responsibility": "Sorumluluk",
@@ -747,5 +761,6 @@
       "failed": "{{provider}} uygulamaları son çalıştırmada okunamadı. Sonraki çalıştırma yeniden dener.",
       "not_read_yet": "Sonraki {{provider}} çalıştırması uygulama listesini okur."
     }
-  }
+  },
+  "doraRegister": "DORA kaydı"
 }

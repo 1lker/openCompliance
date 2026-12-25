@@ -34,6 +34,20 @@
       "hint": "Geef aan wie zakelijke, technische en beveiligingsvragen over deze leverancier afhandelt.",
       "saved": "Belanghebbenden bijgewerkt"
     },
+    "ictContracts": {
+      "title": "ICT-contracten",
+      "add": "ICT-contract toevoegen",
+      "edit": "ICT-contract bewerken",
+      "empty": "Geen ICT-contracten vastgelegd",
+      "saved": "ICT-contracten bijgewerkt"
+    },
+    "ictProvider": {
+      "title": "ICT-aanbieder",
+      "add": "Gegevens aanbieder toevoegen",
+      "edit": "Gegevens aanbieder bewerken",
+      "empty": "Geen gegevens van de aanbieder vastgelegd",
+      "saved": "Gegevens aanbieder bijgewerkt"
+    },
     "role": "Rol",
     "member": "Lid van de werkruimte",
     "responsibility": "Verantwoordelijkheid",
@@ -747,5 +761,6 @@
       "failed": "De apps in {{provider}} konden bij de laatste uitvoering niet worden gelezen. De volgende uitvoering probeert het opnieuw.",
       "not_read_yet": "De volgende uitvoering van {{provider}} leest de lijst met apps."
     }
-  }
+  },
+  "doraRegister": "DORA-register"
 }

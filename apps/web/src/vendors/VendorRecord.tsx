@@ -80,7 +80,8 @@ import {
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
 import { TransferAssessments } from "./TransferAssessments";
-import { sectionNames, type SectionName } from "./sections";
+import { useKeepsDoraRegister } from "./dora/queries";
+import { ictSectionNames, sectionNames, type SectionName } from "./sections";
 import { VendorOutcome } from "./VendorOutcome";
 import { VendorSection, vendorSectionHeadingId } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
@@ -430,7 +431,7 @@ export function VendorRecord({
       )}
       {tab === "details" && (
         <Details key={vendor.id} onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
-          onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
+          onEditVendor={() => runTask("edit")} onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
       )}
       {tab === "signals" && (
         <VendorSignals key={`signals:${vendor.id}`} access={access} vendor={vendor} onAccessChange={onAccessChange} />
@@ -651,9 +652,9 @@ function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess
   );
 }
 
-function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAssessRisk }: {
+function Details({ onAccessChange, access, vendor, tiering, linkedSection, onEditVendor, onAssessRisk }: {
   onAccessChange: (error?: ApiError) => void;
-  access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onAssessRisk?: () => void;
+  access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onEditVendor: () => void; onAssessRisk?: () => void;
   /** The section the address names, brought into view once its records are read. */
   linkedSection?: SectionName | null;
 }) {
@@ -709,25 +710,27 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       : []),
   ];
   const keepsSections = reachesSection(access, "manageVendors");
+  const keepsDoraRegister = useKeepsDoraRegister(access);
+  const shownSections: readonly SectionName[] = keepsDoraRegister ? [...sectionNames, ...ictSectionNames] : sectionNames;
   const sectionReads = useQueries({
-    queries: sectionNames.map((section) => ({ ...vendorSectionQuery(access, vendor.id, section), enabled: keepsSections })),
+    queries: shownSections.map((section) => ({ ...vendorSectionQuery(access, vendor.id, section), enabled: keepsSections })),
   });
   // The section whose form or question is open, and whether it was a row then. It stays where it is until that closes,
   // so a colleague's change that arrives meanwhile cannot take the form down with what was typed.
   const [held, setHeld] = useState<{ section: SectionName; isRow: boolean; isOpen: boolean }>();
   // A section with nothing in it is one row of a single list; the one the address names keeps its place and heading.
   const isWithoutRecords = (section: SectionName) => {
-    const read = sectionReads[sectionNames.indexOf(section)];
+    const read = sectionReads[shownSections.indexOf(section)];
     return section !== linkedSection && !read?.isError && read?.data?.items.length === 0;
   };
   const isEmptySection = (section: SectionName) =>
     held?.isOpen && held.section === section ? held.isRow : isWithoutRecords(section);
   const vendorRecords = (section: SectionName, isRow: boolean) => (
     <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access} isRow={isRow}
-      isLinked={section === linkedSection} onAccessChange={onAccessChange}
+      isLinked={section === linkedSection} onEditVendor={onEditVendor} onAccessChange={onAccessChange}
       onOpenChange={(isOpen) => setHeld(isOpen ? { section, isRow, isOpen } : (last) => last && { ...last, isOpen })} />
   );
-  const emptySections = keepsSections ? sectionNames.filter(isEmptySection) : [];
+  const emptySections = keepsSections ? shownSections.filter(isEmptySection) : [];
   const emptyHeadingId = useId();
   // Once closed, a section with its first record moves up the page, and one without its last moves back. The button that
   // had the focus goes with the old place, so the focus follows to the new one.
@@ -768,7 +771,7 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       <Region title={tVendor("approvalAndContracts")}>
         <Facts placement="pane" aria-label={tVendor("approvalAndContracts")} items={agreementItems} />
       </Region>
-      {keepsSections && sectionNames.filter((section) => !isEmptySection(section)).map((section) => vendorRecords(section, false))}
+      {keepsSections && shownSections.filter((section) => !isEmptySection(section)).map((section) => vendorRecords(section, false))}
       {answers.length > 0 && (
         <Region title={tVendor("tierAnswers")}>
           <Facts placement="stack" aria-label={tVendor("tierAnswers")} items={answers} />

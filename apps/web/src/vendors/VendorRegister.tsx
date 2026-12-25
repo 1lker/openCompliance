@@ -40,6 +40,8 @@ import { VendorPeek } from "./VendorPeek";
 import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
 import { VendorRecord } from "./VendorRecord";
 import { VendorSuggestions } from "./VendorSuggestions";
+import { DoraRegisterList } from "./dora/DoraRegisterList";
+import { useKeepsDoraRegister } from "./dora/queries";
 import { VendorTabs } from "./VendorTabs";
 
 /** Bulk Reassign owner on the Vendors list: each moved vendor gets a new revision; ended vendors keep their owner. */
@@ -76,15 +78,19 @@ export default function VendorRegister({
   const verifiedRef = useRef(!verifyingNavigation);
   if (!verifyingNavigation) verifiedRef.current = true;
   const canManage = reachesSection(access, "manageVendors");
+  const keepsDoraRegister = useKeepsDoraRegister(access);
   const route = useMemo(() => {
     const parsed = parseVendorRoute(search);
     // Suggestions are for whoever may add a vendor; anyone else's link to them opens the register.
-    return parsed.view === "suggested" && !canManage ? { ...parsed, view: "all" as const } : parsed;
-  }, [search, canManage]);
+    // The register of information opens only where the workspace keeps one.
+    const isHidden = (parsed.view === "suggested" && !canManage) || (parsed.view === "dora" && !keepsDoraRegister);
+    return isHidden ? { ...parsed, view: "all" as const } : parsed;
+  }, [search, canManage, keepsDoraRegister]);
   const waitingForSession = !verifiedRef.current || (route.vendorId !== null && verifyingNavigation);
   const commentCounts = useCommentCounts(access, "vendor", !waitingForSession).data;
   const showsSuggestions = route.view === "suggested" && route.vendorId === null;
-  const vm = useVendors(waitingForSession || showsSuggestions ? null : route, onAccessChange);
+  const showsDoraRegister = route.view === "dora" && route.vendorId === null;
+  const vm = useVendors(waitingForSession || showsSuggestions || showsDoraRegister ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
   const [suggestion, setSuggestion] = useState<VendorSuggestion | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -122,7 +128,7 @@ export default function VendorRegister({
     },
   });
   const csv = useRegisterCsv("vendors",
-    vm.page.data && vm.page.data.total > 0 && route.view !== "suggested" ? vendorListParams({ ...route, view: route.view }) : null,
+    vm.page.data && vm.page.data.total > 0 && route.view !== "suggested" && route.view !== "dora" ? vendorListParams({ ...route, view: route.view }) : null,
     onAccessChange, vm.page.data?.total);
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
@@ -330,6 +336,19 @@ export default function VendorRegister({
         secondaryActions={secondaryActions}
         overlays={overlays}
         onAdd={openAdd}
+        onAccessChange={onAccessChange}
+      />
+    );
+  }
+
+  if (showsDoraRegister) {
+    return (
+      <DoraRegisterList
+        access={access}
+        tabs={<VendorTabs access={access} route={route} onRoute={(next) => navigate(next, true)} />}
+        primaryAction={primaryAction}
+        secondaryActions={secondaryActions}
+        overlays={overlays}
         onAccessChange={onAccessChange}
       />
     );
