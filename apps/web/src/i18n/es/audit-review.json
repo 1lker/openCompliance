@@ -360,6 +360,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "No se pudo recuperar o verificar la instantánea de evidencia archivada.",
   "dueFromAssessment": "Establece la fecha de vencimiento predeterminada a partir de la fecha de evaluación del informe original.",
   "dueFromRecord": "Establece la fecha de vencimiento predeterminada a partir del día en que se registró el hallazgo.",
+  "ownerSeesFinding": "En su tarea, y hasta que se cierre, el responsable lee el alcance del hallazgo, su gravedad y el resumen del último informe.",
   "assignRemediation": "Asignar corrección",
   "recordRegression": "Registrar regresión",
   "createFinding": "Crear hallazgo",

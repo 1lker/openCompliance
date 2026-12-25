@@ -13,13 +13,17 @@ CREATE OR REPLACE FUNCTION connector_repository_unread(
               AND run.workspace_id = workspace AND run.repository_id::text = known.repository_id
         ) scheduled
         CROSS JOIN LATERAL (
-            SELECT max(head.checked_at) AS read_at FROM live_connector_heads head
-            WHERE (head.workspace_id, head.provider, head.rule_id) = (workspace, provider_name, rule)
-              AND split_part(head.target_id, '#', 1) = known.repository_id
-              AND NOT EXISTS (
-                  SELECT 1 FROM github_organization_reads organization
-                  WHERE (organization.workspace_id, organization.check_id)
-                        = (head.workspace_id, head.check_id))
+            -- Not max(): beside NOT EXISTS it reads every result, this only the index's last ones.
+            SELECT (
+                SELECT head.checked_at FROM live_connector_heads head
+                WHERE (head.workspace_id, head.provider, head.rule_id) = (workspace, provider_name, rule)
+                  AND split_part(head.target_id, '#', 1) = known.repository_id
+                  AND NOT EXISTS (
+                      SELECT 1 FROM github_organization_reads organization
+                      WHERE (organization.workspace_id, organization.check_id)
+                            = (head.workspace_id, head.check_id))
+                ORDER BY head.checked_at DESC LIMIT 1
+            ) AS read_at
         ) recorded
         WHERE known.workspace_id = workspace AND known.provider = provider_name
           AND known.returned_at IS NOT NULL AND known.dropped_at IS NULL

@@ -25,10 +25,12 @@ export type TaskSyncTracker = {
   users: TaskSyncMappedUser[];
   links: TaskSyncLink[];
   readable: boolean;
+  /** Somebody mapped here is refused until an administrator who may manage them saves this again with its secret. */
+  saveAgain: boolean;
   /** When it was last saved in the app; absent when the server's file sets it. */
   updatedAt?: string;
 };
-export type TaskSyncSlack = { team: string; users: TaskSyncMappedUser[]; readable: boolean; updatedAt?: string };
+export type TaskSyncSlack = { team: string; users: TaskSyncMappedUser[]; readable: boolean; saveAgain: boolean; updatedAt?: string };
 
 export type TaskSyncSettings = {
   /** `file`: the server's JSON file sets task sync and the app shows it read-only. */
@@ -86,7 +88,7 @@ function decodeTracker(value: unknown): TaskSyncTracker | undefined {
     !isRecord(value) || !isOptionalText(value.openState) || !isOptionalText(value.doneState)
     || !Array.isArray(value.users) || !value.users.every(isUser)
     || !Array.isArray(value.links) || !value.links.every(isLink)
-    || typeof value.readable !== "boolean" || !isOptionalTimestamp(value.updatedAt)
+    || typeof value.readable !== "boolean" || typeof value.saveAgain !== "boolean" || !isOptionalTimestamp(value.updatedAt)
   ) {
     throw new Error("Invalid task sync tracker");
   }
@@ -96,6 +98,7 @@ function decodeTracker(value: unknown): TaskSyncTracker | undefined {
     users: value.users,
     links: value.links,
     readable: value.readable,
+    saveAgain: value.saveAgain,
     ...(value.updatedAt === undefined ? {} : { updatedAt: value.updatedAt }),
   };
 }
@@ -105,7 +108,7 @@ function decodeSlack(value: unknown): TaskSyncSlack | undefined {
   if (
     !isRecord(value) || typeof value.team !== "string"
     || !Array.isArray(value.users) || !value.users.every(isUser) || typeof value.readable !== "boolean"
-    || !isOptionalTimestamp(value.updatedAt)
+    || typeof value.saveAgain !== "boolean" || !isOptionalTimestamp(value.updatedAt)
   ) {
     throw new Error("Invalid task sync Slack settings");
   }
@@ -113,6 +116,7 @@ function decodeSlack(value: unknown): TaskSyncSlack | undefined {
     team: value.team,
     users: value.users,
     readable: value.readable,
+    saveAgain: value.saveAgain,
     ...(value.updatedAt === undefined ? {} : { updatedAt: value.updatedAt }),
   };
 }

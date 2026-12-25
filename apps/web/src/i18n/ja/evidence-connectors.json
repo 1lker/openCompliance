@@ -249,7 +249,7 @@
     "redactedCopyCreated": "マスキング済みのコピーを作成しました",
     "theRedactedCopyCouldNotBeCreated": "マスキング済みのコピーを作成できませんでした。再度お試しください。",
     "fieldsToHide": "非表示にするフィールド",
-    "replacedWithREDACTEDInTheCopyThe": "コピーでは[REDACTED]に置き換わります。元の証拠は変更されません。",
+    "replacedWithREDACTEDInTheCopyThe": "コピーでは[REDACTED]に置き換わります。元の証拠は変更されません。結果についてチームが記入した理由やメモと、判断した人の名前は、引き続き監査人に表示されます。",
     "otherFieldsToHide": "非表示にするその他のフィールド",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "ダウンロードした証拠のフィールド名をカンマ区切りで入力してください。入れ子のフィールドはobservations.actorのように名前をドットでつなぎます。",
     "textValuesCanBeHiddenOnThe": "サーバーでテキストの値を非表示にできるのは、プレーンテキストとCSV文書のみです。",
@@ -987,6 +987,7 @@
     "theServerSetsOneOfTheseSettings": "一部の項目はサーバーで設定されているため、サーバー側で変更してください。",
     "triedAfterSave": "保存すると、使用中の接続が置き換えられます。新しい接続が機能するかどうかは次回の実行で確認できます。",
     "enterTheSecretAgainForTheNewAddress": "アドレスが変更されました。新しいアドレス用のトークンまたはキーをもう一度入力してください。",
+    "enterTheSecretAgainForTheNewCertificate": "認証局が変更されました。トークンまたはキーをもう一度入力してください。",
     "theServerHasNoEncryptionSecretSo": "サーバーに暗号化用シークレットがないためキーを保存できません。先にサーバーで設定してください。",
     "thisServerDoesNotConnectRealAccounts": "このサーバーでは実際のアカウントに接続できません。",
     "aValueIsEmptyTooLongOr": "空欄、長すぎる値、または複数行の値があります。",
@@ -1258,6 +1259,8 @@
     "fixSentBack": "修正を差し戻しました",
     "taskClosedByDecision": "判断によりタスクを終了しました",
     "nothingLeftToAssign": "選択中に修正または終了しました。このフォームを閉じて最新の状態を確認してください。",
+    "takesNoTask": "ここで割り当てる作業はありません",
+    "takesNoTaskReason": "新しい結果に置き換えられたか、修正がすでに終了している可能性があります。",
     "openedMeanwhile": "選択中に、ほかのメンバーがこのタスクを作成しました。保存すると、選んだメンバーに割り当てられます。",
     "openedForSameOwner": "選択中に、ほかのメンバーが同じ担当者でこのタスクを作成しました。保存する内容はありません。",
     "theDueDateWasFixedWhenThe": "期限はタスクの記録時に確定したため変更できません。",
@@ -1676,7 +1679,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "APIトークン",
-        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault のみ"
+        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault、必要に応じて Application firewall のみ"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting APIのアドレス",
@@ -6270,6 +6273,10 @@
     "theChangeWasNotSaved": "変更を保存できませんでした。もう一度お試しください。",
     "couldNotBeLoaded": "タスク同期を読み込めませんでした",
     "enterTheSecretsAgain": "サーバーの暗号化シークレットが変更されました。接続を編集して{{name}}のシークレットを再入力してください。",
+    "saveAgain": "シークレットを入力して再保存してください",
+    "saveAgainDetail": "ここに登録された一部のユーザーの変更とコマンドは拒否されています。そのユーザーと同等以上の権限を持つ管理者が接続を編集し、署名シークレットを入力してください。",
+    "aPersonHasMorePermissions": "ここに登録されたユーザーには、あなたにない権限があります。その権限を持つ管理者に依頼してください。",
+    "enterTheSigningSecretAgain": "先に接続を編集し、署名シークレットを再入力してください。",
     "webhookUrl": "Webhook URL",
     "requestUrl": "リクエストURL",
     "secrets": "認証情報",

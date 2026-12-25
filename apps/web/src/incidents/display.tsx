@@ -181,7 +181,7 @@ export function BreachClockStateMark({
         <StatusMark form="progress" label={t("clockRunning")} />
       );
     case "not_required":
-      return <StatusMark form="plain" label={t("notRequired")} />;
+      return <StatusMark form="plain" icon="oc:notApplicable" label={t("notRequired")} />;
     case "unstarted":
       return <StatusMark form="plain" appearance="plain" icon="clock" label={t("awarenessTimeNotSet")} />;
   }
@@ -194,6 +194,6 @@ export function NotificationDecisionText({ decision }: { decision: NotificationD
     case "notify":
       return <StatusMark form="attention" label={NOTIFICATION_DECISION_LABELS.notify} />;
     case "not_required":
-      return <StatusMark form="plain" label={NOTIFICATION_DECISION_LABELS.not_required} />;
+      return <StatusMark form="plain" icon="oc:notApplicable" label={NOTIFICATION_DECISION_LABELS.not_required} />;
   }
 }

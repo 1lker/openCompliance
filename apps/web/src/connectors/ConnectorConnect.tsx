@@ -182,14 +182,25 @@ function alternativesOf(fields: readonly ConnectorSettingField[]): ConnectorSett
   return fields.filter((field) => field.secret);
 }
 
+/** One address in the form the server compares: an empty GitHub address is github.com. */
+function comparedAddress(key: string, value: string): string {
+  if (key !== GITHUB_URL) return value.trim();
+  const address = value.trim().replace(/\/+$/, "").toLowerCase();
+  return address === GITHUB_COM ? "" : address;
+}
+
+/** The settings this submit changes that decide which server receives the saved secrets. */
+function movingFieldsOf(fields: readonly ConnectorSettingField[], draft: Draft): ConnectorSettingField[] {
+  return fields.filter((field) => {
+    if (field.movesSecrets !== true) return false;
+    const entered = draft[field.key] ?? "";
+    return field.secret ? entered.trim() !== "" : comparedAddress(field.key, entered) !== comparedAddress(field.key, field.value ?? "");
+  });
+}
+
 /** The saved secrets that go to another address with this submit, so the administrator enters them again. */
 function movedSecretsOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingField[] {
-  const moves = (field: ConnectorSettingField) => {
-    if (field.movesSecrets !== true) return false;
-    const entered = (draft[field.key] ?? "").trim();
-    return field.secret ? entered !== "" : entered !== (field.value ?? "");
-  };
-  if (!fields.some(moves)) return [];
+  if (movingFieldsOf(fields, draft).length === 0) return [];
   return fields.filter((field) => field.secret && !field.movesSecrets && field.source === "app"
     && !(removed.has(field.key) && isRemovable(field)));
 }
@@ -216,8 +227,13 @@ const CREDENTIAL_IDENTIFIERS: ReadonlySet<string> = new Set([
   "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
 ]);
 
+const GITHUB_URL = "OPEN_COMPLIANCE_GITHUB_URL";
+
+/** The address an empty GitHub address stands for. */
+const GITHUB_COM = "https://github.com";
+
 /** What only a GitHub at its own address needs; most people connect github.com, so the form folds these. */
-const GITHUB_ENTERPRISE_FIELDS: ReadonlySet<string> = new Set(["OPEN_COMPLIANCE_GITHUB_URL", "OPEN_COMPLIANCE_GITHUB_CA_FILE"]);
+const GITHUB_ENTERPRISE_FIELDS: ReadonlySet<string> = new Set([GITHUB_URL, "OPEN_COMPLIANCE_GITHUB_CA_FILE"]);
 
 /** The two ways Zendesk signs in, each with fields of its own. */
 type ZendeskMethod = "oauth" | "token";
@@ -422,6 +438,10 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
   }
 
   const moved = editing ? movedSecretsOf(current.fields, draft, removed) : [];
+  // A certificate authority alone moves them too, at the same address.
+  const movedText = movingFieldsOf(current.fields, draft).every((field) => certificateSettings.has(field.key))
+    ? "connectors.enterTheSecretAgainForTheNewCertificate" as const
+    : "connectors.enterTheSecretAgainForTheNewAddress" as const;
   const unentered = () => [
     ...missingOf(current.fields, draft, removed),
     ...moved.filter((field) => (draft[field.key] ?? "").trim() === ""),
@@ -515,7 +535,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
     const isMoved = moved.includes(field);
     const shared = {
       label,
-      description: isMoved ? t("connectors.enterTheSecretAgainForTheNewAddress") : fieldDescription(field, name, isRemoved),
+      description: isMoved ? t(movedText) : fieldDescription(field, name, isRemoved),
       value: isRemoved ? "" : draft[field.key] ?? "",
       onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
       // One of the alternatives is needed, so none of them reads "Optional".

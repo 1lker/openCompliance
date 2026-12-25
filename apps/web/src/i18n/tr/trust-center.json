@@ -67,7 +67,11 @@
     "erase": "İletişim bilgilerini sil",
     "erased": "İletişim bilgileri silindi",
     "refreshFailed": "Erişim talepleri yenilenemedi",
-    "titleWithdrawn": "{{title}} (yayından kaldırıldı)"
+    "titleWithdrawn": "{{title}} (yayından kaldırıldı)",
+    "columnRequester": "Talep eden",
+    "columnDocuments": "Belgeler",
+    "columnActions": "İşlemler",
+    "columnAccess": "Erişim"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",
@@ -414,7 +418,11 @@
     "scheduledHint": "Revizyon {{value}} zaten onaylandı ve {{date}} tarihinde herkese açık olur.",
     "count_one": "{{value}} politika",
     "count_other": "{{value}} politika",
-    "status": "Durum"
+    "status": "Durum",
+    "publishHintHidden": "Güven Merkezi şu anda gizli. Görünür olunca bağlantısına sahip herkes revizyon {{value}} metnini okuyabilir ve indirebilir. Dosyada politikanın sorumlusu ve onaylayanları yer almaz. Abonelere bununla ilgili e-posta gitmez.",
+    "scheduledHidden": "Revizyon {{value}} zaten onaylandı ve {{date}} tarihinde yürürlüğe girer.",
+    "withdrawHintHidden": "Güven Merkezi yeniden görünür olduğunda bu politika sayfada yer almaz. Politikalar bölümünde hiçbir şey değişmez.",
+    "publishedHidden": "Politika yayımlandı. Güven Merkezi görünür olunca ziyaretçiler onu görür."
   },
   "ready": {
     "publish": "Güven Merkezi’ni yayımla",
@@ -647,7 +655,8 @@
       "not_public": "Yayımlanmadı",
       "public": "Yayımlandı",
       "waiting_for_revision": "Güncelleme bekliyor",
-      "not_in_force": "Artık yürürlükte değil"
+      "not_in_force": "Artık yürürlükte değil",
+      "page_hidden": "Yayımlandı, sayfa gizli"
     },
     "trust_center_domain": {
       "unverified": "Doğrulanmadı",

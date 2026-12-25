@@ -25,7 +25,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | --- | --- |
 | `workspace` | Every record of the workspace. |
 | `own_controls` | Reads every control and the test catalogue. Changes a control, adds evidence to it, requests evidence for it, and reviews submissions on it only when the member owns it. Also the work assigned to the member. |
-| `assigned_work` | Only the evidence requests and remediation tasks assigned to the member, and their own work list. A remediation task shows its assignee the result and observations of the check it names, and takes their fix document; recording the fix leaves the task open until program management verifies it. While the task is open, the assignee also opens the full view of the check it names (the check, its review and its exceptions), and no other check. |
+| `assigned_work` | Only the evidence requests and remediation tasks assigned to the member, and their own work list. A remediation task shows its assignee the result and observations of the check it names, and takes their fix document; recording the fix leaves the task open until program management verifies it. While the task is open, the assignee also opens the full view of the check it names (the check, its review and its exceptions), and no other check. A task opened from an external finding shows its assignee, until it closes, the scope and severity of the finding and the summary and assessment date of its latest report, but not the finding itself or a report file. |
 
 ## Matrix
 

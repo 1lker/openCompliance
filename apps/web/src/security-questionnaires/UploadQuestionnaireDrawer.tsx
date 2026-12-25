@@ -1,7 +1,5 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,70 +14,14 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
-import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Notice } from "../ui/states/Notice";
-import {
-  createQuestionnaire, previewQuestionnaire, type FileProblem, type FormPreview, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
-} from "./transport";
+import { asFound, choiceOf, FILE_PROBLEMS, fileProblem, SheetSection, type Sheet } from "./QuestionnaireSheets";
+import { createQuestionnaire, previewQuestionnaire, type FileProblem, type FormPreview, type QuestionnaireDetail } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "title" | "requester" | "file" | "dueOn";
-
-/** What the server said about a file it could not read, in the words of the field. */
-const FILE_PROBLEMS = {
-  questionnaire_file_unreadable: "questionnaires.fileUnreadable",
-  questionnaire_has_no_questions: "questionnaires.fileEmpty",
-  questionnaire_text_too_long: "questionnaires.fileTooLong",
-  import_too_large: "questionnaires.fileTooLarge",
-  payload_too_large: "questionnaires.fileTooLarge",
-  questionnaire_pdf_has_no_fields: "questionnaires.filePdfNoFields",
-  pdf_encrypted: "questionnaires.filePdfLocked",
-  pdf_unreadable: "questionnaires.filePdfUnreadable",
-  pdf_too_large: "questionnaires.fileTooLarge",
-};
-
-function fileProblem(code: string) {
-  return Object.hasOwn(FILE_PROBLEMS, code) ? FILE_PROBLEMS[code as keyof typeof FILE_PROBLEMS] : undefined;
-}
-
-/** A sheet of the chosen file: whether to read it and its columns, as found or changed. */
-type Sheet = {
-  preview: SheetPreview; read: boolean; questionColumn?: string;
-  sectionColumn: string | null; answerColumn: string | null; commentColumn: string | null;
-};
-
-/**
- * The sheet with a column chosen, taken away from any other field that held it. A comment goes only beside an answer,
- * and another question column leaves the answer column to be chosen again.
- */
-function choose(sheet: Sheet, field: "questionColumn" | "sectionColumn" | "answerColumn" | "commentColumn", column: string | null): Sheet {
-  const next = { ...sheet };
-  for (const other of ["sectionColumn", "answerColumn", "commentColumn"] as const) {
-    if (next[other] === column) next[other] = null;
-  }
-  if (field !== "questionColumn") next[field] = column;
-  else if (column !== null && column !== sheet.questionColumn) {
-    // The columns found belong to the question column they were found beside.
-    next.questionColumn = column;
-    next.answerColumn = null;
-  }
-  if (next.answerColumn === null) next.commentColumn = null;
-  return next;
-}
-
-/** The columns the server reads of a sheet. */
-const SHEET_COLUMNS_MAX = 100;
-
-/** The spreadsheet letter of a 0-based column: 0 is A, 26 is AA. */
-function columnLetter(column: number): string {
-  return (column >= 26 ? columnLetter(Math.floor(column / 26) - 1) : "") + String.fromCharCode(65 + (column % 26));
-}
-
-function isAsFound(sheet: Sheet) {
-  return sheet.questionColumn === sheet.preview.questionColumn?.toString()
-    && sheet.sectionColumn === (sheet.preview.sectionColumn?.toString() ?? null);
-}
 
 /**
  * DESIGN.md pattern 2 (create form): uploads a questionnaire a customer sent. Once a file is chosen the server reads
@@ -130,14 +72,7 @@ export default function UploadQuestionnaireDrawer({
       if (controller.signal.aborted) return;
       setUnfillable(found.fileProblem);
       setForm(found.form);
-      setSheets(found.form ? null : found.sheets.map((preview) => ({
-        preview,
-        read: preview.readByDefault,
-        questionColumn: preview.questionColumn?.toString(),
-        sectionColumn: preview.sectionColumn?.toString() ?? null,
-        answerColumn: preview.answerColumn?.toString() ?? null,
-        commentColumn: preview.commentColumn?.toString() ?? null,
-      })));
+      setSheets(found.form ? null : found.sheets.map(asFound));
     } catch (failure) {
       if (controller.signal.aborted) return;
       const problem = fileProblem(apiErrorCode(failure) ?? "");
@@ -181,14 +116,7 @@ export default function UploadQuestionnaireDrawer({
     setProblems(next);
     setSheetProblems(columnMissing);
     if (Object.keys(next).length || Object.keys(columnMissing).length || !file) return;
-    const choices: SheetChoice[] | undefined = chosen?.map((sheet) => ({
-      name: sheet.preview.name,
-      ...(sheet.preview.headerRow === null ? {} : { headerRow: sheet.preview.headerRow }),
-      questionColumn: Number(sheet.questionColumn),
-      ...(sheet.sectionColumn === null ? {} : { sectionColumn: Number(sheet.sectionColumn) }),
-      ...(sheet.answerColumn === null ? {} : { answerColumn: Number(sheet.answerColumn) }),
-      ...(sheet.commentColumn === null ? {} : { commentColumn: Number(sheet.commentColumn) }),
-    }));
+    const choices = chosen?.map(choiceOf);
 
     const controller = new AbortController();
     mutation.current = controller;
@@ -230,43 +158,13 @@ export default function UploadQuestionnaireDrawer({
     }
   }
 
-  const isDocument = /\.docx$/i.test(file?.name ?? "");
   const status = (field: Field) => problems[field] ? { type: "error" as const, message: t(problems[field]) } : undefined;
-  const sheetSummary = (sheet: Sheet) => {
-    if (sheet.preview.problem === "unreadable") return t("questionnaires.sheetUnreadable");
-    if (sheet.questionColumn === undefined) return t("questionnaires.sheetNoColumn");
-    if (!isAsFound(sheet)) return undefined;
-    if (sheet.preview.problem === "text_too_long") return t("questionnaires.fileTooLong");
-    const count = sheet.preview.questionCount;
-    if (!count) return t("questionnaires.sheetEmpty");
-    const without = sheet.preview.withoutCell;
-    // Counted for the columns as they were found; the record counts again for the ones chosen here.
-    const isCounted = !unfillable && without > 0 && sheet.answerColumn === (sheet.preview.answerColumn?.toString() ?? null)
-      && sheet.commentColumn === (sheet.preview.commentColumn?.toString() ?? null);
-    return [
-      t("questionnaires.sheetQuestions", { count, value: formatInlineCount(count) }),
-      isCounted && t("questionnaires.sheetWithoutCell", { count: without, value: formatInlineCount(without) }),
-    ].filter(Boolean).join(" ");
-  };
   const formSummary = ({ questionCount, withoutField, unnamedFields }: FormPreview) => [
     t("questionnaires.sheetQuestions", { count: questionCount, value: formatInlineCount(questionCount) }),
     !unfillable && withoutField > 0 && t("questionnaires.formWithoutField", { count: withoutField, value: formatInlineCount(withoutField) }),
     unnamedFields > 0 && t("questionnaires.formUnnamed", { count: unnamedFields, value: formatInlineCount(unnamedFields) }),
     t("questionnaires.formAsks"),
   ].filter(Boolean).join(" ");
-  const columnOptions = (preview: SheetPreview) => preview.columns.map(({ column, header, sample }) => ({
-    value: column.toString(),
-    // Two columns may have one name.
-    label: header ? `${header} (${columnLetter(column)})` : t("questionnaires.column", { letter: columnLetter(column) }),
-    ...(sample ? { description: sample } : {}),
-  }));
-  /** Every column up to the first one past the text: an answer column is often empty, and may have no header. */
-  const emptyColumnOptions = (preview: SheetPreview, options: ReturnType<typeof columnOptions>) => {
-    const last = Math.max(-1, ...preview.columns.map(({ column }) => column));
-    return Array.from({ length: Math.min(last + 2, SHEET_COLUMNS_MAX) }, (_, column) =>
-      options.find((option) => option.value === column.toString())
-        ?? { value: column.toString(), label: t("questionnaires.column", { letter: columnLetter(column) }) });
-  };
   return (
     <FormDrawer
       title={t("questionnaires.uploadQuestionnaire")}
@@ -321,77 +219,17 @@ export default function UploadQuestionnaireDrawer({
           <Notice status="info" title={t("questionnaires.answersAsCsv")} description={t(`questionnaires.fileProblem.${unfillable}`)} />
         )}
       </FormSection>
-      {sheets?.map((sheet, index) => {
-        const options = columnOptions(sheet.preview);
-        const answerOptions = emptyColumnOptions(sheet.preview, options).filter((option) => option.value !== sheet.questionColumn);
-        const problem = sheetProblems[index];
-        const { name, tableNumber } = sheet.preview;
-        // The questions a document asks outside its tables have their answers below them: no column to choose.
-        const isWritten = isDocument && name === "";
-        const partTitle = tableNumber !== null ? t("questionnaires.tableNumber", { number: formatInlineCount(tableNumber) })
-          : isWritten ? t("questionnaires.writtenQuestions") : name || file?.name || t("questionnaires.file");
-        return (
-          <FormSection key={`${index}:${sheet.preview.name}`} title={partTitle}>
-            <CheckboxInput
-              label={t(isDocument ? "questionnaires.readPart" : "questionnaires.readSheet")}
-              description={[sheetSummary(sheet), sheet.preview.hidden && t("questionnaires.sheetHidden")].filter(Boolean).join(" ") || undefined}
-              value={sheet.read}
-              isDisabled={busy || sheet.preview.problem === "unreadable"}
-              onChange={(read) => changeSheet(index, { read })}
-            />
-            {sheet.read && !isWritten && (<>
-              <FieldPair>
-                <Selector
-                  label={t("questionnaires.questionColumn")}
-                  options={options}
-                  value={sheet.questionColumn}
-                  placeholder={t("questionnaires.chooseColumn")}
-                  status={problem ? { type: "error", message: t(problem) } : undefined}
-                  isDisabled={busy}
-                  onChange={(column) => changeSheet(index, choose(sheet, "questionColumn", column))}
-                />
-                <Selector
-                  label={t("questionnaires.sectionColumn")}
-                  labelTooltip={t("questionnaires.sectionColumnHint")}
-                  isOptional
-                  hasClear
-                  options={options.filter((option) => option.value !== sheet.questionColumn)}
-                  value={sheet.sectionColumn}
-                  placeholder={t("questionnaires.noSectionColumn")}
-                  isDisabled={busy}
-                  onChange={(column) => changeSheet(index, choose(sheet, "sectionColumn", column))}
-                />
-              </FieldPair>
-              {!unfillable && (
-                <FieldPair>
-                  <Selector
-                    label={t("questionnaires.answerColumn")}
-                    labelTooltip={t("questionnaires.answerColumnHint")}
-                    isOptional
-                    hasClear
-                    options={answerOptions}
-                    value={sheet.answerColumn}
-                    placeholder={t("questionnaires.noAnswerColumn")}
-                    isDisabled={busy}
-                    onChange={(column) => changeSheet(index, choose(sheet, "answerColumn", column))}
-                  />
-                  <Selector
-                    label={t("questionnaires.commentColumn")}
-                    labelTooltip={t("questionnaires.commentColumnHint")}
-                    isOptional
-                    hasClear
-                    options={answerOptions.filter((option) => option.value !== sheet.answerColumn)}
-                    value={sheet.commentColumn}
-                    placeholder={t("questionnaires.noCommentColumn")}
-                    isDisabled={busy || sheet.answerColumn === null}
-                    onChange={(column) => changeSheet(index, choose(sheet, "commentColumn", column))}
-                  />
-                </FieldPair>
-              )}
-            </>)}
-          </FormSection>
-        );
-      })}
+      {sheets?.map((sheet, index) => (
+        <SheetSection
+          key={`${index}:${sheet.preview.name}`}
+          sheet={sheet}
+          fileName={file?.name}
+          answers={unfillable ? "none" : "fill"}
+          problem={sheetProblems[index]}
+          isDisabled={busy}
+          onChange={(change) => changeSheet(index, change)}
+        />
+      ))}
     </FormDrawer>
   );
 }

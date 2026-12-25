@@ -94,6 +94,9 @@
     "openCheck": "Apri verifica",
     "observations": "Osservazioni",
     "externalFinding": "Rilievo esterno",
+    "findingScope": "Ambito",
+    "findingSeverity": "Gravità",
+    "latestReport": "Ultimo rapporto",
     "openFinding": "Apri rilievo",
     "vendorFinding": "Rilievo sul fornitore",
     "openVendor": "Apri fornitore",
@@ -749,7 +752,8 @@
       "prowler_workspace": "Area di lavoro per l’importazione Prowler",
       "tls_certificate": "Certificato HTTPS",
       "evidence_directory": "Archiviazione documenti",
-      "clock_skew": "Orologio del database"
+      "clock_skew": "Orologio del database",
+      "database_role": "Diritti sul database"
     },
     "connection": "Connessione {{provider}}",
     "connectorWorkspace": "Area di lavoro del connettore {{provider}}",
@@ -2786,6 +2790,8 @@
     "database_unavailable": "Impossibile leggere il database. Ripristinare prima la connessione al database.",
     "clock_skew_invalid_setting": "Impostare OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS su un numero intero di secondi.",
     "clock_skew_exceeded": "Lo scarto tra l’orologio del database e quello di questo host supera il limite configurato. Sincronizzarli entrambi con un server di riferimento orario.",
+    "database_role_bundled_superuser": "L’app accede al PostgreSQL incluso come superutente, cosa che le nuove installazioni non fanno più. Dopo un backup, arrestare l’app, eseguire scripts/restrict-database-role.sh sul server e riavviare l’app. Dati e password restano gli stessi. La guida al self-hosting descrive i passaggi e come tornare indietro.",
+    "database_role_broad": "Il ruolo dell’app nel database è superutente o può creare altri ruoli, cosa di cui l’app non ha bisogno. Far accedere l’app con un ruolo proprietario del suo database e senza altri diritti, salvo creare database per la copia prima di un aggiornamento.",
     "clock_in_sync": "Nessun limite impostato. Lo scarto misurato è mostrato a titolo informativo.",
     "public_demo": "La demo pubblica non prevede l’accesso, quindi non ci sono operatori da verificare.",
     "no_active_operator": "Non ci sono operatori, quindi nessuno può aprire l’area di lavoro. Concedere l’accesso con: open-compliance-api issue-access <workspace> <member> operator",

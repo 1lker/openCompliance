@@ -25,7 +25,7 @@ import { saveBlob } from "../shared/download";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, FoldedRows, MachineText, PageHeaderActions, SecretCard, SettingCode, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, FoldedRows, MachineText, SecretCard, SettingCode, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -397,18 +397,4 @@ export function useCreateGitHubApp(
   );
 
   return { action, notice, overlays };
-}
-
-export default function CreateGitHubApp({ scope, onAccessFailure }: {
-  scope: RepositoryScope;
-  onAccessFailure: (failure: unknown) => boolean;
-}) {
-  const { action, notice, overlays } = useCreateGitHubApp(scope, onAccessFailure);
-  return (
-    <>
-      {notice}
-      {action && <PageHeaderActions>{action}</PageHeaderActions>}
-      {overlays}
-    </>
-  );
 }

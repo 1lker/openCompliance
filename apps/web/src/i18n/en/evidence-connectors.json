@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Redacted copy created",
     "theRedactedCopyCouldNotBeCreated": "The redacted copy could not be created. Try again.",
     "fieldsToHide": "Fields to hide",
-    "replacedWithREDACTEDInTheCopyThe": "Replaced with [REDACTED] in the copy; the original evidence stays unchanged.",
+    "replacedWithREDACTEDInTheCopyThe": "Replaced with [REDACTED] in the copy; the original evidence stays unchanged. Reasons and notes your team wrote about the result, and the names of those who decided, stay visible to auditors.",
     "otherFieldsToHide": "Other fields to hide",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Field names from the downloaded evidence, separated by commas. A field inside another takes both names joined by a dot, such as observations.actor.",
     "textValuesCanBeHiddenOnThe": "Text values can be hidden on the server only in plain text and CSV documents.",
@@ -987,6 +987,7 @@
     "theServerSetsOneOfTheseSettings": "The server sets one of these settings, so it is changed on the server.",
     "triedAfterSave": "Saving replaces the connection in use. The next run shows whether the new one works.",
     "enterTheSecretAgainForTheNewAddress": "The address changed. Enter the token or key for the new address again.",
+    "enterTheSecretAgainForTheNewCertificate": "The certificate authority changed. Enter the token or key again.",
     "theServerHasNoEncryptionSecretSo": "The server has no encryption secret, so it cannot keep keys. Set one on the server first.",
     "thisServerDoesNotConnectRealAccounts": "This server does not connect real accounts.",
     "aValueIsEmptyTooLongOr": "A value is empty, too long, or not on one line.",
@@ -1258,6 +1259,8 @@
     "fixSentBack": "Fix sent back",
     "taskClosedByDecision": "Task closed by decision",
     "nothingLeftToAssign": "This was fixed or closed while you were choosing. Close this form to see where it stands.",
+    "takesNoTask": "Nothing is left to assign here",
+    "takesNoTaskReason": "A newer result may have replaced this one, or its fix may already be closed.",
     "openedMeanwhile": "Someone opened this task while you were choosing. Saving gives it to the person you chose.",
     "openedForSameOwner": "Someone opened this task for the same person while you were choosing. There is nothing left to save.",
     "theDueDateWasFixedWhenThe": "The due date was fixed when the task was recorded and cannot change.",
@@ -1824,7 +1827,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Settings > Access > API Token, with only Device information and FileVault read permissions"
+        "hint": "From Settings > Access > API Token, with only Device information, FileVault and, optionally, Application firewall read permissions"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting API address",
@@ -6270,6 +6273,10 @@
     "theChangeWasNotSaved": "The change was not saved. Try again.",
     "couldNotBeLoaded": "Task sync could not be loaded",
     "enterTheSecretsAgain": "The server's encryption secret changed. Edit the connection and enter the {{name}} secrets again.",
+    "saveAgain": "Save this again with its secret",
+    "saveAgainDetail": "Changes and commands of some people here are refused. An administrator with at least their permissions edits the connection and enters the signing secret.",
+    "aPersonHasMorePermissions": "A person mapped here has permissions that you do not have. Ask an administrator who has them.",
+    "enterTheSigningSecretAgain": "Edit the connection and enter the signing secret again first.",
     "webhookUrl": "Webhook URL",
     "requestUrl": "Request URL",
     "secrets": "Credentials",

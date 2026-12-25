@@ -248,6 +248,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
       <PeekPanel
         isOpen
         title={summary(focus)}
+        status={status(focus)}
         onClose={() => navigate(filters, { unwindPeek: true, settled: true })}
         focusKey={focus.id}
         hasNavigation={rows.length > 1}
@@ -255,7 +256,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
         onNext={index + 1 < rows.length ? () => show(index + 1) : undefined}
         footer={
           <Button
-            variant="primary"
+            variant="secondary"
             label={t("assessment.open")}
             href={workspaceHref(view, { record: focus.id })}
           />

@@ -259,7 +259,7 @@
     "redactedCopyCreated": "Copia oscurata creata",
     "theRedactedCopyCouldNotBeCreated": "Impossibile creare la copia oscurata. Riprovare.",
     "fieldsToHide": "Campi da nascondere",
-    "replacedWithREDACTEDInTheCopyThe": "Nella copia vengono sostituiti con [REDACTED]. L’evidenza originale resta invariata.",
+    "replacedWithREDACTEDInTheCopyThe": "Nella copia vengono sostituiti con [REDACTED]. L’evidenza originale resta invariata. Le motivazioni e le note del team sul risultato, e i nomi di chi ha deciso, restano visibili agli auditor.",
     "otherFieldsToHide": "Altri campi da nascondere",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Nomi dei campi dell’evidenza scaricata, separati da virgole. Per un campo annidato unire i due nomi con un punto, ad esempio observations.actor.",
     "textValuesCanBeHiddenOnThe": "Sul server è possibile nascondere valori testuali solo nei documenti di testo semplice e CSV.",
@@ -1002,6 +1002,7 @@
     "theServerSetsOneOfTheseSettings": "Una di queste impostazioni è gestita dal server e va modificata sul server.",
     "triedAfterSave": "Il salvataggio sostituisce la connessione in uso. La prossima esecuzione mostra se la nuova funziona.",
     "enterTheSecretAgainForTheNewAddress": "L’indirizzo è cambiato. Inserisci di nuovo il token o la chiave per il nuovo indirizzo.",
+    "enterTheSecretAgainForTheNewCertificate": "L’autorità di certificazione è cambiata. Inserisci di nuovo il token o la chiave.",
     "theServerHasNoEncryptionSecretSo": "Il server non dispone di un segreto di crittografia e non può conservare le chiavi. Configurare prima un segreto sul server.",
     "thisServerDoesNotConnectRealAccounts": "Questo server non consente di connettere account reali.",
     "aValueIsEmptyTooLongOr": "Un valore è vuoto, troppo lungo o su più righe.",
@@ -1273,6 +1274,8 @@
     "fixSentBack": "Correzione restituita",
     "taskClosedByDecision": "Attività chiusa per decisione",
     "nothingLeftToAssign": "Il problema è stato risolto o chiuso durante la scelta. Chiudere questo modulo per vedere lo stato attuale.",
+    "takesNoTask": "Qui non resta nulla da assegnare",
+    "takesNoTaskReason": "Un risultato più recente potrebbe aver sostituito questo, oppure la correzione potrebbe essere già chiusa.",
     "openedMeanwhile": "Qualcuno ha aperto questa attività durante la scelta. Salvando, passa alla persona scelta.",
     "openedForSameOwner": "Qualcuno ha aperto questa attività per la stessa persona durante la scelta. Non c’è più nulla da salvare.",
     "theDueDateWasFixedWhenThe": "La scadenza è stata fissata alla registrazione dell’attività e non può essere modificata.",
@@ -1710,7 +1713,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token API",
-        "hint": "Da Settings > Access > API Token, solo con i permessi di lettura Device information e FileVault"
+        "hint": "Da Settings > Access > API Token, solo con i permessi di lettura Device information, FileVault e, facoltativo, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Indirizzo API per i report",
@@ -6395,6 +6398,10 @@
     "theChangeWasNotSaved": "La modifica non è stata salvata. Riprova.",
     "couldNotBeLoaded": "Impossibile caricare la sincronizzazione attività",
     "enterTheSecretsAgain": "Il segreto di cifratura del server è cambiato. Modifica la connessione e inserisci di nuovo i segreti di {{name}}.",
+    "saveAgain": "Salvare di nuovo con il segreto",
+    "saveAgainDetail": "Le modifiche e i comandi di alcune persone qui vengono rifiutati. Un amministratore che abbia almeno le loro autorizzazioni deve modificare la connessione e inserire il segreto di firma.",
+    "aPersonHasMorePermissions": "Una persona associata qui ha autorizzazioni che il richiedente non ha. Rivolgersi a un amministratore che le possiede.",
+    "enterTheSigningSecretAgain": "Prima modificare la connessione e inserire di nuovo il segreto di firma.",
     "webhookUrl": "URL del webhook",
     "requestUrl": "URL di richiesta",
     "secrets": "Credenziali",
