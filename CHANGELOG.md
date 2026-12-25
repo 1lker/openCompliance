@@ -27,6 +27,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
   own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
   a repository.
+- While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
+  the approved exception that is still in force.
 
 ## 0.4.0 (2026-12-25)
 
