@@ -374,6 +374,55 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         assert_eq!(check.failing_resources()[0].id, "incident/PINC1");
     }
 
+    // A listing that broke off keeps the failures that were read, and passes nothing.
+    let gap = Some(super::rules::SourceError::PaginationGap);
+    let outcomes = |inputs: &super::rules::Inputs| {
+        let assessed = super::rules::assess_all(inputs, &settings);
+        [
+            assessed.service_coverage.outcome,
+            assessed.incident_timings.outcome,
+            assessed.post_incident_reviews.outcome,
+        ]
+    };
+    inputs.services_error = gap;
+    inputs.schedules_error = gap;
+    inputs.incidents_error = gap;
+    assert_eq!(outcomes(&inputs), [Outcome::Failed; 3]);
+    let assessed = super::rules::assess_all(&inputs, &settings);
+    let partial = service_coverage_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &inputs,
+        &assessed.service_coverage,
+        collected_key.started_at,
+    );
+    assert!(partial.failing_resources().is_empty());
+    let replayed = portable::export("northwind", &partial)
+        .unwrap()
+        .replay_judged(
+            [super::rules::SERVICE_ONCALL_COVERAGE],
+            &super::rules::JUDGES,
+        )
+        .unwrap();
+    assert_eq!(replayed.outcome, partial.outcome());
+    let mut undecided = collected_key.receipt.inputs.clone();
+    undecided.services_error = gap;
+    undecided.incidents_error = gap;
+    assert_eq!(outcomes(&undecided), [Outcome::InsufficientEvidence; 3]);
+    // What an unread policy, responder, incident or review may settle is no failure.
+    undecided.escalation_policies.clear();
+    undecided.escalation_policies_error = gap;
+    undecided.incidents[0].log_acknowledged_at = None;
+    undecided.incidents[0].merged_into = Some("PUNREAD".to_owned());
+    undecided.incident_reviews.clear();
+    undecided.reviews_error = gap;
+    assert_eq!(outcomes(&undecided), [Outcome::InsufficientEvidence; 3]);
+    undecided.escalation_policies = collected_key.receipt.inputs.escalation_policies.clone();
+    undecided.oncalls.clear();
+    undecided.oncalls_error = gap;
+    assert_eq!(outcomes(&undecided), [Outcome::InsufficientEvidence; 3]);
+
     // Mode B: Scoped OAuth in EU region (core token + isolated audit token).
     let (_sec_dir, sec_path) = client_secret_file();
     let oauth_config = Config::fixture_oauth(

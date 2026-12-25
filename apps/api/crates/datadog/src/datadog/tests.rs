@@ -281,6 +281,18 @@ async fn fixture_1_passing_run_and_offline_replay_with_zero_secret_leakage() {
         shrunk.receipt.inputs.security_rules_error,
         Some(super::rules::SourceError::PaginationGap)
     );
+
+    // A rule added meanwhile only repeats one on the next page, which is read on.
+    let added = ["r-99", "r-100"]
+        .map(|id| security_rule(id, "Rule", true, false, "log_detection", "high"))
+        .to_vec();
+    server.set(
+        &SECURITY_RULES_FIRST_PAGE.replace("%5D=0", "%5D=1"),
+        vec![Page::ok(security_rules_page(added, Some(101), None))],
+    );
+    let repeated = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    assert_eq!(repeated.receipt.inputs.security_rules_error, None);
+    assert_eq!(repeated.receipt.inputs.security_rules.len(), 101);
 }
 
 #[derive(Clone, Default)]

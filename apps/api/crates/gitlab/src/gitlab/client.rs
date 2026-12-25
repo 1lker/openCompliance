@@ -736,12 +736,15 @@ impl GitLabClient {
             ("sort", "asc".to_owned()),
         ];
         let raw: Listing<RawMergeRequest> = self
-            .get_paginated(
+            .get_counted(
                 token,
                 &["projects", &id, "merge_requests"],
                 &query,
                 EndpointKind::Project,
                 deadline,
+                |read: &Vec<RawMergeRequest>| {
+                    read.iter().map(|mr| mr.iid).collect::<BTreeSet<_>>().len()
+                },
             )
             .await;
         let mut seen = BTreeSet::new();
@@ -984,6 +987,23 @@ impl GitLabClient {
         kind: EndpointKind,
         deadline: Option<Instant>,
     ) -> Listing<T> {
+        self.get_counted(token, segments, extra_query, kind, deadline, Vec::len)
+            .await
+    }
+
+    /// Lists every page and compares what `count` finds with the largest total GitLab stated
+    /// (`x-total`, left out above 10,000 records). A record deleted between two pages moves one
+    /// not read yet onto a page already read, and the number of pages may stay the same.
+    async fn get_counted<T: DeserializeOwned>(
+        &self,
+        token: &AccessToken,
+        segments: &[&str],
+        extra_query: &[(&str, String)],
+        kind: EndpointKind,
+        deadline: Option<Instant>,
+        count: impl Fn(&Vec<T>) -> usize,
+    ) -> Listing<T> {
+        let mut stated_total: Option<usize> = None;
         let mut items = Vec::new();
         let mut page: usize = 1;
         loop {
@@ -1039,6 +1059,11 @@ impl GitLabClient {
                 }
             };
             items.extend(page_items);
+            stated_total = stated_total.max(
+                headers
+                    .get("x-total")
+                    .and_then(|value| value.to_str().ok()?.trim().parse().ok()),
+            );
 
             match next_page_number(&headers, &self.origin, page) {
                 Ok(Some(next)) if next <= MAX_PAGES => page = next,
@@ -1048,7 +1073,13 @@ impl GitLabClient {
                         error: Some(SourceError::PaginationGap),
                     };
                 }
-                Ok(None) => return Listing { items, error: None },
+                Ok(None) => {
+                    let missed = stated_total.is_some_and(|total| count(&items) < total);
+                    return Listing {
+                        items,
+                        error: missed.then_some(SourceError::PaginationGap),
+                    };
+                }
                 Err(()) => {
                     return Listing {
                         items,

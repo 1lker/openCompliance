@@ -447,6 +447,9 @@ struct Paginated<T> {
     values: Vec<T>,
     #[serde(default)]
     next: Option<String>,
+    /// How many records the whole listing has. Bitbucket leaves it out of some listings.
+    #[serde(default)]
+    size: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -932,7 +935,8 @@ impl BitbucketClient {
 
     /// Follows Bitbucket Cloud's paginated envelope (`values` + `next`) until `next` is absent.
     /// Any cross-origin `next` link, loop, or mid-pagination error stops the listing and marks it
-    /// incomplete.
+    /// incomplete. A stated size that falls between two pages marks it too, once it is read to its
+    /// end: a deleted record moved one not read yet onto a page already read.
     #[allow(clippy::too_many_arguments)]
     async fn list_paginated<T: DeserializeOwned>(
         &self,
@@ -946,6 +950,8 @@ impl BitbucketClient {
     ) -> Listing<T> {
         let mut seen = BTreeSet::from([url.to_string()]);
         let mut items = Vec::new();
+        let mut largest_size: Option<usize> = None;
+        let mut shrank = false;
         loop {
             let first_page = seen.len() == 1;
             match self
@@ -962,6 +968,8 @@ impl BitbucketClient {
             {
                 Ok(page) => {
                     items.extend(page.values);
+                    shrank |= page.size.is_some() && page.size < largest_size;
+                    largest_size = largest_size.max(page.size);
                     let Some(next_raw) = page
                         .next
                         .as_deref()
@@ -970,7 +978,7 @@ impl BitbucketClient {
                     else {
                         return Listing {
                             items,
-                            failure: None,
+                            failure: shrank.then(|| CallFailure::of(SourceError::PaginationGap)),
                         };
                     };
                     match url.join(next_raw) {

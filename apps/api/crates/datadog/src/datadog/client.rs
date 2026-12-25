@@ -1168,9 +1168,10 @@ impl Datadog {
             }
 
             let page_len = raw_rules.len();
+            let seen_before = seen_ids.len();
             for raw in raw_rules {
                 let id = raw.id.trim();
-                if id.is_empty() || !seen_ids.insert(id.to_owned()) {
+                if id.is_empty() {
                     return Listing {
                         items: if first { Vec::new() } else { items },
                         error: Some(if first {
@@ -1179,6 +1180,10 @@ impl Datadog {
                             SourceError::PaginationGap
                         }),
                     };
+                }
+                // A rule added meanwhile moved this one onto the next page; it is read already.
+                if !seen_ids.insert(id.to_owned()) {
+                    continue;
                 }
                 let name = raw
                     .name
@@ -1219,7 +1224,8 @@ impl Datadog {
                 if seen_ids.len() == total {
                     return Listing { items, error: None };
                 }
-                if seen_ids.len() > total || page_len < SECURITY_RULES_PAGE_SIZE {
+                let nothing_new = seen_ids.len() == seen_before;
+                if seen_ids.len() > total || nothing_new || page_len < SECURITY_RULES_PAGE_SIZE {
                     return Listing {
                         items,
                         error: Some(SourceError::PaginationGap),

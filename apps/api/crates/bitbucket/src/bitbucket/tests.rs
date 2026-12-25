@@ -258,6 +258,31 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
         }
     }
 
+    // A repository deleted between the pages lowers the size and moves another one, never read,
+    // onto the first page.
+    let repositories = format!("/2.0/repositories/{TEST_BB_WORKSPACE}?pagelen=100");
+    let second = format!("{repositories}&page=2");
+    let row = json!({ "uuid": "{r-1}", "slug": "one", "full_name": "northwind/one" });
+    fake.set(
+        &repositories,
+        Page::ok(json!({ "values": [row], "size": 2 })).then(&second),
+    );
+    fake.set(&second, Page::ok(json!({ "values": [], "size": 1 })));
+    let shrunk = fake
+        .client()
+        .repositories(
+            &fake.token(),
+            Some(TEST_ACCOUNT_EMAIL),
+            TEST_BB_WORKSPACE,
+            Instant::now() + budget(),
+        )
+        .await;
+    assert_eq!(shrunk.items.len(), 1);
+    assert_eq!(
+        shrunk.failure.map(|failure| failure.error),
+        Some(super::client::SourceError::PaginationGap)
+    );
+
     // Mutating the receipt outcome breaks offline replay.
     let mut tampered = collected.evaluated.receipt.clone();
     tampered.outcomes[0].outcome = Outcome::Failed;
