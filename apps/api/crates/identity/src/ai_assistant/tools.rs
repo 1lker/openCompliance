@@ -2074,7 +2074,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_business_processes",
         title: "Business processes",
-        description: "Business impact analysis: processes with tolerable downtime and recovery targets. Linked assets can come as IDs only; list_assets has their names.",
+        description: "Business impact analysis: processes with tolerable downtime and recovery targets. Linked assets can come as IDs only; list_assets has the names it may show.",
         path: "/governance?kind=process",
         arguments: &[REGISTER_PAGE],
     },
