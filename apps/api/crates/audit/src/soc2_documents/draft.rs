@@ -195,11 +195,11 @@ fn subservice(records: &Records) -> String {
             .iter()
             .filter(|vendor| vendor.in_use)
             .map(|vendor| {
-                format!(
-                    "{} ({})",
-                    named(&vendor.name, &vendor.service),
-                    line(&vendor.country)
-                )
+                let provider = named(&vendor.name, &vendor.service);
+                match &vendor.country {
+                    Some(country) => format!("{provider} ({})", line(country)),
+                    None => provider,
+                }
             })
             .collect(),
     );

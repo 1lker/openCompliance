@@ -18,6 +18,7 @@ use crate::{
     valid_id,
     validation::{positive_id, text},
 };
+use open_compliance_core::csv_export::CsvSeparator;
 
 const ASSESSMENT_CREATED: &str = "hipaa_sra_assessment_created";
 const VERSION_COMPLETED: &str = "hipaa_sra_version_completed";
@@ -622,9 +623,10 @@ pub(super) async fn export(
     member: &Member,
     id: i64,
     version: i32,
+    separator: CsvSeparator,
 ) -> Result<(String, Vec<u8>), AppError> {
     let assessment = read(db, member, id, Some(version)).await?;
-    let bytes = super::export::render(catalogue::shipped()?, &assessment)?;
+    let bytes = super::export::render(catalogue::shipped()?, &assessment, separator);
     record(db, member, EXPORTED, id).await?;
     Ok((
         format!("hipaa-security-risk-assessment-{id}-v{version}.csv"),

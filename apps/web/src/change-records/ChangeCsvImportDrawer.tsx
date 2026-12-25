@@ -11,7 +11,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../shared/apiError";
-import { saveCsvTemplate } from "../shared/download";
+import { saveCsvRows } from "../shared/download";
 import { CONTROL_IMPORT_MAX_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
@@ -82,7 +82,7 @@ function PreviewRowStatus({ status }: { status: CsvImportPreviewRow["status"] })
 }
 
 function downloadTemplateCsv() {
-  saveCsvTemplate([
+  saveCsvRows([
     ["title", "category", "change_type", "external_ref", "description", "system", "planned_at", "actual_at", "approved_at",
       "outcome", "risk_impact_note", "testing_note", "rollback_plan", "linked_ticket_ref"],
     [

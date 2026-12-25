@@ -1,7 +1,7 @@
 import { translate } from "../i18n/accessReviews";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
-import { saveCsvTemplate } from "../shared/download";
+import { saveCsvRows } from "../shared/download";
 import { formatCount } from "../ui/format";
 
 /** The first row of a CSV with every column the server reads (`access_reviews/list_file.rs`), then one account. */
@@ -9,7 +9,7 @@ const SAMPLE_ROWS = [["account", "name", "role"], ["alex@example.com", "Alex Exa
 
 /** Saves a CSV to fill in. */
 export function downloadSampleAccounts() {
-  saveCsvTemplate(SAMPLE_ROWS, "access-review-accounts.csv");
+  saveCsvRows(SAMPLE_ROWS, "access-review-accounts.csv");
 }
 
 /** What is wrong with the uploaded file and in which row, or null when the refusal is about something else. */
