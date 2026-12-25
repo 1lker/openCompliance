@@ -33,25 +33,29 @@ import sys
 from findings import HIGH, MEDIUM, REPO_ROOT, at_operation, public_summary, write_sarif
 
 TOOL = "Running app scan"
-# Below these counts most of the attack did not happen, or the app was not answering it. Beside each,
-# what an attack on the healthy example of December 2026 reaches.
+# An alert closes when its scan finished without it, so each floor is about five percent below what
+# the healthy example of December 2026 reaches, which stands beside it. When a change to the app or the
+# example lowers the usual count, lower the floor in the same pull request.
 LEAST_ATTACKS = {
-    "own_reads_before": 150,  # 212 lists and settings the attacker reads in its own workspace
-    "own_reads_after": 150,  # 212, the same again after the attacks
-    "marked_answers": 20,  # 38 answers that show the first workspace its own marker
-    "cross_workspace_reached_lookup": 180,  # 256
-    "bodies_naming_records": 400,  # 595
-    "beyond_own_list": 150,  # 229
+    "own_reads_before": 200,  # 212 lists and settings the attacker reads in its own workspace
+    "own_reads_after": 200,  # 212, the same again after the attacks
+    "marked_answers": 36,  # 38 answers that show the first workspace its own marker
+    "cross_workspace_reached_lookup": 242,  # 256
+    "bodies_naming_records": 565,  # 595
+    "beyond_own_list": 217,  # 229
 }
-LEAST_TABLES, LEAST_TABLES_WITH_ROWS = 450, 120  # 591 and 170
+LEAST_TABLES, LEAST_TABLES_WITH_ROWS = 560, 160  # 591 and 170
 # Parameterless reads that the administrator, who may read everything, gets with HTTP 200: 206.
-LEAST_ADMINISTRATOR_READS = 150
+LEAST_ADMINISTRATOR_READS = 195
 # The app logs one line per request; the attacks before Schemathesis alone make about 20,000.
 LEAST_LOGGED_REQUESTS = 10_000
 # "Not set up" is a rare answer in the example (2 of 25,000); a database or app in trouble gives it always.
 MOST_UNAVAILABLE = 0.05
-# Signed out and as each example role.
-ZAP_PASSES = ("unauth", "operator", "reviewer", "tester", "participant")
+# API paths that ZAP reads with HTTP 200, signed out and as each example role: 12, 153, 30, 23 and 23.
+LEAST_ZAP_READS = {"unauth": 11, "operator": 145, "reviewer": 28, "tester": 21, "participant": 21}
+LEAST_ZAP_MESSAGES = 1_600  # 1,700 in each of these passes
+# Share of ZAP's own reads that the app has to answer: all of them on the healthy example.
+LEAST_ZAP_ANSWERED = 0.95
 # Share of the API's operations that malformed input has to reach.
 LEAST_OPERATIONS_TESTED = 0.9
 LOGGED_REQUEST = re.compile(r"HTTP request completed.* status=(\d{3})\b")
@@ -163,12 +167,18 @@ def zap_lines(zap):
 
 
 def zap_gaps(zap):
-    return [f"ZAP as {label}" for label in ZAP_PASSES if label not in zap["passes"]] + [
-        f"ZAP as {label}"
-        for label, result in zap["passes"].items()
-        if label != "unauth"
-        and not (result["session_alive_before"] and result["session_alive_after"] and result["authenticated_200_ok"])
-    ]
+    def looked(label, least):
+        result = zap["passes"].get(label)
+        return (
+            result is not None
+            and result["api_200_count"] >= least
+            and result["total_messages"] >= LEAST_ZAP_MESSAGES
+            and result["reads_answered"] >= LEAST_ZAP_ANSWERED * result["reads_tried"]
+            and result["unread_answers"] == 0
+            and (label == "unauth" or (result["session_alive_before"] and result["session_alive_after"]))
+        )
+
+    return [f"ZAP as {label}" for label, least in LEAST_ZAP_READS.items() if not looked(label, least)]
 
 
 def attack_findings(attack):
