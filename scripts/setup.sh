@@ -18,7 +18,8 @@
 #
 #   --https HOST                        serve https://HOST with a certificate that renews itself. HOST
 #                                       must lead to this server, and ports 80 and 443 must be open to
-#                                       the internet. It is free and needs no account and no email.
+#                                       the internet. It is free and asks for no email address; using it
+#                                       accepts the terms of Let's Encrypt.
 #   --https HOST --certificate FILE --key FILE
 #                                       the same with a certificate of your own, for a server the
 #                                       internet does not reach.
@@ -124,8 +125,11 @@ read_saved COMPOSE_FILE; files=$value
 read_saved OPEN_COMPLIANCE_VERSION; version=$value
 read_saved OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE; saved_secret=$value
 read_saved COMPOSE_PROJECT_NAME; saved_project=$value
-read_saved OPEN_COMPLIANCE_HTTPS_AUTHORITY; saved_host=$value
-read_saved OPEN_COMPLIANCE_AUTH_MODE; saved_sign_in=$value
+saved_host="" saved_sign_in=""
+if [ -n "$https_host" ]; then
+    read_saved OPEN_COMPLIANCE_HTTPS_AUTHORITY; saved_host=$value
+    read_saved OPEN_COMPLIANCE_AUTH_MODE; saved_sign_in=$value
+fi
 read_saved OPEN_COMPLIANCE_DATABASE_URL; own_database=${value:-${OPEN_COMPLIANCE_DATABASE_URL:-}}
 read_saved OPEN_COMPLIANCE_DATABASE_URL_FILE; own_database=$own_database${value:-${OPEN_COMPLIANCE_DATABASE_URL_FILE:-}}
 saved_password=$password
@@ -345,6 +349,9 @@ fi
 if [ -n "$files" ] && [ "$all_files" != "$files" ]; then
     # The one saved value this script changes, and it only makes the list longer.
     [ ! -L .env ] || fail ".env is a link to another file. Set COMPOSE_FILE=$all_files there yourself."
+    # The copy holds the database password: an interrupted run must not leave it behind.
+    trap 'rm -f .env.new' EXIT
+    trap 'exit 1' HUP INT TERM
     grep -vE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' .env >.env.new || true
     replace_env=true
 fi
@@ -373,7 +380,11 @@ else
     [ "$replace_env" = false ] || env_file=.env.new
     if [ -s "$env_file" ] && [ -n "$(tail -c 1 "$env_file")" ]; then additions=$'\n'$additions; fi
     printf '%s' "$additions" >>"$env_file"
-    if [ "$replace_env" = true ]; then mv .env.new .env; fi
+    if [ "$replace_env" = true ]; then
+        # Run with sudo, the copy is root's: it goes back to the owner of .env. GNU's stat, then that of macOS.
+        [ "$(id -u)" -ne 0 ] || chown "$(stat -c %u:%g .env 2>/dev/null || stat -f %u:%g .env)" .env.new
+        mv .env.new .env
+    fi
     say "Saved the settings: .env (Open Compliance ${version:-latest})"
 fi
 build=""
@@ -386,6 +397,7 @@ if [ "$added_https" = true ]; then
     say "The app will answer at https://$https_host only."
     if [ -z "$certificate" ]; then
         say "Before you start it, point $https_host at this server in your DNS and let the internet reach ports 80 and 443."
+        say "The proxy registers this server at Let's Encrypt and accepts its terms for you. Read them first: https://letsencrypt.org/repository/"
         say "Let's Encrypt then issues the certificate within a minute. If it does not: docker compose logs proxy"
     fi
     if [ -n "$app$db" ] || [ "$own_volume" = true ]; then

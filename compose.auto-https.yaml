@@ -74,7 +74,8 @@ services:
     networks:
       - frontend
 
-  # Gives the new volume to the proxy's user, then ends.
+  # Gives a new volume to the proxy's user, then ends. Each `up` runs it again, and a volume that is the
+  # proxy's already stays as it is: this container has no right to change another user's folder.
   certificate-store:
     image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     restart: "no"
@@ -87,7 +88,10 @@ services:
     cap_add:
       - CHOWN
     network_mode: none
-    entrypoint: ["/bin/sh", "-c", "chmod 0700 /certificates && chown 101:101 /certificates"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ "$$(stat -c %u /certificates)" = 101 ] || { chmod 0700 /certificates && chown 101:101 /certificates; }'
     volumes:
       - certificates:/certificates
 

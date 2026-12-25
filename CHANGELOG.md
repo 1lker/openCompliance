@@ -8,8 +8,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - `scripts/setup.sh --https compliance.example.com` serves a Docker Compose install over HTTPS with a free certificate
-  from Let's Encrypt, which the bundled proxy gets and renews itself. No account or email address is needed. The name must
-  lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
+  from Let's Encrypt, which the bundled proxy gets and renews itself. It asks for no email address, and using it
+  accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
   certificate of your own instead. Existing installs keep what they have
   ([Automatic certificate](docs/self-hosting.md#automatic-certificate)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
