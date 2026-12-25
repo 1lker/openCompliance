@@ -2326,6 +2326,8 @@
   },
   "isoGapReasonFor": "{{reason}} ({{requirements}})",
   "findingOpening": {
+    "yourRetest": "Deze bevinding wacht op je hertest.",
+    "yourReport": "Deze bevinding wacht op je rapport.",
     "noReport": "Er is nog geen rapport vastgelegd.",
     "finding_confirmed": "Het rapport van {{date}} heeft deze bevinding bevestigd.",
     "still_open": "Volgens het rapport van {{date}} is de bevinding nog open.",

@@ -29881,6 +29881,8 @@ export interface components {
             recurrences?: components["schemas"]["FindingRecurrence"][];
             reportFileLimits: components["schemas"]["DocumentLimits"] | null;
             reports: components["schemas"]["Report"][];
+            /** @description Whether the finding waits for its tester's retest: it is not resolved and its verified fix stands. */
+            waitsForRetest: boolean;
         };
         FindingInput: {
             description?: string | null;

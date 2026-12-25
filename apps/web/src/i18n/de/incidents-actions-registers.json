@@ -2326,6 +2326,8 @@
   },
   "isoGapReasonFor": "{{reason}} ({{requirements}})",
   "findingOpening": {
+    "yourRetest": "Diese Feststellung wartet auf Ihren Nachtest.",
+    "yourReport": "Diese Feststellung wartet auf Ihren Bericht.",
     "noReport": "Es wurde noch kein Bericht erfasst.",
     "finding_confirmed": "Der Bericht vom {{date}} hat diese Feststellung bestätigt.",
     "still_open": "Laut Bericht vom {{date}} ist die Feststellung noch offen.",

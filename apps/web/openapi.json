@@ -154858,6 +154858,7 @@
             "type": "object",
             "required": [
               "reports",
+              "waitsForRetest",
               "reportFileLimits"
             ],
             "properties": {
@@ -154890,6 +154891,10 @@
                 "items": {
                   "$ref": "#/components/schemas/Report"
                 }
+              },
+              "waitsForRetest": {
+                "type": "boolean",
+                "description": "Whether the finding waits for its tester's retest: it is not resolved and its verified fix stands."
               }
             }
           }

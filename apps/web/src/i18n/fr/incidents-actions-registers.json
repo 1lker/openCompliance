@@ -2374,6 +2374,8 @@
   },
   "isoGapReasonFor": "{{reason}} ({{requirements}})",
   "findingOpening": {
+    "yourRetest": "Ce constat attend votre nouveau test.",
+    "yourReport": "Ce constat attend votre rapport.",
     "noReport": "Aucun rapport n’est encore enregistré.",
     "finding_confirmed": "Le rapport du {{date}} a confirmé ce constat.",
     "still_open": "Selon le rapport du {{date}}, il est toujours ouvert.",
