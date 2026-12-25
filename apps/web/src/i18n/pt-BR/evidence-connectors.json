@@ -1273,6 +1273,8 @@
     "fixSentBack": "Correção devolvida",
     "taskClosedByDecision": "Tarefa encerrada por decisão",
     "nothingLeftToAssign": "Isto foi corrigido ou encerrado enquanto você escolhia. Feche este formulário para ver a situação atual.",
+    "takesNoTask": "Não há mais nada a atribuir aqui",
+    "takesNoTaskReason": "Um resultado mais recente pode ter substituído este, ou a correção pode já estar encerrada.",
     "openedMeanwhile": "Alguém abriu esta tarefa enquanto você escolhia. Ao salvar, ela passa para a pessoa que você escolheu.",
     "openedForSameOwner": "Alguém abriu esta tarefa para a mesma pessoa enquanto você escolhia. Não há mais nada para salvar.",
     "theDueDateWasFixedWhenThe": "O prazo foi definido no registro da tarefa e não pode ser alterado.",

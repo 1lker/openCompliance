@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignableTask, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
-import { changesOwnerOnly, failureOf, openTaskOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
+import { changesOwnerOnly, dueDatesFailureOf, failureOf, openTaskOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import {
   assignFindingRemediation,
   loadFindingDueDates,
@@ -72,7 +72,7 @@ export function AssignFindingRemediationDrawer({
       return await loadFindingDueDates(findingId, signal);
     } catch (failure) {
       if (isAuthError(failure)) onAccessChange(failure);
-      return null;
+      return dueDatesFailureOf(failure);
     }
   }, [findingId, onAccessChange]);
 

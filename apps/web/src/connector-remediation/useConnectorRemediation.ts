@@ -56,6 +56,14 @@ export function failureOf(error: unknown): WriteFailure {
   return error.status === 409 ? "conflict" : "failed";
 }
 
+/** Why a source gives no default due dates: it takes no task any more, or they could not be read. */
+export type DueDatesFailure = "nothing_to_assign" | "failed";
+
+/** The server refuses the due dates of a source that takes no task, such as a failed result a newer one replaced. */
+export function dueDatesFailureOf(error: unknown): DueDatesFailure {
+  return error instanceof ApiError && error.code === "remediation_not_eligible" ? "nothing_to_assign" : "failed";
+}
+
 /** Loads the remediation tasks of a failed connector check's subject and records owner and due date. */
 export function useConnectorRemediation({ access, checkId, onAccessChange, enabled = true, showToast = true }: {
   access: WorkspaceAccess;
@@ -136,13 +144,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     return () => lifetime.current?.abort();
   }, [enabled, load, scopeToken]);
 
-  /** The default due date of each severity for this failed check; null when it cannot be read. */
-  const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | null> => {
+  /** The default due date of each severity for this failed check, or why it gives none. */
+  const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | DueDatesFailure> => {
     try {
       return await loadDueDates("connector_check", checkId, signal);
     } catch (error) {
       authFailure(error);
-      return null;
+      return dueDatesFailureOf(error);
     }
   }, [authFailure, checkId]);
 
