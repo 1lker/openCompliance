@@ -1237,6 +1237,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       unknownPathRoute,
     ]),
     context: { session: {} },
+    // What no route catches (a fault in the shell) reaches the failure page `main.tsx` draws, not the router's own.
+    disableGlobalCatchBoundary: true,
     parseSearch: parseUrlSearch,
     stringifySearch: stringifyUrlSearch,
   });
