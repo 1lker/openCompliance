@@ -725,6 +725,7 @@ define_error_codes! {
     ClerkRunInProgress => "clerk_run_in_progress",
     DopplerRunInProgress => "doppler_run_in_progress",
     HetznerRunInProgress => "hetzner_run_in_progress",
+    TerraformRunInProgress => "terraform_run_in_progress",
     KubernetesRunInProgress => "kubernetes_run_in_progress",
     SentryRunInProgress => "sentry_run_in_progress",
     PosthogRunInProgress => "posthog_run_in_progress",

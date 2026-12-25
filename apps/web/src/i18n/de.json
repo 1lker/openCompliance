@@ -297,6 +297,7 @@
     "clerk": "Anmelden, um Clerk anzuzeigen",
     "doppler": "Melden Sie sich an, um Doppler zu sehen",
     "hetzner": "Melden Sie sich an, um Hetzner zu sehen",
+    "terraform": "Melden Sie sich an, um Terraform zu sehen",
     "kubernetes": "Anmelden, um Kubernetes anzuzeigen",
     "sentry": "Anmelden, um Sentry anzuzeigen",
     "posthog": "Anmelden, um PostHog anzuzeigen",

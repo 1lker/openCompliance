@@ -561,7 +561,7 @@ export default function PolicyLibrary({
     vm.refreshAfterBulk();
   }
 
-  /** A toast for what a batch did, and the notice under the register for what it skipped, as reassigning owners does. */
+  /** A toast for what a batch did, and the notice above every tab's content for what it skipped, as reassigning owners does. */
   function showSummary({ message, notice }: { message: string | null; notice: BatchNotice | null }) {
     setSkippedNotice(notice);
     if (message) toast.done(message);
@@ -947,6 +947,7 @@ export default function PolicyLibrary({
       <Page
         type="register"
         actions={headerActions}
+        notice={skippedBanner}
         overlays={overlays}
       >
         <PageFailure
@@ -968,6 +969,7 @@ export default function PolicyLibrary({
       type="register"
       actions={headerActions}
       toolbar={toolbar}
+      notice={skippedBanner}
       overlays={overlays}
     >
       {pending ? (
@@ -1013,7 +1015,6 @@ export default function PolicyLibrary({
               tableRef={policiesTableRef}
               selectionToolbar={selectionToolbar}
               isAutoHeight={isAutoHeight}
-              notice={skippedBanner}
               sections={sectionViews}
               selectAll={bulkSelection.selectAll}
               sectionsBusy={groupsPending}

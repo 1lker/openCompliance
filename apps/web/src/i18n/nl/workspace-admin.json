@@ -972,6 +972,37 @@
       "duplicate_project": "Zelfde project als een ander token",
       "incomplete": "Niet volledig gelezen"
     },
+    "terraformApprovalRule": "Goedkeuring voor productiewijzigingen in Terraform",
+    "terraformTwoFactorRule": "Verplichte tweestapsverificatie in Terraform",
+    "terraformAdminRule": "Aantal eigenaars en beheerders van Terraform",
+    "terraformSso": "Eenmalige aanmelding",
+    "terraformVisible": "Workspaces die het token ziet",
+    "terraformSetup": "Het token hoort bij een team dat alleen mag lezen. Een token dat iets kan wijzigen, of variabelen of state van een workspace kan lezen, wordt geweigerd.",
+    "terraformRefused": "Controleer de organisatienaam en de toegang van het team en voer de tests opnieuw uit.",
+    "terraformRequired": "Koppel een Terraform-organisatie om productiegoedkeuringen, tweestapsverificatie en beheerderstoegang te controleren.",
+    "terraformWorkspaces": "Productieworkspaces",
+    "terraformProjects": "Productieprojecten",
+    "terraformNamed": "Aangewezen als productie",
+    "terraformUnmatched": "Geen zichtbare workspace gevonden",
+    "terraformRole": {
+      "owner": "Eigenaar",
+      "administrator": "Beheerder",
+      "service_account": "Tokenaccount"
+    },
+    "terraformMaxAdmins": "Maximaal aantal eigenaars en beheerders",
+    "terraformWorkspace": "Workspace",
+    "terraformProject": "Project",
+    "terraformWorkspaceUnit": "workspaces",
+    "terraformApprovalLatest": "Goedkeuring in de laatste run",
+    "terraformWorkspacesFailed": "De workspaces konden in de laatste run niet worden gelezen.",
+    "terraformNoWorkspaces": "In de laatste run is geen productieworkspace gevonden.",
+    "terraformAdmins": "Eigenaars en beheerders",
+    "terraformAdminsLatest": "Eigenaars en beheerders in de laatste run",
+    "terraformPeople": "Personen",
+    "terraformTokenAccounts": "Tokenaccounts, niet meegeteld",
+    "terraformTeams": "Teams",
+    "terraformAdminsFailed": "De teams konden in de laatste run niet worden gelezen.",
+    "terraformNoAdmins": "In de laatste run was geen eigenaar of beheerder zichtbaar.",
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin-bindingen",
     "kubernetesPolicies": "NetworkPolicies in elke namespace",
@@ -1341,6 +1372,12 @@
       "not_read": "Rechten niet gelezen",
       "excluded": "Uitgesloten"
     },
+    "terraform_workspace": {
+      "needs_approval": "Wacht op goedkeuring",
+      "applies_automatically": "Wordt automatisch toegepast",
+      "runs_locally": "Draait lokaal",
+      "not_reported": "Niet gemeld"
+    },
     "sophos_central_computer": {
       "covered": "Gedekt",
       "unhealthy": "Niet in orde",
@@ -1444,6 +1481,14 @@
     "hetzner": {
       "label": "Recht Read op het project",
       "purpose": "Leest de servers, firewalls, loadbalancers en certificaten van het project waarin het token is gemaakt. Een Read-token kan niets wijzigen."
+    },
+    "terraformWorkspaces": {
+      "label": "Projecttoegang: Read, met runs op Read",
+      "purpose": "Toont workspaces met hun apply-instellingen, en projecten. Geef het team van het token Custom-toegang: runs op Read, variables en state op No access."
+    },
+    "terraformMember": {
+      "label": "Lid van de organisatie",
+      "purpose": "Leest het aanmeldbeleid van de organisatie en de zichtbare teams met hun leden. Elk team heeft dit recht; zet het team owners op Visible."
     },
     "fleet": {
       "label": "Observer",

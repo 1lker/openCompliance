@@ -31,11 +31,13 @@ use crate::{
     test_catalog_view::{
         self as view, Catalog, CatalogOutcomes, DetailError, RuleDetail, Sources, Viewer,
     },
-    test_owners, vercel,
+    test_owners,
+    token_account::{self, TokenAccount},
+    vercel,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
-    sentry, zendesk,
+    sentry, terraform, zendesk,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -55,10 +57,10 @@ pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
 pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
-pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Config>>>;
-pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Config>>>;
+pub(crate) type SupabaseConfig = Option<Extension<Arc<supabase::Connector>>>;
+pub(crate) type VercelConfig = Option<Extension<Arc<vercel::Connector>>>;
 pub(crate) type CloudflareConfig = Option<Extension<Arc<cloudflare::Connector>>>;
-pub(crate) type NetlifyConfig = Option<Extension<Arc<netlify::Config>>>;
+pub(crate) type NetlifyConfig = Option<Extension<Arc<netlify::Connector>>>;
 pub(crate) type RenderConfig = Option<Extension<Arc<render_connector::Config>>>;
 pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector::Config>>>;
 pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
@@ -76,6 +78,7 @@ pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
 pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Config>>>;
 pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
+pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
@@ -133,6 +136,7 @@ pub struct PlatformConfigs {
     pub clerk: ClerkConfig,
     pub doppler: DopplerConfig,
     pub hetzner: HetznerConfig,
+    pub terraform: TerraformConfig,
     pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
     pub posthog: PosthogConfig,
@@ -196,12 +200,12 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             supabase: parts
                 .extensions
-                .get::<Arc<supabase::Config>>()
+                .get::<Arc<supabase::Connector>>()
                 .cloned()
                 .map(Extension),
             vercel: parts
                 .extensions
-                .get::<Arc<vercel::Config>>()
+                .get::<Arc<vercel::Connector>>()
                 .cloned()
                 .map(Extension),
             cloudflare: parts
@@ -211,7 +215,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             netlify: parts
                 .extensions
-                .get::<Arc<netlify::Config>>()
+                .get::<Arc<netlify::Connector>>()
                 .cloned()
                 .map(Extension),
             render: parts
@@ -297,6 +301,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             hetzner: parts
                 .extensions
                 .get::<Arc<hetzner::Config>>()
+                .cloned()
+                .map(Extension),
+            terraform: parts
+                .extensions
+                .get::<Arc<terraform::Config>>()
                 .cloned()
                 .map(Extension),
             kubernetes: parts
@@ -426,6 +435,21 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
         })
     }
+}
+
+/// The same for a connector that reads one account and keeps no connection of its own.
+async fn account_health_and_schedule<A: TokenAccount>(
+    tx: &mut Transaction<'static, Postgres>,
+    workspace: &str,
+    connector: &Option<Extension<Arc<token_account::Connector<A>>>>,
+) -> Result<(HealthState, Option<i32>), AppError> {
+    let configured = token_account::configured_for(connector, tx, workspace)
+        .await
+        .map_err(errors::database_unavailable)?
+        .is_some();
+    let schedules = format!("{}_check_schedules", A::PROVIDER.as_str());
+    inventory_connector_health_and_schedule(tx, workspace, A::PROVIDER, configured, &schedules)
+        .await
 }
 
 async fn inventory_connector_health_and_schedule(
@@ -779,43 +803,14 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    let (supabase, supabase_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Supabase,
-        supabase::routes::configured_for(&platforms.supabase, workspace).is_some(),
-        "supabase_check_schedules",
-    )
-    .await?;
-    let (vercel, vercel_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Vercel,
-        vercel::routes::configured_for(&platforms.vercel, workspace).is_some(),
-        "vercel_check_schedules",
-    )
-    .await?;
-    let cloudflare_configured =
-        cloudflare::routes::configured_for(&platforms.cloudflare, tx, workspace)
-            .await
-            .map_err(errors::database_unavailable)?
-            .is_some();
-    let (cloudflare, cloudflare_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Cloudflare,
-        cloudflare_configured,
-        "cloudflare_check_schedules",
-    )
-    .await?;
-    let (netlify, netlify_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Netlify,
-        netlify::routes::configured_for(&platforms.netlify, workspace).is_some(),
-        "netlify_check_schedules",
-    )
-    .await?;
+    let (supabase, supabase_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.supabase).await?;
+    let (vercel, vercel_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.vercel).await?;
+    let (cloudflare, cloudflare_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.cloudflare).await?;
+    let (netlify, netlify_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.netlify).await?;
     // Render: set up for this workspace, by the deployment or by its own saved key, and connected
     // with a sealed token.
     let render_configured =
@@ -1004,6 +999,14 @@ pub(crate) async fn sources(
         Provider::Hetzner,
         hetzner::routes::configured_for(&platforms.hetzner, workspace).is_some(),
         "hetzner_check_schedules",
+    )
+    .await?;
+    let (terraform, terraform_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Terraform,
+        terraform::routes::configured_for(&platforms.terraform, workspace).is_some(),
+        "terraform_check_schedules",
     )
     .await?;
     let (kubernetes, kubernetes_interval_hours) = inventory_connector_health_and_schedule(
@@ -1649,6 +1652,7 @@ pub(crate) async fn sources(
             (Provider::Clerk, clerk),
             (Provider::Doppler, doppler),
             (Provider::Hetzner, hetzner),
+            (Provider::Terraform, terraform),
             (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
             (Provider::Posthog, posthog),
@@ -1707,6 +1711,7 @@ pub(crate) async fn sources(
         clerk_interval_hours,
         doppler_interval_hours,
         hetzner_interval_hours,
+        terraform_interval_hours,
         kubernetes_interval_hours,
         sentry_interval_hours,
         posthog_interval_hours,

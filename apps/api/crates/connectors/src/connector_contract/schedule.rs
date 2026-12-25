@@ -74,6 +74,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Clerk => Due("clerk_check_schedules"),
         P::Doppler => Due("doppler_check_schedules"),
         P::Hetzner => Due("hetzner_check_schedules"),
+        P::Terraform => Due("terraform_check_schedules"),
         P::Kubernetes => Due("kubernetes_check_schedules"),
         P::Sentry => Due("sentry_check_schedules"),
         P::Posthog => Due("posthog_check_schedules"),

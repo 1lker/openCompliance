@@ -102,6 +102,14 @@
     "serviceAccount": "Optional, für den Token-Test (Team- oder Enterprise-Plan): Erstellen Sie unter Team → Service Accounts einen Account, geben Sie ihm eine Inline-Rolle nur mit View Service Accounts und View Service Account API Tokens und keinen Projektzugriff, und fügen Sie dann ein API-Token hinzu. Es beginnt mit dp.sa.",
     "connect": "Wählen Sie „Doppler verbinden“, geben Sie die Workplace-ID und das Audit-Token (und gegebenenfalls das Service-Account-Token) ein, speichern Sie und führen Sie die Tests aus."
   },
+  "terraform": {
+    "plan": "Melden Sie sich bei Terraform als Inhaber der Organisation an. Sie brauchen HCP Terraform Essentials, Standard oder Premium oder Terraform Enterprise: Der kostenlose Plan hat nur das Team owners, dessen Token alles ändern kann.",
+    "team": "Öffnen Sie Settings > Teams und legen Sie ein Team wie open-compliance an, ohne Organisationszugriff und ohne Personen. Verwenden Sie in HCP Europe statt eines Teams eine Gruppe und ihr Group Token.",
+    "project": "Öffnen Sie in jedem zu prüfenden Projekt Settings > Team access > Add team and permissions und wählen Sie Custom: project access auf Read, runs auf Read, variables auf No access, state auf No access und sonst nichts.",
+    "owners": "Stellen Sie unter Settings > Teams das Team owners und jedes Team mit Organisationszugriff auf Visible, damit das Token sieht, wer die Organisation verwaltet.",
+    "token": "Erstellen Sie unter Settings > API tokens > Team Tokens ein Token für das neue Team und kopieren Sie es.",
+    "connect": "Wählen Sie „Terraform verbinden“, lassen Sie die Adresse für app.terraform.io leer, geben Sie den Organisationsnamen und das Token ein und speichern Sie. Nennen Sie danach in den Einstellungen des Freigabetests Ihre Produktions-Workspaces oder -Projekte."
+  },
   "kubernetes": {
     "role": "Bitten Sie einen Clusteradministrator, ein eigenes ServiceAccount in einem von Ihnen verwalteten Namespace zu erstellen.",
     "create": "Erstellen Sie eine ClusterRole, die nur list auf Namespaces, Pods, NetworkPolicies und ClusterRoleBindings erlaubt.",
