@@ -22,4 +22,4 @@ Use **Record implementation** for when it ran, the outcome (successful, rolled b
 
 ## Bring changes in from another tool
 
-**Import CSV** reads up to 2 MiB from a ticketing tool. Download the template for the columns. Commas, semicolons and tabs between the cells are read, and dates such as 24.12.2026, so a spreadsheet in German or Turkish can save the file as it is. The preview names the rows it cannot read, and rows imported before are skipped. A script can record changes with an [API token](api.md).
+**Import from CSV** reads up to 2 MiB from a ticketing tool. Download the template for the columns. Commas, semicolons and tabs between the cells are read, and dates such as 24.12.2026, so a spreadsheet in German or Turkish can save the file as it is. The preview names the rows it cannot read, and rows imported before are skipped. A script can record changes with an [API token](api.md).

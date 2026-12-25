@@ -181,10 +181,11 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
 }
 
 /// Tables that describe a file by name and digest but keep only what was read from it.
-const FILES_NOT_KEPT: [&str; 3] = [
+const FILES_NOT_KEPT: [&str; 4] = [
     "migration_imports",
     "people_joins_screening_imports",
     "people_joins_training_imports",
+    "questionnaire_answer_imports",
 ];
 
 /// A stored file is removed once `evidence_object_references` names no live record for it. A table

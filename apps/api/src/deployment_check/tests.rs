@@ -22,6 +22,7 @@ fn base_report() -> Report {
         slack: OptionalConfiguration::Disabled,
         evidence_store: OptionalConfiguration::Disabled,
         database: Database::Current,
+        database_role: None,
         azure: OptionalConfiguration::Disabled,
         entra: OptionalConfiguration::Disabled,
         okta: OptionalConfiguration::Disabled,

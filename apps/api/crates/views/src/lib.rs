@@ -7,6 +7,7 @@
 
 pub mod api_status;
 pub mod asset_routes;
+pub mod backup_watch;
 pub mod check_routes;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;

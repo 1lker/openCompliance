@@ -17,7 +17,7 @@ Connected looks like this: the **Azure DevOps** row on **Connectors** reads **Co
 
 ## Deployment settings and authentication (no Azure DevOps OAuth)
 
-Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations in April 2025 and scheduled full deprecation in 2026) and is **not supported**. Provider credentials are never sent in browser or JSON `connect` request bodies; instead, configure the owning workspace and **exactly one** credential source in the server environment (checked at startup and via `open-compliance-api check-deployment`):
+Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations in April 2025 and scheduled full deprecation in 2026) and is **not supported**. The JSON `connect` request never carries a credential: it uses the one saved in the form above or in the server environment. For server configuration, set the owning workspace and **exactly one** credential source in the server environment (checked at startup and via `open-compliance-api check-deployment`):
 
 | Setting | Purpose |
 | --- | --- |

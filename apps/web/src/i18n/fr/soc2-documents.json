@@ -37,7 +37,8 @@
     "pages": "Pages des documents SOC 2",
     "pageFailed": "Impossible de charger d’autres documents",
     "loading": "Chargement des documents SOC 2",
-    "failed": "Impossible de charger les documents SOC 2"
+    "failed": "Impossible de charger les documents SOC 2",
+    "status": "Statut"
   },
   "create": {
     "title": "Nouveau document",

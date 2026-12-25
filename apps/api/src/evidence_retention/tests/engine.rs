@@ -886,10 +886,13 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     };
     let scheduled_deleted = job::run_once(&pool, None).await.unwrap();
     assert!(store.read(&interrupted_hex).await.is_ok());
-    assert_eq!(listed().await, [interrupted_hex.clone()]);
-    queue_removals(&mut pool.acquire().await.unwrap(), &[tc_hex.clone()])
-        .await
-        .unwrap();
+    assert_eq!(listed().await, std::slice::from_ref(&interrupted_hex));
+    queue_removals(
+        &mut pool.acquire().await.unwrap(),
+        std::slice::from_ref(&tc_hex),
+    )
+    .await
+    .unwrap();
     job::run_once(&pool, Some(&store)).await.unwrap();
     assert!(store.read(&interrupted_hex).await.is_err());
     assert!(store.read(&tc_hex).await.is_ok());
