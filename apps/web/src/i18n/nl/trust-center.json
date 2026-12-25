@@ -77,7 +77,8 @@
     "columnAccess": "Toegang",
     "kept_one": "Nog {{number}} onbevestigde aanvraag wacht tot je over andere beslist.",
     "kept_other": "Nog {{number}} onbevestigde aanvragen wachten tot je over andere beslist.",
-    "unconfirmed": "Adres niet bevestigd"
+    "unconfirmed": "Adres niet bevestigd",
+    "declineNote": "Teamnotitie: {{note}}"
   },
   "access": {
     "daysError": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",

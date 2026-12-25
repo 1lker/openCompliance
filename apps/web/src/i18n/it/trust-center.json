@@ -80,7 +80,8 @@
     "kept_one": "Un’altra richiesta non confermata attende che si decida sulle altre.",
     "kept_many": "Altre {{number}} richieste non confermate attendono che si decida sulle altre.",
     "kept_other": "Altre {{number}} richieste non confermate attendono che si decida sulle altre.",
-    "unconfirmed": "Indirizzo non confermato"
+    "unconfirmed": "Indirizzo non confermato",
+    "declineNote": "Nota del team: {{note}}"
   },
   "access": {
     "daysError": "Inserire un numero intero di giorni da 1 a {{max}}.",

@@ -19,7 +19,7 @@ import "./record-page.css";
 import { PhoneRegisterTabs } from "./ViewTabs";
 import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
-import { FactShareContext, RecordPropertiesContext } from "./Facts";
+import { LeadFactsContext, RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
@@ -311,20 +311,17 @@ export type PageProps = Partial<PageHeaderProps> & {
    */
   keepsHeaderEmbedded?: boolean;
   /**
-   * The facts stand beside the content as one plain narrow column, each label over its value, with no surface and no
-   * heading of their own, and stay in view while the content scrolls. In a narrow column they follow the content;
-   * `leadFacts` names the ones a phone still shows under the title.
+   * The facts stand beside the content as one plain narrow column, each label beside its value, with no surface and no
+   * heading of their own, and stay in view while the content scrolls.
    */
   plainFacts?: boolean;
   /**
-   * The labels of at most two `plainFacts` a phone shows under the title, because no panel's sentence says them there
-   * (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
+   * The labels of the one to three `plainFacts` that matter first (who owns the record, when it is due, a fact that is
+   * late or missing). Where the facts have no room beside the content they stand under the title as pills with the
+   * record's state, and the other facts open there behind "N more". Without it the facts follow the content.
    */
   leadFacts?: readonly string[];
-  /**
-   * Shows `leadFacts` under the title wherever the facts follow the content, not on a phone only: for facts the work on
-   * the page depends on, such as whether a long form's draft is saved.
-   */
+  /** Shows the pills above the tabs of an embedded page too, which has no title: for facts the work on it depends on, such as whether a long form's draft is saved. */
   keepsLeadFacts?: boolean;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
   notice?: ReactNode;
@@ -645,9 +642,10 @@ function WorkspacePage({
     isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
+  const hasLeadFacts = plainFacts && Boolean(leadFacts);
   const [areFactsStacked, setAreFactsStacked] = useState(false);
   useLayoutEffect(() => {
-    if (!keepsLeadFacts || !bodyEl) return undefined;
+    if (!hasLeadFacts || !bodyEl) return undefined;
     const measure = () => {
       const rem = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize);
       setAreFactsStacked(bodyEl.clientWidth < FACT_COLUMNS_REM * rem);
@@ -656,11 +654,15 @@ function WorkspacePage({
     const observer = new ResizeObserver(measure);
     observer.observe(bodyEl);
     return () => observer.disconnect();
-  }, [bodyEl, keepsLeadFacts]);
-  const showsLeadFacts = narrow || (keepsLeadFacts && areFactsStacked);
+  }, [bodyEl, hasLeadFacts]);
   // An embedded page has no title to put them under; the facts its work depends on stand above its tabs all the same.
   const hasLeadPlace = !isHeaderless || (keepsLeadFacts && hasTools);
-  const phoneLeadFacts = showsLeadFacts && plainFacts && hasLeadPlace && facts ? leadFacts : undefined;
+  const pillLabels = (narrow || areFactsStacked) && plainFacts && hasLeadPlace && facts ? leadFacts : undefined;
+  const pills = (state?: ReactNode) => pillLabels && (
+    <LeadFactsContext.Provider value={{ labels: pillLabels, status: state }}>{facts}</LeadFactsContext.Provider>
+  );
+  // On a phone the header draws them itself, with the state among them, between the title and its actions.
+  const headerPills = pillLabels && narrow && isRecord && !isHeaderless ? pills : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
   const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);
@@ -699,6 +701,7 @@ function WorkspacePage({
           title={resolvedTitle}
           mark={resolvedMark}
           status={headerStatus}
+          factPills={headerPills}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={createClaims > 0 ? undefined : primaryAction}
@@ -710,7 +713,7 @@ function WorkspacePage({
           areaRefs={areaRefs}
         />))}
         {embeddedStatus && <HStack>{embeddedStatus}</HStack>}
-        {phoneLeadFacts && <FactShareContext.Provider value={{ share: "lead", labels: phoneLeadFacts }}>{facts}</FactShareContext.Provider>}
+        {!headerPills && pills()}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -737,12 +740,10 @@ function WorkspacePage({
       : undefined;
 
   const propertiesLast = plainFacts || (narrow && compactOnPhone);
-  const properties = asideFacts ? (
+  const properties = asideFacts && !pillLabels ? (
     <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
-      <FactShareContext.Provider value={phoneLeadFacts && { share: "rest", labels: phoneLeadFacts }}>
-        <RecordPropertiesContext.Provider value="peek">{asideFacts}</RecordPropertiesContext.Provider>
-      </FactShareContext.Provider>
+      <RecordPropertiesContext.Provider value="peek">{asideFacts}</RecordPropertiesContext.Provider>
     </aside>
   ) : null;
 

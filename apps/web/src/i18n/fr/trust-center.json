@@ -80,7 +80,8 @@
     "kept_one": "{{number}} autre demande non confirmée attend que vous en traitiez d’autres.",
     "kept_many": "{{number}} autres demandes non confirmées attendent que vous en traitiez d’autres.",
     "kept_other": "{{number}} autres demandes non confirmées attendent que vous en traitiez d’autres.",
-    "unconfirmed": "Adresse non confirmée"
+    "unconfirmed": "Adresse non confirmée",
+    "declineNote": "Note d’équipe : {{note}}"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",

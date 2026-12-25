@@ -77,7 +77,8 @@
     "columnAccess": "Erişim",
     "kept_one": "Siz diğerlerine karar verene kadar {{number}} onaysız talep daha bekliyor.",
     "kept_other": "Siz diğerlerine karar verene kadar {{number}} onaysız talep daha bekliyor.",
-    "unconfirmed": "Adres onaylanmadı"
+    "unconfirmed": "Adres onaylanmadı",
+    "declineNote": "Ekip notu: {{note}}"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",

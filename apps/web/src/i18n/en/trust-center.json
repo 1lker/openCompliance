@@ -77,7 +77,8 @@
     "columnAccess": "Access",
     "kept_one": "{{number}} more unconfirmed request waits until you decide on others.",
     "kept_other": "{{number}} more unconfirmed requests wait until you decide on others.",
-    "unconfirmed": "Address not confirmed"
+    "unconfirmed": "Address not confirmed",
+    "declineNote": "Team note: {{note}}"
   },
   "access": {
     "daysError": "Enter a whole number of days from 1 to {{max}}.",

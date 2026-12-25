@@ -166,7 +166,7 @@ export function Detail({ id, access, kind, onClose, onPrevious, onNext, hasNavig
   const body = query.isError ? <PageFailure kind="load" title={code === 403 ? g("denied") : t(code === 404 ? "missing" : "load")}
     onRetry={() => void query.refetch()} /> : !record ? <PeekSkeleton label={t("loading")} />
     : <Contents access={access} record={record} full={full} shared={!onEdit} />;
-  const leadFacts = [t("owner"), kind === "obligation" ? t("source") : g(kind === "process" ? "process.impactLevel" : "riskCategory")];
+  const leadFacts = [t("owner"), g("nextReview"), kind === "obligation" ? t("source") : g(kind === "process" ? "process.impactLevel" : "riskCategory")];
   if (full) return <Page type="record" title={title} status={status} facts={facts} plainFacts leadFacts={leadFacts} primaryAction={edit}
     breadcrumbs={<Breadcrumbs label={t("title")}><BreadcrumbItem href={back}>{t(kind)}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>}>

@@ -80,7 +80,8 @@
     "kept_one": "{{number}} solicitud más sin confirmar espera a que decida sobre otras.",
     "kept_many": "{{number}} solicitudes más sin confirmar esperan a que decida sobre otras.",
     "kept_other": "{{number}} solicitudes más sin confirmar esperan a que decida sobre otras.",
-    "unconfirmed": "Dirección sin confirmar"
+    "unconfirmed": "Dirección sin confirmar",
+    "declineNote": "Nota del equipo: {{note}}"
   },
   "access": {
     "daysError": "Introduzca un número entero de días entre 1 y {{max}}.",

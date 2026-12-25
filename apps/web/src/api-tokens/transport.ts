@@ -25,8 +25,8 @@ export type NewApiToken = Omit<CreateApiTokenBody, "requestId">;
 /** A created token and, once, its value: null when a repeated request finds the token already used. */
 export type CreatedApiToken = { token: ApiTokenRow; value: string | null };
 
-/** What each scope lets a token do, least first, as the API lists them. */
-export const apiTokenScopes: Record<ApiTokenScope, { label: string; description: string }> = {
+/** What each scope lets a token do, least first, as the API lists them. A description says only what the label does not. */
+export const apiTokenScopes: Record<ApiTokenScope, { label: string; description?: string }> = {
   rotate_token: {
     get label() { return translate("rotateToken"); },
     get description() { return translate("rotateHint"); },
@@ -77,11 +77,9 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   },
   write_controls: {
     get label() { return translate("writeControls"); },
-    get description() { return translate("writeControlsHint"); },
   },
   write_risks: {
     get label() { return translate("writeRisks"); },
-    get description() { return translate("writeRisksHint"); },
   },
   write_policies: {
     get label() { return translate("writePolicies"); },
@@ -89,7 +87,6 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   },
   write_vendors: {
     get label() { return translate("writeVendors"); },
-    get description() { return translate("writeVendorsHint"); },
   },
   write_tasks: {
     get label() { return translate("writeTasks"); },

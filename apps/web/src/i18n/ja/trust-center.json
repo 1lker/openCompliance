@@ -77,7 +77,8 @@
     "columnAccess": "アクセス",
     "kept_one": "ほかのリクエストを処理するまで、未確認のリクエストがあと{{number}}件待機しています。",
     "kept_other": "ほかのリクエストを処理するまで、未確認のリクエストがあと{{number}}件待機しています。",
-    "unconfirmed": "アドレス未確認"
+    "unconfirmed": "アドレス未確認",
+    "declineNote": "チーム向けメモ：{{note}}"
   },
   "access": {
     "daysError": "日数は 1 から{{max}}までの整数で入力してください。",
