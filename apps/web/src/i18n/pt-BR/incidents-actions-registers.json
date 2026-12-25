@@ -360,6 +360,7 @@
   "signingIsNotSetUpOnThis": "A assinatura não está configurada neste servidor, por isso não é possível exportar pacotes.",
   "theSigningKeyCannotBeOpenedWith": "Não é possível abrir a chave de assinatura com o segredo deste servidor. Um operador pode trocar a chave nas configurações do espaço de trabalho.",
   "handoffTooLarge": "Este pacote excede o tamanho máximo de exportação.",
+  "handoffPicturesTooLarge": "As imagens das políticas deste trabalho excedem os 32 MB que uma exportação pode conter. Exclua as imagens de que as políticas não precisam ou divida as políticas em dois trabalhos e exporte novamente.",
   "redactedCopiesAreRequiredBeforeExportingThis": "Prepare cópias com ocultações antes de exportar este pacote restrito.",
   "couldNotExportThePackageTryAgain": "Não foi possível exportar o pacote. Tente novamente.",
   "useUpToCharacters": "Use até {{limit}} caracteres.",

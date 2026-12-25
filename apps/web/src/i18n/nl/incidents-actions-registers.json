@@ -356,6 +356,7 @@
   "signingIsNotSetUpOnThis": "Ondertekening is op deze server niet ingesteld. Je kunt daarom geen pakket exporteren.",
   "theSigningKeyCannotBeOpenedWith": "Kan de ondertekeningssleutel niet openen met het geheim van deze server. Een operator kan de sleutel vervangen in de werkruimte-instellingen.",
   "handoffTooLarge": "Deze overdracht overschrijdt de maximale exportgrootte.",
+  "handoffPicturesTooLarge": "De afbeeldingen in het beleid van deze opdracht overschrijden de 32 MB die één export mag bevatten. Verwijder afbeeldingen die het beleid niet nodig heeft of verdeel het beleid over twee opdrachten en exporteer opnieuw.",
   "redactedCopiesAreRequiredBeforeExportingThis": "Voor deze beperkte overdracht zijn vóór het exporteren afgeschermde kopieën vereist.",
   "couldNotExportThePackageTryAgain": "Kan het pakket niet exporteren. Probeer het opnieuw.",
   "useUpToCharacters": "Gebruik maximaal {{limit}} tekens.",
