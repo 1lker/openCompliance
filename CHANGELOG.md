@@ -102,6 +102,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
   `0682_questionnaire_import_undo`
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- An AI assistant that connects by signing in chooses its own name, and the page that asks you to allow it now says so.
+  One address can register 50 assistants an hour and the whole server 500, where one could use up everybody's 100.
+  Without the extended grant, an assistant no longer gets the names of Google Workspace accounts from the asset
+  register, which are email addresses, and reads the assets a business process runs on as IDs. `oc` never sends a
+  request to a server on the same machine through a proxy ([API](docs/api.md#connecting-an-assistant)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
@@ -114,6 +119,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
   missed Defender machine or Azure DevOps project leaves the test at insufficient evidence.
+- Characters nobody can see, such as zero-width and tag characters, are taken out of what AI drafting sends and gets
+  back, as they already were from the notes on new evidence. One that shapes the letters or the emoji beside it stays, as
+  in Persian and Sinhala names, also where members and signers type their own name. The forms of the public Trust Center
+  take no email address that holds one, and keep a domain in letters of another script in its `xn--` form. Erasing a
+  requester finds both spellings of the address ([AI drafting](docs/ai-drafting.md)).
 - Small faults in forms and dialogs: email sending no longer sends a password whose field is hidden, nor asks to discard
   changes nobody made. A document whose file was deleted can no longer be chosen for a review, a control or a request, and
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
@@ -128,6 +138,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after it was refused. The page of the check showed only the renewal.
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
+- A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
+  complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
+  settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser
+  ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -141,6 +155,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
+- Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
+  a corrective action when it was reported done, or reported it, cannot record its effectiveness review, also after
+  handing it over. The form says so at once and how two people get on: its owner reports the action done, and the other
+  one reviews it. The timeline of an incident or exercise says who changed its owner. **Activity** says who copied somebody's personal link
+  to acknowledge a policy, and who changed the deadline for removing leavers' access, from how many days to how many.
+  Migration `0699_personal_link_and_access_deadline_activity` ([Changes](docs/changes.md#record-a-change),
+  [People](docs/people.md)).
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
 - After **Disconnect**, Azure DevOps, Bitbucket Cloud, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas and Render ask for
@@ -235,6 +256,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
   **Assets**, where one that needs no firewall can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
+- Two more AWS tests: EC2 instances require IMDSv2, and S3 buckets require HTTPS. They run with the next run of a connected
+  AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
+  over HTTP and can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
 
 ## 0.4.0 (2026-12-25)
 

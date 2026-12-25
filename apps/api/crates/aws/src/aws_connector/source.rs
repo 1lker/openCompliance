@@ -591,6 +591,24 @@ pub(crate) struct Ec2Instance {
     /// A member left the server out of the tests. It still counts when a test decides whether a
     /// service has to be on.
     pub(crate) left_out: bool,
+    pub(crate) metadata: MetadataService,
+}
+
+/// How an EC2 instance answers requests for its metadata, which include the credentials of its
+/// role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MetadataService {
+    /// Only with a session token (IMDSv2).
+    TokensRequired,
+    /// Also without one (IMDSv1).
+    TokensOptional,
+    /// Not at all.
+    Off,
+    /// EC2 did not state it, is still applying it, or answered with a value this build does not
+    /// know.
+    Unread,
+    /// The instance is shutting down for good or gone; EC2 lists it for a while.
+    Terminated,
 }
 
 impl Ec2Instance {

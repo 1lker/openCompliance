@@ -37,7 +37,7 @@ use super::{
         IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
         KmsKey, LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter,
-        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
+        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents, MetadataService,
         MetricTransformation, MskCluster, NetworkInterface, Organization, OrganizationStatus, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
         PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService,

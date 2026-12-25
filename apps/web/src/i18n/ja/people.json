@@ -466,6 +466,7 @@
     "saveDeadline": "期限を保存",
     "daysAfterTheEndDate": "終了日からの日数",
     "zeroDaysHint": "0は終了日当日の終わりまでを意味します。多くのアクセスポリシーでは1です。",
+    "deadlineEffect": "新しい期限は、すでに退職した人にも適用されます。",
     "addASystem": "システムを追加",
     "checklistItemAdded": "チェックリスト項目を追加しました。",
     "systemAdded": "システムを追加しました。",

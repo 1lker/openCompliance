@@ -350,6 +350,7 @@
     "testRetry": "Controleer de instellingen van de identiteitsprovider en probeer het opnieuw.",
     "testNotFinished": "De test is niet afgerond",
     "testNotFinishedHint": "De verbinding is ongewijzigd. Controleer de instellingen van de identiteitsprovider en probeer het opnieuw.",
+    "testServerBusyHint": "De verbinding is ongewijzigd. De server was bezet of liep onderweg vast. Probeer het zo opnieuw.",
     "delete": "Verbinding verwijderen",
     "deleteTitle": "SAML-verbinding verwijderen?",
     "deleteWarning": "Hiermee beëindig je alle SAML-sessies, annuleer je lopende aanmeldingen en vervalt de SAML-plicht voor domeinen. Leden kunnen de bestaande aanmeldmethode van de server gebruiken.",
@@ -530,6 +531,14 @@
     "provider_no_member": {
       "title": "Dat account hoort hier bij geen enkel lid",
       "description": "Vraag een beheerder om je toe te voegen met het e-mailadres van dat account, of log op een andere manier in."
+    },
+    "too_many_attempts": {
+      "title": "Te veel inlogpogingen",
+      "description": "Wacht maximaal een half uur en probeer het dan opnieuw."
+    },
+    "server_busy": {
+      "title": "De server kon het inloggen niet afronden",
+      "description": "Er is niets gewijzigd. Probeer het zo opnieuw. Vraag een beheerder als het blijft gebeuren."
     }
   },
   "session": {
