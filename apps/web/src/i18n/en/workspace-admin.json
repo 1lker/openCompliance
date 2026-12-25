@@ -3252,7 +3252,7 @@
     "failed": "Could not save the change. Try again.",
     "loading": "Loading which tests count",
     "unavailable": "Unavailable",
-    "part": "Which tests count",
+    "part": "which tests count",
     "loadError": "Could not load which tests count",
     "refreshError": "Could not refresh which tests count"
   },

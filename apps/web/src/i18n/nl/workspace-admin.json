@@ -3252,7 +3252,7 @@
     "failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw.",
     "loading": "Laden welke tests tellen",
     "unavailable": "Niet beschikbaar",
-    "part": "Welke tests tellen",
+    "part": "welke tests tellen",
     "loadError": "Kon niet laden welke tests tellen",
     "refreshError": "Kon niet vernieuwen welke tests tellen"
   },
