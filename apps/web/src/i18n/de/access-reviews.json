@@ -96,6 +96,7 @@
   "lastCollection": "Letzte Erfassung",
   "expires": "Läuft ab",
   "accountsFailed": "Konten konnten nicht gelesen werden",
+  "nobodyHoldsRole": "Niemand hat eine Rolle",
   "importMethod": "Importmethode",
   "upload": "CSV hochladen",
   "paste": "Liste einfügen",

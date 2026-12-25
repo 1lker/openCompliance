@@ -362,6 +362,121 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
         !step_ids(&setup_step_items(&app, &manager).await).contains(&"risks_assessed".to_owned())
     );
 
+    // A risk adopted as a draft carries a rating nobody chose, so the step waits until it is reassessed.
+    let (status, library) = call(&app, "/api/starter-risks", Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK, "{library}");
+    let (status, adopted) = call(
+        &app,
+        "/api/starter-risks/adoptions",
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "setup-risk-draft",
+            "libraryVersion": library["version"],
+            "entryIds": ["phishing"],
+            "ownerMemberId": "manager",
+            "asDrafts": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    assert!(
+        step_ids(&setup_step_items(&app, &manager).await).contains(&"risks_assessed".to_owned())
+    );
+    let draft = adopted["adoption"]["created"][0]["riskId"]
+        .as_str()
+        .unwrap();
+    // The register's filters do not count it as rated or treated either. A draft of the first library version, from
+    // before the setup made any, reads as it always has: the update changes no record.
+    for (from_setup, filter, listed) in [
+        (false, "rating=high", true),
+        (false, "treatment=mitigate", true),
+        (true, "rating=high", false),
+        (true, "rating=not_assessed", true),
+        (true, "treatment=mitigate", false),
+        (true, "treatment=not_set", true),
+    ] {
+        sqlx::query(
+            "UPDATE starter_risk_adoptions SET as_drafts=$2, library_version=CASE WHEN $2 THEN 2 ELSE 1 END
+             WHERE workspace_id=$1",
+        )
+        .bind(&workspace)
+        .bind(from_setup)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let waits = step_ids(&setup_step_items(&app, &manager).await)
+            .contains(&"risks_assessed".to_owned());
+        assert_eq!(waits, from_setup);
+        let path = format!("/api/program/risks?{filter}&sort=rating_desc");
+        let (status, page) = call(&app, &path, Some(&manager), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let risks = page["risks"].as_array().unwrap();
+        assert_eq!(
+            risks.iter().any(|risk| risk["id"] == draft),
+            listed,
+            "{filter}: {page}"
+        );
+    }
+    // Nor does the downloaded file, whose matrix cells are the register's.
+    for (cell, rows) in [("unassessed", 1), ("inherent-5-5", 0)] {
+        let path = format!("/api/program/risks/export?matrix={cell}");
+        let file = crate::control_register::tests::export_csv(&app, &path, &manager).await;
+        assert_eq!(file.matches(",yes,").count(), rows, "{cell}: {file}");
+    }
+    // Nor does a frozen risk assessment, which auditors read, state that rating or treatment.
+    let (status, frozen) = call(
+        &app,
+        "/api/program/risks/snapshots",
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "setup-risk-snapshot",
+            "title": "First assessment",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{frozen}");
+    let entry = frozen["snapshot"]["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["riskId"] == draft)
+        .unwrap();
+    for field in [
+        "likelihood",
+        "impact",
+        "likelihoodScore",
+        "impactScore",
+        "treatment",
+    ] {
+        assert_eq!(entry[field], serde_json::Value::Null, "{field}");
+    }
+    let (status, confirmed) = call(
+        &app,
+        &format!("/api/program/risks/{draft}/revisions"),
+        Some(&manager),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "setup-risk-confirm",
+            "expectedRevision": 1,
+            "title": "Phishing",
+            "riskStatement": "Someone could hand over a password.",
+            "ownerMemberId": "manager",
+            "likelihood": "high",
+            "impact": "high",
+            "treatment": {"strategy": "mitigate", "rationale": "Training."},
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{confirmed}");
+    assert!(
+        !step_ids(&setup_step_items(&app, &manager).await).contains(&"risks_assessed".to_owned())
+    );
+
     // 7. Creating an engagement without an auditor switches auditor_invited to "invite";
     //    inviting an auditor removes it.
     sqlx::query(

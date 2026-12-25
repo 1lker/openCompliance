@@ -1770,6 +1770,8 @@
       "remediation_task": "Corrección",
       "exception_decision": "Decisión sobre excepción",
       "expired_exception": "Excepción caducada",
+      "policy_exception_decision": "Decisión sobre excepción a una política",
+      "policy_exception_ending": "Excepción a una política a punto de terminar",
       "policy_acknowledgement": "Acuse de recibo de política",
       "finding": "Hallazgo externo",
       "engagement": "Encargo de auditoría",

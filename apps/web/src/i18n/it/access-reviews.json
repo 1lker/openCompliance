@@ -97,6 +97,7 @@
   "lastCollection": "Ultima raccolta",
   "expires": "Scade",
   "accountsFailed": "Impossibile leggere gli account",
+  "nobodyHoldsRole": "Nessuno ha un ruolo",
   "importMethod": "Metodo di importazione",
   "upload": "Carica CSV",
   "paste": "Incolla elenco",

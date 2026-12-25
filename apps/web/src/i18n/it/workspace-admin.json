@@ -1770,6 +1770,8 @@
       "remediation_task": "Intervento correttivo",
       "exception_decision": "Decisione sull’eccezione",
       "expired_exception": "Eccezione scaduta",
+      "policy_exception_decision": "Decisione su eccezione a una politica",
+      "policy_exception_ending": "Eccezione a una politica in scadenza",
       "policy_acknowledgement": "Presa visione della politica",
       "finding": "Rilievo esterno",
       "engagement": "Incarico di audit",
