@@ -34,12 +34,12 @@ function riskFacts(risk: Risk, grouped: boolean) {
   const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
-  const label = rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed"));
+  const label = risk.draft && inputs ? translate("risks.suggestedRating", { inputs }) : rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed"));
   return {
     owner: risk.owner
       ? <PersonCell person={risk.owner} label={personInSentence(risk.owner, risk.ownerActive)} />
       : ownerStatus ? translate("risks.ownerWithStatus", { name: unknownMemberLabel(), status: ownerStatus }) : unknownMemberLabel(),
-    rating: grouped ? inputs : level && !showLifecycle(risk)
+    rating: grouped && !risk.draft ? inputs : level && !showLifecycle(risk)
       ? <LevelMark level={level} label={label} />
       : label,
     treatment: activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),

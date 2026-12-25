@@ -811,6 +811,7 @@
       "medium": "Gemiddeld",
       "high": "Hoog"
     },
+    "draftRisk": "Concept, nog niet beoordeeld",
     "likelihood": "Kans: {{level}}",
     "impact": "Impact: {{level}}",
     "links": {

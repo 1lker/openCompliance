@@ -818,6 +818,7 @@
       "medium": "Moyen",
       "high": "Élevé"
     },
+    "draftRisk": "Brouillon, pas encore évalué",
     "likelihood": "Niveau de vraisemblance : {{level}}",
     "impact": "Niveau d’impact : {{level}}",
     "links": {

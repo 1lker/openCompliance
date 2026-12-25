@@ -811,6 +811,7 @@
       "medium": "Orta",
       "high": "Yüksek"
     },
+    "draftRisk": "Taslak, henüz değerlendirilmedi",
     "likelihood": "Olasılık: {{level}}",
     "impact": "Etki: {{level}}",
     "links": {

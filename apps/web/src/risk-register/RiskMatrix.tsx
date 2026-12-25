@@ -21,8 +21,9 @@ function cellOf(assessment: Assessment, likelihood: RiskScore | null, impact: Ri
   return likelihood && impact ? `${assessment}-${likelihood}-${impact}` : null;
 }
 
-/** The cells a risk sits in: its inherent cell, or "unassessed", and its residual cell when rated. */
+/** The cells a risk sits in: its inherent cell, or "unassessed", and its residual cell when rated. A draft is unassessed. */
 export function riskCells(risk: Risk): MatrixCell[] {
+  if (risk.draft) return ["unassessed"];
   const scores = riskScoresOf(risk);
   const inherent = cellOf("inherent", scores.likelihood, scores.impact) ?? "unassessed";
   const residual = cellOf("residual", scores.residualLikelihood, scores.residualImpact);
@@ -40,9 +41,9 @@ export function withMatrix(href: string, cell: MatrixCell | null) {
   return cell ? `${href}${href.includes("?") ? "&" : "?"}matrix=${cell}` : href;
 }
 
-// Only a complete assessment has a rating: the higher of its likelihood and impact bands.
-export function riskRating({ likelihood, impact }: Risk) {
-  if (!likelihood || !impact) return null;
+// Only a complete assessment has a rating: the higher of its likelihood and impact bands. A draft's is a suggestion.
+export function riskRating({ likelihood, impact, draft }: Risk) {
+  if (draft || !likelihood || !impact) return null;
   const levels: RiskLevel[] = ["low", "medium", "high"];
   return levels.indexOf(likelihood) > levels.indexOf(impact) ? likelihood : impact;
 }
@@ -128,6 +129,7 @@ export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenCh
   let withoutResidual = 0;
   for (const risk of risks) {
     for (const cell of riskCells(risk)) counts.set(cell, (counts.get(cell) ?? 0) + 1);
+    if (risk.draft) continue;
     const scores = riskScoresOf(risk);
     if (scores.likelihood && scores.impact) levels.inherent[cellLevel(scores.likelihood, scores.impact)] += 1;
     if (scores.residualLikelihood && scores.residualImpact) {

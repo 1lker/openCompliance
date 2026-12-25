@@ -811,6 +811,7 @@
       "medium": "Medium",
       "high": "High"
     },
+    "draftRisk": "Draft, not assessed yet",
     "likelihood": "Likelihood: {{level}}",
     "impact": "Impact: {{level}}",
     "links": {

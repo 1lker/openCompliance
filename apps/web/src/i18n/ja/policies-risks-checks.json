@@ -1493,6 +1493,7 @@
     "matrixHint": "行は発生可能性、列は影響を1～5で示します。",
     "unassessedButton": "未評価{{value}}件",
     "withoutResidualCount": "残留リスク未設定{{value}}件",
+    "suggestedRating": "提案: {{inputs}}",
     "unassessedCount": "未評価{{value}}件",
     "matrix": "リスクマトリックス",
     "matrixAssessment": "リスクマトリックスに表示する評価",

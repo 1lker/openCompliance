@@ -142,7 +142,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const logoUrl = useRef<string | undefined>(undefined);
   // What Finish already wrote, so a retry after a failure writes only the rest.
-  const written = useRef(new Set<string>());
+  const written = useRef(new Map<string, string>());
   const requestIds = useRef(new Map<string, string>());
   const invited = useRef(new Map<string, BulkInviteOutcome>());
 
@@ -245,40 +245,41 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const finish = useMutation({
     mutationFn: async () => {
       markSetupFinishing(access);
-      const once = async (key: string, write: () => Promise<void>) => {
-        if (written.current.has(key)) return;
+      const once = async (key: string, content: string, write: () => Promise<void>) => {
+        if (written.current.get(key) === content) return;
+        written.current.delete(key);
         await write();
-        written.current.add(key);
+        written.current.set(key, content);
       };
       const signal = () => withRequestTimeout();
       const trimmed = shownName.trim();
       if (trimmed && trimmed !== (names.workspaceName ?? "")) {
-        await once(`name:${trimmed}`, async () => {
+        await once("name", trimmed, async () => {
           const saved = await renameWorkspace(access, trimmed, signal());
           queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, workspaceName: saved }));
         });
       }
       const mine = ownName.trim();
       if (asksOwnName && mine) {
-        await once(`me:${mine}`, async () => {
+        await once("me", mine, async () => {
           const saved = await setMyName(access, mine, signal());
           queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, displayName: saved }));
         });
       }
       if (website && website !== brand.data?.website) {
-        await once(`website:${website}`, async () => {
+        await once("website", website, async () => {
           queryClient.setQueryData(workspaceBrandKeys.read(access), await saveWorkspaceWebsite(access, website, signal()));
         });
       }
       if (logo) {
-        await once("logo", async () => {
+        await once("logo", logo.url, async () => {
           queryClient.setQueryData(workspaceBrandKeys.read(access), await uploadWorkspaceLogo(access, logo.file, signal()));
         });
       }
       const activate = ordered.filter((entry) => selected.includes(entry.key) && !isEntryActive(entry))
         .flatMap((entry) => activationPack(entry) ?? []);
       if (activate.length) {
-        await once(`frameworks:${activate.map((pack) => pack.framework).join(",")}`, async () => {
+        await once("frameworks", activate.map((pack) => pack.framework).join(","), async () => {
           try {
             await activatePacks(access, activate, requestIds.current, signal());
           } finally {
@@ -290,7 +291,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
         });
       }
       // Named by the answers, so that an answer corrected after a failed Finish is saved as well.
-      await once(`profile:${JSON.stringify(answers)}`, async () => {
+      await once("profile", JSON.stringify(answers), async () => {
         let revision = (await queryClient.fetchQuery({ ...programProfileQuery(access), staleTime: Infinity }))?.revision ?? 0;
         try {
           for (const profileStep of PROFILE_STEPS) {
@@ -306,7 +307,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       });
       if (PROGRAM_GROUPS.some((group) => start.picks[group].length > 0)) {
         start.keep();
-        await once(`program:${JSON.stringify([start.picks, answers])}`, async () => {
+        await once("program", JSON.stringify([start.picks, answers]), async () => {
           try {
             await createProgram(access, queryClient, {
               picks: start.picks, packs: pickedPacks, templates: start.templates, vendors: start.vendors, answers,

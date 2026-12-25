@@ -827,6 +827,7 @@
       "medium": "Médio",
       "high": "Alto"
     },
+    "draftRisk": "Rascunho, ainda não avaliado",
     "likelihood": "Probabilidade: {{level}}",
     "impact": "Impacto: {{level}}",
     "links": {

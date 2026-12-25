@@ -1558,6 +1558,7 @@
     "matrixHint": "Les lignes indiquent la vraisemblance et les colonnes l’impact, de 1 à 5.",
     "unassessedButton": "Non évalués : {{value}}",
     "withoutResidualCount": "{{value}} sans évaluation du risque résiduel",
+    "suggestedRating": "Suggestion : {{inputs}}",
     "unassessedCount": "{{value}} non évalués",
     "matrix": "Matrice des risques",
     "matrixAssessment": "Appréciation affichée dans la matrice des risques",

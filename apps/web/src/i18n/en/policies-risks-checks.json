@@ -1493,6 +1493,7 @@
     "matrixHint": "Rows are likelihood, columns impact, from 1 to 5.",
     "unassessedButton": "Unassessed {{value}}",
     "withoutResidualCount": "{{value}} without residual",
+    "suggestedRating": "Suggested {{inputs}}",
     "unassessedCount": "{{value}} unassessed",
     "matrix": "Risk matrix",
     "matrixAssessment": "Assessment shown in the risk matrix",

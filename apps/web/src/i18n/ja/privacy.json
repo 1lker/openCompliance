@@ -811,6 +811,7 @@
       "medium": "中",
       "high": "高"
     },
+    "draftRisk": "下書き、未評価",
     "likelihood": "発生可能性：{{level}}",
     "impact": "影響：{{level}}",
     "links": {

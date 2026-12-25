@@ -402,7 +402,7 @@ export function SystemScopePicker({
 }
 
 function riskOption(risk: Risk, t: TFunction<"privacy">): LinkedRecordOption {
-  const details = [
+  const details = risk.draft ? [t("processing.draftRisk")] : [
     risk.likelihood ? t("processing.likelihood", { level: t(`processing.level.${risk.likelihood}`) }) : undefined,
     risk.impact ? t("processing.impact", { level: t(`processing.level.${risk.impact}`) }) : undefined,
   ].filter(Boolean);

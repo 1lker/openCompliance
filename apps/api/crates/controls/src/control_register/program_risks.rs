@@ -626,10 +626,10 @@ pub enum RiskSort {
     TitleAsc,
     /// Risk title Z to A (case-insensitive), then newest ID first.
     TitleDesc,
-    /// Highest inherent rating first (unassessed last), then the higher score product, then newest
+    /// Highest inherent rating first (unassessed and drafts last), then the higher score product, then newest
     /// ID first.
     RatingDesc,
-    /// Lowest inherent rating first (unassessed last), then the lower score product, then newest ID
+    /// Lowest inherent rating first (unassessed and drafts last), then the lower score product, then newest ID
     /// first.
     RatingAsc,
 }
@@ -641,7 +641,9 @@ impl RiskSort {
             Self::TitleAsc => "lower(snapshot.title) ASC, snapshot.title ASC, risk.id DESC",
             Self::TitleDesc => "lower(snapshot.title) DESC, snapshot.title DESC, risk.id DESC",
             Self::RatingDesc => {
-                "GREATEST(\
+                concat!(
+                    draft_sql!(),
+                    " ASC, GREATEST(\
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) DESC, \
                 (CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END \
@@ -650,9 +652,13 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 risk.id DESC"
+                )
             }
             Self::RatingAsc => {
-                "(snapshot.likelihood IS NULL AND snapshot.impact IS NULL) ASC, \
+                concat!(
+                    "(",
+                    draft_sql!(),
+                    " OR (snapshot.likelihood IS NULL AND snapshot.impact IS NULL)) ASC, \
                 GREATEST(\
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) ASC, \
@@ -662,6 +668,7 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 risk.id DESC"
+                )
             }
         }
     }
@@ -726,16 +733,19 @@ fn facets_sql(
          )
          AND (
              ${rating}::text IS NULL
-             OR (${rating} = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
-             OR (${rating} = 'medium'
-                 AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
-                 AND COALESCE(snapshot.likelihood::text, '') <> 'high'
-                 AND COALESCE(snapshot.impact::text, '') <> 'high')
-             OR (${rating} = 'low'
-                 AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
-                 AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
-                 AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
-             OR (${rating} = 'not_assessed' AND snapshot.likelihood IS NULL AND snapshot.impact IS NULL)
+             OR (${rating} = 'not_assessed'
+                 AND ({DRAFT_SQL} OR (snapshot.likelihood IS NULL AND snapshot.impact IS NULL)))
+             OR (NOT {DRAFT_SQL} AND (
+                 (${rating} = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
+                 OR (${rating} = 'medium'
+                     AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
+                     AND COALESCE(snapshot.likelihood::text, '') <> 'high'
+                     AND COALESCE(snapshot.impact::text, '') <> 'high')
+                 OR (${rating} = 'low'
+                     AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
+                     AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
+                     AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
+             ))
          )"
     )
 }
@@ -803,7 +813,7 @@ pub struct RiskListQuery {
         ("owner" = Option<String>, Query, description = "Only risks whose current revision names this owner"),
         ("treatment" = inline(Option<RiskTreatmentFilter>), Query, description = "Only risks with this treatment strategy; not_set for risks without a strategy"),
         ("status" = inline(Option<RiskStatusFilter>), Query, description = "Only risks in this lifecycle or acceptance status"),
-        ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating"),
+        ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating. A draft counts as not_assessed: its rating is a suggestion"),
         ("sort" = inline(Option<RiskSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc"),
         ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
         ("pageSize" = Option<usize>, Query, minimum = 1, maximum = 300, description = "Risks in one page; 30 when omitted")
