@@ -49,7 +49,7 @@ fn cells(item: &Vulnerability, file: &RegisterCsv) -> [String; HEADER.len()] {
         word(item.severity),
         word(item.status),
         word(item.timeliness),
-        item.owner.name_or_id().to_owned(),
+        item.owner.name_or_not_set().to_owned(),
         day(Some(item.found_at)),
         day(Some(item.due_date)),
         moment(item.closed_at),

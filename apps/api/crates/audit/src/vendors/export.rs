@@ -53,7 +53,7 @@ impl Vendor {
             self.service.clone(),
             word(self.status),
             word(self.tier),
-            self.owner.name_or_id().to_owned(),
+            self.owner.name_or_not_set().to_owned(),
             // `word` leaves what nobody has stated blank.
             word(&self.country),
             word(self.data_shared),

@@ -142,6 +142,29 @@
   "export": {
     "download": "Baixar CSV",
     "done": "Lista baixada.",
+    "counted": {
+      "risks_one": "{{number}} risco baixado.",
+      "risks_many": "{{number}} riscos baixados.",
+      "risks_other": "{{number}} riscos baixados.",
+      "controls_one": "{{number}} controle baixado.",
+      "controls_many": "{{number}} controles baixados.",
+      "controls_other": "{{number}} controles baixados.",
+      "vendors_one": "{{number}} fornecedor baixado.",
+      "vendors_many": "{{number}} fornecedores baixados.",
+      "vendors_other": "{{number}} fornecedores baixados.",
+      "incidents_one": "{{number}} incidente baixado.",
+      "incidents_many": "{{number}} incidentes baixados.",
+      "incidents_other": "{{number}} incidentes baixados.",
+      "exercises_one": "{{number}} exercício baixado.",
+      "exercises_many": "{{number}} exercícios baixados.",
+      "exercises_other": "{{number}} exercícios baixados.",
+      "vulnerabilities_one": "{{number}} vulnerabilidade baixada.",
+      "vulnerabilities_many": "{{number}} vulnerabilidades baixadas.",
+      "vulnerabilities_other": "{{number}} vulnerabilidades baixadas.",
+      "assets_one": "{{number}} ativo baixado.",
+      "assets_many": "{{number}} ativos baixados.",
+      "assets_other": "{{number}} ativos baixados."
+    },
     "tooLarge": "Esta lista é longa demais para um só arquivo. Filtre-a e baixe novamente.",
     "failed": "Não foi possível baixar a lista. Tente novamente."
   }

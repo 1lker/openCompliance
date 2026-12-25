@@ -123,7 +123,7 @@ export default function VendorRegister({
   });
   const csv = useRegisterCsv("vendors",
     vm.page.data && vm.page.data.total > 0 && route.view !== "suggested" ? vendorListParams({ ...route, view: route.view }) : null,
-    onAccessChange);
+    onAccessChange, vm.page.data?.total);
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
 

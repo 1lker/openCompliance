@@ -132,6 +132,22 @@
   "export": {
     "download": "Download CSV",
     "done": "List downloaded.",
+    "counted": {
+      "risks_one": "{{number}} risk downloaded.",
+      "risks_other": "{{number}} risks downloaded.",
+      "controls_one": "{{number}} control downloaded.",
+      "controls_other": "{{number}} controls downloaded.",
+      "vendors_one": "{{number}} vendor downloaded.",
+      "vendors_other": "{{number}} vendors downloaded.",
+      "incidents_one": "{{number}} incident downloaded.",
+      "incidents_other": "{{number}} incidents downloaded.",
+      "exercises_one": "{{number}} exercise downloaded.",
+      "exercises_other": "{{number}} exercises downloaded.",
+      "vulnerabilities_one": "{{number}} vulnerability downloaded.",
+      "vulnerabilities_other": "{{number}} vulnerabilities downloaded.",
+      "assets_one": "{{number}} asset downloaded.",
+      "assets_other": "{{number}} assets downloaded."
+    },
     "tooLarge": "This list is too long for one file. Filter it and download again.",
     "failed": "The list could not be downloaded. Try again."
   }

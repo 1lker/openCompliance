@@ -262,7 +262,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   // The matrix cell narrows the list here, so the file takes it beside the filters the server applied.
   const csvParams = riskListParams(listFilters);
   if (matrix) csvParams.set("matrix", matrix);
-  const csv = useRegisterCsv("risks", items.length > 0 ? csvParams : null, onAccessChange);
+  const csv = useRegisterCsv("risks", items.length > 0 ? csvParams : null, onAccessChange,
+    matches?.length ?? (allPages ? allRisks.length : undefined));
   const groups = usePageGroups(access, "risks", {
     rows: items, keyOf: facets.grouped ? ratingGroup : undefined, peekId: route.peekId,
   });

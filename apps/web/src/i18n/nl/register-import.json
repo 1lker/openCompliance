@@ -132,6 +132,22 @@
   "export": {
     "download": "CSV downloaden",
     "done": "Lijst gedownload.",
+    "counted": {
+      "risks_one": "{{number}} risico gedownload.",
+      "risks_other": "{{number}} risico’s gedownload.",
+      "controls_one": "{{number}} maatregel gedownload.",
+      "controls_other": "{{number}} maatregelen gedownload.",
+      "vendors_one": "{{number}} leverancier gedownload.",
+      "vendors_other": "{{number}} leveranciers gedownload.",
+      "incidents_one": "{{number}} incident gedownload.",
+      "incidents_other": "{{number}} incidenten gedownload.",
+      "exercises_one": "{{number}} oefening gedownload.",
+      "exercises_other": "{{number}} oefeningen gedownload.",
+      "vulnerabilities_one": "{{number}} kwetsbaarheid gedownload.",
+      "vulnerabilities_other": "{{number}} kwetsbaarheden gedownload.",
+      "assets_one": "{{number}} bedrijfsmiddel gedownload.",
+      "assets_other": "{{number}} bedrijfsmiddelen gedownload."
+    },
     "tooLarge": "Deze lijst is te lang voor één bestand. Filter de lijst en download opnieuw.",
     "failed": "De lijst kon niet worden gedownload. Probeer het opnieuw."
   }

@@ -115,7 +115,7 @@ impl Control {
             interval(self.review_interval_months),
             list(&self.requirement_refs),
             list(self.frameworks.iter().map(|framework| &framework.name)),
-            self.owner.name_or_id().to_owned(),
+            self.owner.name_or_not_set().to_owned(),
             word(definition.applicability),
             definition
                 .applicability_rationale

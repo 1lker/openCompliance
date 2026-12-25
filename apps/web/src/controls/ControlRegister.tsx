@@ -359,9 +359,10 @@ export default function ControlRegister({
   // The register groups the controls by health here, so the file takes the chosen group beside the server's filters.
   const csvParams = controlListParams(listFilters ?? {});
   if (chosenGroup) csvParams.set("health", chosenGroup);
-  const csvHasRows = listFilters !== null
-    && (chosenGroup ? sections!.some(({ key, rows }) => key === chosenGroup && rows.length > 0) : state.kind === "ready" && state.totalCount > 0);
-  const csv = useRegisterCsv("controls", csvHasRows ? csvParams : null, onAccessChange);
+  const csvCount = chosenGroup
+    ? sections!.find(({ key }) => key === chosenGroup)?.rows.length
+    : state.kind === "ready" ? state.totalCount : undefined;
+  const csv = useRegisterCsv("controls", listFilters && csvCount ? csvParams : null, onAccessChange, csvCount);
   // Releasing the group can take the bar away with the pressed button; the filters under it take the focus then.
   const groupReleased = useRef(false);
   const hasBar = sections !== null;

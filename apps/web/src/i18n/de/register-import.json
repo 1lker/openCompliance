@@ -132,6 +132,22 @@
   "export": {
     "download": "CSV herunterladen",
     "done": "Liste heruntergeladen.",
+    "counted": {
+      "risks_one": "{{number}} Risiko heruntergeladen.",
+      "risks_other": "{{number}} Risiken heruntergeladen.",
+      "controls_one": "{{number}} Maßnahme heruntergeladen.",
+      "controls_other": "{{number}} Maßnahmen heruntergeladen.",
+      "vendors_one": "{{number}} Anbieter heruntergeladen.",
+      "vendors_other": "{{number}} Anbieter heruntergeladen.",
+      "incidents_one": "{{number}} Vorfall heruntergeladen.",
+      "incidents_other": "{{number}} Vorfälle heruntergeladen.",
+      "exercises_one": "{{number}} Übung heruntergeladen.",
+      "exercises_other": "{{number}} Übungen heruntergeladen.",
+      "vulnerabilities_one": "{{number}} Schwachstelle heruntergeladen.",
+      "vulnerabilities_other": "{{number}} Schwachstellen heruntergeladen.",
+      "assets_one": "{{number}} Asset heruntergeladen.",
+      "assets_other": "{{number}} Assets heruntergeladen."
+    },
     "tooLarge": "Diese Liste ist zu lang für eine Datei. Filtern Sie sie und laden Sie sie erneut herunter.",
     "failed": "Die Liste konnte nicht heruntergeladen werden. Versuchen Sie es erneut."
   }

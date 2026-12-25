@@ -11,7 +11,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_connectors::vulnerability_primitives::{
     closure_timeliness, compute_checked_due_date, format_human_date,
 };
-use open_compliance_core::{canonical_json::sha256_hex, csv_export::unguarded};
+use open_compliance_core::{
+    canonical_json::sha256_hex, csv_export::unguarded, people::NAME_NOT_SET,
+};
 use open_compliance_parsers::register_csv;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
@@ -362,7 +364,14 @@ async fn build_import_plan(
         }
     }
 
-    let data_rows = &raw_rows[1..];
+    let data_rows: Vec<Vec<String>> = raw_rows[1..]
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| unguarded(cell).into_owned())
+                .collect()
+        })
+        .collect();
     let has_description = columns.contains_key(&Column::Description);
     let has_severity_scale = columns.contains_key(&Column::SeverityScale);
     let has_cvss_score = columns.contains_key(&Column::CvssScore);
@@ -386,7 +395,7 @@ async fn build_import_plan(
         columns
             .get(&col)
             .and_then(|&idx| row.get(idx))
-            .map(|cell| unguarded(cell))
+            .map(String::as_str)
             .unwrap_or("")
     }
 
@@ -515,7 +524,9 @@ async fn build_import_plan(
         };
 
         let raw_owner = cell_of(&columns, row, Column::Owner).trim();
-        let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
+        // A downloaded file names nobody there for an owner without a name.
+        let names_no_owner = raw_owner.is_empty() || raw_owner == NAME_NOT_SET;
+        let (owner_member_id, owner_explicit) = if !has_owner || names_no_owner {
             (default_owner.clone(), false)
         } else if let Some(owner) = owners.find(raw_owner) {
             (owner.id.clone(), true)

@@ -120,7 +120,7 @@ impl ProgramRisk {
         [
             self.title.clone(),
             self.risk_statement.clone(),
-            self.owner.name_or_id().to_owned(),
+            self.owner.name_or_not_set().to_owned(),
             if self.draft { "yes" } else { "no" }.to_owned(),
             number(score(self.likelihood_score, self.likelihood)),
             number(score(self.impact_score, self.impact)),

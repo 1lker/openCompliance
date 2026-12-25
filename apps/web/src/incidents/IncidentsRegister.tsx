@@ -199,7 +199,8 @@ function IncidentsList({
   const list = useIncidentsPage(access, listQuery, onAccessChange);
   const page = list.data;
   const incidents = page?.incidents ?? [];
-  const csv = useRegisterCsv("incidents", page && page.total > 0 ? buildIncidentListParams(listQuery) : null, onAccessChange);
+  const csv = useRegisterCsv("incidents", page && page.total > 0 ? buildIncidentListParams(listQuery) : null, onAccessChange,
+    page?.total, route.mode === "exercises" ? "exercises" : "incidents");
   const groups = usePageGroups(access, "incidents", {
     rows: incidents, keyOf: route.grouped ? (row) => row.severity : undefined, peekId: route.peekId,
   });

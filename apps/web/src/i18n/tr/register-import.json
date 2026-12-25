@@ -132,6 +132,22 @@
   "export": {
     "download": "CSV indir",
     "done": "Liste indirildi.",
+    "counted": {
+      "risks_one": "{{number}} risk indirildi.",
+      "risks_other": "{{number}} risk indirildi.",
+      "controls_one": "{{number}} kontrol indirildi.",
+      "controls_other": "{{number}} kontrol indirildi.",
+      "vendors_one": "{{number}} tedarikçi indirildi.",
+      "vendors_other": "{{number}} tedarikçi indirildi.",
+      "incidents_one": "{{number}} olay indirildi.",
+      "incidents_other": "{{number}} olay indirildi.",
+      "exercises_one": "{{number}} tatbikat indirildi.",
+      "exercises_other": "{{number}} tatbikat indirildi.",
+      "vulnerabilities_one": "{{number}} güvenlik açığı indirildi.",
+      "vulnerabilities_other": "{{number}} güvenlik açığı indirildi.",
+      "assets_one": "{{number}} varlık indirildi.",
+      "assets_other": "{{number}} varlık indirildi."
+    },
     "tooLarge": "Bu liste tek dosya için çok uzun. Listeyi filtreleyip yeniden indirin.",
     "failed": "Liste indirilemedi. Yeniden deneyin."
   }

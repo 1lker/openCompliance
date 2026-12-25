@@ -169,7 +169,7 @@ pub fn read_up_to(
                 continue;
             }
             match places.get(place) {
-                Some(Some(column)) => cells[*column] = Some(unguarded(&value).to_owned()),
+                Some(Some(column)) => cells[*column] = Some(unguarded(&value).into_owned()),
                 Some(None) => {}
                 None => has_extra_cells = true,
             }

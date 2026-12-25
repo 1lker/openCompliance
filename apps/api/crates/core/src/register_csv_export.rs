@@ -15,12 +15,12 @@ use utoipa::ToSchema;
 use crate::{
     AppError, ErrorCode,
     attachment::{self, CSV_BOM},
-    csv_export::safe_cell,
+    csv_export::safe_parts,
     errors::{invalid, unprocessable},
 };
 
 /// What a list request names a page with. A file holds every page, so an export refuses them.
-const PAGING: [&str; 3] = ["before", "page", "pageSize"];
+const PAGING: [&str; 4] = ["before", "offset", "page", "pageSize"];
 
 /// Between the values of a cell that holds a list, as the imports read it.
 const LIST_JOINT: &str = "; ";
@@ -126,8 +126,9 @@ impl RegisterCsv {
                     CsvSeparator::Semicolon => ';',
                 });
             }
-            let cell = safe_cell(cell.as_ref());
-            // Both separators are quoted in either file: a program may split at the other one.
+            let cell = safe_parts(cell.as_ref());
+            // Both separators are quoted in either file. Where a program splits at the other one
+            // all the same, `safe_parts` has made each part safe.
             if cell.contains([',', ';', '"', '\t', '\n', '\r']) {
                 self.out.push('"');
                 self.out.push_str(&cell.replace('"', "\"\""));

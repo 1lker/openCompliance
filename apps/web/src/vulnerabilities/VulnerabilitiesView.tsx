@@ -511,7 +511,14 @@ export default function VulnerabilitiesView({
   const listedCount = sectioned
     ? drawnSections.reduce((sum, section) => sum + (section.count ?? section.rows.length), 0)
     : rows.length;
-  const csv = useRegisterCsv("vulnerabilities", pageData && listedCount > 0 ? buildVulnerabilityListQuery(route.filters) : null, onAccessChange);
+  // The summary already applies the date range. A truncated section without a count is not a total.
+  const complete = sectioned
+    ? sectionList.sections.every((section) => section.count !== null)
+    : page === 1 && !hasMore;
+  // The file is one list, so it takes the order the sections rank by when the address names none.
+  const csvParams = buildVulnerabilityListQuery({ ...route.filters, sort: route.filters.sort ?? defaultVulnerabilitySort(sectioned) });
+  const csv = useRegisterCsv("vulnerabilities", pageData && listedCount > 0 ? csvParams : null, onAccessChange,
+    complete ? listedCount : undefined);
   const countText = pageData && (currentData || rows.length > 0)
     ? (listedCount === pageData.summary.total
       ? t("vulnerabilities.listed", { count: listedCount, number: formatInlineCount(listedCount) })
@@ -724,10 +731,6 @@ export default function VulnerabilitiesView({
     && rows.length === 0
     && page === 1
     && hasFilters;
-  // The summary already applies the date range. A truncated section without a count is not a total.
-  const complete = sectioned
-    ? sectionList.sections.every((section) => section.count !== null)
-    : page === 1 && !hasMore;
   const showFooter = hasFilters && !route.filters.foundFrom && !route.filters.foundTo
     && complete && currentData && listedCount < currentData.summary.total;
   const clearFiltersButton = hasFilters && !showFooter && !showFilteredEmpty
@@ -830,9 +833,11 @@ export default function VulnerabilitiesView({
       items={[
         ...(operator ? [
           { label: t("vulnerabilities.importCsv"), onClick: () => setImportOpen(true) },
-          { label: t("vulnerabilities.deadlinePolicy"), onClick: () => setPolicyOpen(true) },
         ] : []),
         ...csv,
+        ...(operator ? [
+          { label: t("vulnerabilities.deadlinePolicy"), onClick: () => setPolicyOpen(true) },
+        ] : []),
       ]}
     />
   );

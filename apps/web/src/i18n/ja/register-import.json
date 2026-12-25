@@ -132,6 +132,22 @@
   "export": {
     "download": "CSV をダウンロード",
     "done": "一覧をダウンロードしました。",
+    "counted": {
+      "risks_one": "リスク{{number}}件をダウンロードしました。",
+      "risks_other": "リスク{{number}}件をダウンロードしました。",
+      "controls_one": "管理策{{number}}件をダウンロードしました。",
+      "controls_other": "管理策{{number}}件をダウンロードしました。",
+      "vendors_one": "ベンダー{{number}}件をダウンロードしました。",
+      "vendors_other": "ベンダー{{number}}件をダウンロードしました。",
+      "incidents_one": "インシデント{{number}}件をダウンロードしました。",
+      "incidents_other": "インシデント{{number}}件をダウンロードしました。",
+      "exercises_one": "演習{{number}}件をダウンロードしました。",
+      "exercises_other": "演習{{number}}件をダウンロードしました。",
+      "vulnerabilities_one": "脆弱性{{number}}件をダウンロードしました。",
+      "vulnerabilities_other": "脆弱性{{number}}件をダウンロードしました。",
+      "assets_one": "資産{{number}}件をダウンロードしました。",
+      "assets_other": "資産{{number}}件をダウンロードしました。"
+    },
     "tooLarge": "この一覧は長すぎて1つのファイルに収まりません。絞り込んでから、もう一度ダウンロードしてください。",
     "failed": "一覧をダウンロードできませんでした。もう一度お試しください。"
   }

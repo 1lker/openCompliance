@@ -200,7 +200,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     },
   });
 
-  const csv = useRegisterCsv("assets", page && page.matching > 0 ? assetListParams(route) : null, onAccessChange);
+  const csv = useRegisterCsv("assets", page && page.matching > 0 ? assetListParams(route) : null, onAccessChange, page?.matching);
 
   const navigate = (next: AssetsRoute, replace = true) =>
     onNavigateSearch(buildAssetsSearch(next), replace ? { replace: true, settled: true } : { settled: true });

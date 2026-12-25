@@ -56,7 +56,7 @@ fn cells(asset: &Asset) -> [String; HEADER.len()] {
         .connector_scope
         .as_ref()
         .and_then(|scope| scope.reason.clone());
-    let owner = asset.owner.as_ref().map(|owner| owner.name_or_id());
+    let owner = asset.owner.as_ref().map(|owner| owner.name_or_not_set());
     [
         asset.name.clone(),
         asset.kind.clone(),

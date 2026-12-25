@@ -4,6 +4,7 @@ import { isAuthError, readApiError, ApiError } from "../shared/apiError";
 import { parseFilename, saveBlob, spreadsheetDelimiter } from "../shared/download";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { formatCount } from "../ui/format";
 
 /** The registers the server writes as a CSV file, each at its list's address with `/export` after it. */
 const EXPORT_PATHS = {
@@ -16,7 +17,7 @@ const EXPORT_PATHS = {
 } as const;
 
 /** What names a page of a list. The file holds every page, so the server refuses them. */
-const PAGING = ["before", "page", "pageSize"] as const;
+const PAGING = ["before", "offset", "page", "pageSize"] as const;
 
 async function fetchRegisterCsv(register: keyof typeof EXPORT_PATHS, listParams: URLSearchParams) {
   const params = new URLSearchParams(listParams);
@@ -34,12 +35,15 @@ async function fetchRegisterCsv(register: keyof typeof EXPORT_PATHS, listParams:
 
 /**
  * The "Download CSV" item of a register's menu: every page of the list as it is filtered and ordered now, written by
- * the server. No item while `listParams` is null: the list is not read yet or holds nothing.
+ * the server. No item while `listParams` is null: the list is not read yet or holds nothing. `count` is how many
+ * records the list holds under its filters, left out while the screen has not read it, and `counted` what they are.
  */
 export function useRegisterCsv(
   register: keyof typeof EXPORT_PATHS,
   listParams: URLSearchParams | null,
   onAccessChange: (error?: ApiError) => void,
+  count?: number,
+  counted: keyof typeof EXPORT_PATHS | "exercises" = register,
 ) {
   const { t } = useTranslation("register-import");
   const toast = useActionToast();
@@ -52,7 +56,9 @@ export function useRegisterCsv(
     void fetchRegisterCsv(register, listParams).then(
       ({ blob, filename }) => {
         saveBlob(blob, filename);
-        toast.done(t("export.done"));
+        toast.done(count === undefined
+          ? t("export.done")
+          : t(`export.counted.${counted}`, { count, number: formatCount(count) }));
       },
       (failure: unknown) => {
         if (isAuthError(failure)) onAccessChange(failure);
