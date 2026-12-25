@@ -373,7 +373,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
         records={records}
         selectedKeys={selectedKeys}
         count={selectedKeys.size}
-        limit={SINGLE_RECORD_LIMIT}
+        isSingleChoice
         onToggle={handleToggle}
         onToggleAll={(rows, checked) => {
           if (checked) {
