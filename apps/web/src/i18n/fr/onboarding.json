@@ -108,7 +108,7 @@
     "risksDetail": "Risques courants avec des évaluations suggérées, à vérifier.",
     "vendors": "Fournisseurs",
     "vendorsDetail": "Issus des outils choisis, ajoutés comme proposés.",
-    "selected": "Sélection : {{selected}} sur {{total}}",
+    "selected": "Sélection : {{selected}} sur {{total}}",
     "choose": "Choisir",
     "showAll": "Tout afficher ({{total}})",
     "without": "Commencer sans brouillons",

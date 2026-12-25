@@ -12,12 +12,14 @@ export const signedInPersonLabel = (): string => commonText("person.you");
  * person-owned markers such as "You" or a relationship label) on the name's line while wrapping
  * `secondary` metadata cleanly under it when space is tight.
  */
-export function MemberPerson({ person, operator, markers, secondary, inline = false, size = "body" }: {
+export function MemberPerson({ person, operator, markers, secondary, inline = false, hideAvatar = false, size = "body" }: {
   person: PersonRecord | null | undefined;
   operator?: boolean;
   markers?: PersonSecondary;
   secondary?: PersonSecondary;
   inline?: boolean;
+  /** Where the initials stand elsewhere, such as beside a comment. */
+  hideAvatar?: boolean;
   size?: "body" | "supporting";
 }) {
   if (person) {
@@ -28,6 +30,7 @@ export function MemberPerson({ person, operator, markers, secondary, inline = fa
         secondary={secondary}
         operator={operator}
         inline={inline}
+        hideAvatar={hideAvatar}
         size={size}
       />
     );

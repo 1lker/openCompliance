@@ -705,7 +705,7 @@ export async function importPolicyFile(
   file: File,
   requestId: string,
   signal: AbortSignal,
-): Promise<PolicyRevision> {
+): Promise<{ draft: PolicyRevision; /** The pictures of a Word file that its draft does not hold. */ picturesLeftOut: number }> {
   const body: ImportPolicy = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
@@ -719,7 +719,7 @@ export async function importPolicyFile(
   if (status !== 200 && status !== 201) throw new ControlScopeError();
   const saved = decodeRevision(payload.revision);
   if (saved.revision !== 1 || saved.createdByMemberId !== access.memberId) throw new ControlScopeError();
-  return saved;
+  return { draft: saved, picturesLeftOut: Number(payload.picturesLeftOut) || 0 };
 }
 
 async function base64Of(file: Blob): Promise<string> {

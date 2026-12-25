@@ -190,7 +190,7 @@ function AssignmentDetail({
       {policy.secondText && (
         <PolicyLanguageSwitch second={policy.secondText} value={language} onChange={setLanguage} isDisabled={model.saving} />
       )}
-      <MarkdownText text={withoutTitleHeading(text.content, text.title)} />
+      <MarkdownText text={withoutTitleHeading(text.content, text.title)} pictures={policy.pictures} />
 
       {model.error && <Banner role="alert" status="error" title={model.error} />}
 

@@ -441,9 +441,9 @@
         "drata": ".tar.gz ou .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Formats acceptés : {{extensions}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés.",
-      "fileLimit": "Formats acceptés : {{extensions}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés jusqu’à {{fileLimit}}.",
-      "archiveLimit": "Formats acceptés : {{extensions}}, jusqu’à {{archiveLimit}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés jusqu’à {{fileLimit}}.",
+      "fileHint": "Formats acceptés : {{extensions}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés.",
+      "fileLimit": "Formats acceptés : {{extensions}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés jusqu’à {{fileLimit}}.",
+      "archiveLimit": "Formats acceptés : {{extensions}}, jusqu’à {{archiveLimit}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés jusqu’à {{fileLimit}}.",
       "period": {
         "all": "Toutes les dates",
         "asOf": "Au plus tard {{date}}",
@@ -885,7 +885,7 @@
     "spaceId": "Espace {{id}}",
     "tokenAccess": "Ce que le jeton doit pouvoir lire, et si la dernière exécution a été autorisée avec lui.",
     "tokenFileHint": "Rien n'a été lu. Vérifiez que le fichier du jeton sur le serveur est un fichier ordinaire lisible contenant le jeton, puis relancez.",
-    "tokenDeniedHint": "Rien n'a été lu. Le jeton a peut-être été révoqué ou remplacé : créez-en un nouveau, mettez à jour le fichier du jeton, puis relancez.",
+    "tokenDeniedHint": "Rien n'a été lu. Le jeton a peut-être été révoqué ou remplacé : créez-en un nouveau, mettez à jour le fichier du jeton, puis relancez.",
     "unreachable": "Impossible de joindre {{label}}",
     "unreachableHint": "Rien n'a été lu. Vérifiez que ce serveur peut joindre {{label}}, puis relancez.",
     "notionUnset": "Tant qu'il n'est pas défini, les membres restent indécis et le test enregistre des preuves insuffisantes.",
@@ -1034,7 +1034,7 @@
     "kubernetesUnknown": "L’API ne peut pas vérifier le chiffrement du stockage. Aucun Secret n’est lu.",
     "kubernetesCount": "{{total}} examinés, {{number}} signalés",
     "sentryRule": "Authentification à deux facteurs des membres Sentry",
-    "sentrySetup": "Créez une intégration interne dans Sentry avec la seule autorisation Member: Read. Son jeton ne fait que lister les membres ; n'accordez jamais d'autorisation d'écriture ou d'administration.",
+    "sentrySetup": "Créez une intégration interne dans Sentry avec la seule autorisation Member: Read. Son jeton ne fait que lister les membres ; n'accordez jamais d'autorisation d'écriture ou d'administration.",
     "sentryRefused": "Le test à deux facteurs enregistre des preuves insuffisantes tant que le jeton n'a pas la portée member:read.",
     "sentryRequired": "Le contrôle à deux facteurs des membres ne peut pas s'exécuter tant qu'un administrateur n'a pas connecté une organisation Sentry avec un jeton en lecture seule.",
     "notionRule": "Membres Notion sur les domaines de messagerie de l'entreprise",
@@ -1042,7 +1042,7 @@
     "notionRefused": "Le test des domaines de messagerie enregistre des preuves insuffisantes tant que l'intégration ne peut pas lire les informations des utilisateurs, adresses e-mail comprises.",
     "notionRequired": "Le contrôle des domaines de messagerie des membres ne peut pas s'exécuter tant qu'un administrateur n'a pas connecté un espace de travail Notion avec un jeton d'intégration.",
     "confluenceRule": "Aucun espace Confluence ouvert aux visiteurs anonymes",
-    "confluenceSetup": "Utilisez un compte Atlassian dédié qui peut voir tous les espaces et créez-lui un jeton d'API. Le jeton ne lit que les espaces et leurs autorisations ; un espace que le compte ne voit pas n'est pas contrôlé.",
+    "confluenceSetup": "Utilisez un compte Atlassian dédié qui peut voir tous les espaces et créez-lui un jeton d'API. Le jeton ne lit que les espaces et leurs autorisations ; un espace que le compte ne voit pas n'est pas contrôlé.",
     "confluenceRefused": "Le test d'accès anonyme enregistre des preuves insuffisantes tant que le compte ne peut pas voir les espaces et leurs autorisations.",
     "confluenceRequired": "Le contrôle d'accès anonyme ne peut pas s'exécuter tant qu'un administrateur n'a pas connecté un site Confluence Cloud avec un jeton d'API.",
     "zendeskRule": "Authentification à deux facteurs des membres de l'équipe Zendesk",
@@ -1230,7 +1230,7 @@
     "scheduleHint": "Les exécutions planifiées lisent {{label}} à cet intervalle en UTC jusqu’à la désactivation de la planification.",
     "confirmDisconnect": "Déconnecter {{label}} ?",
     "remove": "Supprimer la connexion",
-    "confirmRemove": "Supprimer la connexion {{label}} ?",
+    "confirmRemove": "Supprimer la connexion {{label}} ?",
     "removeHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et ses tests ne s’exécutent plus. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables. Pour relancer ses tests, reconnectez-le.",
     "removeAwsHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et ses tests ne s’exécutent plus. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables. Pour relancer ses tests, reconnectez-le. Les comptes ajoutés sont aussi supprimés. Pour les lire à nouveau, ajoutez-les après la reconnexion.",
     "removed": "Connexion {{label}} supprimée.",
@@ -1307,10 +1307,10 @@
     "useDomain": "Utiliser {{domain}}",
     "domainSet": "Domaines e-mail autorisés définis sur {{domain}}. Relancez pour vérifier les membres.",
     "domainSetFailed": "Impossible de définir le domaine e-mail autorisé",
-    "setMissingTests_one": "Ce test enregistre des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur sa page :",
-    "setMissingTests_other": "Ces {{count}} tests enregistrent des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur la page de chaque test :",
+    "setMissingTests_one": "Ce test enregistre des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur sa page :",
+    "setMissingTests_other": "Ces {{count}} tests enregistrent des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur la page de chaque test :",
     "clerkStaffOrganizations": "Organisations du personnel",
-    "removeSavedHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et les résultats réussis obtenus avec elles ne comptent plus. {{label}} est aussi configuré dans l’environnement du serveur : sauf s’il est déconnecté, ses tests continuent de s’exécuter avec ces paramètres. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables.",
+    "removeSavedHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et les résultats réussis obtenus avec elles ne comptent plus. {{label}} est aussi configuré dans l’environnement du serveur : sauf s’il est déconnecté, ses tests continuent de s’exécuter avec ces paramètres. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables.",
     "savedRemoved": "Paramètres enregistrés de {{label}} supprimés. Il reste configuré dans l’environnement du serveur."
   },
   "lifecycle": {
@@ -1493,7 +1493,7 @@
   },
   "grants": {
     "openai": {
-      "label": "Organization Administration : Read",
+      "label": "Organization Administration : Read",
       "purpose": "Lire les utilisateurs, invitations, projets et métadonnées des clés API de projet actives."
     },
     "clerk": {
@@ -1513,12 +1513,12 @@
       "purpose": "Lit les serveurs, pare-feu, répartiteurs de charge et certificats du projet dans lequel le jeton a été créé. Un jeton Read ne peut rien modifier."
     },
     "terraformWorkspaces": {
-      "label": "Accès aux projets : Read, avec runs sur Read",
-      "purpose": "Liste les workspaces avec leurs réglages d’apply, et les projets. Donnez à l’équipe du jeton un accès Custom : runs sur Read, variables et state sur No access."
+      "label": "Accès aux projets : Read, avec runs sur Read",
+      "purpose": "Liste les workspaces avec leurs réglages d’apply, et les projets. Donnez à l’équipe du jeton un accès Custom : runs sur Read, variables et state sur No access."
     },
     "terraformMember": {
       "label": "Membre de l’organisation",
-      "purpose": "Lit la politique de connexion de l’organisation et les équipes visibles avec leurs membres. Toutes les équipes y ont droit ; mettez l’équipe owners sur Visible."
+      "purpose": "Lit la politique de connexion de l’organisation et les équipes visibles avec leurs membres. Toutes les équipes y ont droit ; mettez l’équipe owners sur Visible."
     },
     "fleet": {
       "label": "Observer",
@@ -1526,7 +1526,7 @@
     },
     "sentinelone": {
       "label": "Viewer",
-      "purpose": "Lister les agents (nom de l’ordinateur, numéro de série, système d’exploitation, type de machine, site, état opérationnel, mode de mitigation et heure de dernière activité) via GET /web/api/v2.1/agents. Viewer est le rôle en lecture seule de SentinelOne ; attribuez-le sur le compte ou le site lu par la connexion."
+      "purpose": "Lister les agents (nom de l’ordinateur, numéro de série, système d’exploitation, type de machine, site, état opérationnel, mode de mitigation et heure de dernière activité) via GET /web/api/v2.1/agents. Viewer est le rôle en lecture seule de SentinelOne ; attribuez-le sur le compte ou le site lu par la connexion."
     },
     "tailscale": {
       "label": "devices:core:read",
@@ -1586,6 +1586,7 @@
       "title": "Tâche",
       "notRelevant": "Marquer comme non pertinente",
       "unavailable": "Cette tâche n’est plus disponible.",
+      "unavailableReason": "Elle a été supprimée ou confiée à quelqu’un d’autre.",
       "new": "Nouvelle tâche",
       "repeatLabel": "Répéter",
       "completedNext": "Tâche terminée. La suivante figure dans Mon travail.",
@@ -2004,7 +2005,7 @@
       "moreAnswers": "{{value}} autres demandes avec réponse",
       "nothingWaits": "Rien ne vous attend dans cette mission.",
       "lastTested": "Dernier test <date/>",
-      "fixOwner": "Responsable de la correction : {{name}}",
+      "fixOwner": "Responsable de la correction : {{name}}",
       "reports": "Rapports",
       "things_one": "{{value}} élément vous attend.",
       "things_other": "{{value}} éléments vous attendent.",
@@ -2012,7 +2013,7 @@
       "retest": "1 constat attend votre nouveau test.",
       "report": "1 constat attend votre rapport.",
       "latestReport": "Dernier rapport",
-      "scope": "Périmètre : {{text}}"
+      "scope": "Périmètre : {{text}}"
     },
     "vulnerabilityAcceptance": "Acceptation du risque proposée",
     "vulnerabilityFalsePositive": "Faux positif proposé",
@@ -2212,7 +2213,9 @@
       "paused": "Cette copie du serveur n’envoie pas d’e-mails pendant la suspension. Copiez plutôt le lien.",
       "expired": "Ce lien ne fonctionne plus. Générez-en un autre depuis le menu du membre.",
       "refused": "Le serveur de messagerie a refusé l’e-mail. Réessayez ou copiez le lien.",
-      "failed": "Impossible d’envoyer l’e-mail. Réessayez ou copiez le lien."
+      "refusedInBulk": "Le serveur de messagerie a refusé l’e-mail. Copiez le lien et envoyez-le vous-même.",
+      "failed": "Impossible d’envoyer l’e-mail. Réessayez ou copiez le lien.",
+      "failedInBulk": "Impossible d’envoyer l’e-mail. Copiez le lien et envoyez-le vous-même."
     },
     "description": {
       "operator": "Un membre de votre équipe. Vous définirez ses droits à l’étape suivante.",
@@ -2292,8 +2295,8 @@
     "changePermissionsFor": "Modifier les autorisations de {{name}}",
     "currentPermissions": "Actuellement : {{presets}}",
     "removeCustomRole": "La modification des autorisations retire le rôle personnalisé « {{role}} ».",
-    "roleRemovesCustomRole": "La modification du rôle retire le rôle personnalisé « {{role}} ».",
-    "customRoleRemoved": " Le rôle personnalisé « {{role}} » a été retiré.",
+    "roleRemovesCustomRole": "La modification du rôle retire le rôle personnalisé « {{role}} ».",
+    "customRoleRemoved": " Le rôle personnalisé « {{role}} » a été retiré.",
     "newPermissions": "{{name}} devra se reconnecter avec les nouvelles autorisations après déconnexion automatique.",
     "currentRole": "Rôle actuel",
     "chooseNewRole": "Choisissez le nouveau rôle.",
@@ -2436,7 +2439,7 @@
         "asset_many": "{{value}} actifs",
         "asset_other": "{{value}} actifs"
       },
-      "otherWork": "Également sous sa responsabilité : {{list}}. Choisissez un nouveau responsable dans chaque fiche."
+      "otherWork": "Également sous sa responsabilité : {{list}}. Choisissez un nouveau responsable dans chaque fiche."
     },
     "moreActions": "Plus d’actions pour {{name}}",
     "self": "{{name}} (vous)",
@@ -2557,7 +2560,7 @@
     "removeTitle": "Retirer le titulaire de {{name}} ?",
     "cleared": "{{name}} n’a pas de titulaire.",
     "moveTitle": "Transférer les éléments ouverts à {{name}} ?",
-    "moveHint": "{{from}} est responsable de {{items}} dans le domaine « {{name}} ».",
+    "moveHint": "{{from}} est responsable de {{items}} dans le domaine « {{name}} ».",
     "moveHelp": "Le transfert à {{to}} est enregistré pour chaque élément.",
     "keep": "Laisser à {{name}}",
     "nameLimit": "Saisissez un nom pouvant atteindre {{limit}} caractères.",
@@ -3234,7 +3237,7 @@
   },
   "areas": {
     "title": "Domaines facultatifs",
-    "hint": "Désactivez un domaine que cet espace de travail n’utilise pas : il disparaît du menu pour tous les membres. Ses pages et ses enregistrements sont conservés.",
+    "hint": "Désactivez un domaine que cet espace de travail n’utilise pas : il disparaît du menu pour tous les membres. Ses pages et ses enregistrements sont conservés.",
     "shown": "{{area}} est de retour dans le menu",
     "hidden": "{{area}} a quitté le menu",
     "failed": "Impossible d’enregistrer la modification. Réessayez.",

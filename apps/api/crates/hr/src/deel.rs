@@ -297,7 +297,17 @@ async fn write_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
-    hr_roster::record(connection, &config.workspace, PROVIDER, &roster).await?;
+    if !hr_roster::record_unless_erased(
+        connection,
+        &config.workspace,
+        PROVIDER,
+        &roster,
+        collected.started_at,
+    )
+    .await?
+    {
+        return Err(RunError::Superseded);
+    }
     if let Some(member) = member {
         access::event(
             connection,
@@ -401,7 +411,7 @@ pub async fn run_logged(
         Ok(_) | Err(RunError::Disconnected) => {}
         Err(RunError::Superseded) => {
             tracing::warn!(
-                "Deel run outlived its lease and a later run took it; it recorded nothing"
+                "Deel run recorded nothing: a later run took its lease, or its people roster was erased while it read"
             );
         }
         Err(RunError::Store) => tracing::error!("Deel run could not be recorded"),

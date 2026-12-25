@@ -363,13 +363,17 @@ async fn write_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
-    hr_roster::record(
+    if !hr_roster::record_unless_erased(
         connection,
         &config.workspace,
         Provider::Rippling,
         &rules::roster(&receipt.inputs),
+        collected.started_at,
     )
-    .await?;
+    .await?
+    {
+        return Err(RunError::Superseded);
+    }
     device_roster::record(
         connection,
         &config.workspace,
@@ -496,7 +500,7 @@ pub async fn run_logged(
         Ok(_) | Err(RunError::Disconnected) => {}
         Err(RunError::Superseded) => {
             tracing::warn!(
-                "Rippling run outlived its lease and a later run took it; it recorded nothing"
+                "Rippling run recorded nothing: a later run took its lease, or its people roster was erased while it read"
             );
         }
         Err(RunError::Store) => tracing::error!("Rippling run could not be recorded"),

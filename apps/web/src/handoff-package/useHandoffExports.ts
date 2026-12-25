@@ -17,6 +17,7 @@ const refusals: Record<string, string> = {
   get handoff_signing_not_configured() { return translate("signingIsNotSetUpOnThis"); },
   get handoff_signing_key_unreadable() { return translate("theSigningKeyCannotBeOpenedWith"); },
   get audit_handoff_too_large() { return `${translate("handoffTooLarge")} ${translate("handoffTooLargeNext")}`; },
+  get audit_handoff_pictures_too_large() { return translate("handoffPicturesTooLarge"); },
   get redacted_derivative_required() { return translate("redactedCopiesAreRequiredBeforeExportingThis"); },
 };
 
