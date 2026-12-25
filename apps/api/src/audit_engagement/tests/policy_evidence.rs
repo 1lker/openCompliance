@@ -1462,6 +1462,29 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
         assert!(!exceptions.to_string().contains(secret), "{shown}");
     }
 
+    // Its retirement ends an exception: inside the window on that day, before it the audit has none.
+    for (days_ago, shown_count) in [(2, 1), (3650, 0)] {
+        let retired_on: NaiveDate = sqlx::query_scalar(
+            "UPDATE program_policies SET retired_at = now() - make_interval(days => $3),
+                    retired_by_member_id = 'operator', retirement_request_id = 'ho-retire'
+             WHERE workspace_id = $1 AND id = $2::bigint
+             RETURNING (retired_at AT TIME ZONE 'UTC')::date",
+        )
+        .bind(&f.workspace)
+        .bind(&policy_id)
+        .bind(days_ago)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        let (status, shown) = call(&f.app, &policy_of(&eng_id), &f.auditor, None).await;
+        assert_eq!(status, StatusCode::OK, "{shown}");
+        let exceptions = shown["policy"]["exceptions"].as_array().unwrap();
+        assert_eq!(exceptions.len(), shown_count, "{shown}");
+        for exception in exceptions {
+            assert_eq!(exception["inForceUntil"], json!(retired_on), "{shown}");
+        }
+    }
+
     let roster_json_artifact: Value =
         serde_json::from_slice(&read_entry(&roster_json_file)).unwrap();
     assert_eq!(roster_json_artifact["rosterDigest"], roster_digest);

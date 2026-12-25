@@ -269,6 +269,7 @@ function isAuditedPolicyException(value: unknown): value is AuditedPolicyExcepti
     && isNullableString(value.approvalReason)
     && typeof value.singleOperator === "boolean"
     && isValidIsoDate(value.expiresOn)
+    && isValidIsoDate(value.inForceUntil)
     && (value.end === null
       || (isRecord(value.end) && isTimestamp(value.end.endedAt) && isPersonRecord(value.end.endedBy)));
 }

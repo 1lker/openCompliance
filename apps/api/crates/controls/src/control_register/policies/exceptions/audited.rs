@@ -55,8 +55,10 @@ pub struct AuditedPolicyException {
     pub approval_reason: Option<String>,
     /// The proposer or the exempt person approved it because no other approver was left.
     pub single_operator: bool,
-    /// The last UTC day it is in force, unless it ended early.
+    /// The last UTC day that was agreed.
     pub expires_on: NaiveDate,
+    /// The last UTC day it is in force: the agreed one, or the earlier day it was ended or its policy retired.
+    pub in_force_until: NaiveDate,
     #[sqlx(json(nullable))]
     #[schema(required = true)]
     pub end: Option<PolicyExceptionEnd>,
@@ -71,6 +73,7 @@ impl NamesPeople for AuditedPolicyException {
 }
 
 /// The exceptions to the policies `policy_ids` in force during `window`, by policy, oldest approval first.
+/// A retired policy leaves nothing to be exempt from, so its exceptions are in force until the day it was retired.
 pub async fn in_window(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -83,6 +86,13 @@ pub async fn in_window(
     }
     let ended = "(exception.ended_at IS NOT NULL
                   AND ($5::timestamptz IS NULL OR exception.ended_at <= $5))";
+    let in_force_until = format!(
+        "LEAST(exception.expires_on,
+               CASE WHEN {ended} THEN (exception.ended_at AT TIME ZONE 'UTC')::date END,
+               (SELECT (policy.retired_at AT TIME ZONE 'UTC')::date FROM program_policies policy
+                WHERE (policy.workspace_id, policy.id) = (exception.workspace_id, exception.policy_id)
+                  AND ($5 IS NULL OR policy.retired_at <= $5)))"
+    );
     let rows = sqlx::query_as::<_, AuditedPolicyException>(sqlx::AssertSqlSafe(format!(
         "SELECT exception.id::text AS id, exception.policy_id, exception.policy_revision,
                 exception.person_id IS NOT NULL AS exempts_person,
@@ -91,14 +101,13 @@ pub async fn in_window(
                 exception.proposed_at, {proposed_by} AS proposed_by,
                 decision.decided_at AS approved_at, {approved_by} AS approved_by,
                 CASE WHEN NOT $6 THEN decision.reason END AS approval_reason,
-                decision.single_operator, exception.expires_on,
+                decision.single_operator, exception.expires_on, {in_force_until} AS in_force_until,
                 CASE WHEN {ended} THEN jsonb_build_object(
                     'endedAt', exception.ended_at, 'endedBy', {ended_by}) END AS \"end\"
          {FROM} AND exception.policy_id = ANY($2) AND decision.decision = 'approved'
            AND ($5 IS NULL OR decision.decided_at <= $5)
            AND (decision.decided_at AT TIME ZONE 'UTC')::date < $4
-           AND exception.expires_on >= $3
-           AND NOT ({ended} AND (exception.ended_at AT TIME ZONE 'UTC')::date < $3)
+           AND {in_force_until} >= $3
          ORDER BY exception.policy_id, decision.decided_at, exception.id",
         proposed_by = person_json("exception.workspace_id", "exception.proposed_by_member_id"),
         approved_by = person_json("decision.workspace_id", "decision.decided_by_member_id"),

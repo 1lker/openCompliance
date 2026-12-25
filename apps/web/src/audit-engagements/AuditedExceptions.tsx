@@ -22,7 +22,7 @@ function Course({ exception }: { exception: AuditedPolicyException }) {
       </TimelineEntry>
       <TimelineEntry icon="oc:add" title={t("policyExceptions.proposed")}
         at={<DateText value={exception.proposedAt} withTime />} by={[<Person key="who" person={exception.proposedBy} inline />]}>
-        {end && (
+        {exception.inForceUntil !== exception.expiresOn && (
           <Text color="secondary">
             <Trans ns="audit-engagements" i18nKey="policyExceptions.until" components={{ date: <DateText value={exception.expiresOn} /> }} />
           </Text>
@@ -52,7 +52,7 @@ export function AuditedExceptions({ exceptions }: { exceptions: readonly Audited
                   <Trans
                     ns="audit-engagements"
                     i18nKey="policyExceptions.until"
-                    components={{ date: <DateText value={exception.end?.endedAt ?? exception.expiresOn} /> }}
+                    components={{ date: <DateText value={exception.inForceUntil} /> }}
                   />,
                   exception.singleOperator ? t("noIndependentApprover") : undefined,
                 ]}

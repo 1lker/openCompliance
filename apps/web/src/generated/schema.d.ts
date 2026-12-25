@@ -20168,10 +20168,15 @@ export interface components {
             exemptsPerson: boolean;
             /**
              * Format: date
-             * @description The last UTC day it is in force, unless it ended early.
+             * @description The last UTC day that was agreed.
              */
             expiresOn: string;
             id: string;
+            /**
+             * Format: date
+             * @description The last UTC day it is in force: the agreed one, or the earlier day it was ended or its policy retired.
+             */
+            inForceUntil: string;
             /**
              * Format: int32
              * @description The version in force when it was proposed.

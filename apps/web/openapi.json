@@ -121825,6 +121825,7 @@
           "approvalReason",
           "singleOperator",
           "expiresOn",
+          "inForceUntil",
           "end"
         ],
         "properties": {
@@ -121867,10 +121868,15 @@
           "expiresOn": {
             "type": "string",
             "format": "date",
-            "description": "The last UTC day it is in force, unless it ended early."
+            "description": "The last UTC day that was agreed."
           },
           "id": {
             "type": "string"
+          },
+          "inForceUntil": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force: the agreed one, or the earlier day it was ended or its policy retired."
           },
           "policyRevision": {
             "type": "integer",
