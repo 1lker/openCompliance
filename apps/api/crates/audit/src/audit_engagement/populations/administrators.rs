@@ -4,7 +4,7 @@
 //! Each is the list of one moment, and its rule says which. Only a read that reached the end of
 //! every list counts: when none did since the period started, the population is refused, never
 //! built from the part that was read. The connectors' runs mark such a read
-//! (`administrators_read_at`, migration `1060_administrator_populations.sql`).
+//! (`administrators_read_at`, migration `0695_administrator_populations.sql`).
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use open_compliance_connectors::connector_inventory;

@@ -12,7 +12,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
   that was not read to its end is refused, never shortened. No new permission is needed. An Entra ID list is offered
   after the first complete run that follows the update, also in a tenant without a licence for Privileged Identity
-  Management, where no role can be activated on demand. Migration `1060_administrator_populations`
+  Management, where no role can be activated on demand. Migration `0695_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the

@@ -329,8 +329,8 @@ pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
 }
 
 /// Whether an error answer to `url` says that the tenant has no Privileged Identity Management:
-/// HTTP 400 or 403 (users report both) with the premium licence code, and no code for a missing permission, on one of the
-/// lists of who can activate a role or a group membership.
+/// HTTP 400 or 403 (users report both) with the premium licence code, and no code for a missing
+/// permission, on one of the lists of who can activate a role or a group membership.
 pub(super) fn says_no_privileged_identity_management(
     url: &str,
     status: StatusCode,
