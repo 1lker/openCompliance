@@ -259,7 +259,7 @@
     "redactedCopyCreated": "Copie expurgée créée",
     "theRedactedCopyCouldNotBeCreated": "Impossible de créer la copie expurgée. Réessayez.",
     "fieldsToHide": "Champs à masquer",
-    "replacedWithREDACTEDInTheCopyThe": "Dans la copie, ces champs sont remplacés par [REDACTED]. La preuve d’origine reste intacte. Un auditeur voit toujours les motifs saisis pour les dérogations et les tâches clôturées, et qui a décidé.",
+    "replacedWithREDACTEDInTheCopyThe": "Dans la copie, ces champs sont remplacés par [REDACTED]. La preuve d’origine reste intacte. Les motifs et les notes de votre équipe sur le résultat, et les noms des personnes qui ont décidé, restent visibles pour les auditeurs.",
     "otherFieldsToHide": "Autres champs à masquer",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Noms des champs de la preuve téléchargée, séparés par des virgules. Pour un champ imbriqué, reliez les deux noms par un point, par exemple observations.actor.",
     "textValuesCanBeHiddenOnThe": "Le serveur ne peut masquer des valeurs textuelles que dans les documents au format texte brut ou CSV.",

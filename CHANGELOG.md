@@ -15,8 +15,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - Search in **Incidents** finds words of the description for auditors too, who already read it. The text beside the switch
   that redacts a shared incident now says that they see the description.
-- **Create redacted copy** on a test result says that the reasons written for exceptions and closed tasks, and who decided
-  them, stay visible to auditors.
+- **Create redacted copy** on a test result says that the reasons and notes your team wrote about it, and the names of
+  those who decided, stay visible to auditors.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
