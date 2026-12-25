@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
+  `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
+  stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
+  script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
