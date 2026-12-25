@@ -85,6 +85,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Fixed: a linked test result could count twice.** A failed result linked to a control stayed counted beside the newer
+  result of the same test on the same resource, so one resource read as two failed checks. A linked result now counts with
+  the latest one of its test on that resource. A later pass replaces a linked failure only when it proves it fixed. Counts
+  of failed checks can go down after the update, and a control whose linked failure was fixed since no longer reads failed.
+  Closed audit periods and signed statements keep what was linked.
 
 ## 0.4.0 (2026-12-25)
 

@@ -331,48 +331,51 @@ pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> Stri
     )
 }
 
-/// SQL: a query of at most one row, the `check_id` and `checked_at` of the failure that replaced the
-/// check `check` of `workspace` recorded at `checked_at` (all expressions): the latest later result
-/// on the same target ([`NewerResult`]) that gives an answer, when that answer is a failure. An
-/// insufficient result gives none, so it never brings back a pass that a failure replaced. A
-/// failure stands only while it counts itself ([`result_counts`]): not while its repository is out
-/// of scope, its account is no longer read or the workspace does not count its test
-/// (`test_rule_needed`). With `before` (a `timestamptz` expression) the
-/// answer is the one of that moment; a null value is now.
-pub fn standing_failure(
+/// Which later results of a check's target [`later_result`] reads.
+#[derive(Clone, Copy)]
+pub enum LaterResults {
+    /// Every result.
+    Any,
+    /// Those that give an answer: an insufficient one gives none.
+    Answers,
+}
+
+impl LaterResults {
+    /// SQL predicate on the status `status` of a run.
+    fn predicate(self, status: &str) -> String {
+        match self {
+            Self::Any => "TRUE".to_owned(),
+            Self::Answers => format!("{status} <> 'insufficient_evidence'"),
+        }
+    }
+}
+
+/// SQL: a query of at most one row, the `check_id`, `status` and `checked_at` of the latest result
+/// on the same target ([`NewerResult`]) after the check `check` of `workspace` recorded at
+/// `checked_at` (all expressions), with its `provider`, `rule_id` and `target_id`, which are null for
+/// a result a script reported. Whether that result still counts is [`later_result_counts`]. With
+/// `before` (a `timestamptz` expression) it is the latest of that moment; a null value is now.
+pub fn later_result(
     workspace: &str,
     check: &str,
     checked_at: &str,
     before: Option<&str>,
+    results: LaterResults,
 ) -> String {
-    let (head_known, earlier, received, at) = before.map_or_else(
-        || {
-            (
-                "TRUE".to_owned(),
-                "TRUE".to_owned(),
-                "TRUE".to_owned(),
-                "statement_timestamp()".to_owned(),
-            )
-        },
+    let newest_read = results.predicate("newest.status");
+    let run_read = results.predicate("run.status");
+    let (head_known, earlier, received) = before.map_or_else(
+        || ("TRUE".to_owned(), "TRUE".to_owned(), "TRUE".to_owned()),
         |before| {
             (
                 format!("({before} IS NULL OR head.checked_at < {before})"),
                 format!("({before} IS NULL OR run.checked_at < {before})"),
                 format!("({before} IS NULL OR other.received_at < {before})"),
-                format!("COALESCE({before}, statement_timestamp())"),
             )
         },
     );
-    let counts = result_counts_at(
-        workspace,
-        "answer.provider",
-        "answer.target_id",
-        "'failed'",
-        "answer.checked_at",
-        &at,
-    );
     format!(
-        "SELECT answer.check_id, answer.checked_at
+        "SELECT answer.*
          FROM (
              SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.rule_id, own.target_id
              FROM connector_check_records own
@@ -383,11 +386,11 @@ pub fn standing_failure(
               AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
               AND head.checked_at > {checked_at}
              JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
-             CROSS JOIN LATERAL (SELECT {head_known} AND newest.status <> 'insufficient_evidence' AS value) answered
+             CROSS JOIN LATERAL (SELECT {head_known} AND {newest_read} AS value) answered
              CROSS JOIN LATERAL (
                  SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
                  UNION ALL
-                 -- The target's earlier runs are read only when its newest one gives no answer.
+                 -- The target's earlier runs are read only when its newest one is not the one asked for.
                  SELECT run.id, run.status, run.checked_at
                  FROM connector_check_records other
                  JOIN checks run ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
@@ -395,7 +398,7 @@ pub fn standing_failure(
                    AND (other.workspace_id, other.provider, other.rule_id, other.target_id)
                      = (own.workspace_id, own.provider, own.rule_id, own.target_id)
                    AND live_connector_scope(other) = head.scope
-                   AND run.tombstoned_at IS NULL AND run.status <> 'insufficient_evidence' AND {earlier}
+                   AND run.tombstoned_at IS NULL AND {run_read} AND {earlier}
              ) later
              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
                AND own.target_id NOT LIKE 'prowler:%'
@@ -409,16 +412,54 @@ pub fn standing_failure(
                ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
               AND run.tombstoned_at IS NULL
              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
-               AND run.status <> 'insufficient_evidence' AND {earlier} AND {received}
+               AND {run_read} AND {earlier} AND {received}
                AND NOT EXISTS (
                    SELECT 1 FROM connector_check_records judged
                    WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
                )
              ORDER BY 3 DESC, 1 DESC LIMIT 1
          ) answer
-         WHERE answer.checked_at > {checked_at} AND answer.status = 'failed'
-           AND (answer.provider IS NULL
-                OR ({counts} AND test_rule_needed({workspace}, answer.provider, answer.rule_id)))"
+         WHERE answer.checked_at > {checked_at}"
+    )
+}
+
+/// SQL: whether the [`later_result`] row `later` counts itself ([`result_counts`]), at the moment
+/// `before` as there: not while its repository is out of scope, its account is no longer read or the
+/// workspace does not count its test (`test_rule_needed`), and a pass not once it is too old.
+pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -> String {
+    let counts = result_counts_at(
+        workspace,
+        &format!("{later}.provider"),
+        &format!("{later}.target_id"),
+        &format!("{later}.status::text"),
+        &format!("{later}.checked_at"),
+        &before.map_or_else(
+            || "statement_timestamp()".to_owned(),
+            |before| format!("COALESCE({before}, statement_timestamp())"),
+        ),
+    );
+    format!(
+        "({later}.provider IS NULL
+          OR ({counts} AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id)))"
+    )
+}
+
+/// SQL: a query of at most one row, the `check_id` and `checked_at` of the failure that replaced the
+/// check `check` of `workspace` recorded at `checked_at` (all expressions): the latest
+/// [`later_result`] that gives an answer, when that answer is a failure that counts
+/// ([`later_result_counts`]). An insufficient result gives none, so it never brings back a pass that
+/// a failure replaced.
+pub fn standing_failure(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: Option<&str>,
+) -> String {
+    format!(
+        "SELECT later.check_id, later.checked_at FROM ({answer}) later
+         WHERE later.status = 'failed' AND {counts}",
+        answer = later_result(workspace, check, checked_at, before, LaterResults::Answers),
+        counts = later_result_counts(workspace, "later", before),
     )
 }
 

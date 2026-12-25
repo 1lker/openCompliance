@@ -387,6 +387,25 @@ impl Fixture {
         .unwrap();
     }
 
+    /// Records the next run of [`RULE`] on the target `target`, which becomes its latest.
+    async fn next_run_on(&self, target: &str, id: &str, status: &str, days_ago: i32) {
+        self.connector_run(id, RULE, status, days_ago).await;
+        for sql in [
+            "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id=$3 AND check_id<>$2",
+            "WITH heads AS (UPDATE live_connector_heads SET target_id=$3
+                            WHERE workspace_id=$1 AND check_id=$2)
+             UPDATE connector_check_records SET target_id=$3 WHERE workspace_id=$1 AND check_id=$2",
+        ] {
+            sqlx::query(sql)
+                .bind(&self.workspace)
+                .bind(id)
+                .bind(target)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
+    }
+
     /// A long-standing control checked by `rule`, with evidence of its own, so that only the test
     /// can keep its requirement from being met.
     async fn evidenced_control(&self, rule: &str) -> i64 {
@@ -738,20 +757,7 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             [Some(1), Some(0), Some(0), Some(1)],
         ),
     ] {
-        f.connector_run(run, RULE, run, days_ago).await;
-        for sql in [
-            "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id='pinned' AND check_id<>$2",
-            "WITH heads AS (UPDATE live_connector_heads SET target_id='pinned'
-                            WHERE workspace_id=$1 AND check_id=$2)
-             UPDATE connector_check_records SET target_id='pinned' WHERE workspace_id=$1 AND check_id=$2",
-        ] {
-            sqlx::query(sql)
-                .bind(&f.workspace)
-                .bind(run)
-                .execute(&f.pool)
-                .await
-                .unwrap();
-        }
+        f.next_run_on("pinned", run, run, days_ago).await;
         assert_eq!(f.met_by_day().await, met, "{run}");
         let (_, read) = call(
             &f.app,
@@ -769,6 +775,48 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         let (status, then) = f.read_period(&closed).await;
         assert_eq!(status, StatusCode::OK, "{then}");
         assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
+    }
+
+    // A linked failure and the later runs on its target are one result of the control's own test,
+    // wherever they are counted: the failure stands until a run proves it fixed.
+    let f = fixture().await;
+    let control = f.evidenced_control(RULE).await;
+    f.connector_run("pinned", RULE, "failed", RUN_DAYS_AGO)
+        .await;
+    let (_, review) = call(&f.app, "/api/checks/pinned/review", Some(&f.operator), None).await;
+    let link = json!({
+        "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"pinned",
+        "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+    });
+    let path = format!("/api/controls/{control}/evidence-links");
+    let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    for (run, status, days_ago, counts) in [
+        ("again", "failed", 2, [1, 0, 0]),
+        ("unread", "insufficient_evidence", 1, [1, 0, 0]),
+        ("fixed", "passed", 0, [0, 0, 1]),
+    ] {
+        f.next_run_on("pinned", run, status, days_ago).await;
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        let health = &read["health"];
+        assert_eq!(
+            ["failedChecks", "insufficientChecks", "passedChecks"].map(|count| &health[count]),
+            counts.each_ref().map(|count| json!(count)).each_ref(),
+            "{run}: {health}"
+        );
+        let framework = f.read(&f.app).await;
+        assert_eq!(
+            ["met", "total"].map(|count| &framework["readiness"]["checks"][count]),
+            [&json!(counts[2]), &json!(1)],
+            "{run}: {framework}"
+        );
+        assert_eq!(f.met_by_day().await[3], Some(counts[2]), "{run}");
     }
 }
 
