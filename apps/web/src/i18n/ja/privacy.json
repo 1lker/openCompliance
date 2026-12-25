@@ -2506,6 +2506,7 @@
     "goesBelowUnder": "「{{heading}}」の質問の下に入ります",
     "tableNumber": "表 {{number}}",
     "writtenQuestions": "本文中の質問",
+    "foundQuestions": "読み取った質問",
     "readPart": "これらの質問を読み込む",
     "goesInto": "入力先：{{sheet}}、セル {{cell}}",
     "goesIntoBoth": "入力先：{{sheet}}（選択肢は {{cell}}、テキストは {{comment}}）",

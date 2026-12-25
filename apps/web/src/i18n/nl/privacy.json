@@ -2506,6 +2506,7 @@
     "goesBelowUnder": "Komt onder de vraag, in het onderdeel ‘{{heading}}’",
     "tableNumber": "Tabel {{number}}",
     "writtenQuestions": "Vragen in de tekst",
+    "foundQuestions": "Vragen zoals ze zijn gelezen",
     "readPart": "Deze vragen lezen",
     "goesInto": "Komt in {{sheet}}, cel {{cell}}",
     "goesIntoBoth": "Komt in {{sheet}}: de keuze in {{cell}}, de tekst in {{comment}}",

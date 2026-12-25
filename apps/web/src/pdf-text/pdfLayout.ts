@@ -51,6 +51,8 @@ const COLUMN_LINES_MIN = 3;
 const UNDERLINE_REACH = 0.35;
 /** The share of the lines of a table that may run across the start of a column, as titles do. */
 const ACROSS_SHARE = 0.25;
+/** The longest name of a column, in characters. */
+const COLUMN_NAME_MAX = 40;
 /** Fewer lines than this with text beside them are no table: a signature and its date. */
 const LOOSE_LINES_MIN = 2;
 /** How many lines before and after it the text beside a line is looked for. */
@@ -72,6 +74,16 @@ const RAISED_BY = 0.12;
 const RAISED_BY_FULL_SIZE = 0.25;
 /** A line further below the one before than this many times the usual distance starts a paragraph. */
 const PARAGRAPH_GAP = 1.25;
+/** The same in a form, where the distance is measured between lines that surely belong together. */
+const FORM_PARAGRAPH_GAP = 1.1;
+/** The same after the end of a sentence, where a smaller difference says enough. */
+const FORM_SENTENCE_GAP = 1.07;
+/** The share of the steps between lines a distance has at least to be that of the lines of a paragraph. */
+const STEP_SHARE_MIN = 0.15;
+/** The largest distance between lines, in text sizes, when no two lines of a form surely belong together. */
+const FORM_PITCH_MAX = 1.35;
+/** The share of whole texts that end with the mark of a sentence where the writer sets such marks. */
+const PUNCTUATED_SHARE = 0.8;
 /** The share of the page's height, at its top and at its bottom, where running headers and footers stand. */
 const MARGIN_SHARE = 0.12;
 /** The share of the pages a running header or footer stands on at least. */
@@ -81,6 +93,8 @@ const RUNNING_GAP = 1.8;
 const RUNNING_GAP_IN_LINES = 1.3;
 /** Places on two pages closer than this, in points, are the same. */
 const SAME_SPOT = 3;
+/** Text that starts closer than this, in points, to where a cell of a table does stands under that cell. */
+const SAME_START = 1;
 /** Text this many times the body's size is a heading. */
 const HEADING_SIZE = 1.12;
 /** The longest text read as a heading because it is larger, and because it is bold, in characters. */
@@ -109,11 +123,12 @@ const LABEL_START = /^(?:\(?(?:[a-z]|[ivxl]{1,6})[.)]|\(\d{1,3}\)|\d{1,3}(?:\.\d
 const LEADERS = /(?:\.\s?){4,}\s*\d*$/u;
 /** What ends a statement or a question, in any script, and not only a part of it. */
 const STATEMENT_END = /[.!?。！？｡؟।]["'”’»)\]」』]?$/u;
+const ASKS = /[?？؟]["'”’»)\]」』]?$/u;
 const SENTENCE_END = /[.:;!?。！？：；]["'”’)\]]?$/u;
 /** What follows the hyphen of "pre- and post-", in the languages of the app: that hyphen ends its word. */
 const SUSPENDED = /^(?:and|or|to|und|oder|bis|et|ou|e|ed|o|y|u|en|of|ve|veya)\s/iu;
 /** Letters of scripts written without spaces between words. */
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}、。，．・「」（）]/u;
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}ー々、。，．・「」（）]/u;
 
 /** What such a script keeps on one line at the start of a text: a letter or a foreign word, with the brackets and marks around it. */
 const UNSPACED_START = /^\p{Ps}*(?:[\p{Script=Latin}\p{N}]+|.)[\p{Pe}、。，．]*/u;
@@ -299,13 +314,16 @@ function bandsFrom(lines: Line[], isTop: boolean): Line[][] {
 
 /**
  * The running headers and footers: whole lines at the edge of the page, clear of the text, that stand at the same place
- * on half of the pages at least and differ only in the page number. A watermark at an angle is one too.
+ * on half of the pages at least and differ only in the page number. A watermark at an angle is one too. In a form, a
+ * sentence whose number differs is no page number but a question of its own.
  */
-function runningLines(pages: PdfPage[], lines: Line[][]): Set<Line> {
+function runningLines(pages: PdfPage[], lines: Line[][], isForm: boolean): Set<Line> {
   const running = new Set<Line>();
   const least = Math.max(2, Math.ceil(REPEATED_SHARE * pages.length));
   const isOnPages = (band: Line[], others: Line[][]) => others.filter((page) => (
     band.every((line) => page.some((other) => isRepeated(line, other))))).length >= least;
+  const isNumberedSentence = (line: Line) => STATEMENT_END.test(line.text)
+    && lines.filter((page) => page.some((other) => other.text === line.text)).length < least;
   const level = lines.map((page) => page.filter((line) => line.angle === 0));
   for (const line of lines.flat()) if (line.angle !== 0 && isOnPages([line], lines)) running.add(line);
   for (const isTop of [true, false]) {
@@ -317,7 +335,7 @@ function runningLines(pages: PdfPage[], lines: Line[][]): Set<Line> {
       while (count < bands.length) {
         const band = bands[count]!;
         const isInZone = isTop ? band[0]!.y < zone : band[0]!.y > pages[number]!.height - zone;
-        if (!isInZone || band.some((line) => line.cell !== null) || !isOnPages(band, level)) break;
+        if (!isInZone || (isForm && band.some(isNumberedSentence)) || band.some((line) => line.cell !== null) || !isOnPages(band, level)) break;
         count += 1;
       }
       // What stands as close to the text as the text's own lines is the first or last line of it.
@@ -439,26 +457,60 @@ function joined(text: string, next: string, words: ReadonlySet<string>): string 
   return UNSPACED.test(text.at(-1) ?? "") && UNSPACED.test(next[0] ?? "") ? text + next : `${text} ${next}`;
 }
 
-/** Whether the first word of the next line would have fitted on this line, so that the writer ended the line. */
-function hasRoom(line: Line, next: Line): boolean {
-  const word = UNSPACED.test(next.text[0] ?? "") ? UNSPACED_START.exec(next.text)![0] : next.text.split(" ", 1)[0]!;
-  const wordWidth = (next.width * (word.length + 1)) / next.text.length;
-  return end(line) + wordWidth < line.edge - SAME_LINE * line.size;
+/** Whether the first word of the next line would have fitted on this line, which ends at `right` at the latest: the writer ended it. */
+function hasRoom(line: Line, next: Line, isForm: boolean, right = line.edge): boolean {
+  const isUnspaced = UNSPACED.test(next.text[0] ?? "");
+  const word = isUnspaced ? UNSPACED_START.exec(next.text)![0] : next.text.split(" ", 1)[0]!;
+  const share = isForm ? widthOf(isUnspaced ? word : `${word} `) / Math.max(widthOf(next.text), 0.01) : (word.length + 1) / next.text.length;
+  return end(line) + next.width * share < right - SAME_LINE * line.size;
 }
 
-/** Whether `next` starts a paragraph of its own after `line`. In a form, a full line without an end goes on after a page break. */
+/** Whether `next` starts a paragraph of its own after `line`. */
 function isNewBlock(line: Line, next: Line, pitch: number, isForm: boolean): boolean {
   if (SURE_BULLET_START.test(next.text) || NUMBER_START.test(next.text) || LABEL_START.test(next.text)) return true;
   if (line.isColumnName || LEADERS.test(line.text) || line.angle !== next.angle) return true;
   if (Math.abs(line.size - next.size) > 0.08 * line.size) return true;
-  if (TABLE_SIGNS.test(line.text) || TABLE_SIGNS.test(next.text)) return true;
-  if (isForm && next.page !== line.page && !hasRoom(line, next) && !SENTENCE_END.test(line.text)) return line.bold !== next.bold;
   if (next.page !== line.page || !isBelow(next, line)) {
     return SENTENCE_END.test(line.text) || !/^\p{Ll}/u.test(next.text) || line.bold !== next.bold;
   }
-  if (next.y - line.y > PARAGRAPH_GAP * pitch * line.size) return true;
-  return hasRoom(line, next) && (line.bold !== next.bold || SENTENCE_END.test(line.text) || !/^\p{Ll}/u.test(next.text));
+  const formGap = SENTENCE_END.test(line.text) && !/^\p{Ll}/u.test(next.text) ? FORM_SENTENCE_GAP : FORM_PARAGRAPH_GAP;
+  if (next.y - line.y > (isForm ? formGap : PARAGRAPH_GAP) * pitch * line.size) return true;
+  return hasRoom(line, next, isForm) && (line.bold !== next.bold || SENTENCE_END.test(line.text) || !/^\p{Ll}/u.test(next.text));
 }
+
+/** Whether what stands before a page break goes on after it, as far as the text shows. */
+type Bond = "ended" | "goesOn" | "unsure";
+
+/** A line with room for the next word was ended. A full one goes on, unless it ends a sentence or the writer leaves out the marks. */
+function bondOf(last: Line, next: Line, right: number, isPunctuated: boolean): Bond {
+  const [isLower, isStatement] = [/^\p{Ll}/u.test(next.text), STATEMENT_END.test(last.text)];
+  if (hasRoom(last, next, true, right)) return isLower && !isStatement ? "unsure" : "ended";
+  if (isStatement) return "unsure";
+  return isLower || isPunctuated ? "goesOn" : "unsure";
+}
+
+/** Whether most of these texts, of which each is whole, end with the mark of a sentence. */
+function arePunctuated(texts: string[]): boolean {
+  return texts.length >= COLUMN_LINES_MIN && texts.filter((text) => STATEMENT_END.test(text)).length >= PUNCTUATED_SHARE * texts.length;
+}
+
+/**
+ * Whether the row after a page break goes on with the one before it, told from the cells both have text in. A cell that
+ * ended before the break has no more text after it, so text there is of another row.
+ */
+function rowBond(last: Cell[], next: Cell[], rights: number[], rows: Cell[][]): Bond {
+  const texts = (row: Cell[]) => row.map(cellText);
+  if (isNextRow(texts(last), texts(next))) return "ended";
+  const bonds = next.flatMap((cell, at) => {
+    const before = last[at]?.at(-1);
+    if (!before || !cell[0]) return [];
+    return [bondOf(before, cell[0], rights[at]!, arePunctuated(rows.flatMap((row) => (row !== last && row !== next && row[at]?.length ? [cellText(row[at]!)] : []))))];
+  });
+  if (bonds.length === 0) return next[0]?.length ? "ended" : "unsure";
+  return bonds.includes("ended") ? "ended" : bonds.includes("goesOn") ? "goesOn" : "unsure";
+}
+
+const cellText = (cell: Cell) => cell.map((line) => line.text).join(" ");
 
 /** Puts escapes before what Markdown would read as formatting, as the import of Word files does. */
 function escaped(text: string): string {
@@ -533,58 +585,69 @@ function cutAt(text: PdfText, edges: number[]): PdfText[] {
   ];
 }
 
-/** A table with lines around its cells. A cell across the whole table is a row with one cell. */
-function gridRows(grid: Grid, whole: PdfText[], number: number, leftOut: string[]): string[][] {
+/** A table with lines around its cells: the lines of each cell. A cell across the whole table is a row with one cell. */
+function gridRows(grid: Grid, whole: PdfText[], number: number, leftOut: string[]): Cell[][] {
   return grid.rows.flatMap((row) => {
     const boxesOfRow = row.flatMap(({ boxes }) => boxes);
     const edges = [...new Set(row.map(({ boxes }) => Math.max(...boxes.map(([, , right]) => right))))].sort((a, b) => a - b);
     const texts = whole.filter((text) => boxesOfRow.some((box) => isInside(text, box))).flatMap((text) => cutAt(text, edges));
-    const cells = Array.from({ length: grid.columns }, () => "");
+    const cells: Cell[] = Array.from({ length: grid.columns }, () => []);
     for (const { column, boxes } of row) {
       const own = texts.filter((text) => boxes.some((box) => isInside(text, box))).map((text) => ({ ...text, cell: null, block: null, note: null }));
-      const lines = linesOf({ texts: own }, number, leftOut).map((line) => line.text);
-      if (lines.length > 0) cells[column] = escaped(lines.reduce((whole, next) => joined(whole, next, new Set()))).replace(/\|/gu, "\\|");
+      cells[column] = linesOf({ texts: own }, number, leftOut);
     }
-    if (cells.every((cell) => cell === "")) return [];
+    if (cells.every((cell) => cell.length === 0)) return [];
     return [row[0]?.isFullWidth ? cells.slice(0, 1) : cells];
   });
 }
 
-type GridTable = { page: number; columns: number; rows: string[][] };
+type GridTable = { page: number; columns: number; rows: Cell[][]; /** Where the text of each column ends at the latest. */ rights: number[] };
 
-/** The first row below the names of the columns, which may stand again on each page. */
-const firstRow = ({ rows }: GridTable, before: GridTable) => rows[rows[0]?.join("|") === before.rows[0]?.join("|") ? 1 : 0];
+/** The text of a row, however it is divided into cells: a table of one row may show fewer columns. */
+const rowText = (row: Cell[]) => row.map(cellText).join("").replace(/\s/gu, "");
+
+/** The number of the first row below the names of the columns, which may stand again on each page. */
+const firstRowAt = (rows: Cell[][], names: Cell[] | undefined) => (rows[0] && names && rowText(rows[0]) === rowText(names) ? 1 : 0);
 
 /**
- * Puts a row that a page break cuts back together: the first row of the next page, after the names of the columns, goes on
- * with the last one before it when its first cell is empty. Gives whether it is such a row, joined or not.
+ * Puts the rows of tables that a page break cuts back together, where one page ends with a table and the next one starts
+ * with one. Gives the pages between which it is not sure whether a row was cut.
  */
-function isCutBetween(before: GridTable | undefined, table: GridTable): boolean {
-  if (before?.page !== table.page - 1) return false;
-  const [last, rest] = [before.rows.at(-1), firstRow(table, before)];
-  if (!last || !rest || rest.length < 2 || rest[0] !== "") return false;
-  if (before.columns === table.columns && last.length === table.columns) {
-    last.forEach((cell, column) => {
-      const more = rest[column]!;
-      last[column] = cell && more ? joined(cell, more, new Set()) : cell || more;
-    });
-    table.rows.splice(table.rows.indexOf(rest), 1);
-  }
-  return true;
+function joinedGrids(lines: Line[][], tables: GridTable[]): number[] {
+  // Where the last row of a table is: on an earlier page if it goes on over a whole page.
+  const ends = new Map<GridTable, GridTable>();
+  return lines.flatMap((page, number) => {
+    const [above, below] = [page.at(-1), lines[number + 1]?.[0]].map((line) => line && gridOfLine(line, tables));
+    if (!above || !below) return [];
+    const before = ends.get(above) ?? above;
+    const at = firstRowAt(below.rows, before.rows[0]);
+    const [last, next] = [before.rows.at(-1), below.rows[at]];
+    // A title across the table is a row of one cell, which no page break leaves of a cut row.
+    if (!last || !next || (above.columns > 1 && (last.length === 1 || next.length === 1))) return [];
+    const bond = rowBond(last, next, before.rights, [...before.rows.slice(1), ...below.rows.slice(at)]);
+    const goesOn = bond === "goesOn" || (bond === "unsure" && next[0]!.length === 0);
+    if (goesOn && last.length === next.length) {
+      next.forEach((cell, column) => last[column]!.push(...cell));
+      below.rows.splice(at, 1);
+      if (below.rows.length === at) ends.set(below, before);
+      return bond === "goesOn" ? [] : [number, number + 1];
+    }
+    return bond === "ended" ? [] : [number, number + 1];
+  });
 }
 
-const isTable = (line: { text: string }, tables: unknown[]) => line.text.charCodeAt(0) - TABLE_SIGN in tables;
+const gridOfLine = (line: Line, tables: GridTable[]): GridTable | undefined => tables[line.text.charCodeAt(0) - TABLE_SIGN];
 
 function gridMarkdown({ columns, rows }: GridTable): string {
-  const [head = "", ...others] = rows.map((row) => `| ${row.join(" | ")} |`);
+  const text = (cell: Cell) => escaped(cell.map((line) => line.text).reduce((whole, next) => (whole ? joined(whole, next, new Set()) : next), "")).replace(/\|/gu, "\\|");
+  const [head = "", ...others] = rows.map((row) => `| ${row.map(text).join(" | ")} |`);
   return rows.length === 0 ? "" : [head, `|${" --- |".repeat(columns)}`, ...others].join("\n");
 }
 
 /**
- * Takes the tables with lines around their cells out of a page, and leaves a sign for each in its place. `cut` gets the
- * pages between which a row seems to be cut.
+ * Takes the tables with lines around their cells out of a page, and leaves a sign for each in its place.
  */
-function withoutGrids(page: PdfPage, number: number, tables: GridTable[], leftOut: string[], cut: Set<number>): PdfPage {
+function withoutGrids(page: PdfPage, number: number, tables: GridTable[], leftOut: string[]): PdfPage {
   let texts = page.texts;
   for (const grid of gridsOf(page.edges).sort((one, other) => one.box[1] - other.box[1])) {
     const own = texts.filter((text) => isInside(text, grid.box));
@@ -596,68 +659,140 @@ function withoutGrids(page: PdfPage, number: number, tables: GridTable[], leftOu
       ...own[0]!, text: String.fromCharCode(TABLE_SIGN + tables.length), x: left, y: top + size, width: right - left, size, bold: false, font: "",
       cell: null, block: null, note: null, isAdded: false,
     }];
-    const table = { page: number, columns: grid.columns, rows: gridRows(grid, own, number, leftOut) };
-    if (isCutBetween(tables.at(-1), table)) for (const at of [number - 1, number]) cut.add(at);
-    tables.push(table);
+    const rows = gridRows(grid, own, number, leftOut);
+    // The text of a cell keeps as far from the line at its right as from the one at its left.
+    const rights = Array.from({ length: grid.columns }, (_, column) => {
+      const boxes = grid.rows.flatMap((row) => row.filter((cell) => cell.column === column && !cell.isFullWidth).flatMap((cell) => cell.boxes));
+      const starts = rows.flatMap((row) => (row.length > 1 ? row[column]!.map((line) => line.x) : []));
+      return Math.max(0, ...boxes.map(([, , right]) => right)) - Math.max(0, Math.min(...starts) - Math.min(...boxes.map(([left]) => left)) || 0);
+    });
+    tables.push({ page: number, columns: grid.columns, rows, rights });
   }
   return { ...page, texts };
 }
 
 type Section = { kind: "text"; lines: Line[] } | { kind: "table"; rows: Cell[][] };
 
-const rowText = (row: Cell[]) => row.map((cell) => cell.map((line) => line.text).join(" ")).join("|");
+/**
+ * Leaves out short text that stands again at the top of the next pages, at the same place in the line: the names of columns,
+ * which would come between the lines of a question that goes over the page.
+ */
+function withoutRepeatedNames(sections: Section[], leftOut: string[], isName: (line: Line, next: Line | undefined) => boolean): Section[] {
+  const known: Line[] = [];
+  let top = -1;
+  return sections.flatMap((section): Section[] => {
+    if (section.kind === "table") {
+      top = section.rows.at(-1)!.flat().at(-1)!.page;
+      return [section];
+    }
+    const lines = section.lines.filter((line, at) => {
+      const isAName = isName(line, section.lines[at + 1]);
+      const isKnown = known.some((name) => name.page < line.page && name.text === line.text && Math.abs(name.x - line.x) < SAME_SPOT);
+      if (line.page > top && isAName && isKnown) {
+        leftOut.push(line.text);
+        return false;
+      }
+      top = line.page;
+      if (isAName) known.push(line);
+      return true;
+    });
+    return lines.length > 0 ? [{ kind: "text", lines }] : [];
+  });
+}
+
+/** A table without lines whose last row may go on: the names of its columns, and where each column starts and its text ends. */
+type OpenTable = { rows: Cell[][]; names: Cell[]; starts: number[]; rights: number[] };
 
 /**
- * Puts tables without lines around their cells back together that a page break cuts inside a row: text at the top of the
- * next page that starts where a column after the first one does belongs to that column of the last row. `leftOut` gets the
- * names of the columns that stand again on the next page.
+ * Puts tables without lines around their cells back together where a page break cuts them: text at the top of the next page
+ * that starts where a column does may go on with that column of the last row. `leftOut` gets the names of the columns that
+ * stand again on the next page, `unsure` the pages where a row may be cut or its cells may be mixed up.
  */
-function joinedTables(sections: Section[], leftOut: string[]): Section[] {
+function joinedTables(sections: Section[], leftOut: string[], unsure: Set<number>): Section[] {
   const whole: Section[] = [];
-  let open: Cell[][] | null = null;
+  let open: OpenTable | null = null;
+  const doubt = (page: number) => [page - 1, page].forEach((at) => unsure.add(at));
+  const columnOf = ({ starts }: OpenTable, line: Line) => (
+    starts.filter((start) => line.x > start - COLUMN_START * line.size).length - 1);
+  const byColumn = (table: OpenTable, row: Cell[]) => {
+    const cells: Cell[] = table.starts.map(() => []);
+    for (const cell of row) cells[Math.max(0, columnOf(table, cell[0]!))]!.push(...cell);
+    return cells;
+  };
   for (const section of sections) {
     if (section.kind === "table") {
-      const isNamedAgain = open !== null && rowText(open[0]!) === rowText(section.rows[0]!);
-      const rows = isNamedAgain ? section.rows.slice(1) : section.rows;
-      if (isNamedAgain) leftOut.push(rowText(section.rows[0]!));
-      if (open) open.push(...rows);
-      else whole.push({ kind: "table", rows: [...rows] });
-      open = null;
+      const { rows } = section;
+      let table: OpenTable | null = open;
+      if (!table) {
+        const names = rows.reduce((most, row) => (row.length > most.length ? row : most));
+        const starts = names.map((cell) => Math.min(...cell.map((line) => line.x)));
+        table = { rows: [], names: rows[0]!, starts, rights: starts.map(() => 0) };
+        whole.push({ kind: "table", rows: table.rows });
+        open = table;
+      }
+      for (const row of rows) for (const line of row.flat()) table.rights[Math.max(0, columnOf(table, line))] = Math.max(table.rights[Math.max(0, columnOf(table, line))]!, end(line));
+      for (const row of rows) {
+        const page = row[0]![0]!.page;
+        const last = table.rows.at(-1);
+        const lastPage = last?.[0]!.at(-1)!.page ?? page;
+        if (last && page !== lastPage) {
+          if (rowText(row) === rowText(table.names)) {
+            leftOut.push(rowText(row));
+            continue;
+          }
+          const [above, below] = [byColumn(table, last), byColumn(table, row)];
+          const bond = rowBond(above, below, table.rights, [...table.rows.slice(1), ...rows].map((other) => byColumn(table, other)));
+          if (bond === "unsure") doubt(page);
+          if (bond === "goesOn" || (bond === "unsure" && below[0]!.length === 0)) {
+            last.splice(0, last.length, ...above.map((cell, at) => [...cell, ...below[at]!]).filter((cell) => cell.length > 0));
+            continue;
+          }
+        }
+        // A cell that starts between two columns, or a row without its first cell, may belong elsewhere.
+        const isAligned = row.every((cell) => table.starts.some((start) => Math.abs(Math.min(...cell.map((line) => line.x)) - start) < COLUMN_START * cell[0]!.size));
+        if (!isAligned || columnOf(table, row[0]![0]!) > 0 || row.length > table.starts.length) unsure.add(page);
+        table.rows.push([...row]);
+      }
       continue;
     }
-    const table = whole.at(-1);
     const { lines } = section;
     let count = 0;
-    if (table?.kind === "table") {
-      const { rows } = table;
-      const names = rows.reduce((most, row) => (row.length > most.length ? row : most));
-      const page = lines[0]!.page;
-      // The names of the columns stand again above the rest of the row.
-      if (rows.length > 2 && rowText(rows.at(-1)!) === rowText(rows[0]!) && rows.at(-1)![0]![0]!.page === page) leftOut.push(rowText(rows.pop()!));
-      const row = rows.at(-1)!;
-      while (row[0]![0]!.page === page - 1 && count < lines.length && lines[count]!.page === page) {
+    if (open) {
+      const row = byColumn(open, open.rows.at(-1)!);
+      const page: number = lines[0]!.page;
+      const isNextPage = open.rows.at(-1)![0]!.at(-1)!.page === page - 1;
+      while (isNextPage && count < lines.length && lines[count]!.page === page) {
         const line = lines[count]!;
-        const column = names.findIndex((cell, at) => at > 0 && Math.abs(cell[0]!.x - line.x) < COLUMN_START * line.size);
-        if (column < 0) break;
-        const cell = row.find((other) => Math.abs(other[0]!.x - line.x) < COLUMN_START * line.size);
-        if (cell) cell.push(line);
-        else row.push([line]);
+        const column = columnOf(open, line);
+        if (open.names.some((name) => cellText(name) === line.text && Math.abs(name[0]!.x - line.x) < SAME_SPOT)) {
+          leftOut.push(line.text);
+          count += 1;
+          continue;
+        }
+        const last = row[column]?.at(-1);
+        if (column < 0 || Math.abs(open.starts[column]! - line.x) > COLUMN_START * line.size) break;
+        if (last?.page === page) {
+          if (line.y - last.y > CELL_PITCH_MAX * line.size) break;
+        } else if (last) {
+          const others = open.rows.slice(1, -1).map((other) => byColumn(open!, other)[column]!).filter((cell) => cell.length > 0);
+          const bond = bondOf(last, line, open.rights[column]!, arePunctuated(others.map(cellText)));
+          if (bond === "unsure") doubt(page);
+          if (bond === "ended" || (bond === "unsure" && column === 0 && STATEMENT_END.test(last.text))) break;
+        } else doubt(page);
+        row[column]!.push(line);
         count += 1;
       }
-      row.sort((a, b) => a[0]!.x - b[0]!.x);
-      if (count === lines.length) {
-        open = rows;
-        continue;
-      }
+      if (count > 0) open.rows[open.rows.length - 1]!.splice(0, Infinity, ...row.filter((cell) => cell.length > 0));
+      if (count === lines.length) continue;
+      // What stands in the first column alone may be a row whose other cells are empty.
+      const rest = lines[count]!;
+      if (Math.abs(open.starts[0]! - rest.x) < COLUMN_START * rest.size && end(rest) < (open.starts[1] ?? 0) && !rest.bold) unsure.add(rest.page);
     }
     open = null;
     whole.push({ kind: "text", lines: lines.slice(count) });
   }
   return whole;
 }
-
-/** A number at the end of a cell, with what stands before it: "A.5.", "7" and "Q", "12". */
-const COUNTED = /^(.{0,12}?)(\d{1,4})[.)]?$/u;
 
 /** The number a text starts with, such as "7.", "(2)", "Q3." or "4.1", with what stands before it and what closes it. */
 const LEADING_NUMBER = /^(\(?\p{L}{0,3}[-.]?)(\d{1,4}(?:\.\d{1,4})*)([.)]?)(?:\s|$)/u;
@@ -683,11 +818,14 @@ function isNextRow(last: string[], next: string[]): boolean {
   });
 }
 
+/** A number at the end of a cell, with what stands before it: "A.5.", "7" and "Q", "12". */
+const COUNTED = /^(.{0,12}?)(\d{1,4})[.)]?$/u;
+
 /** The pages of rows whose number does not follow the one before: a row between them may be missing. */
 function uncountedPages(tables: GridTable[]): number[] {
   let last: { before: string; count: number; page: number } | undefined;
   return tables.flatMap(({ page, rows }) => rows.flatMap((row) => {
-    const [, before, digits] = COUNTED.exec(row[0]!) ?? [];
+    const [, before, digits] = COUNTED.exec(cellText(row[0]!)) ?? [];
     if (before === undefined) return [];
     const [previous, count] = [last, Number(digits)];
     last = { before, count, page };
@@ -695,44 +833,35 @@ function uncountedPages(tables: GridTable[]): number[] {
   }));
 }
 
-/** The pages with text under a table, or above one that may go on from the page before: it may be of a row of it. */
+/** The pages with text under a table, or above one that may go on from the page before, that starts where a cell does: it may be of a row of it. */
 function outsidePages(lines: Line[][], tables: GridTable[], isTitle: (line: Line) => boolean): number[] {
-  const withTable = new Set(tables.map(({ page }) => page));
-  return [...withTable].filter((page) => {
-    const top = lines[page]!.find((line) => isTable(line, tables))?.y ?? Infinity;
-    return lines[page]!.some((line) => !isTable(line, tables) && !isTitle(line) && (line.y > top || withTable.has(page - 1)));
+  const pages = [...new Set(tables.map(({ page }) => page))];
+  return pages.filter((page) => {
+    const own = tables.filter((table) => table.page === page);
+    const starts = own.flatMap(({ rows }) => rows.flatMap((row) => row.flatMap((cell) => (cell[0] ? [cell[0].x] : []))));
+    const top = lines[page]!.find((line) => gridOfLine(line, tables))?.y ?? Infinity;
+    return lines[page]!.some((line) => !gridOfLine(line, tables) && !isTitle(line) && (line.y > top || pages.includes(page - 1))
+      && starts.some((start) => Math.abs(start - line.x) < SAME_START));
   });
 }
 
-const cellText = (cell: Cell) => cell.map((line) => line.text).join(" ");
-
-/** The pages between which a row of a table without lines may be cut: all it goes over, but where a number shows a new row. */
-function cutPages(rows: Cell[][]): number[] {
-  const below = rows.filter((row, at) => at === 0 || rowText(row) !== rowText(rows[0]!));
-  return below.slice(1).flatMap((row, at) => {
-    const last = below[at]!;
-    const [from, to] = [last[0]![0]!.page, row[0]![0]!.page];
-    return from === to || isNextRow(last.map(cellText), row.map(cellText)) ? [] : [from, to];
-  });
-}
-
-/** Whether what a page ends with surely ends there: a number goes on after it, or its last sentence ends with room left on the line. */
-function isEndedAt(last: Line, next: Line, lastCount: Count | null): boolean {
+/** Whether a line starts an item of a list: it has a bullet, a list starts with it, or its number goes on after the last one. */
+function startsItem(last: Line, next: Line, lastCount: Count | null): boolean {
   if (SURE_BULLET_START.test(next.text)) return true;
-  const [isSentence, count] = [STATEMENT_END.test(last.text), countOf(next.text)];
-  return (count !== null && (count.isClosed || isSentence) && isNextCount(lastCount, count)) || (isSentence && hasRoom(last, next));
+  const count = countOf(next.text);
+  return count !== null && (count.isClosed || STATEMENT_END.test(last.text))
+    && (isNextCount(lastCount, count) || (count.isClosed && count.levels.every((level) => level === 1)));
 }
 
 /**
- * The pages (from 0) between which a question may be cut. A page break says nothing about where a question ends, so both
- * pages are in doubt unless a title, a number or the end of the text shows it.
+ * The pages (from 0) between which it is not sure whether a question goes on: the last line is full, so that a page break
+ * may cut it, and nothing shows that the question ended there or goes on.
  */
-function cutBetween(lines: Line[][], tables: GridTable[], sections: Section[], isTitle: (line: Line) => boolean): number[] {
-  const tableOfLine = (line: Line) => tables[line.text.charCodeAt(0) - TABLE_SIGN];
+function unsureBreaks(lines: Line[][], tables: GridTable[], sections: Section[], isTitle: (line: Line) => boolean, isPunctuated: boolean): number[] {
   let count: Count | null = null;
-  const tablesWithoutLines = sections.flatMap((section) => (section.kind === "table" ? [section.rows] : []));
-  const inRows = new Set(tablesWithoutLines.flat(3));
-  const names = new Set(tablesWithoutLines.flatMap((rows) => rows[0]!.flat()));
+  const withoutLines = sections.flatMap((section) => (section.kind === "table" ? [section.rows] : []));
+  const inRows = new Set(withoutLines.flat(3));
+  const names = new Set(withoutLines.flatMap((rows) => rows[0]!.flat()));
   // The names of the columns stand again at the top of each page, and say nothing about what follows them.
   const spots = new Set<string>();
   const spotOf = (line: Line) => `${line.text}|${Math.round(line.x / SAME_SPOT)}`;
@@ -741,19 +870,16 @@ function cutBetween(lines: Line[][], tables: GridTable[], sections: Section[], i
     for (const line of own) if (isTitle(line) || names.has(line) || line.isColumnName) spots.add(spotOf(line));
     for (const line of own) count = countOf(line.text) ?? count;
     const [last, next] = [own.at(-1), lines[number + 1]?.find((line) => line.note === null && !spots.has(spotOf(line)))];
-    if (!last || !next || isTitle(last) !== isTitle(next)) return [];
-    // `cutPages` looks at the rows of a table without lines.
-    if (inRows.has(last) && inRows.has(next)) return [];
-    const [above, below] = [tableOfLine(last), tableOfLine(next)];
-    let isEnded: boolean;
-    if (above && below) {
-      const [row, rest] = [above.rows.at(-1), firstRow(below, above)];
-      // A title across the table is a row of one cell, which no page break leaves of a cut row.
-      const hasTitle = above.columns > 1 && (row?.length === 1 || rest?.length === 1);
-      isEnded = !row || !rest || hasTitle || isNextRow(row, rest);
-    } else if (above || inRows.has(last)) isEnded = false;
-    else isEnded = below ? STATEMENT_END.test(last.text) : isEndedAt(last, next, count);
-    return isEnded ? [] : [number, number + 1];
+    // `joinedTables` and `joinedGrids` look at the rows of tables.
+    if (!last || !next || isTitle(last) !== isTitle(next) || inRows.has(last)) return [];
+    const [above, below] = [gridOfLine(last, tables), gridOfLine(next, tables)];
+    if (above && below) return [];
+    const inCell = above?.rows.at(-1)?.findIndex((cell) => cell[0] && Math.abs(cell[0].x - next.x) < COLUMN_START * next.size) ?? -1;
+    if (above && inCell < 0) return [];
+    const from = above ? above.rows.at(-1)![inCell]!.at(-1)! : last;
+    const to = below?.rows[0]?.find((cell) => cell.length > 0)?.[0] ?? next;
+    const bond = startsItem(from, to, count) ? "ended" : bondOf(from, to, above ? above.rights[inCell]! : from.edge, isPunctuated);
+    return bond === "unsure" || (bond === "goesOn" && (above ?? below ?? inRows.has(next))) ? [number, number + 1] : [];
   });
 }
 
@@ -768,8 +894,8 @@ function isRuledApart(line: Line, next: Line, levels: Rule[][]): boolean {
  * "TLS" and "1.2 or later" below it.
  */
 function isNumberInDoubt(line: Line, next: Line, pitch: number): boolean {
-  return line.page === next.page && isBelow(next, line) && next.y - line.y <= PARAGRAPH_GAP * pitch * line.size
-    && !line.isColumnName && line.bold === next.bold && countOf(next.text) !== null && !SENTENCE_END.test(line.text) && !hasRoom(line, next);
+  return line.page === next.page && isBelow(next, line) && next.y - line.y <= FORM_PARAGRAPH_GAP * pitch * line.size
+    && !line.isColumnName && line.bold === next.bold && countOf(next.text) !== null && !SENTENCE_END.test(line.text) && !hasRoom(line, next, true);
 }
 
 /**
@@ -785,17 +911,9 @@ function namesAbove(cells: Cell[], below: Part[]): boolean {
     lines.push(part.line);
   }
   const areNames = lines.filter(({ page }) => page === first.page).length >= COLUMN_LINES_MIN;
-  if (areNames) for (const line of lines) line.edge = second.x;
+  const edge = Math.max(...lines.map(end));
+  if (areNames) for (const line of lines) line.edge = edge;
   return areNames;
-}
-
-/** The pages of the questions under the names of columns whose other cells are all empty: only the names say that it is a table. */
-function namedColumnPages(sections: Section[]): number[] {
-  return sections.flatMap((section) => {
-    if (section.kind === "table") return [];
-    const from = section.lines.findIndex(({ isColumnName }) => isColumnName);
-    return from < 0 ? [] : section.lines.slice(from).map(({ page }) => page);
-  });
 }
 
 /** The text of a page by its baselines, from the top, each from left to right. */
@@ -886,17 +1004,17 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
   const leftOut: string[] = [];
   const grids: GridTable[] = [];
   let starts: number[] = [];
-  const cutRows = new Set<number>();
   const pages = isForm ? whole.map((page, number) => {
-    const found = withColumns(withoutGrids(page, number, grids, leftOut, cutRows), starts);
+    const found = withColumns(withoutGrids(page, number, grids, leftOut), starts);
     starts = found.starts;
     return found.page;
   }) : whole;
-  const tables = grids.map(gridMarkdown);
   const written = pages.map((page, number) => linesOf(page, number, leftOut));
-  const running = runningLines(pages, written);
+  const running = runningLines(pages, written, isForm);
   for (const line of running) leftOut.push(line.text);
   const lines = written.map((page) => page.filter((line) => !running.has(line)));
+  const unsureTables = new Set(isForm ? joinedGrids(lines, grids) : []);
+  const tables = grids.map(gridMarkdown);
   const pageCharacters = lines.map((page) => page.reduce((count, line) => count + (tables[line.text.charCodeAt(0) - TABLE_SIGN] ?? line.text).length, 0));
   const disordered = new Set(lines.flatMap((page, number) => (isOutOfOrder(page) ? [number] : [])));
   // Notes come after all of the text, so that none cuts a sentence that goes on after its mark or on the next page.
@@ -904,6 +1022,12 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
   for (const page of lines) {
     const edge = Math.max(0, ...page.map(end));
     for (const line of page) line.edge = edge;
+  }
+  // Pages of one size are set alike, so the longest line of all of them says best where the lines of a form end.
+  if (isForm) {
+    const edges = new Map<number, number>();
+    lines.forEach((page, number) => page.forEach(({ edge }) => edges.set(pages[number]!.height, Math.max(edge, edges.get(pages[number]!.height) ?? 0))));
+    lines.forEach((page, number) => page.forEach((line) => { line.edge = edges.get(pages[number]!.height)!; }));
   }
   const words = new Set(all.flatMap((line) => line.text.toLowerCase().match(/\p{L}+(?:-\p{L}+)*/gu) ?? []));
   const bodySize = mostCommon(all.map((line) => [Math.round(line.size * 2) / 2, line.text.length]));
@@ -916,7 +1040,6 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
     if (last?.kind === "text") last.lines.push(...more);
     else sections.push({ kind: "text", lines: [...more] });
   };
-  const unsureTables = cutRows;
   const parts = partsOf(all);
   for (let at = 0; at < parts.length;) {
     const part = parts[at]!;
@@ -945,23 +1068,39 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
     }
   }
 
+  // The lines drawn across the pages of a form, unless they are so many that they make a drawing.
+  const levels = whole.map(({ edges }, number) => (
+    isForm && edges.length * lines[number]!.length <= LINE_PAIRS_MAX ? edges.filter(({ from, to }) => Math.abs(from[1] - to[1]) < 1) : []));
+  const isTitle = (line: Line) => (line.bold && !isBodyBold) || line.size >= HEADING_SIZE * bodySize;
   if (isForm) {
-    const isTitle = (line: Line) => (line.bold && !isBodyBold) || line.size >= HEADING_SIZE * bodySize;
     for (const page of [...uncountedPages(grids), ...outsidePages(lines, grids, isTitle)]) unsureTables.add(page);
-    for (const section of sections) if (section.kind === "table") for (const page of cutPages(section.rows)) unsureTables.add(page);
-    for (const page of [...cutBetween(lines, grids, sections, isTitle), ...namedColumnPages(sections)]) unsureTables.add(page);
     for (const page of loosePages(sections.flatMap((section) => (section.kind === "text" ? section.lines : [])))) disordered.add(page);
-    // The columns of a table without lines are told from the gaps between them, which is a guess unless the file names its cells.
-    for (const line of sections.flatMap((section) => (section.kind === "table" ? section.rows.flat(2) : []))) if (line.cell === null) unsureTables.add(line.page);
-    sections = joinedTables(sections, leftOut);
+    sections = withoutRepeatedNames(sections, leftOut, (line, next) => (
+      isTitle(line) || line.isColumnName === true || (line.text.length <= COLUMN_NAME_MAX && !SENTENCE_END.test(line.text) && next !== undefined && isRuledApart(line, next, levels))));
+    sections = joinedTables(sections, leftOut, unsureTables);
   }
 
-  const steps = all.slice(1).flatMap((line, at): [number, number][] => {
-    const before = all[at]!;
+  const follow = (from: Line[]) => from.slice(1).flatMap((line, at): { before: Line; line: Line; step: number }[] => {
+    const before = from[at]!;
     const step = (line.y - before.y) / line.size;
-    return line.page === before.page && step > SAME_LINE && step < 2.5 ? [[Math.round(step * 20) / 20, 1]] : [];
+    const parts = isForm ? 100 : 20;
+    return line.page === before.page && step > SAME_LINE && step < 2.5 ? [{ before, line, step: Math.round(step * parts) / parts }] : [];
   });
-  const pitch = mostCommon(steps) || 1.2;
+  const commonStep = (steps: { step: number }[]) => mostCommon(steps.map(({ step }) => [step, 1]));
+  let pitch = commonStep(follow(all)) || 1.2;
+  let isPunctuated = false;
+  let isSpaced = false;
+  if (isForm) {
+    // In a list of short questions most steps are the gaps between them: only lines that surely go on say how far lines stand apart.
+    const steps = sections.flatMap((section) => (section.kind === "text" ? follow(section.lines.filter((line) => !isTitle(line))) : []));
+    const goOn = steps.filter(({ before, line }) => !SENTENCE_END.test(before.text) && !hasRoom(before, line, true));
+    const isOften = ({ step }: { step: number }) => goOn.filter((other) => other.step === step).length >= STEP_SHARE_MIN * goOn.length;
+    pitch = commonStep(goOn.filter(({ line }) => /^\p{Ll}/u.test(line.text))) || Math.min(...goOn.filter(isOften).map(({ step }) => step), pitch);
+    if (goOn.length === 0) pitch = Math.min(pitch, FORM_PITCH_MAX);
+    isPunctuated = arePunctuated(steps.filter(({ before, line, step }) => step > FORM_PARAGRAPH_GAP * pitch || hasRoom(before, line, true)).map(({ before }) => before.text));
+    isSpaced = steps.filter(({ step }) => step > FORM_SENTENCE_GAP * pitch).length >= COLUMN_LINES_MIN;
+    for (const page of unsureBreaks(lines, grids, sections, isTitle, isPunctuated)) unsureTables.add(page);
+  }
 
   const blocks: (Block | string)[] = [];
   const tablePages: { columns: number; pages: number[] }[] = [];
@@ -974,9 +1113,6 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
   };
   let isAfterTable = false;
   let count: Count | null = null;
-  // The lines drawn across the pages of a form, unless they are so many that they make a drawing.
-  const levels = whole.map(({ edges }, number) => (
-    isForm && edges.length * lines[number]!.length <= LINE_PAIRS_MAX ? edges.filter(({ from, to }) => Math.abs(from[1] - to[1]) < 1) : []));
   for (const section of sections) {
     if (section.kind === "table") {
       blocks.push(tableOf(section.rows, words));
@@ -987,11 +1123,18 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
     for (const line of section.lines) {
       const last: Line | undefined = block?.lines.at(-1);
       let isNew = !last || isNewBlock(last, line, pitch, isForm);
-      if (isForm && last && isRuledApart(last, line, levels)) isNew = true;
+      if (isForm && last && last.page !== line.page && !last.isColumnName && last.bold === line.bold && gridOfLine(last, grids) === gridOfLine(line, grids)) {
+        const bond = startsItem(last, line, count) ? "ended" : bondOf(last, line, last.edge, isPunctuated);
+        isNew = bond === "ended" || (bond === "unsure" && (STATEMENT_END.test(last.text) || isNextCount(count, countOf(line.text))));
+      } else if (isForm && last && isRuledApart(last, line, levels)) isNew = true;
       else if (isForm && last && isNumberInDoubt(last, line, pitch)) {
-        isNew = isNextCount(count, countOf(line.text));
-        unsureTables.add(line.page);
+        // "8." after "7." is the next question, while "1.2" after "1.1" may also be a version.
+        const next = countOf(line.text);
+        isNew = isNextCount(count, next);
+        if (isNew && !next?.isClosed) unsureTables.add(line.page);
       }
+      // Without room between the questions, a question mark at the end of a full line may end one or stand inside it.
+      if (isForm && last && !isNew && !isSpaced && last.page === line.page && ASKS.test(last.text) && !/^\p{Ll}/u.test(line.text)) unsureTables.add(line.page);
       if (isNew) count = countOf(line.text) ?? count;
       if (block && !isNew) {
         block.text = joined(block.text, line.text, words);

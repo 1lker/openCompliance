@@ -408,6 +408,8 @@ pub struct QuestionnaireSheetPreview {
     pub columns: Vec<QuestionnaireColumnPreview>,
     /// How many questions the found columns read.
     pub question_count: usize,
+    /// Those questions, for the text of a PDF only: a person compares them with its pages.
+    pub questions: Vec<String>,
     /// How many of them have no cell for their answer in the file, when it can be given back.
     pub without_cell: usize,
     /// How many of them have an answer beside them, in a file read for its answers.
@@ -999,6 +1001,7 @@ pub async fn preview(
     }
     // A large workbook takes a while to read: off the async workers, like the other file imports.
     let turn = file_turns::workbook().await?;
+    let is_pdf_text = input.pdf_text;
     let (sheets, file_problem, is_document) = tokio::task::spawn_blocking(move || {
         let _turn = turn;
         let is_document = input.pdf_text || document::is_document(&bytes);
@@ -1014,11 +1017,11 @@ pub async fn preview(
         } else {
             parse::preview(bytes.clone())
         }?;
-        let found: Vec<_> = sheets
-            .iter_mut()
-            .flat_map(|sheet| std::mem::take(&mut sheet.found))
-            .collect();
         let mut asked = if problem.is_none() {
+            let found: Vec<_> = sheets
+                .iter_mut()
+                .flat_map(|sheet| std::mem::take(&mut sheet.found))
+                .collect();
             original::locate(bytes.clone(), false, &found)
         } else {
             Vec::new()
@@ -1070,7 +1073,9 @@ pub async fn preview(
                     }
                     Err(_) => (0, Some(QuestionnaireSheetProblem::NoQuestions)),
                 };
+                let questions = sheet.found.iter().filter(|_| is_pdf_text);
                 QuestionnaireSheetPreview {
+                    questions: questions.map(|asked| asked.question.clone()).collect(),
                     answer_count: sheet
                         .found
                         .iter()

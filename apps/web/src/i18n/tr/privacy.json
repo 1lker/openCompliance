@@ -2506,6 +2506,7 @@
     "goesBelowUnder": "“{{heading}}” başlığı altındaki sorunun altına yazılacak",
     "tableNumber": "{{number}}. tablo",
     "writtenQuestions": "Metindeki sorular",
+    "foundQuestions": "Okunan sorular",
     "readPart": "Bu soruları oku",
     "goesInto": "Yazılacağı yer: {{sheet}}, {{cell}} hücresi",
     "goesIntoBoth": "Yazılacağı yer: {{sheet}}; seçim {{cell}}, metin {{comment}} hücresine",

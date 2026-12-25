@@ -2506,6 +2506,7 @@
     "goesBelowUnder": "Kommt unter die Frage, im Abschnitt „{{heading}}“",
     "tableNumber": "Tabelle {{number}}",
     "writtenQuestions": "Fragen im Text",
+    "foundQuestions": "Fragen, wie sie gelesen wurden",
     "readPart": "Diese Fragen lesen",
     "goesInto": "Kommt in {{sheet}}, Zelle {{cell}}",
     "goesIntoBoth": "Kommt in {{sheet}}: Auswahl in {{cell}}, Text in {{comment}}",

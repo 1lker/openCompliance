@@ -2565,6 +2565,7 @@
     "goesBelowUnder": "Vai abaixo da pergunta, na seção “{{heading}}”",
     "tableNumber": "Tabela {{number}}",
     "writtenQuestions": "Perguntas no texto",
+    "foundQuestions": "Perguntas como foram lidas",
     "readPart": "Ler estas perguntas",
     "goesInto": "Vai para {{sheet}}, célula {{cell}}",
     "goesIntoBoth": "Vai para {{sheet}}: a opção em {{cell}}, o texto em {{comment}}",

@@ -179,6 +179,7 @@ function isSheetPreview(value: unknown): value is SheetPreview {
       && (column.header === null || isCustomerText(column.header)) && (column.sample === null || isCustomerText(column.sample)))
     && isNonNegativeSafeInteger(value.questionCount) && isNonNegativeSafeInteger(value.withoutCell) && value.withoutCell <= value.questionCount
     && isNonNegativeSafeInteger(value.answerCount) && value.answerCount <= value.questionCount
+    && Array.isArray(value.questions) && value.questions.every(isCustomerText)
     && (value.problem === null || isOneOf(SHEET_PROBLEMS, value.problem))
     && typeof value.readByDefault === "boolean";
 }
