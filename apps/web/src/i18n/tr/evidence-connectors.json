@@ -1369,19 +1369,19 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Integrations bölümünde varsa Directory seçeneğini açın, ardından OAuth Application > Client credentials yolunu izleyin"
+        "hint": "OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Uygulama oluşturulurken gösterilir; yalnızca users.view ve audit-events.view izni verin"
+        "hint": "Yalnızca users.view, audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Hesap kimliği",
-        "hint": "12 hane, AWS konsolunun sağ üstündeki hesap menüsünden"
+        "hint": "12 hane, hesap menüsünden"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "Erişim anahtarı kimliği",
-        "hint": "Bir IAM kullanıcısının anahtarı, örneğin AKIA... Boş bırakırsanız sunucunun kendi AWS kimliği kullanılır"
+        "hint": "Boşsa sunucunun kendi AWS kimliği kullanılır"
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Gizli erişim anahtarı",
@@ -1389,7 +1389,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "Salt okunur rolün ARN değeri",
-        "hint": "SecurityAudit izniyle üstlenilecek rol. Boş bırakırsanız doğrudan anahtarla okunur"
+        "hint": "SecurityAudit ile; boşsa doğrudan anahtarla okunur"
       },
       "AWS_EXTERNAL_ID": {
         "label": "Harici kimlik",
@@ -1397,27 +1397,27 @@
       },
       "AWS_REGIONS": {
         "label": "Bölgeler",
-        "hint": "Virgülle ayırın, örneğin eu-west-1,us-east-1. Sunucu ilk bölgede oturum açar"
+        "hint": "Önce oturum açılan bölge: eu-west-1,us-east-1"
       },
       "AZURE_TENANT_ID": {
         "label": "Kiracı kimliği",
-        "hint": "Directory (tenant) ID, uygulama kaydının Overview sayfasında"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonelikler",
-        "hint": "Virgülle ayrılmış abonelik kimlikleri, az account list -o table'dan"
+        "hint": "Virgülle ayrılmış abonelik kimlikleri"
       },
       "AZURE_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Application (client) ID, uygulama kaydının Overview sayfasında"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Certificates & secrets'tan bir istemci sırrının Value değeri. Ya da aşağıda bir sertifika"
+        "hint": "Sırrın Value değeri veya aşağıda bir sertifika"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
-        "hint": "Gizli anahtar yerine özel anahtarı içeren PEM dosyası"
+        "hint": "Anahtarıyla birlikte PEM, sır yerine"
       },
       "AZURE_DEVOPS_CLIENT_ID": {
         "label": "İstemci kimliği",
@@ -1425,7 +1425,7 @@
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Microsoft Entra'daki uygulama kaydının Sertifikalar ve gizli diziler sayfasından"
+        "hint": "App registration > Certificates & secrets"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1433,7 +1433,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Kişisel erişim belirteci",
-        "hint": "User settings > Personal access tokens sayfasından; salt okunur, tek kuruluş; uygulama yerine kullanılır"
+        "hint": "Salt okunur, uygulama yerine"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Şirket alt alan adı",
@@ -1441,23 +1441,23 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API anahtarı",
-        "hint": "Görüntüleme yetkili bir kullanıcının hesap menüsü > API Keys'inden; ya da aşağıda bir erişim belirteci"
+        "hint": "Yalnızca görüntüleyen bir kullanıcının, ya da aşağıda belirteç"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth erişim belirteci",
-        "hint": "API anahtarı yerine BambooHR OAuth uygulamanızdan alınan bir Bearer belirteci"
+        "hint": "API anahtarı yerine"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Kapsamı sınırlı API belirteci",
-        "hint": "id.atlassian.com > Security > API tokens sayfasından kapsamlı bir Bitbucket belirteci, yalnızca okuma kapsamlarıyla"
+        "hint": "Salt okunur: Security > API tokens"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Hesap kimliği",
-        "hint": "32 karakter: Cloudflare panosunda Ctrl+K'ye basıp Copy account ID'yi seçin"
+        "hint": "Ctrl+K > Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Hesap API belirteci",
-        "hint": "Salt okunur belirteci şu bölümden alın: Manage account > Settings > Account settings > Access management > Account API tokens"
+        "hint": "Salt okunur: Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API adresi",
@@ -1465,11 +1465,11 @@
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Falcon konsolunda Support and resources > API clients and keys sayfasından"
+        "hint": "Support and resources > API clients and keys"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Salt okunur kapsamlarla API istemcisi oluşturulurken bir kez gösterilir"
+        "hint": "Yalnızca okuma erişimiyle"
       },
       "DATADOG_SITE": {
         "label": "Site",
@@ -1481,15 +1481,15 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Uygulama anahtarı",
-        "hint": "Hizmet hesabının dört okuma izniyle sınırlı uygulama anahtarını kullanın. Hizmet erişim belirteci bu alanda geçerli değildir"
+        "hint": "Hizmet erişim belirteci değil"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Kuruluş API belirteci",
-        "hint": "Deel Developer Center'da Read-only ön ayarıyla oluşturulan bir Organization belirteci"
+        "hint": "Read-only ön ayarıyla"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Salt okunur belirteç",
-        "hint": "dop_v1_ ile başlar, özel okuma kapsamlarıyla API > Tokens'tan"
+        "hint": "dop_v1_ ile başlar"
       },
       "FLEET_URL": {
         "label": "Sunucu adresi",
@@ -1497,7 +1497,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "Fleet 4 ekip numarası. Fleet 5’te boş bırakın ve kullanıcının erişimini ilgili filoyla sınırlayın."
+        "hint": "Yalnızca Fleet 4; boşsa kullanıcının gördüğü her şey okunur"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1513,23 +1513,23 @@
       },
       "TAILSCALE_TAILNET": {
         "label": "Tailnet kimliği",
-        "hint": "Tailscale’de Settings > General bölümündeki Tailnet ID değerini kopyalayın"
+        "hint": "Settings > General > Tailnet ID"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Settings > Trust credentials > Credential > OAuth bölümünden"
+        "hint": "Settings > Trust credentials > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
-        "hint": "Bir kez gösterilir; kimlik bilgisine yalnızca Devices: Core için Read verin"
+        "hint": "Yalnızca Devices: Core, Read"
       },
       "AUTH0_DOMAIN": {
         "label": "Kiracı alan adı",
-        "hint": "Uygulamanın Settings sekmesindeki Domain, örneğin example.eu.auth0.com. Özel alan adı olmaz"
+        "hint": "Örneğin example.eu.auth0.com, özel alan adı değil"
       },
       "AUTH0_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Makineden makineye (M2M) uygulamanın aynı Settings sekmesinde"
+        "hint": "Applications > Settings > Client ID"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
@@ -1537,11 +1537,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Marketplace > Connected Integrations bölümündeki özel entegrasyonun Client ID değeri"
+        "hint": "Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Employees için okuma izni olan özel entegrasyonun API secret değeri"
+        "hint": "Yalnızca Employees: Read"
       },
       "HIBOB_SERVICE_USER_ID": {
         "label": "Hizmet kullanıcısı kimliği",
@@ -1553,7 +1553,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHog adresi",
-        "hint": "ABD bulutu için boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. Adresi değiştirirseniz anahtarı yeniden girin."
+        "hint": "US Cloud için boş, aksi halde https://eu.posthog.com veya sunucunuz"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Kuruluş UUID’si",
@@ -1565,7 +1565,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Kişisel API anahtarı",
-        "hint": "Yalnızca kuruluş, kuruluş üyeleri, proje ve erişim denetimi için okuma izni"
+        "hint": "Yalnızca okuma erişimiyle"
       },
       "OCI_TENANCY": {
         "label": "Kiracılık OCID’si",
@@ -1593,7 +1593,7 @@
       },
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Yönetici API anahtarı",
-        "hint": "Claude Console yönetici API anahtarı kuruluş genelinde değişiklik yapabilir. Bu entegrasyon yalnızca GET istekleri gönderir."
+        "hint": "Yazma yetkisi de var; Open Compliance yalnızca okur"
       },
       "OPENAI_ORGANIZATION": {
         "label": "Kuruluş kimliği",
@@ -1601,15 +1601,15 @@
       },
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "Yönetici anahtarı",
-        "hint": "Yalnızca okuma izni olan API Platform kuruluş anahtarı"
+        "hint": "Yalnızca okuma erişimiyle"
       },
       "CLERK_INSTANCE_ID": {
         "label": "Örnek kimliği",
-        "hint": "GET /v1/instance yanıtında ins_ ile başlayan kimlik."
+        "hint": "ins_ ile başlar"
       },
       "CLERK_SECRET_KEY_FILE": {
         "label": "Gizli anahtar",
-        "hint": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir."
+        "hint": "Yazma yetkisi de var; Open Compliance yalnızca okur"
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "Workplace kimliği",
@@ -1617,19 +1617,19 @@
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Audit token'ı",
-        "hint": "dp.audit. ile başlar. Salt okunur: gizli değerleri göremez ve hiçbir şeyi değiştiremez."
+        "hint": "dp.audit ile başlar"
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Hizmet hesabı token'ı",
-        "hint": "dp.sa. ile başlar. Yalnızca token testi için; rolüne yalnızca View Service Accounts ve View Service Account API Tokens izinleri gerekir."
+        "hint": "dp.sa ile başlar; yalnızca belirteç testi için"
       },
       "HETZNER_PROJECT": {
         "label": "Proje adı",
-        "hint": "Hetzner Console'da gördüğünüz ad. Hetzner bu adı göndermez, bu yüzden sonuçlarda buraya yazdığınız ad kullanılır."
+        "hint": "Sonuçlarda buraya yazdığınız ad kullanılır"
       },
       "HETZNER_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Bu projede Security, API tokens altında Read izniyle oluşturulur."
+        "hint": "Salt okunur: Security > API tokens"
       },
       "HETZNER_PROJECT_2": {
         "label": "2. projenin adı"
@@ -1661,7 +1661,7 @@
       },
       "KUBERNETES_URL": {
         "label": "API sunucusu",
-        "hint": "DNS adı ve isteğe bağlı bağlantı noktası içeren HTTPS adresi"
+        "hint": "DNS adlı HTTPS adresi, bağlantı noktası isteğe bağlı"
       },
       "KUBERNETES_CA_FILE": {
         "label": "Küme sertifika yetkilisi",
@@ -1669,35 +1669,35 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount belirteci",
-        "hint": "Yalnızca ad alanı, pod, NetworkPolicy ve ClusterRoleBinding listeleyen bir ClusterRole’e bağlı hesap için"
+        "hint": "Yalnızca okuma erişimiyle"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",
-        "hint": "sentry.io için boş bırakın; kendi barındırdığınız Sentry için https://sentry.example.com gibi"
+        "hint": "sentry.io için boş, aksi halde kendi sunucunuz"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Kuruluş kısa adı",
-        "hint": "Sentry adresinizdeki ad, örneğin example.sentry.io içindeki example"
+        "hint": "Örneğin example.sentry.io içindeki example"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Kimlik doğrulama belirteci",
-        "hint": "Settings > Custom Integrations'tan: Member izni Read olan bir dahili entegrasyon"
+        "hint": "Yalnızca Member: Read"
       },
       "TERRAFORM_URL": {
         "label": "Terraform adresi",
-        "hint": "app.terraform.io için boş bırakın; Avrupa için https://app.eu.terraform.io ya da kendi Terraform Enterprise adresiniz"
+        "hint": "app.terraform.io için boş, aksi halde https adresi"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Kuruluş adı",
-        "hint": "Terraform adresinizde /app/ kısmından sonraki bölüm, örneğin app.terraform.io/app/example içindeki example"
+        "hint": "Örneğin app.terraform.io/app/example içindeki example"
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Takım API token'ı",
-        "hint": "Yalnızca okuyabilen bir takımdan: runs için Read, variables ve state için No access"
+        "hint": "Yalnızca okuyabilen bir takımın"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Özel sertifika yetkilisi",
-        "hint": "PEM sertifikası; yalnızca genel bir yetkilinin imzalamadığı Terraform Enterprise sunucusu için"
+        "hint": "PEM, yalnızca özel bir otorite için"
       },
       "NOTION_NAME": {
         "label": "Notion çalışma alanı adı",
@@ -1705,23 +1705,23 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Entegrasyon belirteci",
-        "hint": "Dahili bağlantının Configuration sekmesindeki API belirteci. User information with email addresses seçili olmalıdır."
+        "hint": "Yalnızca User information with email addresses"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "Confluence adresinizin ilk kısmı; example.atlassian.net için example. Adresin tamamını yapıştırmak da olur."
+        "hint": "Örneğin example.atlassian.net içindeki example"
       },
       "CONFLUENCE_EMAIL": {
         "label": "Hesap e-postası",
-        "hint": "API belirtecinin ait olduğu Atlassian hesabının"
+        "hint": "Belirtecin sahibinin e-postası"
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "id.atlassian.com > Security > API tokens sayfasından klasik bir belirteç; her alanı görebilen bir hesabın"
+        "hint": "Her alanı gören bir hesabın klasik belirteci"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Alt alan adı",
-        "hint": "zendesk.com adresinizin ilk kısmı, örneğin example"
+        "hint": "Örneğin example.zendesk.com içindeki example"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
@@ -1733,7 +1733,7 @@
       },
       "ZENDESK_EMAIL": {
         "label": "Yönetici e-postası",
-        "hint": "Mevcut belirtecin sahibi olan yöneticinin e-posta adresi"
+        "hint": "Belirtecin sahibinin e-postası"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1741,11 +1741,11 @@
       },
       "GITHUB_APP_ID": {
         "label": "Uygulama kimliği",
-        "hint": "GitHub'da uygulamanın ayarlar sayfasında, About altında"
+        "hint": "App settings > About > App ID"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Kurulum kimliği",
-        "hint": "Uygulamanın kurulum sayfası adresinin sonundaki sayı"
+        "hint": "Örneğin /installations/12345678 içindeki 12345678"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
@@ -1753,39 +1753,39 @@
       },
       "GITHUB_URL": {
         "label": "GitHub adresi",
-        "hint": "github.com için boş bırakın; GitHub Enterprise için https://github.example.com veya https://example.ghe.com gibi"
+        "hint": "github.com için boş, aksi halde https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Sertifika yetkilisi",
-        "hint": "Yalnızca GitHub’ınızın sertifikasını şirketinizin kendi yetkilisi imzaladıysa: bu yetkilinin PEM biçimindeki sertifikası"
+        "hint": "PEM, yalnızca özel bir otorite için"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Erişim belirteci",
-        "hint": "Yalnızca read_api kapsamını seçin. Grup veya proje için Settings > Access tokens bölümüne gidin. Kişisel belirteç için Generate token menüsünden Legacy token seçeneğini seçin"
+        "hint": "Yalnızca read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Kuruluş kimliği",
-        "hint": "Sayısal, gcloud organizations list çıktısından. Bunu ya da Projeler'i doldurun, ikisini birden değil"
+        "hint": "Sayısal; bu ya da Projeler, ikisi birden değil"
       },
       "GCP_PROJECTS": {
         "label": "Projeler",
-        "hint": "Proje kimlikleri (adları değil), virgülle ayrılmış, gcloud projects list çıktısından. Bunu ya da Kuruluş kimliği'ni doldurun, ikisini birden değil"
+        "hint": "Virgülle ayrılmış kimlikler; bu ya da Kuruluş kimliği, ikisi birden değil"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Hizmet hesabı anahtarı",
-        "hint": "Yukarıdaki komutların indirdiği key.json dosyasını seçin ya da tamamını yapıştırın"
+        "hint": "İndirilen key.json dosyasını seçin veya içeriğini yapıştırın"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Google Yönetici konsolu > Hesap > Hesap ayarları > Profil. Örneğin C01234567, my_customer değil"
+        "hint": "Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Google Auth Platform > Clients: yukarıdaki yönlendirme adresini içeren Web application türünde bir istemci"
+        "hint": "Google Auth Platform > Clients"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
-        "hint": "OAuth istemcisi oluşturulurken istemci kimliğiyle birlikte gösterilir"
+        "hint": "Yalnızca bir kez, oluşturulurken gösterilir"
       },
       "JAMF_PRO_URL": {
         "label": "Sunucu adresi",
@@ -1793,11 +1793,11 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Jamf Pro’da Settings > System > API Roles and Clients > API Clients yolunu izleyin"
+        "hint": "System > API Roles and Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
-        "hint": "İstemcinin gizli anahtarı oluşturulurken gösterilir; rolüne yalnızca okuma yetkileri verin"
+        "hint": "Yalnızca okuma erişimiyle"
       },
       "JIRA_CLOUD_ID": {
         "label": "Bulut kimliği",
@@ -1805,19 +1805,19 @@
       },
       "JIRA_TOKEN_FILE": {
         "label": "API belirteci veya OAuth erişim belirteci",
-        "hint": "Kapsamlarını belirlediğiniz bir Atlassian API belirteci veya OAuth 2.0 (3LO) erişim belirteci kullanın"
+        "hint": "Kapsamlı bir belirteç veya OAuth 2.0 (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Hesap e-posta adresi",
-        "hint": "API belirteci için belirteç sahibinin e-posta adresi zorunludur. OAuth 2.0 için boş bırakın"
+        "hint": "Belirteç sahibinin; OAuth 2.0 için boş"
       },
       "JIRA_SITE_URL": {
         "label": "Site adresi",
-        "hint": "Yalnızca gösterim için kullanılır. https://example.atlassian.net gibi bir adres girin. Yol, sorgu veya sayfa içi bağlantı eklemeyin"
+        "hint": "Yalnızca görüntüleme için: https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Yönetici API anahtarı",
-        "hint": "JumpCloud Admin Portal'da hesap menünüz > My API Key bölümünden"
+        "hint": "Account menu > My API Key"
       },
       "JUMPCLOUD_REGION": {
         "label": "Bölge",
@@ -1825,11 +1825,11 @@
       },
       "KANDJI_URL": {
         "label": "API adresi",
-        "hint": "Settings > Access'teki kuruluş API URL'niz, örneğin https://example.api.kandji.io"
+        "hint": "Örneğin https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Settings > Access > API Token'dan, yalnızca Device information, FileVault ve isteğe bağlı Application firewall okuma izinleriyle"
+        "hint": "Salt okunur: Settings > Access > API Token"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Raporlama API adresi",
@@ -1837,7 +1837,7 @@
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Raporlama API anahtarı",
-        "hint": "KnowBe4'te Account Settings > Account Integrations > API > Reporting API bölümünden"
+        "hint": "Account Integrations > API > Reporting API"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Kuruluş",
@@ -1845,27 +1845,27 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "Yalnızca bir Linear OAuth uygulaması için, istemci gizli anahtarıyla; API anahtarı kullanıyorsanız boş bırakın"
+        "hint": "API anahtarı kullanıyorsanız boş bırakın"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
-        "hint": "Client credentials açık ve yalnızca read kapsamlı bir Linear OAuth uygulamasının gizli anahtarı"
+        "hint": "Client credentials açık, yalnızca read kapsamı"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "API anahtarı",
-        "hint": "Linear'da Settings > Account > Security & Access'ten, yalnızca Read izniyle oluşturulmuş; veya read kapsamlı bir OAuth erişim belirteci"
+        "hint": "Read only seçeneğiyle ya da OAuth erişim belirteci"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Kiracı kimliği",
-        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Certificates & secrets'taki gizli anahtarın Value değeri (kimliği değil) veya aşağıda bir sertifika"
+        "hint": "Sırrın Value değeri veya aşağıda bir sertifika"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1873,15 +1873,15 @@
       },
       "ENTRA_TENANT_ID": {
         "label": "Kiracı kimliği",
-        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "ENTRA_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Certificates & secrets'taki gizli anahtarın Value değeri (kimliği değil) veya aşağıda bir sertifika"
+        "hint": "Sırrın Value değeri veya aşağıda bir sertifika"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1889,15 +1889,15 @@
       },
       "INTUNE_TENANT_ID": {
         "label": "Kiracı kimliği",
-        "hint": "Microsoft Entra'daki uygulama kaydının Genel bakış sayfasındaki Dizin (kiracı) kimliği"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "INTUNE_CLIENT_ID": {
         "label": "İstemci kimliği",
-        "hint": "Aynı Genel bakış sayfasındaki Uygulama (istemci) kimliği"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
-        "hint": "Certificates & secrets'taki gizli anahtarın Value değeri (kimliği değil) veya aşağıda bir sertifika"
+        "hint": "Sırrın Value değeri veya aşağıda bir sertifika"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "İstemci sertifikası",
@@ -1909,19 +1909,19 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Hizmet hesabı istemci kimliği",
-        "hint": "Bir hizmet hesabının, Atlas'ta Identity & Access > Applications'tan"
+        "hint": "Identity & Access > Applications"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Hizmet hesabı gizli anahtarı",
-        "hint": "Hizmet hesabı oluşturulurken bir kez gösterilir; ona Organization Read Only rolü verin"
+        "hint": "Yalnızca Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Ekibin URL kısa adı",
-        "hint": "Ekibinizin app.netlify.com adresinde /teams/ sonrasındaki ad"
+        "hint": "Örneğin app.netlify.com/teams/example içindeki example"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "Kişisel erişim belirteci",
-        "hint": "Netlify'da User settings > Applications > Personal access tokens sayfasından"
+        "hint": "Applications > Personal access tokens"
       },
       "OKTA_ORG_URL": {
         "label": "Kuruluş adresi",
@@ -1929,23 +1929,23 @@
       },
       "OKTA_CLIENT_ID": {
         "label": "Hizmet uygulaması istemci kimliği",
-        "hint": "Okta Admin Console'daki API Services uygulamasının General sekmesinde"
+        "hint": "General > Client Credentials > Client ID"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
-        "hint": "PEM özel anahtar: Okta'nın oluşturduğu (bir kez gösterilir) ya da kendi RSA veya P-256 anahtarınız"
+        "hint": "PEM: Okta'nın ürettiği ya da kendi RSA veya P-256 anahtarınız"
       },
       "OKTA_KEY_ID": {
         "label": "Anahtar kimliği",
-        "hint": "Uygulamanın birden fazla anahtarı varsa gereklidir"
+        "hint": "Yalnızca uygulamanın birden çok anahtarı varsa"
       },
       "PAGERDUTY_REGION": {
         "label": "Bölge",
-        "hint": "us; PagerDuty adresiniz .eu.pagerduty.com ile bitiyorsa eu"
+        "hint": "us, .eu.pagerduty.com adresleri için eu"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Salt okunur API anahtarı",
-        "hint": "Integrations > Developer Tools > API Access Keys bölümünden salt okunur bir anahtar veya aşağıdaki OAuth uygulamasını kullanın."
+        "hint": "Salt okunur, ya da aşağıdaki OAuth uygulaması"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Alt alan adı",
@@ -1953,7 +1953,7 @@
       },
       "PAGERDUTY_CLIENT_ID": {
         "label": "OAuth istemci kimliği",
-        "hint": "PagerDuty'de Integrations > App Registration altındaki özel bir OAuth uygulamasının kimliği"
+        "hint": "Integrations > App Registration"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
         "label": "OAuth istemci gizli anahtarı",
@@ -1961,11 +1961,11 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Kayıt e-postasındaki platform adresine bakın. qualysguard.qualys.com için US1, qualysguard.qualys.eu için EU1 girin."
+        "hint": "Örneğin US1, EU1 veya platform URL'niz"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Kullanıcı adı",
-        "hint": "Reader rolü ve API erişimi olan ayrı bir Qualys kullanıcısının adı"
+        "hint": "Reader rolü ve API erişimiyle"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
         "label": "Parola",
@@ -1973,27 +1973,27 @@
       },
       "RENDER_TOKEN_FILE": {
         "label": "API anahtarı",
-        "hint": "Render Dashboard'da Account Settings > API Keys sayfasından"
+        "hint": "Account Settings > API Keys"
       },
       "RENDER_ORG_ID": {
         "label": "Kuruluş kimliği",
-        "hint": "Render kuruluşunuzun kimliği, yalnızca denetim günlüğü anahtarıyla"
+        "hint": "Yalnızca denetim günlüğü anahtarıyla"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "Denetim günlüğü API anahtarı",
-        "hint": "Organization Settings > Audit Logs > Audit Log API Keys'ten, Scale veya Enterprise planlarında"
+        "hint": "Audit Logs > Audit Log API Keys"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Rippling'de Developer > API credentials > New API token ile; şirkette kalacak bir hesaba ait olsun"
+        "hint": "Şirkette kalacak bir hesaba ait olsun"
       },
       "SLACK_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "app.slack.com/client/… adresinde T ile başlayan kısım; Enterprise kuruluşunda E"
+        "hint": "T ile, Enterprise'da E ile başlar"
       },
       "SLACK_CLIENT_ID": {
         "label": "Uygulama istemci kimliği",
-        "hint": "Uygulamanın Basic Information > App Credentials bölümünden, istemci gizli anahtarıyla; veya aşağıya bir belirteç"
+        "hint": "İstemci sırrıyla, ya da aşağıda bir belirteç"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Uygulama istemci gizli anahtarı",
@@ -2001,15 +2001,15 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Kullanıcı OAuth belirteci",
-        "hint": "OAuth & Permissions > OAuth Tokens bölümünde xoxp- ile başlayan kullanıcı belirtecini kullanın"
+        "hint": "xoxp- ile başlar"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Hesap tanımlayıcısı",
-        "hint": "Snowsight hesap seçicisinde View account details seçeneğini seçip tanımlayıcıyı (ör. myorg-myaccount) kopyalayın"
+        "hint": "Örneğin myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "Kullanıcı",
-        "hint": "Anahtar çiftiyle giriş yapan bir hizmet kullanıcısı, örneğin OPEN_COMPLIANCE_SVC"
+        "hint": "Örneğin OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rol",
@@ -2017,7 +2017,7 @@
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Veri ambarı",
-        "hint": "Bu rolün kullanabileceği bir warehouse; örneğin COMPUTE_WH"
+        "hint": "Örneğin COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Özel anahtar",
@@ -2029,31 +2029,31 @@
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Hizmet hesabı belirteci",
-        "hint": "Snyk grup ya da organizasyon ayarlarından, salt okunur rolü olan bir hizmet hesabının belirteci"
+        "hint": "Yalnızca okuma erişimiyle"
       },
       "SNYK_ORG_ID": {
         "label": "Kuruluş kimliği",
-        "hint": "Kuruluşun Settings > General sayfasından. Boş bırakılırsa token'ın eriştiği tüm kuruluşlar okunur"
+        "hint": "Boşsa belirtecin eriştiği tüm kuruluşlar okunur"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API istemci kimliği",
-        "hint": "Sophos Fusion Admin’de Global Settings > Access Control > API Credentials yolunu izleyin"
+        "hint": "Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
-        "hint": "Kimlik bilgisi Service Principal Read-Only rolüyle eklenirken gösterilir"
+        "hint": "Yalnızca Service Principal Read-Only"
       },
       "SUPABASE_ORG_SLUG": {
         "label": "Kuruluşun URL kısa adı",
-        "hint": "Organizasyonunuzun Supabase pano adresinde /org/ sonrasındaki ad"
+        "hint": "Örneğin /org/example içindeki example"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Kapsamı sınırlı erişim belirteci",
-        "hint": "Salt okunur, sbp_fc ile başlar, Account Settings > Access Tokens'tan"
+        "hint": "sbp_fc ile başlar"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Erişim anahtarı",
-        "hint": "Tenable VM’de kullanıcı menüsünden My Profile > API Keys yolunu izleyin."
+        "hint": "My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Gizli anahtar",
@@ -2065,11 +2065,11 @@
       },
       "VERCEL_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "team_ ile başlar; Vercel'de Team Settings > General sayfasından"
+        "hint": "team_ ile başlar"
       },
       "VERCEL_TOKEN_FILE": {
         "label": "Ekip erişim belirteci",
-        "hint": "Vercel'de Account Settings > Tokens sayfasından, o ekiple sınırlı"
+        "hint": "Account Settings > Tokens"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -3581,7 +3581,7 @@
       "addADomainFirst": "Önce bir alan adı ekleyin.",
       "addADomainToCheckItsPublicDNS": "Herkese açık DNS kayıtlarını kontrol etmek için bir alan adı ekleyin. Kimlik bilgisi gerekmez.",
       "addDomain": "Alan adı ekle",
-      "checksThatAnUnusedParkedDomainAllowsNo": "Kullanılmayan (park edilmiş) alan adının hiçbir göndericiye izin vermediğini (SPF) ve sahte e-postaları reddettiğini (DMARC) kontrol eder.",
+      "checksThatAnUnusedParkedDomainAllowsNo": "Hiçbir göndericiye izin vermediğini ve sahte e-postayı reddettiğini kontrol eder.",
       "chooseRunNowToReadEachListedDomain": "Listedeki her alan adını okumak için Şimdi çalıştır seçeneğini kullanın.",
       "dkimSelectorsYourDomainSignsMailWithSuch": "Alan adınızın e-posta imzalamak için kullandığı DKIM seçicileri (ör. google veya selector1). Her satıra bir tane girin veya virgülle ayırın.",
       "dnssec": "DNSSEC: {{v0}}",
@@ -3623,7 +3623,7 @@
       "sendsMail": "E-posta gönderiyor",
       "signingKeyNames": "İmzalama anahtarı adları",
       "signingKeysDKIM": "İmzalama anahtarları (DKIM): {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Son çalıştırmadaki bazı sorgular başarısız oldu veya zaman aşımına uğradı. Sonraki bir çalıştırmada tüm kayıtlar okunana kadar ilgili doğrulamaların sonucu yetersiz kanıt olarak kalır.",
+      "someLookupsOfTheLastRunFailedOr": "Bazı sorgular başarısız oldu. Etkilenen kontroller, eksiksiz bir çalıştırmaya kadar yetersiz kanıt gösterir.",
       "theChangeWasNotSavedTryAgain": "Değişiklik kaydedilemedi. Tekrar deneyin.",
       "theDomainIsNoLongerCheckedResultsAlready": "Alan adı artık kontrol edilmez. Kaydedilmiş sonuçlar kanıtlarda kalır.",
       "theLatestResultsCouldNotBeLoaded": "Son sonuçlar yüklenemedi.",

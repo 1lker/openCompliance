@@ -56,7 +56,6 @@
     "sectionDecision": "判定"
   },
   "automation": {
-    "scopes": "スクリプトに必要な権限だけを選んでください。上限は毎分{{count}}件です。トークンは一度だけ表示されます。",
     "read_records": {
       "label": "記録の読み取り",
       "description": "チェック結果の証拠を含め、アクセスできる記録を一覧表示し、開きます。"
