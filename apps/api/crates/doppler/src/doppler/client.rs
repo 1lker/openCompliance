@@ -263,7 +263,7 @@ impl Doppler {
         }
         // Read once more, for the reason given in `list_pages`.
         let mut missed = false;
-        for page_number in 1..last_page {
+        for page_number in 1..=last_page {
             for user in self.users_page(page_number, token, deadline).await? {
                 let member = user.member().ok_or(SourceError::InvalidResponse)?;
                 if seen.insert(member.id.clone()) {
@@ -301,8 +301,9 @@ impl Doppler {
     /// Reads a listing page by page into `all` until Doppler returns an empty page.
     ///
     /// Doppler states no total. An entry deleted while the pages were read moved one not read yet
-    /// onto an earlier page, so the pages before the last are read once more: an entry that is new
-    /// there was missed. What was read stays in `all` when this fails.
+    /// onto an earlier page, so every page that held entries is read once more: an entry that is
+    /// new there was missed. The last one too, because the empty page after it may have held that
+    /// entry. What was read stays in `all` when this fails.
     async fn list_pages<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -328,7 +329,7 @@ impl Doppler {
         }
         let last_page = last_page.ok_or(SourceError::PaginationGap)?;
         let mut missed = 0;
-        for page_number in 1..last_page {
+        for page_number in 1..=last_page {
             let page = items(self.page(path, page_number, token, deadline).await?);
             missed += add_new(page, &mut seen, all)?;
         }

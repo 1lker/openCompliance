@@ -25,11 +25,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a Bitbucket workspace, an Azure DevOps organization or a MongoDB Atlas organization is an invalid answer, not a pass.
   A PagerDuty service or incident, or a CrowdStrike Falcon host or alert, that was read and fails still fails the test when
   the rest of the list could not be read.
-  The same now holds for Clerk, Datadog monitors, Doppler, Netlify, PostHog and GitHub's settings and alert lists. Lists
-  that state no total are looked through a second time when they have more than one page. A Doppler token that fails, and
-  a PagerDuty incident whose own log could be read, count when another part could not be read. PagerDuty priorities named
-  in a test's settings are compared with the priorities of the account, and a name the account does not have leaves the
-  test undecided.
+  Clerk, Datadog monitors, Doppler, Netlify and PostHog now do the same. When GitHub's settings and alert lists get
+  shorter, the test is left at insufficient evidence, also when a record already read would fail it. Lists that state no
+  total are read a second time. A Doppler token that fails, and a PagerDuty incident whose own log could be read, count
+  when another part could not be read. PagerDuty priorities named in a test's settings are compared with the priorities
+  of the account, and a name the account does not have leaves the test undecided.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
