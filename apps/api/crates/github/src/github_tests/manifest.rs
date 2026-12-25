@@ -129,8 +129,11 @@ pub async fn convert(
     }
     let fallback;
     let transport = match github_routes::connection(&state) {
-        Some(connection) => connection.transport(),
-        None => {
+        Some(connection) if connection.transport().server().is_github_com() => {
+            connection.transport()
+        }
+        // The screen registers an App from the manifest on github.com only.
+        _ => {
             fallback = GitHubTransport::new()
                 .map_err(|_| AppError::bad_gateway(ErrorCode::SourceUnavailable))?;
             &fallback
@@ -193,7 +196,7 @@ pub struct InstallationResponse {
 pub struct InstallationsResponse {
     /// Whether an App ID and private key are saved, so the App could be asked.
     app_saved: bool,
-    /// The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it.
+    /// The App's page on GitHub, such as `https://github.com/apps/<slug>`, when GitHub gave it.
     #[schema(required = true)]
     app_url: Option<String>,
     /// Where the saved App is installed and not suspended. Empty until it is installed.
@@ -240,7 +243,9 @@ pub async fn installations(
     let mut app_url = None;
     let found = match (app_id, key) {
         (Some(app_id), Some(key)) => {
-            let transport = GitHubTransport::new()
+            let transport = github_routes::configured_server(&crate::config::setting)
+                .map_err(|_| SourceError::Configuration)
+                .and_then(|(server, authorities)| GitHubTransport::for_server(server, authorities))
                 .map_err(|_| AppError::bad_gateway(ErrorCode::SourceUnavailable))?;
             let (found, page) = tokio::time::timeout(PREPARE_TIMEOUT, async {
                 tokio::join!(

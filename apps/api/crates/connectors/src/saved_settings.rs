@@ -1279,6 +1279,7 @@ const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
     "OPEN_COMPLIANCE_DATADOG_SITE",
     "OPEN_COMPLIANCE_FLEET_URL",
+    "OPEN_COMPLIANCE_GITHUB_URL",
     "OPEN_COMPLIANCE_JAMF_PRO_URL",
     "OPEN_COMPLIANCE_KANDJI_URL",
     "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
@@ -1301,6 +1302,7 @@ const ADDRESSES: &[&str] = &[
 /// it says which server is trusted with the secret, so replacing it moves the secret like an
 /// address.
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
+    "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
     "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
 ];
@@ -1313,6 +1315,10 @@ pub fn moves_secrets(key: &str) -> bool {
         // The sealed connection checks its key in the region it is saved with.
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
+
+/// Secrets a connector also reads from the environment under a name the form has no field for.
+const ENVIRONMENT_SECRETS: &[(Provider, &str)] =
+    &[(Provider::Github, "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY")];
 
 /// Whether `connection` has a setting that decides where its secret goes.
 pub fn has_address(connection: &Connection) -> bool {
@@ -1334,7 +1340,8 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
                     && match change {
                         Change::Set(_) if certificate => current.source != Source::Unset,
                         Change::Set(value) => current.value.as_deref() != Some(value.trim()),
-                        Change::Clear => current.source != Source::Unset,
+                        // Without it only public authorities vouch for the same address.
+                        Change::Clear => !certificate && current.source != Source::Unset,
                     }
             })
     });
@@ -1375,7 +1382,14 @@ pub fn validate(
         let field = connection
             .field(key)
             .ok_or_else(|| SaveError::UnknownSetting(key.clone()))?;
-        if scope.set_in_environment(field.key) {
+        // A key only the environment can hold belongs to the address the environment gives it.
+        if scope.set_in_environment(field.key)
+            || (matches!(change, Change::Set(_))
+                && moves_secrets(field.key)
+                && ENVIRONMENT_SECRETS.iter().any(|(provider, secret)| {
+                    *provider == connection.provider && scope.set_in_environment(secret)
+                }))
+        {
             return Err(SaveError::SetByEnvironment(key.clone()));
         }
         match change {

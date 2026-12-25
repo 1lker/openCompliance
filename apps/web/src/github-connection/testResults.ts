@@ -29,6 +29,8 @@ export type MissingPermission = { permission: string; tests: string[] };
 
 export type SettingsReport = RepositoryScope & {
   installationId: string;
+  /** The GitHub the App is installed on, such as `https://github.com`. */
+  githubUrl: string;
   repositories: TestTarget[];
   organization: TestTarget | null;
   missingPermissions: MissingPermission[];
@@ -95,7 +97,8 @@ function decodeMissing(value: unknown): MissingPermission {
 
 function decodeReport(payload: unknown, scope: RepositoryScope): SettingsReport {
   if (!isRecord(payload) || payload.workspaceId !== scope.workspaceId || payload.memberId !== scope.memberId
-    || !isNonEmptyString(payload.installationId) || !Array.isArray(payload.repositories)
+    || !isNonEmptyString(payload.installationId)
+    || !isNonEmptyString(payload.githubUrl) || !payload.githubUrl.startsWith("https://") || !Array.isArray(payload.repositories)
     || !Array.isArray(payload.missingPermissions)
     || (payload.lastRunAt !== null && !isIsoTimestamp(payload.lastRunAt))) {
     throw new Error("Invalid GitHub settings tests");
@@ -103,6 +106,7 @@ function decodeReport(payload: unknown, scope: RepositoryScope): SettingsReport 
   return {
     ...scope,
     installationId: payload.installationId,
+    githubUrl: payload.githubUrl,
     repositories: payload.repositories.map(decodeTarget),
     organization: payload.organization === null || payload.organization === undefined ? null : decodeTarget(payload.organization),
     missingPermissions: payload.missingPermissions.map(decodeMissing),
@@ -126,6 +130,6 @@ export async function runSettingsTests(scope: RepositoryScope, signal: AbortSign
 export function installationUrl(report: SettingsReport): string {
   const owner = report.organization?.name;
   return owner
-    ? `https://github.com/organizations/${encodeURIComponent(owner)}/settings/installations/${report.installationId}`
-    : `https://github.com/settings/installations/${report.installationId}`;
+    ? `${report.githubUrl}/organizations/${encodeURIComponent(owner)}/settings/installations/${report.installationId}`
+    : `${report.githubUrl}/settings/installations/${report.installationId}`;
 }

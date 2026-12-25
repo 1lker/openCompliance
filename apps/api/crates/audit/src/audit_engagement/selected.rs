@@ -244,7 +244,10 @@ pub async fn read_check(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let basis = check_basis::of_check(&mut tx, &member, &check_id).await?;
+    let mut basis = check_basis::of_check(&mut tx, &member, &check_id).await?;
+    if redacted {
+        basis = basis.without_resource_names();
+    }
     let mut remediation_closures_without_proof =
         remediation_tasks::store::closures_without_proof(&mut tx, &member.workspace_id, &check_id)
             .await
