@@ -10,10 +10,11 @@
   },
   "github": {
     "owner": "Sie müssen Inhaber der GitHub-Organisation sein oder Ihr persönliches Konto nutzen.",
-    "create": "Wählen Sie oben auf dieser Seite „GitHub App erstellen“. Geben Sie den Anmeldenamen der Organisation ein (bei einem persönlichen Konto leer lassen) und einen eindeutigen App-Namen mit höchstens 34 Zeichen. Wählen Sie „Weiter zu GitHub“.",
+    "create": "Für github.com wählen Sie oben auf dieser Seite „GitHub App erstellen“. Geben Sie den Anmeldenamen der Organisation ein (bei einem persönlichen Konto leer lassen) und einen eindeutigen App-Namen mit höchstens 34 Zeichen. Wählen Sie „Weiter zu GitHub“.",
     "save": "Prüfen Sie auf GitHub die Nur-Lese-Berechtigungen und wählen Sie Create GitHub App. Zurück hier wählen Sie „In der Verbindung speichern“.",
     "install": "Wählen Sie „App installieren“. Wählen Sie auf GitHub Ihre Organisation oder Ihr persönliches Konto, dann Only select repositories, unter Select repositories die Repositorys im Geltungsbereich und schließlich Install.",
-    "connect": "GitHub leitet Sie hierher zurück. Eine einzelne Installation wird automatisch verbunden. Wenn Sie dazu aufgefordert werden, wählen Sie „App ist installiert, verbinden“. Bei mehreren Installationen wählen Sie „{{button}}“ und geben die Installations-ID für diesen Arbeitsbereich ein."
+    "connect": "GitHub leitet Sie hierher zurück. Eine einzelne Installation wird automatisch verbunden. Wenn Sie dazu aufgefordert werden, wählen Sie „App ist installiert, verbinden“. Bei mehreren Installationen wählen Sie „{{button}}“ und geben die Installations-ID für diesen Arbeitsbereich ein.",
+    "enterprise": "GitHub Enterprise mit eigener Adresse: Erstellen Sie die App dort von Hand, wie in der Anleitung beschrieben. Wählen Sie dann „{{button}}“ und geben Sie App-ID, Installations-ID, privaten Schlüssel und GitHub-Adresse ein."
   },
   "gitlab": {
     "plan": "Gruppen- und Projekttokens auf GitLab.com erfordern Premium oder Ultimate. In Testphasen ist nur ein Projekttoken und kein Gruppentoken erlaubt. Bei GitLab.com Free öffnen Sie bei einem eigens dafür angelegten Benutzer Avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free enthält keine Genehmigungsregeln und -einstellungen für Projekte.",
@@ -115,7 +116,7 @@
     "create": "Erstellen Sie eine ClusterRole, die nur list auf Namespaces, Pods, NetworkPolicies und ClusterRoleBindings erlaubt.",
     "permissions": "Gewähren Sie sie über ein ClusterRoleBinding in allen Namespaces. Der Konnektor liest sonst nichts; Zugriff auf Secrets, ConfigMaps oder Logs ist nicht nötig.",
     "slug": "Nehmen Sie aus dem vertrauenswürdigen Cluster-Eintrag der kubeconfig die HTTPS-Serveradresse und das PEM-CA-Zertifikat. Dekodieren Sie certificate-authority-data aus Base64, falls eingebettet.",
-    "connect": "Führen Sie für das Konto kubectl -n NAMESPACE create token NAME aus. Wählen Sie „Kubernetes verbinden“ und geben Sie Server, CA und Token ein. Ersetzen Sie das Token, bevor es abläuft."
+    "connect": "Führen Sie für das Konto kubectl -n NAMESPACE create token NAME --duration=720h aus. Wählen Sie „Kubernetes verbinden“ und geben Sie Server, CA und Token ein. Der Cluster kann dem Token eine kürzere Gültigkeit geben. Ersetzen Sie das Token, bevor es abläuft."
   },
   "sentry": {
     "role": "Um eine interne Integration anzulegen, brauchen Sie in der Sentry-Organisation die Rolle Manager oder Owner.",

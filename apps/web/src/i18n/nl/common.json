@@ -74,6 +74,9 @@
     "noChecksHint": "Vastgelegde controleresultaten verschijnen hier."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Open"
+    },
     "record": {
       "in_review": "In beoordeling",
       "in_force": "Van kracht",
@@ -119,6 +122,12 @@
     "trust_center_document": {
       "published": "Gepubliceerd",
       "withdrawn": "Teruggetrokken"
+    },
+    "trust_center_policy": {
+      "not_public": "Niet gepubliceerd",
+      "public": "Gepubliceerd",
+      "waiting_for_revision": "Update wacht",
+      "not_in_force": "Niet meer van kracht"
     },
     "trust_center_domain": {
       "unverified": "Niet geverifieerd",
