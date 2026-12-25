@@ -44,16 +44,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that redacts a shared incident now says that they see the description.
 - **Create redacted copy** on a test result says that the reasons and notes your team wrote about it, and the names of
   those who decided, stay visible to auditors.
-- **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
-  and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
-  are left out and named. Migration `0940_policy_pictures`
-  ([Policies](docs/policies.md#import-policies-you-already-have)).
-- **Import policies** names each Word file whose footnotes, text boxes or other parts are not in the draft
+- Sign-in limits count failed attempts more exactly: valid codes apart from wrong ones, wrong passwords for an email
+  per address, and an IPv6 /64 as one address ([Sign-in throttling](docs/operations.md#sign-in-throttling)).
+- **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
   a passing result of a partial scan is marked as such. The file kept as evidence of an access review says where its
   list of accounts came from, and names a signer who has no display name as "Name not set"
   ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
+- **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
+  and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
+  are left out and named. Migration `0940_policy_pictures`
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
 - Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
   The update does the same for memberships that ended before it, also of members who were added again since. An
   administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Look
