@@ -236,6 +236,16 @@ impl LeftOut {
         }
     }
 
+    /// Like [`Self::belongs`], for a service that calls a resource by the last part of its ARN. For a
+    /// function that part may be a version, which other functions have too: then nothing is noted.
+    pub(crate) fn belongs_by_name(&self, rule: RuleIdentity, arn: &str, id: &str, name: &str) {
+        if let Some((service, region, _, resource)) = named_in(arn)
+            && (service != FUNCTIONS || resource == id)
+        {
+            self.belongs(&[rule], (service, region), arn, name);
+        }
+    }
+
     /// Whether anything is left out.
     pub(crate) fn any(&self) -> bool {
         !self.resources.is_empty()
@@ -428,9 +438,12 @@ pub(crate) async fn failed_before(
     collection: &Collection,
 ) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT DISTINCT unnest(connector_check_failing_resources(record))
-         FROM connector_check_records
-         WHERE (workspace_id, provider, rule_id, target_id) = ($1, 'aws', $2, $3)",
+        "SELECT DISTINCT unnest(connector_check_failing_resources(failure.record))
+         FROM connector_check_records failure
+         JOIN checks ON (checks.workspace_id, checks.id) = (failure.workspace_id, failure.check_id)
+         WHERE (failure.workspace_id, failure.provider, failure.rule_id, failure.target_id)
+               = ($1, 'aws', $2, $3)
+           AND checks.status = 'failed'",
     )
     .bind(workspace)
     .bind(collection.rule.id)

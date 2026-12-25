@@ -2669,11 +2669,23 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
         )
         .await
         {
-            Ok(list) => Some(source.left_out().keep_mentions(
-                rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-                list,
-                |finding| finding.resource_arn.as_deref(),
-            )),
+            Ok(list) => {
+                for finding in &list {
+                    if let (Some(arn), Some(id)) = (&finding.resource_arn, &finding.resource_id) {
+                        source.left_out().belongs_by_name(
+                            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+                            arn,
+                            id,
+                            &format!("online-service/{region}/{id}"),
+                        );
+                    }
+                }
+                Some(source.left_out().keep_mentions(
+                    rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+                    list,
+                    |finding| finding.resource_arn.as_deref(),
+                ))
+            }
             Err(error) => {
                 gaps.push(Gap::call(SECURITYHUB_FINDINGS_CALL, error));
                 None

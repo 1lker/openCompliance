@@ -2160,6 +2160,22 @@ async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> co
     .1
 }
 
+/// The names a failed evaluation gives what it failed on.
+fn names_failed(evaluation: &collect::Evaluation) -> BTreeSet<String> {
+    let named = evaluation.failing_resources.iter().flatten();
+    named.map(|resource| resource.id.clone()).collect()
+}
+
+/// Which of `failed` the last run of `rule` knows as left out.
+fn names_left_out(fake: &Fake, rule: RuleIdentity, failed: &BTreeSet<String>) -> BTreeSet<String> {
+    let failed: Vec<String> = failed.iter().cloned().collect();
+    let recorded = fake.left_out.recorded(rule.id, &failed);
+    recorded
+        .into_iter()
+        .flat_map(|asset| asset.failed)
+        .collect()
+}
+
 /// A server, a function and a Kubernetes cluster that fail the tests that meet them change no result
 /// once they are left out, wherever another service mentions them. A resource of the same name in
 /// another account still fails.
@@ -2426,7 +2442,12 @@ async fn a_server_a_function_and_a_cluster_left_out() {
         rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
         rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     ] {
+        // What it fails on without the decisions is known as theirs, so leaving them out ends that.
+        fake.left_out = Arc::default();
+        let failed = names_failed(&evaluated_in(&fake, rule, &here).await);
+        fake.left_out = Arc::new(LeftOut::new(decisions.clone()));
         let alone = evaluated_in(&fake, rule, &here).await;
+        assert_eq!(names_left_out(&fake, rule, &failed), failed, "{}", rule.id);
         let said = details(&alone);
         assert_eq!(alone.outcome, Outcome::NotApplicable, "{} {said}", rule.id);
         assert!(!said.to_lowercase().contains("no running ec2"), "{said}");
@@ -4223,8 +4244,9 @@ mod lease {
         cluster.id = "trial-cluster".to_owned();
         let mut backups = healthy();
         let mut node = db_instance("trial-node", Some(false), kms());
+        node.engine = Some("aurora-mysql".to_owned());
         node.cluster = Some(cluster.id.clone());
-        let mut trial = db_resource(&cluster.id, "aurora-mysql", kms());
+        let mut trial = db_resource(&cluster.id, "aurora-mysql", stored(None, Some(false)));
         trial.backup_days = Some(0);
         backups
             .db_instances
@@ -4232,14 +4254,27 @@ mod lease {
         backups
             .db_clusters
             .insert((region.clone(), None, None), page(vec![trial]));
+        let mut failed = HashMap::new();
         for (left_out, outcome) in [
             (Vec::new(), Outcome::Failed),
             (vec![cluster], Outcome::NotApplicable),
         ] {
             backups.left_out = Arc::new(LeftOut::new(left_out));
-            let judged = evaluated_in(&backups, rules::RDS_BACKUPS, &regions()[..1]).await;
-            assert_eq!(judged.outcome, outcome);
+            for rule in [rules::RDS_BACKUPS, rules::RDS_ENCRYPTED] {
+                let judged = evaluated_in(&backups, rule, &regions()[..1]).await;
+                assert_eq!(judged.outcome, outcome);
+                match outcome {
+                    Outcome::Failed => {
+                        failed.insert(rule.id, super::names_failed(&judged));
+                    }
+                    _ => assert_eq!(
+                        super::names_left_out(&backups, rule, &failed[rule.id]),
+                        failed[rule.id]
+                    ),
+                }
+            }
         }
+        assert_eq!(failed[rules::RDS_ENCRYPTED.id].len(), 2);
         // With no other database the test has nothing to judge; with others it passes on them.
         let mut alone = healthy();
         alone.left_out = fake.left_out.clone();

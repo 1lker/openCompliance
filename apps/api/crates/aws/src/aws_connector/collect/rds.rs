@@ -135,12 +135,15 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
                 else {
                     return true;
                 };
-                left_out.belongs(
-                    &[rules::RDS_ENCRYPTED, rules::RDS_BACKUPS],
-                    (CLUSTERS, region),
-                    cluster,
-                    &format!("rds/{region}/{}", instance_name(instance)),
-                );
+                let name = instance_name(instance);
+                for name in [name_in_cluster(&name, cluster), name] {
+                    left_out.belongs(
+                        &[rules::RDS_ENCRYPTED, rules::RDS_BACKUPS],
+                        (CLUSTERS, region),
+                        cluster,
+                        &format!("rds/{region}/{name}"),
+                    );
+                }
                 false
             });
             listed
@@ -385,6 +388,11 @@ enum Judged<'a> {
     Deferred,
 }
 
+/// What a failure calls an instance that is judged by its DB cluster.
+fn name_in_cluster(instance: &str, cluster: &str) -> String {
+    format!("{instance} of DB cluster {cluster}")
+}
+
 /// Decides how a DB instance is judged. An instance of an Aurora, DocumentDB or Neptune
 /// cluster is judged by its DB cluster's state, read from the cluster listing of the same test,
 /// and its own field is never read in its place. Any other instance, or one with no cluster
@@ -398,7 +406,7 @@ fn judged<'a>(instance: &'a DbInstance, clusters: &'a Read<Vec<DbResource>>) -> 
         return Judged::Deferred;
     };
     match listed.iter().find(|candidate| candidate.id == cluster) {
-        Some(found) => Judged::Cluster(format!("{name} of DB cluster {cluster}"), &found.at_rest),
+        Some(found) => Judged::Cluster(name_in_cluster(&name, cluster), &found.at_rest),
         None => Judged::Unplaced(
             name,
             format!("its DB cluster {cluster} was not among the DB clusters read"),
