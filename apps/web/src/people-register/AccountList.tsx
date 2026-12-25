@@ -38,8 +38,10 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import type { AccountFilter, SystemAccount, SystemAccountSummary } from "./accountsTransport";
+import { AccountHistory } from "./AccountHistory";
 import { SourceNotices, systemsText } from "./AccountParts";
 import { ACCOUNT_FILTERS } from "./listFilters";
+import { MonthSelector } from "./MonthSelector";
 import { accountsPageQuery } from "./queries";
 import { peopleHref, personRecordHref, type PeopleRoute } from "./route";
 
@@ -220,6 +222,10 @@ export default function AccountList({
           onChange={searchBox.onChange}
           onKeyDown={searchBox.onKeyDown}
         />
+        {data?.historySince && (
+          <MonthSelector month={null} since={data.historySince}
+            onChange={(month) => onNavigate({ month, show: route.show === "high_access" ? route.show : "open", ...FIRST_PAGE })} />
+        )}
         <FilterSelector
           label={t("accountList.show")}
           isLabelHidden
@@ -297,6 +303,7 @@ export default function AccountList({
       <OverlayPresence value={route.peek}>
         {() => (
           <AccountPeek
+            access={access}
             account={accounts[peekIndex]}
             loading={query.isPending}
             onClose={() => open(null)}
@@ -316,7 +323,8 @@ const REACH_KEYS = {
   unknown: "accountList.reachUnknown",
 } as const satisfies Record<SystemAccount["reach"], string>;
 
-function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigation }: {
+function AccountPeek({ access, account, loading, onClose, onPrevious, onNext, hasNavigation }: {
+  access: WorkspaceAccess;
   account: SystemAccount | undefined;
   loading: boolean;
   onClose: () => void;
@@ -342,47 +350,50 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
       ) : !account ? (
         <PageFailure kind="denied" title={t("accountList.missing")} description={t("accountList.searchOrClear")} />
       ) : (
-        <Facts placement="peek">
-          <MetadataListItem label={t("accountList.person")}>
-            {account.person
-              ? (
-                <Person person={account.person} secondary={account.person.leftOn
-                  ? <>{t("accountList.leftOn")} <DateText value={account.person.leftOn} /></>
-                  : account.person.email}
-                nameContent={<TextLink href={personRecordHref(account.person.id)}>{account.person.displayName}</TextLink>} />
-              )
-              : <Text>{t(account.severalPeople ? "accountList.severalPeople" : "accountList.nobody")}</Text>}
-          </MetadataListItem>
-          <MetadataListItem label={t("accountList.state")}>
-            {account.state !== "open"
-              ? <AccountMark account={account} />
-              : account.person?.leftOn
-                ? <StatusMark form="attention" label={t("accountList.stateOpen")} />
-                : <Text>{t("accountList.stateOpen")}</Text>}
-          </MetadataListItem>
-          {account.state === "blocked" && !account.endedAt && (
-            <MetadataListItem label={t("accountList.endedOn")}><Text>{t("accountList.endedBefore")}</Text></MetadataListItem>
-          )}
-          <MetadataListItem label={t("accountList.mfa")}>
-            {account.mfa === false
-              ? <StatusMark form="attention" label={mfaText(account)} />
-              : <Text>{mfaText(account)}</Text>}
-          </MetadataListItem>
-          <MetadataListItem label={t("accountList.role")}>
-            <Text wordBreak="break-word">{account.roles.length > 0 ? <bdi>{account.roles.join(", ")}</bdi> : t("accountList.roleNotStated")}</Text>
-          </MetadataListItem>
-          <MetadataListItem label={t("accountList.reach")}>
-            <Text>{t(REACH_KEYS[account.reach])}</Text>
-          </MetadataListItem>
-          <MetadataListItem label={t(account.provider === CONSOLE_SIGN_IN_ONLY ? "accountList.lastConsoleSignIn" : "accountList.lastActivity")}>
-            {account.lastActivity ? <DateText value={account.lastActivity} withTime /> : <Text>{t("accountList.notReported")}</Text>}
-          </MetadataListItem>
-          {account.email && account.email !== account.account && (
-            <MetadataListItem label={t("accountList.email")}><Text wordBreak="break-word">{account.email}</Text></MetadataListItem>
-          )}
-          <MetadataListItem label={t("accountList.firstListed")}><DateText value={account.firstListedAt} withTime /></MetadataListItem>
-          <MetadataListItem label={t("accountList.lastListed")}><DateText value={account.lastListedAt} withTime /></MetadataListItem>
-        </Facts>
+        <>
+          <Facts placement="peek">
+            <MetadataListItem label={t("accountList.person")}>
+              {account.person
+                ? (
+                  <Person person={account.person} secondary={account.person.leftOn
+                    ? <>{t("accountList.leftOn")} <DateText value={account.person.leftOn} /></>
+                    : account.person.email}
+                  nameContent={<TextLink href={personRecordHref(account.person.id)}>{account.person.displayName}</TextLink>} />
+                )
+                : <Text>{t(account.severalPeople ? "accountList.severalPeople" : "accountList.nobody")}</Text>}
+            </MetadataListItem>
+            <MetadataListItem label={t("accountList.state")}>
+              {account.state !== "open"
+                ? <AccountMark account={account} />
+                : account.person?.leftOn
+                  ? <StatusMark form="attention" label={t("accountList.stateOpen")} />
+                  : <Text>{t("accountList.stateOpen")}</Text>}
+            </MetadataListItem>
+            {account.state === "blocked" && !account.endedAt && (
+              <MetadataListItem label={t("accountList.endedOn")}><Text>{t("accountList.endedBefore")}</Text></MetadataListItem>
+            )}
+            <MetadataListItem label={t("accountList.mfa")}>
+              {account.mfa === false
+                ? <StatusMark form="attention" label={mfaText(account)} />
+                : <Text>{mfaText(account)}</Text>}
+            </MetadataListItem>
+            <MetadataListItem label={t("accountList.role")}>
+              <Text wordBreak="break-word">{account.roles.length > 0 ? <bdi>{account.roles.join(", ")}</bdi> : t("accountList.roleNotStated")}</Text>
+            </MetadataListItem>
+            <MetadataListItem label={t("accountList.reach")}>
+              <Text>{t(REACH_KEYS[account.reach])}</Text>
+            </MetadataListItem>
+            <MetadataListItem label={t(account.provider === CONSOLE_SIGN_IN_ONLY ? "accountList.lastConsoleSignIn" : "accountList.lastActivity")}>
+              {account.lastActivity ? <DateText value={account.lastActivity} withTime /> : <Text>{t("accountList.notReported")}</Text>}
+            </MetadataListItem>
+            {account.email && account.email !== account.account && (
+              <MetadataListItem label={t("accountList.email")}><Text wordBreak="break-word">{account.email}</Text></MetadataListItem>
+            )}
+            <MetadataListItem label={t("accountList.firstListed")}><DateText value={account.firstListedAt} withTime /></MetadataListItem>
+            <MetadataListItem label={t("accountList.lastListed")}><DateText value={account.lastListedAt} withTime /></MetadataListItem>
+          </Facts>
+          {account.historyId && <AccountHistory access={access} historyId={account.historyId} />}
+        </>
       )}
     </PeekPanel>
   );

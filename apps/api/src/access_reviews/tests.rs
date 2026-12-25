@@ -2968,9 +2968,54 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     .execute(&fixture.pool)
     .await
     .unwrap();
+    // Until now the system said that Priya was an ordinary member.
+    sqlx::query(
+        "UPDATE system_account_history SET roles = '{member}', reach = 'usual'
+         WHERE workspace_id = $1 AND account = 'priya-shah'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     read(state).await;
     let ended = list("ended").await;
     assert_eq!(names(&ended), ["gone"]);
+    // The history keeps both roles and the reads the change lies between. The failed read left no
+    // trace in it, and one that changed nothing only prolonged the entries of the others.
+    let month = chrono::Utc::now().format("%Y-%m");
+    let history = format!("{ACCOUNTS}/history");
+    let path = format!("{history}?month={month}&show=high_access&q=priya-shah");
+    let (status, admins) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{admins}");
+    assert_eq!(
+        (&admins["total"], &admins["unfiltered"]),
+        (&json!(1), &json!(6)),
+        "{admins}"
+    );
+    let latest = &admins["accounts"][0];
+    assert_eq!(latest["notBefore"], first["sources"][0]["readAt"]);
+    assert_eq!(latest["firstReadAt"], ended["sources"][0]["readAt"]);
+    assert_eq!(latest["current"], true);
+    let entry = format!("{history}/{}", latest["id"].as_str().unwrap());
+    let (status, both) = call(&fixture.app, &entry, Some(&fixture.priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{both}");
+    assert_eq!(both["entries"][0], *latest);
+    assert_eq!(both["entries"][1]["reach"], "usual");
+    assert_eq!(both["entries"][1]["changedBy"], latest["firstReadAt"]);
+    assert_eq!(both["gaps"], json!([]));
+    let path = format!("{history}?month={month}");
+    let (_, foreign) = call(&fixture.app, &path, Some(outsider), None).await;
+    assert_eq!(
+        (&foreign["accounts"], &foreign["systems"]),
+        (&json!([]), &json!([]))
+    );
+    let foreign = call(&fixture.app, &entry, Some(outsider), None).await;
+    let missing = format!("{history}/{}", i64::MAX);
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        foreign,
+        call(&fixture.app, &missing, Some(outsider), None).await
+    );
     assert_eq!(ended["accounts"][0]["state"], "closed");
     assert_eq!(
         ended["accounts"][0]["endedAt"],

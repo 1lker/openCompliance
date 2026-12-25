@@ -1,0 +1,508 @@
+//! What the connected systems said about each account over time, so "who was an administrator in
+//! May" has an answer.
+//!
+//! Only complete reads count. Each entry covers the reads that listed an account with the same roles
+//! and the same state, and names the reads around it, because a change happened somewhere between
+//! two of them. Time without a read is reported as a gap and never filled.
+
+use axum::{
+    Json,
+    extract::{Path, Query, State, rejection::QueryRejection},
+    http::HeaderMap,
+};
+use chrono::{DateTime, Months, NaiveDate, NaiveTime, Utc};
+use open_compliance_connectors::connector_contract::Provider;
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::{IntoParams, ToSchema};
+
+use super::{
+    OWNERS, PAGE_SIZE, PERSON_ACCOUNT, SystemAccountPerson, page_of, reach::RoleReach, search_of,
+};
+use crate::{
+    ApiError, AppError, AppState,
+    access::{self, Member},
+    errors::{self, database_unavailable},
+    validation,
+};
+
+/// How long an entry is kept after the last read it covers, and a read after it was made. Three
+/// years cover one certification cycle.
+const KEPT_MONTHS: i32 = 36;
+
+/// The longest time between two reads that is not a gap. Reads are a day apart, and a failed one is
+/// tried again within the hour.
+const GAP_AFTER_HOURS: i32 = 36;
+
+/// The most entries the history of one account shows, the latest first.
+const ENTRIES_MAX: i64 = 100;
+
+/// Which past accounts the list shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PastSystemAccountFilter {
+    #[default]
+    All,
+    /// Accounts whose role reached far.
+    HighAccess,
+}
+
+/// What a system said about one account over a stretch of reads.
+#[derive(Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PastSystemAccount {
+    pub id: String,
+    pub provider: String,
+    /// What the system called the account; null once the details of its person were erased.
+    #[schema(required = true)]
+    pub account: Option<String>,
+    #[schema(required = true)]
+    pub display_name: Option<String>,
+    #[schema(required = true)]
+    pub email: Option<String>,
+    /// Whose account it is by the directory of today; null when it matches nobody, or more than one person.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub person: Option<SystemAccountPerson>,
+    /// Whether it matches more than one person, so it is not said whose it is.
+    pub several_people: bool,
+    /// The roles and groups the system stated; empty when it stated none, or once they were erased.
+    pub roles: Vec<String>,
+    pub reach: RoleReach,
+    /// Whether the system listed it as an account that cannot sign in.
+    pub blocked: bool,
+    /// The last read before that did not say so. Null when no earlier read of this connection is kept.
+    #[schema(required = true)]
+    pub not_before: Option<DateTime<Utc>>,
+    pub first_read_at: DateTime<Utc>,
+    pub last_read_at: DateTime<Utc>,
+    /// The next read of this connection, which no longer said so. Null when there was none.
+    #[schema(required = true)]
+    pub changed_by: Option<DateTime<Utc>>,
+    /// Whether the system's latest complete read still said so.
+    pub current: bool,
+}
+
+/// Time without a complete read, in which nobody knows what a system would have said.
+#[derive(Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemAccountGap {
+    pub provider: String,
+    /// The last read before it.
+    pub from: DateTime<Utc>,
+    /// The first read after it; null while there is none.
+    #[schema(required = true)]
+    pub until: Option<DateTime<Utc>>,
+}
+
+/// From when on the accounts of a system are known.
+#[derive(Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemAccountKnowledge {
+    pub provider: String,
+    pub since: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PastSystemAccountPage {
+    pub access: Member,
+    pub accounts: Vec<PastSystemAccount>,
+    /// Every system whose accounts were ever read, also one that is no longer connected.
+    pub systems: Vec<SystemAccountKnowledge>,
+    /// The gaps that reach into the month.
+    pub gaps: Vec<SystemAccountGap>,
+    /// Entries matching the filters.
+    pub total: i64,
+    /// Entries of the month before any filter.
+    pub unfiltered: i64,
+    pub page: i64,
+    pub page_size: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemAccountHistory {
+    pub access: Member,
+    /// Up to 100 entries, the latest first.
+    pub entries: Vec<PastSystemAccount>,
+    /// The gaps since the first entry shown.
+    pub gaps: Vec<SystemAccountGap>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct PastSystemAccountQuery {
+    /// The month in UTC, such as `2026-05`; not a later one than this month.
+    pub month: String,
+    /// Search an account, its name, email or roles, or its person's name or email.
+    pub q: Option<String>,
+    /// `all` (default) or `high_access`.
+    #[param(inline)]
+    pub show: Option<PastSystemAccountFilter>,
+    /// Only the accounts of this system.
+    pub provider: Option<String>,
+    /// 1-based page of up to 50 entries.
+    pub page: Option<String>,
+}
+
+/// SQL: a `PastSystemAccount` from each row (`account`) of `connected`, with its person from `OWNERS`.
+const SELECTED: &str =
+    "SELECT account.id::text AS id, account.provider, account.account, account.display_name,
+        account.email, account.roles, account.reach, account.blocked,
+        account.first_read_at, account.last_read_at,
+        owners.account_id IS NOT NULL AND person.id IS NULL AS several_people,
+        CASE WHEN person.id IS NOT NULL THEN jsonb_build_object(
+            'id', person.id::text, 'displayName', person.display_name, 'email', person.email,
+            'leftOn', person.left_on) END AS person,
+        (SELECT CASE WHEN earlier.scope = account.scope THEN earlier.read_at END
+         FROM system_account_reads earlier
+         WHERE (earlier.workspace_id, earlier.provider) = (account.workspace_id, account.provider)
+           AND earlier.read_at < account.first_read_at
+         ORDER BY earlier.read_at DESC LIMIT 1) AS not_before,
+        (SELECT CASE WHEN later.scope = account.scope THEN later.read_at END
+         FROM system_account_reads later
+         WHERE (later.workspace_id, later.provider) = (account.workspace_id, account.provider)
+           AND later.read_at > account.last_read_at
+         ORDER BY later.read_at LIMIT 1) AS changed_by,
+        NOT EXISTS (
+            SELECT 1 FROM system_account_reads later
+            WHERE (later.workspace_id, later.provider) = (account.workspace_id, account.provider)
+              AND later.read_at > account.last_read_at) AS current
+     FROM connected account
+     LEFT JOIN owners ON owners.account_id = account.id
+     LEFT JOIN policy_directory_people person
+       ON (person.workspace_id, person.id) = ($1, owners.person_id)";
+
+/// SQL: what reads said about the accounts in a month, from `$2` until before `$3`. The month starts
+/// with what the last read before it said, since no read says when in between that ended.
+const IN_MONTH: &str = "SELECT account.* FROM system_account_history account
+     WHERE account.workspace_id = $1 AND account.first_read_at < $3
+       AND account.last_read_at >= COALESCE(
+           (SELECT max(read.read_at) FROM system_account_reads read
+            WHERE (read.workspace_id, read.provider) = (account.workspace_id, account.provider)
+              AND read.read_at <= $2), $2)";
+
+/// SQL: whether a `PastSystemAccount` is in the filter `$4`, the system `$5` and the search `$6`.
+const MATCHING: &str = "(NOT $4 OR reach = 'high')
+     AND ($5::text IS NULL OR provider = $5)
+     AND ($6::text IS NULL OR strpos(lower(concat_ws(' ', account, display_name, email,
+             person->>'displayName', person->>'email', array_to_string(roles, ' '))), $6) > 0)";
+
+/// The first read of any system whose list is kept.
+pub(super) async fn known_since(
+    db: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<DateTime<Utc>>, AppError> {
+    sqlx::query_scalar("SELECT min(read_at) FROM system_account_reads WHERE workspace_id = $1")
+        .bind(workspace)
+        .fetch_one(db)
+        .await
+        .map_err(database_unavailable)
+}
+
+/// The times without a read of `provider`, or of any system, that reach into the time from `from`
+/// until `until`.
+async fn gaps(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Option<&str>,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+) -> Result<Vec<SystemAccountGap>, AppError> {
+    sqlx::query_as(
+        r#"SELECT provider, read_at AS "from", next_at AS until
+           FROM (SELECT provider, read_at,
+                        lead(read_at) OVER (PARTITION BY provider ORDER BY read_at) AS next_at
+                 FROM system_account_reads
+                 WHERE workspace_id = $1 AND ($2::text IS NULL OR provider = $2)) AS read
+           WHERE COALESCE(next_at, statement_timestamp()) - read_at > make_interval(hours => $5)
+             AND read_at < $4 AND COALESCE(next_at, statement_timestamp()) > $3
+           ORDER BY provider, read_at"#,
+    )
+    .bind(workspace)
+    .bind(provider)
+    .bind(from)
+    .bind(until)
+    .bind(GAP_AFTER_HOURS)
+    .fetch_all(db)
+    .await
+    .map_err(database_unavailable)
+}
+
+/// The start of a month such as `2026-05` and of the one after it, in UTC.
+fn month_of(raw: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let first = NaiveDate::parse_from_str(&format!("{raw}-01"), "%Y-%m-%d").ok()?;
+    let start = first.and_time(NaiveTime::MIN).and_utc();
+    let is_canonical = first.format("%Y-%m").to_string() == raw;
+    (is_canonical && start <= Utc::now())
+        .then(|| Some((start, start.checked_add_months(Months::new(1))?)))
+        .flatten()
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/program/accounts/history",
+    operation_id = "listPastSystemAccounts",
+    params(PastSystemAccountQuery),
+    responses(
+        (status = 200, description = "Up to 50 entries of what the connected systems said about their accounts in a month, by person. An account whose roles changed in the month has one entry for each. Only complete reads count, and the time without one is named", body = PastSystemAccountPage),
+        (status = 400, description = "Invalid month, filter or page", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 500, description = "The history could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<PastSystemAccountQuery>, QueryRejection>,
+) -> Result<Json<PastSystemAccountPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let (from, until) = month_of(&query.month).ok_or_else(errors::invalid)?;
+    let search = search_of(query.q.as_deref())?;
+    let page = page_of(query.page.as_deref())?;
+    let only_high = query.show.unwrap_or_default() == PastSystemAccountFilter::HighAccess;
+    let workspace = member.workspace_id.as_str();
+    let past = format!("WITH connected AS ({IN_MONTH}), {OWNERS}), past AS ({SELECTED})");
+    let (unfiltered, total): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{past} SELECT count(*), count(*) FILTER (WHERE {MATCHING}) FROM past"
+    )))
+    .bind(workspace)
+    .bind(from)
+    .bind(until)
+    .bind(only_high)
+    .bind(query.provider.as_deref())
+    .bind(&search)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let accounts = sqlx::query_as::<_, PastSystemAccount>(sqlx::AssertSqlSafe(format!(
+        "{past} SELECT * FROM past WHERE {MATCHING}
+         ORDER BY account IS NULL, person IS NULL,
+                  lower(COALESCE(person->>'displayName', display_name, account)), person->>'id',
+                  provider, account, first_read_at, id
+         LIMIT $7 OFFSET $8"
+    )))
+    .bind(workspace)
+    .bind(from)
+    .bind(until)
+    .bind(only_high)
+    .bind(query.provider.as_deref())
+    .bind(&search)
+    .bind(PAGE_SIZE)
+    .bind((page - 1) * PAGE_SIZE)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let systems = sqlx::query_as::<_, SystemAccountKnowledge>(
+        "SELECT provider, min(read_at) AS since FROM system_account_reads
+         WHERE workspace_id = $1 GROUP BY provider ORDER BY provider",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let gaps = gaps(&mut tx, workspace, None, from, until).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(PastSystemAccountPage {
+        access: member,
+        accounts,
+        systems,
+        gaps,
+        total,
+        unfiltered,
+        page,
+        page_size: PAGE_SIZE,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/program/accounts/history/{id}",
+    operation_id = "readSystemAccountHistory",
+    params(("id" = String, Path, description = "ID of any entry of the account")),
+    responses(
+        (status = 200, description = "Every entry kept of the same account, the latest first, and the time without a complete read", body = SystemAccountHistory),
+        (status = 400, description = "Invalid ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 404, description = "Entry unavailable in this scope", body = ApiError),
+        (status = 500, description = "The history could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<SystemAccountHistory>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let workspace = member.workspace_id.as_str();
+    let entries = sqlx::query_as::<_, PastSystemAccount>(sqlx::AssertSqlSafe(format!(
+        "WITH connected AS (
+             SELECT account.* FROM system_account_history named
+             JOIN system_account_history account
+               ON (account.workspace_id, account.provider, account.account_key)
+                  = (named.workspace_id, named.provider, named.account_key)
+             WHERE (named.workspace_id, named.id) = ($1, $2)
+             ORDER BY account.last_read_at DESC LIMIT $3
+         ), {OWNERS})
+         {SELECTED} ORDER BY account.last_read_at DESC"
+    )))
+    .bind(workspace)
+    .bind(id)
+    .bind(ENTRIES_MAX)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let Some(first) = entries.last() else {
+        return Err(errors::not_found());
+    };
+    let gaps = gaps(
+        &mut tx,
+        workspace,
+        Some(&first.provider),
+        first.first_read_at,
+        Utc::now(),
+    )
+    .await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(SystemAccountHistory {
+        access: member,
+        entries,
+        gaps,
+    }))
+}
+
+/// Adds a complete read that `system_accounts` already holds. An entry goes on only when the read
+/// before was of the same connection and said the same, whatever happened in between.
+pub(super) async fn record(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    scope: &str,
+    read_at: DateTime<Utc>,
+) -> Result<(), AppError> {
+    for statement in [
+        "UPDATE system_account_history past
+         SET last_read_at = $4, account = kept.account, user_name = kept.user_name,
+             display_name = kept.display_name, email = kept.email,
+             linked_members = kept.linked_members, reach = kept.reach
+         FROM system_accounts kept
+         WHERE (kept.workspace_id, kept.provider, kept.last_listed_at) = ($1, $2, $4)
+           AND (past.workspace_id, past.provider, past.account_key, past.scope)
+               = ($1, $2, kept.account_key, $3)
+           AND past.last_read_at = (SELECT max(read_at) FROM system_account_reads
+                                    WHERE (workspace_id, provider) = ($1, $2) AND read_at < $4)
+           AND past.blocked = kept.blocked
+           AND past.roles = ARRAY(SELECT DISTINCT role COLLATE \"C\"
+                                  FROM unnest(kept.roles) AS role ORDER BY 1)",
+        "INSERT INTO system_account_history
+             (workspace_id, provider, scope, account_key, account, user_name, display_name, email,
+              linked_members, roles, reach, blocked, first_read_at, last_read_at, erased_person_id)
+         SELECT $1, $2, $3, kept.account_key, kept.account, kept.user_name, kept.display_name,
+                kept.email, kept.linked_members,
+                ARRAY(SELECT DISTINCT role COLLATE \"C\" FROM unnest(kept.roles) AS role ORDER BY 1),
+                kept.reach, kept.blocked, $4, $4, kept.erased_person_id
+         FROM system_accounts kept
+         WHERE (kept.workspace_id, kept.provider, kept.last_listed_at) = ($1, $2, $4)
+           AND NOT EXISTS (
+               SELECT 1 FROM system_account_history past
+               WHERE (past.workspace_id, past.provider, past.account_key, past.last_read_at)
+                     = ($1, $2, kept.account_key, $4))",
+        "INSERT INTO system_account_reads (workspace_id, provider, scope, read_at)
+         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(provider.as_str())
+            .bind(scope)
+            .bind(read_at)
+            .execute(&mut *db)
+            .await
+            .map_err(database_unavailable)?;
+    }
+    Ok(())
+}
+
+/// Clears the details of erased people from what is kept, and drops what is older than it is kept.
+/// An open legal hold on people's records keeps every old entry of the workspace.
+pub(super) async fn tidy(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), AppError> {
+    clear_erased(&mut *db, workspace, Some(provider)).await?;
+    for (table, column) in [
+        ("system_account_history", "last_read_at"),
+        ("system_account_reads", "read_at"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table}
+             WHERE (workspace_id, provider) = ($1, $2)
+               AND {column} < statement_timestamp() - make_interval(months => $3)
+               AND NOT EXISTS (
+                   SELECT 1 FROM evidence_legal_holds hold
+                   WHERE hold.workspace_id = $1 AND hold.evidence_class = 'people_records'
+                     AND hold.released_at IS NULL)"
+        )))
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(KEPT_MONTHS)
+        .execute(&mut *db)
+        .await
+        .map_err(database_unavailable)?;
+    }
+    Ok(())
+}
+
+/// Takes the names, logins and roles out of the entries an erasure marked, once the list of accounts
+/// no longer holds the account. How far its role reached and when stay, under no name, so that a
+/// month still counts everyone who had high access. The mark goes when the account is listed for
+/// somebody who works here. An open legal hold on the person keeps the details.
+pub(crate) async fn clear_erased(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Option<Provider>,
+) -> Result<(), AppError> {
+    for statement in [
+        "UPDATE system_account_history past SET erased_person_id = NULL
+         FROM system_accounts kept
+         WHERE past.workspace_id = $1 AND ($2::text IS NULL OR past.provider = $2)
+           AND past.erased_person_id IS NOT NULL AND kept.erased_person_id IS NULL
+           AND (kept.workspace_id, kept.provider, kept.account_key)
+               = (past.workspace_id, past.provider, past.account_key)"
+            .to_owned(),
+        format!(
+            "UPDATE system_account_history account
+             SET account_key = 'erased:' || account.id, account = NULL, user_name = NULL,
+                 display_name = NULL, email = NULL, linked_members = '{{}}', roles = '{{}}'
+             WHERE account.workspace_id = $1 AND ($2::text IS NULL OR account.provider = $2)
+               AND account.erased_person_id IS NOT NULL AND account.account IS NOT NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM system_accounts kept
+                   WHERE (kept.workspace_id, kept.provider, kept.account_key)
+                         = (account.workspace_id, account.provider, account.account_key))
+               AND NOT EXISTS (
+                   SELECT 1 FROM evidence_legal_holds hold
+                   WHERE hold.workspace_id = account.workspace_id
+                     AND hold.evidence_class = 'people_records' AND hold.released_at IS NULL
+                     AND (hold.record_id IS NULL OR EXISTS (
+                         SELECT 1 FROM policy_directory_people person
+                         WHERE person.workspace_id = account.workspace_id
+                           AND hold.record_id IN ('person:' || person.id, 'member:' || person.member_id)
+                           AND (person.id = account.erased_person_id OR {PERSON_ACCOUNT}))))"
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .bind(workspace)
+            .bind(provider.map(Provider::as_str))
+            .execute(&mut *db)
+            .await
+            .map_err(database_unavailable)?;
+    }
+    Ok(())
+}

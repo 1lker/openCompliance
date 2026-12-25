@@ -47,7 +47,7 @@
 //!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one locks
 //!     the workspace's `people_sources` row and then its `system_account_sources` rows
 //!     (`provider COLLATE "C" ASC`) before it, as `PR.17` does, and then writes its
-//!     `system_accounts` and `policy_directory_people` rows, before the member's `access_events`
+//!     `system_accounts`, `system_account_history` and `policy_directory_people` rows, before the member's `access_events`
 //!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
 //!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
@@ -213,7 +213,7 @@ impl From<TombstoneRow> for RetentionTombstone {
 }
 
 use super::types::RetentionBlocker;
-use crate::system_accounts::PERSON_ACCOUNT as SYSTEM_ACCOUNT;
+use crate::system_accounts::{PERSON_ACCOUNT as SYSTEM_ACCOUNT, history as system_account_history};
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
     match class {
@@ -1891,6 +1891,10 @@ async fn erase_person_details(
             "UPDATE system_accounts account SET erased_person_id = person.id
              FROM policy_directory_people person WHERE {accounts}"
         ),
+        format!(
+            "UPDATE system_account_history account SET erased_person_id = person.id
+             FROM policy_directory_people person WHERE {accounts}"
+        ),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))
             .bind(workspace_id)
@@ -1899,6 +1903,7 @@ async fn erase_person_details(
             .await
             .map_err(database_unavailable)?;
     }
+    system_account_history::clear_erased(&mut *connection, workspace_id, None).await?;
     let name: Option<String> = sqlx::query_scalar(
         "UPDATE policy_directory_people person
          SET display_name = COALESCE(left(person.member_id, 160), 'Person ' || person.id),

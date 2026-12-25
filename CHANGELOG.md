@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **People > Accounts** answers who had which role in a past month. Choose the month instead of **Now**; an account's side
+  panel has its **History**. It starts with the last read before this update, names the times a system was not read, and is
+  kept for three years. Migration `0911_system_account_history` ([People](docs/people.md#who-had-access-in-a-past-month)).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.

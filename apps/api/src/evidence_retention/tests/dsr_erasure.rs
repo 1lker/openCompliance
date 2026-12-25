@@ -823,6 +823,11 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                  first_listed_at, last_listed_at, closed_at)
              VALUES ('{workspace}', 'slack', 'closed', 'hire', 'secret.hire@example.test', 'usual', now() - interval '2 days', now() - interval '2 days', now()),
                     ('{workspace}', 'slack', 'open', 'hire', 'secret.hire@example.test', 'usual', now(), now(), NULL);
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
+                 blocked, first_read_at, last_read_at)
+             SELECT workspace_id, provider, repeat('0', 64), account_key, account, email, '{{admin}}', 'high', false,
+                    first_listed_at, last_listed_at
+             FROM system_accounts WHERE workspace_id = '{workspace}';
          INSERT INTO okta_admin_accounts (workspace_id, user_id, login)
              VALUES ('{workspace}', 'o1', 'secret.admin@example.test');
          INSERT INTO entra_admin_accounts (workspace_id, object_id, display_name)
@@ -927,6 +932,12 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     let left: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM people_source_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
               + (SELECT count(*) FROM system_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
+              -- That somebody had high access stays, without who it was.
+              + (SELECT 1 - count(*) FROM system_account_history
+                 WHERE workspace_id = $1 AND account IS NULL AND email IS NULL AND roles = '{}' AND reach = 'high')
+              + (SELECT count(*) FROM system_account_history
+                 WHERE workspace_id = $1 AND account IS NOT NULL
+                   AND (account_key <> 'open' OR erased_person_id IS NULL))
               + (SELECT count(*) FROM okta_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM entra_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM policy_distribution_requests

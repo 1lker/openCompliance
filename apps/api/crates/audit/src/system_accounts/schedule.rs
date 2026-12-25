@@ -13,7 +13,7 @@ use open_compliance_connectors::{
 use open_compliance_core::{canonical_json::sha256_hex, installation_identity};
 use sqlx::PgConnection;
 
-use super::{PERSON_ACCOUNT, reach::RoleReach};
+use super::{PERSON_ACCOUNT, history, reach::RoleReach};
 use crate::{
     AppError, AppState,
     access::DEMO_WORKSPACE,
@@ -343,6 +343,14 @@ async fn keep(
     .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
+    history::record(
+        &mut *db,
+        workspace,
+        provider,
+        &connection.scope,
+        snapshot.fetched_at,
+    )
+    .await?;
     remove_dropped(&mut *db, workspace, provider, true).await?;
     sqlx::query(
         "UPDATE system_account_sources
@@ -403,8 +411,8 @@ async fn remove_dropped(
     .bind(workspace)
     .bind(provider.as_str())
     .bind(is_connected)
-    .execute(db)
+    .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    Ok(())
+    history::tidy(db, workspace, provider).await
 }
