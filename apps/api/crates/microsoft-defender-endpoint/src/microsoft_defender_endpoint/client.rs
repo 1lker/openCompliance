@@ -594,112 +594,146 @@ impl DefenderClient {
     /// Lists every machine in the tenant from `GET /api/machines?$top=10000` using `$skip` in
     /// steps of [`PAGE_SIZE`] (and following same-origin `@odata.nextLink` if a response carries
     /// one).
+    ///
+    /// The `$skip` listing states no total. A machine that left it while the pages were read moved
+    /// one not read yet onto an earlier page, so the pages before the last are read once more: a
+    /// machine that is new there was missed. It is judged too, and the list ends as a pagination
+    /// gap.
     pub async fn machines(&self, token: &AccessToken, deadline: Instant) -> Listing<Machine> {
         let mut url = self.machines_page_url(0);
         let mut seen = BTreeSet::from([url.to_string()]);
         let mut items = Vec::new();
-        let mut page_index = 0usize;
+        let mut first = true;
         let mut skip = 0usize;
         let mut followed_next_link = false;
 
-        loop {
-            let first = page_index == 0;
-            let error = match self
-                .send_request(
-                    Method::GET,
-                    &url,
-                    token,
-                    None,
-                    false,
-                    first,
-                    SourceError::NoMachinesInRetention,
-                    REQUEST_TIMEOUT,
-                    DEFAULT_MAX_BODY_BYTES,
-                    deadline,
-                )
-                .await
+        let error = loop {
+            let (machines, next_link) = match self.machines_page(&url, token, first, deadline).await
             {
-                Ok(bytes) => match serde_json::from_slice::<MachinesPage>(&bytes) {
-                    Ok(page) => {
-                        let page_len = page.value.len();
-                        let mut parsed = Vec::with_capacity(page_len);
-                        for raw in page.value {
-                            let id = sanitize_text(&raw.id);
-                            if id.is_empty() {
-                                return Listing {
-                                    items,
-                                    error: Some(if first {
-                                        SourceError::InvalidResponse
-                                    } else {
-                                        SourceError::PaginationGap
-                                    }),
-                                };
-                            }
-                            parsed.push(Machine {
-                                id,
-                                computer_dns_name: raw.computer_dns_name,
-                                aad_device_id: raw.aad_device_id,
-                                os_platform: raw.os_platform,
-                                version: raw.version,
-                                onboarding_status: raw.onboarding_status,
-                                health_status: raw.health_status,
-                                last_seen: parse_timestamp(raw.last_seen),
-                                exposure_level: raw.exposure_level,
-                                device_value: raw.device_value,
-                                machine_tags: raw
-                                    .machine_tags
-                                    .unwrap_or_default()
-                                    .into_iter()
-                                    .map(|tag| sanitize_text(&tag))
-                                    .filter(|tag| !tag.is_empty())
-                                    .collect(),
-                            });
-                        }
-                        items.extend(parsed);
-                        match page.next_link {
-                            Some(Value::String(next)) => {
-                                if let Some(next_url) =
-                                    resolve_next_link(&self.api_origin, &mut seen, &next)
-                                {
-                                    url = next_url;
-                                    followed_next_link = true;
-                                    page_index += 1;
-                                    continue;
-                                }
-                                SourceError::PaginationGap
-                            }
-                            None | Some(Value::Null) => {
-                                if page_len < PAGE_SIZE {
-                                    return Listing { items, error: None };
-                                }
-                                if followed_next_link || page_len > PAGE_SIZE {
-                                    SourceError::PaginationGap
-                                } else if let Some(next_skip) = skip.checked_add(page_len) {
-                                    let next_url = self.machines_page_url(next_skip);
-                                    if seen.insert(next_url.to_string()) {
-                                        skip = next_skip;
-                                        url = next_url;
-                                        page_index += 1;
-                                        continue;
-                                    }
-                                    SourceError::PaginationGap
-                                } else {
-                                    SourceError::PaginationGap
-                                }
-                            }
-                            Some(_) => SourceError::PaginationGap,
-                        }
-                    }
-                    Err(_) if first => SourceError::InvalidResponse,
-                    Err(_) => SourceError::PaginationGap,
-                },
-                Err(error) => map_paginated_error(error, first),
+                Ok(page) => page,
+                Err(error) => break error,
             };
-            return Listing {
-                items,
-                error: Some(error),
-            };
+            let page_len = machines.len();
+            items.extend(machines);
+            first = false;
+            match next_link {
+                Some(Value::String(next)) => {
+                    let Some(next_url) = resolve_next_link(&self.api_origin, &mut seen, &next)
+                    else {
+                        break SourceError::PaginationGap;
+                    };
+                    url = next_url;
+                    followed_next_link = true;
+                }
+                None | Some(Value::Null) if page_len < PAGE_SIZE => {
+                    let earlier = if followed_next_link { 0 } else { skip };
+                    let error = self
+                        .machines_missed(&mut items, earlier, token, deadline)
+                        .await
+                        .then_some(SourceError::PaginationGap);
+                    return Listing { items, error };
+                }
+                None | Some(Value::Null) if !followed_next_link && page_len == PAGE_SIZE => {
+                    let Some(next_skip) = skip.checked_add(page_len) else {
+                        break SourceError::PaginationGap;
+                    };
+                    skip = next_skip;
+                    url = self.machines_page_url(skip);
+                }
+                _ => break SourceError::PaginationGap,
+            }
+        };
+        Listing {
+            items,
+            error: Some(error),
         }
+    }
+
+    /// Reads the machine pages that start before `end` once more and adds the machines that were
+    /// missed. Says whether there were any, or whether a page could not be read again.
+    async fn machines_missed(
+        &self,
+        items: &mut Vec<Machine>,
+        end: usize,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> bool {
+        let mut known: BTreeSet<String> = items.iter().map(|machine| machine.id.clone()).collect();
+        let mut missed = false;
+        for skip in (0..end).step_by(PAGE_SIZE) {
+            let url = self.machines_page_url(skip);
+            let Ok((machines, _)) = self.machines_page(&url, token, false, deadline).await else {
+                missed = true;
+                continue;
+            };
+            for machine in machines {
+                if known.insert(machine.id.clone()) {
+                    items.push(machine);
+                    missed = true;
+                }
+            }
+        }
+        missed
+    }
+
+    /// One page of machines, with the link to the next one if the answer carries any.
+    async fn machines_page(
+        &self,
+        url: &Url,
+        token: &AccessToken,
+        first: bool,
+        deadline: Instant,
+    ) -> Result<(Vec<Machine>, Option<Value>), SourceError> {
+        let bytes = self
+            .send_request(
+                Method::GET,
+                url,
+                token,
+                None,
+                false,
+                first,
+                SourceError::NoMachinesInRetention,
+                REQUEST_TIMEOUT,
+                DEFAULT_MAX_BODY_BYTES,
+                deadline,
+            )
+            .await
+            .map_err(|error| map_paginated_error(error, first))?;
+        let invalid = || {
+            if first {
+                SourceError::InvalidResponse
+            } else {
+                SourceError::PaginationGap
+            }
+        };
+        let page = serde_json::from_slice::<MachinesPage>(&bytes).map_err(|_| invalid())?;
+        let mut machines = Vec::with_capacity(page.value.len());
+        for raw in page.value {
+            let id = sanitize_text(&raw.id);
+            if id.is_empty() {
+                return Err(invalid());
+            }
+            machines.push(Machine {
+                id,
+                computer_dns_name: raw.computer_dns_name,
+                aad_device_id: raw.aad_device_id,
+                os_platform: raw.os_platform,
+                version: raw.version,
+                onboarding_status: raw.onboarding_status,
+                health_status: raw.health_status,
+                last_seen: parse_timestamp(raw.last_seen),
+                exposure_level: raw.exposure_level,
+                device_value: raw.device_value,
+                machine_tags: raw
+                    .machine_tags
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|tag| sanitize_text(&tag))
+                    .filter(|tag| !tag.is_empty())
+                    .collect(),
+            });
+        }
+        Ok((machines, page.next_link))
     }
 
     /// Lists unresolved Microsoft Defender for Endpoint alerts from Microsoft Graph

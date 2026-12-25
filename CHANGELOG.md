@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
+  when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
+  several pages are read a second time. A missed host, volume or machine is judged too and can fail the test.
 - The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
   **Export CSV** before.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
