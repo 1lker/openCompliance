@@ -1003,6 +1003,53 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "{request}"
     );
     assert_eq!(request["request"]["erasureKeptCount"], 4, "{request}");
+    // An administrator removes one that has closed, unless a legal hold covers it; an open one stays.
+    let kept_id = |state: &str| {
+        request["request"]["erasureKeptAccounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|account| account["provider"] == "slack" && account["state"] == state)
+            .unwrap()["id"]
+            .clone()
+    };
+    let hold: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_legal_holds (workspace_id, evidence_class, title, reason, placed_by_member_id, request_id)
+         VALUES ($1, 'people_records', 'Synthetic hold', 'Synthetic hold', 'operator', 'kept-hold') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (account, expected, answer) in [
+        (kept_id("open"), StatusCode::CONFLICT, "kept_account_open"),
+        (kept_id("closed"), StatusCode::CONFLICT, "legal_hold_active"),
+        (kept_id("closed"), StatusCode::OK, ""),
+        (kept_id("closed"), StatusCode::NOT_FOUND, "not_found"),
+    ] {
+        if expected == StatusCode::OK {
+            sqlx::query(
+                "UPDATE evidence_legal_holds
+                 SET released_at = now(), released_by_member_id = 'operator', release_reason = 'Synthetic release'
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&workspace)
+            .bind(hold)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let body =
+            json!({ "workspaceId": workspace, "memberId": "operator", "accountId": account });
+        let path = format!("{request_path}/erasure/kept-accounts/remove");
+        let (status, removed) = send_json(&app, Method::POST, &path, &operator, Some(body)).await;
+        assert_eq!(status, expected, "{removed}");
+        if status == StatusCode::OK {
+            assert_eq!(removed["request"]["erasureKeptCount"], 3, "{removed}");
+        } else {
+            assert_eq!(removed["error"], answer, "{removed}");
+        }
+    }
     // The notices stay under the entry's number, and the namesake's are untouched.
     let named: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT count(*) FILTER (WHERE stored LIKE '%Secret Hire%'),

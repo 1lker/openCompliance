@@ -237,6 +237,7 @@ define_openapi! {
         data_subject_requests::export,
         data_subject_requests::select_for_engagement,
         data_subject_requests::remove_from_engagement,
+        data_subject_requests::remove_kept_account,
         data_subject_requests::execute_erasure,
         trust_center::overview,
         trust_center::update_settings,

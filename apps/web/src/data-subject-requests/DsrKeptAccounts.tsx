@@ -1,11 +1,21 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { systemName } from "../access-reviews/accountText";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
 import { InlineFacts, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import type { DsrKeptAccount } from "./types";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { dsrErrorKey, dsrKeys, removeDsrKeptAccount } from "./api";
+import { formatDate } from "./format";
+import type { DataSubjectRequestDetail, DsrKeptAccount } from "./types";
 
 /** How People > Accounts names each state. */
 const STATE_KEYS = {
@@ -16,30 +26,90 @@ const STATE_KEYS = {
 } as const satisfies Record<DsrKeptAccount["state"], string>;
 
 /**
- * The accounts an erasure left in place, because somebody else has the same email address. A person decides about them.
- * Whoever may not read people records learns only that there are some.
+ * The accounts an erasure left in place, because somebody else has the same email address. A person decides about them
+ * and can remove one once it has closed. Whoever may not read people records learns only that there are some.
  */
-export function DsrKeptAccounts({ accounts, count }: { accounts: DsrKeptAccount[]; count: number }) {
+export function DsrKeptAccounts({ access, request, onAccessChange }: {
+  access: WorkspaceAccess;
+  request: DataSubjectRequestDetail;
+  onAccessChange: (error?: ApiError) => void;
+}) {
   const { t } = useTranslation(["privacy", "people"]);
-  if (count === 0) return null;
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const [removing, setRemoving] = useState<DsrKeptAccount>();
+  const detailKey = dsrKeys.detail(access, request.id);
+  const removal = useMutation({
+    mutationFn: (accountId: string) =>
+      removeDsrKeptAccount(access, request.id, accountId, withRequestTimeout()),
+    onSuccess: (response) => {
+      queryClient.setQueryData(detailKey, response);
+      setRemoving(undefined);
+      toast.done(t("dsr.keptAccountRemoved"));
+    },
+    onError: (failure) => {
+      if (isAuthError(failure)) onAccessChange(failure);
+      // It is gone or open again, so the list on the screen is out of date.
+      else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 409)) {
+        void queryClient.invalidateQueries({ queryKey: detailKey });
+      }
+    },
+  });
+  const accounts = request.erasureKeptAccounts;
+  if (request.erasureKeptCount === 0 && !removing) return null;
   return (
     <TightStack>
       <Heading level={3}>{t("dsr.keptAccounts")}</Heading>
       <Text color="secondary">{t(accounts.length > 0 ? "dsr.keptAccountsHint" : "dsr.keptAccountsHidden")}</Text>
       {accounts.length > 0 && (
         <Rows aria-label={t("dsr.keptAccounts")}>
-          {accounts.map(({ id, provider, account, state }) => (
+          {accounts.map((kept) => (
             <ListItem
-              key={id}
+              key={kept.id}
               align="first-line"
-              label={<Mark kind="connector" id={provider} inline lazy>{systemName(provider)}</Mark>}
-              description={(
-                <InlineFacts items={[<bdi key="account">{account}</bdi>, t(STATE_KEYS[state], { ns: "people" })]} />
+              label={(
+                <Mark kind="connector" id={kept.provider} inline lazy>{systemName(kept.provider)}</Mark>
               )}
+              description={(
+                <InlineFacts
+                  items={[
+                    <bdi key="account">{kept.account}</bdi>,
+                    t(STATE_KEYS[kept.state], { ns: "people" }),
+                    kept.since && t(kept.fromPeopleSource ? "dsr.keptAccountCreated" : "dsr.keptAccountFirstSeen", {
+                      date: formatDate(kept.since),
+                    }),
+                    kept.fromPeopleSource ? t("dsr.keptAccountSource") : false,
+                  ]}
+                />
+              )}
+              endContent={kept.removable ? (
+                <MoreMenu
+                  label={t("dsr.keptAccountActions", { account: `${systemName(kept.provider)}, ${kept.account}` })}
+                  alignment="end"
+                  items={[{
+                    label: t("dsr.keptAccountRemove"),
+                    variant: "destructive",
+                    onClick: () => { removal.reset(); setRemoving(kept); },
+                  }]}
+                />
+              ) : undefined}
             />
           ))}
         </Rows>
       )}
+      <ConfirmDialog
+        cancelLabel={t("actions.cancel")}
+        isOpen={removing !== undefined}
+        title={t("dsr.keptAccountConfirm")}
+        description={t("dsr.keptAccountConfirmHint")}
+        items={removing ? [`${systemName(removing.provider)}: ${removing.account}`] : undefined}
+        actionLabel={t("dsr.keptAccountRemove")}
+        actionVariant="destructive"
+        isBusy={removal.isPending}
+        error={removal.isError ? t(dsrErrorKey(removal.error, "dsr.keptAccountRemoveFailed")) : undefined}
+        onClose={() => setRemoving(undefined)}
+        onConfirm={() => { if (removing) removal.mutate(removing.id); }}
+      />
     </TightStack>
   );
 }

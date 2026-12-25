@@ -141,6 +141,8 @@ const reasonKeys: Record<string, string> = {
   invalid_remediation_owner: "dsr.chooseOperator",
   remediation_conflict: "dsr.taskAlreadyClosed",
   remediation_fix_recorded: "dsr.verifyFix",
+  kept_account_open: "dsr.keptAccountOpen",
+  legal_hold_active: "dsr.keptAccountHeld",
   retention_legal_basis_required: "dsr.retentionBasisRequired",
   evidence_tombstoned: "dsr.alreadyErased",
   request_id_reused: "dsr.conflict",
@@ -583,6 +585,9 @@ function decodeKeptAccount(value: unknown): DsrKeptAccount {
     provider: requireString(row.provider, "keptAccount.provider"),
     account: requireString(row.account, "keptAccount.account"),
     state: requireEnum(row.state, SYSTEM_ACCOUNT_STATES, "keptAccount.state"),
+    fromPeopleSource: requireBool(row.fromPeopleSource, "keptAccount.fromPeopleSource"),
+    since: optionalString(row.since, "keptAccount.since"),
+    removable: requireBool(row.removable, "keptAccount.removable"),
   };
 }
 
@@ -1146,6 +1151,21 @@ export function executeDsrErasure(
     signal,
     "POST",
     true,
+  );
+}
+
+/** Removes an account that an erasure kept, once it has closed. */
+export function removeDsrKeptAccount(
+  access: WorkspaceAccess,
+  id: string,
+  accountId: string,
+  signal: AbortSignal,
+): Promise<DataSubjectRequestDetailResponse> {
+  return postJson(
+    `/api/data-subject-requests/${encodeURIComponent(id)}/erasure/kept-accounts/remove`,
+    { workspaceId: access.workspaceId, memberId: access.memberId, accountId },
+    decodeDetailResponse,
+    signal,
   );
 }
 

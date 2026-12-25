@@ -492,6 +492,7 @@ define_error_codes! {
     JumpcloudSealUnavailable => "jumpcloud_seal_unavailable",
     JumpcloudUnavailable => "jumpcloud_unavailable",
     KandjiRunInProgress => "kandji_run_in_progress",
+    KeptAccountOpen => "kept_account_open",
     Knowbe4RunInProgress => "knowbe4_run_in_progress",
     LastOperator => "last_operator",
     LeadReviewerRequired => "lead_reviewer_required",

@@ -39,10 +39,10 @@ pub use types::{
     DsrSystemAssignment, DsrSystemExecutionStatus, DsrSystemExecutionUpdate, DsrTimelinessSummary,
     DsrVerificationStatus, DsrWorkflowSteps, ErasureTarget, ExecuteDsrErasureRequest,
     ExportDsrRequest, ExtendDsrDeadline, ListDsrEventsQuery, ListDsrQuery, PauseDsrClock,
-    RESPONSE_BODY_LIMIT, ReassignDsrSystemTaskOwner, RecordDsrResponse, RequesterDetails,
-    RequesterDetailsInput, RequesterDetailsResponse, ResumeDsrClock, RetainedLegalBasisInput,
-    SelectDsrEngagement, UpdateDataSubjectRequest, UpdateDsrIdentity, UpdateDsrSettings,
-    UpdateDsrWorkflow, WORKFLOW_BODY_LIMIT,
+    RESPONSE_BODY_LIMIT, ReassignDsrSystemTaskOwner, RecordDsrResponse,
+    RemoveDsrKeptAccountRequest, RequesterDetails, RequesterDetailsInput, RequesterDetailsResponse,
+    ResumeDsrClock, RetainedLegalBasisInput, SelectDsrEngagement, UpdateDataSubjectRequest,
+    UpdateDsrIdentity, UpdateDsrSettings, UpdateDsrWorkflow, WORKFLOW_BODY_LIMIT,
 };
 
 fn due_soon_extension(window: Option<Extension<DueSoonWindow>>) -> Option<DueSoonWindow> {
@@ -1127,6 +1127,50 @@ pub async fn remove_from_engagement(
     }
 
     store::remove_from_engagement(&mut tx, &member, dsr_id, &engagement_id).await?;
+    let settings =
+        store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let can_privacy = member.has_privacy();
+    Ok(Json(DataSubjectRequestDetailResponse {
+        access: member,
+        can_read_requester_details: can_privacy,
+        can_manage: can_privacy,
+        settings,
+        request,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/data-subject-requests/{id}/erasure/kept-accounts/remove",
+    operation_id = "removeDataSubjectRequestKeptAccount",
+    description = "Removes an account that an erasure of this request kept, once it has closed or only the history of accounts names it.",
+    params(("id" = String, Path, description = "Data subject request ID")),
+    request_body = RemoveDsrKeptAccountRequest,
+    responses(
+        (status = 200, description = "The request without the account", body = DataSubjectRequestDetailResponse),
+        (status = 400, description = "Invalid ID or body", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "role_not_allowed: the privacy capability and workspace administration are required", body = ApiError),
+        (status = 404, description = "No such request or kept account in this workspace", body = ApiError),
+        (status = 409, description = "kept_account_open: the account has not closed; legal_hold_active: a legal hold covers it", body = ApiError),
+        (status = 500, description = "Database unavailable", body = ApiError)
+    )
+)]
+pub async fn remove_kept_account(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RemoveDsrKeptAccountRequest>, JsonRejection>,
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let dsr_id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    store::remove_kept_account(&mut tx, &member, dsr_id, &input.account_id).await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =

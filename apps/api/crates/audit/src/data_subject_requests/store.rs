@@ -40,7 +40,7 @@ use crate::{
         },
         compute_original_digest, delete_record_to_tombstone, document_titles,
         engine::{TombstoneRow, lock_lifecycle_exclusive, lock_rule_shared},
-        evaluate_blockers, lookup_record, reads_class, shared_accounts,
+        evaluate_blockers, lock_people_sources, lookup_record, reads_class, shared_accounts,
         types::{CanonicalLockKey, EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
     },
     limits::TEXT_MAX,
@@ -3254,7 +3254,10 @@ async fn load_dsr_kept_accounts(
          SELECT 'listed:' || account.id AS id, account.provider, account.account,
                 CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
                      WHEN account.blocked THEN 'blocked'
-                     WHEN account.last_listed_at < source.read_at THEN 'unlisted' ELSE 'open' END AS state
+                     WHEN account.last_listed_at < source.read_at THEN 'unlisted' ELSE 'open' END AS state,
+                false AS from_people_source,
+                (account.first_listed_at AT TIME ZONE 'UTC')::date AS since,
+                account.closed_at IS NOT NULL AS removable
          FROM system_accounts account
          JOIN system_account_sources source USING (workspace_id, provider)
          WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
@@ -3271,7 +3274,11 @@ async fn load_dsr_kept_accounts(
                                   SELECT 1 FROM system_account_reads later
                                   WHERE (later.workspace_id, later.provider) = ($1, account.provider)
                                     AND later.read_at > account.last_read_at))
-                         THEN 'closed' ELSE 'unlisted' END
+                         THEN 'closed' ELSE 'unlisted' END,
+                    false,
+                    (min(account.first_read_at) OVER (PARTITION BY account.provider, account.account_key)
+                        AT TIME ZONE 'UTC')::date,
+                    true
              FROM system_account_history account
              WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
                AND account.account IS NOT NULL
@@ -3284,7 +3291,8 @@ async fn load_dsr_kept_accounts(
          UNION ALL
          SELECT 'source:' || account.provider || ':' || account.account_id, account.provider,
                 COALESCE(account.email, account.account_id),
-                CASE account.state WHEN 'deleted' THEN 'closed' WHEN 'suspended' THEN 'blocked' ELSE 'open' END
+                CASE account.state WHEN 'deleted' THEN 'closed' WHEN 'suspended' THEN 'blocked' ELSE 'open' END,
+                true, account.created_on, account.state = 'deleted'
          FROM people_source_accounts account
          WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
            AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'source'
@@ -3294,6 +3302,178 @@ async fn load_dsr_kept_accounts(
     .bind(workspace_id)
     .bind(dsr_id)
     .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// SQL: the accounts each erasure of request `$2` in workspace `$1` found under a shared address, with
+/// the person it was for. Runs stored before that person was kept name them by the erased record.
+const SHARED_ACCOUNTS: &str = "SELECT accounts, run.recorded_at, COALESCE(
+         (accounts->>'person')::bigint,
+         (SELECT min(person.id) FROM jsonb_array_elements(run.response->'tombstones') AS tombstone
+          JOIN policy_directory_people person ON person.workspace_id = $1
+           AND tombstone->>'recordId' IN ('person:' || person.id, 'member:' || person.member_id))) AS person_id
+     FROM dsr_erasure_runs run
+     CROSS JOIN LATERAL jsonb_array_elements(run.response->'sharedAccounts') AS accounts
+     WHERE run.workspace_id = $1 AND run.dsr_id = $2";
+
+/// Removes an account an erasure kept, once it has closed or only the history of accounts names it:
+/// a person decided that it was the erased person's. Its row goes, and the entries of its history that
+/// carried the person's address lose the name, login and roles, as at an erasure. Entries under a name
+/// the erasure did not list stay. An open legal hold on somebody the account may belong to refuses it.
+pub async fn remove_kept_account(
+    connection: &mut PgConnection,
+    member: &Member,
+    dsr_id: i64,
+    account_id: &str,
+) -> Result<(), AppError> {
+    crate::evidence_retention::require_class_read_access(
+        member,
+        EvidenceRetentionClass::PeopleRecords,
+    )?;
+    let workspace_id = &member.workspace_id;
+    let anonymised: bool = sqlx::query_scalar(
+        "SELECT anonymised_at IS NOT NULL FROM data_subject_requests
+         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    if anonymised {
+        return Err(not_found());
+    }
+    lock_rule_shared(
+        &mut *connection,
+        workspace_id,
+        &[EvidenceRetentionClass::PeopleRecords],
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    lock_people_sources(&mut *connection, workspace_id).await?;
+    let account = load_dsr_kept_accounts(&mut *connection, workspace_id, dsr_id)
+        .await?
+        .into_iter()
+        .find(|account| account.id == account_id)
+        .ok_or_else(not_found)?;
+    if !account.removable {
+        return Err(conflict(ErrorCode::KeptAccountOpen));
+    }
+    if kept_account_is_held(&mut *connection, workspace_id, dsr_id, &account.id).await? {
+        return Err(conflict(ErrorCode::LegalHoldActive));
+    }
+    if account.from_people_source {
+        sqlx::query(
+            "DELETE FROM people_source_accounts
+             WHERE workspace_id = $1 AND state = 'deleted'
+               AND 'source:' || provider || ':' || account_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(&account.id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    } else {
+        for statement in [
+            format!("UPDATE system_account_history entry
+             SET erased_person_id = run.person_id
+             FROM system_account_history kept,
+                  ({SHARED_ACCOUNTS}) AS run
+             WHERE entry.workspace_id = $1 AND kept.workspace_id = $1
+               AND (kept.provider, kept.account_key) = (entry.provider, entry.account_key)
+               AND run.accounts->'past' @> to_jsonb(kept.id)
+               AND entry.account IS NOT NULL AND entry.erased_person_id IS NULL
+               AND (entry.provider, entry.account_key) IN (
+                   SELECT provider, account_key FROM system_accounts
+                   WHERE workspace_id = $1 AND 'listed:' || id = $3
+                   UNION ALL
+                   SELECT provider, account_key FROM system_account_history
+                   WHERE workspace_id = $1 AND 'past:' || id = $3)
+               AND (run.accounts->'past' @> to_jsonb(entry.id)
+                    -- A change of roles since the erasure began another entry of the same login.
+                    OR (entry.first_read_at > run.recorded_at
+                        AND (entry.account, entry.email) IS NOT DISTINCT FROM (kept.account, kept.email)))"),
+            "DELETE FROM system_accounts account
+             WHERE workspace_id = $1 AND (closed_at IS NOT NULL OR superseded_at IS NOT NULL)
+               AND $2::bigint IS NOT NULL
+               AND ('listed:' || id = $3 OR (provider, account_key) IN (
+                   SELECT provider, account_key FROM system_account_history
+                   WHERE workspace_id = $1 AND 'past:' || id = $3))".to_owned(),
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(statement))
+                .bind(workspace_id)
+                .bind(dsr_id)
+                .bind(&account.id)
+                .execute(&mut *connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+        crate::system_accounts::history::clear_erased(&mut *connection, workspace_id, None).await?;
+    }
+    let dsr_ref = dsr_id.to_string();
+    record_lifecycle_event(
+        connection,
+        LifecycleEvent {
+            workspace_id,
+            actor_member_id: &member.member_id,
+            kind: EVENT_DSR_ERASURE_EXECUTED,
+            evidence_class: Some(EvidenceRetentionClass::PeopleRecords),
+            target_kind: Some(TARGET_DSR_ERASURE),
+            target_ref: Some(&dsr_ref),
+            reason: Some("An account the erasure had kept was removed"),
+            audit_engagement_id: None,
+            metadata: json!({ "dsrId": dsr_ref, "keptAccountsRemoved": 1 }),
+        },
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+/// Whether an open legal hold covers people's records as a whole, the erased person or anybody whose
+/// member or address the kept account names.
+async fn kept_account_is_held(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    dsr_id: i64,
+    account_id: &str,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH kept AS (
+             SELECT provider, account_key FROM system_accounts
+             WHERE workspace_id = $1 AND 'listed:' || id = $3
+             UNION
+             SELECT provider, account_key FROM system_account_history
+             WHERE workspace_id = $1 AND 'past:' || id = $3),
+         named AS (
+             SELECT linked_members, ARRAY[lower(account), lower(user_name), lower(email)] AS addresses
+             FROM system_accounts JOIN kept USING (provider, account_key) WHERE workspace_id = $1
+             UNION ALL
+             SELECT linked_members, ARRAY[lower(account), lower(user_name), lower(email)]
+             FROM system_account_history JOIN kept USING (provider, account_key) WHERE workspace_id = $1
+             UNION ALL
+             SELECT '{{}}', ARRAY[lower(email)] FROM people_source_accounts
+             WHERE workspace_id = $1 AND 'source:' || provider || ':' || account_id = $3)
+         SELECT EXISTS (
+             SELECT 1 FROM evidence_legal_holds hold
+             WHERE hold.workspace_id = $1 AND hold.evidence_class = 'people_records'
+               AND hold.released_at IS NULL
+               AND (hold.record_id IS NULL OR EXISTS (
+                   SELECT 1 FROM policy_directory_people person
+                   WHERE person.workspace_id = $1
+                     AND hold.record_id IN ('person:' || person.id, 'member:' || person.member_id)
+                     AND (EXISTS (SELECT 1 FROM named
+                                  WHERE person.member_id = ANY(named.linked_members)
+                                     OR lower(btrim(person.email)) = ANY(named.addresses))
+                          OR EXISTS (
+                              SELECT 1 FROM ({SHARED_ACCOUNTS}) AS run WHERE run.person_id = person.id)))))"
+    )))
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .bind(account_id)
+    .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)
 }
