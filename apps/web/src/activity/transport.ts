@@ -511,8 +511,13 @@ const policyControlEventKinds: ReadonlySet<string> = new Set([
   "policy_control_link_restored",
 ]);
 
+/** An export of one check, an access review, or the evidence of a framework or a control. */
+const EVIDENCE_EXPORTED = "evidence_exported";
+
 function decodeControlTarget(kind: string, { controlId, controlRevision }: Record<string, unknown>): Pick<ActivityEvent, "controlId" | "controlRevision"> {
-  if (!controlEventLabels.has(kind) && !policyControlEventKinds.has(kind)) {
+  // An export names the control only when it took one control's evidence.
+  const isOtherExport = kind === EVIDENCE_EXPORTED && controlId == null && controlRevision == null;
+  if (isOtherExport || (!controlEventLabels.has(kind) && !policyControlEventKinds.has(kind) && kind !== EVIDENCE_EXPORTED)) {
     if ((controlId === undefined && controlRevision === undefined) || (controlId === null && controlRevision === null)) {
       return { controlId: null, controlRevision: null };
     }

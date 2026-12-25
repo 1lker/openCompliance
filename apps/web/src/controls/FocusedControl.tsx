@@ -12,6 +12,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useEvidenceExport } from "../evidence-archive/useEvidenceExport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { useWaitingItem } from "../evidence-items/useWaitingItem";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
@@ -108,6 +109,7 @@ export default function FocusedControl({
   const retireRequest = useRef<{ key: string; id: string } | null>(null);
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
   const queryClient = useQueryClient();
+  const evidenceExport = useEvidenceExport(access, control && { kind: "control", id: control.id, name: control.title });
   const toast = useActionToast();
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const headerReviewButton = useRef<HTMLButtonElement>(null);
@@ -527,8 +529,11 @@ export default function FocusedControl({
       },
     }]
     : [];
-  // Groups: other ways to add evidence, then control actions, then Retire alone and last.
-  const menuGroups: MenuItems[] = [addEvidenceItems, controlItems, retireItems];
+  // Groups: other ways to add evidence, then control actions, the evidence export, then Retire alone and last.
+  const exportItems = evidenceExport.open
+    ? [{ label: t("exportEvidence"), isDisabled: headerBusy, onClick: evidenceExport.open }]
+    : [];
+  const menuGroups: MenuItems[] = [addEvidenceItems, controlItems, exportItems, retireItems];
   const menuItems: MenuItems = menuGroups
     .filter((group) => group.length > 0)
     .flatMap((group, index) => (index > 0 ? [{ type: "divider" as const }, ...group] : group));
@@ -590,6 +595,7 @@ export default function FocusedControl({
       notice={notice}
       overlays={(
         <>
+          {evidenceExport.dialog}
           <OverlayPresence value={editing ?? null}>
             {(activeEditing) => (
               <ControlDefinitionForm

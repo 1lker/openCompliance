@@ -20,6 +20,10 @@ A document or check linked by mistake can be taken off the control with **Unlink
 
 When the title, objective or scope of a control changes, the documents linked to it keep counting and their rows say **Control changed, review the document**. Read the document again, then choose **Confirm still valid** in the menu of its row, or link another document.
 
+## Export a control's evidence
+
+Choose **Export evidence** in the control's menu to download its evidence as a ZIP, now or for a period. See [Export the evidence](framework-packs.md#export-the-evidence).
+
 ## Download the Statement of Applicability
 
 In **ISO 27001**, **Statement of Applicability**, choose **Export** on an approved version. PDF and Word are for reading, printing or handing to an auditor. They open with the version, its approval and the totals, then list the 93 Annex A controls in four tables: whether each applies, the reason, its status and the controls that cover it. JSON is for other tools.

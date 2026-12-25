@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 298] {
+fn writers() -> [Writer; 300] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -631,6 +631,20 @@ fn writers() -> [Writer; 298] {
             method: Method::POST,
             path: "/api/checks/missing/export",
             body: |workspace, _| json!({"workspaceId": workspace}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a control's evidence",
+            method: Method::POST,
+            path: "/api/controls/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a framework's evidence",
+            method: Method::POST,
+            path: "/api/framework-packs/custom/missing/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("evidence_exported"),
         },
         Writer {

@@ -6,6 +6,9 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useEvidenceExport } from "../evidence-archive/useEvidenceExport";
+import { packListName } from "../framework-packs/frameworkFamilies";
+import type { PackSummary } from "../framework-packs/transport";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -52,18 +55,22 @@ const SECTION_TITLES: Record<Iso27001Section, string> = {
 export default function Iso27001IsmsWorkspace({
   access,
   search,
+  pack,
   onNavigateSearch,
   onAccessChange,
   embeddedInFramework = false,
 }: {
   access: WorkspaceAccess;
   search: string;
+  /** The framework as its page names it, for the evidence export. */
+  pack: PackSummary;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
   embeddedInFramework?: boolean;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
+  const evidenceExport = useEvidenceExport(access, { kind: "framework", pack, name: packListName(pack) });
   const toast = useActionToast();
   const route = useMemo(() => parseIso27001Route(search), [search]);
   useRecordTitle(embeddedInFramework ? t("isoIEC27001", { value: SECTION_TITLES[route.section] }) : undefined);
@@ -340,12 +347,14 @@ export default function Iso27001IsmsWorkspace({
 
   // While no method is documented the page's one primary is Document method, and freezing a snapshot (which the server
   // allows without one) waits in the header's "..." for the same members.
-  const secondaryActions = data && route.section === "risks" && canManageRisk && !data.riskSummary.methodDocumented ? (
+  const riskMenu = data && route.section === "risks" && canManageRisk && !data.riskSummary.methodDocumented ? (
     <PageHeaderMenu
       label={t("moreRiskAssessmentActions")}
       items={[{ label: t("freezeSnapshot"), onClick: () => setFreezeSnapshotRequested(true) }]}
     />
   ) : undefined;
+
+  const secondaryActions = <>{evidenceExport.button}{riskMenu}</>;
 
   const hasSoa = Boolean(data?.soaSummary.latestApproved || data?.soaSummary.activeDraft);
   const showStandaloneGapsCount = Boolean(data && (hasSoa || data.gaps.length > 0));
@@ -443,6 +452,7 @@ export default function Iso27001IsmsWorkspace({
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       tabs={tabs}
+      overlays={evidenceExport.dialog}
       notice={data && readinessQuery.isError && !isEngagementNotFound && !isAuthError(readinessQuery.error) ? (
         <PageFailure
           kind="refresh"

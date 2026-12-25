@@ -1719,7 +1719,7 @@ pub async fn export(
     ))
 }
 
-fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
+pub(crate) fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
     let (title, content) = second_text::whole(
         &policy.title,
         policy.content.as_deref().unwrap_or(""),

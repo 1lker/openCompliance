@@ -383,6 +383,15 @@ pub const ADMINISTER_AND_OWN_CONTROLS: Admits = Admits {
     ]),
     external: &[],
 };
+/// Program management whose contribution reads every control: taking a framework's evidence away as
+/// files. Program management alone opens the framework, but not the files and results on its controls.
+pub const MANAGE_PROGRAM_AND_OWN_CONTROLS: Admits = Admits {
+    internal: Internal::HoldingAll(&[
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Contribution, Reach::OwnControls),
+    ]),
+    external: &[],
+};
 /// An administrator whose contribution reaches at least their assigned work: choosing evidence
 /// requests for an upload token, which never grants more than its creator can upload in the
 /// browser.

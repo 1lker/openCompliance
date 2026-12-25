@@ -4,12 +4,33 @@ use axum::extract::DefaultBodyLimit;
 use open_compliance_core::access::Role;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
-use open_compliance_core::route_guard::{self, ADMINISTER, Admits, ApiRoutes, MANAGE_PROGRAM};
+use open_compliance_core::route_guard::{
+    self, ADMINISTER, Admits, ApiRoutes, MANAGE_PROGRAM, MANAGE_PROGRAM_AND_OWN_CONTROLS,
+    OWN_CONTROLS,
+};
 
-use crate::{audit_engagement, handoff_package};
+use crate::{audit_engagement, evidence_archive, handoff_package};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/evidence-archive",
+            route_guard::get(
+                Members(MANAGE_PROGRAM_AND_OWN_CONTROLS),
+                evidence_archive::framework_summary,
+            )
+            .post(
+                Members(MANAGE_PROGRAM_AND_OWN_CONTROLS),
+                evidence_archive::framework_download,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-archive",
+            route_guard::get(Members(OWN_CONTROLS), evidence_archive::control_summary)
+                .post(Members(OWN_CONTROLS), evidence_archive::control_download)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
         .route(
             "/audit-programme",
             route_guard::get(Members(MANAGE_PROGRAM), audit_engagement::programme::list)

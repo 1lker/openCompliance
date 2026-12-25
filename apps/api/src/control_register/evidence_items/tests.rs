@@ -26,8 +26,24 @@ use crate::{
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const SOC2: &str = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+/// Largest answer a test reads.
+const DOWNLOAD_MAX: usize = 1024 * 1024;
 const ACCESS_REVIEW: &str = "access-review";
 const BACKGROUND_CHECKS: &str = "background-checks";
+
+/// Posts `body` and returns the answer's bytes as text, for a file whose entries are not compressed.
+async fn download(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, String) {
+    let request = Request::post(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), DOWNLOAD_MAX).await.unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
 
 struct Fixture {
     _root: TempDir,
@@ -758,6 +774,46 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     let readable = format!("/api/controls/{control}/document-pins/{newer_pin}/confirm");
     let (status, confirmed) = call(&f.app, &readable, Some(&holder), Some(as_holder)).await;
     assert_eq!(status, StatusCode::OK, "{confirmed}");
+
+    // The control's evidence as a ZIP, whose entries are stored as they are: each member gets the files they may
+    // open, and another workspace's control answers like a missing one.
+    let archive = format!("/api/controls/{control}/evidence-archive");
+    let hidden = format!("documents/{document}/v1/");
+    let open = format!("documents/{newer}/v1/");
+    for (member, cookie, reads_all) in [("operator", &f.operator, true), ("holder", &holder, false)]
+    {
+        let (_, summary) = call(&f.app, &archive, Some(cookie), None).await;
+        assert_eq!(
+            json!([summary["documents"], summary["leftOut"]]),
+            if reads_all {
+                json!([2, 0])
+            } else {
+                json!([1, 1])
+            },
+            "{summary}"
+        );
+        let body = json!({"workspaceId": f.workspace, "memberId": member});
+        let (status, zip) = download(&f.app, &archive, cookie, body).await;
+        assert_eq!(status, StatusCode::OK, "{zip}");
+        assert!(zip.contains(&open));
+        assert_eq!(zip.contains(&hidden), reads_all, "{member}");
+    }
+    let past = format!("{archive}?from=2020-01-01&to=2020-12-31");
+    let (_, summary) = call(&f.app, &past, Some(&f.operator), None).await;
+    assert_eq!(summary["documents"], 0, "{summary}");
+    let framework = format!("{SOC2}/evidence-archive");
+    let (_, summary) = call(&f.app, &framework, Some(&f.operator), None).await;
+    assert_eq!(summary["documents"], 2, "{summary}");
+    let (status, _) = call(&f.app, &framework, Some(&holder), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let as_other = json!({"workspaceId": other.workspace, "memberId": "operator"});
+    let foreign = download(&other.app, &archive, &other.operator, as_other.clone()).await;
+    let missing = "/api/controls/999999999/evidence-archive";
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        foreign,
+        download(&other.app, missing, &other.operator, as_other).await
+    );
     let (status, set_aside) = f
         .revise(
             &control,
