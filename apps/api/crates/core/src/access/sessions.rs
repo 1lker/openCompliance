@@ -103,25 +103,19 @@ pub async fn sign_in(
     let source_ip = throttle
         .as_ref()
         .map(|throttle| throttle.source_ip(peer, &headers));
-    if let (Some(throttle), Some(source)) = (throttle.as_ref(), source_ip)
-        && let Some(retry_after) = throttle.check_source(source)
-    {
-        return Err(ended::rate_limited_error(retry_after));
-    }
 
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let explicit_target = payload.explicit_target()?;
-    // A member's count limits further wrong codes that name them. A valid code always signs in:
-    // it is 256 random bits, which no count has to protect.
+    // Only refused codes are counted and limited, for the address they came from and the member
+    // they name. A valid code is 256 random bits, so no count has to protect it.
     let refuse = async |target: Option<&MemberTarget>| -> AppError {
         let Some((throttle, source)) = throttle.as_ref().zip(source_ip) else {
             return unauthorized();
         };
-        if let Some(retry_after) = target.and_then(|target| throttle.check_member(target)) {
-            // Still a failure of the address it came from.
-            if let Some(summary) = throttle.record_failure(source, None) {
-                signin_throttle::record_throttled_event(&state, &summary).await;
-            }
+        let limited = throttle
+            .check_source(source)
+            .or_else(|| target.and_then(|target| throttle.check_member(target)));
+        if let Some(retry_after) = limited {
             return ended::rate_limited_error(retry_after);
         }
         if let Some(summary) = throttle.record_failure(source, target) {

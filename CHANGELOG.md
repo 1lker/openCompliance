@@ -36,6 +36,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
   emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
   reader's language too.
+- Sign-in limits count failed attempts more exactly: valid codes apart from wrong ones, wrong passwords for an email
+  per address, and an IPv6 /64 as one address ([Sign-in throttling](docs/operations.md#sign-in-throttling)).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
@@ -100,8 +102,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   treatment work, and each risk in detail, in English.
 - Trust Center update emails and their confirmation come in the language the visitor read the page in, in all nine
   languages of the app. Migration `0634` widens the stored language; subscriptions made before keep theirs.
-- A valid sign-in link still works after repeated wrong codes for that member. The limit on attempts from the same
-  address still applies ([Sign-in throttling](docs/operations.md#sign-in-throttling)).
 - Invitation, sign-in link, password reset and company registration emails come in the reader's language, in all nine
   languages of the app: the one they chose in Settings, or else the workspace's default. A company that registers
   gets its emails, and its new workspace, in the language it read the registration page in. Migration `0635`.
