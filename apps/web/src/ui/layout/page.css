@@ -1739,6 +1739,13 @@ ol.oc-rows {
   }
 }
 
+/* With large text on a phone the two switches no longer fit side by side. */
+@container (width < 17rem) {
+  .oc-setting-control-pair[data-controls="3"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .oc-list-row-item[data-interactive="true"] {
   cursor: pointer;
 }
