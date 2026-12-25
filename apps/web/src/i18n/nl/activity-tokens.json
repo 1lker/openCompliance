@@ -640,6 +640,8 @@
     "passkey_removed": "Passkey verwijderd",
     "people_source_changed": "Bron van personen gewijzigd",
     "people_source_decided": "Accounts in de bron van personen beoordeeld",
+    "slack_messages_connected": "Directe Slack-berichten ingesteld",
+    "slack_messages_removed": "Directe Slack-berichten verwijderd",
     "email_settings_saved": "E-mailverzending ingesteld",
     "email_settings_removed": "E-mailverzending verwijderd",
     "password_reset_requested": "Herstellink voor wachtwoord aangevraagd",

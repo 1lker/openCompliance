@@ -1716,6 +1716,29 @@ ol.oc-rows {
   }
 }
 
+/* With a third control the two switches share a line above the menu until all three fit beside the label. */
+.oc-setting-control-pair[data-controls="3"] {
+  grid-template-columns: 9rem 6rem 16rem;
+}
+
+@container (width < 54rem) {
+  .oc-setting-control-pair[data-controls="3"] {
+    grid-template-columns: 9rem minmax(0, 1fr);
+    inline-size: 16rem;
+    max-inline-size: 100%;
+  }
+
+  .oc-setting-control-pair[data-controls="3"] > .oc-setting-control-pair-second {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width < 32rem) {
+  .oc-setting-control-pair[data-controls="3"] {
+    inline-size: auto;
+  }
+}
+
 .oc-list-row-item[data-interactive="true"] {
   cursor: pointer;
 }
