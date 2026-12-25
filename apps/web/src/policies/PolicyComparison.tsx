@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
+import { withShortPictures } from "../ui/forms/pictureAddress";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { nativeLanguageName } from "./secondText";
@@ -86,7 +87,7 @@ export function TextChanges({ changes, label }: { changes: Changes; label: strin
             color={change.kind === "removed" ? "secondary" : "primary"}
             hasStrikethrough={change.kind === "removed"}
           >
-            {change.text.replace(edgeNewlines, "")}
+            {withShortPictures(change.text.replace(edgeNewlines, ""))}
           </WrittenText>
         </TightStack>
       ))}

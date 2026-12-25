@@ -803,7 +803,9 @@
     "backupOverdue": "Backup notturno in ritardo",
     "trustCenterProofExpired": "Documento a supporto del Trust Center scaduto",
     "commentReply": "Risposta a un commento",
-    "requestedTaskFinished": "Attività richiesta completata"
+    "requestedTaskFinished": "Attività richiesta completata",
+    "returnedForChanges": "Rinviato per modifiche",
+    "retestReady": "Pronto per un nuovo test"
   },
   "inbox": {
     "accessEnded": "Non hai più accesso a questo record",
