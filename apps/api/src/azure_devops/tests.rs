@@ -1122,7 +1122,7 @@ async fn azure_devops_mid_run_branch_change_refuses_mismatched_checks_and_checkp
     let before = checkpoint().await;
     for (reviewers, expected) in [
         (
-            json!([{"id": CAROL_GUID, "vote": 10, "isContainer": false}]),
+            json!([{"id": CAROL_GUID, "vote": 10, "isContainer": false, "votedFor": []}]),
             Outcome::InsufficientEvidence,
         ),
         (json!([]), Outcome::Failed),
