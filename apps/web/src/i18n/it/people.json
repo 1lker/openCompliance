@@ -278,7 +278,7 @@
     "onboarding": "Inserimento",
     "addedBy": "Aggiunto da",
     "checklist": "Lista di controllo",
-    "noStepsHint": "Nessun passaggio si applica a questa data di inizio. Sceglierli in Passaggi di inserimento.",
+    "noStepsHint": "Nessun passaggio di inserimento si applica a questa persona. Scegliere i passaggi in Passaggi di inserimento.",
     "noSteps": "Nessun passaggio",
     "progress": "{{done}} di {{total}} fatti",
     "openPerson": "Apri persona",
