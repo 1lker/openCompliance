@@ -68,7 +68,11 @@
     "erase": "Effacer les coordonnées",
     "erased": "Coordonnées effacées",
     "refreshFailed": "Impossible d’actualiser les demandes d’accès",
-    "titleWithdrawn": "{{title}} (retiré)"
+    "titleWithdrawn": "{{title}} (retiré)",
+    "columnRequester": "Demandeur",
+    "columnDocuments": "Documents",
+    "columnActions": "Actions",
+    "columnAccess": "Accès"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
@@ -422,7 +426,11 @@
     "count_one": "{{value}} politique",
     "count_other": "{{value}} politiques",
     "count_many": "{{value}} politiques",
-    "status": "Statut"
+    "status": "Statut",
+    "publishHintHidden": "Le Trust Center est actuellement masqué. Dès qu’il sera visible, toute personne disposant du lien pourra lire et télécharger la révision {{value}}. Le fichier n’indique ni le responsable ni les approbateurs de la politique. Les abonnés ne reçoivent pas d’e-mail à ce sujet.",
+    "scheduledHidden": "La révision {{value}} est déjà approuvée et entre en vigueur le {{date}}.",
+    "withdrawHintHidden": "La politique ne figurera plus sur la page quand le Trust Center sera de nouveau visible. Rien ne change dans Politiques.",
+    "publishedHidden": "Politique publiée. Les visiteurs la verront dès que le Trust Center sera visible."
   },
   "ready": {
     "publish": "Publier le Trust Center",
@@ -655,7 +663,8 @@
       "not_public": "Non publiée",
       "public": "Publiée",
       "waiting_for_revision": "Mise à jour en attente",
-      "not_in_force": "Plus en vigueur"
+      "not_in_force": "Plus en vigueur",
+      "page_hidden": "Publiée, page masquée"
     },
     "trust_center_domain": {
       "unverified": "Non vérifié",

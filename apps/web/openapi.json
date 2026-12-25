@@ -11049,7 +11049,7 @@
         },
         "responses": {
           "200": {
-            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one.",
+            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; their unused code is replaced by a new one when the caller made it and they have never signed in.",
             "content": {
               "application/json": {
                 "schema": {
@@ -59748,7 +59748,7 @@
         },
         "responses": {
           "200": {
-            "description": "Role changed; the member's sessions ended and grants of the previous role ended. Repeating a request ID with the same request returns the member.",
+            "description": "Role changed; the member's sessions and grants of the previous role ended, and so did unused sign-in links whose maker may no longer make them. Repeating a request ID with the same request returns the member.",
             "content": {
               "application/json": {
                 "schema": {
@@ -68276,7 +68276,7 @@
           {
             "name": "standing",
             "in": "query",
-            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "description": "`all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -68284,6 +68284,7 @@
               "enum": [
                 "all",
                 "attention",
+                "partly_reported",
                 "not_reported",
                 "meets",
                 "unassigned"
@@ -84812,7 +84813,7 @@
             }
           },
           "429": {
-            "description": "Too many policy files are being written; try again shortly",
+            "description": "This address asked for too many policy files, or too many are being written; try again later",
             "content": {
               "application/json": {
                 "schema": {
@@ -85398,6 +85399,208 @@
           },
           "500": {
             "description": "Entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/import": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_import"
+        ],
+        "operationId": "importQuestionnaireAnswers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportQuestionnaireAnswers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this requestId already imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersImported"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The accepted answers are in the library with who they were given to and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersImported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, a file that cannot be read, or accepted answers that the library has already or that answer one question twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The library changed since the preview (import_preview_changed), or requestId was already used for a different import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large), or the chosen sheets hold more than 2,000 answers or 2,000 questions without one (too_many_answers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The answers could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/import/preview": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_import"
+        ],
+        "operationId": "previewQuestionnaireAnswersImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnsweredQuestionnaireFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every question of the chosen sheets with the answer beside it, how the library stands to each, and the questions that give no answer; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a Word document or CSV (questionnaire_file_unreadable), or one with no questions (questionnaire_has_no_questions)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large), or the chosen sheets hold more than 2,000 answers or 2,000 questions without one (too_many_answers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The file could not be compared with the library",
             "content": {
               "application/json": {
                 "schema": {
@@ -92614,7 +92817,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), a mapped member has more permissions than the caller (member_has_more_rights), or than whoever entered the signing secret this save would keep (connector_secret_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -115214,6 +115417,35 @@
         },
         "additionalProperties": false
       },
+      "AnswerOrigin": {
+        "type": "object",
+        "description": "The earlier questionnaire a library answer came from.",
+        "required": [
+          "givenTo",
+          "answeredOn",
+          "givenInFile",
+          "isEdited"
+        ],
+        "properties": {
+          "answeredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was given."
+          },
+          "givenInFile": {
+            "type": "string",
+            "description": "The name of the file it was read from, which often names the customer."
+          },
+          "givenTo": {
+            "type": "string",
+            "description": "The customer or prospect it was given to."
+          },
+          "isEdited": {
+            "type": "boolean",
+            "description": "Whether someone edited the entry since the import."
+          }
+        }
+      },
       "AnswerPlace": {
         "oneOf": [
           {
@@ -115530,6 +115762,40 @@
           "document_or_url"
         ]
       },
+      "AnsweredQuestionnaireFile": {
+        "type": "object",
+        "description": "An answered questionnaire and where its answers stand.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "file",
+          "fileName",
+          "sheets"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx) or CSV text."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireSheetChoice"
+            },
+            "description": "The sheets to read, each with its answer column."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AnthropicAssessment": {
         "type": "object",
         "required": [
@@ -115592,7 +115858,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an Anthropic organization configured."
+            "description": "Whether this workspace has an Anthropic organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and Admin API key\nit saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -128844,7 +129110,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Clerk instance configured."
+            "description": "Whether this workspace has a Clerk instance configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the instance ID and secret key it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -141575,6 +141841,15 @@
           "other"
         ]
       },
+      "DeviceSetting": {
+        "type": "string",
+        "description": "A security setting beside disk encryption that some device managers state about a device.",
+        "enum": [
+          "screen_lock",
+          "firewall",
+          "antivirus"
+        ]
+      },
       "DeviceSource": {
         "type": "object",
         "description": "A connected device manager and when it last read its devices.",
@@ -141606,6 +141881,7 @@
         "enum": [
           "meets",
           "attention",
+          "partly_reported",
           "not_reported"
         ]
       },
@@ -141616,6 +141892,7 @@
           "total",
           "meets",
           "attention",
+          "partlyReported",
           "notReported",
           "unassigned"
         ],
@@ -141629,6 +141906,10 @@
             "format": "int64"
           },
           "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partlyReported": {
             "type": "integer",
             "format": "int64"
           },
@@ -145426,7 +145707,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Doppler workplace configured."
+            "description": "Whether this workspace has a Doppler workplace configured: in the deployment settings or,\non a server that hosts several workspaces, with the workplace ID and tokens it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -146386,6 +146667,17 @@
           },
           "kind": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The earlier questionnaire a library answer was imported from."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revision": {
             "type": [
@@ -150570,6 +150862,7 @@
           "tier_required",
           "token_seal_failed",
           "token_unavailable",
+          "too_many_answers",
           "too_many_controls",
           "tracker_issue_refused",
           "tracker_key_refused",
@@ -162888,6 +163181,51 @@
           }
         }
       },
+      "ImportQuestionnaireAnswers": {
+        "type": "object",
+        "description": "Adds the accepted answers of a previewed file to the library.",
+        "required": [
+          "questionnaire",
+          "requestId",
+          "givenTo",
+          "answeredOn",
+          "previewDigest",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The positions of the answers to add. One whose question the library answers differently\ntakes the place of the library's answer.",
+            "uniqueItems": true
+          },
+          "answeredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day they were given."
+          },
+          "givenTo": {
+            "type": "string",
+            "description": "The customer or prospect the answers were given to."
+          },
+          "previewDigest": {
+            "type": "string",
+            "description": "The `digest` of the preview the person looked through."
+          },
+          "questionnaire": {
+            "$ref": "#/components/schemas/AnsweredQuestionnaireFile"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry import the answers once."
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportRowAction": {
         "type": "string",
         "description": "Preview action for one CSV row.",
@@ -166634,13 +166972,21 @@
           "severity",
           "referenceCode",
           "title",
-          "detail",
+          "parentTitle",
+          "reason",
+          "requirements",
+          "dueOn",
           "targetKind",
           "targetId"
         ],
         "properties": {
-          "detail": {
-            "type": "string"
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day an overdue treatment item was due; null on every other gap."
           },
           "id": {
             "type": "string"
@@ -166648,11 +166994,28 @@
           "kind": {
             "$ref": "#/components/schemas/IsmsGapKind"
           },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/IsmsGapReason"
+          },
           "referenceCode": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every requirement the gap holds back, in pack order; empty for a risk or a treatment item."
           },
           "secondaryId": {
             "type": [
@@ -166670,7 +167033,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The evidence item, check, control, policy, risk or treatment item the gap is about."
           }
         }
       },
@@ -166684,6 +167048,34 @@
           "required_policy_not_in_force",
           "risk_no_treatment",
           "risk_accepted_unapproved",
+          "treatment_item_overdue"
+        ]
+      },
+      "IsmsGapReason": {
+        "type": "string",
+        "description": "Why the record is a gap; the interface words it in the reader's language.",
+        "enum": [
+          "no_control_mapped",
+          "evidence_item_missing",
+          "evidence_item_stale",
+          "evidence_not_defined",
+          "evidence_never_provided",
+          "evidence_stale",
+          "evidence_not_collected",
+          "check_failed",
+          "check_insufficient_evidence",
+          "check_not_reported",
+          "control_not_adopted",
+          "no_policy_linked",
+          "policy_not_in_force",
+          "no_treatment",
+          "acceptance_not_proposed",
+          "acceptance_pending",
+          "acceptance_rejected",
+          "acceptance_withdrawn",
+          "acceptance_lapsed",
+          "acceptance_superseded",
+          "acceptance_review_due",
           "treatment_item_overdue"
         ]
       },
@@ -170287,6 +170679,13 @@
               }
             ]
           },
+          "protections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemProtection"
+            },
+            "description": "Firewall and antivirus of each computer. No test judges them; the device register shows\nthem. Empty when System Insights is not readable and in receipts recorded before they were read."
+          },
           "providerId": {
             "type": [
               "string",
@@ -170633,6 +171032,41 @@
               "boolean",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudSystemProtection": {
+        "type": "object",
+        "description": "What System Insights reports of one computer's firewall and antivirus: on a Mac the application\nfirewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says\n(`GET /api/v2/systeminsights/windows_security_center`).",
+        "required": [
+          "systemId",
+          "firewall",
+          "antivirus",
+          "collectionTime"
+        ],
+        "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the JumpCloud agent collected these values, as JumpCloud wrote it."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "systemId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -172371,6 +172805,44 @@
           "vendor"
         ]
       },
+      "LeftOutQuestion": {
+        "type": "object",
+        "description": "A question of the file that gives no answer.",
+        "required": [
+          "sheet",
+          "row",
+          "question",
+          "reason"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "sheet": {
+            "type": "string"
+          }
+        }
+      },
+      "LeftOutReason": {
+        "type": "string",
+        "description": "Why a question of the file gives no answer.",
+        "enum": [
+          "no_answer",
+          "too_long",
+          "theirs"
+        ]
+      },
       "LeftOutRecord": {
         "type": "object",
         "description": "A record of the earlier engagement that ended by the end of its period.",
@@ -172395,7 +172867,6 @@
           "name",
           "service",
           "region",
-          "reason",
           "decidedBy",
           "decidedAt"
         ],
@@ -172414,7 +172885,11 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent beside a redacted copy of the check, because it can repeat what the copy masks."
           },
           "region": {
             "type": "string"
@@ -172600,6 +173075,40 @@
           }
         },
         "additionalProperties": false
+      },
+      "LibraryMatch": {
+        "type": "object",
+        "description": "The library's entry for a question that was read.",
+        "required": [
+          "kind",
+          "entry"
+        ],
+        "properties": {
+          "entry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireAnswer",
+                "description": "The entry; null for an archived one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LibraryMatchKind"
+          }
+        }
+      },
+      "LibraryMatchKind": {
+        "type": "string",
+        "description": "How the library stands to a question that was read.",
+        "enum": [
+          "same_answer",
+          "other_answer",
+          "similar",
+          "archived"
+        ]
       },
       "LibraryPack": {
         "type": "object",
@@ -186018,7 +186527,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an OpenAI organization configured."
+            "description": "Whether this workspace has an OpenAI organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and admin key it\nsaved."
           },
           "disconnected": {
             "type": "boolean",
@@ -195569,10 +196078,21 @@
           "owner",
           "userNamed",
           "diskEncrypted",
+          "screenLock",
+          "firewall",
+          "antivirus",
+          "outdated",
           "standing",
           "sourceComplete"
         ],
         "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether an antivirus is in place as required; false also when it is out of date."
+          },
           "deviceId": {
             "type": "string",
             "description": "The device manager's own ID for the device."
@@ -195583,6 +196103,12 @@
               "null"
             ],
             "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "lastSeenAt": {
             "type": [
@@ -195603,6 +196129,13 @@
               "null"
             ]
           },
+          "outdated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the device reported them before the operator's window."
+          },
           "owner": {
             "oneOf": [
               {
@@ -195619,6 +196152,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "screenLock": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the device locks itself after inactivity as its device manager requires; false also\nwhen it locks later than required. Null when the manager does not state it or has not seen the\ndevice within the operator's window. The same holds for the next two."
           },
           "serialNumber": {
             "type": [
@@ -196003,6 +196543,10 @@
           "file"
         ],
         "properties": {
+          "answered": {
+            "type": "boolean",
+            "description": "The questionnaire was answered before and is read for its answers. A PDF is refused then."
+          },
           "file": {
             "type": "string",
             "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with\nform fields or CSV text."
@@ -196222,6 +196766,7 @@
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
+          "database_role",
           "active_operator"
         ]
       },
@@ -197041,7 +197586,7 @@
       },
       "ProgramRecord": {
         "type": "object",
-        "description": "The framework an event is about, named as it was then, or the person, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased.",
+        "description": "The framework an event is about, named as it was then, or the person or asset, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased; an asset has none for a reader who may not\nopen Assets, or once it was deleted.",
         "required": [
           "id",
           "displayName",
@@ -200737,7 +201282,8 @@
           "answer",
           "revision",
           "updatedBy",
-          "updatedAt"
+          "updatedAt",
+          "origin"
         ],
         "properties": {
           "answer": {
@@ -200745,6 +201291,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The questionnaire the answer was first given in, when it was imported from one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "question": {
             "type": "string"
@@ -200802,6 +201359,61 @@
           },
           "answer": {
             "$ref": "#/components/schemas/QuestionnaireAnswer"
+          }
+        }
+      },
+      "QuestionnaireAnswersImported": {
+        "type": "object",
+        "description": "What an import changed; the same for a retry.",
+        "required": [
+          "access",
+          "added",
+          "replaced"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries added to the library."
+          },
+          "replaced": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries whose answer was replaced."
+          }
+        }
+      },
+      "QuestionnaireAnswersPreview": {
+        "type": "object",
+        "description": "What a file would add to the library as it is now. Nothing is stored.",
+        "required": [
+          "access",
+          "digest",
+          "answers",
+          "leftOut"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadQuestionnaireAnswer"
+            }
+          },
+          "digest": {
+            "type": "string",
+            "description": "Names this preview when it is imported: another file or a library that changed since gives\nanother digest."
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutQuestion"
+            }
           }
         }
       },
@@ -200955,6 +201567,7 @@
           "columns",
           "questionCount",
           "withoutCell",
+          "answerCount",
           "problem",
           "readByDefault"
         ],
@@ -200966,6 +201579,11 @@
             ],
             "format": "int32",
             "description": "The column the answers go into, when one was found.",
+            "minimum": 0
+          },
+          "answerCount": {
+            "type": "integer",
+            "description": "How many of them have an answer beside them, in a file read for its answers.",
             "minimum": 0
           },
           "columns": {
@@ -201229,6 +201847,91 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReadQuestionnaireAnswer": {
+        "type": "object",
+        "description": "A question of the file with the answer that stands beside it.",
+        "required": [
+          "position",
+          "sheet",
+          "row",
+          "section",
+          "question",
+          "answer",
+          "isUnsure",
+          "isNumberUnsure",
+          "library",
+          "repeats",
+          "otherAnswers"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "isNumberUnsure": {
+            "type": "boolean",
+            "description": "The answer is a number that its cell may show in another way, such as with a unit."
+          },
+          "isUnsure": {
+            "type": "boolean",
+            "description": "The row may be no question with its answer, or has boxes to tick in place of an answer."
+          },
+          "library": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "otherAnswers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The positions that answer the same question differently. Only one of them can be added."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the answers that were read, from 1.",
+            "minimum": 0
+          },
+          "question": {
+            "type": "string"
+          },
+          "repeats": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The earlier position with the same question and answer. Such an answer is not added again.",
+            "minimum": 0
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sheet": {
+            "type": "string",
+            "description": "The sheet or table; empty for CSV text and for the questions in a document's text."
+          }
+        }
       },
       "ReadVendorSignals": {
         "type": "object",
@@ -204443,6 +205146,17 @@
           "failedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "findingDetail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskFinding",
+                "description": "What the external finding is about, read through the task by the member who owns it while the\ntask is open; absent for everyone else, in lists and on other sources."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fixDocument": {
             "oneOf": [
@@ -214021,6 +214735,7 @@
           "sourcePolicyId",
           "sourcePolicyRevision",
           "sourceTitle",
+          "sourceOrigin",
           "matchedTopics",
           "draftSources",
           "answerLanguage",
@@ -214119,6 +214834,17 @@
               "null"
             ],
             "description": "The library entry the answer came from."
+          },
+          "sourceOrigin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The earlier questionnaire the library entry came from when the answer was taken from it, if\nit was imported from one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sourcePolicyId": {
             "type": [
@@ -221352,6 +222078,7 @@
         "required": [
           "access",
           "statement",
+          "standing",
           "entries",
           "nextBefore"
         ],
@@ -221370,6 +222097,9 @@
               "string",
               "null"
             ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/StatementStanding"
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
@@ -221565,6 +222295,40 @@
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
+          }
+        }
+      },
+      "StatementStanding": {
+        "type": "object",
+        "description": "Where every pinned control of a statement stood when it was recorded, whichever page of them is read.",
+        "required": [
+          "excluded",
+          "implemented",
+          "inProgress",
+          "notImplemented",
+          "notRecorded"
+        ],
+        "properties": {
+          "excluded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "implemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notImplemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notRecorded": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Applicable controls recorded without an implementation status."
           }
         }
       },
@@ -223163,6 +223927,35 @@
           "not_applicable"
         ]
       },
+      "TaskFinding": {
+        "type": "object",
+        "description": "The external finding a task names, as its assignee reads it on the task. It holds no report\nfile and no reference to one: those stay on the finding.",
+        "required": [
+          "scope",
+          "reportSummary",
+          "assessedOn"
+        ],
+        "properties": {
+          "assessedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the assessment the newest report describes; absent before the first one."
+          },
+          "reportSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The summary of the newest report; absent before the first one."
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
       "TaskObservation": {
         "type": "object",
         "required": [
@@ -223419,11 +224212,16 @@
         "required": [
           "team",
           "users",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "readable": {
             "type": "boolean"
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "team": {
             "type": "string"
@@ -223457,7 +224255,8 @@
         "required": [
           "users",
           "links",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "doneState": {
@@ -223483,6 +224282,10 @@
           "readable": {
             "type": "boolean",
             "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "updatedAt": {
             "type": [
@@ -230422,7 +231225,9 @@
         "enum": [
           "automatic",
           "manual",
-          "waiting"
+          "waiting",
+          "hidden_automatic",
+          "hidden_manual"
         ]
       },
       "TrustCenterSettings": {

@@ -277,7 +277,7 @@ fn pptx(bytes: &[u8]) -> Option<FileText> {
 
 fn xlsx(bytes: &[u8]) -> Option<FileText> {
     let mut workbook = Workbook::open(bytes.to_vec())?;
-    workbook.show_dates();
+    workbook.show_numbers();
     let sheets: Vec<String> = workbook.sheet_names().map(str::to_owned).collect();
     let mut text = FileText::default();
     let mut room = TEXT_CHARS;

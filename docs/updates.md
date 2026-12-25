@@ -1,6 +1,6 @@
 # Keep Open Compliance up to date
 
-A new release usually comes out every week. Each one is listed on the [releases page](https://github.com/1lker/openCompliance/releases) with its notes and in the [changelog](../CHANGELOG.md), whose upgrade notes name every new database migration.
+New releases come out often: about one a day while a lot is changing, about one a week when less is. You do not have to install each one, because an update can skip releases. Each one is listed on the [releases page](https://github.com/1lker/openCompliance/releases) with its notes and in the [changelog](../CHANGELOG.md), whose upgrade notes name every new database migration.
 
 ## Image tags
 
@@ -19,7 +19,7 @@ Pin a release such as `0.3.1` when you want to choose when to update, and `lates
 
 - An update applies every database migration since your version in one start, so you can skip releases.
 - Migrations only go forward. An older version refuses to start on a database a newer one has migrated. To go back, swap in the copy the app took before migrating ([Undo an update](workspace-recovery.md#undo-an-update)) or restore the backup taken before the update.
-- Take a backup first: [Backup, restore, and upgrade](workspace-recovery.md). If updates run on their own, schedule a nightly backup so a recent one always exists.
+- Take a backup first: [Backup, restore, and upgrade](workspace-recovery.md). If updates run on their own, turn on the [nightly backup](workspace-recovery.md#back-up-every-night) so a recent one always exists.
 - If a backup stops with "Private evidence archive is missing a database-referenced object", see [A backup stops after a file was deleted](workspace-recovery.md#a-backup-stops-after-a-file-was-deleted).
 
 ## Update by hand

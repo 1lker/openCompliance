@@ -44,7 +44,7 @@ Members who manage the program see the actions below once drafting is on. Other 
 | Place | Action | What the model receives |
 |---|---|---|
 | **Policies**, new policy from a template | **Draft with AI** | The chosen template and up to 16 in-scope entries of the workspace's scope (entities, products, systems, locations, data) |
-| A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries |
+| A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries, each with the day it was given or last edited but not whom it was given to |
 | The **Unanswered** tab of a security questionnaire | **Draft with AI** | The same, for each open question that no library answer or policy already covers |
 | A check that reports insufficient evidence | **Draft a follow-up request** | That check's title, description, repository, rule, result, time and the sources it read, with each source's detail text |
 

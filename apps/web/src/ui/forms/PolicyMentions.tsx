@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { WorkspaceAccess } from "../../api";
 import { listAssignmentMembers, type AssignmentMember } from "../../assignment-members/transport";
@@ -14,6 +14,30 @@ export function mentionAtCursor(editor: Editor) {
   return /(?:^|\s)@([^\s@]{0,63})$/.exec(before)?.[1];
 }
 
+/** Space between the line of the "@" and the list, in px. */
+const LIST_GAP = 4;
+
+/** Where the visible part of the form ends: the box that scrolls it stops above the form's own buttons. */
+function visibleBottom(paper: Element) {
+  for (let box = paper.parentElement; box; box = box.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return Math.min(box.getBoundingClientRect().bottom, window.innerHeight);
+  }
+  return window.innerHeight;
+}
+
+/** Puts the list under the "@" it completes, or over it where the visible editor ends too soon below. */
+function placeAtMention(list: HTMLElement, editor: Editor, query: string) {
+  const paper = list.offsetParent;
+  if (!paper) return;
+  const at = editor.view.coordsAtPos(Math.max(0, editor.state.selection.from - query.length - 1));
+  const frame = paper.getBoundingClientRect();
+  const isBelow = at.bottom + LIST_GAP + list.offsetHeight <= visibleBottom(paper);
+  const top = isBelow ? at.bottom + LIST_GAP : at.top - LIST_GAP - list.offsetHeight;
+  const left = Math.min(at.left - frame.left, paper.clientWidth - list.offsetWidth - LIST_GAP);
+  list.style.top = `${top - frame.top - paper.clientTop}px`;
+  list.style.left = `${Math.max(LIST_GAP, left)}px`;
+}
+
 export function PolicyMentions({ editor, access, query }: { editor: Editor; access: WorkspaceAccess; query: string }) {
   const { t } = useTranslation("policies-risks-checks");
   const id = useId();
@@ -21,6 +45,7 @@ export function PolicyMentions({ editor, access, query }: { editor: Editor; acce
   const [failed, setFailed] = useState(false);
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -77,9 +102,21 @@ export function PolicyMentions({ editor, access, query }: { editor: Editor; acce
     };
   });
 
+  // The text's own scroll box moves the "@" under a list that stands outside it, and a resize wraps its line anew.
+  useLayoutEffect(() => {
+    const place = () => { if (list.current) placeAtMention(list.current, editor, query); };
+    place();
+    document.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      document.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  });
+
   if (dismissed) return null;
   return (
-    <div className="pe-members" id={id} role="listbox" aria-label={t("policies.editorMembers")}>
+    <div ref={list} className="pe-members" id={id} role="listbox" aria-label={t("policies.editorMembers")}>
       {people?.length ? people.map((person, i) => (
         <button type="button" key={person.memberId} role="option" aria-selected={i === index} id={id + i}
           onMouseDown={e => e.preventDefault()} onClick={() => choose(person)}>

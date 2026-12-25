@@ -12,10 +12,11 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { useTranslation } from "react-i18next";
+import { goToSection } from "../ui/layout/OutcomePanel";
 import { RecordNavigation, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { documentSearch } from "../evidence-documents/route";
@@ -39,6 +40,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  SettingRows,
   TightStack,
   type FactItem,
 } from "../ui/layout";
@@ -52,7 +54,7 @@ import { meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES } from "../workspac
 import { isHttpsLink, vendorMark } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { FindingRemediation } from "./FindingRemediation";
-import { catalogQuery, vendorKeys } from "./queries";
+import { catalogQuery, vendorKeys, vendorSectionQuery } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, vendorRecordHref, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
@@ -81,7 +83,7 @@ import { RecordNotFound } from "../ui/states";
 import { TransferAssessments } from "./TransferAssessments";
 import { sectionNames, type SectionName } from "./sections";
 import { VendorOutcome } from "./VendorOutcome";
-import { VendorSection } from "./VendorSection";
+import { VendorSection, vendorSectionHeadingId } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
 import { documentName } from "../shared/documentName";
@@ -430,7 +432,7 @@ export function VendorRecord({
         </>
       )}
       {tab === "details" && (
-        <Details onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
+        <Details key={vendor.id} onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
           onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
       )}
       {tab === "signals" && (
@@ -710,6 +712,40 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       }]
       : []),
   ];
+  const keepsSections = reachesSection(access, "manageVendors");
+  const sectionReads = useQueries({
+    queries: sectionNames.map((section) => ({ ...vendorSectionQuery(access, vendor.id, section), enabled: keepsSections })),
+  });
+  // The section whose form or question is open, and whether it was a row then. It stays where it is until that closes,
+  // so a colleague's change that arrives meanwhile cannot take the form down with what was typed.
+  const [held, setHeld] = useState<{ section: SectionName; isRow: boolean; isOpen: boolean }>();
+  // A section with nothing in it is one row of a single list; the one the address names keeps its place and heading.
+  const isWithoutRecords = (section: SectionName) => {
+    const read = sectionReads[sectionNames.indexOf(section)];
+    return section !== linkedSection && !read?.isError && read?.data?.items.length === 0;
+  };
+  const isEmptySection = (section: SectionName) =>
+    held?.isOpen && held.section === section ? held.isRow : isWithoutRecords(section);
+  const vendorRecords = (section: SectionName, isRow: boolean) => (
+    <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access} isRow={isRow}
+      isLinked={section === linkedSection} onAccessChange={onAccessChange}
+      onOpenChange={(isOpen) => setHeld(isOpen ? { section, isRow, isOpen } : (last) => last && { ...last, isOpen })} />
+  );
+  const emptySections = keepsSections ? sectionNames.filter(isEmptySection) : [];
+  const emptyHeadingId = useId();
+  // Once closed, a section with its first record moves up the page, and one without its last moves back. The button that
+  // had the focus goes with the old place, so the focus follows to the new one.
+  const closed = held && !held.isOpen ? held : undefined;
+  const movedTo = !closed || isWithoutRecords(closed.section) === closed.isRow ? undefined
+    : closed.isRow ? vendorSectionHeadingId(vendor.id, closed.section) : emptyHeadingId;
+  useEffect(() => {
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => {
+      if (movedTo) goToSection(movedTo);
+      setHeld(undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [closed, movedTo]);
   // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
   // its agreements, services, subprocessors and stakeholders, how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
@@ -736,10 +772,7 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       <Region title={tVendor("approvalAndContracts")}>
         <Facts placement="pane" aria-label={tVendor("approvalAndContracts")} items={agreementItems} />
       </Region>
-      {reachesSection(access, "manageVendors") && sectionNames.map((section) => (
-        <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access}
-          isLinked={section === linkedSection} onAccessChange={onAccessChange} />
-      ))}
+      {keepsSections && sectionNames.filter((section) => !isEmptySection(section)).map((section) => vendorRecords(section, false))}
       {answers.length > 0 && (
         <Region title={tVendor("tierAnswers")}>
           <Facts placement="stack" aria-label={tVendor("tierAnswers")} items={answers} />
@@ -747,6 +780,11 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       )}
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
+      {emptySections.length > 0 && (
+        <Region title={tVendor("notRecordedYet")} headingId={emptyHeadingId} isFocusTarget>
+          <SettingRows aria-label={tVendor("notRecordedYet")}>{emptySections.map((section) => vendorRecords(section, true))}</SettingRows>
+        </Region>
+      )}
     </>
   );
 }

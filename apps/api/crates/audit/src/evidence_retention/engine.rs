@@ -108,7 +108,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     control_register::policies::audience::ROSTER_REF_PATTERN,
     errors::{conflict, database_unavailable, invalid, not_found},
-    evidence_store::EvidenceStore,
+    evidence_store::{EvidenceStore, queue_removals},
     limits::TEXT_MAX,
     people::{PersonRef, person_sql},
     valid_id,
@@ -4173,6 +4173,9 @@ async fn execute_step_in_tx(
     })?;
 
     let run: RetentionRunSummary = run_row.into();
+    queue_removals(tx, &candidate_digests)
+        .await
+        .map_err(database_unavailable)?;
 
     // Always log Activity on manual runs; log on scheduled runs whenever at least 1 record was deleted.
     if params.trigger == DeletionTrigger::Manual || deleted_count > 0 {

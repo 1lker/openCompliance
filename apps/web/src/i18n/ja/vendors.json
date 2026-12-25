@@ -306,6 +306,7 @@
   "previousReason": "。以前契約がなかった理由：",
   "noAgreementRecorded": "データ処理契約の記録なし",
   "notRecorded": "未記録",
+  "notRecordedYet": "未記録",
   "approval": "承認",
   "approved": "承認済み",
   "notApprovedYet": "未承認",

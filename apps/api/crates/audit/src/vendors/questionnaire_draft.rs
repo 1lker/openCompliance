@@ -563,7 +563,8 @@ pub async fn save(
     )?;
 
     let locked_docs =
-        reviews::lock_versions_ordered(&mut tx, &member, &[input.questionnaire.as_ref()]).await?;
+        reviews::lock_versions_ordered(&mut tx, &member, &[input.questionnaire.as_ref()], &[])
+            .await?;
     let (doc_id, doc_version) =
         locked_docs[0].map_or((None, None), |(doc, ver)| (Some(doc), Some(ver)));
 
