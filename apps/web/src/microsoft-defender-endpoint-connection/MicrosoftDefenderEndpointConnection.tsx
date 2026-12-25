@@ -2,7 +2,6 @@ import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
-import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,7 +12,6 @@ import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -24,8 +22,6 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   buildDefenderTestRows,
-  DEFENDER_SCOPE,
-  GRAPH_SCOPE,
   isMissingOrIncompleteRoster,
   type CatalogLoadState,
   type DataFailure,
@@ -260,16 +256,6 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
   }
 
   const { connection } = load;
-  const defenderScopeCode = (
-    <Code size="inherit">
-      <BreakAtSeparators value={DEFENDER_SCOPE} />
-    </Code>
-  );
-  const graphScopeCode = (
-    <Code size="inherit">
-      <BreakAtSeparators value={GRAPH_SCOPE} />
-    </Code>
-  );
 
   if (!connection.configured) {
     return (
@@ -280,11 +266,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           permissions: (
             <MicrosoftDefenderEndpointAccessRegion
               permissions={connection.permissions}
-              description={(
-                <>
-                  {t("providers.microsoftDefenderEndpoint.registerAnEntraAppWithAdminConsentFor")}{defenderScopeCode}{t("providers.microsoftDefenderEndpoint.andMicrosoftGraph")}{graphScopeCode}).
-                </>
-              )}
+              description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions")}
             />
           ),
         }}
@@ -408,16 +390,10 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
         ...row, targetId: connection.tenantId ?? undefined, facts: [row.scopeSummary, row.scopeDetail],
       })), connection }}
     >
-      <MicrosoftDefenderEndpointComputersRegion connection={connection} runLabel={runLabel} />
+      <MicrosoftDefenderEndpointComputersRegion connection={connection} />
 
       <MicrosoftDefenderEndpointAccessRegion
         permissions={connection.permissions}
-        description={(
-          <>
-            {t("providers.microsoftDefenderEndpoint.readOnlyApplicationPermissionsForWindowsDefenderATP")}{defenderScopeCode}{t("providers.microsoftDefenderEndpoint.andMicrosoftGraph")}
-            {graphScopeCode}).
-          </>
-        )}
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
       />

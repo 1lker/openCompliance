@@ -5,7 +5,7 @@
 //! (`access::current_member` before HTTP calls, `access::require_same_member` as the first
 //! statement in the recording transaction).
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -27,8 +27,8 @@ use super::{
         EVENT_CONNECTED, EVENT_DISCONNECTED, EVENT_MANUAL_EVIDENCE_RECORDED,
         EVENT_REPOSITORY_DECIDED, EVENT_RETROSPECTIVE_APPROVED, EVENT_SCHEDULE_CONFIGURED,
         LATEST_UTC_OFFSET_SECONDS, MANUAL_CUSTODIAN_REF_MAX, MANUAL_TITLE_MAX, MAX_REASON_CHARS,
-        SCOPE_PURPOSES, normalize_id, valid_braced_uuid, valid_branch_name, valid_email,
-        valid_uuid, valid_workspace_slug,
+        SCOPE_PURPOSES, TOKEN_FILE_ENV, normalize_id, valid_braced_uuid, valid_branch_name,
+        valid_email, valid_uuid, valid_workspace_slug,
     },
     rules::{
         MANUAL_RULE_IDS, ManualEvidenceRecord, NotCoveredEntry, RepositoryDecision,
@@ -45,8 +45,7 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory, errors, evidence_store,
-    people::PersonRef,
-    secret_file,
+    people::{self, PersonRef},
 };
 
 /// Axum router extension carrying this deployment's Bitbucket Cloud configuration when enabled.
@@ -330,6 +329,25 @@ pub struct BitbucketConnectionView {
     pub health: HealthState,
 }
 
+/// Adds the recorders' display names for the connector's page. Evidence holds their member ID alone.
+async fn name_recorders(
+    conn: &mut PgConnection,
+    workspace: &str,
+    approvals: &mut [RetrospectiveApprovalRecord],
+) -> Result<(), AppError> {
+    let members: Vec<String> = approvals
+        .iter()
+        .map(|approval| approval.approver_member_id.clone())
+        .collect();
+    let names = people::display_names(conn, workspace, &members)
+        .await
+        .map_err(errors::database_unavailable)?;
+    for approval in approvals {
+        approval.recorded_by_name = names.get(&approval.approver_member_id).cloned();
+    }
+    Ok(())
+}
+
 async fn build_view(
     conn: &mut PgConnection,
     member: access::Member,
@@ -375,9 +393,10 @@ async fn build_view(
         })
         .collect();
     let not_covered = compute_not_covered(&accessible_repos, &stored_decisions, true);
-    let retrospective_approvals = store::list_retrospective_approvals(conn, workspace)
+    let mut retrospective_approvals = store::list_retrospective_approvals(conn, workspace)
         .await
         .map_err(errors::database_unavailable)?;
+    name_recorders(conn, workspace, &mut retrospective_approvals).await?;
     let manual_evidence = store::latest_manual_evidence(conn, workspace)
         .await
         .map_err(errors::database_unavailable)?;
@@ -608,17 +627,9 @@ pub async fn connect(
         return Err(bad_bitbucket_request());
     }
 
-    // Read the operator-managed regular token file on disk (never from request JSON).
-    let buffer = secret_file::read(config.token_file())
-        .await
-        .map_err(|_| errors::conflict(ErrorCode::BitbucketTokenUnreadable))?;
-    let token = ApiToken::parse(buffer.as_str())
-        .ok_or_else(|| errors::conflict(ErrorCode::BitbucketTokenUnreadable))?;
-    drop(buffer);
-
     // Pre-HTTP snapshot: refuse switching to a different Bitbucket workspace while connected, and
     // record the inventory timestamp to detect any disconnect occurring while HTTP calls run.
-    let before_inventory = {
+    let (before_inventory, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
@@ -632,10 +643,22 @@ pub async fn connect(
         {
             return Err(workspace_conflict(&existing.bb_workspace, &bb_workspace));
         }
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Bitbucket)
+        let changed =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Bitbucket)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let saved = saved_settings::saved_at(&mut *conn, Provider::Bitbucket, TOKEN_FILE_ENV)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (changed, saved)
     };
+
+    // The token comes from the server's settings, never from the request, and is read after the
+    // check above: a disconnect from here on deletes it, so it must not be stored again.
+    let token = config
+        .read_token()
+        .await
+        .ok_or_else(|| errors::conflict(ErrorCode::BitbucketTokenUnreadable))?;
 
     let client = BitbucketClient::new(origin.clone())
         .map_err(|_| AppError::bad_gateway(ErrorCode::BitbucketUnavailable))?;
@@ -710,6 +733,14 @@ pub async fn connect(
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };
     if before_inventory.is_none() && inventory_row.disconnected_at.is_some() {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
+    // A token can be deleted while nothing is connected, which leaves the inventory as it was.
+    if saved_settings::saved_at(&mut *tx, Provider::Bitbucket, TOKEN_FILE_ENV)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
 
@@ -789,7 +820,7 @@ pub async fn connect(
     path = "/api/connectors/bitbucket/disconnect",
     operation_id = "disconnectBitbucket",
     responses(
-        (status = 200, description = "Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection", body = BitbucketConnectionView),
+        (status = 200, description = "Disconnected Bitbucket Cloud, wiped sealed token and the settings saved in the app, updated connector inventory, and stopped scheduled collection", body = BitbucketConnectionView),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No active Bitbucket Cloud connection in this workspace", body = ApiError)
@@ -843,9 +874,19 @@ pub async fn disconnect(
     if !changed {
         return Err(errors::not_found());
     }
-    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Bitbucket,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let configured =
+        !forgotten.unconfigured && configured_for(&config, &member.workspace_id).is_some();
     let response = build_view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(response))
 }
 
@@ -1131,7 +1172,7 @@ pub async fn record_retrospective_approval(
         ));
     }
 
-    let record = store::upsert_retrospective_approval(
+    let mut record = store::upsert_retrospective_approval(
         &mut tx,
         &member,
         repository_uuid,
@@ -1141,6 +1182,12 @@ pub async fn record_retrospective_approval(
     )
     .await
     .map_err(errors::database_input)?;
+    name_recorders(
+        &mut tx,
+        &member.workspace_id,
+        std::slice::from_mut(&mut record),
+    )
+    .await?;
 
     let event_ref = format!("{repository_uuid}#{}", input.pull_request_id);
     access::event(

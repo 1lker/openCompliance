@@ -15,11 +15,7 @@ import { ActionLink } from "../ui/layout/ActionLink";
 
 function notEvaluatedReason(connection: PagerdutyConnection): string {
   const run = connection.latestRun;
-  if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.pagerduty.noRunYetReconnectPagerDutyToInspectServices")
-      : connectorText("providers.pagerduty.noRunYetChooseRunNowToList");
-  }
+  if (!run) return connectorText("providers.common.notRunYet");
   if (run.failure !== null) {
     switch (run.failure) {
       case "rate_limited":

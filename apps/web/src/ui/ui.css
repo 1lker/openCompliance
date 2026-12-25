@@ -3852,6 +3852,8 @@ input[type="search"]::-webkit-search-cancel-button {
 /* A column's name starts on the edge its values start on; the pill under it reaches out into the gap before it. */
 .oc-register-sort > button {
   margin-inline-start: calc(-1 * var(--spacing-3));
+  /* The room it reaches into counts too, or enlarged text loses the last letter to a second line. */
+  max-inline-size: calc(100% + var(--spacing-3));
   color: var(--color-text-secondary);
 }
 

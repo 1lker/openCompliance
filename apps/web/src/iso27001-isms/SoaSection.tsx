@@ -944,7 +944,6 @@ export default function SoaSection({
           {versions.length > 1 && (
             <Region
               title={t("versionHistory")}
-              description={t("earlierApprovedVersionsRemainReadableWithTheir")}
             >
               <RegisterTable<Iso27001SoaHeader>
                 kind="records"

@@ -569,7 +569,6 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
               isCompact
               headingLevel={2}
               title={t("scope.emptyPage")}
-              description={t("scope.emptyPageHint")}
             />
           ) : hasSearch ? (
             <OcEmptyState variant="no-results"

@@ -18594,7 +18594,7 @@
         "operationId": "disconnectAzureDevops",
         "responses": {
           "200": {
-            "description": "Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped",
+            "description": "Azure DevOps disconnected; sealed credential and the settings saved in the app wiped, inventory disconnected, and schedule stopped",
             "content": {
               "application/json": {
                 "schema": {
@@ -19793,7 +19793,7 @@
         "operationId": "disconnectBitbucket",
         "responses": {
           "200": {
-            "description": "Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection",
+            "description": "Disconnected Bitbucket Cloud, wiped sealed token and the settings saved in the app, updated connector inventory, and stopped scheduled collection",
             "content": {
               "application/json": {
                 "schema": {
@@ -21832,7 +21832,7 @@
             }
           },
           "409": {
-            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read, or the connector was disconnected while DigitalOcean was being read (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -21873,7 +21873,7 @@
         "operationId": "disconnectDigitalocean",
         "responses": {
           "200": {
-            "description": "DigitalOcean connection deleted and marked disconnected in inventory",
+            "description": "DigitalOcean connection and the settings saved in the app deleted, and marked disconnected in inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -24484,7 +24484,7 @@
         "operationId": "disconnectGitlab",
         "responses": {
           "200": {
-            "description": "GitLab disconnected, sealed token wiped, and collection stopped",
+            "description": "GitLab disconnected, sealed token and the settings saved in the app wiped, and collection stopped",
             "content": {
               "application/json": {
                 "schema": {
@@ -26694,7 +26694,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential and the settings saved in the app are deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -27649,7 +27649,7 @@
         "operationId": "disconnectJumpcloud",
         "responses": {
           "200": {
-            "description": "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable",
+            "description": "JumpCloud disconnected in the connector inventory, sealed API key and the settings saved in the app deleted and collection stopped; earlier runs and receipts remain readable",
             "content": {
               "application/json": {
                 "schema": {
@@ -29249,7 +29249,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Atlas was being read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -29290,7 +29290,7 @@
         "operationId": "disconnectMongodbAtlas",
         "responses": {
           "200": {
-            "description": "MongoDB Atlas connection removed and inventory marked disconnected",
+            "description": "MongoDB Atlas connection and the settings saved in the app deleted, and inventory marked disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -32147,7 +32147,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the API key or required scope, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Render was being read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -32198,7 +32198,7 @@
         "operationId": "disconnectRender",
         "responses": {
           "200": {
-            "description": "Render connection removed and marked disconnected",
+            "description": "Render connection and the settings saved in the app deleted, and marked disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -107512,9 +107512,18 @@
             }
           },
           {
+            "name": "exploited",
+            "in": "query",
+            "description": "Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.\nA vulnerability without a CVE is in neither answer, and without a list none is.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency.",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency\nor exploited_first.",
             "required": false,
             "schema": {
               "type": "string",
@@ -107525,7 +107534,8 @@
                 "severity_asc",
                 "due_asc",
                 "due_desc",
-                "urgency"
+                "urgency",
+                "exploited_first"
               ]
             }
           },
@@ -107916,6 +107926,15 @@
             }
           },
           {
+            "name": "exploited",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "Order of the rows, as on the list",
@@ -107929,7 +107948,8 @@
                 "severity_asc",
                 "due_asc",
                 "due_desc",
-                "urgency"
+                "urgency",
+                "exploited_first"
               ]
             }
           },
@@ -124939,6 +124959,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           }
         }
       },
@@ -126644,6 +126671,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           },
           "repositoryUuid": {
             "type": "string"
@@ -141347,7 +141381,9 @@
               "eventsTotal",
               "eventsNextBefore",
               "erasureTombstones",
-              "erasureRetainedItems"
+              "erasureRetainedItems",
+              "erasureKeptAccounts",
+              "erasureKeptCount"
             ],
             "properties": {
               "acceptedAt": {
@@ -141428,6 +141464,18 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "erasureKeptAccounts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrKeptAccount"
+                },
+                "description": "Accounts an erasure under this request kept, because they may be somebody else's who has the\nsame email address. Empty for a member who may not read people records, and once anonymised."
+              },
+              "erasureKeptCount": {
+                "type": "integer",
+                "description": "How many accounts were kept, also for a member who may not see which.",
+                "minimum": 0
               },
               "erasureRetainedItems": {
                 "type": "array",
@@ -149228,6 +149276,31 @@
           "other"
         ]
       },
+      "DsrKeptAccount": {
+        "type": "object",
+        "description": "An account of a connected system or of the people source that an erasure kept.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "state"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SystemAccountState",
+            "description": "What the last read of the system or the people source said."
+          }
+        }
+      },
       "DsrOutcome": {
         "type": "string",
         "enum": [
@@ -156276,6 +156349,28 @@
         },
         "additionalProperties": false
       },
+      "ExploitedList": {
+        "type": "object",
+        "description": "Which list of known exploited vulnerabilities the register is compared with.",
+        "required": [
+          "releasedAt",
+          "isOld"
+        ],
+        "properties": {
+          "isOld": {
+            "type": "boolean",
+            "description": "CISA was not asked for two weeks, so later additions can be missing."
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When CISA released it; null when this server has no list, and nothing was compared."
+          }
+        }
+      },
       "ExportAccessReview": {
         "type": "object",
         "required": [
@@ -160632,7 +160727,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The recorder's email address, only in evidence from before it was left out."
           },
           "approverGitlabUsername": {
             "type": [
@@ -174999,6 +175095,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "KnownExploited": {
+        "type": "object",
+        "description": "A CVE that the CISA catalogue lists as exploited in attacks.",
+        "required": [
+          "cveId",
+          "addedOn"
+        ],
+        "properties": {
+          "addedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day CISA added it to the catalogue."
+          },
+          "cveId": {
+            "type": "string"
+          }
+        }
       },
       "KubernetesAssessment": {
         "type": "object",
@@ -233782,11 +233896,17 @@
         "required": [
           "access",
           "requests",
-          "pendingCount"
+          "pendingCount",
+          "keptCount"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unconfirmed requests that join the list once the team has decided on others."
           },
           "pendingCount": {
             "type": "integer",
@@ -239535,6 +239655,8 @@
           "closureEvidenceDocumentTitle",
           "closureScanBatchId",
           "references",
+          "cveIds",
+          "knownExploited",
           "scannerName",
           "externalKey",
           "importBatchId",
@@ -239651,6 +239773,13 @@
           "createdByMemberId": {
             "type": "string"
           },
+          "cveIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The CVEs that the title, the external key and the references name."
+          },
           "cvssScore": {
             "type": [
               "number",
@@ -239702,6 +239831,13 @@
               "string",
               "null"
             ]
+          },
+          "knownExploited": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnownExploited"
+            },
+            "description": "Those of them that the CISA catalogue lists as exploited in attacks, the earliest first."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -239842,7 +239978,8 @@
           "falsePositiveProposals",
           "history",
           "historyNextBefore",
-          "reviewerSelections"
+          "reviewerSelections",
+          "exploitedList"
         ],
         "properties": {
           "acceptances": {
@@ -239853,6 +239990,9 @@
           },
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "exploitedList": {
+            "$ref": "#/components/schemas/ExploitedList"
           },
           "falsePositiveProposals": {
             "type": "array",
@@ -240267,11 +240407,15 @@
           "vulnerabilities",
           "nextBefore",
           "hasMore",
-          "summary"
+          "summary",
+          "exploitedList"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "exploitedList": {
+            "$ref": "#/components/schemas/ExploitedList"
           },
           "hasMore": {
             "type": "boolean",
@@ -240493,7 +240637,8 @@
           "fixedOnTime",
           "fixedLate",
           "accepted",
-          "falsePositive"
+          "falsePositive",
+          "openExploited"
         ],
         "properties": {
           "accepted": {
@@ -240519,6 +240664,11 @@
           "open": {
             "type": "integer",
             "format": "int64"
+          },
+          "openExploited": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open or in progress, and known to be exploited in attacks."
           },
           "openPastDue": {
             "type": "integer",

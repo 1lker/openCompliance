@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use super::exploited;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -263,6 +264,7 @@ async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {
         "title": "JWT signature bypass, confirmed",
         "ownerMemberId": "op-a",
         "severityScale": "cvss_v4",
+        "references": ["https://advisory.example/pt-01", "cve-2026-1001"],
         "status": "open",
     });
     let (status, err) = call(&app, Method::POST, &edit_path, &op, Some(edit.clone())).await;
@@ -346,6 +348,74 @@ async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {
         expected_second_due.format("%Y-%m-%d").to_string()
     );
     assert_eq!(second["vulnerability"]["policyDaysAtRecording"], 60);
+
+    known_exploitation_is_shown_and_moves_nothing(&app, &pool, &op, &detail["vulnerability"]).await;
+}
+
+/// `before` names CVE-2026-1001 in its references; the workspace's other vulnerability names none.
+async fn known_exploitation_is_shown_and_moves_nothing(
+    app: &Router,
+    pool: &PgPool,
+    op: &str,
+    before: &Value,
+) {
+    let catalogue = |count: usize, released: chrono::DateTime<Utc>, cves: &[&str]| {
+        let entries: Vec<Value> = cves
+            .iter()
+            .map(|cve| json!({ "cveID": cve, "dateAdded": "2026-03-12" }))
+            .collect();
+        let file = json!({ "dateReleased": released, "count": count, "vulnerabilities": entries });
+        exploited::Catalogue::parse(file.to_string().as_bytes())
+    };
+    let now = Utc::now();
+    assert!(catalogue(2, now, &["CVE-2026-1001"]).is_none(), "cut short");
+    assert!(
+        catalogue(1, now, &["CVE-2026-1001 "]).is_none(),
+        "not a CVE"
+    );
+
+    assert_eq!(before["cveIds"], json!(["CVE-2026-1001"]));
+    let mut connection = pool.acquire().await.unwrap();
+    // Neither an older list nor a newer one that shrank to half takes the place of the first.
+    let newer = now + chrono::Duration::minutes(1);
+    for (released, cves, is_taken) in [
+        (now, &["CVE-2026-1001", "CVE-2026-1003"][..], true),
+        (
+            now - Days::new(1),
+            &["CVE-2026-1002", "CVE-2026-1003"],
+            true,
+        ),
+        (newer, &["CVE-2026-1003"], false),
+    ] {
+        let list = catalogue(cves.len(), released, cves).unwrap();
+        let stored = exploited::store(&mut connection, &list).await.unwrap();
+        assert_eq!(stored, is_taken);
+    }
+
+    let list = async |query: &str| {
+        let path = format!("/api/vulnerabilities?{query}");
+        let (status, body) = call(app, Method::GET, &path, op, None).await;
+        assert_eq!(status, StatusCode::OK);
+        body
+    };
+    let listed = list("exploited=true").await;
+    assert_eq!(listed["vulnerabilities"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["summary"]["openExploited"], 1);
+    assert_eq!(listed["exploitedList"]["isOld"], false);
+    let after = &listed["vulnerabilities"][0];
+    assert_eq!(
+        after["knownExploited"],
+        json!([{ "cveId": "CVE-2026-1001", "addedOn": "2026-03-12" }])
+    );
+    for kept in ["id", "severity", "dueDate", "updatedAt"] {
+        assert_eq!(after[kept], before[kept], "{kept}");
+    }
+    // The other vulnerability names no CVE, so nothing says that it is not listed.
+    let not_listed = list("exploited=false").await;
+    assert_eq!(not_listed["vulnerabilities"], json!([]));
+    // The newer record comes first in the default order.
+    let sorted = list("sort=exploited_first").await;
+    assert_eq!(sorted["vulnerabilities"][0]["id"], before["id"]);
 }
 
 #[tokio::test]

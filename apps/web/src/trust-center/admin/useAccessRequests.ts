@@ -4,8 +4,8 @@ import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { ApiError } from "../../shared/apiError";
 import { trustCenterKeys } from "../queries";
-import { decideAccessRequest, declineWaitingRequests, loadAccessRequests, type AccessRequestAction } from "../transport";
-import type { AccessRequestDecisionResult, TrustCenterAccessRequest } from "../types";
+import { decideAccessRequest, declineWaitingRequests, loadAccessRequests, type AccessRequestAction, type AccessRequestList } from "../transport";
+import type { AccessRequestDecisionResult } from "../types";
 
 const translate = i18n.getFixedT(null, "trust-center");
 
@@ -54,8 +54,8 @@ export function useAccessRequests(access: WorkspaceAccess, enabled: boolean) {
         days: input.days, reason: input.reason, expectedRequestedAt: input.expectedRequestedAt,
       }, new AbortController().signal),
     onSuccess: ({ request }) => {
-      queryClient.setQueryData<TrustCenterAccessRequest[]>(listKey, (current) =>
-        current?.map((item) => (item.id === request.id ? request : item)),
+      queryClient.setQueryData<AccessRequestList>(listKey, (current) =>
+        current && { ...current, requests: current.requests.map((item) => (item.id === request.id ? request : item)) },
       );
       void queryClient.invalidateQueries({ queryKey: listKey, exact: true });
       void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
@@ -88,7 +88,8 @@ export function useAccessRequests(access: WorkspaceAccess, enabled: boolean) {
   });
 
   return {
-    requests: query.data,
+    requests: query.data?.requests,
+    keptCount: query.data?.keptCount ?? 0,
     status: query.data ? "ready" as const : query.isError ? "error" as const : "loading" as const,
     refreshFailed: query.isError && Boolean(query.data),
     loadedAt: query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : undefined,

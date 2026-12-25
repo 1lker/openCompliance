@@ -461,14 +461,12 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
         monitored={observedRun?.monitored ?? null}
         findingsIncomplete={findingsIncomplete}
         hasRun={run !== null}
-        disconnected={disconnected}
       />
 
       <SnykFindingsRegion
         parameters={connection.parameters}
         sla={observedRun?.sla ?? null}
         hasRun={run !== null}
-        disconnected={disconnected}
       />
 
       <SnykAccessRegion permissions={connection.permissions} />

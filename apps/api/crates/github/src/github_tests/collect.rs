@@ -418,6 +418,41 @@ async fn security_issues_of(
                 by_number.insert(issue.number, issue);
             }
         }
+        // GitHub answers a label it does not know with an empty list, so nothing found is only
+        // an answer once the repository has the label.
+        if !by_number
+            .values()
+            .any(|issue| security_issues::has_label(issue, label))
+        {
+            let path = ["repos", owner, name, "labels", label];
+            match transport.read_setting(token, &path, &[]).await {
+                Ok(SettingAnswer::NotFound) => {
+                    return Err(Gap {
+                        detail: Some(
+                            "the repository has no label with the name set as the security issue label",
+                        ),
+                        ..Gap::because(CoverageReason::NotStated)
+                    });
+                }
+                Ok(SettingAnswer::Body(found)) => match found["name"].as_str() {
+                    Some(spelled) if spelled.trim().eq_ignore_ascii_case(label) => {}
+                    // The issues are compared with the name as it was set.
+                    Some(_) => {
+                        return Err(Gap {
+                            detail: Some(
+                                "the repository spells the security issue label with other capital letters than the setting",
+                            ),
+                            ..Gap::because(CoverageReason::NotStated)
+                        });
+                    }
+                    None => return Err(gap(SourceError::InvalidResponse)),
+                },
+                Ok(SettingAnswer::Empty(_) | SettingAnswer::Forbidden(_)) => {
+                    return Err(gap(SourceError::Unavailable));
+                }
+                Err(error) => return Err(gap(error)),
+            }
+        }
         Ok(by_number.into_values().collect())
     };
     Some(
