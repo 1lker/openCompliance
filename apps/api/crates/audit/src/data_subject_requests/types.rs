@@ -21,6 +21,7 @@ use crate::{
     limits::{BODY_LIMIT as CORE_BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef},
     remediation_tasks::store::FindingRemediation,
+    system_accounts::SystemAccountState,
     valid_id,
     validation::{positive_id, single_line_text, stated, text},
 };
@@ -683,8 +684,10 @@ pub struct DataSubjectRequestDetail {
     /// Targeted records retained during erasure execution together with their legal basis.
     pub erasure_retained_items: Vec<DsrErasureRetainedItem>,
     /// Accounts an erasure under this request kept, because they may be somebody else's who has the
-    /// same email address. Empty for a member who may not read people records.
+    /// same email address. Empty for a member who may not read people records, and once anonymised.
     pub erasure_kept_accounts: Vec<DsrKeptAccount>,
+    /// How many accounts were kept, also for a member who may not see which.
+    pub erasure_kept_count: usize,
 }
 
 impl NamesPeople for DataSubjectRequestDetail {
@@ -1174,8 +1177,8 @@ pub struct DsrKeptAccount {
     pub id: String,
     pub provider: String,
     pub account: String,
-    /// Whether the system or the people source still listed it at its last read.
-    pub is_listed: bool,
+    /// What the last read of the system or the people source said.
+    pub state: SystemAccountState,
 }
 
 /// Blocked target missing a legal basis when executing DSR erasure.

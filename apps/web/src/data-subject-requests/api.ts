@@ -8,6 +8,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
+import { SYSTEM_ACCOUNT_STATES } from "../people-register/accountsTransport";
 import type { PersonRecord } from "../ui/Person";
 import { meets } from "../workspace-session/capabilities";
 import {
@@ -577,12 +578,11 @@ function decodeBlockedItem(value: unknown): DsrErasureBlockedItem | null {
 
 function decodeKeptAccount(value: unknown): DsrKeptAccount {
   const row = requireRecord(value, "DSR kept account");
-  if (typeof row.isListed !== "boolean") throw new Error("Invalid DSR kept account");
   return {
     id: requireString(row.id, "keptAccount.id"),
     provider: requireString(row.provider, "keptAccount.provider"),
     account: requireString(row.account, "keptAccount.account"),
-    isListed: row.isListed,
+    state: requireEnum(row.state, SYSTEM_ACCOUNT_STATES, "keptAccount.state"),
   };
 }
 
@@ -662,6 +662,7 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
     erasureTombstones,
     erasureRetainedItems,
     erasureKeptAccounts,
+    erasureKeptCount: requireCount(row.erasureKeptCount, "erasureKeptCount"),
     ...(hasRequesterDetails ? { requesterDetails: decodeRequesterDetails(row.requesterDetails) } : {}),
   };
 }

@@ -1459,6 +1459,73 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
             bad_report.render()
         );
     }
+
+    // 5. The evidence of a control holds its policies with their pictures too, and names each picture
+    // that does not fit.
+    sqlx::query(
+        "INSERT INTO policy_pictures (workspace_id, digest, media_type, bytes)
+         SELECT $1, encode(sha256(large.bytes), 'hex'), 'image/png', large.bytes
+         FROM generate_series(1, 65) part
+         CROSS JOIN LATERAL (SELECT decode(repeat(lpad(to_hex(part), 8, '0'), 131072), 'hex')) large (bytes)",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let large: Vec<String> = sqlx::query_scalar(
+        "SELECT digest FROM policy_pictures WHERE workspace_id = $1 AND digest <> $2",
+    )
+    .bind(&f.workspace)
+    .bind(&picture_digest)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    let text: String = large
+        .iter()
+        .map(|digest| format!("![Plan](picture:{digest}/60x20)\n\n"))
+        .collect();
+    let large_id = f.publish_v1("large-pol", "Site plans", &text).await;
+    let control: i64 = sqlx::query_scalar(
+        "WITH control AS (
+             INSERT INTO program_controls
+                 (workspace_id, title, objective, scope, owner_member_id, applicability, next_review_on,
+                  created_by_member_id, request_id)
+             VALUES ($1, 'Patching', 'Objective', 'Scope', 'operator', 'applicable', current_date + 90,
+                     'operator', 'pictures')
+             RETURNING id),
+         linked AS (
+             INSERT INTO program_policy_control_links
+                 (workspace_id, policy_id, control_id, policy_revision, control_revision, linked_by_member_id, request_id)
+             SELECT $1, policy, control.id, 1, 1, 'operator', 'pictures-' || policy
+             FROM control, UNNEST($2::bigint[]) policy)
+         SELECT id FROM control",
+    )
+    .bind(&f.workspace)
+    .bind([&policy_id, &large_id].map(|id| id.parse::<i64>().unwrap()))
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let path = format!("/api/controls/{control}/evidence-archive");
+    let body = json!({"workspaceId": f.workspace, "memberId": "operator"});
+    let (status, _, zip) = post_raw(&f.app, &path, &f.operator, body).await;
+    assert_eq!(status, StatusCode::OK);
+    let exported = files(&zip);
+    let held = |target: &str| exported.iter().find(|(name, _)| name == target);
+    assert_eq!(held(&picture_file).unwrap().1, picture);
+    assert_eq!(held(&policy_file).unwrap().1, policy_md.as_bytes());
+    let list = String::from_utf8(held("evidence.csv").unwrap().1.clone()).unwrap();
+    let missing: Vec<&String> = large
+        .iter()
+        .filter(|digest| held(&format!("policies/{large_id}/r1/pictures/{digest}.png")).is_none())
+        .collect();
+    assert!(!missing.is_empty() && missing.len() < large.len());
+    for digest in &large {
+        let named = list.contains(&format!("pictures/{digest}.png"));
+        assert_eq!(named, missing.contains(&digest), "{list}");
+    }
+    let (status, summary) = call(&f.app, &path, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    assert_eq!(summary["leftOut"], missing.len(), "{summary}");
 }
 
 #[tokio::test]

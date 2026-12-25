@@ -270,9 +270,12 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         .map(|field| Current {
             field,
             source: Source::App,
-            value: None,
+            value: (field.key == "OPEN_COMPLIANCE_GITHUB_URL").then(|| "https://github.com".into()),
         })
         .collect();
+    // An empty GitHub address stands for the same github.com.
+    let emptied = ("OPEN_COMPLIANCE_GITHUB_URL".into(), Change::Clear);
+    assert!(!sends_kept_secret_elsewhere(&saved, &[emptied]));
     let replaced = set(authority, "new authority");
     assert!(sends_kept_secret_elsewhere(&saved, &[replaced]));
     // A secret of the server's environment has no field to enter it in again.

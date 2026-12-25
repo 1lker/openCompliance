@@ -16,7 +16,6 @@
   "answered": "回答済み",
   "source": "取得元",
   "references": "ウェブサイトの参照先",
-  "domainHelp": "質問票の回答候補を提示するため、サイトのセキュリティ情報も調べます。",
   "kinds": {
     "security": "セキュリティの概要",
     "dpa": "データ処理契約",
@@ -29,8 +28,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "公表されたデータ漏えい情報",
-  "breachesNone": "このドメインのデータ漏えいは登録されていません。",
-  "breachesUnread": "データ漏えいカタログを読み取っていません。",
   "breachesUnreadable_one": "登録されているデータ漏えい{{number}}件を読み取れませんでした。",
   "breachesUnreadable_other": "登録されているデータ漏えい{{number}}件を読み取れませんでした。",
   "breachAccounts_one": "アカウント{{number}}件",

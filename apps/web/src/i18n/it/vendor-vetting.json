@@ -16,7 +16,6 @@
   "answered": "Risposta già fornita",
   "source": "Origine",
   "references": "Riferimenti sul sito web",
-  "domainHelp": "Per suggerire risposte al questionario vengono cercate informazioni sulla sicurezza anche sul sito web.",
   "kinds": {
     "security": "Panoramica della sicurezza",
     "dpa": "Accordo sul trattamento dei dati",
@@ -29,8 +28,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "Avvisi pubblici di violazioni dei dati",
-  "breachesNone": "Nessuna violazione elencata per questo dominio.",
-  "breachesUnread": "Il catalogo delle violazioni dei dati non è stato consultato.",
   "breachesUnreadable_one": "Non è stato possibile leggere {{number}} violazione elencata.",
   "breachesUnreadable_other": "Non è stato possibile leggere {{number}} violazioni elencate.",
   "breachesUnreadable_many": "Non è stato possibile leggere {{number}} violazioni elencate.",

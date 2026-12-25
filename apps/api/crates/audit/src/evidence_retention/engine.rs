@@ -65,7 +65,11 @@
 //!     after their `google_admin_accounts` (`PR.2`) writes
 //!   - `PR.15`: `okta_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
-//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`
+//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`. Erasing the
+//!     details of an entry first takes `hibob-erasure:` (below).
+//!   - `hibob-erasure:` || ws, an advisory lock: taken before HiBob's `hr_rosters` row (`PR.3`),
+//!     by a run after `L3(S, PR)` and by a deletion of that roster, so a run being recorded never
+//!     writes erased details back
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -1807,7 +1811,8 @@ fn person_account() -> String {
 
 /// The accounts that share the address of a person about to be erased with somebody else and are not
 /// known to be only one of theirs, by number in `system_accounts` and by provider and ID in the people
-/// source. Those the erasure takes are still in it; what is left of them afterwards was kept.
+/// source. A system says when it first listed an account to us, not when the account was made, so that
+/// rules nothing out. Those the erasure takes are still in it; what is left of them afterwards was kept.
 pub(crate) async fn shared_accounts(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1825,9 +1830,7 @@ pub(crate) async fn shared_accounts(
                  JOIN system_accounts account ON account.workspace_id = person.workspace_id AND {SYSTEM_ACCOUNT}
                  JOIN policy_directory_people other
                    ON other.workspace_id = person.workspace_id AND other.id <> person.id AND {others}
-                 WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE
-                   AND NOT (account.closed_at IS NULL
-                            AND (account.first_listed_at AT TIME ZONE 'UTC')::date > person.left_on)), '[]'),
+                 WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE), '[]'),
              'source', COALESCE((
                  SELECT jsonb_agg(DISTINCT jsonb_build_array(account.provider, account.account_id))
                  FROM person
@@ -1899,6 +1902,9 @@ async fn erase_person_details(
     workspace_id: &str,
     person_id: i64,
 ) -> Result<(), AppError> {
+    open_compliance_hibob::hibob::erase_person(&mut *connection, workspace_id, person_id)
+        .await
+        .map_err(database_unavailable)?;
     let person_account = person_account();
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM people_source_accounts account
@@ -2795,6 +2801,13 @@ pub async fn delete_record_to_tombstone(
                 )))
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
+                let is_hibob = provider
+                    == open_compliance_connectors::connector_contract::Provider::Hibob.as_str();
+                if is_hibob {
+                    open_compliance_hibob::hibob::lock_erasures(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
                 let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
                     "SELECT retention_due_at, statement_timestamp() AS now_ts
                      FROM hr_rosters
@@ -2850,6 +2863,12 @@ pub async fn delete_record_to_tombstone(
                     .execute(&mut *tx)
                     .await
                     .map_err(database_unavailable)?;
+                // Deleting an old roster by age settles nobody; only an erasure is such a decision.
+                if is_hibob && params.trigger == DeletionTrigger::DsrErasure {
+                    open_compliance_hibob::hibob::erase_roster(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
 
                 Ok(DeleteRecordOutcome::Deleted(Box::new(
                     DeletedRecordOutcome {

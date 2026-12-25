@@ -4,6 +4,14 @@
   "instructions": "Abra o link abaixo para confirmar que deseja receber atualizações por e-mail. O link expira em 24 horas.",
   "ignore": "Se você não solicitou a assinatura, ignore esta mensagem.",
   "unsubscribe": "Cancelar assinatura de atualizações",
+  "request": {
+    "confirm": "Confirme sua solicitação de documentos",
+    "instructions": "Abra o link abaixo e escolha “Confirmar solicitação” para enviar sua solicitação de documentos a {{site}}. O link expira em 24 horas.",
+    "text": "Confirme que você pediu documentos a {{site}}. A equipe vê sua solicitação depois que você a confirma.",
+    "button": "Confirmar solicitação",
+    "note": "O link é válido por 24 horas.",
+    "ignore": "Se você não pediu documentos, pode ignorar esta mensagem. Nada é enviado sem a sua confirmação."
+  },
   "access": {
     "subject": "Seu acesso: {{site}}",
     "body": "Os documentos que você solicitou nesta página estão disponíveis: {{site}}. Abra-os pelo link abaixo, válido até {{expires}}.",

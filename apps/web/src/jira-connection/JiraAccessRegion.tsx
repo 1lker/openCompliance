@@ -46,14 +46,12 @@ export default function JiraAccessRegion({
   authMode,
   cloudId,
   siteUrl,
-  description,
   configured,
 }: {
   scopes: readonly JiraScope[];
   authMode: JiraAuthMode | null;
   cloudId: string | null;
   siteUrl: string | null;
-  description: string;
   configured: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -70,7 +68,6 @@ export default function JiraAccessRegion({
       )}
       title={t("providers.common.access")}
       meta={t("providers.common.scopes", { count: displayedScopes.length, amount: connectorCount(displayedScopes.length) })}
-      description={description}
     >
       {configured && (
         <Facts placement="page" aria-label={t("providers.common.credentialModel")}>

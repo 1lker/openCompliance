@@ -412,7 +412,6 @@ export default function JamfProConnection({ access }: {
           provider="jamf_pro"
           labelledBy={headingId}
           access={access}
-          consequence={t("providers.jamfPro.theFileVaultAndAntiMalwareChecksCannotRun")}
           permissions={connection.privileges.length > 0 && (
             <AccessRegion
               privileges={connection.privileges}
@@ -506,7 +505,6 @@ export default function JamfProConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.jamfPro.scheduledRunsReadTheJamfProServerAt")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />

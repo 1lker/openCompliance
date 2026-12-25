@@ -1017,12 +1017,16 @@ pub async fn load_detail(
     let erasure_tombstones = load_dsr_tombstones(connection, &member.workspace_id, dsr_id).await?;
     let erasure_retained_items =
         load_dsr_retained_items(connection, &member.workspace_id, dsr_id).await?;
-    let erasure_kept_accounts =
-        if member.has_privacy() && reads_class(member, EvidenceRetentionClass::PeopleRecords) {
-            load_dsr_kept_accounts(connection, &member.workspace_id, dsr_id).await?
-        } else {
-            Vec::new()
-        };
+    // An address can be the requester's, so an anonymised request names no account.
+    let mut erasure_kept_accounts = if member.has_privacy() && base.anonymised_at.is_none() {
+        load_dsr_kept_accounts(connection, &member.workspace_id, dsr_id).await?
+    } else {
+        Vec::new()
+    };
+    let erasure_kept_count = erasure_kept_accounts.len();
+    if !reads_class(member, EvidenceRetentionClass::PeopleRecords) {
+        erasure_kept_accounts.clear();
+    }
 
     let mut detail = DataSubjectRequestDetail {
         base,
@@ -1058,6 +1062,7 @@ pub async fn load_detail(
         erasure_tombstones,
         erasure_retained_items,
         erasure_kept_accounts,
+        erasure_kept_count,
     };
     people::as_seen_by(member.role, [&mut detail]);
     Ok(detail)
@@ -3247,14 +3252,18 @@ async fn load_dsr_kept_accounts(
              CROSS JOIN LATERAL jsonb_array_elements(run.response->'sharedAccounts') AS accounts
              WHERE run.workspace_id = $1 AND run.dsr_id = $2)
          SELECT 'listed:' || account.id AS id, account.provider, account.account,
-                account.closed_at IS NULL AS is_listed
+                CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
+                     WHEN account.blocked THEN 'blocked'
+                     WHEN account.last_listed_at < source.read_at THEN 'unlisted' ELSE 'open' END AS state
          FROM system_accounts account
+         JOIN system_account_sources source USING (workspace_id, provider)
          WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
            AND account.superseded_at IS NULL
            AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'listed' @> to_jsonb(account.id))
          UNION ALL
          SELECT 'source:' || account.provider || ':' || account.account_id, account.provider,
-                COALESCE(account.email, account.account_id), account.state <> 'deleted'
+                COALESCE(account.email, account.account_id),
+                CASE account.state WHEN 'deleted' THEN 'closed' WHEN 'suspended' THEN 'blocked' ELSE 'open' END
          FROM people_source_accounts account
          WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
            AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'source'

@@ -111,6 +111,7 @@ export default function AccessRequestsSection({
   onNewLink,
   onRevoke,
   onErase,
+  onDeclineWaiting,
 }: {
   requests: readonly TrustCenterAccessRequest[] | undefined;
   status: "loading" | "ready" | "error";
@@ -127,12 +128,15 @@ export default function AccessRequestsSection({
   onNewLink: (request: TrustCenterAccessRequest) => void;
   onRevoke: (request: TrustCenterAccessRequest) => void;
   onErase: (request: TrustCenterAccessRequest) => void;
+  /** Declines every waiting request the search shows; `searching` tells that others may be left out. */
+  onDeclineWaiting: (requests: readonly TrustCenterAccessRequest[], searching: boolean) => void;
 }) {
   const { t } = useTranslation("trust-center");
   const search = useListSearch(t("searchRequests"));
   const visible = requests?.filter((request) => search.matches(request.requesterName, request.organisation,
     request.requesterEmail, request.purpose, ...request.documents.map((doc) => doc.title))) ?? [];
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
+  const waiting = visible.filter((request) => request.status === "pending");
   const erase = (request: TrustCenterAccessRequest) => ({
     label: t("requests.erase"), variant: "destructive" as const, isDisabled: busy, onClick: () => onErase(request),
   });
@@ -193,6 +197,7 @@ export default function AccessRequestsSection({
             <InlineFacts>
               <InlineFact><bdi>{request.organisation}</bdi></InlineFact>
               {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
+              {request.status === "pending" && !request.emailConfirmedAt && <InlineFact>{t("requests.unconfirmed")}</InlineFact>}
             </InlineFacts>
           )}
         />
@@ -229,6 +234,7 @@ export default function AccessRequestsSection({
               <InlineFacts>
                 <InlineFact>{state(request)}</InlineFact>
                 {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
+                {request.status === "pending" && !request.emailConfirmedAt && <InlineFact>{t("requests.unconfirmed")}</InlineFact>}
                 <InlineFact>{t("requests.asked")} <DateText value={request.requestedAt} /></InlineFact>
               </InlineFacts>
             )}
@@ -244,6 +250,18 @@ export default function AccessRequestsSection({
       title={t("requests.title")}
       isTitleHidden
       meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
+      actions={waiting.length > 1 ? (
+        <MoreMenu
+          label={t("requests.moreAll")}
+          alignment="end"
+          items={[{
+            label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
+            variant: "destructive",
+            isDisabled: busy,
+            onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
+          }]}
+        />
+      ) : undefined}
     >
       {refreshFailed && (
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />

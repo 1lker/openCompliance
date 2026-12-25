@@ -86,6 +86,7 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   | "erasureTombstones"
   | "erasureRetainedItems"
   | "erasureKeptAccounts"
+  | "erasureKeptCount"
 > & {
   activePause: DsrClockPause | null;
   pauses: DsrClockPause[];
@@ -103,6 +104,8 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   erasureRetainedItems?: DsrErasureRetainedItem[];
   /** Accounts an erasure kept because somebody else has the same email address. */
   erasureKeptAccounts: DsrKeptAccount[];
+  /** Also for whoever may not see which. */
+  erasureKeptCount: number;
 };
 
 export type DataSubjectRequestPage = Omit<Schemas["DataSubjectRequestPage"], "access" | "requests"> & {

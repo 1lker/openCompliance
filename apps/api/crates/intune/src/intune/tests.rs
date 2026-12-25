@@ -277,6 +277,11 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
     let posture = super::rules::device_postures(&left_out).remove(0);
     assert_eq!(posture.left_out, [Setting::Antivirus]);
     assert!(posture.needs_setup.is_empty());
+    // Intune cannot report the antivirus of a Mac, so the settings are not the reason.
+    let mut mac = left_out.clone();
+    mac.inputs.managed_devices[0].operating_system = Some("macOS".to_owned());
+    let posture = super::rules::device_postures(&mac).remove(0);
+    assert!(posture.left_out.is_empty());
     // Without the owner types the antivirus waits for them, and not for Microsoft Intune.
     left_out.defender_protection_state.devices[0].standing = DefenderStanding::NotDecided;
     let posture = super::rules::device_postures(&left_out).remove(0);
