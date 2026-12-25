@@ -3,7 +3,7 @@ import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -356,14 +356,11 @@ export function CheckTable({
   return (
     <ContentStack as="section" id="checks-heading" tabIndex={-1} aria-label={t("evidence.checks")}>
       {checks.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={newestHref ? t("evidence.noChecksOnThisPage") : t("evidence.noChecksMatch")}
-          description={newestHref
+        <EmptyState variant="no-results"
+          hint={newestHref
             ? t("evidence.theChecksChangedSinceThisPageWas")
             : t("evidence.tryAnotherSearchOrClearTheActive")}
-          actions={newestHref ? (
+          action={newestHref ? (
             <Button label={t("evidence.newestChecks")} href={newestHref} variant="secondary" />
           ) : onClearFilters && hasFilters ? (
             <Button
@@ -371,8 +368,9 @@ export function CheckTable({
               variant="secondary"
               onClick={onClearFilters}
             />
-          ) : undefined}
-        />
+          ) : undefined}>
+          {newestHref ? t("evidence.noChecksOnThisPage") : t("evidence.noChecksMatch")}
+        </EmptyState>
       ) : (
         <ContentStack>
           <RowSections aria-label={t("evidence.checks")}>

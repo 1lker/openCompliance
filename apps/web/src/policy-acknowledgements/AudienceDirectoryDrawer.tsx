@@ -4,6 +4,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -1131,12 +1132,7 @@ export default function AudienceDirectoryDrawer({
               {!(peopleLoading && !peopleHasLoaded) && !peopleError && (
                 <>
                   {people.length === 0 ? (
-                    <EmptyState
-                      isCompact
-                      headingLevel={3}
-                      title={t("ack.noMatchingPeople")}
-                      description={t("ack.buildAudience")}
-                    />
+                    <OcEmptyState variant="no-results" hint={t("ack.buildAudience")}>{t("ack.noMatchingPeople")}</OcEmptyState>
                   ) : (
                     <Rows aria-label={t("ack.directoryPeople")}>
                       {people.map((person) => (

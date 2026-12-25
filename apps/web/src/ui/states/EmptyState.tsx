@@ -51,6 +51,8 @@ export type EmptyStateProps = EmptyStateBase & (
     variant: "no-results";
     /** `No controls match.` or `No results` (the default). */
     children?: ReactNode;
+    /** An optional second, muted line: what to change to see records again. */
+    hint?: ReactNode;
   }
   | {
     /** A whole view or a place the reader may not see or add to. `PageFailure kind="denied"` still draws the call sites that have not moved here. */
@@ -79,7 +81,7 @@ export function EmptyState(props: EmptyStateProps) {
     : props.variant === "no-permission"
       ? props.children ?? t("states.ask", { admin: props.grantedBy ?? t("states.anAdministratorOfThisWorkspace") })
       : props.children;
-  const hint = props.variant === "first-use" ? props.hint : undefined;
+  const hint = props.variant === "no-permission" ? undefined : props.hint;
   const Sign = SIGNS[variant];
   const hasAction = action !== undefined && action !== null && action !== false;
   useOffersCreateAction(variant === "first-use"

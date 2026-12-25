@@ -7,6 +7,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -1806,16 +1807,13 @@ export default function PolicyAcknowledgements({
             {!isLegacyView && matchingRoundDetail && roundStatus !== "error" && (
               <>
                 {matchingRoundDetail.recipients.length === 0 ? (
-                  <EmptyState
-                    isCompact
-                    headingLevel={3}
-                    title={t("ack.noMatchingRecipients")}
-                    description={
+                  <OcEmptyState variant="no-results"
+                    hint={
                       statusFilter !== "all" || searchQuery.trim()
                         ? t("ack.clearRecipientsHint")
                         : t("ack.noRecipients")
                     }
-                    actions={
+                    action={
                       statusFilter !== "all" || searchQuery.trim() ? (
                         <Button
                           label={t("ack.clearFilters")}
@@ -1827,8 +1825,9 @@ export default function PolicyAcknowledgements({
                           }}
                         />
                       ) : undefined
-                    }
-                  />
+                    }>
+                    {t("ack.noMatchingRecipients")}
+                  </OcEmptyState>
                 ) : (
                   <RegisterTable
                     kind="records"
