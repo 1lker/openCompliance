@@ -12,9 +12,15 @@ use std::collections::HashMap;
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
-use crate::aws_connector::{
-    rules,
-    source::{AtRest, CallError, DbInstance, DbResource, Snapshots, Source},
+use crate::{
+    aws_connector::{
+        essential_eight_settings::to_judged_value,
+        posture_settings::{RdsBackups, min_retention},
+        rules,
+        source::{AtRest, CallError, DbInstance, DbResource, Snapshots, Source},
+    },
+    connector_contract::CoverageState,
+    test_settings::Settings,
 };
 
 const INSTANCES_CALL: &str = "RDS DescribeDBInstances";
@@ -48,9 +54,9 @@ struct RegionReads {
     instances: Read<Vec<DbInstance>>,
     /// DescribeDBClusters of every engine.
     clusters: Read<Vec<DbResource>>,
-    /// The instances whose encryption is judged: those of `instances` without the ones of a
+    /// The instances whose encryption and backups are judged: those of `instances` without the ones of a
     /// cluster that a member left out of the tests.
-    encrypted_instances: Read<Vec<DbInstance>>,
+    tested_instances: Read<Vec<DbInstance>>,
     /// DescribeDBClusters with the engine filter, by engine.
     engine_clusters: Vec<(&'static str, Read<Vec<DbResource>>)>,
     /// The account's automated and manual DB snapshots.
@@ -97,7 +103,11 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
         .await
         .map(|listed| {
             left_out.keep(
-                &[rules::RDS_NOT_PUBLIC, rules::RDS_ENCRYPTED],
+                &[
+                    rules::RDS_NOT_PUBLIC,
+                    rules::RDS_ENCRYPTED,
+                    rules::RDS_BACKUPS,
+                ],
                 (INSTANCES, region),
                 listed,
                 |instance| &instance.id,
@@ -116,7 +126,7 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
             .filter(|cluster| left_out.holds(CLUSTERS, region, &cluster.id))
             .map(|cluster| cluster.id.clone())
             .collect();
-        let encrypted_instances = instances.clone().map(|mut listed| {
+        let tested_instances = instances.clone().map(|mut listed| {
             listed.retain(|instance| {
                 !instance
                     .cluster
@@ -127,7 +137,7 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
         });
         let clusters = clusters.map(|listed| {
             left_out.keep(
-                &[rules::RDS_ENCRYPTED],
+                &[rules::RDS_ENCRYPTED, rules::RDS_BACKUPS],
                 (CLUSTERS, region),
                 listed,
                 |cluster| &cluster.id,
@@ -173,7 +183,7 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
         read.push(RegionReads {
             region: region.clone(),
             instances,
-            encrypted_instances,
+            tested_instances,
             clusters,
             engine_clusters,
             snapshots,
@@ -530,7 +540,7 @@ pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
         let mut findings = Findings::in_region(&region.region);
-        let instances = findings.listed(INSTANCES_CALL, &region.encrypted_instances);
+        let instances = findings.listed(INSTANCES_CALL, &region.tested_instances);
         let clusters = findings.listed(CLUSTERS_CALL, &region.clusters);
         let mut by_instance = Vec::new();
         let mut by_cluster = Vec::new();
@@ -569,6 +579,102 @@ pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
         "Amazon RDS DescribeDBInstances and DescribeDBClusters",
         verdicts,
     )
+}
+
+/// `aws-rds-backups-enabled`: the automated backup retention of every DB cluster and of every DB
+/// instance outside a cluster, of any engine. A DB instance of a cluster is judged by its cluster,
+/// which holds the backups; a read replica is counted and left out.
+pub(crate) fn backups_enabled(reads: &Reads, settings: &Settings) -> Evaluation {
+    // The setting has a default, so it is never unset; without it nothing could pass.
+    let least = min_retention(settings).unwrap_or(u32::MAX);
+    let mut facts = RdsBackups::default();
+    let mut verdicts = Vec::new();
+    for region in &reads.0 {
+        let mut findings = Findings::in_region(&region.region);
+        let instances = findings.listed(INSTANCES_CALL, &region.tested_instances);
+        let clusters = findings.listed(CLUSTERS_CALL, &region.clusters);
+        let mut replicas = 0;
+        let mut unplaced = Vec::new();
+        let mut databases = Vec::new();
+        for instance in &instances {
+            let name = named("DB instance", &instance.id, instance.engine.as_deref());
+            if let Some(cluster) = instance.cluster.as_deref() {
+                // A cluster listing that failed is already a gap.
+                if region.clusters.is_ok() && !clusters.iter().any(|found| found.id == cluster) {
+                    unplaced.push(format!("{name}, of DB cluster {cluster}"));
+                }
+            } else if instance.read_replica {
+                replicas += 1;
+            } else {
+                databases.push((INSTANCES_CALL, name, instance.backup_days));
+            }
+        }
+        databases.extend(clusters.iter().map(|cluster| {
+            (
+                CLUSTERS_CALL,
+                named("DB cluster", &cluster.id, cluster.engine.as_deref()),
+                cluster.backup_days,
+            )
+        }));
+        let judged = databases.len();
+        for (call, name, days) in databases {
+            let Some(days) = days else {
+                findings.gaps.push(Gap::unreadable_for(
+                    call,
+                    format!("{call} did not say how long backups are kept: {name}."),
+                ));
+                continue;
+            };
+            facts.databases += 1;
+            facts.shortest_days = Some(facts.shortest_days.map_or(days, |least| least.min(days)));
+            if days == 0 {
+                findings.fail(&name, format!("Automated backups are off: {name}."));
+            } else if days < least {
+                findings.fail(
+                    &name,
+                    format!(
+                        "Automated backups kept for {}, fewer than {least}: {name}.",
+                        counted(days as usize, "day")
+                    ),
+                );
+            }
+        }
+        if !unplaced.is_empty() {
+            findings.gaps.push(Gap::unreadable_for(
+                CLUSTERS_CALL,
+                format!(
+                    "{CLUSTERS_CALL} did not list the DB cluster of: {}.",
+                    unplaced.join("; ")
+                ),
+            ));
+        }
+        let left_out = if replicas == 0 {
+            String::new()
+        } else {
+            format!(" {} left out.", counted(replicas, "read replica"))
+        };
+        verdicts.push((
+            region.region.clone(),
+            super::empty_as(
+                findings.verdict(format!(
+                    "{} read; each keeps automated backups for at least {}.{left_out}",
+                    counted(judged, "database"),
+                    counted(least as usize, "day")
+                )),
+                judged == 0,
+                format!("No database to judge.{left_out}"),
+            ),
+        ));
+    }
+    let evaluation = regional(
+        "Automated backups of DB instances and clusters",
+        "Amazon RDS DescribeDBInstances and DescribeDBClusters",
+        verdicts,
+    );
+    // Without a selected Region nothing was read, which is no proof that there is no database.
+    facts.read_incomplete =
+        reads.0.is_empty() || evaluation.coverage.state() != CoverageState::Complete;
+    evaluation.with_judging(settings.clone(), to_judged_value(facts))
 }
 
 /// `aws-rds-snapshots-not-public`: the account's manual DB snapshots and DB cluster

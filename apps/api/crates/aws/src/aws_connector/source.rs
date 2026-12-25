@@ -114,6 +114,19 @@ pub(crate) struct UserCredentials {
     pub(crate) mfa_active: bool,
     /// As the report gives it: a time, `no_information` or `N/A`.
     pub(crate) password_last_used: String,
+    /// The user's two access key slots, first and second.
+    pub(crate) access_keys: [AccessKey; 2],
+}
+
+/// One access key slot of an IAM user, as the credential report states it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AccessKey {
+    /// No key, or one that is turned off.
+    NotActive,
+    /// An active key and when it was created or last replaced.
+    Active(DateTime<Utc>),
+    /// The report did not say whether the key is active, or since when.
+    Unread,
 }
 
 /// A policy embedded in a user, group or role, its document already URL-decoded.
@@ -217,6 +230,10 @@ pub(crate) struct DbInstance {
     pub(crate) cluster: Option<String>,
     /// None when RDS did not say.
     pub(crate) publicly_accessible: Option<bool>,
+    /// Days RDS keeps automated backups, 0 when they are off; none when RDS did not say.
+    pub(crate) backup_days: Option<u32>,
+    /// Whether another DB instance or DB cluster is the source this one replicates.
+    pub(crate) read_replica: bool,
     pub(crate) at_rest: AtRest,
 }
 
@@ -225,6 +242,9 @@ pub(crate) struct DbInstance {
 pub(crate) struct DbResource {
     pub(crate) id: String,
     pub(crate) engine: Option<String>,
+    /// Days RDS keeps a DB cluster's automated backups; none for a snapshot, or when RDS did not
+    /// say.
+    pub(crate) backup_days: Option<u32>,
     pub(crate) at_rest: AtRest,
 }
 

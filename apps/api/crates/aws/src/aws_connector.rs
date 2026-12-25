@@ -14,6 +14,7 @@ pub(crate) mod identity_center_constants;
 pub mod identity_center_settings;
 pub(crate) mod left_out;
 pub mod organization;
+pub mod posture_settings;
 pub mod routes;
 pub mod rules;
 pub mod sdk;
@@ -50,24 +51,24 @@ use source::CallError;
 
 /// Historical `@1` versions of the ten parameterized AWS Essential Eight rules kept for replay.
 pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 10] = rules::ESSENTIAL_EIGHT_V1;
-/// Per-workspace test parameters for the sixteen parameterized AWS rules.
-pub const PARAMETERS: [RuleParameters; 16] = essential_eight_settings::PARAMETERS;
+/// Per-workspace test parameters for the eighteen parameterized AWS rules.
+pub const PARAMETERS: [RuleParameters; 18] = essential_eight_settings::PARAMETERS;
 /// Input control metadata, bounds, and options for parameterized AWS settings.
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = essential_eight_settings::PARAMETER_INPUTS;
-/// Offline replay judges for the sixteen judged AWS rules.
-pub const JUDGES: [Judge; 16] = essential_eight_settings::JUDGES;
+/// Offline replay judges for the eighteen judged AWS rules.
+pub const JUDGES: [Judge; 18] = essential_eight_settings::JUDGES;
 
 /// Historical `@1` AWS Essential Eight rules kept replayable alongside `@2`.
 pub fn replayable_v1_rules() -> &'static [RuleIdentity] {
     &rules::ESSENTIAL_EIGHT_V1
 }
 
-/// Per-workspace test parameters for the sixteen parameterized AWS rules.
+/// Per-workspace test parameters for the eighteen parameterized AWS rules.
 pub fn rule_parameters() -> &'static [RuleParameters] {
     &essential_eight_settings::PARAMETERS
 }
 
-/// Offline replay judges for the sixteen judged AWS rules (ten `@2` rules and six `@1` rules).
+/// Offline replay judges for the eighteen judged AWS rules (ten `@2` rules and eight `@1` rules).
 pub fn replay_judges() -> &'static [Judge] {
     &essential_eight_settings::JUDGES
 }
