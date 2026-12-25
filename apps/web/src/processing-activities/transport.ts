@@ -64,7 +64,7 @@ import {
   type ReviewState,
   type ReviseProcessingActivityInput,
 } from "./types";
-import { parseFilename } from "../shared/download";
+import { csvSeparator, parseFilename } from "../shared/download";
 
 const BASE_PATH = "/api/processing-activities";
 
@@ -764,6 +764,7 @@ export async function exportProcessingActivitiesRegister(
 ): Promise<DownloadedExport> {
   const params = new URLSearchParams({ role: options.role, format: options.format });
   if (options.asOf?.trim()) params.set("asOf", options.asOf.trim());
+  if (options.format === "csv") params.set("separator", csvSeparator());
   const response = await fetch(`${BASE_PATH}/export?${params}`, {
     method: "GET",
     cache: "no-store",

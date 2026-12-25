@@ -96999,7 +96999,10 @@ export interface operations {
     };
     exportHipaaSraAssessmentVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description What stands between the cells: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
+            };
             header?: never;
             path: {
                 /** @description Assessment ID */
@@ -107947,6 +107950,8 @@ export interface operations {
                 format: "csv" | "json";
                 /** @description Optional point-in-time UTC date (YYYY-MM-DD, end of day) or RFC 3339 timestamp. */
                 asOf?: string;
+                /** @description What stands between the cells of a CSV file: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path?: never;
@@ -109751,6 +109756,8 @@ export interface operations {
                 from?: string;
                 /** @description People who started on or before this day. */
                 to?: string;
+                /** @description What stands between the cells: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path?: never;
@@ -110466,6 +110473,8 @@ export interface operations {
                 from?: string;
                 /** @description Leavers whose end date is on or before this day. */
                 to?: string;
+                /** @description What stands between the cells: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path?: never;
@@ -113438,6 +113447,8 @@ export interface operations {
         parameters: {
             query: {
                 format: "csv" | "json";
+                /** @description What stands between the cells of a CSV file: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path: {
@@ -115096,6 +115107,8 @@ export interface operations {
                 roundId?: string;
                 /** @description Output format (`csv` or `json`). */
                 format: "csv" | "json";
+                /** @description What stands between the cells of a CSV file: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path: {
@@ -126002,7 +126015,10 @@ export interface operations {
     };
     exportSecurityQuestionnaire: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description What stands between the cells: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
+            };
             header?: never;
             path: {
                 /** @description Security questionnaire ID */
@@ -141494,6 +141510,8 @@ export interface operations {
                 reads?: "exclude" | "include" | "only";
                 /** @description Case-insensitive text search. */
                 q?: string;
+                /** @description What stands between the cells of a CSV file: comma (default) or semicolon. */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path?: never;

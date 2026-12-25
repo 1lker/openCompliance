@@ -28,6 +28,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
   ([People](docs/people.md#see-every-account-in-one-list)).
+- The other CSV downloads open as columns in Excel in Turkish and German too: leavers, new hires, processing activities,
+  policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
+  CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
+  semicolons or tabs is read also below a title row.
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`

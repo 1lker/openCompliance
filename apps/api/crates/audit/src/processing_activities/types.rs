@@ -10,6 +10,7 @@ use crate::{
     access::Member,
     people::{NamesPeople, PersonRef},
 };
+use open_compliance_core::csv_export::CsvSeparator;
 
 /// Whether the workspace acts as a GDPR Article 30(1) controller or Article 30(2) processor.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -531,6 +532,10 @@ pub struct DirectExportQuery {
     pub format: ProcessingExportFormat,
     /// Optional point-in-time UTC date (YYYY-MM-DD, end of day) or RFC 3339 timestamp.
     pub as_of: Option<String>,
+    /// What stands between the cells of a CSV file: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 // ---------------------------------------------------------------------------

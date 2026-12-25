@@ -21,6 +21,7 @@ import {
 } from "../shared/decoders";
 import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
+import { csvSeparator } from "../shared/download";
 
 type Schemas = components["schemas"];
 type Create = paths["/api/program/policies"]["post"]["requestBody"]["content"]["application/json"];
@@ -1032,6 +1033,7 @@ export async function exportPolicyRevisionRoster(
   const params = new URLSearchParams({ format: options.format });
   if (options.asOf) params.set("asOf", options.asOf);
   if (options.roundId) params.set("roundId", options.roundId);
+  if (options.format === "csv") params.set("separator", csvSeparator());
   const response = await fetch(
     `${policiesPath}/${encodeURIComponent(policyId)}/revisions/${revision}/roster/export?${params}`,
     { method: "GET", cache: "no-store", signal },
