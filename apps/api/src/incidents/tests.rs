@@ -14,7 +14,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     capabilities::Preset,
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::tests::{ORIGIN, call, export_csv, sign_in},
     github_routes::tests::harness::skewed_pool,
 };
 
@@ -1145,6 +1145,11 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     let (st, rev_list) = send_json(&f.app, Method::GET, INCIDENTS, Some(&reviewer), None).await;
     assert_eq!(st, StatusCode::OK, "{rev_list}");
     assert_eq!(rev_list["total"], 0);
+    let exported = format!("{INCIDENTS}/export");
+    let file = export_csv(&f.app, &exported, &reviewer).await;
+    assert_eq!(file.lines().count(), 1, "{file}");
+    let file = export_csv(&f.app, &exported, &f.operator).await;
+    assert_eq!(file.lines().count(), 2, "{file}");
 
     let (st_unpinned, bytes_unpinned) = send(
         &f.app,
@@ -1197,6 +1202,9 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{rev_detail}");
+    let file = export_csv(&f.app, &exported, &reviewer).await;
+    assert!(file.contains("HR payroll export exposure"), "{file}");
+    assert_eq!(file.lines().count(), 2, "{file}");
     let rev_inc = &rev_detail["incident"];
     assert_eq!(
         rev_inc["breachAssessment"]["restrictedFieldsRedacted"],

@@ -18,6 +18,8 @@ export const auditEngagementKeys = {
     [...auditEngagementKeys.all(access), "record-switcher", search] as const,
   continuity: (access: WorkspaceAccess, engagementId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "continuity"] as const,
+  carryOver: (access: WorkspaceAccess, engagementId: string) =>
+    [...auditEngagementKeys.all(access), engagementId, "carry-over"] as const,
   populations: (access: WorkspaceAccess, engagementId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "populations"] as const,
   population: (access: WorkspaceAccess, engagementId: string, populationId: string) =>

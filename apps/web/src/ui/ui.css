@@ -1165,8 +1165,8 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
  * the card's content line and the fill reaches `--oc-row-reach` past it, the hairlines staying under the text. Both
  * are painted on the cells; Astryx's own outward reach (the container's whole padding) is taken back here. A filled
  * row hides the hairline above and below it, so the box reads as one shape. As with Astryx's own row hover, the
- * empty-state row (one cell alone in its row, spanning every column) takes no hover fill; in a table with column names other cells
- * span columns too.
+ * empty-state row (one cell alone in its row, spanning every column) takes no hover fill. A record whose summary spans every
+ * column (`.oc-list-row-summary`) is such a cell too, and keeps the fill.
  */
 /*
  * No line between rows, in any list or table (owner's decision, 17 Dec 2026; widened the same day to tables with
@@ -1184,14 +1184,14 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 }
 
 @media (hover: hover) {
-  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child))):hover {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child)), :has(> td[colspan]:only-child > .oc-list-row-summary)):hover {
     --oc-row-fill: var(--color-overlay-hover);
     --oc-row-radius: var(--radius-element);
     --oc-row-radius-delay: 0s;
     --oc-row-divider: transparent;
   }
 
-  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child))):hover + tr {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child)), :has(> td[colspan]:only-child > .oc-list-row-summary)):hover + tr {
     --oc-row-divider: transparent;
   }
 }
@@ -3104,6 +3104,10 @@ a:has(.oc-break-at-separators) {
   box-shadow: none;
 }
 
+.oc-stat-tile[data-current] {
+  background-color: var(--oc-current-bg);
+}
+
 /*
  * Below 640 px a TileGrid of stat tiles puts them two to a row (a wide tile still takes the row), so a page of six
  * counts is three rows and not six screen-wide cards; a grid of other cards (connectors, frameworks) keeps one column. A tile there is 12 px inside and its figure is one step smaller (20 px), so
@@ -3223,44 +3227,6 @@ a:has(.oc-break-at-separators) {
 
 .oc-stat-tile-bar {
   padding-block: var(--spacing-0-5);
-}
-
-/* BreakdownTile: the parts of the tile's share, under a hairline; side by side from 40rem, stacked on a phone. */
-.oc-breakdown-parts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--spacing-4) var(--spacing-8);
-  margin-block-start: var(--spacing-2);
-  padding-block-start: var(--spacing-4);
-  border-block-start: var(--border-width) solid var(--color-border);
-}
-
-.oc-breakdown-part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1-5);
-  min-inline-size: 0;
-}
-
-/* A long count (Turkish) or large text moves the figure under the name instead of out of the tile. */
-.oc-breakdown-part-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--spacing-3);
-}
-
-.oc-breakdown-part-name {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-primary);
-}
-
-.oc-breakdown-part-figure {
-  font-size: var(--text-supporting-size);
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-  margin-inline-start: auto;
-  text-align: end;
 }
 
 /* Two tiles to a row on a phone: an odd last stat tile takes the whole row instead of sitting beside an empty cell. */

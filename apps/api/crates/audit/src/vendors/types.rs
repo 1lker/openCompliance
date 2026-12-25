@@ -317,7 +317,7 @@ pub(super) const DRAFT_COLUMNS: &str =
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct VendorContact {
+pub(super) struct VendorContact {
     /// Target this people record for holds or erasure.
     record_id: String,
     #[schema(max_length = 160)]
@@ -333,25 +333,25 @@ struct VendorContact {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct VendorRisk {
+pub(super) struct VendorRisk {
     /// The higher band of the inherent scores.
     #[schema(required = true)]
-    inherent: Option<RiskLevel>,
+    pub(super) inherent: Option<RiskLevel>,
     /// The higher band of the residual scores.
     #[schema(required = true)]
-    residual: Option<RiskLevel>,
+    pub(super) residual: Option<RiskLevel>,
     /// Inherent likelihood and impact from 1 to 5; null until assessed.
     #[serde(default)]
     #[schema(required = false)]
-    inherent_scores: Option<RiskScores>,
+    pub(super) inherent_scores: Option<RiskScores>,
     /// Residual likelihood and impact from 1 to 5; null until assessed.
     #[serde(default)]
     #[schema(required = false)]
-    residual_scores: Option<RiskScores>,
+    pub(super) residual_scores: Option<RiskScores>,
     /// The chosen treatment; null until chosen.
     #[serde(default)]
     #[schema(required = false)]
-    treatment: Option<RiskTreatmentStrategy>,
+    pub(super) treatment: Option<RiskTreatmentStrategy>,
 }
 
 #[derive(Deserialize, FromRow, Serialize, ToSchema)]
@@ -360,108 +360,108 @@ pub(crate) struct Vendor {
     pub(super) id: String,
     pub(super) revision: i32,
     /// What the latest revision changed.
-    change: VendorChange,
-    name: String,
-    service: String,
-    owner_member_id: String,
+    pub(super) change: VendorChange,
+    pub(super) name: String,
+    pub(super) service: String,
+    pub(super) owner_member_id: String,
     /// The owner by display name.
     #[sqlx(json)]
-    owner: PersonRef,
-    data_shared: DataShared,
-    processing_role: ProcessingRole,
-    country: String,
+    pub(super) owner: PersonRef,
+    pub(super) data_shared: DataShared,
+    pub(super) processing_role: ProcessingRole,
+    pub(super) country: String,
     #[schema(required = true)]
-    contract_reference: Option<String>,
+    pub(super) contract_reference: Option<String>,
     #[schema(required = true)]
-    contract_signed_on: Option<NaiveDate>,
+    pub(super) contract_signed_on: Option<NaiveDate>,
     #[schema(required = true)]
-    dpa_reference: Option<String>,
+    pub(super) dpa_reference: Option<String>,
     #[schema(required = true)]
-    dpa_signed_on: Option<NaiveDate>,
-    status: VendorStatus,
+    pub(super) dpa_signed_on: Option<NaiveDate>,
+    pub(super) status: VendorStatus,
     #[schema(required = true)]
-    tier: Option<Tier>,
+    pub(super) tier: Option<Tier>,
     /// Answers to the tier questions by question ID.
     #[schema(required = true)]
     #[sqlx(json(nullable))]
-    tier_answers: Option<BTreeMap<String, String>>,
+    pub(super) tier_answers: Option<BTreeMap<String, String>>,
     #[schema(required = true)]
-    tier_assessed_on: Option<NaiveDate>,
+    pub(super) tier_assessed_on: Option<NaiveDate>,
     #[schema(required = true)]
-    last_reviewed_on: Option<NaiveDate>,
+    pub(super) last_reviewed_on: Option<NaiveDate>,
     #[schema(required = true)]
-    next_review_on: Option<NaiveDate>,
+    pub(super) next_review_on: Option<NaiveDate>,
     #[sqlx(try_from = "String")]
-    review_state: ReviewState,
+    pub(super) review_state: ReviewState,
     #[schema(required = true)]
-    approved_by_member_id: Option<String>,
+    pub(super) approved_by_member_id: Option<String>,
     /// The approver by display name.
     #[schema(required = true)]
     #[sqlx(json(nullable))]
-    approved_by: Option<PersonRef>,
+    pub(super) approved_by: Option<PersonRef>,
     #[schema(required = true)]
-    approved_on: Option<NaiveDate>,
+    pub(super) approved_on: Option<NaiveDate>,
     #[schema(required = true)]
-    approval_conditions: Option<String>,
+    pub(super) approval_conditions: Option<String>,
     /// Why a vendor receiving personal data was approved without a data processing agreement.
     #[schema(required = true)]
-    dpa_exemption_reason: Option<String>,
+    pub(super) dpa_exemption_reason: Option<String>,
     #[schema(required = true)]
-    ended_on: Option<NaiveDate>,
+    pub(super) ended_on: Option<NaiveDate>,
     #[schema(required = true)]
-    data_disposition: Option<DataDisposition>,
+    pub(super) data_disposition: Option<DataDisposition>,
     #[schema(required = true)]
-    disposition_confirmation: Option<String>,
+    pub(super) disposition_confirmation: Option<String>,
     /// Why an ended vendor was reopened, recorded on `reopened` revisions only.
     #[schema(required = false)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    reopen_reason: Option<String>,
+    pub(super) reopen_reason: Option<String>,
     /// The legal entity the organisation contracts with.
     #[schema(required = true)]
-    legal_entity: Option<String>,
+    pub(super) legal_entity: Option<String>,
     #[schema(required = true)]
-    website: Option<String>,
+    pub(super) website: Option<String>,
     #[schema(required = true)]
-    trust_page_url: Option<String>,
+    pub(super) trust_page_url: Option<String>,
     #[schema(required = true)]
-    security_page_url: Option<String>,
+    pub(super) security_page_url: Option<String>,
     /// Where the vendor publishes its data processing agreement.
     #[schema(required = true)]
-    dpa_url: Option<String>,
+    pub(super) dpa_url: Option<String>,
     #[schema(required = true)]
-    subprocessors_url: Option<String>,
+    pub(super) subprocessors_url: Option<String>,
     /// Internal operators only. Erased records disappear from every revision.
     #[sqlx(json)]
     #[schema(required = false, max_items = 50)]
-    contacts: Vec<VendorContact>,
+    pub(super) contacts: Vec<VendorContact>,
     #[sqlx(json)]
     #[schema(required = false)]
-    risk: VendorRisk,
+    pub(super) risk: VendorRisk,
     /// The starter catalog vendor ID this record was created from, if any.
     #[schema(required = true)]
-    catalog_vendor_id: Option<String>,
+    pub(super) catalog_vendor_id: Option<String>,
     /// Certificate from the latest review that recorded one.
     #[schema(required = true)]
-    certificate_name: Option<String>,
+    pub(super) certificate_name: Option<String>,
     #[schema(required = true)]
-    certificate_expires_on: Option<NaiveDate>,
+    pub(super) certificate_expires_on: Option<NaiveDate>,
     #[sqlx(try_from = "String")]
-    certificate_state: CertificateState,
+    pub(super) certificate_state: CertificateState,
     /// True when the latest recorded certificate includes an attached document version.
     #[schema(required = false)]
-    certificate_documented: bool,
-    revised_by_member_id: String,
+    pub(super) certificate_documented: bool,
+    pub(super) revised_by_member_id: String,
     /// The member who recorded this revision, by display name.
     #[sqlx(json)]
-    revised_by: PersonRef,
-    revised_at: DateTime<Utc>,
-    created_by_member_id: String,
-    created_at: DateTime<Utc>,
+    pub(super) revised_by: PersonRef,
+    pub(super) revised_at: DateTime<Utc>,
+    pub(super) created_by_member_id: String,
+    pub(super) created_at: DateTime<Utc>,
     /// How many of the vendor's public signals hold, while it lists a domain for them.
     #[schema(required = false)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
-    public_signals: Option<super::public_signals::VendorSignalSummary>,
+    pub(super) public_signals: Option<super::public_signals::VendorSignalSummary>,
 }
 
 impl Vendor {

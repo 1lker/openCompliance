@@ -84,6 +84,10 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/audit-engagements/{id}/carry-over",
+            route_guard::get(Members(MANAGE_PROGRAM), audit_engagement::carry_over::read),
+        )
+        .route(
             "/audit-engagements/{id}/github-window-sample",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

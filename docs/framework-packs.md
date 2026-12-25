@@ -139,7 +139,18 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
   - **CIS Controls** (`CIS_Controls_Version_8.1_….xlsx`, also version 8): the CIS Critical Security Controls are licensed CC BY-NC-ND 4.0 under the CIS terms of use, so this project ships none of their text either. Import the workbook unchanged with `CIS Controls workbook` (`publisher: cis_controls`): framework `cis-controls`, edition `v<version>` read from the name of the `Controls V…` sheet, such as `v8.1`. The header row names the columns. Each Control is a section with its overview; each Safeguard (`1.1`) is a requirement with its title, its description followed by its asset class and security function, and the Implementation Groups it is marked for as `level` (`IG1,IG2,IG3`). A Safeguard number that Excel stored as a number reads `1.10` as `1.1`; a second `1.1` that follows the Control's `1.9` is read as `1.10`.
   - Titles over 160 characters and descriptions over 2,000 are cut and marked. The pack's licence note carries the publisher's copyright and licence notice from the file and says it was read from the operator's own copy; the source note names the file version.
   - A file that is not in the expected form is refused with `unreadable_publisher_file`, naming the part (`C5_machine_readable.zip`, `version_and_license.yml`, `domain file`, `ISA workbook`, `Information Security`, `Cover`, `License`, `CIS Controls workbook`, `Controls`, `header row`). The archive and workbook readers refuse archives with more than 2,000 entries or entries that unpack past 32 MiB (96 MiB in all), keep YAML aliases unresolved and stop at 32 nesting levels. Tests use synthetic files with the publisher's layout.
-- A control list imported from Starter controls as CSV gives each control's requirement codes in its last column, separated by semicolons. Each code is trimmed, and a space inside it is part of the code, so `GOVERN 1.1; GOVERN 1.2` names two requirements.
+- A control list imported from Starter controls as CSV gives each control's requirement codes in its last column, separated by semicolons. Each code is trimmed, and a space inside it is part of the code, so `GOVERN 1.1; GOVERN 1.2` names two requirements. With a header row the columns may stand in any order and among others, so a [downloaded control list](migrations.md#download-a-list-as-a-csv-file) can be imported.
+
+## Write a framework in the app
+
+For requirements that exist in no pack, such as an internal standard or a customer's security schedule, choose **Custom frameworks** beside **Active** on the Frameworks page.
+
+1. Choose **Create custom framework**, or start from the latest edition of a custom framework you already have.
+2. Give it a name, an ID, an edition, and a note on its source and licence. Use your own words unless the licence lets you copy the text.
+3. Add sections and requirements, and choose the controls that cover each requirement.
+4. **Save draft** keeps it for the whole team: a colleague can resume the same draft. **Publish version** activates the edition for the workspace.
+
+A published edition can no longer change. To change it, start a new version from it and publish that under a new edition name. Discarding a draft leaves the published editions as they are.
 
 ## Activation and mappings
 

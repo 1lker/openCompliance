@@ -11,6 +11,7 @@ import { Identifier } from "../Identifier";
 import { PageHeader } from "../PageHeader";
 import { Person, personFact, type PersonRecord } from "../Person";
 import { SortMenu } from "../SortMenu";
+import { AsideSection, AsideSections } from "../layout/AsideSection";
 import { CountLinks } from "../layout/CountLinks";
 import { Facts } from "../layout/Facts";
 import { DateRangeFilter, type DateRangeValue } from "../layout/DateRangeFilter";
@@ -20,11 +21,10 @@ import { StatTile, TileGrid, WideTile } from "../layout/Grids";
 import { InlineFacts } from "../layout/InlineFacts";
 import { ItemLines } from "../layout/ItemLines";
 import { RegisterTable } from "../layout/RegisterTable";
-import { RingStatCard } from "../layout/RingStatCard";
 import { SeverityGrid, SeverityLegend } from "../layout/SeverityGrid";
 import type { Severity } from "../layout/SeverityCell";
 import { SegmentedBar } from "../SegmentedBar";
-import { DividerRows, FoldedRows, ListRow, RowSection, RowSections, RowSummary, Rows } from "../layout/Rows";
+import { DividerRows, FoldedRows, ListRow, RowSection, RowSections, RowGoEnd, RowSummary, Rows } from "../layout/Rows";
 import { SettingRow, SettingRows } from "../layout/SettingRow";
 import { SettingsGroup } from "../layout/SettingsGroup";
 import { TimelineEntry } from "../layout/TimelineEntry";
@@ -235,15 +235,6 @@ export function PageLayoutGroups() {
             <StatTile label="Personal data breaches" value={<Text color="secondary">Nothing recorded</Text>} />
           </TileGrid>
         </WideSpecimen>
-        <WideSpecimen id="tiles-ring" label="Ring card (kept for existing screens; prefer a stat tile with a bar)">
-          <TileGrid maxColumns={3} aria-label="Checks">
-            <RingStatCard
-              label="Checks passing"
-              ring={{ value: 41, max: 48, centre: 41, caption: "of 48", label: "Checks passing: 41 of 48" }}
-              context={["5 failed", "2 insufficient evidence"].map((fact) => <Text key={fact} type="supporting" color="secondary">{fact}</Text>)}
-            />
-          </TileGrid>
-        </WideSpecimen>
         <WideSpecimen id="tiles-wide" label="Wide tile: one fact across the row">
           <TileGrid aria-label="Next audit">
             <WideTile label="Next audit" value={<DateText value="2027-03-01" />} facts={["SOC 2 Type II"]} />
@@ -311,6 +302,26 @@ export function PageLayoutGroups() {
             ]}
           />
         </Specimen>
+      </Group>
+
+      <Group id="gallery-aside-section" title="Repeated parts of a page">
+        <WideSpecimen id="aside-section" label="What it is and its facts on the left, its records on the right">
+          <AsideSections>
+            {["Context and scope", "Leadership"].map((title) => (
+              <AsideSection
+                key={title}
+                title={title}
+                state={<LifecycleText kind="record" state="active" />}
+                facts={<Facts placement="peek" aria-label={`${title} facts`} items={[{ label: "Active entries", value: "5" }]} />}
+              >
+                <Rows kind="links" aria-label={`${title} records`}>
+                  <ListRow title="Program scope" href="#aside-section" status={<RowGoEnd count={5} />} />
+                  <ListRow title="Interested parties" href="#aside-section" status={<RowGoEnd count="None yet" />} />
+                </Rows>
+              </AsideSection>
+            ))}
+          </AsideSections>
+        </WideSpecimen>
       </Group>
 
       <Group id="gallery-settings" title="Settings">

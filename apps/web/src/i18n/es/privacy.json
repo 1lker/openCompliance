@@ -239,10 +239,6 @@
   "gdpr": {
     "overview": "Cifras de sus propios registros. Este resumen organiza la evidencia sin determinar si cumple la ley.",
     "empty": "Sin registros",
-    "requirements": "Requisitos",
-    "requirementsMet": "Requisitos satisfechos",
-    "requirementsLink": "Requisitos satisfechos: {{met}} de {{total}}",
-    "noRequirement": "Ningún requisito aplicable",
     "records": "Registro de actividades de tratamiento",
     "article30": "Artículo 30 sin abordar",
     "noRecords": "Registro de actividades de tratamiento sin datos",
@@ -256,6 +252,7 @@
     "recordsLink_many": "Registro de actividades de tratamiento, {{total}} actividades",
     "recordsLink_other": "Registro de actividades de tratamiento, {{total}} actividades",
     "retention": "Conservación",
+    "recordsAndRetention": "Registro de actividades de tratamiento y conservación",
     "noRetention": "Conservación sin datos registrados",
     "withoutPeriod": "Sin plazo: {{total}}",
     "noRequestPeriod": "Solicitudes cerradas sin plazo definido",
@@ -2242,6 +2239,23 @@
           "description": "Un programa malicioso instalado desde una descarga o archivo adjunto espía o roba datos."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} de {{total}} salvaguardas no tiene respuesta.",
+      "safeguardsOpen_other": "{{value}} de {{total}} salvaguardas no tienen respuesta.",
+      "safeguardsOpen_many": "{{value}} de {{total}} salvaguardas no tienen respuesta.",
+      "safeguardsDone": "Todas las salvaguardas tienen respuesta.",
+      "gaps_one": "{{value}} salvaguarda está implantada en parte o sin implantar.",
+      "gaps_other": "{{value}} salvaguardas están implantadas en parte o sin implantar.",
+      "gaps_many": "{{value}} salvaguardas están implantadas en parte o sin implantar.",
+      "threatsOpen_one": "{{value}} de {{total}} amenazas está sin valorar.",
+      "threatsOpen_other": "{{value}} de {{total}} amenazas están sin valorar.",
+      "threatsOpen_many": "{{value}} de {{total}} amenazas están sin valorar.",
+      "threatsDone": "Todas las amenazas están valoradas.",
+      "highRisks_one": "{{value}} amenaza está valorada como riesgo alto.",
+      "highRisks_other": "{{value}} amenazas están valoradas como riesgos altos.",
+      "highRisks_many": "{{value}} amenazas están valoradas como riesgos altos.",
+      "noHighRisks": "Ninguna amenaza valorada es un riesgo alto."
     }
   },
   "questionnaires": {
@@ -2585,6 +2599,18 @@
     "fillFailed": "No se pudo rellenar el archivo del cliente. Exporte las respuestas en CSV.",
     "originalFile": "Archivo del cliente",
     "messageFile": "Adjuntamos nuestras respuestas en la copia de su archivo.",
-    "messageBoth": "Adjuntamos nuestras respuestas en la copia de su archivo. El archivo CSV contiene todas las respuestas completas, incluidas las que no tienen lugar en su archivo."
+    "messageBoth": "Adjuntamos nuestras respuestas en la copia de su archivo. El archivo CSV contiene todas las respuestas completas, incluidas las que no tienen lugar en su archivo.",
+    "opening": {
+      "late": "Las respuestas vencieron el {{date}}.",
+      "toReview_one": "{{value}} respuesta está por revisar.",
+      "toReview_other": "{{value}} respuestas están por revisar.",
+      "toReview_many": "{{value}} respuestas están por revisar.",
+      "unanswered_one": "{{value}} pregunta no tiene respuesta.",
+      "unanswered_other": "{{value}} preguntas no tienen respuesta.",
+      "unanswered_many": "{{value}} preguntas no tienen respuesta.",
+      "allApproved": "Todas las respuestas están aprobadas.",
+      "notComplete": "El cuestionario aún no está marcado como completado.",
+      "completedOn": "El cuestionario se completó el {{date}}."
+    }
   }
 }
