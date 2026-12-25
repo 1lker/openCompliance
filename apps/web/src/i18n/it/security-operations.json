@@ -1050,7 +1050,7 @@
     "lowDays": "Gravità bassa (giorni)",
     "defaultScale": "Scala di gravità predefinita",
     "closeMissing": "Chiudi rilievi mancanti dopo una scansione completa",
-    "closeMissingHint": "Le scansioni incomplete non chiudono mai i rilievi.",
+    "closeMissingHint": "Solo i rilievi dello stesso scanner, come corretti. Le scansioni incomplete non chiudono nulla.",
     "facts": "Dati principali della vulnerabilità",
     "summary": "Sintesi",
     "scannerAndKey": "Scanner e chiave",

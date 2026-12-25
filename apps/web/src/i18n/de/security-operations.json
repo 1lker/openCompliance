@@ -1038,7 +1038,7 @@
     "lowDays": "Niedriger Schweregrad (Tage)",
     "defaultScale": "Standard-Skala für Schweregrade",
     "closeMissing": "Fehlende Feststellungen bei vollständigem Scan schließen",
-    "closeMissingHint": "Unvollständige Scans schließen keine Feststellungen.",
+    "closeMissingHint": "Nur Feststellungen desselben Scanners, als behoben. Unvollständige Scans schließen nichts.",
     "facts": "Eckdaten der Schwachstelle",
     "summary": "Zusammenfassung",
     "scannerAndKey": "Scanner und Schlüssel",

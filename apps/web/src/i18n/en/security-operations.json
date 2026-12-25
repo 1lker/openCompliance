@@ -1038,7 +1038,7 @@
     "lowDays": "Low severity (days)",
     "defaultScale": "Default severity scale",
     "closeMissing": "Close missing findings on complete scan",
-    "closeMissingHint": "Incomplete scans never close findings.",
+    "closeMissingHint": "Only findings of the same scanner, as fixed. Incomplete scans close nothing.",
     "facts": "Vulnerability key facts",
     "summary": "Summary",
     "scannerAndKey": "Scanner & key",

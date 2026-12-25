@@ -1050,7 +1050,7 @@
     "lowDays": "Gravedad baja (días)",
     "defaultScale": "Escala de gravedad predeterminada",
     "closeMissing": "Cerrar hallazgos ausentes tras un análisis completo",
-    "closeMissingHint": "Los análisis incompletos nunca cierran hallazgos.",
+    "closeMissingHint": "Solo hallazgos del mismo escáner, como corregidos. Los análisis incompletos no cierran nada.",
     "facts": "Datos clave de la vulnerabilidad",
     "summary": "Resumen",
     "scannerAndKey": "Escáner y clave",

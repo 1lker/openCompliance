@@ -1050,7 +1050,7 @@
     "lowDays": "Faible gravité (jours)",
     "defaultScale": "Échelle de gravité par défaut",
     "closeMissing": "Clôturer les constats absents d’une analyse complète",
-    "closeMissingHint": "Une analyse incomplète ne clôture aucun constat.",
+    "closeMissingHint": "Uniquement les constats du même scanner, comme corrigés. Une analyse incomplète ne clôture rien.",
     "facts": "Informations clés sur la vulnérabilité",
     "summary": "Résumé",
     "scannerAndKey": "Scanner et clé",

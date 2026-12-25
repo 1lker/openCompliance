@@ -1038,7 +1038,7 @@
     "lowDays": "Düşük önem derecesi (gün)",
     "defaultScale": "Varsayılan önem derecesi ölçeği",
     "closeMissing": "Tam taramada eksik bulguları kapat",
-    "closeMissingHint": "Kısmi taramalar hiçbir bulguyu kapatmaz.",
+    "closeMissingHint": "Yalnızca aynı tarayıcının bulguları, giderildi olarak. Kısmi taramalar hiçbir şey kapatmaz.",
     "facts": "Güvenlik açığının temel bilgileri",
     "summary": "Özet",
     "scannerAndKey": "Tarayıcı ve anahtar",

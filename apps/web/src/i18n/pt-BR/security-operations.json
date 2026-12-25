@@ -1050,7 +1050,7 @@
     "lowDays": "Gravidade baixa (dias)",
     "defaultScale": "Escala de gravidade padrão",
     "closeMissing": "Encerrar constatações ausentes na varredura completa",
-    "closeMissingHint": "Varreduras incompletas nunca encerram constatações.",
+    "closeMissingHint": "Somente constatações do mesmo scanner, como corrigidas. Varreduras incompletas não encerram nada.",
     "facts": "Principais dados da vulnerabilidade",
     "summary": "Resumo",
     "scannerAndKey": "Scanner e chave",

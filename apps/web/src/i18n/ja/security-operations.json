@@ -1038,7 +1038,7 @@
     "lowDays": "重大度：低（日）",
     "defaultScale": "既定の重大度尺度",
     "closeMissing": "完全スキャンで未検出の指摘事項を終了",
-    "closeMissingHint": "不完全なスキャンでは終了しません。",
+    "closeMissingHint": "同じスキャナーの指摘事項のみを修正済みにします。不完全なスキャンでは終了しません。",
     "facts": "脆弱性の基本情報",
     "summary": "概要",
     "scannerAndKey": "スキャナーとキー",

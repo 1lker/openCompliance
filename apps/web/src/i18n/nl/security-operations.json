@@ -1038,7 +1038,7 @@
     "lowDays": "Laag (dagen)",
     "defaultScale": "Standaardernstschaal",
     "closeMissing": "Ontbrekende bevindingen sluiten bij volledige scan",
-    "closeMissingHint": "Onvolledige scans sluiten nooit bevindingen.",
+    "closeMissingHint": "Alleen bevindingen van dezelfde scanner, als verholpen. Onvolledige scans sluiten niets.",
     "facts": "Kerngegevens kwetsbaarheid",
     "summary": "Samenvatting",
     "scannerAndKey": "Scanner en sleutel",
