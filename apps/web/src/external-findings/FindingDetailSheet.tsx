@@ -372,9 +372,7 @@ export function FindingDetailSheet({
                 isCompact
                 headingLevel={3}
                 title={t("noReportsRecordedYet")}
-                description={isTester
-                  ? t("recordTheOriginalReportToBeginThe")
-                  : t("waitingForTheAssignedTesterToRecord")}
+                description={isTester ? undefined : t("waitingForTheAssignedTesterToRecord")}
               />
             ) : (
               <Timeline aria-labelledby="report-history-heading">

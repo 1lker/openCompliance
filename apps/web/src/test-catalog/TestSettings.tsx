@@ -634,9 +634,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     renderCell: menu,
   };
   const sectionNote = [
-    changes
-      ? t("tests.changeNote")
-      : t("tests.administratorOnly"),
+    changes ? null : t("tests.administratorOnly"),
     settings.some((setting) => setting.current.state === "unset") ? t("tests.noDefaultNote") : null,
   ].filter((note) => note !== null).join(" ");
   const hasMenus = changes && settings.some((setting) => items(setting).length > 0);

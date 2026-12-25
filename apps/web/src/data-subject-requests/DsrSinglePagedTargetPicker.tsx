@@ -58,7 +58,7 @@ export type DsrSinglePagedTargetPickerProps<Item, Cursor> = {
   noun: string;
   columns: PickerColumns;
   searchLabel: string;
-  searchDescription: string;
+  searchDescription?: string;
   emptyText: string;
   noMatchText: string;
   loadErrorMessage: string;
@@ -386,7 +386,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
         search={search}
         onSearch={setSearch}
         searchLabel={searchLabel}
-        searchDescription={searchDescription}
+        {...(searchDescription && { searchDescription })}
         loading={loading}
         error={loadError ? loadErrorMessage : undefined}
         onRetry={() => {

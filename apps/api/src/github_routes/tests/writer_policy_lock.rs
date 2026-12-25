@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 308] {
+fn writers() -> [Writer; 311] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -644,7 +644,8 @@ fn writers() -> [Writer; 308] {
                     "repositoryId": FIXTURE_REPOSITORY_ID.to_string(),
                     "pullRequest": 11,
                     "approverLogin": "reviewer",
-                    "reason": "Emergency production fix"
+                    "reason": "Emergency production fix",
+                    "approvalUrl": "https://github.com/example/app/pull/11#issuecomment-7"
                 })
             },
             event: Some("github_retrospective_approved"),
@@ -870,6 +871,50 @@ fn writers() -> [Writer; 308] {
                 })
             },
             event: Some("policy_owner_changed"),
+        },
+        Writer {
+            name: "propose a policy exception",
+            method: Method::POST,
+            path: "/api/program/policies/1/exceptions",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-exception-lock-1",
+                    "subject": "Build servers",
+                    "reason": "They are replaced next quarter.",
+                    "expiresOn": "2999-12-31",
+                })
+            },
+            event: Some("policy_exception_proposed"),
+        },
+        Writer {
+            name: "decide a policy exception",
+            method: Method::POST,
+            path: "/api/program/policies/1/exceptions/1/decision",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-exception-decision-lock-1",
+                    "decision": "approved",
+                    "reason": "Agreed until the replacement.",
+                })
+            },
+            event: Some("policy_exception_approved"),
+        },
+        Writer {
+            name: "end a policy exception",
+            method: Method::POST,
+            path: "/api/program/policies/1/exceptions/1/end",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-exception-end-lock-1",
+                })
+            },
+            event: Some("policy_exception_ended"),
         },
         Writer {
             name: "restore an unlinked policy control",

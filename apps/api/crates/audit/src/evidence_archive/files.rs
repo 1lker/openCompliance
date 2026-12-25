@@ -4,7 +4,7 @@
 use std::{collections::BTreeSet, fmt::Write as _};
 
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
-use open_compliance_core::csv_export::{CRLF, write_row};
+use open_compliance_core::csv_export::{CRLF, CsvSeparator, write_row};
 use sqlx::{Postgres, Transaction};
 
 use super::{
@@ -213,7 +213,7 @@ impl Csv {
     }
 
     fn row(&mut self, cells: &[&str]) -> Result<(), AppError> {
-        write_row(&mut self.0, cells, CRLF).map_err(|_| unavailable())
+        write_row(&mut self.0, cells, CsvSeparator::Comma, CRLF).map_err(|_| unavailable())
     }
 }
 

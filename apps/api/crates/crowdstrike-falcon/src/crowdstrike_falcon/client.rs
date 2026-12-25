@@ -61,8 +61,12 @@ const SPOTLIGHT_VULNS_PATH: &str = "/spotlight/combined/vulnerabilities/v1";
 pub(crate) const SPOTLIGHT_OPEN_FILTER: &str = "status:['open','reopen']";
 /// FQL filter for the single-page newest-first closed Spotlight evaluation probe.
 pub(crate) const SPOTLIGHT_CLOSED_FILTER: &str = "status:'closed'";
-/// Sort order for Spotlight combined vulnerability queries (dot notation per Falcon SDKs).
-pub(crate) const SPOTLIGHT_SORT: &str = "updated_timestamp.desc";
+/// Sort order of the open Spotlight vulnerabilities (dot notation per Falcon SDKs). Oldest update
+/// first: a record updated while the pages are read moves behind the cursor's place, where it is
+/// read again. Newest first, it would jump ahead of the cursor and be missed.
+pub(crate) const SPOTLIGHT_OPEN_SORT: &str = "updated_timestamp.asc";
+/// Sort order of the closed Spotlight probe, which reads only the newest page.
+pub(crate) const SPOTLIGHT_CLOSED_SORT: &str = "updated_timestamp.desc";
 
 /// Maximum page size documented by CrowdStrike's Hosts collection (`limit` 1..=10000).
 pub(crate) const PAGE_LIMIT: usize = 10_000;
@@ -820,13 +824,13 @@ impl Falcon {
         url
     }
 
-    fn spotlight_url(&self, filter: &str, limit: usize, after: Option<&str>) -> Url {
+    fn spotlight_url(&self, filter: &str, sort: &str, limit: usize, after: Option<&str>) -> Url {
         let mut url = self.endpoint_url(SPOTLIGHT_VULNS_PATH);
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("filter", filter);
             pairs.append_pair("facet", "host_info");
-            pairs.append_pair("sort", SPOTLIGHT_SORT);
+            pairs.append_pair("sort", sort);
             let limit = limit.to_string();
             pairs.append_pair("limit", &limit);
             if let Some(after) = after {
@@ -1192,7 +1196,13 @@ impl Falcon {
             let before_seen = seen_ids.len();
             on_page(resources, first, &mut seen_ids)?;
 
-            expected_total = expected_total.max(pagination.total);
+            // The latest total, not the largest: a record that closes while the pages are read
+            // lowers it, and a cursor, unlike a page number, does not move because of that. An
+            // empty page is no proof that the rest closed: the total stated before it still holds.
+            if page_len == 0 && expected_total.is_some_and(|total| total > before_seen) {
+                return Err(SourceError::PaginationGap);
+            }
+            expected_total = pagination.total.or(expected_total);
 
             if let Some(total) = expected_total {
                 let all_read = seen_ids.len() >= total;
@@ -1774,7 +1784,7 @@ impl Falcon {
     /// `GET /spotlight/combined/vulnerabilities/v1` (`Vulnerabilities: READ`):
     ///
     /// 1. Full `after`-cursor pagination over active open/reopen records
-    ///    (`filter=status:['open','reopen']`, `facet=host_info`, `sort=updated_timestamp.desc`,
+    ///    (`filter=status:['open','reopen']`, `facet=host_info`, `sort=updated_timestamp.asc`,
     ///    `limit=5000`).
     /// 2. A single newest-first closed probe (`filter=status:'closed'`, `facet=host_info`,
     ///    `sort=updated_timestamp.desc`, `limit=100`) that never paginates historical closed rows.
@@ -1791,7 +1801,14 @@ impl Falcon {
 
         let open_result = self
             .paginate_after::<RawSpotlightVulnerability>(
-                |after| self.spotlight_url(SPOTLIGHT_OPEN_FILTER, SPOTLIGHT_PAGE_LIMIT, after),
+                |after| {
+                    self.spotlight_url(
+                        SPOTLIGHT_OPEN_FILTER,
+                        SPOTLIGHT_OPEN_SORT,
+                        SPOTLIGHT_PAGE_LIMIT,
+                        after,
+                    )
+                },
                 SPOTLIGHT_PAGE_LIMIT,
                 token,
                 deadline,
@@ -1807,8 +1824,12 @@ impl Falcon {
             };
         }
 
-        let closed_url =
-            self.spotlight_url(SPOTLIGHT_CLOSED_FILTER, SPOTLIGHT_CLOSED_PROBE_LIMIT, None);
+        let closed_url = self.spotlight_url(
+            SPOTLIGHT_CLOSED_FILTER,
+            SPOTLIGHT_CLOSED_SORT,
+            SPOTLIGHT_CLOSED_PROBE_LIMIT,
+            None,
+        );
         let bytes = match self.fetch_get(closed_url, token, deadline).await {
             Ok(bytes) => bytes,
             Err(error) => {

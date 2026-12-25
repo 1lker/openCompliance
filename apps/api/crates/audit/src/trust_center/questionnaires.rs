@@ -193,6 +193,10 @@ pub async fn create(
     if pending >= access_requests::MAX_PENDING_REQUESTS {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
+    // Only after every check, so that a blocked sender gets the answers anyone gets.
+    if super::is_blocked(&mut tx, &slug, &email).await? {
+        return Ok(StatusCode::ACCEPTED);
+    }
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO security_questionnaires
             (workspace_id, request_id, title, requester, requester_email, file_digest, created_by_member_id)

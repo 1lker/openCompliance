@@ -46,6 +46,9 @@ pub enum SystemAccountState {
     Open,
     /// The system lists it as an account that cannot sign in.
     Blocked,
+    /// The last complete read no longer lists it, but does not show every role either: a group whose
+    /// members are unknown, or a level above what is read, may still give access.
+    Unlisted,
     /// The last complete read no longer lists it.
     Closed,
 }
@@ -146,6 +149,8 @@ pub struct SystemAccountSource {
     pub read_at: Option<DateTime<Utc>>,
     /// Whether the latest attempt read nothing. The accounts shown are then those of `readAt`.
     pub failed: bool,
+    /// Whether the shown accounts include a group or domain whose members the system does not name.
+    pub members_unnamed: bool,
 }
 
 /// Counts over every account of the list, before any filter. All but `ended` leave out accounts
@@ -205,7 +210,7 @@ pub(crate) const PERSON_ACCOUNT: &str = "(person.member_id = ANY(account.linked_
 fn accounts_sql(only: &str) -> String {
     format!(
         "WITH connected AS (
-         SELECT account.*
+         SELECT account.*, account.last_listed_at < source.read_at AS is_unlisted
          FROM unnest($2::text[], $3::text[]) AS shown(provider, scope)
          JOIN system_account_sources source
            ON (source.workspace_id, source.provider, source.scope)
@@ -239,7 +244,8 @@ fn accounts_sql(only: &str) -> String {
                 person.email AS person_email, person.left_on,
                 owners.account_id IS NOT NULL AND person.id IS NULL AS several_people,
                 CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
-                     WHEN account.blocked THEN 'blocked' ELSE 'open' END AS state
+                     WHEN account.blocked THEN 'blocked'
+                     WHEN account.is_unlisted THEN 'unlisted' ELSE 'open' END AS state
          FROM connected account
          LEFT JOIN owners ON owners.account_id = account.id
          LEFT JOIN policy_directory_people person
@@ -260,13 +266,13 @@ const SELECTED: &str =
 
 /// SQL: whether a row of `listed` is in the filter `$4`, the system `$5` and the search `$6`.
 const MATCHING: &str = "CASE $4
-             WHEN 'left' THEN state = 'open' AND left_on IS NOT NULL
-             WHEN 'high_access' THEN state = 'open' AND reach = 'high'
-             WHEN 'no_mfa' THEN state = 'open' AND mfa IS FALSE
-             WHEN 'mfa_unknown' THEN state = 'open' AND mfa IS NULL
-             WHEN 'no_person' THEN state = 'open' AND person_id IS NULL
-             WHEN 'ended' THEN state <> 'open'
-             ELSE state = 'open' END
+             WHEN 'left' THEN state IN ('open', 'unlisted') AND left_on IS NOT NULL
+             WHEN 'high_access' THEN state IN ('open', 'unlisted') AND reach = 'high'
+             WHEN 'no_mfa' THEN state IN ('open', 'unlisted') AND mfa IS FALSE
+             WHEN 'mfa_unknown' THEN state IN ('open', 'unlisted') AND mfa IS NULL
+             WHEN 'no_person' THEN state IN ('open', 'unlisted') AND person_id IS NULL
+             WHEN 'ended' THEN state IN ('blocked', 'closed')
+             ELSE state IN ('open', 'unlisted') END
          AND ($5::text IS NULL OR provider = $5)
          AND ($6::text IS NULL OR strpos(lower(concat_ws(' ', account, display_name, email,
                  person_name, person_email, array_to_string(roles, ' '))), $6) > 0)";
@@ -277,6 +283,7 @@ struct SourceRow {
     scope: Option<String>,
     read_at: Option<DateTime<Utc>>,
     failed: bool,
+    members_unnamed: bool,
 }
 
 /// The systems connected now, each with how current its list is, and the connection every shown list
@@ -288,7 +295,13 @@ async fn sources(
     workspace: &str,
 ) -> Result<(Vec<SystemAccountSource>, Vec<String>, Vec<String>), AppError> {
     let rows = sqlx::query_as::<_, SourceRow>(
-        "SELECT provider, scope, read_at, failed FROM system_account_sources
+        "SELECT provider, scope, read_at, failed,
+                EXISTS (SELECT 1 FROM system_accounts account
+                        WHERE (account.workspace_id, account.provider) = (source.workspace_id, source.provider)
+                          AND account.last_listed_at = source.read_at AND account.superseded_at IS NULL
+                          AND account.provider IN ('google_cloud', 'azure')
+                          AND account.account ~ '^(group|domain|principalSet):') AS members_unnamed
+         FROM system_account_sources source
          WHERE workspace_id = $1",
     )
     .bind(workspace)
@@ -308,7 +321,8 @@ async fn sources(
             Source::Connected(reader) => (
                 Some(
                     schedule::connection(&mut *db, state, connections, workspace, known, &reader)
-                        .await?
+                        .await
+                        .map_err(database_unavailable)?
                         .scope,
                 ),
                 false,
@@ -324,6 +338,7 @@ async fn sources(
             provider: known.as_str().to_owned(),
             read_at: kept.and_then(|row| row.read_at),
             failed: is_unreadable || row.is_some_and(|row| row.failed),
+            members_unnamed: kept.is_some_and(|row| row.members_unnamed),
         });
     }
     Ok((sources, shown, through))
@@ -342,7 +357,7 @@ pub async fn of_person(
     let matching = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
         "{} {SELECTED}
          WHERE person_id = $4 OR several_people
-         ORDER BY state <> 'open', provider, lower(account), id",
+         ORDER BY state IN ('blocked', 'closed'), provider, lower(account), id",
         accounts_sql(&format!(
             "EXISTS (SELECT 1 FROM policy_directory_people person
                      WHERE (person.workspace_id, person.id) = ($1, $4) AND {PERSON_ACCOUNT})"
@@ -407,13 +422,13 @@ pub async fn list(
     let accounts_sql = accounts_sql("true");
     let summary = sqlx::query_as::<_, SystemAccountSummary>(sqlx::AssertSqlSafe(format!(
         "{accounts_sql}
-         SELECT count(*) FILTER (WHERE state = 'open') AS open,
-                count(*) FILTER (WHERE state = 'open' AND left_on IS NOT NULL) AS left,
-                count(*) FILTER (WHERE state = 'open' AND reach = 'high') AS high_access,
-                count(*) FILTER (WHERE state = 'open' AND mfa IS FALSE) AS no_mfa,
-                count(*) FILTER (WHERE state = 'open' AND mfa IS NULL) AS mfa_unknown,
-                count(*) FILTER (WHERE state = 'open' AND person_id IS NULL) AS no_person,
-                count(*) FILTER (WHERE state <> 'open') AS ended
+         SELECT count(*) FILTER (WHERE state IN ('open', 'unlisted')) AS open,
+                count(*) FILTER (WHERE state IN ('open', 'unlisted') AND left_on IS NOT NULL) AS left,
+                count(*) FILTER (WHERE state IN ('open', 'unlisted') AND reach = 'high') AS high_access,
+                count(*) FILTER (WHERE state IN ('open', 'unlisted') AND mfa IS FALSE) AS no_mfa,
+                count(*) FILTER (WHERE state IN ('open', 'unlisted') AND mfa IS NULL) AS mfa_unknown,
+                count(*) FILTER (WHERE state IN ('open', 'unlisted') AND person_id IS NULL) AS no_person,
+                count(*) FILTER (WHERE state IN ('blocked', 'closed')) AS ended
          FROM listed"
     )))
     .bind(workspace)
@@ -437,7 +452,7 @@ pub async fn list(
     let accounts = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
         "{accounts_sql} {SELECTED}
          WHERE {MATCHING}
-         ORDER BY (state = 'open' AND left_on IS NOT NULL) DESC,
+         ORDER BY (state IN ('open', 'unlisted') AND left_on IS NOT NULL) DESC,
                   CASE WHEN $4 = 'ended' THEN COALESCE(blocked_at, closed_at) END DESC NULLS LAST,
                   person_id IS NULL, lower(COALESCE(person_name, display_name, account)), person_id,
                   provider, id

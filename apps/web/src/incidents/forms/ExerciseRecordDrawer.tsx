@@ -421,15 +421,15 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
         />
       </FormSection>
 
-      <FormSection title={t("recoveryTimeRto")} description={t("howLongRecoveryMayTakeFromTheContinuityPlan")}>
+      <FormSection title={t("recoveryTimeRto")}>
         {resultFields("rto", "rtoReason")}
       </FormSection>
 
-      <FormSection title={t("recoveryPointRpo")} description={t("howMuchDataMayBeLostFromTheContinuityPlan")}>
+      <FormSection title={t("recoveryPointRpo")}>
         {resultFields("rpo", "rpoReason")}
       </FormSection>
 
-      <FormSection title={t("restoreProof")} description={t("attachLogsAndScreenshotsAsLinkedDocuments")}>
+      <FormSection title={t("restoreProof")}>
         <TextArea
           label={t("whatWasRestored")}
           value={draft.restoredSummary}

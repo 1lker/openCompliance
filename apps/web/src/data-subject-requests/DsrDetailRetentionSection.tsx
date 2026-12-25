@@ -2,8 +2,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { readableEvidenceClasses } from "../evidence-retention/classScope";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
+import { blockerLabel, blockerReason } from "../evidence-retention/blockerText";
 import { EVIDENCE_RETENTION_CLASSES, formatHolders } from "../evidence-retention/types";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -30,6 +31,7 @@ import {
   ItemLines,
   PageFailure,
   Region,
+  ListRow,
   Rows,
   TightStack,
   Timeline,
@@ -42,7 +44,6 @@ import { Person, personName } from "../ui/Person";
 import { Pager, EmptyState } from "../ui/states";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import {
   auditDetail,
@@ -320,13 +321,17 @@ function DsrErasureDrawer({
           status="warning"
           role="status"
           title={t("dsr.heldRecord")}
-          description={blockedItems
-            .map((item) => t("dsr.heldItem", {
-              label: t(EVIDENCE_CLASS_KEYS[item.evidenceClass]),
-              id: truncateMiddle(item.recordId),
-              holders: formatHolders(item.blockers),
-            }))
-            .join(" ")}
+          description={(
+            <Rows aria-label={t("dsr.heldRecord")}>
+              {blockedItems.flatMap((item) => item.blockers.map((held) => ({ ...held, reason: held.reason ?? "" })).map((blocker) => (
+                <ListRow
+                  key={`${item.recordId}:${blocker.kind}:${blocker.id}`}
+                  title={blockerLabel(blocker)}
+                  meta={<Text type="supporting" color="secondary">{blockerReason(blocker)}</Text>}
+                />
+              )))}
+            </Rows>
+          )}
         />
       )}
 
@@ -360,7 +365,6 @@ function DsrErasureDrawer({
       {requiresLegalBasis && (
         <TextArea
           label={t("dsr.retentionBasis")}
-          labelTooltip={t("dsr.retentionBasisHint")}
           placeholder={t("dsr.retentionExample")}
           value={legalBasis}
           onChange={setLegalBasis}
@@ -596,7 +600,6 @@ export function DsrDetailRetentionSection({
           </Facts>
 
           <TightStack>
-            <Heading level={3}>{t("dsr.timeline")}</Heading>
             {pageFailed && (
               <PageFailure
                 kind="load"

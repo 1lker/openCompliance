@@ -349,7 +349,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       <Region title={t("rules.results")} level={2} meta={results.length > 0 ? t("rules.newest") : undefined}>
         {results.length === 0 && page === 1 ? (
           rule.retirement
-            ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} description={t("rules.noResultsHint")} />
+            ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} />
             : <EmptyState isCompact headingLevel={3} title={t("rules.noResult")}
               description={test ? t("customTests.noResultHint") : t("rules.noResultHint")} />
         ) : (
@@ -403,8 +403,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       {access.role === "operator" && test && (
         <Region title={t("customTests.controls")} level={2}>
           {loaded.checkedControls.length === 0 ? (
-            <EmptyState isCompact headingLevel={3} title={t("customTests.noControls")}
-              description={actions.canManage ? t("customTests.noControlsHint") : undefined} />
+            <EmptyState isCompact headingLevel={3} title={t("customTests.noControls")} />
           ) : (
             <TightStack>
               {loaded.checkedControls.map((control) => (

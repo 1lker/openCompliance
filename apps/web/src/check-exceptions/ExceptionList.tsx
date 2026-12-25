@@ -150,9 +150,7 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
           <EmptyState
             headingLevel={2}
             variant="first-use"
-            hint={scope === "open"
-              ? t("exceptions.openHint")
-              : t("exceptions.closedHint")}
+            hint={scope === "open" ? t("exceptions.openHint") : undefined}
           >
             {scope === "open" ? t("exceptions.noOpen") : t("exceptions.noClosed")}
           </EmptyState>

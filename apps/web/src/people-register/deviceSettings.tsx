@@ -22,14 +22,14 @@ export function unmetSettings(device: PostureDevice): string[] {
   ]);
 }
 
-/** The settings of a device that its device manager does not report. */
-function unreportedSettings(device: PostureDevice): string[] {
+/** The settings of a device with no current report, each named as unknown. */
+function unknownSettings(device: PostureDevice): string[] {
   const computer = hasFirewallAndAntivirus(device);
   return present([
-    device.diskEncrypted === null && translate("deviceList.diskEncryption"),
-    device.screenLock === null && translate("deviceList.screenLock"),
-    computer && device.firewall === null && translate("deviceList.firewall"),
-    computer && device.antivirus === null && translate("deviceList.antivirus"),
+    device.diskEncrypted === null && translate("deviceList.encryptionUnknown"),
+    device.screenLock === null && translate("deviceList.screenLockUnknown"),
+    computer && device.firewall === null && translate("deviceList.firewallUnknown"),
+    computer && device.antivirus === null && translate("deviceList.antivirusUnknown"),
   ]);
 }
 
@@ -44,15 +44,15 @@ export function UnmetSettingsMark({ device }: { device: PostureDevice }) {
   );
 }
 
-/** What a device's row says about its settings: what is not met, else what is not reported, so no row reads as fully checked when it is not. */
+/** What a device's row says about its settings: what is not met, else what is unknown, so no row reads as fully checked when it is not. */
 export function DeviceSettingsMark({ device }: { device: PostureDevice }) {
   const { t } = useTranslation("people");
   if (unmetSettings(device).length > 0) return <UnmetSettingsMark device={device} />;
-  const unreported = unreportedSettings(device);
-  if (unreported.length === 0) return null;
-  const count = unreported.length;
+  const unknown = unknownSettings(device);
+  if (unknown.length === 0) return null;
+  const count = unknown.length;
   return (
     <StatusMark form="plain"
-      label={count === 1 ? t("deviceList.settingNotReported", { setting: unreported[0] }) : t("deviceList.settingsNotReported", { count, value: inlineCount(count) })} />
+      label={count === 1 ? unknown[0]! : t("deviceList.settingsUnknown", { count, value: inlineCount(count) })} />
   );
 }

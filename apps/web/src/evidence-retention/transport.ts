@@ -295,6 +295,7 @@ function decodeLegalHold(value: unknown): LegalHold {
     || !isNonEmptyString(value.id)
     || !isEvidenceRetentionClass(value.evidenceClass)
     || !isNullableString(value.recordId)
+    || !isNullableString(value.documentTitle)
     || typeof value.title !== "string"
     || typeof value.reason !== "string"
     || !isTimestamp(value.placedAt)
@@ -307,6 +308,7 @@ function decodeLegalHold(value: unknown): LegalHold {
     id: value.id,
     evidenceClass: value.evidenceClass,
     recordId: value.recordId,
+    documentTitle: value.documentTitle,
     title: value.title,
     reason: value.reason,
     placedBy: decodePersonRef(value.placedBy),

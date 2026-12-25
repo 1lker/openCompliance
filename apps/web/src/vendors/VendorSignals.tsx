@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { WebsiteSource } from "./WebsiteSuggestions";
-import { formatInlineCount, signalCount, translate } from "./labels";
+import { formatInlineCount, translate } from "./labels";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -13,15 +13,17 @@ import { myWorkQueuesListing } from "../my-work/queries";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineFacts, InlineRow, ItemLines, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, ItemLines, PageFailure, TightStack } from "../ui/layout";
+import { Actions } from "../ui/layout/Actions";
+import type { GroupTone } from "../ui/layout/GroupMark";
+import { OutcomeDetails, OutcomePanel } from "../ui/layout/OutcomePanel";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { StatusMark } from "../ui/status/StatusMark";
-import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "./catalog";
 import {
   addVendorSignalDomain,
@@ -40,11 +42,10 @@ import {
   type VendorPublicSignals,
   type VendorSignalDomain,
 } from "./publicSignals";
-import { SignalChanges } from "./SignalChanges";
+import { hasUnread, SignalChanges } from "./SignalChanges";
 import { BREACH_SOURCE, BREACH_SOURCE_NAME } from "./constants";
 import type { Vendor } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const failureMessages: Record<string, string> = {
@@ -130,31 +131,37 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
     </>
   ) : null;
 
+  const trustPage = data.trustPage && isHttpsLink(data.trustPage) ? data.trustPage : undefined;
+  const { notMet, isPartlyUnread } = signalGaps(domains, Boolean(trustPage));
+
   return (
     <ContentStack>
-      <Region
-        title={tVendor("publicSignals")}
-        isTitleHidden
-        description={tVendor("signalsHint")}
-        meta={domains.length > 0 && !ended ? (
-          <InlineFacts items={[
-            data.summary && signalCount(data.summary),
-            tVendor(data.schedule ? `signalChanges.${data.schedule}` : "signalChanges.unscheduled"),
-          ]} />
-        ) : data.summary ? <Text type="supporting" color="secondary" hasTabularNumbers>{signalCount(data.summary)}</Text> : undefined}
-        actions={actions}
-      >
-        {domains.length === 0 ? (
+      {domains.length === 0 ? (
+        <Region title={tVendor("publicSignals")} isTitleHidden>
           <EmptyState
             headingLevel={2}
             title={tVendor("noDomainsListed")}
-            description={ended
-              ? tVendor("endedWithoutDomain")
-              : tVendor("addDomainHint")}
+            description={ended ? tVendor("endedWithoutDomain") : undefined}
             actions={addButton ?? undefined}
           />
-        ) : undefined}
-      </Region>
+        </Region>
+      ) : data.summary && (
+        <OutcomePanel
+          lead={tVendor("signalsMetLead", { met: formatCount(data.summary.met), total: formatCount(data.summary.total) })}
+          rest={notMet.length > 0 ? tVendor("signalsNotMet", { names: notMet.join(", ") }) : undefined}
+        >
+          <OutcomeDetails>
+            <ContentStack>
+              <InlineFacts items={[
+                !ended && tVendor(data.schedule ? `signalChanges.${data.schedule}` : "signalChanges.unscheduled"),
+                isPartlyUnread && tVendor("signalsPartlyUnread"),
+                tVendor("signalsHint"),
+              ]} />
+              {actions && <Actions>{actions}</Actions>}
+            </ContentStack>
+          </OutcomeDetails>
+        </OutcomePanel>
+      )}
       {(domains.length > 0 || data.changes.length > 0) && (
         <SignalChanges changes={data.changes} domains={domains} isMarking={markSeen.isPending}
           onSeen={(ids, done) => markSeen.mutate(ids, { onSuccess: done })} />
@@ -164,11 +171,14 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
           isRemoving={remove.isPending && remove.variables === domain.domain}
           onRemove={() => remove.mutate(domain.domain)} />
       ))}
-      <Region title={tVendor("trustPage")} level={2}>
-        {data.trustPage && isHttpsLink(data.trustPage)
-          ? <ActionLink isFlush href={data.trustPage} label={tVendor("openTheVendorSTrustPage")} isExternal />
-          : <Text color="secondary">{tVendor("trustPageHint")}</Text>}
-      </Region>
+      <ProofList label={tVendor("trustPage")}>
+        <ProofRow
+          tone={trustPage ? "good" : "attention"}
+          title={tVendor("trustPage")}
+          state={tVendor(trustPage ? "met" : "notRecorded")}
+          detail={trustPage ? <TextLink type="supporting" href={trustPage} isExternalLink>{new URL(trustPage).hostname}</TextLink> : undefined}
+        />
+      </ProofList>
       <OverlayPresence value={adding ? vendor : null}>
         {(open) => (
           <AddDomainDrawer
@@ -282,9 +292,17 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
   );
 }
 
-function SignalStatus({ state }: { state: SignalState }) {
-  const { t: tVendor } = useTranslation("vendors");
-  return <StatusMark form={lifecycleEntry("public_signal", state).form} label={tVendor(state)} />;
+const SIGNAL_TONES: Record<SignalState, GroupTone> = { met: "good", not_met: "attention", unknown: "gap" };
+
+/** What the sentence at the top names: the signals that are not met, and whether any could not be read. */
+function signalGaps(domains: readonly VendorSignalDomain[], hasTrustPage: boolean) {
+  const names = { email: "emailProtection", tls: "tls", securityTxt: "securityTxt" } as const;
+  const keys = ["email", "tls", "securityTxt"] as const;
+  const notMet = keys.filter((key) => domains.some(({ signals }) => signals?.[key].state === "not_met")).map((key) => translate(names[key]));
+  return {
+    notMet: hasTrustPage ? notMet : [...notMet, translate("trustPage")],
+    isPartlyUnread: domains.some(hasUnread),
+  };
 }
 
 function SignalRows({ domain, signals }: { domain: string; signals: DomainSignals }) {
@@ -294,31 +312,33 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
   // line with the Email domains wording, which says what is wrong.
   const passedChecks = signals.email.checks.filter((check) => check.outcome === "passed");
   const otherChecks = signals.email.checks.filter((check) => check.outcome !== "passed");
+  const hasBreaches = !!signals.breaches?.length;
+  const row = (state: SignalState) => ({ tone: SIGNAL_TONES[state], state: tVendor(state) });
   return (
-    <Rows aria-label={domain}>
-      <ListRow
-        wrapMeta
+    <ProofList label={domain}>
+      <ProofRow
+        {...row(signals.email.state)}
         title={tVendor("emailProtection")}
-        status={<SignalStatus state={signals.email.state} />}
-        meta={passedChecks.length > 0 && (
-          <InlineFacts items={[<>{tVendor("passed")} {passedChecks.map((check) => check.title).join(", ")}</>]} />
-        )}
+        detail={passedChecks.length > 0
+          ? <>{tVendor("passed")} {passedChecks.map((check) => check.title).join(", ")}</>
+          : undefined}
         body={otherChecks.length > 0 ? (
           <TightStack>
             {otherChecks.map((check) => (
               <InlineRow key={check.title}>
                 <CheckResultBadge result={check.outcome as CheckResult} size="supporting" />
-                <Text type="supporting" color="secondary">{tVendor("checkSummary", { title: check.title, summary: check.summary })}</Text>
+                <Text type="supporting" color="secondary">
+                  {check.outcome === "failed" ? check.summary : `${check.title}: ${check.summary}`}
+                </Text>
               </InlineRow>
             ))}
           </TightStack>
         ) : undefined}
       />
-      <ListRow
-        wrapMeta
+      <ProofRow
+        {...row(signals.tls.state)}
         title={tVendor("tls")}
-        status={<SignalStatus state={signals.tls.state} />}
-        meta={(
+        detail={(
           <InlineFacts items={[
             signals.tls.protocol,
             signals.tls.certificateExpiresAt && <>{tVendor("certificateExpires")} <DateText value={signals.tls.certificateExpiresAt} /></>,
@@ -326,11 +346,10 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
           ]} />
         )}
       />
-      <ListRow
-        wrapMeta
+      <ProofRow
+        {...row(signals.securityTxt.state)}
         title={tVendor("securityTxt")}
-        status={<SignalStatus state={signals.securityTxt.state} />}
-        meta={(
+        detail={(
           <InlineFacts items={[
             signals.securityTxt.contacts.length > 0
               && <>{tVendor("contact")} {joinNodes(signals.securityTxt.contacts.map((contact) => <ContactLink key={contact} contact={contact} />))}</>,
@@ -339,38 +358,36 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
           ]} />
         )}
       />
-      <ListRow
-        wrapMeta
+      <ProofRow
+        tone={signals.website ? "idle" : "gap"}
         title={t("references")}
-        meta={signals.website?.length ? undefined : <InlineFacts items={[t(signals.website ? "none" : "unavailable")]} />}
+        state={signals.website ? (signals.website.length === 0 ? tVendor("none") : undefined) : tVendor("signalNotRead")}
         body={signals.website?.length ? (
           <TightStack>
             {signals.website.map((item) => <WebsiteSource key={item.kind} item={item} />)}
           </TightStack>
         ) : undefined}
       />
-      <ListRow
-        wrapMeta
+      <ProofRow
+        tone={!signals.breaches || signals.breachesUnreadable ? "gap" : hasBreaches ? "attention" : "good"}
         title={t("breaches")}
-        meta={(
-          <InlineFacts items={signals.breaches
-            ? [
-              signals.breaches.length === 0 && !signals.breachesUnreadable && t("breachesNone"),
-              !!signals.breachesUnreadable && t("breachesUnreadable", {
-                count: signals.breachesUnreadable, number: formatCount(signals.breachesUnreadable),
-              }),
-              <>{t("source")} <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
-              signals.breachesReadAt && <>{tVendor("read")} <DateText value={signals.breachesReadAt} withTime /></>,
-            ]
-            : [t("breachesUnread")]} />
-        )}
-        body={signals.breaches?.length ? (
+        state={!signals.breaches ? tVendor("signalNotRead") : hasBreaches || signals.breachesUnreadable ? undefined : tVendor("none")}
+        detail={signals.breaches ? (
+          <InlineFacts items={[
+            !!signals.breachesUnreadable && t("breachesUnreadable", {
+              count: signals.breachesUnreadable, number: formatCount(signals.breachesUnreadable),
+            }),
+            <>{t("source")} <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
+            signals.breachesReadAt && <>{tVendor("read")} <DateText value={signals.breachesReadAt} withTime /></>,
+          ]} />
+        ) : undefined}
+        body={hasBreaches ? (
           <TightStack>
-            {signals.breaches.map((notice) => <BreachItem key={`${notice.title} ${notice.breachDate}`} notice={notice} />)}
+            {signals.breaches?.map((notice) => <BreachItem key={`${notice.title} ${notice.breachDate}`} notice={notice} />)}
           </TightStack>
         ) : undefined}
       />
-    </Rows>
+    </ProofList>
   );
 }
 

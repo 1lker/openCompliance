@@ -16,7 +16,7 @@ mod receipt;
 /// weekly connector can supply a review until its next collection is due.
 const MAX_AGE: chrono::Duration = chrono::Duration::hours(*INTERVAL_HOURS.end() as i64);
 
-fn fresh(at: DateTime<Utc>) -> bool {
+pub fn fresh(at: DateTime<Utc>) -> bool {
     let age = Utc::now().signed_duration_since(at);
     age >= chrono::Duration::zero() && age < MAX_AGE
 }
@@ -53,6 +53,8 @@ pub const READERS: &[Provider] = &[
     Provider::Entra,
     Provider::Github,
     Provider::Aws,
+    Provider::GoogleCloud,
+    Provider::Azure,
     Provider::Onepassword,
     Provider::Anthropic,
     Provider::AzureDevops,
@@ -252,6 +254,8 @@ impl Reader {
             Provider::Slack => (Some("Owner"), Some("Member"), true),
             Provider::Entra => (Some("Global Administrator"), Some("Member"), true),
             Provider::Aws => (Some("platform"), Some("developers"), true),
+            Provider::GoogleCloud => (Some("roles/owner"), Some("roles/viewer"), false),
+            Provider::Azure => (Some("Owner"), Some("Reader"), false),
             _ => (None, None, false),
         };
         // The leaver of the example: blocked where the company's accounts come from, forgotten in two systems.
@@ -286,14 +290,34 @@ impl Reader {
     /// when it was connected or last changed, and which parts of the account are selected.
     pub fn connection(&self) -> serde_json::Value {
         let connected_at = self.binding.as_ref().map(|b| b.connected_at);
-        serde_json::json!([self.scope(), self.fence, connected_at])
+        serde_json::json!([self.scope(), self.target, self.fence, connected_at])
     }
 
     /// What the connection reads: the account, since when it is known to be that one, and the parts
-    /// of it that are selected. A new secret for the same account leaves it as it is.
+    /// of it that are selected. A new secret for the same account leaves it as it is, and so does what is
+    /// left out of a Google Cloud organization: the accounts known there stay known ([`Self::reads_above`]).
     pub fn scope(&self) -> serde_json::Value {
         let selection = self.binding.as_ref().map(|b| &b.selection);
-        serde_json::json!([self.target, self.renewed_at, selection])
+        let account = self.target.as_deref().map(|target| {
+            let is_organization = self.source.provider == Provider::GoogleCloud
+                && target.starts_with("organizations/");
+            target
+                .split_once(',')
+                .filter(|_| is_organization)
+                .map_or(target, |(organization, _)| organization)
+        });
+        serde_json::json!([account, self.renewed_at, selection])
+    }
+
+    /// Whether the list covers what is above the parts it reads. Google Cloud projects that were connected
+    /// one by one do not say who holds a role on their folders or organization, and what an administrator
+    /// left out of an organization, which the target names after it, may hold a role of anybody.
+    pub fn reads_above(&self) -> bool {
+        self.source.provider != Provider::GoogleCloud
+            || self
+                .target
+                .as_ref()
+                .is_none_or(|target| target.starts_with("organizations/") && !target.contains(','))
     }
 
     pub fn recorded(&self) -> bool {

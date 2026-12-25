@@ -14,7 +14,7 @@
     "save": "GitHub'da salt okunur izinleri kontrol edip Create GitHub App'i seçin. Buraya dönünce “Bağlantıya kaydet”i seçin.",
     "install": "“Uygulamayı yükle”yi seçin. GitHub’da kuruluşunuzu veya kişisel hesabınızı seçin. Only select repositories seçeneğini işaretleyin, Select repositories listesinden kapsamdaki depoları seçip Install’a basın.",
     "connect": "GitHub sizi bu sayfaya geri getirir. Tek kurulum varsa bağlantı otomatik olarak kurulur. İstenirse “Kurdum, bağlan”ı seçin. Birden fazla kurulum varsa “{{button}}” düğmesini seçip bu çalışma alanına ait kurulum kimliğini girin.",
-    "enterprise": "Kendi adresi olan GitHub Enterprise için: Uygulamayı orada, rehberde anlatıldığı gibi elle oluşturun. Ardından “{{button}}” düğmesini seçip uygulama kimliğini, kurulum kimliğini, özel anahtarı ve GitHub adresini girin."
+    "enterprise": "Kendi adresi olan GitHub Enterprise için: Uygulamayı orada, rehberde anlatıldığı gibi elle oluşturun. Ardından “{{button}}” düğmesini seçip uygulama kimliğini, kurulum kimliğini ve özel anahtarı, GitHub Enterprise bölümünde de GitHub adresini girin."
   },
   "gitlab": {
     "plan": "GitLab.com’da grup ve proje belirteçleri için Premium veya Ultimate gerekir. Deneme süresinde yalnızca bir proje belirteci oluşturabilirsiniz. GitLab.com Free’de bu iş için ayrılmış kullanıcının profil resmine tıklayıp Edit profile > Access > Personal access tokens > Generate token > Legacy token yolunu izleyin. Free planında proje onay kuralları ve ayarları yoktur.",

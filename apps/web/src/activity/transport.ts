@@ -39,7 +39,7 @@ import {
   type ActivityRecordType,
 } from "./filters";
 import { vendorReadEventLabels } from "./vendorEventLabels";
-import { parseFilename } from "../shared/download";
+import { csvSeparator, parseFilename } from "../shared/download";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 export type RecordKind = components["schemas"]["ActivityCommentKind"];
@@ -429,6 +429,11 @@ export const policyEventLabelResolvers = new Map([
   ["policy_control_unlinked", () => translate("events.policy_control_unlinked")],
   ["policy_control_link_restored", () => translate("events.policy_control_link_restored")],
   ["policy_owner_changed", () => translate("events.policy_owner_changed")],
+  ["policy_exception_proposed", () => translate("events.policy_exception_proposed")],
+  ["policy_exception_approved", () => translate("events.policy_exception_approved")],
+  ["policy_exception_rejected", () => translate("events.policy_exception_rejected")],
+  ["policy_exception_withdrawn", () => translate("events.policy_exception_withdrawn")],
+  ["policy_exception_ended", () => translate("events.policy_exception_ended")],
   ["trust_center_policy_published", () => translate("events.trust_center_policy_published")],
   ["trust_center_policy_updated", () => translate("events.trust_center_policy_updated")],
   ["trust_center_policy_withdrawn", () => translate("events.trust_center_policy_withdrawn")],
@@ -1462,6 +1467,7 @@ export async function exportActivity(
 ): Promise<DownloadedActivityExport> {
   const params = activityApiQueryParams(filters, null);
   params.set("format", format);
+  if (format === "csv") params.set("separator", csvSeparator());
   const response = await fetch(`/api/workspace/activity/export?${params.toString()}`, {
     method: "GET",
     cache: "no-store",

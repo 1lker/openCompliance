@@ -273,6 +273,7 @@
   "recordReview": "Registrar revisión",
   "startReview": "Iniciar revisión",
   "editDetails": "Editar detalles",
+  "addDetails": "Añadir detalles",
   "assessRisk": "Evaluar riesgo",
   "reopenVendor": "Reactivar proveedor",
   "offboard": "Dar de baja",
@@ -332,12 +333,9 @@
   "signalsLoadFailed": "No se pudieron cargar las señales públicas.",
   "addDomain": "Añadir dominio",
   "readAgain": "Volver a consultar",
-  "signalsHint": "Información que cualquiera puede consultar desde fuera sin preguntar al proveedor. Son datos con la hora de consulta, sin calificación de seguridad.",
+  "signalsHint": "Datos públicos, no una calificación de seguridad",
   "noDomainsListed": "Sin dominios registrados",
   "endedWithoutDomain": "No se registró ningún dominio antes de dar de baja al proveedor.",
-  "addDomainHint": "Añada el dominio del proveedor para consultar la protección del correo, el TLS de su sitio web y su archivo security.txt.",
-  "openTheVendorSTrustPage": "Abrir la página de confianza del proveedor",
-  "trustPageHint": "No hay ninguna registrada. Edite los detalles del proveedor para añadir su página de confianza o seguridad.",
   "addDomainFailed": "No se pudo añadir el dominio. Inténtelo de nuevo.",
   "addAndRead": "Añadir y consultar",
   "enterADomain": "Introduzca un dominio.",
@@ -422,6 +420,7 @@
   "vendor_not_proposed": "Ya se ha tomado una decisión sobre la aprobación de este proveedor.",
   "approval_required": "Apruebe al proveedor antes de marcarlo en uso.",
   "tier_required": "Responda a las preguntas de nivel antes de registrar una revisión.",
+  "vendor_details_required": "Indique primero qué datos recibe este proveedor, su rol en el tratamiento y su país.",
   "role_not_allowed": "Su rol no permite modificar proveedores.",
   "review_date_in_future": "La fecha de revisión no puede ser posterior a hoy.",
   "review_evidence_required": "La revisión debe examinar lo que exige el nivel de este proveedor.",
@@ -482,7 +481,6 @@
   "unknown": "Se desconoce",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Cuestionario de revisión del proveedor",
   "printAnswer": "Tipo de respuesta: {{type}}",
   "printChoices": "Tipo de respuesta: {{type}} · Opciones: {{choices}}",
@@ -691,7 +689,9 @@
     "overdueFindings": "Hallazgos vencidos",
     "openFindings": "Hallazgos abiertos",
     "closedFindings": "Hallazgos cerrados",
-    "late": "Vencida"
+    "late": "Vencida",
+    "noDetails": "Faltan datos de este proveedor.",
+    "detailsWhy": "El nivel y la aprobación requieren los datos compartidos, el rol en el tratamiento y el país."
   },
   "signalChanges": {
     "title": "Qué ha cambiado",
@@ -705,10 +705,9 @@
     "showAll": "Mostrar los {{value}}",
     "noneSince": "Sin cambios confirmados desde",
     "lastRead": "Última consulta:",
-    "someUnread": "Algunas señales no se consultaron.",
     "securityTxtNotCompared": "El archivo security.txt de {{domain}} no se comparó.",
     "pageUnread": "Página de seguridad no consultada:",
-    "notCompared": "Aún no todas las señales tienen una consulta anterior con la que compararse.",
+    "notCompared": "Algunas señales no tienen una lectura anterior para comparar.",
     "breachOn": "Brecha del",
     "expiredOn": "Caducó el",
     "found": "Detectado",
@@ -762,5 +761,9 @@
       "failed": "No se pudieron leer las aplicaciones de {{provider}} en la última ejecución. La próxima lo intentará de nuevo.",
       "not_read_yet": "La próxima ejecución de {{provider}} leerá su lista de aplicaciones."
     }
-  }
+  },
+  "signalsMetLead": "Señales satisfechas: {{met}} de {{total}}.",
+  "signalsNotMet": "No satisfechas: {{names}}.",
+  "signalsPartlyUnread": "Algunas señales sin consultar",
+  "signalNotRead": "Sin consultar"
 }

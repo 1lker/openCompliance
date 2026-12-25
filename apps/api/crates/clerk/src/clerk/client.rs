@@ -258,25 +258,42 @@ impl Clerk {
             .environment_type
             .filter(|kind| matches!(kind.as_str(), "production" | "development"));
         let mut admins = BTreeSet::new();
+        let mut complete = Ok(());
         for organization in organizations {
             if !valid_clerk_id(organization, "org_") {
                 return Err(SourceError::InvalidResponse);
             }
-            self.organization_admins(token, organization, deadline, &mut admins)
-                .await?;
+            if let Err(error) = self
+                .organization_admins(token, organization, deadline, &mut admins)
+                .await
+            {
+                complete = Err(error);
+                // A gap leaves the other organizations readable; after another failure the
+                // administrators found so far are still looked up.
+                if error != SourceError::PaginationGap {
+                    break;
+                }
+            }
         }
         let admins: Vec<String> = admins.into_iter().collect();
         for batch in admins.chunks(USERS_PER_REQUEST) {
             let query: String = batch.iter().map(|id| format!("user_id={id}&")).collect();
-            let users: Vec<User> = self
+            let users: Vec<User> = match self
                 .get(
                     &format!("users?{query}limit={USERS_PER_REQUEST}"),
                     token,
                     deadline,
                 )
-                .await?;
+                .await
+            {
+                Ok(users) => users,
+                Err(error) => {
+                    complete = complete.and(Err(error));
+                    break;
+                }
+            };
             if users.len() != batch.len() {
-                return Err(SourceError::NotFound);
+                complete = complete.and(Err(SourceError::NotFound));
             }
             for user in users {
                 if !batch.contains(&user.id) {
@@ -286,10 +303,12 @@ impl Clerk {
             }
         }
         members.sort_by(|a, b| a.id.cmp(&b.id));
-        Ok(())
+        complete
     }
 
-    /// Adds the distinct `org:admin` users of one organization, paging its memberships.
+    /// Adds the distinct `org:admin` users of one organization, paging its memberships. When the
+    /// total changes between two pages, one may have been missed: the pages are read to their end
+    /// all the same, and the gap is reported then.
     async fn organization_admins(
         &self,
         token: &AuthToken,
@@ -298,25 +317,28 @@ impl Clerk {
         admins: &mut BTreeSet<String>,
     ) -> Result<(), SourceError> {
         let mut seen = BTreeSet::new();
-        let mut total = None;
+        let mut total: Option<usize> = None;
+        let mut gap = false;
         loop {
             let path = format!(
                 "organizations/{organization}/memberships?limit={MEMBERSHIPS_PER_PAGE}&offset={}&order_by=created_at",
                 seen.len()
             );
             let page: Memberships = self.get(&path, token, deadline).await?;
-            if *total.get_or_insert(page.total_count) != page.total_count
-                || page.data.len() > MEMBERSHIPS_PER_PAGE
-                || (page.data.is_empty() && seen.len() != page.total_count)
-            {
+            if page.data.len() > MEMBERSHIPS_PER_PAGE {
                 return Err(SourceError::PaginationGap);
             }
+            gap |= total.is_some_and(|total| total != page.total_count);
+            let largest = total.map_or(page.total_count, |total| total.max(page.total_count));
+            total = Some(largest);
+            let seen_before = seen.len();
             for membership in page.data {
-                if membership.id.trim().is_empty()
-                    || !seen.insert(membership.id)
-                    || seen.len() > page.total_count
-                {
+                if membership.id.trim().is_empty() {
                     return Err(SourceError::PaginationGap);
+                }
+                if !seen.insert(membership.id) {
+                    gap = true;
+                    continue;
                 }
                 if !membership
                     .organization_role
@@ -342,8 +364,12 @@ impl Clerk {
                 }
                 admins.insert(id);
             }
-            if seen.len() == page.total_count {
-                return Ok(());
+            if seen.len() >= largest || seen.len() == seen_before {
+                return if gap || seen.len() != largest {
+                    Err(SourceError::PaginationGap)
+                } else {
+                    Ok(())
+                };
             }
         }
     }

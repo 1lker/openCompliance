@@ -15,6 +15,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Page, PageFailure, PageHeaderMenu, TabPanel } from "../ui/layout";
+import { TabCount } from "../ui/layout/TabCount";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -378,7 +379,7 @@ export default function Iso27001IsmsWorkspace({
       <Tab value="risks" label={t("riskAssessment")} />
       <Tab value="clauses" label={t("clauses410")} />
       <Tab value="traceability" label={t("traceability")} />
-      <Tab value="gaps" label={showStandaloneGapsCount && data ? t("gapsWithCount", { length: formatCount(data.gaps.length) }) : t("gaps")} />
+      <Tab value="gaps" label={t("gaps")} endContent={showStandaloneGapsCount && data ? <TabCount value={data.gaps.length} /> : undefined} />
     </TabList>
   );
 

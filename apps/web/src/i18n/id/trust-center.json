@@ -23,7 +23,7 @@
   },
   "fullName": "Nama lengkap",
   "grant": {
-    "accept": "Setujui untuk mengunduh dokumen. Nama Anda dan waktunya akan dicatat.",
+    "accept": "Nama Anda dan waktunya dicatat saat Anda menyetujui.",
     "after": "Setelah Anda menyetujui",
     "agree": "Saya telah membaca dan menyetujui perjanjian ini",
     "ask": "Buka Pusat Kepercayaan dan minta akses lagi.",
@@ -44,7 +44,7 @@
     "shared": "Dokumen dibagikan kepada {{name}}, {{organisation}}.",
     "sign": "Ketik nama lengkap Anda untuk menandatangani.",
     "title": "Dokumen yang dibagikan",
-    "withdrawn": "Dokumen yang dibagikan kepada Anda telah ditarik. Pusat Kepercayaan menampilkan yang dibagikan organisasi saat ini.",
+    "withdrawn": "Dokumen yang dibagikan kepada Anda telah ditarik.",
     "nameCharacters": "Catatan PDF tidak dapat menampilkan karakter ini dari nama Anda: {{characters}}. Tulis nama Anda dengan huruf Latin.",
     "pageTitle": "{{title}}: dokumen yang dibagikan"
   },
@@ -89,7 +89,6 @@
     "emailHint": "Masukkan email kantor Anda, misalnya nama@perusahaan.com.",
     "empty": "Belum ada yang diterbitkan",
     "failed": "Permintaan Anda tidak dapat dikirim. Coba lagi.",
-    "hint": "Dokumen keamanan yang dibagikan organisasi ini akan muncul di sini.",
     "name": "Masukkan nama Anda.",
     "nda": "Anda akan diminta menyetujui perjanjian kerahasiaan sebelum mengunduh.",
     "onRequest": "<title/>, dibagikan atas permintaan",
@@ -105,7 +104,6 @@
     "policies": "Kebijakan",
     "revision": "Revisi {{value}}",
     "effective": "Berlaku sejak",
-    "vendors": "Vendor yang memproses data atas nama organisasi ini.",
     "pdf": "PDF"
   },
   "document": {

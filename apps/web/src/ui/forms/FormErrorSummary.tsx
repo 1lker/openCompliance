@@ -23,6 +23,9 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"]):not([aria-disabled="true"])',
 ].join(", ");
 
+/** A `MissingNote`, which belongs to no single control and takes the focus itself. */
+const MISSING_NOTE_SELECTOR = "[data-oc-missing-note]";
+
 function cleanLabel(raw: string | null | undefined): string {
   return (raw ?? "").replace(OPTIONALITY_SUFFIX, "").replace(/\s+/g, " ").trim();
 }
@@ -92,7 +95,7 @@ function readLabelForControl(
   const ariaLabel = cleanLabel(control?.getAttribute("aria-label"));
   if (ariaLabel) return ariaLabel;
 
-  const previous = statusEl?.previousElementSibling;
+  const previous = (statusEl?.closest(MISSING_NOTE_SELECTOR) ?? statusEl)?.previousElementSibling;
   if (previous instanceof HTMLElement) {
     const heading = previous.querySelector<HTMLElement>('h1, h2, h3, [role="heading"], .astryx-field-label');
     const text = cleanLabel(heading?.textContent);
@@ -132,8 +135,8 @@ export function harvestFormErrors(
     const message = statusEl.textContent?.replace(/\s+/g, " ").trim() ?? "";
     if (!message) continue;
 
-    let control: HTMLElement | null = null;
-    if (statusEl.id) {
+    let control = statusEl.closest<HTMLElement>(MISSING_NOTE_SELECTOR);
+    if (!control && statusEl.id) {
       const described = findDescribedControls(form, statusEl.id);
       control = described.find((el) => isFocusable(el)) ?? described[0] ?? null;
     }

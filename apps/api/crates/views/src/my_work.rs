@@ -114,6 +114,10 @@ pub enum WorkKind {
     PolicyPublication,
     /// A policy whose review asked for changes.
     PolicyChanges,
+    /// A proposed exception to a policy, waiting for a second person.
+    PolicyExceptionDecision,
+    /// An approved exception to a policy near its last day.
+    PolicyExceptionEnding,
     /// A document that waits for the member's signature.
     DocumentSignature,
     /// A DPIA, a transfer assessment or a DPIA screening that waits for the named approver.
@@ -133,7 +137,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 61] = [
+    const ALL: [Self; 63] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -187,6 +191,8 @@ impl WorkKind {
         Self::PolicyReview,
         Self::PolicyPublication,
         Self::PolicyChanges,
+        Self::PolicyExceptionDecision,
+        Self::PolicyExceptionEnding,
         Self::DocumentSignature,
         Self::PrivacyApproval,
         Self::AiSystemReview,
@@ -252,6 +258,8 @@ impl WorkKind {
             Self::PolicyReview => "policy_review",
             Self::PolicyPublication => "policy_publication",
             Self::PolicyChanges => "policy_changes",
+            Self::PolicyExceptionDecision => "policy_exception_decision",
+            Self::PolicyExceptionEnding => "policy_exception_ending",
             Self::DocumentSignature => "document_signature",
             Self::PrivacyApproval => "privacy_approval",
             Self::AiSystemReview => "ai_system_review",
@@ -349,6 +357,8 @@ pub(crate) enum WorkAction {
     OpenRiskTreatment,
     ReviewRisk,
     RecordPolicyReview,
+    DecidePolicyException,
+    RenewPolicyException,
     RevisePolicy,
     SignDocument,
     ReviewGovernanceRecord,
@@ -411,6 +421,8 @@ impl WorkAction {
             Self::OpenRiskTreatment => "open_risk_treatment",
             Self::ReviewRisk => "review_risk",
             Self::RecordPolicyReview => "record_policy_review",
+            Self::DecidePolicyException => "decide_policy_exception",
+            Self::RenewPolicyException => "renew_policy_exception",
             Self::RevisePolicy => "revise_policy",
             Self::SignDocument => "sign_document",
             Self::ReviewGovernanceRecord => "review_governance_record",
@@ -1153,6 +1165,8 @@ const fn row_icon(kind: WorkKind) -> RowIcon {
         | K::PolicyReview
         | K::PolicyPublication
         | K::PolicyChanges
+        | K::PolicyExceptionDecision
+        | K::PolicyExceptionEnding
         | K::SetupPolicy
         | K::DocumentSignature => RowIcon::Document,
         K::AccessReview | K::OffboardingOverdue | K::LeaverMembership | K::NewHireStep => {

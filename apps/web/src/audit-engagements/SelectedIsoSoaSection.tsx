@@ -304,7 +304,7 @@ function IsoSoaInspectorDrawer({
         </PeekBlock>
       )}
 
-      <PeekBlock title={auditT("annexAControlsValue", { value: detailQuery.data?.entries.length ?? 93 })}>
+      <PeekBlock title={auditT("annexAControlsValue")} count={detailQuery.data?.entries.length ?? 93}>
         {detailQuery.isPending && !detailQuery.data ? (
           <PeekSkeleton label={auditT("loadingStatementOfApplicabilityEntries")} />
         ) : detailQuery.isError && !detailQuery.data ? (
