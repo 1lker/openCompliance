@@ -12,7 +12,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::{
     ACCOUNT, CallError, Outcome, RuleIdentity, US, eval_rule, fixtures::recorded_check, healthy,
-    page, regions, replay_eval, rules,
+    page, replay_eval, rules,
 };
 use crate::{
     aws_connector::{
@@ -179,30 +179,28 @@ async fn security_hub_iam_access_key_overdue_finding_redacts_key_id_and_shortens
     assert_eq!(verified.outcome, Outcome::Failed);
 
     // A product name that matches no finding: one Security Hub knows has nothing to triage, one it
-    // does not know decides nothing. Without the product list only Regions that rest on Security
-    // Hub alone stay open.
+    // does not know decides nothing, and neither does one that could not be looked up.
     let mut fake = healthy();
     fake.security_hub_closed_products = vec!["Own scanner".to_owned()];
-    for (names, listed, guardduty, expected) in [
-        (&["Inspector"][..], true, true, Outcome::Passed),
-        (&["Own scanner"], true, true, Outcome::Passed),
-        (&["inspector"], true, true, Outcome::InsufficientEvidence),
+    for (names, listed, expected) in [
+        (&["Inspector"][..], true, Outcome::Passed),
+        (&["Own scanner"], true, Outcome::Passed),
+        (&["inspector"], true, Outcome::InsufficientEvidence),
         (
             &["Inspector", "Inspectr"],
             true,
-            true,
             Outcome::InsufficientEvidence,
         ),
-        (&["Inspector"], false, true, Outcome::Passed),
-        (&["Inspector"], false, false, Outcome::InsufficientEvidence),
+        (&["Own scanner"], false, Outcome::Passed),
+        (&["Inspector"], false, Outcome::InsufficientEvidence),
+        (
+            &["Own scanner", "Inspector"],
+            false,
+            Outcome::InsufficientEvidence,
+        ),
     ] {
         if !listed {
             fake.security_hub_products = Err(CallError::Denied);
-        }
-        if !guardduty {
-            for region in regions() {
-                fake.detectors.insert((region, None), page(Vec::new()));
-            }
         }
         let settings = triage_settings().with_securityhub_threat_products(names);
         let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;

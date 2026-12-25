@@ -335,8 +335,8 @@ pub(crate) async fn read_security_findings_triage<S: Source>(
 
 /// Asks Security Hub about every configured product name that no finding to triage carries: whether
 /// a Region offers a product of that name or ever stored a finding of it. A name that exists has
-/// nothing to triage; a misspelled one must not read that way. When it cannot be found out, a
-/// Region where Security Hub is the only source and no configured name is known gets a gap.
+/// nothing to triage; a misspelled one must not read that way. When it cannot be found out for one
+/// name, every Region with Security Hub gets a gap.
 async fn check_product_names<S: Source>(
     source: &S,
     queried: &[String],
@@ -348,12 +348,11 @@ async fn check_product_names<S: Source>(
         .filter(|read| read.security_hub_active)
         .map(|read| read.region.clone())
         .collect();
-    let names: BTreeSet<&str> = queried
+    let mut open: BTreeSet<&str> = queried
         .iter()
         .map(|name| name.trim())
         .filter(|name| !name.is_empty())
         .collect();
-    let mut open = names.clone();
     for finding in regions.iter().flat_map(|read| &read.security_hub_findings) {
         if let Some(name) = finding.product_name.as_deref() {
             open.remove(name.trim());
@@ -403,13 +402,8 @@ async fn check_product_names<S: Source>(
             unchecked: None,
         },
         Some((call, failed)) => {
-            if left.len() == names.len() {
-                for read in regions
-                    .iter_mut()
-                    .filter(|read| read.security_hub_active && !read.guardduty_active)
-                {
-                    read.gaps.push(Gap::call(call, failed));
-                }
+            for read in regions.iter_mut().filter(|read| read.security_hub_active) {
+                read.gaps.push(Gap::call(call, failed));
             }
             ProductNames {
                 unknown: Vec::new(),
