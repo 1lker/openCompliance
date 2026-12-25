@@ -631,7 +631,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
   // The pinned evidence is listed by the title of each record: no check ID, finding ID, report ID or digest names an item.
-  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence", exact: true });
   await expect(selectedEvidence.getByRole("link", { name: "Production change approval", exact: true })).toBeVisible();
   await expect(selectedEvidence.getByRole("link", { name: "External report · External API penetration test, revision 1", exact: true })).toBeVisible();
   await expect(selectedEvidence.getByRole("link", { name: /check-1|finding-1|report-1|sha256:/ })).toHaveCount(0);

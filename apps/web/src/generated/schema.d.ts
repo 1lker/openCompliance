@@ -13132,6 +13132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/policies/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadPublicTrustCenterPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/privacy-requests": {
         parameters: {
             query?: never;
@@ -14934,6 +14950,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["withdrawTrustCenterDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTrustCenterPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/policies/{policyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["publishTrustCenterPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/policies/{policyId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawTrustCenterPolicy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26181,6 +26245,11 @@ export interface components {
          * @enum {string}
          */
         DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
+        /**
+         * @description A security setting beside disk encryption that some device managers state about a device.
+         * @enum {string}
+         */
+        DeviceSetting: "screen_lock" | "firewall" | "antivirus";
         /** @description A connected device manager and when it last read its devices. */
         DeviceSource: {
             /** Format: date-time */
@@ -26193,7 +26262,7 @@ export interface components {
          * @description Where a device stands on the security settings its device manager reports.
          * @enum {string}
          */
-        DeviceStanding: "meets" | "attention" | "not_reported";
+        DeviceStanding: "meets" | "attention" | "partly_reported" | "not_reported";
         /** @description Counts over every device of the register, before any filter. */
         DeviceSummary: {
             /** Format: int64 */
@@ -26202,6 +26271,8 @@ export interface components {
             meets: number;
             /** Format: int64 */
             notReported: number;
+            /** Format: int64 */
+            partlyReported: number;
             /** Format: int64 */
             total: number;
             /** Format: int64 */
@@ -34167,6 +34238,11 @@ export interface components {
             orgName: string;
             organization: components["schemas"]["JumpcloudOrganization"] | null;
             organizationError: components["schemas"]["JumpcloudSourceError"] | null;
+            /**
+             * @description Firewall and antivirus of each computer. No test judges them; the device register shows
+             *     them. Empty when System Insights is not readable and in receipts recorded before they were read.
+             */
+            protections?: components["schemas"]["JumpcloudSystemProtection"][];
             providerId: string | null;
             /** Format: date-time */
             startedAt: string;
@@ -34278,6 +34354,18 @@ export interface components {
         JumpcloudSystemFde: {
             active: boolean | null;
             keyPresent: boolean | null;
+        };
+        /**
+         * @description What System Insights reports of one computer's firewall and antivirus: on a Mac the application
+         *     firewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says
+         *     (`GET /api/v2/systeminsights/windows_security_center`).
+         */
+        JumpcloudSystemProtection: {
+            antivirus: boolean | null;
+            /** @description When the JumpCloud agent collected these values, as JumpCloud wrote it. */
+            collectionTime: string | null;
+            firewall: boolean | null;
+            systemId: string;
         };
         /** @description One system user returned by `GET /api/systemusers` (no secret or credential fields). */
         JumpcloudSystemUser: {
@@ -41226,6 +41314,7 @@ export interface components {
             reviewIntervalMonths: number | null;
             template?: components["schemas"]["PolicyTemplateOrigin"] | null;
             title: string;
+            trustCenter: components["schemas"]["TrustCenterPublication"] | null;
         };
         PolicySummaryResponse: {
             access: components["schemas"]["Member"];
@@ -41566,6 +41655,8 @@ export interface components {
         };
         /** @description One managed device with what its device manager reports. */
         PostureDevice: {
+            /** @description Whether an antivirus is in place as required; false also when it is out of date. */
+            antivirus: boolean | null;
             /** @description The device manager's own ID for the device. */
             deviceId: string;
             /**
@@ -41573,13 +41664,22 @@ export interface components {
              *     the device (not seen within the operator's window, out of scope, or not reported).
              */
             diskEncrypted: boolean | null;
+            firewall: boolean | null;
             /** Format: date-time */
             lastSeenAt: string | null;
             name: string | null;
             osVersion: string | null;
+            /** @description The settings that are null because the device reported them before the operator's window. */
+            outdated: components["schemas"]["DeviceSetting"][];
             owner: components["schemas"]["DeviceOwner"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];
+            /**
+             * @description Whether the device locks itself after inactivity as its device manager requires; false also
+             *     when it locks later than required. Null when the manager does not state it or has not seen the
+             *     device within the operator's window. The same holds for the next two.
+             */
+            screenLock: boolean | null;
             serialNumber: string | null;
             /** @description The device manager, as operators name it. */
             source: string;
@@ -42573,6 +42673,8 @@ export interface components {
             logoUrl: string | null;
             /** @description Whether a visitor must accept confidentiality terms before opening documents shared on request. */
             ndaRequired: boolean;
+            /** @description Published policies with a revision in force, by title. */
+            policies: components["schemas"]["PublicTrustCenterPolicy"][];
             privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
@@ -42598,6 +42700,18 @@ export interface components {
             publishedAt: string;
             /** Format: int64 */
             sizeBytes: number;
+            summary: string | null;
+            title: string;
+        };
+        /** @description One policy as anonymous visitors see it. */
+        PublicTrustCenterPolicy: {
+            /** @description Anonymous download path of the text as a PDF. */
+            downloadPath: string;
+            /** Format: date */
+            effectiveFrom: string;
+            id: string;
+            /** Format: int32 */
+            revision: number;
             summary: string | null;
             title: string;
         };
@@ -42654,6 +42768,28 @@ export interface components {
              * @description Specific evidence document version to publish; defaults to the document's latest version.
              */
             version?: number | null;
+            workspaceId: string;
+        };
+        /** @description Publish a policy, or change how it is published. */
+        PublishTrustCenterPolicy: {
+            /**
+             * @description True: each later revision becomes public when it takes effect. False: the policy leaves the
+             *     page when a later revision takes effect, until a member publishes that one.
+             */
+            automaticUpdates: boolean;
+            /**
+             * Format: date-time
+             * @description `updatedAt` as last read; null for a policy nobody published yet.
+             */
+            expectedUpdatedAt?: string | null;
+            memberId: string;
+            /** @description Shown under the title, up to 2,000 characters. */
+            publicSummary?: string | null;
+            /**
+             * Format: int32
+             * @description The revision in force that the member read; refused when another one is in force by now.
+             */
+            revision: number;
             workspaceId: string;
         };
         PublishTrustCenterUpdate: {
@@ -49109,6 +49245,7 @@ export interface components {
             access: components["schemas"]["Member"];
             entries: components["schemas"]["StatementEntry"][];
             nextBefore: string | null;
+            standing: components["schemas"]["StatementStanding"];
             statement: components["schemas"]["StatementHeader"];
         };
         StatementEntry: {
@@ -49156,6 +49293,22 @@ export interface components {
         StatementResponse: {
             access: components["schemas"]["Member"];
             statement: components["schemas"]["StatementHeader"];
+        };
+        /** @description Where every pinned control of a statement stood when it was recorded, whichever page of them is read. */
+        StatementStanding: {
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            implemented: number;
+            /** Format: int32 */
+            inProgress: number;
+            /** Format: int32 */
+            notImplemented: number;
+            /**
+             * Format: int32
+             * @description Applicable controls recorded without an implementation status.
+             */
+            notRecorded: number;
         };
         /** @enum {string} */
         Status: "ok" | "warning" | "failed" | "skipped";
@@ -51820,6 +51973,62 @@ export interface components {
             /** Format: int64 */
             withdrawnCount: number;
         };
+        TrustCenterPolicies: {
+            access: components["schemas"]["Member"];
+            policies: components["schemas"]["TrustCenterPolicy"][];
+        };
+        /** @description A policy as the members who run the Trust Center see it. */
+        TrustCenterPolicy: {
+            /**
+             * @description Whether later revisions become public when they take effect; null for a policy nobody
+             *     published.
+             */
+            automaticUpdates: boolean | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** Format: int32 */
+            inForceRevision: number | null;
+            policyId: string;
+            publicSummary: string | null;
+            /**
+             * Format: int32
+             * @description The revision a member last published; null for a policy nobody published.
+             */
+            publishedRevision: number | null;
+            /**
+             * Format: date
+             * @description The day it takes effect (UTC).
+             */
+            scheduledOn: string | null;
+            /**
+             * Format: int32
+             * @description The approved revision that takes effect next; null when none is scheduled.
+             */
+            scheduledRevision: number | null;
+            status: components["schemas"]["TrustCenterPolicyStatus"];
+            /** @description The title of the revision in force, or of the one last published here. */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Send it back with a change; null for a policy nobody published.
+             */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["PersonRef"] | null;
+        };
+        TrustCenterPolicyResponse: {
+            access: components["schemas"]["Member"];
+            policy: components["schemas"]["TrustCenterPolicy"];
+        };
+        /**
+         * @description What visitors see of a policy.
+         * @enum {string}
+         */
+        TrustCenterPolicyStatus: "not_public" | "public" | "waiting_for_revision" | "not_in_force";
+        /**
+         * @description How a published policy stands on the public Trust Center, and what a new revision does to it there.
+         * @enum {string}
+         */
+        TrustCenterPublication: "automatic" | "manual" | "waiting";
         /** @description Workspace Trust Center display and subprocessor publication settings. */
         TrustCenterSettings: {
             /**
@@ -53648,6 +53857,10 @@ export interface components {
         /** @description Request body to withdraw a published Trust Center document immediately. */
         WithdrawTrustCenterDocument: {
             frameworkStatus?: components["schemas"]["UnprovenStatus"] | null;
+            memberId: string;
+            workspaceId: string;
+        };
+        WithdrawTrustCenterPolicy: {
             memberId: string;
             workspaceId: string;
         };
@@ -108929,8 +109142,8 @@ export interface operations {
             query?: {
                 /** @description Search a device name, serial number, OS version, or its person's name or email. */
                 q?: string;
-                /** @description `all` (default), `attention`, `not_reported`, `meets` or `unassigned`. */
-                standing?: "all" | "attention" | "not_reported" | "meets" | "unassigned";
+                /** @description `all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`. */
+                standing?: "all" | "attention" | "partly_reported" | "not_reported" | "meets" | "unassigned";
                 /** @description Only the devices of this directory person. */
                 person?: string;
                 /** @description 1-based page of up to 50 devices. */
@@ -121590,7 +121803,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Published document titles and summaries */
+            /** @description Titles and summaries of published documents, then of published policies */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -121665,6 +121878,58 @@ export interface operations {
             };
             /** @description No logo is uploaded, or the Trust Center is not public */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadPublicTrustCenterPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+                /** @description Published policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy text in force as a PDF attachment, without the names of its owner and approvers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description Published policy not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many policy files are being written; try again shortly */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be read or written as PDF */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -130414,6 +130679,215 @@ export interface operations {
                 };
             };
             /** @description Document could not be withdrawn */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTrustCenterPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every policy with a revision in force, and published policies that have none any more, with what visitors see of each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterPolicies"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policies could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publishTrustCenterPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                policyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishTrustCenterPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy is published with these settings, recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterPolicyResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The revision is not the one in force (policy_revision_not_in_force), or the publication changed since it was read (revision_changed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The PDF cannot show some characters of the text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingCharacters"];
+                };
+            };
+            /** @description Policy could not be published */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawTrustCenterPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                policyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawTrustCenterPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy is no longer public, recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterPolicyResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy not found in this workspace, or never published */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be withdrawn */
             500: {
                 headers: {
                     [name: string]: unknown;
