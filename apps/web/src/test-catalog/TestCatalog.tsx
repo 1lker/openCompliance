@@ -167,7 +167,7 @@ const SECTIONS: readonly CatalogSection[] = [
  * the row names its own result, that result says it already.
  */
 function rowReason(entry: TestCatalogEntry, inResultGroup: boolean) {
-  return resultReason(entry) ?? (inResultGroup && entry.hasPastRuns ? translate("tests.noCurrentResult") : undefined);
+  return resultReason(entry) ?? (inResultGroup && entry.hasPastRuns && !entry.notApplicable ? translate("tests.noCurrentResult") : undefined);
 }
 
 /** Whether the row fills the reason column. An exception that covers a failure stands under the title instead: few rows have one. */

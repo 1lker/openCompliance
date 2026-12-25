@@ -235,6 +235,8 @@ Exit 0 confirms the exact SHA-256 digest of the report, scanner and OCSF version
 
 ### [Create the role](connectors/aws-account-setup.md#create-the-role)
 
+### [Find the accounts of an organization](connectors/aws-account-setup.md#find-the-accounts-of-an-organization)
+
 ## [Google Workspace setup](connectors/google-workspace-setup.md)
 
 ### [Opt-in Alert Center service-account setup (domain-wide delegation)](connectors/google-workspace-setup.md#opt-in-alert-center-service-account-setup-domain-wide-delegation)
@@ -258,6 +260,8 @@ Exit 0 confirms the exact SHA-256 digest of the report, scanner and OCSF version
 ### [Create the API token](connectors/rippling-setup.md#create-the-api-token)
 
 ## [Google Cloud setup](connectors/google-cloud-setup.md)
+
+### [Leave out projects or folders](connectors/google-cloud-setup.md#leave-out-projects-or-folders)
 
 ### [Access the tests need](connectors/google-cloud-setup.md#access-the-tests-need)
 
@@ -432,6 +436,10 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 ## [Kubernetes setup](connectors/kubernetes-setup.md)
 
 ## [Sentry setup](connectors/sentry-setup.md)
+
+## [Terraform setup](connectors/terraform-setup.md)
+
+### [Connect Terraform step by step](connectors/terraform-setup.md#connect-terraform-step-by-step)
 
 ## [Notion setup](connectors/notion-setup.md)
 

@@ -16,6 +16,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import AccountList from "./AccountList";
 import AddNewHireDialog from "./AddNewHireDialog";
 import DeviceList from "./DeviceList";
 import LeaverList from "./LeaverList";
@@ -43,6 +44,8 @@ const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "new-hires", get label() { return translate("newHires.title"); } },
   { id: "leavers", get label() { return translate("peopleView.leavers"); } },
   { id: "source", get label() { return translate("peopleView.source"); } },
+  // Last, so that no tab before it moves into the menu of a narrow row.
+  { id: "accounts", get label() { return translate("peopleView.accounts"); } },
 ];
 
 /**
@@ -51,7 +54,7 @@ const TABS: readonly { id: PeopleTab; label: string }[] = [
  * provider, the HR roster and manual entries, with their policies, trainings and screening; and the trainings
  * assigned to them, each with who has completed it; everyone who started, with their onboarding checklist; and everyone
  * who left, with the proof that their access was removed
- * from each system on time; and every managed device by person, with the security settings its device manager
+ * from each system on time; and every account the connected systems list, by person; and every managed device by person, with the security settings its device manager
  * reports. The directory's groups and exclusions open in a side drawer, and so do the systems and the
  * deadline leavers are checked against.
  */
@@ -119,7 +122,7 @@ export default function PeopleView({
       ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? t("peopleView.offboardingSettings") : t("peopleView.systemsDeadline")}
         variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
       : <Button data-create-action="true" label={t("peopleView.addPerson")} variant="primary" onClick={() => setAddingPerson(true)} />;
-  const secondaryActions = route.tab === "people" || route.tab === "devices" || route.tab === "org-chart"
+  const secondaryActions = route.tab === "people" || route.tab === "accounts" || route.tab === "devices" || route.tab === "org-chart"
     ? (
       <>
         <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />
@@ -236,6 +239,8 @@ export default function PeopleView({
       ) : route.tab === "trainings" ? (
         <TrainingList access={access} route={route} onNavigate={navigate} onCreate={() => setCreating("blank")}
           onScopeError={onScopeError} />
+      ) : route.tab === "accounts" ? (
+        <AccountList access={access} route={route} onNavigate={navigate} />
       ) : route.tab === "devices" ? (
         <DeviceList access={access} route={route} onNavigate={navigate} />
       ) : route.tab === "org-chart" ? (

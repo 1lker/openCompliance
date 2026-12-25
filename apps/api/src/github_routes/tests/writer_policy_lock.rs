@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 294] {
+fn writers() -> [Writer; 301] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -129,6 +129,20 @@ fn writers() -> [Writer; 294] {
             path: "/api/connectors/hetzner/schedule",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
             event: Some("hetzner_schedule_configured"),
+        },
+        Writer {
+            name: "run Terraform checks",
+            method: Method::POST,
+            path: "/api/connectors/terraform/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("terraform_collected"),
+        },
+        Writer {
+            name: "schedule Terraform checks",
+            method: Method::POST,
+            path: "/api/connectors/terraform/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("terraform_schedule_configured"),
         },
         Writer {
             name: "kubernetes/runs",
@@ -1045,6 +1059,39 @@ fn writers() -> [Writer; 294] {
             event: Some("aws_account_removed"),
         },
         Writer {
+            name: "add accounts of the AWS organization",
+            method: Method::POST,
+            path: "/api/connectors/aws/organization/accounts",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "accountIds": ["444455556666"],
+                    "roleName": "OpenComplianceReadOnly", "externalId": "synthetic-external-id",
+                })
+            },
+            event: Some("aws_account_added"),
+        },
+        Writer {
+            name: "add Azure subscriptions",
+            method: Method::POST,
+            path: "/api/connectors/azure/subscriptions",
+            body: |_, _| json!({"subscriptionIds": ["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c5d"]}),
+            event: Some("connector_settings_saved"),
+        },
+        Writer {
+            name: "leave out a Google Cloud project",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/exclusions",
+            body: |_, _| json!({"resources": ["projects/northwind-sandbox"], "reason": "Sandbox"}),
+            event: Some("google_cloud_exclusion_added"),
+        },
+        Writer {
+            name: "read a Google Cloud project again",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/exclusions/remove",
+            body: |_, _| json!({"resource": "projects/northwind-sandbox"}),
+            event: Some("google_cloud_exclusion_removed"),
+        },
+        Writer {
             name: "configure the Microsoft Entra ID schedule",
             method: Method::PUT,
             path: "/api/connectors/entra/schedule",
@@ -1651,6 +1698,13 @@ fn writers() -> [Writer; 294] {
             path: "/api/assets/1/retire",
             body: |_, _| json!({}),
             event: Some("asset_retired"),
+        },
+        Writer {
+            name: "leave an asset out of the tests",
+            method: Method::PUT,
+            path: "/api/assets/1/tests",
+            body: |_, _| json!({"tested": false, "reason": "A trial database."}),
+            event: Some("asset_left_out_of_tests"),
         },
         Writer {
             name: "create a free-form task",

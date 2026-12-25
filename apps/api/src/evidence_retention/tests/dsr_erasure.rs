@@ -817,6 +817,12 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
              (workspace_id, provider, account_id, email, display_name, state, source_status)
              VALUES ('{workspace}', 'okta', 'gone', 'secret.hire@example.test', 'Secret Hire', 'deleted', 'DELETED'),
                     ('{workspace}', 'okta', 'listed', 'secret.hire@example.test', 'Secret Hire', 'suspended', 'SUSPENDED');
+         INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at)
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now());
+         INSERT INTO system_accounts (workspace_id, provider, account_key, account, email, reach,
+                 first_listed_at, last_listed_at, closed_at)
+             VALUES ('{workspace}', 'slack', 'closed', 'hire', 'secret.hire@example.test', 'usual', now() - interval '2 days', now() - interval '2 days', now()),
+                    ('{workspace}', 'slack', 'open', 'hire', 'secret.hire@example.test', 'usual', now(), now(), NULL);
          INSERT INTO okta_admin_accounts (workspace_id, user_id, login)
              VALUES ('{workspace}', 'o1', 'secret.admin@example.test');
          INSERT INTO entra_admin_accounts (workspace_id, object_id, display_name)
@@ -920,6 +926,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     assert_eq!(erased["tombstones"].as_array().unwrap().len(), 3);
     let left: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM people_source_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
+              + (SELECT count(*) FROM system_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
               + (SELECT count(*) FROM okta_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM entra_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM policy_distribution_requests
