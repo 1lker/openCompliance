@@ -19,6 +19,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a passing result of a partial scan is marked as such. The file kept as evidence of an access review says where its
   list of accounts came from, and names a signer who has no display name as "Name not set"
   ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
+- Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
+  The update does the same for memberships that ended before it, also of members who were added again since. An
+  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
+  applies migration `0671_end_api_tokens_of_removed_members`.
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
