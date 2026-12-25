@@ -1852,6 +1852,20 @@ pub(crate) trait Source: Sync {
         products: &[String],
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityHubThreatFinding>, CallError>> + Send;
+    /// One page of the names of the products that can send findings to Security Hub in a Region
+    /// (`securityhub:DescribeProducts`).
+    fn security_hub_product_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Whether Security Hub holds any finding of `product`, whatever its state
+    /// (`securityhub:GetFindings`). A custom product is in no product list.
+    fn security_hub_has_findings_of(
+        &self,
+        region: &str,
+        product: &str,
+    ) -> impl Future<Output = Result<bool, CallError>> + Send;
     fn organization_status(
         &self,
     ) -> impl Future<Output = Result<AccountOrganization, CallError>> + Send;

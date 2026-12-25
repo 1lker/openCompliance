@@ -17467,7 +17467,7 @@ export interface components {
             /** @description Whether the review that was due did not start. The server tries again every hour. */
             failed: boolean;
             /**
-             * @description The systems whose accounts could not be read when the review was due to start; empty when
+             * @description The systems whose accounts could not be read when the review was due to start, or in which nobody holds a role; empty when
              *     nothing is wrong, or when it failed for another reason.
              */
             failedProviders: string[];
@@ -27704,6 +27704,11 @@ export interface components {
         /** @description Blocked target missing a legal basis when executing DSR erasure. */
         DsrErasureBlockedItem: {
             blockers: components["schemas"]["RetentionBlocker"][];
+            /**
+             * @description Current title of the held document, or `null` when the record is no document or the member
+             *     may not open it.
+             */
+            documentTitle: string | null;
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
             recordId: string;
         };
@@ -35083,6 +35088,11 @@ export interface components {
         };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
+            /**
+             * @description Current title of the held document, or `null` when the record is no document, its version
+             *     is deleted or the reader may not open it.
+             */
+            documentTitle: string | null;
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
             id: string;
             /** Format: date-time */
@@ -41889,13 +41899,19 @@ export interface components {
             firewall: boolean | null;
             /** Format: date-time */
             lastSeenAt: string | null;
+            /** @description The settings that are null because the settings of the connector's tests leave the device out. */
+            leftOut: components["schemas"]["DeviceSetting"][];
             name: string | null;
+            /** @description The settings that are null because the connector's tests miss a setting an operator fills in. */
+            needsSetup: components["schemas"]["DeviceSetting"][];
             osVersion: string | null;
             /** @description The settings that are null because the device reported them before the operator's window. */
             outdated: components["schemas"]["DeviceSetting"][];
             owner: components["schemas"]["DeviceOwner"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];
+            /** @description The settings this device manager is able to report for the device, whether or not it did. */
+            reportable: components["schemas"]["DeviceSetting"][];
             /**
              * @description Whether the device locks itself after inactivity as its device manager requires; false also
              *     when it locks later than required. Null when the manager does not state it or has not seen the
@@ -49973,6 +49989,8 @@ export interface components {
         SystemAccountSource: {
             /** @description Whether the latest attempt read nothing. The accounts shown are then those of `readAt`. */
             failed: boolean;
+            /** @description Whether the shown accounts include a group or domain whose members the system does not name. */
+            membersUnnamed: boolean;
             provider: string;
             /**
              * Format: date-time
@@ -49984,7 +50002,7 @@ export interface components {
          * @description Whether an account still works.
          * @enum {string}
          */
-        SystemAccountState: "open" | "blocked" | "closed";
+        SystemAccountState: "open" | "blocked" | "unlisted" | "closed";
         /**
          * @description Counts over every account of the list, before any filter. All but `ended` leave out accounts
          *     whose access ended.
@@ -54906,7 +54924,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No review started. failedSources lists the systems to retry or omit. */
+            /** @description No review started. failedSources lists the systems to retry or omit, or, with the error access_review_no_accounts, the systems in which nobody holds a role. */
             424: {
                 headers: {
                     [name: string]: unknown;

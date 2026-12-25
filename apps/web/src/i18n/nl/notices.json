@@ -31,8 +31,8 @@
     "backup_overdue": "Sinds {{date}} is er geen nachtelijke back-up voltooid",
     "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}",
     "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}",
-    "returned_for_changes": "{{title}} is naar u teruggestuurd voor wijzigingen",
-    "retest_ready": "De oplossing is geverifieerd, u kunt opnieuw testen: {{title}}"
+    "returned_for_changes": "{{title}} is naar je teruggestuurd voor wijzigingen",
+    "retest_ready": "De oplossing is geverifieerd, je kunt opnieuw testen: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Daarna toont je Trust Center dit normenkader alleen met de naam, zonder status.",

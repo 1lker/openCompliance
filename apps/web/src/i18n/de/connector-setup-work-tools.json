@@ -14,7 +14,7 @@
     "save": "Prüfen Sie auf GitHub die Nur-Lese-Berechtigungen und wählen Sie Create GitHub App. Zurück hier wählen Sie „In der Verbindung speichern“.",
     "install": "Wählen Sie „App installieren“. Wählen Sie auf GitHub Ihre Organisation oder Ihr persönliches Konto, dann Only select repositories, unter Select repositories die Repositorys im Geltungsbereich und schließlich Install.",
     "connect": "GitHub leitet Sie hierher zurück. Eine einzelne Installation wird automatisch verbunden. Wenn Sie dazu aufgefordert werden, wählen Sie „App ist installiert, verbinden“. Bei mehreren Installationen wählen Sie „{{button}}“ und geben die Installations-ID für diesen Arbeitsbereich ein.",
-    "enterprise": "GitHub Enterprise mit eigener Adresse: Erstellen Sie die App dort von Hand, wie in der Anleitung beschrieben. Wählen Sie dann „{{button}}“ und geben Sie App-ID, Installations-ID, privaten Schlüssel und GitHub-Adresse ein."
+    "enterprise": "GitHub Enterprise mit eigener Adresse: Erstellen Sie die App dort von Hand, wie in der Anleitung beschrieben. Wählen Sie dann „{{button}}“ und geben Sie App-ID, Installations-ID und privaten Schlüssel sowie unter GitHub Enterprise die GitHub-Adresse ein."
   },
   "gitlab": {
     "plan": "Gruppen- und Projekttokens auf GitLab.com erfordern Premium oder Ultimate. In Testphasen ist nur ein Projekttoken und kein Gruppentoken erlaubt. Bei GitLab.com Free öffnen Sie bei einem eigens dafür angelegten Benutzer Avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free enthält keine Genehmigungsregeln und -einstellungen für Projekte.",
