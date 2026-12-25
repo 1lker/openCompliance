@@ -14,10 +14,15 @@ permissions:
   contents: read
 
 concurrency:
-  # cancel-closed-pr-runs.yml takes the same group when the pull request closes. The nightly run has
-  # its own group: a push to main would otherwise cancel it, and main would go days without a full run.
-  group: checks-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
-  cancel-in-progress: true
+  # cancel-closed-pr-runs.yml takes the group of the full runs when the pull request closes. The nightly
+  # run has its own group: a push to main would otherwise cancel it, and main would go days without a full run.
+  #
+  # A draft's light runs have their own group too. GitHub can start the run of a push to a draft after
+  # the run of marking it ready a moment later, and in one group that light run cancelled the full one.
+  # The full checks still never go missing: whatever makes a draft ready starts a full run of its own.
+  group: checks-${{ github.event.pull_request.draft && 'draft-' || '' }}${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  # Marking ready or reopening changes no code, so it waits for a full run instead of cancelling it.
+  cancel-in-progress: ${{ github.event.action != 'ready_for_review' && github.event.action != 'reopened' }}
 
 # The checks run as parallel jobs. `verify` is the required status check: it passes only
 # when every job that ran passed. Hosted runners are free for public repositories; while the
@@ -371,11 +376,12 @@ jobs:
         run: docker compose -f compose.yaml -f compose.demo.yaml logs app
 
   # The required status check. A job a pull request's diff does not need is skipped, and a
-  # skipped job counts as passed; a failed or cancelled one fails this check. A draft reports under
-  # another name, so the required check stays open until the full run after it is marked ready.
+  # skipped job counts as passed; a failed one, or one that ran out of time, fails this check. When the
+  # whole run is cancelled, this check is cancelled with it: neither a failure nor a pass. A draft
+  # reports under another name, so the required check stays open until the full run after it is marked ready.
   verify:
     name: ${{ github.event.pull_request.draft && 'verify draft (light checks)' || 'verify' }}
-    if: always() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private) }}
     needs: [changes, lint, test-budget, rust-test, e2e, image, compose]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
