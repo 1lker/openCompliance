@@ -26,7 +26,7 @@ The optional `risk` object records the operator's assessment before and after co
 | --- | --- | --- |
 | Proposed | Adding a vendor | Recorded, not yet approved. It has no review date and never needs attention. |
 | Approved | **Approve** | An operator approved the vendor. The approval records the approver, the date and any conditions. |
-| In use | **Start use** | The vendor is used. Only an approved vendor can start use. |
+| In use | **Mark in use** | The vendor is used. Only an approved vendor can be marked in use. |
 | Ended | **Offboard** | The relationship ended. The record keeps the end date and whether the vendor returned or deleted the data. An ended vendor cannot change; its reviews and history stay. |
 
 A vendor that receives personal data or special category data can only be approved, or stay approved or in use, with a data processing agreement reference or a recorded reason why there is none (GDPR Art. 28(3)). The server refuses the change with `dpa_reference_required` otherwise, and the database enforces the same rule.

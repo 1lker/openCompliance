@@ -992,30 +992,33 @@ function LoadedQuestionnairePage({
               </DividerRows>
             </Region>
           )}
-          <Region title={tVendor("questions")} headingId={questionsHeadingId}>
+          <Region
+            title={tVendor("questions")}
+            headingId={questionsHeadingId}
+            actions={(
+              <DropdownMenu
+                button={{ label: tVendor("export"), variant: "secondary", isDisabled: actionsBlocked }}
+                alignment="end"
+                items={[
+                  { label: tVendor("print"), onClick: handlePrint },
+                  { label: tVendor("exportCSV"), onClick: handleExportCsv },
+                  { label: tVendor("exportJSON"), onClick: handleExportJson },
+                ]}
+              />
+            )}
+          >
             <ContentStack aria-busy={vm.isUpdating}>
-              <InlineRow justify="between">
-                {domainOptions.length > 2 && (
-                  <CurrentSelector>
-                    <Selector
-                      variant="ghost"
-                      label={tVendor("questionDomain")}
-                      value={vm.activeDomain}
-                      options={domainOptions}
-                      onChange={(next) => vm.setSelectedDomain(next || null)}
-                    />
-                  </CurrentSelector>
-                )}
-                <DropdownMenu
-                  button={{ label: tVendor("export"), variant: "secondary", isDisabled: actionsBlocked }}
-                  alignment="end"
-                  items={[
-                    { label: tVendor("print"), onClick: handlePrint },
-                    { label: tVendor("exportCSV"), onClick: handleExportCsv },
-                    { label: tVendor("exportJSON"), onClick: handleExportJson },
-                  ]}
-                />
-              </InlineRow>
+              {domainOptions.length > 2 && (
+                <CurrentSelector>
+                  <Selector
+                    variant="ghost"
+                    label={tVendor("questionDomain")}
+                    value={vm.activeDomain}
+                    options={domainOptions}
+                    onChange={(next) => vm.setSelectedDomain(next || null)}
+                  />
+                </CurrentSelector>
+              )}
               {vm.visibleDomains.map((domain) => {
                 const questions = vm.questionsByDomain.get(domain.id) ?? [];
                 if (questions.length === 0) return null;

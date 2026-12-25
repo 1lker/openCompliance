@@ -22,7 +22,3 @@ export function TrustFrameworkMark({ state, label }: { state: TrustFrameworkStat
   const { form }: TrustFrameworkForm = formOf(TRUST_FRAMEWORK_FORMS, state);
   return form === "plain" ? <StatusMark form="plain" label={label} /> : <StatusMark form={form} label={label} />;
 }
-
-export function TrustFrameworkStatusText({ state }: { state: TrustFrameworkStatus }) {
-  return <TrustFrameworkMark state={state} label={formOf(TRUST_FRAMEWORK_FORMS, state).label} />;
-}

@@ -235,7 +235,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
           statusSize="long"
           columns={[
             { key: "owner", size: "person", content: person(r) },
-            { key: "review", size: "time", content: review(r) },
+            { key: "review", size: "time", content: <ReviewDate fields={r.fields} isLabelled /> },
           ]}
           meta={person(r)}
           date={review(r)}
@@ -301,6 +301,11 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
               data={rows}
               idKey="id"
               isOneColumnList
+              factHeaders={[
+                { key: "owner", label: t("assessment.owner") },
+                { key: "review", label: t("assessment.reviewDate") },
+                { key: "status", label: t("assessment.status") },
+              ]}
               pagination={
                 <Pager
                   label={t("assessment.pages")}

@@ -328,11 +328,13 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
-/// The last valid day of a Trust Center proof, as its headline reads it.
-fn last_valid_day(event: &EventRow) -> String {
-    let day = payload_text(event, "validUntil").unwrap_or_default();
-    day.parse::<chrono::NaiveDate>()
-        .map_or_else(|_| day.to_owned(), format_date)
+/// A day an event carries under `key`, as its headline reads it.
+fn day_in_words(event: &EventRow, key: &str) -> Option<String> {
+    let day = payload_text(event, key)?;
+    let words = day
+        .parse::<chrono::NaiveDate>()
+        .map_or_else(|_| day.to_owned(), format_date);
+    Some(words)
 }
 
 /// The kind of work that lists vendors whose public signals changed. A link that names it opens only
@@ -597,7 +599,7 @@ fn message_for(
             K::AuditorFollowUp => format!("An auditor asked a follow-up question on {title}"),
             K::AuditorReply => format!("Your follow-up on {title} has a reply"),
             K::AuditorResolved => format!("A follow-up on {title} was resolved"),
-            K::EngagementAccess => match payload_text(first, "opensOn") {
+            K::EngagementAccess => match day_in_words(first, "opensOn") {
                 Some(day) => format!("You were invited to an audit that opens on {day}"),
                 None => format!("You were given access to the audit {title}"),
             },
@@ -620,11 +622,11 @@ fn message_for(
             K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
             K::AuditCompleted => format!("The auditor completed the audit {title}"),
             K::TrustCenterProofExpiring => {
-                let day = last_valid_day(first);
+                let day = day_in_words(first, "validUntil").unwrap_or_default();
                 format!("Trust Center proof valid until {day}: {title}")
             }
             K::TrustCenterProofExpired => {
-                let day = last_valid_day(first);
+                let day = day_in_words(first, "validUntil").unwrap_or_default();
                 format!("Trust Center proof was valid until {day}: {title}")
             }
             K::AuditRequestMessage => {

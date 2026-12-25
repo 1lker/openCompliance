@@ -713,13 +713,13 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
   // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
   // its agreements, services, subprocessors and stakeholders, how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
-    <ContentStack>
+    <>
       <DetailRegion title={tVendor("service")}>
         <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
         <Facts placement="pane" aria-label={tVendor("service")} items={serviceItems} />
       </DetailRegion>
       <Region title={tVendor("risk")} actions={onAssessRisk ? (
-        <Button label={tVendor("assessRisk")} variant="ghost" onClick={onAssessRisk} />
+        <Button label={tVendor("assessRisk")} variant="secondary" onClick={onAssessRisk} />
       ) : undefined}>
         {vendor.risk?.inherentScores ? (
           <Facts placement="pane" aria-label={tVendor("risk")} items={[
@@ -747,6 +747,6 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       )}
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
-    </ContentStack>
+    </>
   );
 }

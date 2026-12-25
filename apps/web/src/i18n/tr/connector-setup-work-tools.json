@@ -116,7 +116,7 @@
     "create": "Yalnızca ad alanları, podlar, NetworkPolicy ve ClusterRoleBinding nesneleri için list izni veren bir ClusterRole oluşturun.",
     "permissions": "Bu rolü bir ClusterRoleBinding ile tüm ad alanlarında geçerli olacak şekilde atayın. Entegrasyon başka bir şey okumaz; Secret, ConfigMap veya günlük erişimi gerekmez.",
     "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
-    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. “Kubernetes bağlantısını kur”u seçip sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
+    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI --duration=720h komutunu çalıştırın. “Kubernetes bağlantısını kur”u seçip sunucu adresini, CA sertifikasını ve belirteci girin. Küme, belirtece daha kısa bir geçerlilik süresi verebilir. Belirteci süresi dolmadan yenileyin."
   },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",
