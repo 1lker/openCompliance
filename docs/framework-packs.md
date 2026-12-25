@@ -159,6 +159,18 @@ A published edition can no longer change. To change it, start a new version from
 - Deactivating a pack keeps its mappings and history; reactivating shows them again.
 - Existing free-text framework citations on controls are left as recorded. The gap view lists citations not yet mapped to the pack as `Unmapped citations`, with the matching requirement when there is one.
 
+## Suggested controls
+
+When a workspace adds another shipped framework, its page counts the requirements without a control that a control you already have may answer. **Review suggestions** lists each pair with what it rests on. Accept or dismiss one, or several at once. A suggestion counts for nothing until a person accepts it, which maps the control like any other mapping. Every decision keeps who decided, when, and the reason shown.
+
+A suggestion rests on one of these, the strongest first:
+
+1. **Starter control:** the control was added from a starter control that names the requirement.
+2. **Publisher's mapping:** a crosswalk below links the requirement to one the control is mapped to in another active framework.
+3. **Similar starter controls:** the control is your own. Of the starter controls that share the most of its requirements in another active framework, at least half name this one too. The reason gives the count, such as 3 of 4.
+
+Nothing is guessed from titles or text, and no AI provider is used. A requirement no shipped mapping reaches gets no suggestion, and the page says how many there are. Retired and excluded controls are left out, and so is a mapping somebody removed or a suggestion somebody dismissed. Custom frameworks get none, because no shipped mapping names them.
+
 ## Crosswalks
 
 A requirement's page lists the requirements that a publisher maps it to in other shipped packs, under **Linked in other frameworks**, with the controls mapped to each one in this workspace. A crosswalk is information only: a requirement never counts as met because a linked requirement is. Use the list to find controls and evidence you may reuse, then map them yourself.
@@ -330,6 +342,8 @@ Every route admits internal members whose capability its registration names: pro
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/evidence-archive` | What the evidence ZIP would hold; optional `from` and `to` |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/evidence-archive` | Download the evidence ZIP |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/control-suggestions` | Own controls suggested for requirements without one, each with its reason |
+| `POST /api/framework-packs/{origin}/{framework}/{edition}/control-suggestions` | Accept or dismiss up to 300 suggestions, all or none; `409 suggestion_already_decided` when one is no longer suggested |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests` | Tests of the controls mapped to one requirement that do not map to it directly, so do not count for it |
 

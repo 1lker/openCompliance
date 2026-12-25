@@ -8213,6 +8213,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs/{origin}/{framework}/{edition}/control-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlSuggestions"];
+        put?: never;
+        post: operations["decideControlSuggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/framework-packs/{origin}/{framework}/{edition}/evidence-archive": {
         parameters: {
             query?: never;
@@ -24223,6 +24239,35 @@ export interface components {
              */
             scopeEntries: number;
         };
+        ControlSuggestion: {
+            controlId: string;
+            controlTitle: string;
+            reason: components["schemas"]["SuggestionReason"];
+            requirementIdentifier: string;
+            requirementTitle: string;
+        };
+        ControlSuggestions: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Whether the workspace has a control to compare: one adopted from the starter library or
+             *     mapped in another active shipped framework.
+             */
+            compared: boolean;
+            /** @description In requirement order, the strongest basis first within one requirement. */
+            suggestions: components["schemas"]["ControlSuggestion"][];
+            /** @description Requirements without a control. */
+            withoutControl: number;
+            /**
+             * @description Those among them that no shipped mapping links to a control of this workspace, or whose
+             *     suggestions were all dismissed.
+             */
+            withoutSuggestion: number;
+        };
+        ControlSuggestionsDecided: {
+            access: components["schemas"]["Member"];
+            /** @description How many suggestions the request decided. */
+            decided: number;
+        };
         /**
          * @description One of the control's own tests with its current result: the worst across the newest run on
          *     each of its targets, as the Tests page reads it.
@@ -26243,6 +26288,12 @@ export interface components {
              * @description The draft version the operator reviewed.
              */
             version: number;
+        };
+        DecideControlSuggestions: components["schemas"]["WriteBinding"] & {
+            /** @description True maps each control to its requirement; false stops suggesting it there. */
+            accept: boolean;
+            /** @description Up to 300 suggestions, all decided or none. */
+            suggestions: components["schemas"]["SuggestedPair"][];
         };
         DecideException: {
             decision: components["schemas"]["ExceptionDecisionKind"];
@@ -50453,14 +50504,39 @@ export interface components {
             /** @description `image/png`, `image/jpeg` or `image/webp`, decided from the image's leading bytes. */
             mediaType: string;
         };
+        SuggestedPair: {
+            controlId: string;
+            requirementIdentifier: string;
+        };
         SuggestedVendor: {
             id: string;
             name: string;
         };
+        /**
+         * @description The mapping a suggestion rests on, the strongest first.
+         * @enum {string}
+         */
+        SuggestionBasis: "starter_control" | "crosswalk" | "shared_starter_controls";
         SuggestionDismissal: {
             access: components["schemas"]["Member"];
             dismissed: boolean;
             source: string;
+        };
+        /** @description Why a control is suggested. */
+        SuggestionReason: {
+            basis: components["schemas"]["SuggestionBasis"];
+            /** @description The active framework the control is already mapped in; absent for `starter_control`. */
+            framework?: string | null;
+            /** @description That framework's name. */
+            frameworkName?: string | null;
+            /** @description The requirements of that framework it is mapped to. */
+            identifiers?: string[];
+            /** @description For `shared_starter_controls`: the starter controls for `identifiers` that answer this requirement too. */
+            matching?: number | null;
+            /** @description Who published the mapping, for `crosswalk`. */
+            publisher?: string | null;
+            /** @description For `shared_starter_controls`: all starter controls for `identifiers` that name this framework. */
+            total?: number | null;
         };
         /** @description Summary of one recorded check in a Supabase run. */
         SupabaseCheckSummary: {
@@ -96101,6 +96177,172 @@ export interface operations {
                 };
             };
             /** @description The activation could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's own controls that shipped mappings link to requirements without a control. None of them counts for a requirement until it is accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlSuggestions"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack is not active in this workspace */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The suggestions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideControlSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideControlSuggestions"];
+            };
+        };
+        responses: {
+            /** @description The decision already recorded for this request ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlSuggestionsDecided"];
+                };
+            };
+            /** @description Every suggestion accepted and mapped at the control's current revision, or dismissed, with who decided and when */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlSuggestionsDecided"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack or control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack inactive or replaced, one of them is no longer suggested, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

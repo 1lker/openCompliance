@@ -166,6 +166,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
+- **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
+  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.

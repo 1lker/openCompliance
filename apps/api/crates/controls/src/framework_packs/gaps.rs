@@ -612,7 +612,7 @@ impl From<ReplayMapping> for Mapping {
     }
 }
 
-async fn record_mapping_event(
+pub(super) async fn record_mapping_event(
     connection: &mut PgConnection,
     member: &Member,
     control: i64,
