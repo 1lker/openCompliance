@@ -839,9 +839,9 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
     let mut told = Vec::new();
     for (proposed, ends, state, active) in [
         (0, 20, "approved", true),
-        (-15, 4, "approved", false),
         (-15, 5, "approved", true),
         (-25, -1, "expired", true),
+        (-15, 4, "approved", false),
     ] {
         sqlx::query(
             "UPDATE policy_directory_people SET active = $2, left_on = CASE WHEN NOT $2 THEN current_date END,
@@ -894,7 +894,7 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
         .unwrap();
         told.push(events);
     }
-    assert_eq!(told, [0, 0, 1, 1]);
+    assert_eq!(told, [0, 1, 1, 1]);
 
     // What was decided stays as it was.
     let changed = sqlx::query(
