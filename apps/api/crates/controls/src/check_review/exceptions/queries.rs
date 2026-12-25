@@ -411,6 +411,15 @@ pub(super) async fn respond(
     let covered_by = coverage::covering(&mut tx, &access, &check_id).await?;
     let failing_resources =
         coverage::failing_resources(&mut tx, &access.workspace_id, &check_id).await?;
+    let names_every_failure = match &exception {
+        Some(own) => {
+            let accepted = own.accepted_resources.as_ref();
+            let accepted =
+                accepted.map(|named| named.iter().map(|item| item.id.as_str()).collect());
+            Some(coverage::accepts_run(&mut tx, &access.workspace_id, &check_id, accepted).await?)
+        }
+        None => None,
+    };
     let partly_accepted = match &exception {
         Some(own) if matches!(own.state, ExceptionState::Approved) => None,
         _ => coverage::partly_accepted(&mut tx, &access, &check_id).await?,
@@ -434,6 +443,7 @@ pub(super) async fn respond(
         covered_by,
         proposal_waits_for: None,
         failing_resources,
+        names_every_failure,
         partly_accepted,
         later_pass,
         retest_available,

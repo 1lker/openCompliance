@@ -1,0 +1,217 @@
+/*
+ * A record's history (Timeline, TimelineEntry in TimelineEntry.tsx). Every event has a round mark with the sign of what happened, on one rail;
+ * its name leads, and who did it and when close the name's line (under the name on a phone). The room between two events
+ * is more than twice the room inside one, so each reads as one thing.
+ */
+.oc-timeline {
+  --oc-timeline-mark: 2rem;
+  --oc-timeline-gap: 1.75rem;
+  container: timeline / inline-size;
+  margin: var(--spacing-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-timeline > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--oc-timeline-mark) minmax(0, 1fr);
+  column-gap: var(--spacing-4);
+}
+
+.oc-timeline > li:not(:last-child) {
+  padding-block-end: var(--oc-timeline-gap);
+}
+
+.oc-timeline > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: calc(var(--oc-timeline-mark) + var(--spacing-1)) var(--spacing-1);
+  inset-inline-start: calc(var(--oc-timeline-mark) / 2 - 0.5px);
+  inline-size: 1px;
+  background-color: var(--color-border);
+}
+
+.oc-timeline-mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--oc-timeline-mark);
+  block-size: var(--oc-timeline-mark);
+  border-radius: var(--radius-full);
+  background-color: var(--color-background-muted);
+  color: var(--color-text-secondary);
+}
+
+.oc-timeline-mark[data-tone="success"] {
+  background-color: var(--color-success-muted);
+  color: var(--color-on-success-muted);
+}
+
+.oc-timeline-mark[data-tone="warning"] {
+  background-color: var(--color-warning-muted);
+  color: var(--color-on-warning-muted);
+}
+
+.oc-timeline-mark[data-tone="error"] {
+  background-color: var(--color-error-muted);
+  color: var(--color-on-error-muted);
+}
+
+.oc-timeline-mark > * {
+  color: inherit;
+}
+
+.oc-timeline-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-3);
+  min-inline-size: 0;
+  padding-block-start: 0.3125rem;
+}
+
+.oc-timeline-entry .astryx-text {
+  overflow-wrap: anywhere;
+}
+
+.oc-timeline-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-6);
+  align-items: baseline;
+}
+
+.oc-timeline-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+}
+
+.oc-timeline-name > .astryx-text:first-child {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.oc-timeline-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Who and when close the name's line, so the names and texts keep the left column to themselves. */
+.oc-timeline-head > .oc-facts-line {
+  max-inline-size: 26rem;
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+  justify-content: flex-end;
+  text-align: end;
+}
+
+/*
+ * A line that closes at the end keeps its dots after the facts: a wrapped line's own last dot then falls outside the
+ * line, which clips it, where a dot before its first fact would stand in the open.
+ */
+@container timeline (width >= 36rem) {
+  .oc-timeline-head > .oc-facts-line > .oc-fact {
+    margin-inline: 0 calc(-1 * var(--oc-fact-slot));
+    padding-inline: 0 var(--oc-fact-slot);
+  }
+
+  .oc-timeline-head > .oc-facts-line > .oc-fact::before {
+    inset-inline: auto 0;
+  }
+}
+
+.oc-timeline-entry > .oc-written-text {
+  margin-block-start: calc(-1 * var(--spacing-2));
+  max-inline-size: 42rem;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+
+/* On a phone the time goes under the name, with the person. */
+@container timeline (width < 36rem) {
+  .oc-timeline-time,
+  .oc-timeline-time time {
+    white-space: normal;
+  }
+
+  .oc-timeline-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-timeline-head > .oc-facts-line {
+    max-inline-size: none;
+    justify-content: flex-start;
+    text-align: start;
+  }
+}
+
+/* The menu stands on the name's line without making the line taller. */
+.oc-timeline-head[data-has-menu] {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: var(--spacing-3);
+}
+
+.oc-timeline-menu {
+  align-self: start;
+  block-size: 1.375rem;
+  display: grid;
+  align-content: center;
+}
+
+/* A log's events are many and short: they stand closer, with a smaller mark and a lighter name. */
+.oc-timeline[data-kind="log"] {
+  --oc-timeline-mark: 1.75rem;
+  --oc-timeline-gap: 0.75rem;
+}
+
+.oc-timeline[data-kind="log"] > li:not(:last-child)::before {
+  inset-block: var(--oc-timeline-mark) 0;
+}
+
+.oc-timeline[data-kind="log"] .oc-timeline-entry {
+  row-gap: var(--spacing-0-5);
+  padding-block-start: 0.1875rem;
+}
+
+.oc-timeline[data-kind="log"] .oc-timeline-name {
+  column-gap: var(--spacing-3);
+  row-gap: 0;
+}
+
+.oc-timeline[data-kind="log"] .oc-timeline-name > .astryx-text:first-child {
+  font-weight: var(--font-weight-medium);
+}
+
+@container timeline (width < 36rem) {
+  .oc-timeline-head[data-has-menu] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .oc-timeline-head[data-has-menu] > .oc-facts-line {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+/* A quiet button's words, not its padding, stand on the text's edge. */
+.oc-timeline-actions {
+  display: flex;
+  margin-inline-start: calc(-1 * var(--spacing-3));
+  margin-block: calc(-1 * var(--spacing-2)) calc(-1 * var(--spacing-1));
+}
+
+/* A name that opens something is a button without a button's own size. */
+.oc-timeline-name .oc-row-trigger {
+  padding: 0;
+  font: inherit;
+}
+
+/* On a touch screen the button reaches past its text; the lines around it stay where they are, however long the name. */
+@media (pointer: coarse), (width < 40rem) {
+  .oc-timeline-name .oc-row-trigger {
+    block-size: auto;
+    padding-block: 0.6875rem;
+    margin-block: -0.6875rem;
+  }
+}

@@ -6,7 +6,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 3 * * *"
+    # GitHub starts scheduled runs hours late, so this lands in the maintainers' night (UTC+3).
+    - cron: "19 17 * * *"
   workflow_dispatch:
 
 permissions:

@@ -40,6 +40,8 @@ const RULES = [
   [/^(Dockerfile|compose[^/]*\.yaml)$/, ["rust", "image"]],
   [/^deploy\/((aws|azure|compose|docker|gcp|github|nginx|slack)\/|helm\/open-compliance\/values\.yaml$)/, ["rust"]],
   [/^scripts\/[^/]+\.(sh|py|sql)$/, ["rust"]],
+  // apps/api/tests/cli/ops_pins.rs reads every workflow and action.
+  [/^\.github\/(workflows|actions)\//, ["rust"]],
   [/^docs\/(connector-setup\.md|self-hosting\.md|connectors\/)/, ["rust"]],
 
   [/^(\.dockerignore|scripts\/test-evidence-access\.sh)$/, ["image"]],
@@ -50,7 +52,7 @@ const RULES = [
   [/^([A-Z_]+|scripts\/[^/]+)\.md$/, []],
   [/^scripts\/[^/]+\.(mjs|tex)$/, []],
   [/^(LICENSE|CITATION\.cff|\.gitignore|\.gitleaks\.toml|\.gitleaksignore|\.hadolint\.yaml|\.semgrepignore|\.trivyignore|deny\.toml|osv-scanner\.toml|tests-budget\.json)$/, []],
-  [/^\.github\/(ISSUE_TEMPLATE\/|codeql\/|rulesets\/|workflows\/|CODEOWNERS$|FUNDING\.yml$|PULL_REQUEST_TEMPLATE\.md$|dependabot\.yml$)/, []],
+  [/^\.github\/(ISSUE_TEMPLATE\/|codeql\/|rulesets\/|CODEOWNERS$|FUNDING\.yml$|PULL_REQUEST_TEMPLATE\.md$|dependabot\.yml$)/, []],
 ];
 
 /** The sides a change needs, and the reason for each file. */

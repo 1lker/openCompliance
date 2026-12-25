@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 303] {
+fn writers() -> [Writer; 306] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -237,6 +237,36 @@ fn writers() -> [Writer; 303] {
                 json!({"workspaceId":workspace,"memberId":member,"requestId":"lock","title":"Lock",
                        "requester":"Northwind","file":"UXVlc3Rpb24KQmFja3Vwcz8K"})
             },
+            event: None,
+        },
+        Writer {
+            name: "import past questionnaire answers",
+            method: Method::POST,
+            path: "/api/questionnaire-answers/import",
+            body: |workspace, member| {
+                json!({"questionnaire":{"workspaceId":workspace,"memberId":member,"fileName":"past.csv",
+                       "file":"UXVlc3Rpb24sQW5zd2VyCkJhY2t1cHM/LFllcwo=",
+                       "sheets":[{"name":"","headerRow":1,"questionColumn":0,"answerColumn":1}]},
+                       "requestId":"lock","givenTo":"Northwind","answeredOn":"2024-03-12",
+                       "previewDigest":"","accepted":[1]})
+            },
+            event: None,
+        },
+        Writer {
+            name: "correct an import of questionnaire answers",
+            method: Method::PUT,
+            path: "/api/questionnaire-answers/imports/1",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"revision":1,
+                       "givenTo":"Northwind","answeredOn":"2024-03-12"})
+            },
+            event: None,
+        },
+        Writer {
+            name: "undo an import of questionnaire answers",
+            method: Method::POST,
+            path: "/api/questionnaire-answers/imports/1/undo",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
             event: None,
         },
         Writer {

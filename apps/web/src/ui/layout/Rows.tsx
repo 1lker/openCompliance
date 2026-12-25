@@ -209,11 +209,13 @@ export function RowGroups({ children }: { children?: ReactNode }) {
  * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
  * `Collapsible`, closed by default (`defaultIsOpen` opens it when a row inside needs attention on arrival), its
  * chevron at the start so the trigger text starts on the list's left edge. `isOpen` with `onOpenChange` makes it
- * controlled.
+ * controlled. `isIndented` starts the rows where the trigger's text does, for several folds below each other whose
+ * rows would otherwise read as their siblings.
  */
-export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange, children }: {
+export function FoldedRows({ label, defaultIsOpen = false, isIndented = false, isOpen, onOpenChange, children }: {
   label: string;
   defaultIsOpen?: boolean;
+  isIndented?: boolean;
   /** Controlled: the list decides, as when the row it shows beside a peek is inside. */
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
@@ -222,7 +224,7 @@ export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange,
   return (
     <Collapsible defaultIsOpen={defaultIsOpen} isOpen={isOpen} onOpenChange={onOpenChange} chevronPosition="start"
       trigger={<Text color="secondary">{label}</Text>}>
-      {children}
+      {isIndented ? <div className="oc-folded-rows-body">{children}</div> : children}
     </Collapsible>
   );
 }
@@ -233,7 +235,7 @@ export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange,
  */
 export function RowGoEnd({ count }: { count?: number | string }) {
   return (
-    <span className="oc-row-go-end">
+    <span className="oc-row-go-end" data-words={typeof count === "string" || undefined}>
       {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{typeof count === "number" ? formatCount(count) : count}</Text>}
       <Icon icon="chevronRight" size="sm" color="secondary" />
     </span>

@@ -3194,7 +3194,7 @@
     "failed": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
     "loading": "Lädt, welche Tests zählen",
     "unavailable": "Nicht verfügbar",
-    "part": "Welche Tests zählen",
+    "part": "welche Tests zählen",
     "loadError": "Konnte nicht laden, welche Tests zählen",
     "refreshError": "Konnte nicht aktualisieren, welche Tests zählen"
   },
