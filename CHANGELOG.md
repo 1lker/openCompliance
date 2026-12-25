@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
+  workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
+  library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
+  answers behind them are. An uploaded questionnaire may also be a CSV file separated by semicolons. Migration
+  `0679_questionnaire_answer_imports`
+  ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
   **Export CSV** before.
 - The gaps of ISO/IEC 27001 say why something is a gap in the reader's language. The activity log names the asset that was
