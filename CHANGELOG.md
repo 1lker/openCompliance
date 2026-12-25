@@ -215,6 +215,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
   **Assets**, where one that needs no firewall can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
+- Two more AWS tests: EC2 instances require IMDSv2, and S3 buckets require HTTPS. They run with the next run of a connected
+  AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
+  over HTTP and can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
 
 ## 0.4.0 (2026-12-25)
 

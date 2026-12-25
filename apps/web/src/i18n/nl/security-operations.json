@@ -373,6 +373,8 @@
       "aws-acm-certificates-not-expiring@1": "Een verlopen certificaat verhindert veilige verbindingen, vaak zonder waarschuwing.",
       "aws-cloudfront-https-only@1": "Via onversleuteld HTTP kan iedereen onderweg lezen of wijzigen wat een bezoeker ziet.",
       "aws-cloudfront-waf-enabled@1": "Zonder filter vooraf bereiken aanvallen de webapplicatie rechtstreeks.",
+      "aws-ec2-imdsv2-required@1": "Zonder IMDSv2 kan een lek in een webapplicatie de AWS-inloggegevens van de server prijsgeven.",
+      "aws-s3-buckets-https-only@1": "Via onversleuteld HTTP kunnen anderen op het netwerk bestanden onderweg lezen of wijzigen.",
       "aws-rds-snapshots-not-public@1": "Iedereen kan een openbare momentopname van de database kopiëren en de gegevens bekijken.",
       "aws-rds-snapshots-encrypted@1": "Een gestolen onversleutelde momentopname kan de hele database blootleggen.",
       "aws-documentdb-cluster-encrypted-at-rest@1": "Zonder versleuteling kan iedereen met toegang tot de opslag privédocumenten lezen.",

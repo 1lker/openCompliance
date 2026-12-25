@@ -40,6 +40,7 @@ use crate::{
 };
 
 mod account_security_contact;
+mod bucket_transport;
 mod certificates;
 mod cloudfront;
 mod cloudtrail_log_protection;
@@ -53,6 +54,7 @@ mod flow_logs;
 mod guardduty_runtime;
 mod iam;
 pub(super) mod identity_center;
+mod instance_metadata;
 mod key_rotation;
 mod log_iam_guard;
 mod policy;
@@ -2156,17 +2158,20 @@ pub(crate) async fn run_all<S: Source>(
     let msk_public = critical::msk_not_public(source, regions, deadline).await;
     let sagemaker_direct_internet =
         critical::sagemaker_notebook_no_direct_internet(source, regions, deadline).await;
-    // Read beside the credential report: an account with many keys must not use up the time the
+    // Read beside the credential report: an account with many keys or buckets must not use up the time the
     // report needs, nor a slow report the time of these reads.
-    let (report, (key_rotation, flow_logs, certificates, distributions)) =
+    let (report, (key_rotation, flow_logs, certificates, distributions, bucket_transport)) =
         tokio::join!(report_when_ready(source, requested, deadline), async {
             (
                 key_rotation::enabled(source, regions, deadline).await,
                 flow_logs::enabled(source, regions, deadline).await,
                 certificates::read(source, regions, deadline).await,
                 cloudfront::read(source, deadline).await,
+                bucket_transport::https_only(source, regions, &mut s3_buckets_cache, deadline)
+                    .await,
             )
         });
+    let instance_metadata = instance_metadata::tokens_required(&ec2_instances);
     let iam = IamFacts {
         report,
         summary,
@@ -2411,6 +2416,8 @@ pub(crate) async fn run_all<S: Source>(
             rules::CLOUDFRONT_WAF,
             cloudfront::waf_enabled(&distributions),
         ),
+        (rules::EC2_IMDSV2, instance_metadata),
+        (rules::S3_HTTPS_ONLY, bucket_transport),
     ];
     source.left_out().describe(&mut evaluations);
     (evaluations, finished_at)

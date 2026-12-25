@@ -373,6 +373,8 @@
       "aws-acm-certificates-not-expiring@1": "Un certificato scaduto impedisce connessioni sicure, spesso senza preavviso.",
       "aws-cloudfront-https-only@1": "Con HTTP non cifrato, chiunque lungo il percorso può leggere o modificare ciò che vede un visitatore.",
       "aws-cloudfront-waf-enabled@1": "Senza un filtro a monte, gli attacchi raggiungono direttamente l’applicazione web.",
+      "aws-ec2-imdsv2-required@1": "Senza IMDSv2, una falla in un’applicazione web può consegnare le credenziali AWS del server.",
+      "aws-s3-buckets-https-only@1": "Con HTTP non cifrato, altri sulla rete possono leggere o modificare i file in transito.",
       "aws-rds-snapshots-not-public@1": "Chiunque può copiare uno snapshot pubblico del database e leggerne i dati.",
       "aws-rds-snapshots-encrypted@1": "Uno snapshot non cifrato rubato può esporre l’intero database.",
       "aws-documentdb-cluster-encrypted-at-rest@1": "Senza cifratura chi accede allo spazio di archiviazione può leggere documenti privati.",
