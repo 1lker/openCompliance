@@ -201,6 +201,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or signs at its end, one short piece typed over and over, or little more than the member's own email, the
   workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
   Passwords members already have keep working.
+- Five new AWS tests: KMS keys rotate automatically, every VPC in use has a working flow log, certificates in use are not
+  about to expire (30 days unless you change it), and CloudFront distributions require HTTPS and have a web application
+  firewall. They run with the next run of a connected AWS account and may fail there. The AWS managed `SecurityAudit`
+  policy already covers what they read; a narrower role needs `kms:GetKeyRotationStatus`, `ec2:DescribeVpcs`,
+  `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
+  **Assets**, where one that needs no firewall can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
 
 ## 0.4.0 (2026-12-25)
 

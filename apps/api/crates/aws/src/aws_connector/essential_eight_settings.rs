@@ -1,5 +1,5 @@
 //! Per-workspace test settings, provider-bound validators, and offline replay judges for the
-//! eighteen parameterized AWS Essential Eight and security posture rules (ten `@2` rules plus eight
+//! nineteen parameterized AWS Essential Eight and security posture rules (ten `@2` rules plus eight
 //! `@1` rules).
 //!
 //! Every parameter has `default: None` so unset settings evaluate as `insufficient_evidence`
@@ -25,16 +25,18 @@ use super::{
         exceeds_days_checked, exceeds_hours_checked, normalize_token,
     },
     posture_settings::{
-        ACCESS_KEYS_PARAMS, POSTURE_JUDGES, POSTURE_PARAMETER_INPUTS, RDS_BACKUPS_PARAMS,
+        ACCESS_KEYS_PARAMS, CERTIFICATES_PARAMS, POSTURE_JUDGES, POSTURE_PARAMETER_INPUTS,
+        RDS_BACKUPS_PARAMS,
     },
     rules::{
-        ACCESS_KEYS_ROTATED, ACCOUNT_SECURITY_CONTACT, BACKUP_PLAN_COVERAGE_AND_JOBS,
-        BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS, BACKUP_VAULT_LOCK_IMMUTABILITY,
-        BACKUP_VAULT_SECURITY_AND_RESILIENCE, CLOUDTRAIL_LOG_PROTECTION,
-        CLOUDWATCH_APP_CONTROL_EVENT_LOGGING, CLOUDWATCH_LOG_GROUP_PROTECTION,
-        CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS, INSPECTOR_SCANNING_COVERAGE, RDS_BACKUPS,
-        S3_OBJECT_LOCK_COMPLIANCE, SECURITY_FINDINGS_TIMELY_TRIAGE, SSM_APP_CONTROL_COMPLIANCE,
-        SSM_OS_RELEASE_CURRENCY, SSM_OS_VERSION_AND_EOL,
+        ACCESS_KEYS_ROTATED, ACCOUNT_SECURITY_CONTACT, ACM_CERTIFICATES,
+        BACKUP_PLAN_COVERAGE_AND_JOBS, BACKUP_RESTORE_TESTING, BACKUP_VAULT_ACCESS_CONTROLS,
+        BACKUP_VAULT_LOCK_IMMUTABILITY, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        CLOUDTRAIL_LOG_PROTECTION, CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+        CLOUDWATCH_LOG_GROUP_PROTECTION, CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        INSPECTOR_SCANNING_COVERAGE, RDS_BACKUPS, S3_OBJECT_LOCK_COMPLIANCE,
+        SECURITY_FINDINGS_TIMELY_TRIAGE, SSM_APP_CONTROL_COMPLIANCE, SSM_OS_RELEASE_CURRENCY,
+        SSM_OS_VERSION_AND_EOL,
     },
 };
 use crate::{
@@ -862,8 +864,8 @@ pub(crate) const SECURITY_FINDINGS_TRIAGE_PARAMS: RuleParameters = RuleParameter
     ],
 };
 
-/// Parameter definitions for all eighteen parameterized AWS rules.
-pub const PARAMETERS: [RuleParameters; 18] = [
+/// Parameter definitions for all nineteen parameterized AWS rules.
+pub const PARAMETERS: [RuleParameters; 19] = [
     BACKUP_VAULT_ACCESS_PARAMS,
     INSPECTOR_SCANNING_COVERAGE_PARAMS,
     SSM_APP_CONTROL_PARAMS,
@@ -882,6 +884,7 @@ pub const PARAMETERS: [RuleParameters; 18] = [
     SECURITY_FINDINGS_TRIAGE_PARAMS,
     RDS_BACKUPS_PARAMS,
     ACCESS_KEYS_PARAMS,
+    CERTIFICATES_PARAMS,
 ];
 
 /// Input control metadata, provider-documented numeric bounds, and allowed options for
@@ -889,6 +892,7 @@ pub const PARAMETERS: [RuleParameters; 18] = [
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     POSTURE_PARAMETER_INPUTS[0],
     POSTURE_PARAMETER_INPUTS[1],
+    POSTURE_PARAMETER_INPUTS[2],
     RuleParameterInput {
         rule_id: INSPECTOR_SCANNING_COVERAGE.id,
         key: REQUIRE_EC2_HYBRID_DISCOVERY.key,
@@ -1083,8 +1087,8 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     },
 ];
 
-/// Offline replay judges for all eighteen judged AWS rules.
-pub const JUDGES: [Judge; 18] = [
+/// Offline replay judges for all nineteen judged AWS rules.
+pub const JUDGES: [Judge; 19] = [
     Judge {
         rule_id: BACKUP_VAULT_ACCESS_CONTROLS.id,
         rule_version: BACKUP_VAULT_ACCESS_CONTROLS.version,
@@ -1167,13 +1171,14 @@ pub const JUDGES: [Judge; 18] = [
     },
     POSTURE_JUDGES[0],
     POSTURE_JUDGES[1],
+    POSTURE_JUDGES[2],
 ];
 
 // ---------------------------------------------------------------------------
 // Resolved per-run workspace settings
 // ---------------------------------------------------------------------------
 
-/// Resolved per-workspace test settings for all eighteen parameterized AWS rules.
+/// Resolved per-workspace test settings for all nineteen parameterized AWS rules.
 #[derive(Clone, Debug)]
 pub(crate) struct EssentialEightSettings {
     pub(crate) backup_vault_access: Settings,
@@ -1194,6 +1199,7 @@ pub(crate) struct EssentialEightSettings {
     pub(crate) security_findings_triage: Settings,
     pub(crate) rds_backups: Settings,
     pub(crate) access_key_age: Settings,
+    pub(crate) certificate_expiry: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1229,10 +1235,11 @@ impl EssentialEightSettings {
             ),
             rds_backups: Settings::defaults(RDS_BACKUPS_PARAMS.parameters),
             access_key_age: Settings::defaults(ACCESS_KEYS_PARAMS.parameters),
+            certificate_expiry: Settings::defaults(CERTIFICATES_PARAMS.parameters),
         }
     }
 
-    /// Loads stored test settings for all eighteen parameterized AWS rules from Postgres in one
+    /// Loads stored test settings for all nineteen parameterized AWS rules from Postgres in one
     /// pass before network collection starts.
     pub(crate) async fn resolve(
         connection: &mut PgConnection,
@@ -1339,10 +1346,16 @@ impl EssentialEightSettings {
                 &ACCESS_KEYS_PARAMS,
             )
             .await?,
+            certificate_expiry: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &CERTIFICATES_PARAMS,
+            )
+            .await?,
         })
     }
 
-    /// Returns the resolved [`Settings`] for `rule_id` if it is one of the eighteen judged AWS
+    /// Returns the resolved [`Settings`] for `rule_id` if it is one of the nineteen judged AWS
     /// rules.
     pub(crate) fn for_rule(&self, rule_id: &str) -> Option<&Settings> {
         match rule_id {
@@ -1370,6 +1383,7 @@ impl EssentialEightSettings {
             id if id == SECURITY_FINDINGS_TIMELY_TRIAGE.id => Some(&self.security_findings_triage),
             id if id == RDS_BACKUPS.id => Some(&self.rds_backups),
             id if id == ACCESS_KEYS_ROTATED.id => Some(&self.access_key_age),
+            id if id == ACM_CERTIFICATES.id => Some(&self.certificate_expiry),
             _ => None,
         }
     }
@@ -1719,8 +1733,8 @@ impl EssentialEightSettings {
     }
 }
 
-/// Builds the serialized `Unreadable` judged payload for any of the eighteen judged AWS rules
-/// (ten `@2` rules and eight `@1` rules) when the account or a required top-level listing could not
+/// Builds the serialized `Unreadable` judged payload for any of the nineteen judged AWS rules
+/// (ten `@2` rules and nine `@1` rules) when the account or a required top-level listing could not
 /// be read.
 pub(crate) fn unreadable_judged(rule_id: &str, call: &str) -> Option<serde_json::Value> {
     let is_judged = PARAMETERS.iter().any(|p| p.rule_id == rule_id);
@@ -1734,7 +1748,7 @@ pub(crate) fn unreadable_judged(rule_id: &str, call: &str) -> Option<serde_json:
     }))
 }
 
-/// Shared envelope for every judged AWS rule (ten `@2` rules and eight `@1` rules) so unreadable /
+/// Shared envelope for every judged AWS rule (ten `@2` rules and nine `@1` rules) so unreadable /
 /// timeout records replay cleanly to `Outcome::InsufficientEvidence` while evaluated records
 /// verify all judged invariants.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

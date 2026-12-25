@@ -88,6 +88,7 @@ pub const SERVICES: &[(&str, ResourceType)] = &[
     ("ElastiCache", ResourceType::Database),
     ("OpenSearch", ResourceType::Database),
     ("Redshift", ResourceType::Database),
+    ("CloudFront", ResourceType::WebApp),
     ("Azure Virtual Machines", ResourceType::Server),
     ("Azure SQL Database", ResourceType::Database),
     ("Azure Storage", ResourceType::Storage),
@@ -141,7 +142,7 @@ impl ResourceType {
 /// server, a function or a cluster in what another service says about it drops it there too. The
 /// Object Lock and CloudTrail log tests still judge the buckets that a setting or a trail names for
 /// them, and the triage of security findings still counts the threats found on any resource.
-pub const LEAVES_TESTS: [&str; 10] = [
+pub const LEAVES_TESTS: [&str; 11] = [
     "EC2",
     "EKS",
     "Lambda",
@@ -152,6 +153,7 @@ pub const LEAVES_TESTS: [&str; 10] = [
     "ElastiCache",
     "OpenSearch",
     "Redshift",
+    "CloudFront",
 ];
 
 /// The listing a sync reconciles: one provider's assets of one kind inside one source, such as a
