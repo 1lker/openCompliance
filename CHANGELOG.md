@@ -7,10 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- The owner of an open remediation task for an external finding reads on the task what the finding is about: its scope,
-  its severity, and the summary and assessment date of the latest report. They still cannot open the finding or a report
-  file. This applies after the update to tasks that are already open, so check who owns them if a finding is
-  confidential. The forms that choose an owner say so, and each reading is in the activity record.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
@@ -153,6 +149,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
 - In dark mode the check beside a chosen option and the placeholder of a search field in a dialog are easier to see, and
   the header of a Settings section no longer stands on a darker band.
+- The owner of an open remediation task for an external finding reads on the task what the finding is about: its scope,
+  its severity, and the summary and assessment date of the latest report. They still cannot open the finding or a report
+  file. This applies after the update to tasks that are already open, so check who owns them if a finding is
+  confidential. The forms that choose an owner say so, and each reading is in the activity record.
 - The **Due soon** days chosen on **Settings > Notifications** now apply on every page, such as My work, vendors, data
   subject requests, obligations, AI systems, audit requests and incident exercises, and not only in the daily digest.
   `OPEN_COMPLIANCE_DUE_SOON_DAYS` stays the starting value of a workspace that has not saved these settings. A workspace
