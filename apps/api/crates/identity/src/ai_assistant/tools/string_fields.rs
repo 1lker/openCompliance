@@ -84,7 +84,7 @@ const NON_PERSONAL: &[&str] = &[
     "guidance", "handledAt", "header", "heading", "health", "heldSince", "help", "hiddenSections", "high", "historyNextBefore", "holderMemberId",
     "howToFix", "icon", "id", "identifier", "identityVerificationMethod", "identityVerificationStatus",
     "identityVerifiedOn", "impact", "impactLevel", "implementationNotes", "implementationStatus", "implementedAt",
-    "importBatchId", "importKey", "importedAt", "importedByMemberId", "inScopeFrom", "incidentId",
+    "importBatchId", "importId", "importKey", "importedAt", "importedByMemberId", "inScopeFrom", "incidentId",
     "incidentReference", "incidentTitle", "independenceAcknowledgedAt",
     "independenceConflictControlIds", "independenceConflictReason", "independenceNote", "inherent",
     "initialDueOn", "installationId", "insufficientWhen", "intakeChannel", "internalAuditFindingId",

@@ -85700,6 +85700,280 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/questionnaire-answers/imports/{id}": {
+      "get": {
+        "tags": [
+          "security_questionnaires::library_undo"
+        ],
+        "operationId": "readQuestionnaireAnswerImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import ID, from an answer's origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The import and what undoing it would do now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Import unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The import could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "security_questionnaires::library_undo"
+        ],
+        "operationId": "correctQuestionnaireAnswerImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import ID, from an answer's origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectQuestionnaireAnswerImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Corrected on every answer of the import and on the questions of open questionnaires that took one; completed questionnaires stay as they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid customer or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Import unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The import was corrected since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The correction could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/imports/{id}/undo": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_undo"
+        ],
+        "operationId": "undoQuestionnaireAnswerImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import ID, from an answer's origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoQuestionnaireAnswerImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answers the import added are archived and those it replaced are back, except for answers edited since; questionnaires keep the answers they took. A second call changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Import unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The import could not be undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/questionnaire-answers/{id}": {
       "put": {
         "tags": [
@@ -115504,6 +115778,7 @@
         "type": "object",
         "description": "The earlier questionnaire a library answer came from.",
         "required": [
+          "importId",
           "givenTo",
           "answeredOn",
           "givenInFile",
@@ -115522,6 +115797,13 @@
           "givenTo": {
             "type": "string",
             "description": "The customer or prospect it was given to."
+          },
+          "importId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The import, which can be corrected or undone. Null where a question took the answer before\nthis was kept."
           },
           "isEdited": {
             "type": "boolean",
@@ -134313,6 +134595,37 @@
           "previous": {
             "$ref": "#/components/schemas/PersonDetails",
             "description": "The details the form was opened with. The change is refused when they are no longer the\nsaved ones, so nobody overwrites a correction they have not seen."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CorrectQuestionnaireAnswerImport": {
+        "type": "object",
+        "description": "Corrects who the answers of an import were given to and when.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "givenTo",
+          "answeredOn"
+        ],
+        "properties": {
+          "answeredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "givenTo": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
           },
           "workspaceId": {
             "type": "string"
@@ -201457,6 +201770,76 @@
           }
         }
       },
+      "QuestionnaireAnswerImport": {
+        "type": "object",
+        "description": "An import into the answer library and what undoing it would do now.",
+        "required": [
+          "id",
+          "givenTo",
+          "answeredOn",
+          "givenInFile",
+          "revision",
+          "removed",
+          "restored",
+          "kept",
+          "inUse"
+        ],
+        "properties": {
+          "answeredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "givenInFile": {
+            "type": "string"
+          },
+          "givenTo": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inUse": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Questions of open questionnaires that hold an answer taken from this import. They keep it."
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers that would stay, because someone edited them since."
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers the import added that would leave the library."
+          },
+          "restored": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers that would get back the text the import replaced."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by every correction, which is saved against the revision it was read at."
+          }
+        }
+      },
+      "QuestionnaireAnswerImportResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "import"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "import": {
+            "$ref": "#/components/schemas/QuestionnaireAnswerImport"
+          }
+        }
+      },
       "QuestionnaireAnswerPage": {
         "type": "object",
         "description": "A page of library entries, newest first.",
@@ -231719,6 +232102,23 @@
       },
       "UndoPersonDeparture": {
         "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UndoQuestionnaireAnswerImport": {
+        "type": "object",
+        "description": "Undoes an import.",
         "required": [
           "workspaceId",
           "memberId"

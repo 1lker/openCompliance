@@ -11,6 +11,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
   ([Policies](docs/policies.md#import-policies-you-already-have)).
+- **Undo import** and **Edit import details** in the answer library put a wrong import right. Undoing takes out the answers
+  the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
+  `0682_questionnaire_import_undo`
+  ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 
 ## 0.4.0 (2026-12-25)
 
