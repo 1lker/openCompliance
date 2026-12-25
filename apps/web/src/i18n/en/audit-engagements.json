@@ -736,7 +736,6 @@
   "showRequests": "Show requests",
   "noRequestsHere": "No requests here.",
   "noOwner": "No owner",
-  "openValueTitle": "Open {{value}} {{title}}",
   "requestRecorded": "Request recorded",
   "requestSent": "Request sent",
   "quantityAdded": "{{quantity}} added",

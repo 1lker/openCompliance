@@ -729,7 +729,6 @@
   "showRequests": "Mostrar solicitudes",
   "noRequestsHere": "Aquí no hay solicitudes.",
   "noOwner": "Sin responsable",
-  "openValueTitle": "Abrir {{value}} {{title}}",
   "requestRecorded": "Solicitud registrada",
   "requestSent": "Solicitud enviada",
   "quantityAdded": "Se añadieron {{quantity}}",

@@ -729,7 +729,6 @@
   "showRequests": "Verzoeken tonen",
   "noRequestsHere": "Hier zijn geen verzoeken.",
   "noOwner": "Geen eigenaar",
-  "openValueTitle": "{{value}} {{title}} openen",
   "requestRecorded": "Verzoek vastgelegd",
   "requestSent": "Verzoek verstuurd",
   "quantityAdded": "{{quantity}} toegevoegd",
