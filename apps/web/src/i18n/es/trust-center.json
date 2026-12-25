@@ -462,6 +462,7 @@
     "declineWaiting_many": "¿Rechazar {{number}} solicitudes pendientes?",
     "declineWaiting_other": "¿Rechazar {{number}} solicitudes pendientes?",
     "declineWaitingHint": "No se crea ningún enlace. Las solicitudes quedan en la lista como rechazadas; no se avisa automáticamente a los visitantes.",
+    "declineMatchingHint": "Solo se rechazan las solicitudes en espera que coinciden con tu búsqueda. No se crea ningún enlace. Las solicitudes quedan en la lista como rechazadas; no se avisa automáticamente a los visitantes.",
     "declineWaitingAction": "Rechazar solicitudes",
     "revoke": "¿Revocar el acceso de {{name}}?",
     "revokeHint": "El enlace dejará de funcionar de inmediato. Se conservará el registro de la solicitud, el acuerdo aceptado y las descargas.",

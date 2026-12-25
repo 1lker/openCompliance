@@ -12924,6 +12924,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/access-requests/unconfirmed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readUnconfirmedTrustCenterAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/access/{token}": {
         parameters: {
             query?: never;
@@ -51750,6 +51766,13 @@ export interface components {
             starterEntryId: string;
             /** @description The policy's name in the pack list. */
             title: string;
+        };
+        /** @description What a visitor is about to confirm. */
+        UnconfirmedRequest: {
+            /** @description Public titles of the requested documents that are still shared on request. */
+            documents: string[];
+            /** @description The address that receives the access link. */
+            email: string;
         };
         UndoPersonDeparture: {
             memberId: string;
@@ -120630,6 +120653,51 @@ export interface operations {
             };
             /** @description Too many requests are waiting; the link still works later */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readUnconfirmedTrustCenterAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description What the visitor is about to confirm; nothing changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnconfirmedRequest"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown, expired or used link, or none of the documents is still shared on request */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

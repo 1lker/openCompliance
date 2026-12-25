@@ -47,6 +47,7 @@
     "sent": "Controlla la posta in arrivo per confermare la richiesta. Il team la vedrà dopo la conferma.",
     "title": "Conferma la tua richiesta",
     "description": "Il team vede la tua richiesta di documenti dopo la conferma.",
+    "asked": "Hai richiesto questi documenti con {{email}}. Il team vede la tua richiesta dopo la conferma.",
     "submit": "Conferma richiesta",
     "done": "Richiesta inviata. Se viene approvata, riceverai un link privato.",
     "invalid": "Se hai già confermato, la richiesta è stata inviata. Altrimenti chiedi di nuovo i documenti per ricevere un nuovo link.",

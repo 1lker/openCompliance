@@ -103,6 +103,9 @@ type AccessTask =
   | { kind: "revoke"; request: TrustCenterAccessRequest; error?: string }
   | { kind: "erase-requester"; request: TrustCenterAccessRequest; error?: string };
 
+/** Waiting requests to decline together; `searching` when the search leaves others out. */
+type DecliningWaiting = { requests: readonly TrustCenterAccessRequest[]; searching: boolean; error?: string };
+
 type ActionSource = "table" | "peek";
 
 /** A host name is pointed at with a CNAME record; an IPv4 or IPv6 address needs an A or AAAA record. */
@@ -257,7 +260,7 @@ export default function TrustCenterView({
   const [unstampedQuestion, setUnstampedQuestion] = useState<{ answer: (share: boolean) => void }>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [accessTask, setAccessTask] = useState<AccessTask>();
-  const [decliningWaiting, setDecliningWaiting] = useState<{ ids: string[]; error?: string }>();
+  const [decliningWaiting, setDecliningWaiting] = useState<DecliningWaiting>();
   const [declineReason, setDeclineReason] = useState("");
   const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string; email: AccessLinkEmail }>();
   const [editingAccess, setEditingAccess] = useState(false);
@@ -480,14 +483,14 @@ export default function TrustCenterView({
       : action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
   }
 
-  async function handleDeclineWaiting(ids: string[]) {
+  async function handleDeclineWaiting(task: DecliningWaiting) {
     try {
-      const declined = await requestsVm.declineWaiting(ids);
+      const declined = await requestsVm.declineWaiting(task.requests.map((request) => request.id));
       setDecliningWaiting(undefined);
       toast.clearFailures();
       toast.done(tc("feedback.declinedWaiting", { count: declined, number: formatCount(declined) }));
     } catch {
-      setDecliningWaiting({ ids, error: tc("failure.decision") });
+      setDecliningWaiting({ ...task, error: tc("failure.decision") });
     }
   }
 
@@ -776,7 +779,7 @@ export default function TrustCenterView({
       onNewLink={(request) => void handleAccessDecision(request, "link")}
       onRevoke={(request) => { toast.clearFailures(); setAccessTask({ kind: "revoke", request }); }}
       onErase={(request) => { toast.clearFailures(); setAccessTask({ kind: "erase-requester", request }); }}
-      onDeclineWaiting={(waiting) => { toast.clearFailures(); setDecliningWaiting({ ids: waiting.map((request) => request.id) }); }}
+      onDeclineWaiting={(waiting, searching) => { toast.clearFailures(); setDecliningWaiting({ requests: waiting, searching }); }}
     />
   );
 
@@ -987,18 +990,20 @@ export default function TrustCenterView({
           </OverlayPresence>
 
           <OverlayPresence value={decliningWaiting ?? null}>
-            {({ ids, error }) => (
+            {(task) => (
               <ConfirmDialog
                 cancelLabel={tc("cancel")}
                 isOpen
                 onClose={() => { if (!requestsVm.isDeciding) setDecliningWaiting(undefined); }}
-                title={tc("confirm.declineWaiting", { count: ids.length, number: formatCount(ids.length) })}
-                error={error}
-                description={tc("confirm.declineWaitingHint")}
-                actionLabel={error ? tc("retry") : tc("confirm.declineWaitingAction")}
+                title={tc("confirm.declineWaiting", { count: task.requests.length, number: formatCount(task.requests.length) })}
+                error={task.error}
+                description={tc(task.searching ? "confirm.declineMatchingHint" : "confirm.declineWaitingHint")}
+                items={task.requests.map((request) =>
+                  [request.requesterName ?? tc("requests.erased"), request.organisation, request.requesterEmail].filter(Boolean).join(", "))}
+                actionLabel={task.error ? tc("retry") : tc("confirm.declineWaitingAction")}
                 actionVariant="destructive"
                 isBusy={requestsVm.isDeciding}
-                onConfirm={() => void handleDeclineWaiting(ids)}
+                onConfirm={() => void handleDeclineWaiting(task)}
               />
             )}
           </OverlayPresence>

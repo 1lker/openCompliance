@@ -452,6 +452,7 @@
     "declineWaiting_one": "{{number}} wachtende aanvraag afwijzen?",
     "declineWaiting_other": "{{number}} wachtende aanvragen afwijzen?",
     "declineWaitingHint": "Er worden geen links gemaakt. De aanvragen blijven als afgewezen in de lijst staan; bezoekers krijgen niet automatisch bericht.",
+    "declineMatchingHint": "Alleen de wachtende aanvragen die overeenkomen met je zoekopdracht worden afgewezen. Er worden geen links gemaakt. De aanvragen blijven als afgewezen in de lijst staan; bezoekers krijgen niet automatisch bericht.",
     "declineWaitingAction": "Aanvragen afwijzen",
     "revoke": "Toegang voor {{name}} intrekken?",
     "revokeHint": "De link werkt meteen niet meer. Het verzoek, de geaccepteerde overeenkomst en de downloads blijven geregistreerd.",

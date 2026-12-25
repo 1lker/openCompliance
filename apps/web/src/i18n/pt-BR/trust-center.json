@@ -462,6 +462,7 @@
     "declineWaiting_other": "Recusar {{number}} solicitações pendentes?",
     "declineWaiting_many": "Recusar {{number}} solicitações pendentes?",
     "declineWaitingHint": "Nenhum link é criado. As solicitações ficam na lista como recusadas; os visitantes não são avisados automaticamente.",
+    "declineMatchingHint": "Somente as solicitações pendentes que correspondem à sua busca são recusadas. Nenhum link é criado. As solicitações ficam na lista como recusadas; os visitantes não são avisados automaticamente.",
     "declineWaitingAction": "Recusar solicitações",
     "revoke": "Revogar acesso de {{name}}?",
     "revokeHint": "O link deixará de funcionar imediatamente. A solicitação, o acordo aceito e os downloads continuarão registrados.",

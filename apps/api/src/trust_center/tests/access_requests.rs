@@ -57,6 +57,15 @@ async fn confirm(fx: &Fixture, slug: &str, email: &str) -> StatusCode {
     .execute(&fx.pool)
     .await
     .unwrap();
+    let path = format!("/api/public/trust-center/{slug}/access-requests/unconfirmed");
+    let body = Some(json!({ "token": token }));
+    let (status, shown) = call_json(&fx.app, Method::POST, &path, None, body).await;
+    if slug == fx.workspace {
+        assert_eq!(shown["email"], email, "{shown}");
+        assert_eq!(shown["documents"].as_array().unwrap().len(), 1);
+    } else {
+        assert_eq!(status, StatusCode::NOT_FOUND, "{shown}");
+    }
     let path = format!("/api/public/trust-center/{slug}/access-requests/confirm");
     let mut answers = Vec::new();
     for _ in 0..2 {

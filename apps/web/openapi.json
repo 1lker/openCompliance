@@ -83327,6 +83327,68 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/access-requests/unconfirmed": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "readUnconfirmedTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the visitor is about to confirm; nothing changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnconfirmedRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link, or none of the documents is still shared on request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/public/trust-center/{slug}/access/{token}": {
       "get": {
         "tags": [
@@ -228701,6 +228763,27 @@
           "title": {
             "type": "string",
             "description": "The policy's name in the pack list."
+          }
+        }
+      },
+      "UnconfirmedRequest": {
+        "type": "object",
+        "description": "What a visitor is about to confirm.",
+        "required": [
+          "email",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Public titles of the requested documents that are still shared on request."
+          },
+          "email": {
+            "type": "string",
+            "description": "The address that receives the access link."
           }
         }
       },

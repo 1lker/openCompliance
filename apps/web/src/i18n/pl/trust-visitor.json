@@ -64,6 +64,7 @@
     "sent": "Sprawdź skrzynkę odbiorczą, aby potwierdzić prośbę. Zespół zobaczy ją dopiero potem.",
     "title": "Potwierdź swoją prośbę",
     "description": "Zespół zobaczy Twoją prośbę o dokumenty, gdy ją potwierdzisz.",
+    "asked": "Prośba o te dokumenty została wysłana z adresu {{email}}. Zespół zobaczy ją, gdy ją potwierdzisz.",
     "submit": "Potwierdź prośbę",
     "done": "Prośba wysłana. Po jej zatwierdzeniu otrzymasz prywatny link.",
     "invalid": "Jeśli prośba została już potwierdzona, zespół ją otrzymał. W przeciwnym razie poproś o dokumenty ponownie, aby otrzymać nowy link.",

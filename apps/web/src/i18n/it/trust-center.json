@@ -462,6 +462,7 @@
     "declineWaiting_many": "Rifiutare {{number}} richieste in attesa?",
     "declineWaiting_other": "Rifiutare {{number}} richieste in attesa?",
     "declineWaitingHint": "Non viene creato alcun link. Le richieste restano nell’elenco come rifiutate; i visitatori non vengono avvisati automaticamente.",
+    "declineMatchingHint": "Vengono rifiutate solo le richieste in attesa che corrispondono alla ricerca. Non viene creato alcun link. Le richieste restano nell’elenco come rifiutate; i visitatori non vengono avvisati automaticamente.",
     "declineWaitingAction": "Rifiuta richieste",
     "revoke": "Revocare l’accesso a {{name}}?",
     "revokeHint": "Il link smetterà subito di funzionare. La richiesta, l’accordo accettato e i download resteranno registrati.",

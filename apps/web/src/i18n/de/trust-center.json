@@ -452,6 +452,7 @@
     "declineWaiting_one": "{{number}} wartende Anfrage ablehnen?",
     "declineWaiting_other": "{{number}} wartende Anfragen ablehnen?",
     "declineWaitingHint": "Es werden keine Links erstellt. Die Anfragen bleiben als abgelehnt in der Liste; die Besucher werden nicht automatisch informiert.",
+    "declineMatchingHint": "Nur die wartenden Anfragen, die Ihrer Suche entsprechen, werden abgelehnt. Es werden keine Links erstellt. Die Anfragen bleiben als abgelehnt in der Liste; die Besucher werden nicht automatisch informiert.",
     "declineWaitingAction": "Anfragen ablehnen",
     "revoke": "Zugriff für {{name}} entziehen?",
     "revokeHint": "Der Link wird sofort ungültig. Die Anfrage, die akzeptierte Vereinbarung und die Downloads bleiben dokumentiert.",

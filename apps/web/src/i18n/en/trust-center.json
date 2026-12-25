@@ -452,6 +452,7 @@
     "declineWaiting_one": "Decline {{number}} waiting request?",
     "declineWaiting_other": "Decline {{number}} waiting requests?",
     "declineWaitingHint": "No links are created. The requests stay in the list as declined; the visitors are not told automatically.",
+    "declineMatchingHint": "Only the waiting requests that match your search are declined. No links are created. The requests stay in the list as declined; the visitors are not told automatically.",
     "declineWaitingAction": "Decline requests",
     "revoke": "Revoke access for {{name}}?",
     "revokeHint": "Their link stops working at once. The request, its accepted agreement and its downloads stay on record.",

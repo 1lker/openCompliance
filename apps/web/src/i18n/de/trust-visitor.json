@@ -47,6 +47,7 @@
     "sent": "Bestätigen Sie Ihre Anfrage über die E-Mail in Ihrem Posteingang. Erst danach sieht das Team sie.",
     "title": "Anfrage bestätigen",
     "description": "Das Team sieht Ihre Dokumentenanfrage, sobald Sie sie bestätigen.",
+    "asked": "Sie haben diese Dokumente mit {{email}} angefragt. Das Team sieht Ihre Anfrage, sobald Sie sie bestätigen.",
     "submit": "Anfrage bestätigen",
     "done": "Anfrage gesendet. Bei Genehmigung erhalten Sie einen privaten Link.",
     "invalid": "Wenn Sie bereits bestätigt haben, wurde Ihre Anfrage gesendet. Andernfalls fragen Sie die Dokumente erneut an, um einen neuen Link zu erhalten.",

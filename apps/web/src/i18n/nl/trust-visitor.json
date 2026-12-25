@@ -47,6 +47,7 @@
     "sent": "Controleer je inbox om je aanvraag te bevestigen. Daarna ziet het team deze.",
     "title": "Bevestig je aanvraag",
     "description": "Het team ziet je documentaanvraag zodra je deze bevestigt.",
+    "asked": "Je hebt deze documenten aangevraagd met {{email}}. Het team ziet je aanvraag zodra je deze bevestigt.",
     "submit": "Aanvraag bevestigen",
     "done": "Aanvraag verstuurd. Je krijgt een privélink als deze wordt goedgekeurd.",
     "invalid": "Heb je al bevestigd, dan is je aanvraag verstuurd. Zo niet, vraag de documenten dan opnieuw aan voor een nieuwe link.",

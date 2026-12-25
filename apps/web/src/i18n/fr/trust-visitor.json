@@ -47,6 +47,7 @@
     "sent": "Consultez votre boîte de réception pour confirmer votre demande. L’équipe la verra ensuite.",
     "title": "Confirmer votre demande",
     "description": "L’équipe voit votre demande de documents une fois que vous l’avez confirmée.",
+    "asked": "Vous avez demandé ces documents avec l’adresse {{email}}. L’équipe voit votre demande une fois que vous l’avez confirmée.",
     "submit": "Confirmer la demande",
     "done": "Demande envoyée. Vous recevrez un lien privé si elle est approuvée.",
     "invalid": "Si vous avez déjà confirmé, votre demande a été envoyée. Sinon, demandez à nouveau les documents pour recevoir un nouveau lien.",

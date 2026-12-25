@@ -1,5 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../shared/apiError";
@@ -7,7 +7,7 @@ import { useActionToast } from "../../ui/feedback";
 import { ConfirmDialog, InfoDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { codeFromFragment } from "../../workspace-session/signInLink";
-import { postVisitorRequest } from "./transport";
+import { loadUnconfirmedRequest, postVisitorRequest } from "./transport";
 
 /** What each link of our emails does, by the name its token has in the address. */
 const ENDPOINTS = {
@@ -65,7 +65,16 @@ function LinkDecision({ slug, link, onClose }: {
       toast.done(t(`${action}.done`));
     },
   });
-  const status = change.error instanceof ApiError ? change.error.status : null;
+  // A request names what it asks for before the visitor confirms it.
+  const request = useQuery({
+    queryKey: ["trust-center-unconfirmed-request", slug, token],
+    queryFn: () => loadUnconfirmedRequest(slug, token ?? ""),
+    enabled: action === "request" && Boolean(token),
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+  const error = change.error ?? request.error;
+  const status = error instanceof ApiError ? error.status : null;
   if (!token || status === 400 || status === 404) {
     return (
       <InfoDialog title={t("invalidLink")} closeLabel={t("close")} onClose={onClose}>
@@ -76,14 +85,16 @@ function LinkDecision({ slug, link, onClose }: {
   return (
     <ConfirmDialog
       title={t(`${action}.title`)}
-      description={t(`${action}.description`)}
-      actionLabel={t(`${action}.submit`)}
+      description={request.data ? t("request.asked", { email: request.data.email }) : t(`${action}.description`)}
+      items={request.data?.documents}
+      isChecking={request.isFetching}
+      actionLabel={request.isError ? t("shell-home:shell.retry") : t(`${action}.submit`)}
       actionVariant="primary"
       cancelLabel={t("cancel")}
       onClose={onClose}
       isBusy={change.isPending}
-      onConfirm={() => change.mutate()}
-      error={change.isError ? t(status === 429 ? "rateLimited" : action === "request" ? "request.failure" : "linkFailure") : undefined}
+      onConfirm={() => { if (request.isError) void request.refetch(); else change.mutate(); }}
+      error={error && !request.isFetching ? t(status === 429 ? "rateLimited" : action === "request" ? "request.failure" : "linkFailure") : undefined}
     />
   );
 }

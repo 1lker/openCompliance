@@ -344,6 +344,14 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(access_requests::REQUEST_BODY_LIMIT)),
         )
         .route(
+            "/public/trust-center/{slug}/access-requests/unconfirmed",
+            route_guard::post(
+                Public("The token from the email opens only the request it was sent for, so its visitor sees what they confirm."),
+                access_requests::unconfirmed,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
             "/public/trust-center/{slug}/access-requests/confirm",
             route_guard::post(
                 Public("The single-use email token proves the request came from its address."),

@@ -64,6 +64,7 @@
     "sent": "Check your inbox to confirm your request. The team sees it after that.",
     "title": "Confirm your request",
     "description": "The team sees your request for documents once you confirm it.",
+    "asked": "You asked for these documents as {{email}}. The team sees your request once you confirm it.",
     "submit": "Confirm request",
     "done": "Request sent. You get a private link if it is approved.",
     "invalid": "If you already confirmed, your request was sent. If not, request the documents again to get a new link.",

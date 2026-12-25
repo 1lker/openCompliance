@@ -11,7 +11,7 @@ Configure the [Trust Center address](self-hosting.md#publish-the-trust-center-on
 - **Anyone** lets visitors download the file directly.
 - **On request** lets you review access requests before granting a download.
 
-With [outgoing email](notifications.md), a visitor first confirms the request from an email sent to their address, within 24 hours. Until then it is not on your list, tells nobody, and approves nothing, also for a work domain that is approved on arrival. Without outgoing email, and on a restored copy that nobody confirmed yet, requests reach you unconfirmed.
+With [outgoing email](notifications.md), a visitor first confirms the request from an email sent to their address, within 24 hours. The link shows the address and the documents before they confirm. Until then it is not on your list, tells nobody, and approves nothing, also for a work domain that is approved on arrival. Without outgoing email, and on a restored copy that nobody confirmed yet, requests reach you unconfirmed.
 
 To clear unwanted requests, use the menu beside **Access requests**: it declines every waiting request the list shows, so search for a name or domain first to decline only those. Under **Access to private documents**, **Blocked senders** takes addresses and whole domains. Access requests, questionnaires and subscriptions from them are dropped, and the sender gets the usual answer. Privacy requests still reach you, because people have a right to make them.
 

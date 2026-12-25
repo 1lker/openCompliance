@@ -10,8 +10,8 @@
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, Method, StatusCode},
-    response::Response,
+    http::{HeaderMap, Method, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -296,6 +296,15 @@ pub struct AccessRequestReceived {
 #[serde(deny_unknown_fields)]
 pub struct ConfirmAccessRequest {
     token: String,
+}
+
+/// What a visitor is about to confirm.
+#[derive(Serialize, ToSchema)]
+pub struct UnconfirmedRequest {
+    /// The address that receives the access link.
+    email: String,
+    /// Public titles of the requested documents that are still shared on request.
+    documents: Vec<String>,
 }
 
 /// A visitor's request with every field checked.
@@ -1199,6 +1208,51 @@ async fn ask_to_confirm(
     .await
     .map_err(errors::database_input)?;
     Ok(())
+}
+
+#[utoipa::path(
+    post, path = "/api/public/trust-center/{slug}/access-requests/unconfirmed",
+    operation_id = "readUnconfirmedTrustCenterAccessRequest",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    request_body = ConfirmAccessRequest,
+    responses(
+        (status = 200, description = "What the visitor is about to confirm; nothing changes", body = UnconfirmedRequest),
+        (status = 400, description = "Invalid request", body = crate::ApiError),
+        (status = 404, description = "Unknown, expired or used link, or none of the documents is still shared on request", body = crate::ApiError)
+    )
+)]
+pub async fn unconfirmed(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    payload: Result<Json<ConfirmAccessRequest>, JsonRejection>,
+) -> Result<impl IntoResponse, AppError> {
+    public_slug(&state, &slug)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let digest = access::digest_token(&input.token).ok_or_else(not_found)?;
+    let (email, documents): (String, Vec<String>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT u.requester_email, ARRAY(
+                 SELECT d.public_title FROM trust_center_documents d
+                 WHERE d.workspace_id = u.workspace_id AND u.request->'documentIds' ? d.id
+                   AND d.withdrawn_at IS NULL AND d.access = 'on_request'
+                 ORDER BY lower(d.public_title), d.id)
+             FROM trust_center_unconfirmed_requests u
+             WHERE u.workspace_id = $1 AND u.token_digests @> ARRAY[$2::bytea]
+               AND u.requested_at > statement_timestamp() - interval '24 hours' AND {}",
+        super::is_public_sql("$1")
+    )))
+    .bind(&slug)
+    .bind(digest.as_slice())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    if documents.is_empty() {
+        return Err(not_found());
+    }
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(UnconfirmedRequest { email, documents }),
+    ))
 }
 
 #[utoipa::path(

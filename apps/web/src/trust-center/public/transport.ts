@@ -274,7 +274,7 @@ export async function loadPublicTrustCenter(slug: string, signal?: AbortSignal):
   return data;
 }
 
-type VisitorEndpoint = "questionnaires" | "access-requests" | "access-requests/confirm" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
+type VisitorEndpoint = "questionnaires" | "access-requests" | "access-requests/unconfirmed" | "access-requests/confirm" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
 type VisitorInput<E extends VisitorEndpoint> =
   paths[`/api/public/trust-center/{slug}/${E}`]["post"]["requestBody"]["content"]["application/json"];
 
@@ -310,6 +310,16 @@ export async function requestTrustCenterAccess(slug: string, input: VisitorInput
   const response = await sendVisitorRequest(slug, "access-requests", input);
   const answer: unknown = await response.json().catch(() => undefined);
   return isRecord(answer) && answer.confirmByEmail === true;
+}
+
+/** Reads what the link from the email confirms: the address and the documents it asked for. */
+export async function loadUnconfirmedRequest(slug: string, token: string): Promise<{ email: string; documents: string[] }> {
+  const answer: unknown = await (await sendVisitorRequest(slug, "access-requests/unconfirmed", { token })).json();
+  if (!isRecord(answer) || typeof answer.email !== "string" || !Array.isArray(answer.documents)
+    || !answer.documents.every((title) => typeof title === "string")) {
+    throw new Error("Invalid Trust Center request");
+  }
+  return { email: answer.email, documents: answer.documents };
 }
 
 function grantPath(slug: string, token: string): string {

@@ -114,8 +114,8 @@ export default function AccessRequestsSection({
   onNewLink: (request: TrustCenterAccessRequest) => void;
   onRevoke: (request: TrustCenterAccessRequest) => void;
   onErase: (request: TrustCenterAccessRequest) => void;
-  /** Declines every waiting request the search shows. */
-  onDeclineWaiting: (requests: readonly TrustCenterAccessRequest[]) => void;
+  /** Declines every waiting request the search shows; `searching` tells that others may be left out. */
+  onDeclineWaiting: (requests: readonly TrustCenterAccessRequest[], searching: boolean) => void;
 }) {
   const { t } = useTranslation("trust-center");
   const search = useListSearch(t("searchRequests"));
@@ -138,7 +138,7 @@ export default function AccessRequestsSection({
             label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
             variant: "destructive",
             isDisabled: busy,
-            onClick: () => onDeclineWaiting(waiting),
+            onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
           }]}
         />
       ) : undefined}

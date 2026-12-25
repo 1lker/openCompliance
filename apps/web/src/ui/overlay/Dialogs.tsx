@@ -384,6 +384,8 @@ export type ConfirmDialogProps = {
   title: string;
   /** Consequence sentence(s) describing what changes and what stays. */
   description: ReactNode;
+  /** The records the action touches, one per line, where the title only counts them. */
+  items?: readonly string[];
   actionLabel: string;
   actionVariant?: "primary" | "destructive";
   cancelLabel?: string;
@@ -408,6 +410,7 @@ export function ConfirmDialog({
   onClose,
   title,
   description,
+  items,
   actionLabel,
   actionVariant,
   cancelIsBack,
@@ -420,6 +423,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const itemsId = useId();
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
     effectiveOpen,
@@ -433,7 +437,7 @@ export function ConfirmDialog({
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
-    { title, description, actionLabel, actionVariant, cancelLabel, cancelIsBack, error },
+    { title, description, items, actionLabel, actionVariant, cancelLabel, cancelIsBack, error },
     renderedOpen,
   );
 
@@ -466,7 +470,7 @@ export function ConfirmDialog({
       purpose="form"
       role="alertdialog"
       aria-labelledby={renderedOpen ? titleId : undefined}
-      aria-describedby={renderedOpen ? descriptionId : undefined}
+      aria-describedby={renderedOpen ? `${descriptionId}${retained.items?.length ? ` ${itemsId}` : ""}` : undefined}
     >
       {renderedOpen ? (
         <OverlayPresenceReset>
@@ -476,6 +480,13 @@ export function ConfirmDialog({
                 <VStack gap={3}>
                   <Heading level={2} id={titleId}>{retained.title}</Heading>
                   <Text id={descriptionId} color="secondary">{retained.description}</Text>
+                  {retained.items && retained.items.length > 0 && (
+                    <VStack gap={1} id={itemsId} role="list">
+                      {retained.items.map((item, index) => (
+                        <div key={`${index}-${item}`} role="listitem"><Text wordBreak="break-word"><bdi>{item}</bdi></Text></div>
+                      ))}
+                    </VStack>
+                  )}
                   {retained.error && <Banner status="error" role="alert" title={retained.error} />}
                 </VStack>
               </LayoutContent>

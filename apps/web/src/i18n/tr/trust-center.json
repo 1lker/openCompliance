@@ -452,6 +452,7 @@
     "declineWaiting_one": "Bekleyen {{number}} talep reddedilsin mi?",
     "declineWaiting_other": "Bekleyen {{number}} talep reddedilsin mi?",
     "declineWaitingHint": "Bağlantı oluşturulmaz. Talepler listede reddedilmiş olarak kalır. Ziyaretçilere otomatik bildirim gönderilmez.",
+    "declineMatchingHint": "Yalnızca aramanızla eşleşen bekleyen talepler reddedilir. Bağlantı oluşturulmaz. Talepler listede reddedilmiş olarak kalır. Ziyaretçilere otomatik bildirim gönderilmez.",
     "declineWaitingAction": "Talepleri reddet",
     "revoke": "{{name}} için erişim iptal edilsin mi?",
     "revokeHint": "Bağlantı hemen geçersiz olur. Talep, kabul edilen sözleşme ve indirme kayıtları saklanır.",

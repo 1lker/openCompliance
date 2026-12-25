@@ -64,6 +64,7 @@
     "sent": "Talebinizi onaylamak için gelen kutunuza bakın. Ekip talebi bundan sonra görür.",
     "title": "Talebinizi onaylayın",
     "description": "Ekip belge talebinizi siz onayladıktan sonra görür.",
+    "asked": "Bu belgeleri {{email}} adresiyle talep ettiniz. Ekip talebinizi siz onayladıktan sonra görür.",
     "submit": "Talebi onayla",
     "done": "Talep gönderildi. Onaylanırsa size özel bir bağlantı gelir.",
     "invalid": "Zaten onayladıysanız talebiniz gönderildi. Onaylamadıysanız yeni bir bağlantı almak için belgeleri yeniden isteyin.",

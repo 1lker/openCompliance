@@ -47,6 +47,7 @@
     "sent": "Revisa tu bandeja de entrada para confirmar la solicitud. El equipo la verá después.",
     "title": "Confirma tu solicitud",
     "description": "El equipo verá tu solicitud de documentos cuando la confirmes.",
+    "asked": "Has pedido estos documentos con {{email}}. El equipo verá tu solicitud cuando la confirmes.",
     "submit": "Confirmar solicitud",
     "done": "Solicitud enviada. Recibirás un enlace privado si se aprueba.",
     "invalid": "Si ya confirmaste, tu solicitud se envió. Si no, vuelve a pedir los documentos para recibir un enlace nuevo.",
