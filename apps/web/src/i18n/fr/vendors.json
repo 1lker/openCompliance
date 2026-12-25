@@ -273,6 +273,7 @@
   "recordReview": "Enregistrer l’examen",
   "startReview": "Lancer l’examen",
   "editDetails": "Modifier les détails",
+  "addDetails": "Ajouter les détails",
   "assessRisk": "Apprécier le risque",
   "reopenVendor": "Rouvrir la fiche",
   "offboard": "Mettre fin à la relation",
@@ -419,6 +420,7 @@
   "vendor_not_proposed": "Une décision d’approbation existe déjà pour ce fournisseur.",
   "approval_required": "Approuvez le fournisseur avant de le marquer comme actif.",
   "tier_required": "Répondez aux questions sur le niveau avant d’enregistrer un examen.",
+  "vendor_details_required": "Indiquez d’abord les données que reçoit ce fournisseur, son rôle dans le traitement et son pays.",
   "role_not_allowed": "Votre rôle ne permet pas de modifier les fournisseurs.",
   "review_date_in_future": "La date de l’examen ne peut pas être dans le futur.",
   "review_evidence_required": "L’examen doit porter sur les éléments requis pour le niveau de ce fournisseur.",
@@ -687,7 +689,9 @@
     "overdueFindings": "Constats en retard",
     "openFindings": "Constats ouverts",
     "closedFindings": "Constats clos",
-    "late": "En retard"
+    "late": "En retard",
+    "noDetails": "Les informations sur ce fournisseur sont incomplètes.",
+    "detailsWhy": "Le niveau et l’approbation nécessitent les données partagées, le rôle dans le traitement et le pays."
   },
   "signalChanges": {
     "title": "Ce qui a changé",
@@ -758,8 +762,8 @@
       "not_read_yet": "La prochaine exécution de {{provider}} lira sa liste d’applications."
     }
   },
-  "signalsMetLead": "Signaux satisfaits : {{met}} sur {{total}}.",
-  "signalsNotMet": "Non satisfaits : {{names}}.",
+  "signalsMetLead": "Signaux satisfaits : {{met}} sur {{total}}.",
+  "signalsNotMet": "Non satisfaits : {{names}}.",
   "signalsPartlyUnread": "Certains signaux non relevés",
   "signalNotRead": "Non relevé"
 }

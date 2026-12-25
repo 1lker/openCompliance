@@ -24,6 +24,7 @@ mod offboarding;
 mod policy_acknowledgement_follow_ups;
 mod policy_acknowledgements;
 mod policy_approvals;
+mod policy_exceptions;
 mod policy_reviews;
 mod policy_steps;
 mod privacy_approvals;
@@ -116,6 +117,8 @@ pub const SOURCES: &[&Source] = &[
     &policy_reviews::SOURCE,
     &policy_steps::PUBLICATIONS,
     &policy_steps::CHANGES,
+    &policy_exceptions::DECISIONS,
+    &policy_exceptions::ENDING,
     &document_signatures::POLICIES,
     &document_signatures::REQUESTS,
     &privacy_approvals::SOURCE,

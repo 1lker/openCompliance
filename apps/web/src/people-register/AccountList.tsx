@@ -8,11 +8,12 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { systemName } from "../access-reviews/accountText";
+import { systemName, unnamedMembers } from "../access-reviews/accountText";
 import { inlineCount, translate } from "../i18n/people";
 import { workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
@@ -37,6 +38,7 @@ import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
+import { truncateMiddle } from "../ui/truncate";
 import type { AccountFilter, SystemAccount, SystemAccountSummary } from "./accountsTransport";
 import { SourceNotices, systemsText } from "./AccountParts";
 import { ACCOUNT_FILTERS } from "./listFilters";
@@ -71,13 +73,15 @@ const COUNTS: readonly { show: AccountFilter; count: keyof SystemAccountSummary 
   { show: "ended", count: "ended" },
 ];
 
-/** Whose account it is, else the name the system gives it, else its login. */
+/** Whose account it is, else what the system calls it: a group, its name, or its login. */
 function accountTitle(account: SystemAccount): string {
-  return account.person?.displayName ?? account.displayName ?? account.account;
+  return account.person?.displayName ?? unnamedMembers(account)?.kind ?? account.displayName ?? account.account;
 }
 
 /** The account's login where the row's name does not tell it: it is neither the title nor the person's own email. */
 function otherLogin(account: SystemAccount): string | null {
+  const group = unnamedMembers(account);
+  if (group) return group.isId ? truncateMiddle(group.name) : group.name;
   return account.account === accountTitle(account) || account.account.toLowerCase() === account.person?.email?.toLowerCase()
     ? null : account.account;
 }
@@ -103,7 +107,7 @@ function AccountMark({ account }: { account: SystemAccount }) {
     return account.person.leftOn ? <StatusMark form="attention" label={t("accountList.personLeft")} /> : null;
   }
   return (
-    <StatusMark form="plain" label={t(account.state === "blocked" ? "accountList.blocked" : "accountList.closed")}
+    <StatusMark form={account.state === "unlisted" && account.person?.leftOn ? "attention" : "plain"} label={t(`accountList.${account.state}`)}
       detail={account.endedAt ? <DateText value={account.endedAt} /> : undefined} />
   );
 }
@@ -162,7 +166,7 @@ export default function AccountList({
                 open(account.id);
               }}
             >
-              {account.person ? <PersonTitle name={accountTitle(account)} /> : <bdi>{accountTitle(account)}</bdi>}
+              <PersonTitle name={accountTitle(account)} plain={account.person ? undefined : unnamedMembers(account) ? "group" : "person"} />
             </Link>
           )}
           status={<AccountMark account={account} />}
@@ -325,9 +329,10 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
   hasNavigation: boolean;
 }) {
   const { t } = useTranslation("people");
+  const group = account && unnamedMembers(account);
   return (
     <PeekPanel
-      title={account ? account.account : t("accountList.account")}
+      title={account ? group?.kind ?? account.account : t("accountList.account")}
       subtitle={account && systemName(account.provider)}
       isOpen
       wholeTimes
@@ -360,6 +365,9 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
                 ? <StatusMark form="attention" label={t("accountList.stateOpen")} />
                 : <Text>{t("accountList.stateOpen")}</Text>}
           </MetadataListItem>
+          {account.state === "unlisted" && (
+            <MetadataListItem label={t("accountList.endedOn")}><Text>{t("accountList.endedUnclear")}</Text></MetadataListItem>
+          )}
           {account.state === "blocked" && !account.endedAt && (
             <MetadataListItem label={t("accountList.endedOn")}><Text>{t("accountList.endedBefore")}</Text></MetadataListItem>
           )}
@@ -377,6 +385,11 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
           <MetadataListItem label={t(account.provider === CONSOLE_SIGN_IN_ONLY ? "accountList.lastConsoleSignIn" : "accountList.lastActivity")}>
             {account.lastActivity ? <DateText value={account.lastActivity} withTime /> : <Text>{t("accountList.notReported")}</Text>}
           </MetadataListItem>
+          {group && (
+            <MetadataListItem label={t("accountList.account")}>
+              {group.isId ? <Identifier value={group.name} label={t("accountList.groupId")} /> : <Text wordBreak="break-word">{group.name}</Text>}
+            </MetadataListItem>
+          )}
           {account.email && account.email !== account.account && (
             <MetadataListItem label={t("accountList.email")}><Text wordBreak="break-word">{account.email}</Text></MetadataListItem>
           )}
