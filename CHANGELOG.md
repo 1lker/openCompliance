@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Setup check**, `check-deployment` and the end of `sudo opencompliance update` say when the app signs in to the
+  bundled database as its superuser, as installs from 0.3.1 and earlier do, and name the step that changes it. The
+  update itself changes nothing. The guide also says how to go back
+  ([Rights of the app](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
 - The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
   **Export CSV** before.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
