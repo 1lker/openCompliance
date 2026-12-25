@@ -116,8 +116,8 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
 }
 
 /// The canonical web path of each connector's screen: its identifier with dashes, so a new connector's
-/// notice opens its own screen without an entry here.
-pub(crate) fn provider_connection_path(provider: Provider) -> String {
+/// notice opens its own screen without an entry here. A test compares every one with the web app's paths.
+pub fn provider_connection_path(provider: Provider) -> String {
     match provider {
         Provider::EmailDomain => "/email-domains".to_owned(),
         _ => format!("/{}", provider.as_str().replace('_', "-")),
