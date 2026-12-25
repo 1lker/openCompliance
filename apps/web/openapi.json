@@ -116724,6 +116724,25 @@
           }
         }
       },
+      "ActiveHandoffReport": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Report"
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingTitle"
+            ],
+            "properties": {
+              "findingTitle": {
+                "type": "string",
+                "description": "The title of the finding the report belongs to. A withdrawn report has none here: the audit\nteam no longer sees it."
+              }
+            }
+          }
+        ]
+      },
       "ActivityCommentKind": {
         "type": "string",
         "description": "Activity also retains comments made before tests stopped taking comments.",
@@ -166101,7 +166120,7 @@
       "HandoffReport": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/Report"
+            "$ref": "#/components/schemas/ActiveHandoffReport"
           },
           {
             "$ref": "#/components/schemas/WithdrawnHandoffReport"

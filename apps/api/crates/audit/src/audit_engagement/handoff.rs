@@ -479,8 +479,18 @@ struct OmittedSelectedCheck {
 #[derive(Serialize, ToSchema)]
 #[serde(untagged)]
 enum HandoffReport {
-    Active(Box<Report>),
+    Active(Box<ActiveHandoffReport>),
     Withdrawn(WithdrawnHandoffReport),
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ActiveHandoffReport {
+    /// The title of the finding the report belongs to. A withdrawn report has none here: the audit
+    /// team no longer sees it.
+    finding_title: String,
+    #[serde(flatten)]
+    report: Report,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -837,7 +847,18 @@ async fn collect_handoff(
                     let mut report =
                         selected_report(tx, member, &engagement, &finding_id, &report_id).await?;
                     crate::people::as_seen_by(crate::access::Role::Reviewer, [&mut report]);
-                    reports.push(HandoffReport::Active(Box::new(report)));
+                    let finding_title = sqlx::query_scalar(
+                        "SELECT title FROM external_findings WHERE workspace_id = $1 AND id = $2",
+                    )
+                    .bind(&member.workspace_id)
+                    .bind(&finding_id)
+                    .fetch_one(&mut **tx)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                    reports.push(HandoffReport::Active(Box::new(ActiveHandoffReport {
+                        finding_title,
+                        report,
+                    })));
                 }
             }
         }
@@ -1648,7 +1669,7 @@ pub async fn export(
         &handoff_summary::Facts {
             engagement: &header,
             exported_at,
-            exported_by: display_name.as_deref().unwrap_or(&member.member_id),
+            exported_by: &handoff_summary::person(display_name.as_deref(), &member.member_id),
             not_included: selected_sections.not_included_note.as_deref(),
         },
     )
