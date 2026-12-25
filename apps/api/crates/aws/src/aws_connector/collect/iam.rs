@@ -356,7 +356,13 @@ pub(crate) fn access_keys_rotated(
                     let age = key_age_days(rotated, now);
                     if age > most {
                         failures.push(Failure::of(
-                            format!("iam-user/{}/access-key-{slot}", user.name),
+                            // The report gives a slot, not a key ID. The date keeps an exception
+                            // from covering another key that takes the slot later.
+                            format!(
+                                "iam-user/{}/access-key-{slot}/{}",
+                                user.name,
+                                rotated.format("%Y-%m-%dT%H:%M:%SZ")
+                            ),
                             name.clone(),
                             format!(
                                 "{name}: active and last replaced on {}, {age} days ago.",
