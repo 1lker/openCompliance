@@ -430,6 +430,34 @@ impl Fixture {
         }
     }
 
+    /// Says that the run `run` left out everything the failure `failure` names.
+    async fn left_out(&self, failure: &str, run: &str) {
+        for sql in [
+            "UPDATE connector_check_records SET record='{\"failingResources\":[{\"id\":\"trial\"}]}'
+             WHERE workspace_id=$1 AND check_id=$2 AND $3<>''",
+            "WITH listed AS (
+                 INSERT INTO assets (workspace_id,kind,provider,source,provider_id,name,state,
+                                     details,first_seen_at,last_seen_at,changed_at)
+                 VALUES ($1,'system','aws','example',$2,$2,'active','{}',now(),now(),now())
+                 RETURNING id
+             ), decided AS (
+                 INSERT INTO asset_events (workspace_id,asset_id,at,event,after,member_id)
+                 SELECT $1,id,now(),'left_out_of_tests','{\"reason\":\"A trial.\"}','operator' FROM listed
+                 RETURNING asset_id,id
+             )
+             INSERT INTO connector_check_left_out (workspace_id,check_id,asset_id,event_id,failed)
+             SELECT $1,$3,asset_id,id,'[\"trial\"]' FROM decided",
+        ] {
+            sqlx::query(sql)
+                .bind(&self.workspace)
+                .bind(failure)
+                .bind(run)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
+    }
+
     /// A long-standing control checked by `rule`, with evidence of its own, so that only the test
     /// can keep its requirement from being met.
     async fn evidenced_control(&self, rule: &str) -> i64 {
@@ -820,6 +848,45 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         assert_eq!(status, StatusCode::OK, "{then}");
         assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
     }
+    // A failure ends without a pass once all that failed is left out of the tests, and the link
+    // then counts neither as failed nor as passed.
+    f.next_run_on("pinned", "failed-again", "failed", 0).await;
+    f.next_run_on("pinned", "emptied", "not_applicable", 0)
+        .await;
+    for (step, failed, result) in [
+        ("deleted", 1, ",failed,"),
+        ("left out", 0, ",not_applicable,"),
+    ] {
+        if failed == 0 {
+            f.left_out("failed-again", "emptied").await;
+        }
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        let health = &read["health"];
+        assert_eq!(health["failedChecks"], failed, "{step}: {health}");
+        assert_eq!(health["passedChecks"], 0, "{step}: {health}");
+        let framework = f.read(&f.app).await;
+        let checks = &framework["readiness"]["checks"];
+        assert_eq!(
+            [&checks["met"], &checks["total"]],
+            [&json!(0), &json!(failed)],
+            "{step}"
+        );
+        let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
+        let newer = &links["links"][0]["newerResult"];
+        assert_eq!(newer["replacesPass"], failed == 1, "{step}: {newer}");
+        let zip = f.exported(control, None).await;
+        let row = zip
+            .lines()
+            .find(|line| line.contains(",Check result,"))
+            .unwrap();
+        assert!(row.contains(result), "{step}: {row}");
+    }
 
     // A linked failure and the later runs on its target are one result of the control's own test,
     // wherever they are counted: the failure stands until a run proves it fixed.
@@ -902,6 +969,25 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     assert!(zip.contains("The later run passed, but it no longer counts"));
     f.next_run_on("pinned", "broken", "failed", 0).await;
     counted("broken", [1, 0, 0]).await;
+    f.next_run_on("pinned", "left-out", "not_applicable", 0)
+        .await;
+    counted("not left out yet", [1, 0, 0]).await;
+    f.left_out("broken", "left-out").await;
+    let (_, read) = call(
+        &f.app,
+        &format!("/api/controls/{control}/tests"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(read["health"]["failedChecks"], 0, "{read}");
+    assert_eq!(read["health"]["passedChecks"], 0, "{read}");
+    // An unreadable run is no failure, and a pass since then speaks for what is still tested.
+    f.next_run_on("pinned", "unread-last", "insufficient_evidence", 0)
+        .await;
+    counted("unread-last", [0, 1, 0]).await;
+    f.next_run_on("pinned", "passed-last", "passed", 0).await;
+    counted("passed-last", [0, 0, 1]).await;
 
     // A period's own test results: a target that had nothing left to test does not bring back its
     // earlier pass, and a pass that was too old at the end of the period says so.

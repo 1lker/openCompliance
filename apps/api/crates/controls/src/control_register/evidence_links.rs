@@ -22,8 +22,8 @@ use crate::{
     access::{self, Member},
     check_review, check_review_store as reviews,
     checks::{
-        CheckStatus, LaterResults, NewerResult, SelfReportedSource, later_result,
-        later_result_counts, newer_result_json,
+        CheckStatus, LaterResults, NewerResult, SelfReportedSource, failure_ended_untested,
+        later_result, later_result_counts, newer_result_json,
     },
     errors,
     people::{PersonRef, person_sql},
@@ -60,8 +60,11 @@ const LINK_SELECT: &str = concat!(
 ///   the place of a failure only once that failure is proven fixed (`connector_check_fixed_by`);
 /// - a later insufficient result takes the place of an insufficient one, and of a failure proven fixed
 ///   unless a newer failure stands;
-/// - one that was not applicable tested nothing and takes the place of none: the latest failure or
-///   pass before it still speaks.
+/// - one that was not applicable tested nothing, so the latest failure or pass before it still
+///   speaks. It takes the place of a failure only when everything that failed is left out of the tests
+///   ([`failure_ended_untested`]), and the link then counts as not applicable, never as passed. It
+///   read everything, though, so after a failure proven fixed an insufficient result before it counts
+///   no longer.
 ///
 /// A failure proven fixed never speaks again. When no later result counts, for example because the
 /// pass is too old or its source is disconnected, the link counts as insufficient evidence.
@@ -111,17 +114,33 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
                  LIMIT 1
              ) fixed ON TRUE
              LEFT JOIN LATERAL (
+                 SELECT ended.* FROM (
+                     SELECT CASE WHEN answer.status = 'failed' AND {answer_counts} THEN answer.check_id
+                                 WHEN {link}.result = 'failed' AND fixed.check_id IS NULL
+                                 THEN {link}.check_id END AS check_id
+                 ) failure
+                 CROSS JOIN LATERAL ({ended}) ended
+                 WHERE failure.check_id IS NOT NULL
+             ) ended ON TRUE
+             LEFT JOIN LATERAL (
                  SELECT 1 AS place, newest.check_id, newest.status, newest.checked_at
                  WHERE newest.status = 'insufficient_evidence'
-                   AND ({link}.result = 'insufficient_evidence'
+                   AND ({link}.result = 'insufficient_evidence' OR ended.check_id IS NOT NULL
                         OR (fixed.check_id IS NOT NULL
                             AND (answer.status = 'failed' AND {answer_counts}) IS NOT TRUE))
                  UNION ALL
-                 SELECT 2, answer.check_id, answer.status, answer.checked_at
-                 WHERE answer.check_id IS NOT NULL AND {answer_counts}
-                   AND ({link}.result <> 'failed' OR answer.status = 'failed' OR fixed.check_id IS NOT NULL)
+                 SELECT 2, ended.check_id, 'not_applicable', ended.checked_at
+                 WHERE ended.check_id IS NOT NULL
+                   -- A pass since then speaks for what is still tested.
+                   AND (answer.status = 'passed' AND answer.checked_at > ended.checked_at
+                        AND {answer_counts}) IS NOT TRUE
                  UNION ALL
-                 SELECT 3, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
+                 SELECT 3, answer.check_id, answer.status, answer.checked_at
+                 WHERE answer.check_id IS NOT NULL AND {answer_counts}
+                   AND ({link}.result <> 'failed' OR answer.status = 'failed' OR fixed.check_id IS NOT NULL
+                        OR ended.check_id IS NOT NULL)
+                 UNION ALL
+                 SELECT 4, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
                         COALESCE(pass.checked_at, fixed.checked_at)
                  WHERE fixed.check_id IS NOT NULL
                  ORDER BY 1 LIMIT 1
@@ -130,6 +149,7 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
         newest = later(LaterResults::Any),
         answer = later(LaterResults::Answers),
         pass = later(LaterResults::Passes),
+        ended = failure_ended_untested(&workspace, "failure.check_id", before),
         answer_counts = later_result_counts(&workspace, "answer", before),
     )
 }

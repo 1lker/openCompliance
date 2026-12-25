@@ -84,7 +84,8 @@ pub(super) struct Evidence {
     pub(super) coverage: Option<String>,
     /// The result it had when it was attached, for a check.
     pub(super) attached_result: Option<String>,
-    /// The later run passed, but its pass is too old to count or its source is disconnected.
+    /// The later run passed, but its pass does not count: it is too old, its source is disconnected, or
+    /// its target or test does not count in the workspace.
     pub(super) pass_lapsed: bool,
     /// When the later run that took the place of the attached result ended.
     pub(super) replaced_at: Option<DateTime<Utc>>,

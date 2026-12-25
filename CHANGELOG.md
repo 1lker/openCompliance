@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Fixed: a linked result could stay failed after its resource was left out of the tests.** When a test result linked
+  to a control failed later and everything that failed was then left out of the tests, the control read failed until a
+  run passed, which might never happen. The linked result now counts as not applicable from that run on, as the task on
+  the failure already did, and never as passed. Trends reads past days the same way, so earlier days can change after
+  the update. In the evidence ZIP, the note on a later pass that no longer counts also names a target or test that does
+  not count in the workspace.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
