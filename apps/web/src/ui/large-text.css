@@ -84,7 +84,7 @@
    * The actions at the foot of a register: each on a line of its own, and a long name takes two lines instead of
    * leaving the screen. The shared rule that keeps a stretched button on one line is more specific than any rule here.
    */
-  .oc-register-actions .oc-actions > button:not([aria-haspopup="menu"]) {
+  .oc-register-actions .oc-actions > :is(button:not([aria-haspopup="menu"]), a.astryx-button) {
     flex: 1 1 100% !important;
     min-inline-size: 0 !important;
     block-size: auto;
@@ -93,8 +93,9 @@
     white-space: normal;
   }
 
-  .oc-register-actions .oc-actions > button > span:first-child span {
+  .oc-register-actions .oc-actions > :is(button, a.astryx-button) > span:first-child span {
     white-space: normal;
+    text-align: center;
   }
 
   /* The two buttons of a confirmation or side panel: the width goes to the words, and the corners clear several lines. */
