@@ -16,7 +16,7 @@ use super::{
     fanout, inbox,
     message::Message,
     notice_mail, still_open,
-    store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
+    store::{self, Claimed, EMAIL, NewDelivery, Recent, SLACK, TEAMS, WEBHOOK},
     transport::{self, AttemptOutcome, DestinationSend, Failure},
     unsubscribe,
 };
@@ -119,27 +119,42 @@ async fn deliver_all_due(
     Ok(())
 }
 
-/// The messages sent lately: when each ended, its workspace and how long it took.
+/// What was sent since the worker last had nothing to do.
 #[derive(Default)]
-struct SendingTimes(Vec<(Instant, String, Duration)>);
+struct SendingTimes {
+    /// The messages within [`SENDING_WINDOW`]: when each ended, its workspace and how long it took.
+    messages: Vec<(Instant, String, Duration)>,
+    /// When each workspace was served last.
+    served: HashMap<String, Instant>,
+}
 
 impl SendingTimes {
     fn add(&mut self, workspace: String, took: Duration) {
-        self.0
+        let now = Instant::now();
+        self.messages
             .retain(|(ended, ..)| ended.elapsed() < SENDING_WINDOW);
-        self.0.push((Instant::now(), workspace, took));
+        self.served.insert(workspace.clone(), now);
+        self.messages.push((now, workspace, took));
     }
 
-    /// The workspaces that used more than their [share](SENDING_SHARE), the least first.
-    fn over_share(&self) -> Vec<&str> {
+    /// The workspaces within their [share](SENDING_SHARE), the one served longest ago first, then
+    /// the others, the one that used the least first.
+    fn recent(&self) -> Recent<'_> {
         let mut used: HashMap<&str, Duration> = HashMap::new();
-        for (_, workspace, took) in &self.0 {
+        for (_, workspace, took) in &self.messages {
             *used.entry(workspace).or_default() += *took;
         }
         used.retain(|_, took| *took > SENDING_SHARE);
-        let mut over: Vec<_> = used.into_iter().collect();
-        over.sort_by_key(|(_, took)| *took);
-        over.into_iter().map(|(workspace, _)| workspace).collect()
+        let mut turns: Vec<_> = self
+            .served
+            .iter()
+            .map(|(workspace, served)| (used.get(workspace.as_str()), served, workspace.as_str()))
+            .collect();
+        turns.sort_unstable();
+        Recent {
+            over_share: turns.iter().map(|(over, ..)| over.is_some()).collect(),
+            workspaces: turns.into_iter().map(|(.., workspace)| workspace).collect(),
+        }
     }
 }
 
@@ -1054,7 +1069,7 @@ async fn deliver_page(
     loop {
         // After a failure nothing more is claimed, and what is under way still ends and is recorded.
         while result.is_ok() && attempted < PAGE_SIZE && busy.len() < WORKSPACES_AT_ONCE {
-            match claim_next(pool, workspace, &busy, &times.over_share()).await {
+            match claim_next(pool, workspace, &busy, &times.recent()).await {
                 Ok(Some(delivery)) => {
                     attempted += 1;
                     busy.push(delivery.workspace_id.clone());
@@ -1078,10 +1093,10 @@ async fn claim_next(
     pool: &PgPool,
     workspace: Option<&str>,
     busy: &[String],
-    last: &[&str],
+    recent: &Recent<'_>,
 ) -> Result<Option<Claimed>, sqlx::Error> {
     let mut connection = pool.acquire().await?;
-    store::claim_next(&mut connection, workspace, busy, last, LEASE_SECONDS).await
+    store::claim_next(&mut connection, workspace, busy, recent, LEASE_SECONDS).await
 }
 
 /// Sends one claimed delivery and records how it ended. Returns the workspace it was for and how

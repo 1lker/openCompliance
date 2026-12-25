@@ -1215,8 +1215,8 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
             assert_eq!((last.2.as_str(), last.3), ("sent", 1), "{workspace}");
         }
 
-        // Destinations that answer late take every turn once, then the quick one goes first although
-        // its message is the newest.
+        // Destinations that answer late take every turn once, then the quick one gets one of the
+        // next although its message is the newest. Those start together, so their order is chance.
         let mut late = Vec::new();
         for number in 0..4 {
             let workspace = unique("ws-late");
@@ -1250,7 +1250,10 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
                 .unwrap();
         assert_eq!(attempted, 9);
         let asked = asked.lock().unwrap().clone();
-        assert_eq!(asked[4], "prompt.northwind.example", "{asked:?}");
+        assert!(
+            asked[4..8].contains(&"prompt.northwind.example".to_owned()),
+            "{asked:?}"
+        );
 
         // Pause installation -> worker halts and post_collecting routes return 409 collection_paused.
         let (_, created) = call_method(

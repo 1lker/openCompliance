@@ -401,16 +401,25 @@ pub(crate) struct Claimed {
     pub(crate) now_epoch: i64,
 }
 
+/// The workspaces served lately, in the order in which they get their next turn, and which of them
+/// used more than their share of the sending time.
+#[derive(Default)]
+pub(crate) struct Recent<'a> {
+    pub(crate) workspaces: Vec<&'a str>,
+    pub(crate) over_share: Vec<bool>,
+}
+
 /// Leases the next delivery that is due, in one workspace or in all but the `busy` ones, and counts
 /// the attempt. The lease covers that one attempt only, so it cannot run out while earlier messages
-/// are sent, and two workers never send the same delivery while it runs. A workspace with a message
-/// that did not arrive and waits for its next attempt comes after the others, and those in `last`
-/// come after all, in their order.
+/// are sent, and two workers never send the same delivery while it runs. The workspaces over their
+/// share come last, in the order of `recent`. Before them, a workspace with a message that did not
+/// arrive and waits for its next attempt comes after the others, and those in `recent` follow the
+/// ones that are not, in its order.
 pub(crate) async fn claim_next(
     connection: &mut PgConnection,
     workspace: Option<&str>,
     busy: &[String],
-    last: &[&str],
+    recent: &Recent<'_>,
     lease_seconds: i32,
 ) -> Result<Option<Claimed>, sqlx::Error> {
     sqlx::query_as(
@@ -418,6 +427,8 @@ pub(crate) async fn claim_next(
          SET attempts = d.attempts + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $1)
          FROM (SELECT workspace_id, id FROM notification_deliveries candidate
+               LEFT JOIN unnest($4::text[], $5::boolean[]) WITH ORDINALITY
+                   recent (workspace, over_share, place) ON recent.workspace = workspace_id
                WHERE (candidate.record_key IS NULL OR NOT EXISTS (
                     SELECT FROM notification_deliveries prior
                     WHERE prior.workspace_id = candidate.workspace_id
@@ -428,13 +439,13 @@ pub(crate) async fn claim_next(
                  AND ($2::text IS NULL OR workspace_id = $2)
                  AND workspace_id <> ALL($3)
                  AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
-               ORDER BY COALESCE(array_position($4, workspace_id), 0), workspace_id IN (
+               ORDER BY CASE WHEN over_share THEN place END NULLS FIRST, workspace_id IN (
                    SELECT waiting.workspace_id FROM notification_deliveries waiting
                    WHERE waiting.status = 'pending'
                      AND waiting.next_attempt_at > statement_timestamp()
-               ), next_attempt_at, id
+               ), place NULLS FIRST, next_attempt_at, id
                LIMIT 1
-               FOR UPDATE SKIP LOCKED) due
+               FOR UPDATE OF candidate SKIP LOCKED) due
          WHERE d.workspace_id = due.workspace_id AND d.id = due.id
          RETURNING d.workspace_id, d.id, d.channel, d.recipient_member_id, d.destination_id,
                    d.destination_name_snapshot, d.message, d.attempts,
@@ -443,7 +454,8 @@ pub(crate) async fn claim_next(
     .bind(f64::from(lease_seconds))
     .bind(workspace)
     .bind(busy)
-    .bind(last)
+    .bind(&recent.workspaces)
+    .bind(&recent.over_share)
     .fetch_optional(connection)
     .await
 }
