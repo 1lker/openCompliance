@@ -40,16 +40,20 @@ use crate::{
 };
 
 mod account_security_contact;
+mod certificates;
+mod cloudfront;
 mod cloudtrail_log_protection;
 mod cloudwatch_log_group_protection;
 mod cloudwatch_server_logs;
-mod critical;
+pub(super) mod critical;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
+mod flow_logs;
 mod guardduty_runtime;
 mod iam;
 pub(super) mod identity_center;
+mod key_rotation;
 mod log_iam_guard;
 mod policy;
 pub(crate) mod policy_match;
@@ -2152,12 +2156,21 @@ pub(crate) async fn run_all<S: Source>(
     let msk_public = critical::msk_not_public(source, regions, deadline).await;
     let sagemaker_direct_internet =
         critical::sagemaker_notebook_no_direct_internet(source, regions, deadline).await;
+    let key_rotation = key_rotation::enabled(source, regions, deadline).await;
+    let flow_logs = flow_logs::enabled(source, regions, deadline).await;
+    let certificates = certificates::read(source, regions, deadline).await;
+    let distributions = cloudfront::read(source, deadline).await;
     let iam = IamFacts {
         report: report_when_ready(source, requested, deadline).await,
         summary,
         authorization,
     };
     let finished_at = source.utc_now().max(started_at);
+    let certificates_valid = certificates::not_expiring(
+        &certificates,
+        &essential_eight.certificate_expiry,
+        finished_at,
+    );
     let access_keys = iam::access_keys_rotated(&iam, &essential_eight.access_key_age, finished_at);
     let cw_log_group_protection_eval =
         cloudwatch_log_group_protection::cloudwatch_log_group_protection(
@@ -2380,6 +2393,17 @@ pub(crate) async fn run_all<S: Source>(
         ),
         (rules::RDS_BACKUPS, rds_backups),
         (rules::ACCESS_KEYS_ROTATED, access_keys),
+        (rules::KMS_KEY_ROTATION, key_rotation),
+        (rules::VPC_FLOW_LOGS, flow_logs),
+        (rules::ACM_CERTIFICATES, certificates_valid),
+        (
+            rules::CLOUDFRONT_HTTPS,
+            cloudfront::https_only(&distributions),
+        ),
+        (
+            rules::CLOUDFRONT_WAF,
+            cloudfront::waf_enabled(&distributions),
+        ),
     ];
     source.left_out().describe(&mut evaluations);
     (evaluations, finished_at)

@@ -1,12 +1,13 @@
-//! The settings, judged facts and offline replay judges of two AWS tests whose default limits are
-//! published by AWS: automated backups of RDS databases and the age of IAM access keys.
+//! The settings, judged facts and offline replay judges of three AWS tests whose default limits
+//! are published by AWS: automated backups of RDS databases, the age of IAM access keys and the
+//! expiry of ACM certificates.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{
     essential_eight_settings::JudgedPayload,
-    rules::{ACCESS_KEYS_ROTATED, RDS_BACKUPS},
+    rules::{ACCESS_KEYS_ROTATED, ACM_CERTIFICATES, RDS_BACKUPS},
 };
 use crate::{
     connector_contract::{
@@ -28,6 +29,11 @@ const DEFAULT_RDS_RETENTION_DAYS: u16 = 7;
 const DEFAULT_KEY_AGE_DAYS: u16 = 90;
 /// The largest age a workspace may set for an access key, in days: ten years.
 const MAX_KEY_AGE_DAYS: u16 = 3650;
+/// `daysToExpiration` of Security Hub CSPM ACM.1, and the range it allows.
+/// https://docs.aws.amazon.com/securityhub/latest/userguide/acm-controls.html#acm-1
+const DEFAULT_CERTIFICATE_DAYS: u16 = 30;
+const LEAST_CERTIFICATE_DAYS: u16 = 14;
+const MOST_CERTIFICATE_DAYS: u16 = 365;
 
 pub const MIN_RETENTION_DAYS: Parameter = Parameter {
     key: "min_retention_days",
@@ -59,6 +65,21 @@ pub const MAX_ACCESS_KEY_AGE_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
+pub const MIN_CERTIFICATE_DAYS: Parameter = Parameter {
+    key: "min_certificate_days",
+    label: "Minimum days before expiry",
+    description: "The fewest days a certificate in use must still be valid.",
+    kind: Kind::Days,
+    default: Some(Sourced {
+        value: Fixed::Days(DEFAULT_CERTIFICATE_DAYS),
+        source: "AWS Security Hub CSPM",
+        version: "ACM.1",
+    }),
+    valid_name: test_settings::valid_days_in_range::<LEAST_CERTIFICATE_DAYS, MOST_CERTIFICATE_DAYS>,
+    name_hint: "14 to 365 days",
+    ignore_case: false,
+};
+
 pub(crate) const RDS_BACKUPS_PARAMS: RuleParameters = RuleParameters {
     rule_id: RDS_BACKUPS.id,
     parameters: &[MIN_RETENTION_DAYS],
@@ -69,31 +90,41 @@ pub(crate) const ACCESS_KEYS_PARAMS: RuleParameters = RuleParameters {
     parameters: &[MAX_ACCESS_KEY_AGE_DAYS],
 };
 
-const fn days_input(max: u16) -> ParameterInput {
+pub(crate) const CERTIFICATES_PARAMS: RuleParameters = RuleParameters {
+    rule_id: ACM_CERTIFICATES.id,
+    parameters: &[MIN_CERTIFICATE_DAYS],
+};
+
+const fn days_input(min: u16, max: u16) -> ParameterInput {
     ParameterInput {
         control: Control::Days,
         bounds: Some(Bounds {
-            min: 1,
+            min: min as u32,
             max: Some(max as u32),
         }),
         options: &[],
     }
 }
 
-pub const POSTURE_PARAMETER_INPUTS: [RuleParameterInput; 2] = [
+pub const POSTURE_PARAMETER_INPUTS: [RuleParameterInput; 3] = [
     RuleParameterInput {
         rule_id: RDS_BACKUPS.id,
         key: MIN_RETENTION_DAYS.key,
-        input: days_input(RDS_MAX_RETENTION_DAYS),
+        input: days_input(1, RDS_MAX_RETENTION_DAYS),
     },
     RuleParameterInput {
         rule_id: ACCESS_KEYS_ROTATED.id,
         key: MAX_ACCESS_KEY_AGE_DAYS.key,
-        input: days_input(MAX_KEY_AGE_DAYS),
+        input: days_input(1, MAX_KEY_AGE_DAYS),
+    },
+    RuleParameterInput {
+        rule_id: ACM_CERTIFICATES.id,
+        key: MIN_CERTIFICATE_DAYS.key,
+        input: days_input(LEAST_CERTIFICATE_DAYS, MOST_CERTIFICATE_DAYS),
     },
 ];
 
-pub const POSTURE_JUDGES: [Judge; 2] = [
+pub const POSTURE_JUDGES: [Judge; 3] = [
     Judge {
         rule_id: RDS_BACKUPS.id,
         rule_version: RDS_BACKUPS.version,
@@ -103,6 +134,11 @@ pub const POSTURE_JUDGES: [Judge; 2] = [
         rule_id: ACCESS_KEYS_ROTATED.id,
         rule_version: ACCESS_KEYS_ROTATED.version,
         judge: judge_access_keys,
+    },
+    Judge {
+        rule_id: ACM_CERTIFICATES.id,
+        rule_version: ACM_CERTIFICATES.version,
+        judge: judge_certificates,
     },
 ];
 
@@ -127,6 +163,23 @@ pub(crate) struct AccessKeys {
     pub(crate) read_incomplete: bool,
 }
 
+/// What the certificate test read, enough to judge it again.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Certificates {
+    /// Certificates in use whose expiry ACM stated.
+    pub(crate) dated: usize,
+    pub(crate) earliest_expiry: Option<DateTime<Utc>>,
+    /// Revoked certificates in use, which fail whatever their expiry.
+    pub(crate) revoked: usize,
+    pub(crate) read_incomplete: bool,
+}
+
+/// Whether a certificate has fewer than `least` days left.
+pub(crate) fn expires_too_soon(not_after: DateTime<Utc>, least: i64, now: DateTime<Utc>) -> bool {
+    not_after - now < chrono::TimeDelta::days(least)
+}
+
 /// Whole days since an access key was created or last replaced; negative for any date
 /// after the run.
 pub(crate) fn key_age_days(rotated: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
@@ -141,6 +194,10 @@ pub(crate) fn min_retention(settings: &Settings) -> Option<u32> {
 
 pub(crate) fn max_key_age(settings: &Settings) -> Option<i64> {
     settings.days(MAX_ACCESS_KEY_AGE_DAYS.key).map(i64::from)
+}
+
+pub(crate) fn min_certificate_days(settings: &Settings) -> Option<i64> {
+    settings.days(MIN_CERTIFICATE_DAYS.key).map(i64::from)
 }
 
 /// A failure stands beside a gap; a gap is never a pass; nothing to judge does not apply.
@@ -198,5 +255,23 @@ fn judge_access_keys(judged: &Judged<'_>) -> Option<Outcome> {
         }
         let fails = age.is_some_and(|age| age > most);
         Some(verdict(fails, facts.read_incomplete, facts.active))
+    })
+}
+
+fn judge_certificates(judged: &Judged<'_>) -> Option<Outcome> {
+    replay(judged, &CERTIFICATES_PARAMS, |facts: Certificates| {
+        let least = min_certificate_days(&judged.settings)?;
+        if (facts.dated == 0) != facts.earliest_expiry.is_none() {
+            return None;
+        }
+        let fails = facts.revoked > 0
+            || facts
+                .earliest_expiry
+                .is_some_and(|earliest| expires_too_soon(earliest, least, judged.finished_at));
+        Some(verdict(
+            fails,
+            facts.read_incomplete,
+            facts.dated + facts.revoked,
+        ))
     })
 }

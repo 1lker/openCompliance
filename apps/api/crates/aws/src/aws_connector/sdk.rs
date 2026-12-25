@@ -45,27 +45,28 @@ use super::{
         AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
         AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary, Analyzer, AnalyzerKind,
         AnalyzerStatus, AtRest, Authorization, BackupJob, BackupPlan, BackupSelection,
-        BackupVaultDetails, BlockPublicAccess, CallError, ClassicLoadBalancer,
-        CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
-        DbResource, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget,
-        ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
-        EmrClusterSummary, EmrInstance, EmrInstanceCollection, FileSystem, FunctionUrl,
-        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding, IdentityCenterAssignment,
-        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
-        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterManagedPolicy,
-        IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
-        InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LaunchConfiguration,
-        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
-        ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page, PasswordPolicy,
-        PolicyRead, PolicyResource, Principal, ProtectedResource, PublicAccessBlock,
-        RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService, ReplicationGroup,
-        RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-        S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead,
-        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
-        SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
-        Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
-        UserCredentials, Volume, Workgroup,
+        BackupVaultDetails, BlockPublicAccess, CallError, Certificate, CertificateRoots,
+        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        DbInstance, DbResource, Distribution, DmsReplicationInstance, Domain, DomainDetails,
+        Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess,
+        EmrClusterDetails, EmrClusterSummary, EmrInstance, EmrInstanceCollection, FileSystem,
+        FlowLog, FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
+        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
+        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
+        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        KmsKey, LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter,
+        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents, MskCluster,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        RegionalService, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclRead,
+        S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+        S3BucketVersioningRead, S3ObjectLockRead, SageMakerNotebookDetails,
+        SecurityAlternateContact, SecurityGroupRule, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots, Source, SsmAssociation,
+        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Vpc,
+        Workgroup,
     },
 };
 use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
@@ -79,6 +80,7 @@ mod identity_center;
 pub(super) mod inventory;
 mod log_protection;
 pub(super) mod organizations;
+pub(super) mod posture;
 mod resources;
 mod sigv4;
 mod storage;
@@ -684,6 +686,7 @@ impl Session {
             Probe::ElbDescribeTargetHealth => elb::probe_elb_target_health(self, region).await,
             Probe::IdentityCenter(probe) => identity_center::probe(self, probe, region).await,
             Probe::Critical(probe) => critical::probe(self, probe, region).await,
+            Probe::Posture(probe) => posture::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -776,6 +779,8 @@ enum Probe {
     IdentityCenter(identity_center::IdentityCenterProbe),
     /// A read of the remaining critical AWS tests.
     Critical(critical::CriticalProbe),
+    /// A read of the key rotation, flow log, certificate and CloudFront tests.
+    Posture(posture::PostureProbe),
 }
 
 impl Probe {
@@ -842,7 +847,8 @@ impl Probe {
                     .or_else(|| {
                         identity_center::IdentityCenterProbe::of(action).map(Self::IdentityCenter)
                     })
-                    .or_else(|| critical::CriticalProbe::of(action).map(Self::Critical));
+                    .or_else(|| critical::CriticalProbe::of(action).map(Self::Critical))
+                    .or_else(|| posture::PostureProbe::of(action).map(Self::Posture));
             }
         })
     }
@@ -2945,6 +2951,51 @@ impl Source for Session {
         names: &[String],
     ) -> Result<CodeBuildBatch, CallError> {
         critical::codebuild_projects(self, region, names).await
+    }
+
+    async fn kms_key(&self, region: &str, key: &str) -> Result<KmsKey, CallError> {
+        posture::kms_key(self, region, key).await
+    }
+
+    async fn kms_key_rotation(&self, region: &str, key: &str) -> Result<bool, CallError> {
+        posture::kms_key_rotation(self, region, key).await
+    }
+
+    async fn vpcs(&self, region: &str, token: Option<String>) -> Result<Page<Vpc>, CallError> {
+        posture::vpcs(self, region, token).await
+    }
+
+    async fn flow_logs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<FlowLog>, CallError> {
+        posture::flow_logs(self, region, token).await
+    }
+
+    async fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        posture::vpc_interfaces(self, region, vpc, token).await
+    }
+
+    async fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> Result<Page<Certificate>, CallError> {
+        posture::certificates(self, region, roots, token).await
+    }
+
+    async fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> Result<RegionalService<Page<Distribution>>, CallError> {
+        posture::distributions(self, token).await
     }
 
     async fn dms_replication_instances(
