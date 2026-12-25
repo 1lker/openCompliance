@@ -818,6 +818,10 @@ pub struct LegalHold {
     /// Target record ID, or `null` for a class-wide legal hold.
     #[schema(required = true)]
     pub record_id: Option<String>,
+    /// Current title of the held document, or `null` when the record is no document, its version
+    /// is deleted or the reader may not open it.
+    #[schema(required = true)]
+    pub document_title: Option<String>,
     pub title: String,
     pub reason: String,
     pub placed_by: PersonRef,

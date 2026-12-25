@@ -20,8 +20,8 @@ use super::{
     rules::{JUDGE, Outcome, RULE, result},
     run_complete,
     test_support::{
-        API_KEY, APP_KEY, FakeDatadog, Page, SECURITY_RULES_FIRST_PAGE, key_files, key_files_with,
-        security_rule, security_rules_page, settings_with,
+        API_KEY, APP_KEY, FakeDatadog, MONITORS_FIRST_PAGE, Page, SECURITY_RULES_FIRST_PAGE,
+        key_files, key_files_with, monitor, security_rule, security_rules_page, settings_with,
     },
 };
 use crate::{
@@ -293,6 +293,28 @@ async fn fixture_1_passing_run_and_offline_replay_with_zero_secret_leakage() {
     let repeated = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
     assert_eq!(repeated.receipt.inputs.security_rules_error, None);
     assert_eq!(repeated.receipt.inputs.security_rules.len(), 101);
+
+    // Monitors come without a total: one that moved onto a page already read is found by the
+    // second look at that page.
+    let monitors = |ids: std::ops::Range<i64>| {
+        let page: Vec<_> = ids
+            .map(|id| monitor(id, "Log alert", "log alert", Some(2), json!({})))
+            .collect();
+        Page::ok(json!(page))
+    };
+    server.set(
+        MONITORS_FIRST_PAGE,
+        vec![monitors(0..100), monitors(1..101)],
+    );
+    let next = MONITORS_FIRST_PAGE.replace("page=0", "page=1");
+    server.set(&next, vec![monitors(101..102)]);
+    let moved = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    let inputs = &moved.receipt.inputs;
+    assert_eq!(
+        inputs.monitors_error,
+        Some(super::rules::SourceError::PaginationGap)
+    );
+    assert_eq!(inputs.monitors.len(), 102);
 }
 
 #[derive(Clone, Default)]
