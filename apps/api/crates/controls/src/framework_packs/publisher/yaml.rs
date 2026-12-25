@@ -2,8 +2,7 @@
 //! an alias as a marker instead of copying the anchored node, so a file can never grow past its
 //! own size however its aliases nest.
 
-use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser};
-use yaml_rust2::scanner::Marker;
+use yaml_rust2::parser::{Event, Parser};
 
 /// Deeper nesting than this is refused; publisher files nest a few levels.
 const DEPTH_MAX: usize = 32;
@@ -109,11 +108,8 @@ impl Builder {
     }
 }
 
-impl MarkedEventReceiver for Builder {
-    fn on_event(&mut self, event: Event, _mark: Marker) {
-        if self.failed {
-            return;
-        }
+impl Builder {
+    fn take(&mut self, event: Event) {
         match event {
             Event::DocumentStart => self.documents += 1,
             Event::Scalar(value, ..) => self.finish(Node::Scalar(value)),
@@ -235,12 +231,21 @@ fn indent_quoted_continuations(text: &str) -> String {
 /// The single document of `text`, or `None` when it is not YAML this reader accepts.
 pub(super) fn load(text: &str) -> Option<Node> {
     let text = indent_quoted_continuations(text);
+    let mut parser = Parser::new_from_str(&text);
     let mut builder = Builder::default();
-    Parser::new_from_str(&text).load(&mut builder, true).ok()?;
-    if builder.failed || builder.documents > 1 {
-        return None;
+    // One event at a time instead of `Parser::load`, which reads the whole document before the
+    // depth limit applies: here the first level past it ends the reading.
+    loop {
+        let (event, _) = parser.next_token().ok()?;
+        let ended = event == Event::StreamEnd;
+        builder.take(event);
+        if builder.failed || builder.documents > 1 {
+            return None;
+        }
+        if ended {
+            return builder.root;
+        }
     }
-    builder.root
 }
 
 #[cfg(test)]
@@ -262,5 +267,9 @@ mod tests {
         assert!(load("? [a]\n: b\n").is_none());
         assert!(load("a: 1\n---\nb: 2\n").is_none());
         assert!(load(&format!("{}x{}", "[".repeat(40), "]".repeat(40))).is_none());
+        // The limit ends the reading, however much nesting follows.
+        for nested in ["- ", "? "] {
+            assert!(load(&format!("{}x\n", nested.repeat(200_000))).is_none());
+        }
     }
 }
