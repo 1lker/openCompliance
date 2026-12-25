@@ -2285,7 +2285,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "{{value}} yetersiz",
     "excepted": "İstisna tanındı",
-    "active": "Etkin"
+    "active": "Etkin",
+    "say": {
+      "failed_one": "{{total}} bulgudan {{value}} tanesi başarısız.",
+      "failed_other": "{{total}} bulgudan {{value}} tanesi başarısız.",
+      "insufficient_one": "{{total}} bulgudan {{value}} tanesinde kanıt yetersiz.",
+      "insufficient_other": "{{total}} bulgudan {{value}} tanesinde kanıt yetersiz.",
+      "passed_one": "{{total}} bulgudan {{value}} tanesi geçti.",
+      "passed_other": "{{total}} bulgudan {{value}} tanesi geçti.",
+      "suppressed_one": "Rapor {{value}} bulguyu sessize almış.",
+      "suppressed_other": "Rapor {{value}} bulguyu sessize almış.",
+      "noFindings": "Taramada bulgu yok.",
+      "noScope": "Neyi kapsaması gerektiği belirlenmemiş.",
+      "scopeAssessed": "Beklenen her şeyi kapsadı.",
+      "scopeMissing_one": "Beklenen {{total}} öğeden {{value}} tanesi değerlendirilmedi.",
+      "scopeMissing_other": "Beklenen {{total}} öğeden {{value}} tanesi değerlendirilmedi."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Auto Scaling başlatma yapılandırmalarını oku",

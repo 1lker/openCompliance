@@ -2336,7 +2336,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "{{value}} con evidencia insuficiente",
     "excepted": "Con excepción",
-    "active": "Activo"
+    "active": "Activo",
+    "say": {
+      "failed_one": "Resultado fallido en {{value}} de {{total}} hallazgo.",
+      "failed_other": "Resultado fallido en {{value}} de {{total}} hallazgos.",
+      "insufficient_one": "Evidencia insuficiente en {{value}} de {{total}} hallazgo.",
+      "insufficient_other": "Evidencia insuficiente en {{value}} de {{total}} hallazgos.",
+      "passed_one": "Resultado aprobado en {{value}} de {{total}} hallazgo.",
+      "passed_other": "Resultado aprobado en {{value}} de {{total}} hallazgos.",
+      "suppressed_one": "El informe suprime {{value}} hallazgo.",
+      "suppressed_other": "El informe suprime {{value}} hallazgos.",
+      "noFindings": "El análisis no contiene hallazgos.",
+      "noScope": "No se ha definido qué debía cubrir.",
+      "scopeAssessed": "Cubrió todo lo previsto.",
+      "scopeMissing_one": "Sin evaluar: {{value}} de {{total}} elemento previsto.",
+      "scopeMissing_other": "Sin evaluar: {{value}} de {{total}} elementos previstos."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Consultar configuraciones de lanzamiento de Auto Scaling",

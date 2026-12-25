@@ -2336,7 +2336,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "{{value}} insufficienti",
     "excepted": "Con eccezione",
-    "active": "Attiva"
+    "active": "Attiva",
+    "say": {
+      "failed_one": "Esito non superato per {{value}} rilievo su {{total}}.",
+      "failed_other": "Esito non superato per {{value}} dei {{total}} rilievi.",
+      "insufficient_one": "Evidenze insufficienti per {{value}} rilievo su {{total}}.",
+      "insufficient_other": "Evidenze insufficienti per {{value}} dei {{total}} rilievi.",
+      "passed_one": "Esito superato per {{value}} rilievo su {{total}}.",
+      "passed_other": "Esito superato per {{value}} dei {{total}} rilievi.",
+      "suppressed_one": "Il report sopprime {{value}} rilievo.",
+      "suppressed_other": "Il report sopprime {{value}} rilievi.",
+      "noFindings": "La scansione non contiene rilievi.",
+      "noScope": "Non è definito che cosa doveva coprire.",
+      "scopeAssessed": "Ha coperto tutto l’ambito atteso.",
+      "scopeMissing_one": "Non valutato: {{value}} elemento atteso su {{total}}.",
+      "scopeMissing_other": "Non valutati: {{value}} dei {{total}} elementi attesi."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Leggi configurazioni di avvio Auto Scaling",

@@ -2101,7 +2101,19 @@
     "savedRule": "Regra salva: {{title}}",
     "saveFailed": "Não foi possível salvar a regra. Tente novamente.",
     "retiredRule": "Regra desativada: {{title}}",
-    "retireFailed": "Não foi possível desativar a regra. Tente novamente."
+    "retireFailed": "Não foi possível desativar a regra. Tente novamente.",
+    "say": {
+      "failed_one": "Reprovação em {{value}} de {{total}} alvo.",
+      "failed_other": "Reprovação em {{value}} de {{total}} alvos.",
+      "insufficient_one": "Evidência insuficiente em {{value}} de {{total}} alvo.",
+      "insufficient_other": "Evidência insuficiente em {{value}} de {{total}} alvos.",
+      "passed_one": "Aprovação em {{value}} de {{total}} alvo.",
+      "passed_other": "Aprovação em {{value}} de {{total}} alvos.",
+      "noneApplied": "A regra não se aplicou a nenhum alvo.",
+      "retired": "Desativação em {{date}}: nenhum resultado novo é esperado.",
+      "late": "Nenhum resultado chegou no prazo esperado.",
+      "waits": "A regra aguarda o primeiro resultado."
+    }
   },
   "exceptions": {
     "compensatingControl": "Controle compensatório",
@@ -2466,6 +2478,22 @@
       "fleet_devices": "Dispositivos do Fleet",
       "rippling_devices": "Dispositivos do Rippling"
     },
-    "ticket": "Ticket"
+    "ticket": "Ticket",
+    "say": {
+      "failed_one": "As condições não são atendidas em {{value}} de {{total}} recurso.",
+      "failed_other": "As condições não são atendidas em {{value}} de {{total}} recursos.",
+      "alsoUndecided_one": "Mais {{value}} está indefinido.",
+      "alsoUndecided_other": "Mais {{value}} estão indefinidos.",
+      "undecided_one": "O resultado está indefinido em {{value}} de {{total}} recurso.",
+      "undecided_other": "O resultado está indefinido em {{value}} de {{total}} recursos.",
+      "passed_one": "As condições são atendidas no único recurso ao qual o teste se aplica.",
+      "passed_other": "As condições são atendidas nos {{value}} recursos aos quais o teste se aplica.",
+      "notDecided": "O resultado mais recente não decide nada.",
+      "earlierPage": "Abaixo estão resultados anteriores.",
+      "noLongerCounts": "O último resultado não conta mais.",
+      "late": "O teste não foi executado quando esperado.",
+      "undecidedPart": "Indefinido",
+      "waits": "O teste aguarda a primeira execução."
+    }
   }
 }

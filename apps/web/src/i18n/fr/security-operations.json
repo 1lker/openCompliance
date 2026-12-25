@@ -2336,7 +2336,22 @@
     "mib": "{{value}} Mio",
     "insufficientEvidenceCount": "Preuves insuffisantes : {{value}}",
     "excepted": "Sous dérogation",
-    "active": "Actif"
+    "active": "Actif",
+    "say": {
+      "failed_one": "Échec pour {{value}} constat sur {{total}}.",
+      "failed_other": "Échec pour {{value}} des {{total}} constats.",
+      "insufficient_one": "Preuves insuffisantes pour {{value}} constat sur {{total}}.",
+      "insufficient_other": "Preuves insuffisantes pour {{value}} des {{total}} constats.",
+      "passed_one": "Réussite pour {{value}} constat sur {{total}}.",
+      "passed_other": "Réussite pour {{value}} des {{total}} constats.",
+      "suppressed_one": "Le rapport masque {{value}} constat.",
+      "suppressed_other": "Le rapport masque {{value}} constats.",
+      "noFindings": "L’analyse ne contient aucun constat.",
+      "noScope": "Ce qu’elle devait couvrir n’est pas défini.",
+      "scopeAssessed": "Elle a couvert tout le périmètre attendu.",
+      "scopeMissing_one": "Non évalué : {{value}} élément attendu sur {{total}}.",
+      "scopeMissing_other": "Non évalués : {{value}} des {{total}} éléments attendus."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Auto Scaling : décrire les configurations de lancement",

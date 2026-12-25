@@ -2336,7 +2336,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "{{value}} com evidência insuficiente",
     "excepted": "Com exceção",
-    "active": "Ativo"
+    "active": "Ativo",
+    "say": {
+      "failed_one": "Reprovação em {{value}} de {{total}} constatação.",
+      "failed_other": "Reprovação em {{value}} de {{total}} constatações.",
+      "insufficient_one": "Evidência insuficiente em {{value}} de {{total}} constatação.",
+      "insufficient_other": "Evidência insuficiente em {{value}} de {{total}} constatações.",
+      "passed_one": "Aprovação em {{value}} de {{total}} constatação.",
+      "passed_other": "Aprovação em {{value}} de {{total}} constatações.",
+      "suppressed_one": "O relatório suprime {{value}} constatação.",
+      "suppressed_other": "O relatório suprime {{value}} constatações.",
+      "noFindings": "A varredura não contém constatações.",
+      "noScope": "O que deveria cobrir não está definido.",
+      "scopeAssessed": "Cobriu tudo o que era esperado.",
+      "scopeMissing_one": "Sem avaliação: {{value}} de {{total}} item esperado.",
+      "scopeMissing_other": "Sem avaliação: {{value}} de {{total}} itens esperados."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Descrever configurações de inicialização do Auto Scaling",

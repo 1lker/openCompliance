@@ -2018,7 +2018,19 @@
     "savedRule": "「{{title}}」を保存しました",
     "saveFailed": "ルールを保存できませんでした。再試行してください。",
     "retiredRule": "「{{title}}」を廃止しました",
-    "retireFailed": "ルールを廃止できませんでした。再試行してください。"
+    "retireFailed": "ルールを廃止できませんでした。再試行してください。",
+    "say": {
+      "failed_one": "対象{{total}}件中{{value}}件が不合格です。",
+      "failed_other": "対象{{total}}件中{{value}}件が不合格です。",
+      "insufficient_one": "対象{{total}}件中{{value}}件は証拠が不十分です。",
+      "insufficient_other": "対象{{total}}件中{{value}}件は証拠が不十分です。",
+      "passed_one": "対象{{total}}件中{{value}}件が合格です。",
+      "passed_other": "対象{{total}}件中{{value}}件が合格です。",
+      "noneApplied": "ルールが当てはまる対象はありませんでした。",
+      "retired": "{{date}}に廃止されたため、新しい結果は届きません。",
+      "late": "予定の期間内に結果が届いていません。",
+      "waits": "ルールは最初の結果を待っています。"
+    }
   },
   "exceptions": {
     "compensatingControl": "代替管理策",
@@ -2373,6 +2385,22 @@
       "fleet_devices": "Fleet デバイス",
       "rippling_devices": "Rippling デバイス"
     },
-    "ticket": "チケット"
+    "ticket": "チケット",
+    "say": {
+      "failed_one": "{{total}}件のリソースのうち{{value}}件が条件を満たしていません。",
+      "failed_other": "{{total}}件のリソースのうち{{value}}件が条件を満たしていません。",
+      "alsoUndecided_one": "ほかに{{value}}件は判定できません。",
+      "alsoUndecided_other": "ほかに{{value}}件は判定できません。",
+      "undecided_one": "{{total}}件のリソースのうち{{value}}件は判定できません。",
+      "undecided_other": "{{total}}件のリソースのうち{{value}}件は判定できません。",
+      "passed_one": "対象のリソース{{value}}件は条件を満たしています。",
+      "passed_other": "対象のリソース{{value}}件はすべて条件を満たしています。",
+      "notDecided": "最新の結果では判定できません。",
+      "earlierPage": "以前の結果を下に表示しています。",
+      "noLongerCounts": "前回の結果は無効になりました。",
+      "late": "テストは予定どおりに実行されていません。",
+      "undecidedPart": "判定不可",
+      "waits": "テストは最初の実行を待っています。"
+    }
   }
 }
