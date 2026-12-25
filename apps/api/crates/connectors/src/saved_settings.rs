@@ -878,6 +878,11 @@ const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
     ),
     (Provider::Entra, "OPEN_COMPLIANCE_ENTRA_TENANT_ID", None),
     (Provider::Fleet, "OPEN_COMPLIANCE_FLEET_URL", Some("")),
+    (
+        Provider::Hibob,
+        "OPEN_COMPLIANCE_HIBOB_SERVICE_USER_ID",
+        None,
+    ),
     (Provider::Intune, "OPEN_COMPLIANCE_INTUNE_TENANT_ID", None),
     (Provider::JamfPro, "OPEN_COMPLIANCE_JAMF_PRO_URL", Some("")),
     (Provider::Jira, "OPEN_COMPLIANCE_JIRA_CLOUD_ID", None),
@@ -1299,7 +1304,8 @@ pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) ->
 
 /// The settings that decide which server receives the connector's secret: a whole address, or a
 /// site, account or region under its provider's own domain. An identifier the provider reads on
-/// one fixed address, such as a tenant or an organization, is not one.
+/// one fixed address, such as a tenant or an organization, is not one. HiBob's service user is one
+/// all the same: its token opens nothing for another service user, so the two change together.
 const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_AUTH0_DOMAIN",
     "OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN",
@@ -1308,6 +1314,7 @@ const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_DATADOG_SITE",
     "OPEN_COMPLIANCE_FLEET_URL",
     "OPEN_COMPLIANCE_GITHUB_URL",
+    "OPEN_COMPLIANCE_HIBOB_SERVICE_USER_ID",
     "OPEN_COMPLIANCE_JAMF_PRO_URL",
     "OPEN_COMPLIANCE_KANDJI_URL",
     "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
@@ -1327,8 +1334,8 @@ const ADDRESSES: &[&str] = &[
 ];
 
 /// Certificates a form keeps like a secret. Sending one to another server gives nothing away, but
-/// it says which server is trusted with the secret, so replacing it moves the secret like an
-/// address.
+/// it says which server is trusted with the secret, so adding or replacing it moves the secret like
+/// an address.
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
     "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
@@ -1343,6 +1350,9 @@ pub fn moves_secrets(key: &str) -> bool {
         // The sealed connection checks its key in the region it is saved with.
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
+
+/// The address an empty `OPEN_COMPLIANCE_GITHUB_URL` stands for.
+const GITHUB_COM: &str = "https://github.com";
 
 /// Secrets a connector also reads from the environment under a name the form has no field for.
 const ENVIRONMENT_SECRETS: &[(Provider, &str)] =
@@ -1360,26 +1370,71 @@ pub fn has_address(connection: &Connection) -> bool {
 /// `fields`. A secret goes only to the address it was entered for, so the save must enter it
 /// again or remove it, whether the connector runs or is turned off.
 pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes)
+        .next()
+        .is_some()
+}
+
+/// Whether one of the secrets of [`sends_kept_secret_elsewhere`] is the server's environment's. The
+/// form cannot take it again, so the change belongs in the environment too.
+pub fn sends_environment_secret_elsewhere(
+    fields: &[Current],
+    changes: &[(String, Change)],
+) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes).any(|kept| kept.source == Source::Environment)
+}
+
+/// Whether two values of the setting `key` name one address. An empty GitHub address is github.com.
+fn same_address(key: &str, saved: &str, entered: &str) -> bool {
+    let address = |value: &str| {
+        let value = value.trim();
+        if key != "OPEN_COMPLIANCE_GITHUB_URL" {
+            return value.to_owned();
+        }
+        match value.trim_end_matches('/').to_ascii_lowercase() {
+            github_com if github_com == GITHUB_COM => String::new(),
+            other => other,
+        }
+    };
+    address(saved) == address(entered)
+}
+
+fn kept_secrets_sent_elsewhere<'a>(
+    fields: &'a [Current],
+    changes: &'a [(String, Change)],
+) -> impl Iterator<Item = &'a Current> {
     let moved = fields.iter().any(|current| {
         let certificate = PUBLIC_CERTIFICATES.contains(&current.field.key);
         (certificate || ADDRESSES.contains(&current.field.key))
             && changes.iter().any(|(key, change)| {
                 key == current.field.key
                     && match change {
-                        Change::Set(_) if certificate => current.source != Source::Unset,
-                        Change::Set(value) => current.value.as_deref() != Some(value.trim()),
+                        Change::Set(_) if certificate => true,
+                        Change::Set(value) => !same_address(
+                            current.field.key,
+                            current.value.as_deref().unwrap_or_default(),
+                            value,
+                        ),
                         // Without it only public authorities vouch for the same address.
-                        Change::Clear => !certificate && current.source != Source::Unset,
+                        Change::Clear => {
+                            !certificate
+                                && current.source != Source::Unset
+                                && !same_address(
+                                    current.field.key,
+                                    current.value.as_deref().unwrap_or_default(),
+                                    "",
+                                )
+                        }
                     }
             })
     });
-    moved
-        && fields.iter().any(|current| {
-            current.field.secret
-                && !PUBLIC_CERTIFICATES.contains(&current.field.key)
-                && current.source != Source::Unset
-                && !changes.iter().any(|(key, _)| key == current.field.key)
-        })
+    fields.iter().filter(move |current| {
+        moved
+            && current.field.secret
+            && !PUBLIC_CERTIFICATES.contains(&current.field.key)
+            && current.source != Source::Unset
+            && !changes.iter().any(|(key, _)| key == current.field.key)
+    })
 }
 
 /// Why a save was refused.

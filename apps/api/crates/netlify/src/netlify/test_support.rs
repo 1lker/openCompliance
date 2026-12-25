@@ -335,12 +335,11 @@ impl FakeNetlify {
         fake
     }
 
+    /// Answers `path_and_query` with `pages` from now on, one a call, the last one for good.
     pub fn set(&self, path_and_query: &str, pages: Vec<Page>) {
-        self.inner
-            .lock()
-            .unwrap()
-            .pages
-            .insert(path_and_query.to_owned(), pages);
+        let mut inner = self.inner.lock().unwrap();
+        inner.hits.remove(path_and_query);
+        inner.pages.insert(path_and_query.to_owned(), pages);
     }
 
     pub fn link(&self, path_and_query: &str) -> String {

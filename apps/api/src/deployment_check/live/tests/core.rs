@@ -524,6 +524,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         kandji: ConnectorSetup::Disabled,
         fleet: ConnectorSetup::Disabled,
         personio: ConnectorSetup::Disabled,
+        hibob: ConnectorSetup::Disabled,
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
@@ -559,6 +560,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
 
@@ -651,6 +653,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::KandjiConnection,
             ProbeId::FleetConnection,
             ProbeId::PersonioConnection,
+            ProbeId::HibobConnection,
             ProbeId::Auth0Connection,
             ProbeId::TailscaleConnection,
             ProbeId::SentineloneConnection,

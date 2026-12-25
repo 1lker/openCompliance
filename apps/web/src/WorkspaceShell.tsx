@@ -4,8 +4,10 @@ import { useCreateCommands } from "./command-search/createCommands";
 import { usePageCommands } from "./command-search/pageCommands";
 import { useCommandRecords } from "./command-search/recordSearch";
 import { notifyManager, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
+import ChangelogDialog from "./about/ChangelogDialog";
+import { highlightsFor, seesReleaseNotes } from "./about/highlights";
 import { newerReleaseQuery } from "./about/releaseUpdate";
 import type { WorkspaceAccess } from "./api";
 import FeedbackDialog from "./feedback/FeedbackDialog";
@@ -30,7 +32,8 @@ import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { logoSource, tabIconSource, workspaceBrandQuery } from "./settings/workspaceBrand";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { AccountMenu, type AccountMenuProps } from "./ui/AccountMenu";
-import { followRailHref } from "./ui/CommandMenu";
+import { followRailHref, type ShellCommand } from "./ui/CommandMenu";
+import { DOCS_SITE_URL } from "./ui/GuideLinks";
 import { ProductNameContext, useDocumentTitle } from "./ui/documentTitle";
 import { WorkspaceLogoMark } from "./ui/layout/BrandMark";
 import { useTabIcon } from "./ui/tabIcon";
@@ -148,6 +151,7 @@ function WorkspaceRailDock({
   rememberedAccount,
   roleLabel,
   feedback,
+  onOpenChangelog,
   onOpenAbout,
   onSignOut,
   signOutBusy,
@@ -157,10 +161,13 @@ function WorkspaceRailDock({
   rememberedAccount?: RememberedRail["account"];
   roleLabel: string;
   feedback: AccountMenuProps["feedback"];
+  /** Opens the changelog, on one release when one is named. */
+  onOpenChangelog: (release?: string) => void;
   onOpenAbout: () => void;
   onSignOut: () => void;
   signOutBusy: boolean;
 }) {
+  const { t } = useTranslation("shell-home");
   const roles = useExampleRoster(false);
   // Until the roster answers, the row keeps the shape this device last saw, so Settings above it does not move.
   const { isExampleWorkspace, displayName: rosterName } = identity.settled
@@ -190,7 +197,7 @@ function WorkspaceRailDock({
 
   return (
     <SignedRailDockSlot
-      renderAccountMenu={({ compactRail, isInDrawer }) => (
+      renderAccountMenu={({ compactRail, isInDrawer, openShortcuts }) => (
         <AccountMenu
           person={person}
           role={roleLabel}
@@ -200,6 +207,16 @@ function WorkspaceRailDock({
           submenuPresentation={isInDrawer ? "drill-in" : "adaptive"}
           switchRole={switchRole}
           appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} showPreviews />}
+          news={seesReleaseNotes(access) ? {
+            items: highlightsFor(access).map(({ id, release, day }) => ({
+              id,
+              label: t(`help.news.${id}`),
+              day,
+              onOpen: () => onOpenChangelog(release),
+            })),
+            onChangelog: () => onOpenChangelog(),
+          } : undefined}
+          onShortcuts={isInDrawer ? undefined : openShortcuts}
           onAbout={onOpenAbout}
           feedback={feedback}
           onNotifications={isRoleRestricted(access, "notifications")
@@ -289,6 +306,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [changelog, setChangelog] = useState<{ isOpen: boolean; release?: string }>({ isOpen: false });
   const feedbackDestination = useQuery(feedbackDestinationQuery(access)).data ?? undefined;
   const newerRelease = useQuery(newerReleaseQuery(access)).data ?? undefined;
   const pageHeadingId = useId();
@@ -495,6 +513,25 @@ export default function WorkspaceShell({
   }
   if (pinnedFooterNav) areaHrefs[t("nav.settings").trim().toLowerCase()] = pinnedFooterNav.href;
   const appearanceCommands = useAppearanceCommands();
+  const commands = useMemo<readonly ShellCommand[]>(() => [
+    ...appearanceCommands,
+    ...(access && seesReleaseNotes(access) ? [{
+      id: "help:changelog",
+      label: t("help.changelog"),
+      group: t("help.title"),
+      keywords: [t("help.whatsNew"), t("help.fullChangelog")],
+      isTypedOnly: true,
+      run: () => setChangelog({ isOpen: true }),
+    }] : []),
+    {
+      id: "help:documentation",
+      label: t("help.documentation"),
+      group: t("help.title"),
+      keywords: ["docs", "guide"],
+      isTypedOnly: true,
+      run: () => window.open(DOCS_SITE_URL, "_blank", "noopener,noreferrer"),
+    },
+  ], [appearanceCommands, access, t]);
   const createCommands = useCreateCommands(access);
   const pageCommands = usePageCommands(access, view, search, navGroups);
   const { searchRecords, openingRecords } = useCommandRecords(access);
@@ -508,6 +545,7 @@ export default function WorkspaceShell({
       feedback={feedbackDestination && (feedbackDestination.kind === "address"
         ? { address: feedbackDestination.address }
         : { onOpen: () => setFeedbackOpen(true) })}
+      onOpenChangelog={(release) => setChangelog({ isOpen: true, release })}
       onOpenAbout={() => setAboutOpen(true)}
       onSignOut={onSignOut ?? (() => undefined)}
       signOutBusy={signOutBusy}
@@ -518,7 +556,7 @@ export default function WorkspaceShell({
 
   return (
     <WorkspaceShellFrame
-      commands={appearanceCommands}
+      commands={commands}
       createCommands={createCommands}
       pageCommands={pageCommands}
       searchRecords={access ? searchRecords : undefined}
@@ -547,6 +585,9 @@ export default function WorkspaceShell({
           </OverlayPresence>
           <OverlayPresence value={feedbackOpen}>
             <FeedbackDialog view={view} onClose={() => setFeedbackOpen(false)} />
+          </OverlayPresence>
+          <OverlayPresence value={changelog.isOpen}>
+            <ChangelogDialog release={changelog.release} onClose={() => setChangelog((current) => ({ ...current, isOpen: false }))} />
           </OverlayPresence>
           {access && <AppearanceDialogHost />}
         </>

@@ -23,7 +23,7 @@
   "linkFailure": "Kan je abonnement niet wijzigen. Probeer het opnieuw.",
   "subscribe": {
     "title": "Abonneren op updates",
-    "emailHint": "We sturen je een link om je adres te bevestigen. Je kunt je via elke update afmelden.",
+    "emailHint": "We sturen je een bevestigingslink. Je kunt je via elke update afmelden.",
     "submit": "Bevestiging versturen",
     "sent": "Kijk in je inbox om je abonnement te bevestigen.",
     "unavailable": "E-mailabonnementen zijn momenteel niet beschikbaar.",
@@ -43,13 +43,26 @@
     "done": "Je bent afgemeld voor updates.",
     "invalid": "Als je deze link al hebt gebruikt, ben je afgemeld. Zo niet, gebruik dan de afmeldlink in de laatste e-mail met een update."
   },
+  "request": {
+    "sentTitle": "Controleer je inbox",
+    "sent": "Open de link in onze e-mail om je aanvraag te bevestigen.",
+    "sentLimit": "We sturen hooguit drie e-mails per dag.",
+    "title": "Bevestig je aanvraag",
+    "description": "Het team ziet je documentaanvraag zodra je deze bevestigt.",
+    "asked": "Het team ziet deze gegevens zodra je bevestigt. Heb je ze niet zelf ingevuld, bevestig dan niet.",
+    "submit": "Aanvraag bevestigen",
+    "done": "Aanvraag verstuurd. Je krijgt een privélink als deze wordt goedgekeurd.",
+    "invalid": "Heb je al bevestigd, dan is je aanvraag verstuurd. Zo niet, vraag de documenten dan opnieuw aan voor een nieuwe link.",
+    "failure": "Je aanvraag kon niet worden bevestigd. Probeer het opnieuw.",
+    "purpose": "Doel"
+  },
   "privacy": {
     "title": "Privacyverzoek",
-    "emailHint": "Het privacyteam gebruikt dit adres om je te antwoorden en kan je vragen je identiteit te bevestigen.",
+    "emailHint": "We kunnen je vragen je identiteit te bevestigen.",
     "type": "Soort verzoek",
     "chooseType": "Kies een soort verzoek",
     "details": "Details",
-    "detailsHint": "Beschrijf wat je wilt dat het team doet. Vermeld geen wachtwoorden of identificatienummers.",
+    "detailsHint": "Vermeld geen wachtwoorden of identificatienummers.",
     "missingDetails": "Beschrijf je verzoek.",
     "submit": "Verzoek versturen",
     "sent": "Je verzoek is naar het privacyteam gestuurd.",
@@ -69,10 +82,10 @@
     "title": "Vragenlijst versturen",
     "contact": "Contactgegevens",
     "name": "Volledige naam",
-    "emailHint": "Het team bewaart je naam, e-mailadres en bestand om te antwoorden totdat het ze wist of je vragenlijst afwijst.",
+    "emailHint": "Je gegevens en bestand worden bewaard tot ze zijn gewist of je vragenlijst is afgewezen.",
     "file": "Beveiligingsvragenlijst",
     "format": "CSV, XLSX, DOCX of pdf-formulier, tot {{size}} MB",
-    "hint": "Gebruik een kolom met de kop ‘Vraag’ of zet één vraag per rij. Maximaal {{limit}} vragen. In een pdf moet elk formulierveld zijn vraag noemen.",
+    "hint": "Eén vraag per rij of een kolom ‘Vraag’, maximaal {{limit}}. Velden in een pdf-formulier moeten hun vraag noemen.",
     "submit": "Vragenlijst versturen",
     "sent": "Vragenlijst naar het team verstuurd.",
     "invalidName": "Voer je naam in met maximaal 160 tekens.",
@@ -105,5 +118,9 @@
   "commitments": {
     "title": "Beveiligingstoezeggingen",
     "other": "Overig"
+  },
+  "download": {
+    "wait": "Er worden nu te veel beleidsdocumenten gedownload. Probeer het later opnieuw.",
+    "failure": "Kan {{title}} niet downloaden. Probeer het opnieuw."
   }
 }

@@ -1,5 +1,6 @@
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { connectorCount, connectorText, daysText } from "../connectors/connectorText";
+import { emergencyPolicyText, ticketsEmptyReason } from "../connectors/ticketTests";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -11,7 +12,7 @@ import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
-import { ACCESS_PARAMETER_LABELS, missingParameterNames, overlappingJiraAccessStatuses, overlappingJiraStatuses, PARAMETER_LABELS } from "./JiraNotice";
+import { ACCESS_PARAMETER_LABELS, missingParameterNames, PARAMETER_LABELS } from "./JiraNotice";
 import {
   JIRA_ACCESS_RULE_ID,
   JIRA_RULE_ID,
@@ -32,20 +33,6 @@ function approvalSummary(
   const totalApproved = assessment.approved + retrospective;
   const base = connectorText("providers.common.ofApproved", { v0: connectorCount(totalApproved), v1: connectorCount(assessment.sampledTickets) });
   return retrospective > 0 ? connectorText("providers.common.retrospective", { v0: base, v1: retrospective }) : base;
-}
-
-function emergencyPolicyText(
-  emergencyLabel: string | null,
-  retrospectiveApprovalDays: number | null,
-): string | null {
-  if (emergencyLabel === null && retrospectiveApprovalDays === null) return null;
-  if (emergencyLabel !== null && retrospectiveApprovalDays !== null) {
-    return connectorText("providers.common.emergencyChangesLabeledMayBeApprovedWithinAfter", { v0: emergencyLabel, v1: daysText(retrospectiveApprovalDays) });
-  }
-  if (emergencyLabel !== null) {
-    return connectorText("providers.common.emergencyChangeLabelIsSetSetARetrospective", { v0: emergencyLabel });
-  }
-  return connectorText("providers.common.retrospectiveApprovalWindowIsSetAnEmergencyChange", { v0: daysText(retrospectiveApprovalDays) });
 }
 
 function listText(values: readonly string[] | null, pluralLabel: string): string {
@@ -103,115 +90,21 @@ function LinkedPullRequests({ links }: { links: readonly JiraLinkedPullRequest[]
   );
 }
 
-function changeEmptyReason(connection: JiraConnection): string {
-  const run = connection.latestRun;
-  if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.jira.noRunYetReconnectJiraCloudToSample")
-      : connectorText("providers.jira.noRunYetConfigureSettingsOnTestsThen");
-  }
-  if (run.failure !== null) {
-    return connectorText("providers.jira.theLatestRunCouldNotReadChangeTickets");
-  }
-  const overlapping = overlappingJiraStatuses(connection.parameters);
-  const hasUnset = run.assessment.missingParameters.length > 0
-    || run.assessment.coverageReasons.includes("setting_not_set");
-  const hasOverlap = run.assessment.coverageReasons.includes("overlapping_settings");
-  const legacyOverlapOnly = !hasOverlap
-    && run.assessment.coverageReasons.includes("setting_not_set")
-    && run.assessment.missingParameters.length === 0
-    && overlapping.length > 0;
-  if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
-    return overlapping.length > 0
-      ? connectorText("providers.jira.approvedAndImplementedStatusesOverlapMakeThemDisjoint", { v0: overlapping.join(", ") })
-      : connectorText("providers.jira.approvedAndImplementedStatusesOverlappedDuringTheLatest2");
-  }
-  if (hasUnset && hasOverlap) {
-    return overlapping.length > 0
-      ? connectorText("providers.jira.setTheMissingJiraTestSettingsAndMake", { v0: overlapping.join(", ") })
-      : connectorText("providers.jira.setTheMissingJiraTestSettingsAndConfirm");
-  }
-  if (hasUnset) {
-    const missing = run.assessment.missingParameters;
-    const emergencyOnly = missing.length > 0
-      && missing.every((param) => param === "emergency_label" || param === "retrospective_approval_days");
-    if (emergencyOnly) {
-      return connectorText("providers.common.setBothTheEmergencyChangeLabelAndRetrospective2");
-    }
-    return connectorText("providers.jira.setJiraProjectKeysIssueTypesApprovedStatuses");
-  }
-  if (connection.scopes.some((scope) => scope.granted === false)) {
-    return connectorText("providers.jira.jiraCloudRefusedARequiredReadScopeSo");
-  }
-  if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return connectorText("providers.jira.jiraCloudRateLimitedTheTicketListingBefore");
-  }
-  if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return connectorText("providers.jira.theJiraCloudTicketListingEndedEarlyDue");
-  }
-  if (connection.health === "revoked") {
-    return connectorText("providers.jira.jiraCloudRefusedTheCredentialsAskTheServer");
-  }
-  if (run.assessment.coverage !== "complete") {
-    return connectorText("providers.jira.theLatestRunDidNotReadJiraCloud");
-  }
-  return connectorText("providers.jira.noImplementedChangeTicketsMatchedTheConfiguredProjects");
-}
-
-function accessEmptyReason(connection: JiraConnection): string {
-  const run = connection.latestRun;
-  if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.jira.noRunYetReconnectJiraCloudToSample2")
-      : connectorText("providers.jira.noRunYetConfigureSettingsOnTestsThen2");
-  }
-  if (!run.accessRequests) {
-    return connectorText("providers.common.theLatestRunPredatesSeparateAccessRequestChecks");
-  }
-  if (run.failure !== null) {
-    return connectorText("providers.jira.theLatestRunCouldNotReadAccessRequest");
-  }
-  const { assessment } = run.accessRequests;
-  const overlapping = overlappingJiraAccessStatuses(connection.accessRequestParameters);
-  const hasUnset = assessment.missingParameters.length > 0
-    || assessment.coverageReasons.includes("setting_not_set");
-  const hasOverlap = assessment.coverageReasons.includes("overlapping_settings");
-  const legacyOverlapOnly = !hasOverlap
-    && assessment.coverageReasons.includes("setting_not_set")
-    && assessment.missingParameters.length === 0
-    && overlapping.length > 0;
-  if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
-    return overlapping.length > 0
-      ? connectorText("providers.jira.approvedAndAccessGrantedStatusesOverlapMakeThem", { v0: overlapping.join(", ") })
-      : connectorText("providers.jira.approvedAndAccessGrantedStatusesOverlappedDuringThe2");
-  }
-  if (hasUnset && hasOverlap) {
-    return overlapping.length > 0
-      ? connectorText("providers.jira.setTheMissingJiraAccessRequestTestSettings", { v0: overlapping.join(", ") })
-      : connectorText("providers.jira.setTheMissingJiraAccessRequestTestSettings2");
-  }
-  if (hasUnset) {
-    return connectorText("providers.jira.setJiraAccessRequestProjectKeysIssueTypes");
-  }
-  if (connection.scopes.some((scope) => scope.granted === false)) {
-    return connectorText("providers.jira.jiraCloudRefusedARequiredReadScopeSo2");
-  }
-  if (assessment.coverageReasons.includes("rate_limit")) {
-    return connectorText("providers.jira.jiraCloudRateLimitedTheTicketListingBefore2");
-  }
-  if (assessment.coverageReasons.includes("pagination_gap")) {
-    return connectorText("providers.jira.theJiraCloudTicketListingEndedEarlyDue");
-  }
-  if (connection.health === "revoked") {
-    return connectorText("providers.jira.jiraCloudRefusedTheCredentialsAskTheServer");
-  }
-  if (assessment.coverage !== "complete") {
-    return connectorText("providers.jira.theLatestRunDidNotReadJiraCloud2");
-  }
-  return connectorText("providers.jira.noGrantedAccessRequestTicketsMatchedTheConfigured");
-}
-
 type TicketTableKind = "change" | "access";
+
+function emptyReason(connection: JiraConnection, kind: TicketTableKind): string {
+  const run = connection.latestRun;
+  return ticketsEmptyReason({
+    hasRun: run !== null,
+    disconnected: connection.disconnected,
+    failed: run?.failure != null,
+    assessment: (kind === "access" ? run?.accessRequests?.assessment : run?.assessment) ?? null,
+    refused: connection.health === "revoked" || connection.scopes.some((scope) => scope.granted === false),
+    noneMatched: kind === "access"
+      ? connectorText("providers.jira.noGrantedAccessRequestTicketsMatchedTheConfigured")
+      : connectorText("providers.jira.noImplementedChangeTicketsMatchedTheConfiguredProjects"),
+  });
+}
 
 function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[]; kind: TicketTableKind }) {
   const { t } = useTranslation("evidence-connectors");
@@ -387,7 +280,6 @@ export default function JiraTicketsRegion({
     <Region
       title={t("providers.common.changeTickets")}
       meta={meta}
-      description={t("providers.jira.implementedChangeTicketsFromConfiguredJiraProjects")}
       actions={<ActionLink href={testRecordHref(JIRA_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
       <Facts placement="page" aria-label={t("providers.common.changeApprovalCheckParameters")}>
@@ -417,7 +309,7 @@ export default function JiraTicketsRegion({
           {t("connectors.unsetNames", { names: missingParameterNames(assessment.missingParameters, PARAMETER_LABELS) })}
         </Text>
       ) : settingsNamed ? null : (
-        <Text color="secondary">{changeEmptyReason(connection)}</Text>
+        <Text color="secondary">{emptyReason(connection, "change")}</Text>
       )}
 
       {assessment?.issueLinkingDisabled && (
@@ -460,7 +352,6 @@ export function JiraAccessRequestsRegion({
     <Region
       title={t("providers.common.accessRequests")}
       meta={meta}
-      description={t("providers.jira.grantedAccessRequestsFromConfiguredJiraProjects")}
       actions={<ActionLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
       <Facts placement="page" aria-label={t("providers.common.accessRequestApprovalCheckParameters")}>
@@ -486,7 +377,7 @@ export function JiraAccessRequestsRegion({
           {t("connectors.unsetNames", { names: missingParameterNames(assessment.missingParameters, ACCESS_PARAMETER_LABELS) })}
         </Text>
       ) : settingsNamed ? null : (
-        <Text color="secondary">{accessEmptyReason(connection)}</Text>
+        <Text color="secondary">{emptyReason(connection, "access")}</Text>
       )}
     </Region>
   );

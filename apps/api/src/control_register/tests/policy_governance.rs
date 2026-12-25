@@ -697,6 +697,240 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     .await;
     assert_eq!(status, StatusCode::CREATED, "{bob_single}");
     assert_eq!(bob_single["revision"]["review"]["singleOperator"], true);
+
+    exceptions_need_an_independent_approver_and_end_by_themselves(
+        &pool,
+        &app,
+        &workspace,
+        &id,
+        [&alice, &bob, &carol],
+    )
+    .await;
+}
+
+/// An exception to the policy `id`, which is in force: nobody approves their own while another approver is
+/// left, another workspace's reads like a missing one, and one past its last day is over by itself.
+async fn exceptions_need_an_independent_approver_and_end_by_themselves(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    id: &str,
+    [alice, bob, carol]: [&str; 3],
+) {
+    let path = format!("{POLICIES}/{id}/exceptions");
+    let body = |member: &str, request: &str, fields: Value| {
+        let mut body = json!({"workspaceId": workspace, "memberId": member, "requestId": request});
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        Some(body)
+    };
+    let person: String = sqlx::query_scalar(
+        "INSERT INTO policy_directory_people (workspace_id, member_id, display_name)
+         VALUES ($1, 'bob', 'Bob') RETURNING id::text",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let last_day = utc_day(pool, 20).await;
+    let proposal = json!({"personId": person, "reason": "Works offline.", "expiresOn": last_day});
+    let (status, proposed) = call(
+        app,
+        &path,
+        Some(alice),
+        body("alice", "exempt-1", proposal.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let exception = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    let decision = format!("{path}/{exception}/decision");
+    let approval = |single: bool| json!({"decision": "approved", "reason": "Agreed.", "singleOperator": single});
+
+    // Neither the proposer nor the exempt person decides, also not with the mark, while Carol can.
+    for (member, cookie) in [("alice", alice), ("bob", bob)] {
+        for single in [false, true] {
+            let refused = call(
+                app,
+                &decision,
+                Some(cookie),
+                body(member, "own-1", approval(single)),
+            )
+            .await;
+            assert_eq!(
+                refused,
+                (
+                    StatusCode::FORBIDDEN,
+                    json!({"error": "independent_approver_required"})
+                )
+            );
+        }
+    }
+
+    // Another workspace's exception and policy answer like missing ones.
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = sign_in(pool, app, &foreign_workspace, "foreign", Role::Operator).await;
+    for (target, payload) in [
+        (path.clone(), None),
+        (path.clone(), Some(proposal.clone())),
+        (decision.clone(), Some(approval(false))),
+        (format!("{path}/{exception}/end"), Some(json!({}))),
+    ] {
+        let payload = payload.map(|fields| {
+            let mut sent = body("foreign", "foreign-1", fields).unwrap();
+            sent["workspaceId"] = json!(foreign_workspace);
+            sent
+        });
+        let missing = target.replace(&format!("/{id}/"), "/999999999/");
+        let answer = call(app, &target, Some(&foreign), payload.clone()).await;
+        assert_eq!(answer.0, StatusCode::NOT_FOUND, "{target}");
+        assert_eq!(answer, call(app, &missing, Some(&foreign), payload).await);
+    }
+
+    for _ in 0..2 {
+        let (status, approved) = call(
+            app,
+            &decision,
+            Some(carol),
+            body("carol", "carol-decides", approval(false)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{approved}");
+        assert_eq!(approved["exception"]["state"], "approved");
+    }
+
+    // Alice may approve her own only once nobody else is left, and the decision says so.
+    sqlx::query(
+        "UPDATE workspace_members SET presets = '{contributor}'
+         WHERE workspace_id = $1 AND member_id IN ('bob', 'carol')",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    let (status, second) = call(
+        app,
+        &path,
+        Some(alice),
+        body(
+            "alice",
+            "exempt-2",
+            json!({"subject": "Build servers", "reason": "Replaced soon.", "expiresOn": last_day}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(second["exception"]["decidableAs"], "single_operator");
+    let (status, alone) = call(
+        app,
+        &format!(
+            "{path}/{}/decision",
+            second["exception"]["id"].as_str().unwrap()
+        ),
+        Some(alice),
+        body("alice", "alone-1", approval(true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{alone}");
+    assert_eq!(alone["exception"]["decision"]["singleOperator"], true);
+
+    // Told once before the last day unless the person has left, over by itself after it.
+    use open_compliance_controls::control_register::policies::exceptions::ending::sweep;
+    let mut told = Vec::new();
+    for (proposed, ends, state, active) in [
+        (0, 20, "approved", true),
+        (-15, 5, "approved", true),
+        (-25, -1, "expired", true),
+        (-15, 4, "approved", false),
+    ] {
+        sqlx::query(
+            "UPDATE policy_directory_people SET active = $2, left_on = CASE WHEN NOT $2 THEN current_date END,
+                    left_at = CASE WHEN NOT $2 THEN statement_timestamp() END
+             WHERE id = $1::bigint",
+        )
+        .bind(&person)
+        .bind(active)
+        .execute(pool)
+        .await
+        .unwrap();
+        // What was recorded cannot be moved in time, so each stage is a copy with its own days.
+        let copy: String = sqlx::query_scalar(
+            "WITH copy AS (
+                 INSERT INTO policy_exceptions (workspace_id, policy_id, policy_revision, person_id, subject, reason,
+                     expires_on, proposed_at, proposed_by_member_id, request_id)
+                 SELECT workspace_id, policy_id, policy_revision, person_id, subject, reason, $4::date,
+                        statement_timestamp() + make_interval(days => $3), proposed_by_member_id, 'copy-' || $4
+                 FROM policy_exceptions WHERE workspace_id = $1 AND id = $2::bigint RETURNING id
+             )
+             INSERT INTO policy_exception_decisions (workspace_id, exception_id, decision, reason, decided_at,
+                 decided_by_member_id, request_id)
+             SELECT decision.workspace_id, copy.id, decision.decision, decision.reason,
+                    statement_timestamp() + make_interval(days => $3), decision.decided_by_member_id, 'copy-' || $4
+             FROM copy, policy_exception_decisions decision
+             WHERE decision.workspace_id = $1 AND decision.exception_id = $2::bigint
+             RETURNING exception_id::text",
+        )
+        .bind(workspace)
+        .bind(&exception)
+        .bind(proposed)
+        .bind(utc_day(pool, ends).await)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        sweep(pool, Some(workspace)).await.unwrap();
+        sweep(pool, Some(workspace)).await.unwrap();
+        let (status, page) = call(app, &path, Some(alice), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let listed = page["exceptions"].as_array().unwrap();
+        let shown = listed.iter().find(|shown| shown["id"] == copy.as_str());
+        assert_eq!(shown.unwrap()["state"], state, "{page}");
+        let events: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM notification_events
+             WHERE workspace_id = $1 AND event_kind = 'policy_exception_ending'",
+        )
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        told.push(events);
+    }
+    assert_eq!(told, [0, 1, 1, 1]);
+
+    // What was decided stays as it was.
+    let changed = sqlx::query(
+        "UPDATE policy_exception_decisions SET decision = 'rejected' WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await;
+    assert!(changed.is_err());
+
+    // A proposal nobody can reject, because the only approver left made it or its proposer is gone, is ended by
+    // an administrator and by no other manager of the program.
+    sqlx::query(
+        "UPDATE workspace_members SET presets = CASE member_id
+             WHEN 'bob' THEN '{compliance_manager}' ELSE '{administrator,compliance_manager}' END::member_preset[]
+         WHERE workspace_id = $1 AND member_id IN ('bob', 'carol')",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    let left = json!({"subject": "Old laptops", "reason": "Replaced soon.", "expiresOn": last_day});
+    let (status, stuck) = call(app, &path, Some(alice), body("alice", "exempt-3", left)).await;
+    assert_eq!(status, StatusCode::CREATED, "{stuck}");
+    let end = format!("{path}/{}/end", stuck["exception"]["id"].as_str().unwrap());
+    let refused = call(app, &end, Some(bob), body("bob", "end-1", json!({}))).await;
+    assert_eq!(
+        refused,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "not_exception_proposer"})
+        )
+    );
+    let (status, ended) = call(app, &end, Some(carol), body("carol", "end-1", json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert_eq!(ended["exception"]["state"], "withdrawn");
 }
 
 #[tokio::test]

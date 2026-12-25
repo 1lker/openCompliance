@@ -21,9 +21,39 @@ A person's side panel has **Open full record**: what they still owe, and their a
 - **Whose it is.** An account belongs to a person by the workspace member it is linked to or by its email. When it matches nobody, or more than one person, the page says so and does not guess.
 - **What a system does not say.** A second factor or a role that a system does not report shows as unknown. **High access** appears only for roles whose reach the system itself documents, never because of a name such as "admin".
 - **Person left** marks an account that is still open for someone who left.
-- **Access ended** lists accounts the system reports as blocked, and accounts a complete read no longer finds. The date is that of the first read that saw it, so access may have ended up to a day earlier. A failed read never closes an account.
+- **Access ended** lists accounts the system reports as blocked, and accounts a complete read no longer finds, unless the list cannot show every role (**No longer listed**, below). The date is that of the first read that saw it, so access may have ended up to a day earlier. A failed read never closes an account.
+
+**Google Cloud and Azure** list the people who hold a role there, with the access the connectors already have:
+
+- **Google Cloud** reads the allow policies of the connected projects and, when an organization is connected, of the organization and the folders above them. It does not read roles granted on one resource, such as a bucket. When you connect single projects, roles granted on a folder or the organization above them are not read either. Neither are projects and folders you [left out](connectors/google-cloud-setup.md#leave-out-projects-or-folders). A group or domain is one line, such as `group:platform@example.com`, because the policy does not name its members. Somebody who signs in through a workforce pool is listed with the pool, such as `staff/jo`. A role with a condition is listed even when its condition has expired. Access that is open to everyone (`allUsers` or `allAuthenticatedUsers`) is no account and is not listed.
+- **Azure** reads the role assignments of the connected subscriptions, also those on a resource group or one resource. Roles that are only eligible in Privileged Identity Management are not read. When Microsoft Entra ID is connected for the same tenant, a group's members are listed one by one. Otherwise the group is one line with its object ID, and so is a group of another directory, such as a reseller's administrators. Names come from Microsoft Graph with the `User.Read.All` permission of the Azure connector; without it the list cannot be read.
+- **MFA** is unknown for both. For Azure it is taken from the same account in Microsoft Entra ID when that is connected and was read less than seven days ago.
+- **No longer listed** marks an account that is missing from a list that cannot show every role: it names a group whose members are unknown, it reads single Google Cloud projects without the folders and organization above them, or projects or folders were left out of the organization. The person may still have access, so the account stays with the open ones and does not count under **Access ended**. Check it in the system itself. When no open account of a person is known but such a group exists, their full record says that the group may give access.
+
+Service accounts and app registrations are not listed. When nobody else holds a role, the list of that system is empty, and an access review of that system alone does not start.
 
 An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person.
+
+## Check people's devices
+
+**People → Devices** lists the devices of your connected device managers, with the person each belongs to by work email. It shows disk encryption, screen lock, firewall and antivirus, as far as the device manager reports them:
+
+| Device manager | Besides disk encryption |
+| --- | --- |
+| [Microsoft Intune](microsoft-intune-setup.md) | Screen lock, firewall and antivirus on Windows; screen lock and firewall on Macs; screen lock on phones and tablets |
+| [Jamf Pro](jamf-pro-setup.md) | Firewall and antivirus |
+| [Kandji](kandji-setup.md) | Firewall on Macs, with one more optional permission |
+| [JumpCloud](connectors/jumpcloud-setup.md) | Firewall on Macs, firewall and antivirus on Windows, with System Insights |
+| [Fleet](connectors/fleet-setup.md) | Nothing more |
+
+Each device has a standing:
+
+- **Needs attention**: a setting is not as required.
+- **Meets checks**: everything the device manager can report for this kind of device is as required. A setting it cannot report is not judged and reads as unknown.
+- **Partly reported**: what is reported is as required, but a setting the device manager could report is missing.
+- **Nothing reported**: no setting is known, or the last read did not reach every device.
+
+Open a device to see why a setting is unknown. The list itself is not a test: the results of the device managers' own checks are under **Evidence → Tests**.
 
 ## Follow new hires
 

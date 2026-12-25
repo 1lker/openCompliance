@@ -49,6 +49,7 @@ const connectorIds: readonly ProbeId[] = [
   "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "fleet_connection", "fleet_workspace",
   "personio_connection", "personio_workspace",
+  "hibob_connection", "hibob_workspace",
   "auth0_connection", "auth0_workspace",
   "tailscale_connection", "tailscale_workspace",
   "sentinelone_connection", "sentinelone_workspace",
@@ -157,6 +158,8 @@ const connectorMarkIds: Partial<Record<ProbeId, ConnectorProvider | "prowler">> 
   fleet_workspace: "fleet",
   personio_connection: "personio",
   personio_workspace: "personio",
+  hibob_connection: "hibob",
+  hibob_workspace: "hibob",
   auth0_connection: "auth0",
   auth0_workspace: "auth0",
   tailscale_connection: "tailscale",
@@ -182,7 +185,7 @@ const connectorMarkIds: Partial<Record<ProbeId, ConnectorProvider | "prowler">> 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
   { title: "setup.signIn", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
   { title: "setup.connectors", ids: connectorIds },
-  { title: "setup.endpoint", ids: ["tls_certificate", "evidence_directory", "clock_skew", "database_role"] },
+  { title: "setup.endpoint", ids: ["tls_certificate", "evidence_directory", "nightly_backup", "clock_skew", "database_role"] },
 ];
 
 // Deployment items are not compliance checks, so a broken one reads as needing work, never as a failed check.
@@ -252,6 +255,7 @@ function formatProbeHint(probe: SetupProbe, isExampleWorkspace: boolean): string
 function Measurement({ probe }: { probe: SetupProbe }) {
   const { t } = useTranslation("security-operations");
   if (probe.expiresAt) return <Trans ns="security-operations" i18nKey="setup.expiry" components={{ date: <DateText value={probe.expiresAt} /> }} />;
+  if (probe.lastBackupAt) return <Trans ns="security-operations" i18nKey="setup.lastBackup" components={{ date: <DateText value={probe.lastBackupAt} withTime /> }} />;
   if (probe.clockSkewSeconds != null) {
     const seconds = Math.abs(probe.clockSkewSeconds);
     if (seconds === 0) return <>{t("setup.inStep")}</>;
@@ -271,7 +275,7 @@ function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactN
 }
 
 function ProbeRow({ probe, isExampleWorkspace }: { probe: SetupProbe; isExampleWorkspace: boolean }) {
-  const measured = probe.expiresAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
+  const measured = probe.expiresAt != null || probe.lastBackupAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
   const markId = connectorMarkIds[probe.id];
   const { t } = useTranslation("security-operations");
   const name = markId && markId !== "prowler"

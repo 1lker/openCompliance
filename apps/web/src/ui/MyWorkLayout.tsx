@@ -30,6 +30,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   evidence_request: FileUp, setup_evidence: FileUp,
   remediation_task: Wrench, corrective_action: Wrench,
   exception_decision: Gavel, expired_exception: Gavel,
+  policy_exception_decision: FileText, policy_exception_ending: FileText,
   policy_acknowledgement: FileText, policy_approval: FileText, setup_policy: FileText,
   policy_acknowledgements_overdue: FileText, policy_acknowledgement_renewal: FileText,
   finding: Bug, engagement: ClipboardList, review_follow_up: ClipboardList,
@@ -63,7 +64,7 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   remediation_task: "teal", corrective_action: "teal",
   vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
   risk_acceptance_review: "violet", risk_review: "violet", risk_owner_acceptance: "violet",
-  risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal", policy_publication: "teal", policy_changes: "teal", document_signature: "teal",
+  risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal", policy_publication: "teal", policy_changes: "teal", policy_exception_decision: "teal", policy_exception_ending: "teal", document_signature: "teal",
   privacy_approval: "pink", dpia_review: "pink", transfer_assessment_review: "pink", management_review_action: "blue",
 };
 

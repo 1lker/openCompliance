@@ -42,7 +42,7 @@ import { questionnairesHref } from "./route";
 import {
   completeQuestionnaire, exportQuestionnaire, hasCommentPlace, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
-import { saveBlob } from "../shared/download";
+import { csvSeparator, saveBlob } from "../shared/download";
 import { useBulkDraft } from "./useBulkDraft";
 
 type QuestionTab = "to_review" | "unanswered" | "approved";
@@ -55,20 +55,10 @@ function inTab(question: SecurityQuestion, tab: QuestionTab): boolean {
   return question.state === "suggested" || question.state === "drafted";
 }
 
-function emptyTab(tab: QuestionTab, open: boolean): { title: string; description: string } {
-  if (tab === "to_review") {
-    return {
-      title: translate("questionnaires.nothingToReview"),
-      description: translate("questionnaires.reviewHint"),
-    };
-  }
-  if (tab === "unanswered") {
-    return {
-      title: translate("questionnaires.allAnswered"),
-      description: open ? translate("questionnaires.allAnsweredHint") : translate("questionnaires.allApproved"),
-    };
-  }
-  return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
+function emptyTab(tab: QuestionTab): string {
+  if (tab === "to_review") return translate("questionnaires.nothingToReview");
+  if (tab === "unanswered") return translate("questionnaires.allAnswered");
+  return translate("questionnaires.noApproved");
 }
 
 /** Whether the customer's file takes only the choice of an answer, as it has no place for the text beside it. */
@@ -298,7 +288,8 @@ export default function QuestionnaireRecord({
     setExporting(format);
     try {
       // Writing the answers into a file takes longer than a read, and each file has its own time.
-      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS));
+      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS),
+        reply ? undefined : csvSeparator());
       const { blob, filename, sent } = await exported(format).then(
         (file) => ({ ...file, sent: format }),
         // An email can always go with the answers as rows.
@@ -563,7 +554,7 @@ export default function QuestionnaireRecord({
           </Actions>
         )}
         {shown.length === 0 ? (
-          <EmptyState isCompact headingLevel={2} title={emptyTab(tab, open).title} description={emptyTab(tab, open).description} />
+          <EmptyState isCompact headingLevel={2} title={emptyTab(tab)} />
         ) : (
           <RegisterTable
             kind="records"
