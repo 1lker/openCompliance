@@ -19,7 +19,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, TightStack, ListRow, PageFailure, RecordPages, Rows, Timeline, TimelineEntry, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, Facts, TightStack, PageFailure, RecordPages, RecordTexts, Timeline, TimelineEntry } from "../ui/layout";
 import { PeekFile } from "../ui/overlay/PeekFile";
 import { previewKind, previewTypeLabel } from "../ui/preview/FilePreview";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
@@ -208,33 +208,35 @@ function DocumentVersionRedactions({
 
   return (
     <ContentStack>
-      <Rows aria-label={t("evidence.redactedCopiesOfVersion", { version: version.version })}>
+      <Timeline aria-label={t("evidence.redactedCopiesOfVersion", { version: version.version })}>
         {redactions.map((redaction) => (
-          <ListRow
+          <TimelineEntry
             key={redaction.id}
-            title={(
-              <PeekFile
-                name={redaction.redactedFileName || t("evidence.version", { version: version.version })}
-                facts={redaction.redactedFileName ? [t("evidence.version", { version: version.version })] : []}
-                label={t("evidence.download")}
-                href={isStorageSetUp ? redactionDownloadHref(documentId, version.version, redaction.id) : undefined}
-                downloadLabel={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })} />
-            )}
-            body={(
-              <>
-                <InlineFacts
-                  items={[
-                    <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
-                    t("evidence.redactedFields", { value: redaction.redactedFields.join(", ") }),
-                    <DateText key="created" value={redaction.createdAt} withTime />,
-                  ]}
-                />
-                <Text color="secondary">{t("evidence.reasonLabel")} {redaction.reason}</Text>
-              </>
-            )}
-          />
+            icon="oc:redacted"
+            title={t("evidence.redactedCopyOfVersion", { version: version.version })}
+            at={<DateText value={redaction.createdAt} withTime />}
+            by={[<bdi key="by">{personInSentence(redaction.createdBy)}</bdi>]}
+          >
+            <PeekFile
+              name={redaction.redactedFileName || t("evidence.version", { version: version.version })}
+              facts={[
+                previewTypeLabel(redaction.redactedContentType ?? "", redaction.redactedFileName ?? "") ?? t("evidence.file"),
+                ...(redaction.redactedSizeBytes ? [formatBytes(redaction.redactedSizeBytes)] : []),
+              ]}
+              label={t("evidence.download")}
+              href={isStorageSetUp ? redactionDownloadHref(documentId, version.version, redaction.id) : undefined}
+              downloadLabel={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })} />
+            <RecordTexts items={[
+              { label: t("evidence.reason"), value: redaction.reason },
+              { label: t("evidence.redactedFieldsLabel"), value: redaction.redactedFields.join(", ") },
+              {
+                label: t("evidence.copyFingerprint"),
+                value: <Identifier value={redaction.redactedDigest} label={t("evidence.redactedCopyFingerprint")} />,
+              },
+            ]} />
+          </TimelineEntry>
         ))}
-      </Rows>
+      </Timeline>
       <RecordPages label={t("evidence.redactedCopyPagesOfVersion", { version: version.version })} page={pages.page} hasMore={pages.hasMore}
         pageSize={REGISTER_PAGE_SIZE} itemCount={redactions.length}
         isDisabled={query.isFetching} onChange={pages.goTo}

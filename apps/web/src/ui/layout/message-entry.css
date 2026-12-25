@@ -55,6 +55,16 @@
   margin-inline-start: auto;
 }
 
+/* Words beside the button take their own line under a name they don't fit beside; a menu alone stays on the first line. */
+.oc-message-head:has(> .oc-message-end > .astryx-text) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.oc-message-end:has(> .astryx-text) {
+  margin-inline-start: 0;
+}
+
 .oc-message-body > .oc-written-text {
   max-inline-size: 42rem;
   font-size: 0.9375rem;
