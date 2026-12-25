@@ -590,7 +590,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   A member who manages the program and may approve does it on the asset's record. From the next run the AWS tests no
   longer judge it, and it never counts as passed: every test and check lists what it left out, with the reason, the
   person and the day, and an auditor reads the same ([Tests](docs/tests.md#leave-one-resource-out)). Upgrade applies
-  migration `0666_resources_left_out_of_tests`.
+  migrations `0666_resources_left_out_of_tests` and `0669_left_out_resources_gone`.
 
 ## 0.3.1 (2026-12-24)
 

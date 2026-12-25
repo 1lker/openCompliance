@@ -591,7 +591,7 @@ pub(super) const TABLES: &[Table] = &[
             conflicted, lease_until, account_id, verified_at],
     ),
     table!(connector_check_left_out, Export(Workspace),
-        Export(Portable) => [workspace_id, check_id, asset_id, event_id],
+        Export(Portable) => [workspace_id, check_id, asset_id, event_id, gone],
     ),
     table!(connector_check_records, Export(Workspace),
         Export(Portable) => [workspace_id, check_id, provider, rule_id, rule_version, target_id,
