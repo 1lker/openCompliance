@@ -1683,8 +1683,7 @@ export function EngagementDetailSheet({
   );
   const hasFeedbackSection = hasFeedbackTargets;
   const hasSamplesSection = canReadPinned && !draft && !isPointInTime(engagement.assuranceType);
-  // A draft can already hold requests: those asked again from an earlier engagement, or prepared before release. They
-  // wait for nobody until then, so only the tab shows them.
+  // A draft can already hold requests: those asked again from an earlier engagement, or prepared before release.
   const hasRequestsSection = canReadPinned;
 
   // The ledger's total from the detail, so the tab carries it on first paint; the ledger is append-only, so entries it
@@ -2010,7 +2009,7 @@ export function EngagementDetailSheet({
               answeredFollowUps: answeredFollowUpCount,
             }}
             summary={hasReviewSummary ? detail.reviewSummary : undefined}
-            hasRequests={hasRequestsSection && !draft}
+            hasRequests={hasRequestsSection}
             isSlim={!isOverview}
             canEditDates={operator && !locked}
             targetOf={(kind) => {

@@ -4479,7 +4479,7 @@
             }
           },
           "404": {
-            "description": "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace",
+            "description": "The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -4489,7 +4489,7 @@
             }
           },
           "409": {
-            "description": "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts",
+            "description": "Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -5403,7 +5403,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "The caller's role cannot create engagements; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -124281,10 +124281,15 @@
           "id",
           "number",
           "title",
+          "detail",
           "owner",
           "ownerAnswers"
         ],
         "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Its text, which the new audit team reads as it stands; empty without one."
+          },
           "id": {
             "type": "string"
           },
@@ -132793,7 +132798,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Existing reviewer members on the audit team next to the lead. Without a lead, the first of\nthem leads."
+                "description": "Existing reviewer members on the audit team next to the lead, who must be named with them."
               },
               "periodFrom": {
                 "type": [
@@ -146498,7 +146503,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CarriedControl"
-            }
+            },
+            "description": "Controls not retired by the end of the earlier period."
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
@@ -170439,6 +170445,7 @@
         "type": "string",
         "enum": [
           "scope_entry",
+          "control",
           "policy",
           "vendor"
         ]

@@ -1,6 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { i18n } from "../i18n";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { ControlScopeError } from "../controls/transport";
 import { sameAccess } from "../shared/access";
@@ -9,7 +10,7 @@ import { ContentStack, InlineFacts, PageFailure, TightStack } from "../ui/layout
 import { personName } from "../ui/personName";
 import { describedItem, SearchPicker } from "../ui/pickers/SearchPicker";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import type { EngagementCarryOver } from "./carryOver";
+import type { CarriedField, EngagementCarryOver } from "./carryOver";
 import { dayBefore } from "./helpers";
 import { listAuditEngagements } from "./transport";
 import type { AuditEngagement } from "./types";
@@ -20,27 +21,52 @@ export type EarlierEngagement = {
   title: string;
   status: "loading" | "error" | "ready";
   source?: EngagementCarryOver;
+  /** The fields that keep what the operator entered instead of what this engagement holds. */
+  kept?: readonly CarriedField[];
 };
 
 function dates({ asOfOn, periodFrom, periodUntil }: AuditEngagement) {
   return asOfOn ? formatDate(asOfOn) : `${formatDate(periodFrom)} – ${formatDate(dayBefore(periodUntil))}`;
 }
 
-/** What was taken over, as counts of the kinds the earlier engagement holds. */
-function takenOver({ scopeEntries, controls, policies, vendors, requests }: EngagementCarryOver): string[] {
+/** What was taken over, as counts of the kinds the earlier engagement holds, without those the operator chose instead. */
+function takenOver({ scopeEntries, controls, policies, vendors, requests }: EngagementCarryOver, kept: ReadonlySet<string>): string[] {
   return ([
     ["scopeEntry", scopeEntries.length], ["control", controls.length], ["policy", policies.length],
     ["vendor", vendors.length], ["request", requests.length],
-  ] as const).filter(([, count]) => count > 0)
+  ] as const).filter(([kind, count]) => count > 0 && !kept.has(kind))
     .map(([kind, count]) => translate(`counts.${kind}`, { count, value: inlineCount(count) }));
+}
+
+const listed = (items: string[]) => new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);
+
+/** The kept fields by the name each has in the form. */
+function keptFields(kept: readonly CarriedField[]): string {
+  const names: Record<CarriedField, string> = {
+    title: translate("engagementTitle"),
+    type: translate("auditType"),
+    period: translate("period"),
+    firm: translate("auditorFirm"),
+    pack: translate("frameworkPack"),
+    scopeEntry: translate("programScope"),
+    lead: translate("leadReviewer"),
+    otherReviewers: translate("otherReviewers"),
+    exportRestrictions: translate("exportRestrictions"),
+    control: translate("keptControls"),
+    policy: translate("policies"),
+    vendor: translate("vendors"),
+  };
+  return translate("keptAsYouEnteredFields", { fields: listed(kept.map((field) => names[field])) });
 }
 
 /** Who and what the new engagement does not get, each by name with the reason. */
 function notTakenOver({ reviewers, requests, leftOut }: EngagementCarryOver): string[] {
   const owners = new Map(requests.flatMap(({ owner, ownerAnswers }) => (owner && !ownerAnswers ? [[owner.id, personName(owner)]] : [])));
+  const team = reviewers.filter(({ availability }) => availability === "available");
   return [
     ...reviewers.filter(({ availability }) => availability !== "available").map(({ person, availability }) =>
       translate(availability === "removed" ? "nameWasTakenOffTheEarlierAuditTeam" : "nameIsNoLongerAReviewer", { name: personName(person) })),
+    ...(team.length > 0 && !team.some(({ lead }) => lead) ? [translate("theEarlierLeadIsNotTakenOver")] : []),
     ...[...owners.values()].map((name) => translate("nameCanNoLongerAnswerRequests", { name })),
     ...leftOut.map(({ title }) => translate("titleEndedWithTheEarlierPeriod", { title })),
   ];
@@ -59,7 +85,8 @@ export function EarlierEngagementPicker({ access, value, disabled, onChoose, onR
   onAccessError: (failure: unknown) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
-  const taken = value?.source ? takenOver(value.source) : [];
+  const kept = value?.kept ?? [];
+  const taken = value?.source ? takenOver(value.source, new Set(kept)) : [];
   const left = value?.source ? notTakenOver(value.source) : [];
   return (
     <ContentStack>
@@ -92,17 +119,20 @@ export function EarlierEngagementPicker({ access, value, disabled, onChoose, onR
         <PageFailure kind="load" title={auditT("theEarlierAuditCouldNotBeRead")} onRetry={onRetry} />
       )}
       {value?.source && (
-        <TightStack>
-          <Text type="label" role="status">{auditT("takenOver")}</Text>
-          {taken.length > 0 && <InlineFacts tone="body" items={taken} />}
-          <Text as="p" color="secondary">{auditT("evidenceAnswersAndApprovalsStayBehind")}</Text>
-        </TightStack>
-      )}
-      {left.length > 0 && (
-        <TightStack>
-          <Text type="label">{auditT("notTakenOver")}</Text>
-          {left.map((line) => <Text key={line} as="p">{line}</Text>)}
-        </TightStack>
+        <>
+          {taken.length > 0 && (
+            <TightStack>
+              <Text type="label">{auditT("takenOver")}</Text>
+              <InlineFacts tone="body" items={taken} />
+            </TightStack>
+          )}
+          <TightStack>
+            <Text type="label" role="status">{auditT("notTakenOver")}</Text>
+            {kept.length > 0 && <Text as="p">{keptFields(kept)}</Text>}
+            {left.map((line) => <Text key={line} as="p">{line}</Text>)}
+            <Text as="p" color="secondary">{auditT("evidenceAnswersAndApprovalsStayBehind")}</Text>
+          </TightStack>
+        </>
       )}
     </ContentStack>
   );

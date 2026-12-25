@@ -52,6 +52,7 @@ pub struct CarriedControl {
 #[serde(rename_all = "snake_case")]
 pub enum LeftOutKind {
     ScopeEntry,
+    Control,
     Policy,
     Vendor,
 }
@@ -62,6 +63,7 @@ impl TryFrom<String> for LeftOutKind {
     fn try_from(value: String) -> Result<Self, Self::Error> {
         match value.as_str() {
             "scope_entry" => Ok(Self::ScopeEntry),
+            "control" => Ok(Self::Control),
             "policy" => Ok(Self::Policy),
             "vendor" => Ok(Self::Vendor),
             _ => Err(value),
@@ -120,6 +122,8 @@ pub struct CarriedRequest {
     id: String,
     number: i32,
     title: String,
+    /// Its text, which the new audit team reads as it stands; empty without one.
+    detail: String,
     /// Who prepared the answer.
     #[sqlx(json(nullable))]
     #[schema(required = true)]
@@ -137,6 +141,7 @@ pub struct EngagementCarryOver {
     engagement: AuditEngagement,
     /// Scope entries in scope on a day after the earlier period.
     scope_entries: Vec<assurance::ScopeEntryRef>,
+    /// Controls not retired by the end of the earlier period.
     controls: Vec<CarriedControl>,
     /// Policies published and not retired by the end of the earlier period.
     policies: Vec<CarriedRecord>,
@@ -192,6 +197,7 @@ const ASKED_AGAIN: &str = "request.state <> 'withdrawn' AND request.population_i
     responses(
         (status = 200, description = "What a new engagement can take over from this one, and what it cannot", body = EngagementCarryOver),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "The caller's role cannot create engagements", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
         (status = 500, description = "The engagement could not be read", body = ApiError)
     )
@@ -235,7 +241,7 @@ async fn controls(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<Vec<CarriedControl>, AppError> {
-    sqlx::query_as(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS id, COALESCE(latest.definition->>'title', c.title) AS title,
                 COALESCE(latest.revision, 1) AS revision
          FROM audit_engagement_controls selected
@@ -245,15 +251,19 @@ async fn controls(
              WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
              ORDER BY r.revision DESC LIMIT 1
          ) latest ON TRUE
-         WHERE selected.workspace_id = $1 AND selected.engagement_id = $2
-         ORDER BY c.id",
-    )
+         WHERE selected.workspace_id = $1 AND selected.engagement_id = $2 AND NOT {CONTROL_ENDED}
+         ORDER BY c.id"
+    )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
+    .bind(engagement.period_until)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
 }
+
+/// SQL: whether control `c` was retired by the end of the earlier period, `$3`.
+const CONTROL_ENDED: &str = "COALESCE((c.retired_at AT TIME ZONE 'UTC')::date <= $3, FALSE)";
 
 /// SQL: the policies engagement `$2` selected, whichever way, with their current title and whether
 /// they were retired by the end of its period, `$3`.
@@ -327,6 +337,11 @@ async fn left_out(
                ON (entry.workspace_id, entry.id) = (selected.workspace_id, selected.scope_entry_id)
              WHERE selected.workspace_id = $1 AND selected.engagement_id = $2 AND NOT {}
              UNION ALL
+             SELECT 'control', c.title
+             FROM audit_engagement_controls selected
+             JOIN program_controls c ON (c.workspace_id, c.id) = (selected.workspace_id, selected.control_id)
+             WHERE selected.workspace_id = $1 AND selected.engagement_id = $2 AND {CONTROL_ENDED}
+             UNION ALL
              SELECT 'policy', title FROM ({SELECTED_POLICIES}) policies WHERE ended
              UNION ALL
              SELECT 'vendor', title FROM ({SELECTED_VENDORS}) vendors WHERE ended
@@ -387,7 +402,7 @@ async fn requests(
     engagement: &AuditEngagement,
 ) -> Result<Vec<CarriedRequest>, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT request.id::text AS id, request.number, request.title, {} AS owner,
+        "SELECT request.id::text AS id, request.number, request.title, request.detail, {} AS owner,
                 {} AS owner_answers
          FROM audit_engagement_requests request
          WHERE request.workspace_id = $1 AND request.engagement_id = $2 AND {ASKED_AGAIN}

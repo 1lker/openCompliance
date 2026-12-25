@@ -1779,5 +1779,11 @@
   "chooseRequests": "Talepleri seç",
   "hideRequests": "Talepleri gizle",
   "startNextAudit": "Sonraki denetimi bundan başlat",
-  "noEarlierAudits": "Önceki denetim bulunmuyor"
+  "noEarlierAudits": "Önceki denetim bulunmuyor",
+  "keptAsYouEnteredFields": "Girdiğiniz gibi bırakıldı: {{fields}}.",
+  "theAuditTeamSeesTheseOnceYouRelease": "Denetimi yayımladığınızda denetim ekibi bu talepleri görür, sorumluları da “İşlerim” sayfasında bulur. Şimdiden atayabilir ve yanıtları hazırlayabilirsiniz.",
+  "keptControls": "Kontroller",
+  "chooseWhoLeadsTheAuditTeam": "Denetim ekibine kimin liderlik edeceğini seçin.",
+  "theEarlierLeadIsNotTakenOver": "Önceki baş denetçi aktarılmadı. Denetim ekibine kimin liderlik edeceğini seçin.",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Yeni denetim ekibi bu taleplerin metnini olduğu gibi okur. Görmemesi gerekenleri çıkarın."
 }

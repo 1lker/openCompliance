@@ -21318,6 +21318,8 @@ export interface components {
         };
         /** @description A request of the earlier engagement, without its answers, messages and dates. */
         CarriedRequest: {
+            /** @description Its text, which the new audit team reads as it stands; empty without one. */
+            detail: string;
             id: string;
             /** Format: int32 */
             number: number;
@@ -23985,10 +23987,7 @@ export interface components {
              *     shared 300-item limit.
              */
             nonconformityIds?: string[];
-            /**
-             * @description Existing reviewer members on the audit team next to the lead. Without a lead, the first of
-             *     them leads.
-             */
+            /** @description Existing reviewer members on the audit team next to the lead, who must be named with them. */
             otherReviewerMemberIds?: string[];
             /**
              * Format: date
@@ -27843,6 +27842,7 @@ export interface components {
         /** @description What a new engagement can take over from an earlier one. */
         EngagementCarryOver: {
             access: components["schemas"]["Member"];
+            /** @description Controls not retired by the end of the earlier period. */
             controls: components["schemas"]["CarriedControl"][];
             engagement: components["schemas"]["AuditEngagement"];
             /** @description Records that ended by the end of the earlier period, which are not offered. */
@@ -34599,7 +34599,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        LeftOutKind: "scope_entry" | "policy" | "vendor";
+        LeftOutKind: "scope_entry" | "control" | "policy" | "vendor";
         /** @description A record of the earlier engagement that ended by the end of its period. */
         LeftOutRecord: {
             kind: components["schemas"]["LeftOutKind"];
@@ -57603,7 +57603,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace */
+            /** @description The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -57612,7 +57612,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Selected records outside the period or unavailable (listed in refused), or the request ID conflicts */
+            /** @description Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58321,7 +58321,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description The caller's role cannot create engagements; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

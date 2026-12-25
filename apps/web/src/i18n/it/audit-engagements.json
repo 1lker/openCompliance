@@ -1844,5 +1844,11 @@
   "chooseRequests": "Scegli richieste",
   "hideRequests": "Nascondi richieste",
   "startNextAudit": "Inizia il prossimo audit da questo",
-  "noEarlierAudits": "Non ci sono audit precedenti"
+  "noEarlierAudits": "Non ci sono audit precedenti",
+  "keptAsYouEnteredFields": "Mantenuto come inserito: {{fields}}.",
+  "theAuditTeamSeesTheseOnceYouRelease": "Dopo la pubblicazione dell’audit, il gruppo di audit vedrà queste richieste e i responsabili le riceveranno in «Il mio lavoro». È già possibile assegnarle e preparare le risposte.",
+  "keptControls": "Controlli",
+  "chooseWhoLeadsTheAuditTeam": "Scegliere chi guida il gruppo di audit.",
+  "theEarlierLeadIsNotTakenOver": "Il revisore principale precedente non viene ripreso. Scegliere chi guida il gruppo di audit.",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Il nuovo gruppo di audit legge i testi così come sono. Escludere ciò che non deve vedere."
 }

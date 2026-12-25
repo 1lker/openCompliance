@@ -1779,5 +1779,11 @@
   "chooseRequests": "Anfragen auswählen",
   "hideRequests": "Anfragen ausblenden",
   "startNextAudit": "Nächstes Audit auf dieser Grundlage beginnen",
-  "noEarlierAudits": "Es gibt keine früheren Audits"
+  "noEarlierAudits": "Es gibt keine früheren Audits",
+  "keptAsYouEnteredFields": "Wie von Ihnen eingegeben beibehalten: {{fields}}.",
+  "theAuditTeamSeesTheseOnceYouRelease": "Sobald Sie das Audit freigeben, sieht das Auditteam diese Anfragen, und die Zuständigen erhalten sie unter „Meine Aufgaben“. Sie können sie schon zuweisen und die Antworten vorbereiten.",
+  "keptControls": "Maßnahmen",
+  "chooseWhoLeadsTheAuditTeam": "Wählen Sie, wer das Auditteam leitet.",
+  "theEarlierLeadIsNotTakenOver": "Der bisherige leitende Prüfer wird nicht übernommen. Wählen Sie, wer das Auditteam leitet.",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Das neue Auditteam liest die Texte unverändert. Lassen Sie weg, was es nicht sehen soll."
 }

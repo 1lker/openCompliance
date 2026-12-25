@@ -1779,5 +1779,11 @@
   "chooseRequests": "Verzoeken kiezen",
   "hideRequests": "Verzoeken verbergen",
   "startNextAudit": "Volgende audit vanuit deze beginnen",
-  "noEarlierAudits": "Er zijn geen eerdere audits"
+  "noEarlierAudits": "Er zijn geen eerdere audits",
+  "keptAsYouEnteredFields": "Behouden zoals je het invoerde: {{fields}}.",
+  "theAuditTeamSeesTheseOnceYouRelease": "Zodra je de audit vrijgeeft, ziet het auditteam deze verzoeken en krijgen de verantwoordelijken ze in Mijn werk. Je kunt ze nu al toewijzen en de antwoorden voorbereiden.",
+  "keptControls": "Maatregelen",
+  "chooseWhoLeadsTheAuditTeam": "Kies wie het auditteam leidt.",
+  "theEarlierLeadIsNotTakenOver": "De eerdere hoofdbeoordelaar wordt niet overgenomen. Kies wie het auditteam leidt.",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Het nieuwe auditteam leest de teksten zoals ze zijn. Laat weg wat het niet mag zien."
 }

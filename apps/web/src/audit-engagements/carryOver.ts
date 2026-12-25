@@ -12,13 +12,46 @@ import type { WorkspaceAccess } from "../api";
 import type { AssuranceInput } from "./EngagementAssuranceFields";
 import { isAuditTypeStated, isPointInTime } from "./assurance";
 import { fetchJson } from "./http";
-import type { AuditEngagement } from "./types";
+import type { ChosenVendor } from "./CreateEngagementVendors";
+import type { EvidenceSelectionBundle } from "./EngagementEvidencePicker";
+import type { AuditEngagement, RestrictedExportClass } from "./types";
 
 export type EngagementCarryOver = components["schemas"]["EngagementCarryOver"];
 export type CarriedReviewer = components["schemas"]["CarriedReviewer"];
 export type CarriedRequest = components["schemas"]["CarriedRequest"];
 
-const LEFT_OUT_KINDS: ReadonlySet<unknown> = new Set(["scope_entry", "policy", "vendor"]);
+/** The fields of the create form an earlier engagement fills in. */
+export type CarriedForm = {
+  title: string;
+  assurance: AssuranceInput;
+  period: { from: string; until: string };
+  leadMemberId: string | undefined;
+  otherReviewerIds: string[];
+  restrictedExportClasses: RestrictedExportClass[];
+  controls: EvidenceSelectionBundle["controls"];
+  policies: EvidenceSelectionBundle["policies"];
+  vendors: ChosenVendor[];
+};
+
+/** A field of `CarriedForm`, in the order of the form. */
+export type CarriedField =
+  | "title" | "type" | "period" | "firm" | "pack" | "scopeEntry" | "lead" | "otherReviewers" | "exportRestrictions"
+  | "control" | "policy" | "vendor";
+
+/** The form before anything is entered. */
+export const EMPTY_CARRIED_FORM: CarriedForm = {
+  title: "",
+  assurance: { firm: "", scopeEntries: [] },
+  period: { from: "", until: "" },
+  leadMemberId: undefined,
+  otherReviewerIds: [],
+  restrictedExportClasses: [],
+  controls: [],
+  policies: [],
+  vendors: [],
+};
+
+const LEFT_OUT_KINDS: ReadonlySet<unknown> = new Set(["scope_entry", "control", "policy", "vendor"]);
 const AVAILABILITIES: ReadonlySet<unknown> = new Set(["available", "removed", "no_access"]);
 /** Months in a year, for periods that start and end on the same day of a month. */
 const MONTHS_PER_YEAR = 12;
@@ -52,7 +85,7 @@ export async function readCarryOver(
     || !listOf(payload.leftOut, (record) => isRecord(record) && LEFT_OUT_KINDS.has(record.kind) && typeof record.title === "string")
     || !listOf(payload.reviewers, (reviewer) => isRecord(reviewer) && isPerson(reviewer.person)
       && typeof reviewer.lead === "boolean" && AVAILABILITIES.has(reviewer.availability))
-    || !listOf(payload.requests, (request) => isRecord(request) && isNamed({ ...request }) && isPositiveSafeInteger(request.number)
+    || !listOf(payload.requests, (request) => isRecord(request) && isNamed({ ...request }) && typeof request.detail === "string" && isPositiveSafeInteger(request.number)
       && (request.owner === null || isPerson(request.owner)) && typeof request.ownerAnswers === "boolean")) {
     throw new Error("Invalid engagement carry-over");
   }
@@ -99,7 +132,7 @@ export function yearsBetween(from: string, next: string): number {
 }
 
 /** What the create form starts with when it takes over an earlier engagement. */
-export function carriedValues(source: EngagementCarryOver) {
+export function carriedValues(source: EngagementCarryOver): CarriedForm {
   const { engagement } = source;
   const type = isAuditTypeStated(engagement.assuranceType) ? engagement.assuranceType : undefined;
   // The as-of date is the auditor's to set, so only an operating period is proposed.
@@ -121,6 +154,56 @@ export function carriedValues(source: EngagementCarryOver) {
     controls: source.controls,
     policies: source.policies,
     vendors: source.vendors.map(({ id, title }) => ({ id, label: title })),
-    requestIds: source.requests.map(({ id }) => id),
+  };
+}
+
+/** Each field as a text that is equal when its value is, whatever the order of a list. */
+function fieldKeys(form: CarriedForm): Record<CarriedField, string> {
+  const ids = (items: readonly { id: string }[]) => items.map(({ id }) => id).sort().join();
+  return {
+    title: form.title.trim(),
+    type: form.assurance.type ?? "",
+    period: `${form.period.from}/${form.period.until}`,
+    firm: form.assurance.firm.trim(),
+    pack: form.assurance.pack ?? "",
+    scopeEntry: ids(form.assurance.scopeEntries),
+    lead: form.leadMemberId ?? "",
+    otherReviewers: [...form.otherReviewerIds].sort().join(),
+    exportRestrictions: [...form.restrictedExportClasses].sort().join(),
+    control: ids(form.controls),
+    policy: ids(form.policies),
+    vendor: ids(form.vendors),
+  };
+}
+
+/**
+ * The form after taking over an earlier engagement. A field the operator changed by hand, so that it no longer holds
+ * what the form last filled in, stays as it is and is named in `kept` when the earlier engagement has another value.
+ */
+export function mergeCarried(
+  current: CarriedForm, filled: CarriedForm, carried: CarriedForm,
+): { form: CarriedForm; kept: CarriedField[] } {
+  const [now, before, next] = [fieldKeys(current), fieldKeys(filled), fieldKeys(carried)];
+  const from = (field: CarriedField) => (now[field] === before[field] ? carried : current);
+  const { type } = from("type").assurance;
+  const { pack } = from("pack").assurance;
+  return {
+    form: {
+      title: from("title").title,
+      assurance: {
+        firm: from("firm").assurance.firm,
+        scopeEntries: from("scopeEntry").assurance.scopeEntries,
+        ...(type ? { type } : {}),
+        ...(pack ? { pack } : {}),
+      },
+      period: from("period").period,
+      leadMemberId: from("lead").leadMemberId,
+      otherReviewerIds: from("otherReviewers").otherReviewerIds,
+      restrictedExportClasses: from("exportRestrictions").restrictedExportClasses,
+      controls: from("control").controls,
+      policies: from("policy").policies,
+      vendors: from("vendor").vendors,
+    },
+    kept: (Object.keys(now) as CarriedField[]).filter((field) => now[field] !== before[field] && now[field] !== next[field]),
   };
 }

@@ -27,10 +27,11 @@ import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } fr
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
+import { personName } from "../ui/personName";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
 import { CarriedRequestsSection } from "./CarriedRequestsSection";
-import { carriedValues, readCarryOver, type EngagementCarryOver } from "./carryOver";
+import { carriedValues, EMPTY_CARRIED_FORM, mergeCarried, readCarryOver, type CarriedForm } from "./carryOver";
 import { AsOfDateContext, dayAfter, inScopeText, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import { EarlierEngagementPicker, type EarlierEngagement } from "./EarlierEngagementPicker";
 import CreateEngagementWindow from "./CreateEngagementWindow";
@@ -366,8 +367,18 @@ function CreateEngagementForm({
     else if (failure instanceof ControlScopeError) guardAccess();
   }, [guardAccess]);
 
-  const applyCarryOver = useCallback((source: EngagementCarryOver) => {
-    const values = carriedValues(source);
+  // What the form holds now, for the moment a read ends, and what an earlier engagement last filled in.
+  const formNowRef = useRef<CarriedForm>(EMPTY_CARRIED_FORM);
+  formNowRef.current = {
+    title, assurance, period: periodDates, leadMemberId, otherReviewerIds, restrictedExportClasses,
+    controls: pinned.controls, policies: pinned.policies, vendors: selectedVendors,
+  };
+  const filledRef = useRef<CarriedForm>(EMPTY_CARRIED_FORM);
+  /** Fills in the fields the operator has not changed by hand, and answers which ones were kept. */
+  const fillIn = useCallback((carried: CarriedForm) => {
+    const { form: values, kept } = mergeCarried(formNowRef.current, filledRef.current, carried);
+    formNowRef.current = values;
+    filledRef.current = carried;
     setTitle(values.title);
     setAssurance(values.assurance);
     setPeriodFrom(values.period.from);
@@ -377,8 +388,13 @@ function CreateEngagementForm({
     setRestrictedExportClasses(values.restrictedExportClasses);
     setPinned((prev) => ({ ...prev, controls: values.controls, policies: values.policies }));
     setSelectedVendors(values.vendors);
-    setCarriedRequestIds(values.requestIds);
+    return kept;
   }, [setPeriodFrom, setPeriodUntil]);
+  /** Takes back what an earlier engagement filled in, so none of its people or records stay unseen. What the operator entered stays. */
+  const takeBackCarryOver = useCallback(() => {
+    fillIn(EMPTY_CARRIED_FORM);
+    setCarriedRequestIds([]);
+  }, [fillIn]);
 
   const earlierRead = useRef<AbortController | null>(null);
   /** Reads what the earlier engagement offers and fills the form with it; the operator changes it from there. */
@@ -386,6 +402,7 @@ function CreateEngagementForm({
     earlierRead.current?.abort();
     const own = new AbortController();
     earlierRead.current = own;
+    takeBackCarryOver();
     setEarlier({ id, title: name, status: "loading" });
     try {
       const source = await queryClient.fetchQuery({
@@ -395,21 +412,20 @@ function CreateEngagementForm({
         staleTime: 0,
       });
       if (own.signal.aborted) return;
-      applyCarryOver(source);
-      setEarlier({ id, title: name, status: "ready", source });
+      const kept = fillIn(carriedValues(source));
+      setCarriedRequestIds(source.requests.map((request) => request.id));
+      setEarlier({ id, title: name, status: "ready", source, kept });
     } catch (failure: unknown) {
       if (own.signal.aborted) return;
       setEarlier({ id, title: name, status: "error" });
       handleScopeAccessError(failure);
     }
-  }, [access, applyCarryOver, handleScopeAccessError, queryClient]);
+  }, [access, fillIn, handleScopeAccessError, queryClient, takeBackCarryOver]);
 
-  /** Without an earlier engagement nothing of it stays chosen unseen: its requests and its other reviewers go. */
   function clearEarlier() {
     earlierRead.current?.abort();
     setEarlier(undefined);
-    setCarriedRequestIds([]);
-    setOtherReviewerIds([]);
+    takeBackCarryOver();
   }
 
   // Only the record the drawer opened from starts the form; choosing another one there is the operator's.
@@ -581,7 +597,7 @@ function CreateEngagementForm({
   const accessEndsInPast = isValidIsoDate(accessEndsOn) && accessEndsOn < utcTodayIso();
   const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn
     && !accessEndsInPast;
-  const reviewerOptions = reviewerDirectory.status === "ready"
+  const listedReviewers = reviewerDirectory.status === "ready"
     ? reviewerDirectory.reviewers.filter((member) => member.memberId !== access.memberId)
       .map((member): PickerPerson => ({
         memberId: member.memberId,
@@ -589,6 +605,11 @@ function CreateEngagementForm({
         detail: memberOptionDescription(member, member.contactEmail),
       }))
     : [];
+  // The people taken over have a name also while the list of reviewers cannot be read.
+  const reviewerOptions = [...listedReviewers, ...(earlier?.source?.reviewers ?? [])
+    .filter(({ person, availability }) => availability === "available" && person.id !== access.memberId
+      && !listedReviewers.some(({ memberId }) => memberId === person.id))
+    .map(({ person }): PickerPerson => ({ memberId: person.id, displayName: personName(person) }))];
   const titleValid = isValidTitle(normalizedTitle);
   const evidenceCount = countEvidenceSelections(pinned, windowSample, iso27001SoaVersionId, riskSnapshotIds)
     + selectedVendors.length
@@ -744,7 +765,9 @@ function CreateEngagementForm({
   const windowValid = !windowSample || (windowFits(windowSample.window, windowFrom, periodUntil)
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => (windowSample ? canonicalWindowSample(windowSample) : undefined), [windowSample]);
-  const scopeStepValid = titleValid && assuranceValid && periodValid && accessValid;
+  // The server would make the first of them the lead, who can complete the engagement, so the operator names one.
+  const leadMissing = sortedOtherReviewerIds.length > 0 && !leadMemberId;
+  const scopeStepValid = titleValid && assuranceValid && periodValid && accessValid && !leadMissing;
   const canSubmit = scopeStepValid
     && evidenceCount >= 1
     && pendingCheckCount === 0
@@ -756,7 +779,7 @@ function CreateEngagementForm({
   );
   const addsUnredactedChecks = canonicalSelections.some((selection) => selection.kind === "check")
     && !restrictedExportClasses.includes("check_receipts");
-  const isDirty = earlier !== undefined || title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
+  const isDirty = earlier !== undefined || title !== "" || leadMemberId !== undefined || otherReviewerIds.length > 0 || firm !== "" || assurance.type !== undefined
     || assurance.pack !== undefined || assurance.scopeEntries.length > 0 || asOfOn !== "" || periodDates.from !== ""
     || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || restrictedExportClasses.length > 0
     || effectiveCount > 0;
@@ -992,7 +1015,8 @@ function CreateEngagementForm({
           auditT("addValueToContinue", { value: pointInTime ? auditT("theAsOfDate") : auditT("aValidUTCPeriod") })]
           : !assuranceValid ? ["firm", auditT("useAtMostLimitCharacters", { limit: inlineCount(TITLE_MAX) })]
             : !accessValid ? [isValidIsoDate(accessStartsOn) ? "accessEnd" : "accessStart",
-              auditT("addValueToContinue", { value: auditT("theAuditTeamSAccessDates") })] : null, step);
+              auditT("addValueToContinue", { value: auditT("theAuditTeamSAccessDates") })]
+              : leadMissing ? ["lead", auditT("chooseWhoLeadsTheAuditTeam")] : null, step);
   return (
     <FormDrawer title={auditT("createAuditEngagement")} size="wide"
       subtitle={onEvidenceStep ? auditT("step2Of2Evidence") : auditT("step1Of2ScopeAndAccess")}
@@ -1241,6 +1265,7 @@ function CreateEngagementForm({
 
             <PersonPicker
               label={auditT("leadReviewer")}
+              status={missingStatus("lead")}
               description={reviewerDirectory.status === "error"
                 ? auditT("reviewersCouldNotBeLoadedInviteTheAuditTeam")
                 : auditT("canCompleteTheEngagement")}
@@ -1252,25 +1277,23 @@ function CreateEngagementForm({
               people={reviewerOptions}
               value={leadMemberId ?? ""}
               onChange={(value) => setLeadMemberId(value || undefined)}
-              isOptional
+              isOptional={sortedOtherReviewerIds.length === 0}
               isDisabled={submitting || reviewerOptions.length === 0}
             />
 
-            {earlier?.source && (
-              <MultiSelector
-                triggerDisplay="labels"
-                label={auditT("otherReviewers")}
-                placeholder={auditT("searchByName")}
-                options={reviewerOptions.filter(({ memberId }) => memberId !== leadMemberId)
-                  .map(({ memberId, displayName }) => ({ value: memberId, label: displayName }))}
-                value={sortedOtherReviewerIds}
-                onChange={setOtherReviewerIds}
-                isOptional
-                hasSearch
-                isLoading={reviewerDirectory.status === "loading"}
-                isDisabled={submitting || reviewerOptions.length === 0}
-              />
-            )}
+            <MultiSelector
+              triggerDisplay="labels"
+              label={auditT("otherReviewers")}
+              placeholder={auditT("searchByName")}
+              options={reviewerOptions.filter(({ memberId }) => memberId !== leadMemberId)
+                .map(({ memberId, displayName }) => ({ value: memberId, label: displayName }))}
+              value={sortedOtherReviewerIds}
+              onChange={setOtherReviewerIds}
+              isOptional
+              hasSearch
+              isLoading={reviewerDirectory.status === "loading"}
+              isDisabled={submitting || reviewerOptions.length === 0}
+            />
 
             <CheckboxList
               label={auditT("restrictExportToRedactedCopies")}

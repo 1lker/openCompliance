@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Start an audit from an earlier one: choose it under **Start from an earlier audit** when you create an engagement, or
+  **Start next audit from this one** in its menu. Scope, controls, policies, vendors, audit team and requests are filled
+  in for you to change. Evidence, answers, approvals and sign-offs stay with the earlier audit, and the form names the
+  people and records it leaves out ([Your first audit](docs/first-audit.md#create-the-engagement)).
+- The requests of an audit that is not released yet show under its **Requests** tab. They reach their owners' My work
+  with the release.
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF

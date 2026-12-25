@@ -112,8 +112,7 @@ pub struct CreateAuditEngagement {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) risk_snapshot_ids: Vec<String>,
-    /// Existing reviewer members on the audit team next to the lead. Without a lead, the first of
-    /// them leads.
+    /// Existing reviewer members on the audit team next to the lead, who must be named with them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) other_reviewer_member_ids: Vec<String>,
@@ -166,7 +165,9 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     {
         return Err(invalid());
     }
-    if input.other_reviewer_member_ids.len() > MAX_ENGAGEMENT_RECORDS
+    // Without a named lead the first one added would lead, and a lead can complete the engagement.
+    if (input.reviewer_member_id.is_none() && !input.other_reviewer_member_ids.is_empty())
+        || input.other_reviewer_member_ids.len() > MAX_ENGAGEMENT_RECORDS
         || input.other_reviewer_member_ids.iter().any(|reviewer| {
             !valid_id(reviewer)
                 || *reviewer == input.actor.member_id

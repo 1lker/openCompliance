@@ -1779,5 +1779,11 @@
   "chooseRequests": "依頼を選択",
   "hideRequests": "依頼を隠す",
   "startNextAudit": "この監査から次の監査を開始",
-  "noEarlierAudits": "以前の監査はありません"
+  "noEarlierAudits": "以前の監査はありません",
+  "keptAsYouEnteredFields": "入力した内容を維持した項目: {{fields}}。",
+  "theAuditTeamSeesTheseOnceYouRelease": "監査を公開すると、監査チームにこれらの依頼が表示され、担当者の「自分の作業」にも届きます。今から割り当てと回答の準備ができます。",
+  "keptControls": "管理策",
+  "chooseWhoLeadsTheAuditTeam": "監査チームの主任を選択してください。",
+  "theEarlierLeadIsNotTakenOver": "以前の主任レビュー担当者は引き継がれません。監査チームの主任を選択してください。",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "新しい監査チームには依頼の本文がそのまま表示されます。見せたくないものは外してください。"
 }

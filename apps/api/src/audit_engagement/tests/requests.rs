@@ -712,6 +712,7 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(offered.len(), 2, "a withdrawn request is not offered");
     assert_eq!(offered[0]["owner"]["id"], "second");
     assert_eq!(offered[0]["ownerAnswers"], false);
+    assert_eq!(offered[0]["detail"], "Q1 access review sign-off");
     let ids: Vec<&Value> = offered.iter().map(|request| &request["id"]).collect();
     let next = |request: &str, reviewers: Value, requests: Value| {
         with(
@@ -732,6 +733,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         let (status, body) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
         assert_eq!(status.as_u16(), expected, "{body}");
     }
+    let mut leaderless = next("next-leaderless", json!(["unassigned"]), json!(ids));
+    leaderless["reviewerMemberId"] = Value::Null;
+    let (status, body) = call(&app, ENGAGEMENTS, &operator, Some(leaderless)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     let mut elsewhere = next("next-foreign", json!([]), json!(ids));
     elsewhere["workspaceId"] = json!(beta);
     elsewhere["reviewerMemberId"] = Value::Null;
@@ -765,6 +770,13 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
             assert_eq!(request["auditorDueOn"], Value::Null);
             assert_eq!(request["internalDueOn"], Value::Null);
         }
+        // Nobody works on them before the release.
+        assert!(
+            work(&app, &second)
+                .await
+                .iter()
+                .all(|(_, detail)| !detail.contains("Next audit"))
+        );
         // Ending someone's access takes them off the team; the next audit still names them.
         let team = async || {
             let (status, offer) = call(&app, &format!("{root}/carry-over"), &operator, None).await;

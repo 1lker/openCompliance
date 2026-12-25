@@ -1844,5 +1844,11 @@
   "chooseRequests": "Escolher solicitações",
   "hideRequests": "Ocultar solicitações",
   "startNextAudit": "Começar a próxima auditoria a partir desta",
-  "noEarlierAudits": "Não há auditorias anteriores"
+  "noEarlierAudits": "Não há auditorias anteriores",
+  "keptAsYouEnteredFields": "Mantido como você preencheu: {{fields}}.",
+  "theAuditTeamSeesTheseOnceYouRelease": "Quando você liberar a auditoria, a equipe de auditoria verá estas solicitações e os responsáveis as receberão em “Meu trabalho”. Já é possível atribuí-las e preparar as respostas.",
+  "keptControls": "Controles",
+  "chooseWhoLeadsTheAuditTeam": "Escolha quem lidera a equipe de auditoria.",
+  "theEarlierLeadIsNotTakenOver": "O revisor líder anterior não é trazido. Escolha quem lidera a equipe de auditoria.",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "A nova equipe de auditoria lê os textos como estão. Deixe de fora o que ela não deve ver."
 }

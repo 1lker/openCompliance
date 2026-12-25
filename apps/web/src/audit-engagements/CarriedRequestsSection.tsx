@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useIsNarrow } from "../ui/breakpoints";
 import { formatCount } from "../ui/format";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import { personName } from "../ui/personName";
 import type { CarriedRequest } from "./carryOver";
 
@@ -34,6 +35,7 @@ export function CarriedRequestsSection({ requests, chosen, disabled, onChange }:
           <Text as="p" color="secondary">
             {auditT("chosenOfTotalAskedAgain", { chosen: formatCount(chosen.length), total: formatCount(requests.length) })}
           </Text>
+          <Text as="p" color="secondary">{auditT("theNewAuditTeamReadsTheirTextsAsTheyStand")}</Text>
         </TightStack>
         <Actions stretchBelow="narrow">
           <Button
@@ -59,7 +61,12 @@ export function CarriedRequestsSection({ requests, chosen, disabled, onChange }:
             {requests.map((request) => (
               <CheckboxListItem key={request.id} value={request.id} align="first-line"
                 label={<Text as="span" weight="semibold" dir="auto">{request.title}</Text>}
-                description={ownerLine(request)} />
+                description={(
+                  <TightStack>
+                    {request.detail && <WrittenText color="secondary" dir="auto">{request.detail}</WrittenText>}
+                    <Text type="supporting" color="secondary">{ownerLine(request)}</Text>
+                  </TightStack>
+                )} />
             ))}
           </CheckboxList>
         </ContentStack>
