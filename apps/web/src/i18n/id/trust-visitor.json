@@ -60,6 +60,19 @@
     "done": "Anda telah berhenti berlangganan pembaruan.",
     "invalid": "Jika sudah menggunakan tautan ini, Anda sudah berhenti berlangganan. Jika belum, gunakan tautan berhenti berlangganan di email pembaruan terakhir Anda."
   },
+  "request": {
+    "sentTitle": "Periksa kotak masuk Anda",
+    "sent": "Buka tautan di email kami untuk mengonfirmasi permintaan Anda.",
+    "sentLimit": "Kami mengirim paling banyak tiga email per hari.",
+    "title": "Konfirmasi permintaan Anda",
+    "description": "Tim melihat permintaan dokumen Anda setelah Anda mengonfirmasinya.",
+    "asked": "Tim melihat data ini setelah Anda mengonfirmasi. Jika bukan Anda yang mengisinya, jangan konfirmasi.",
+    "submit": "Konfirmasi permintaan",
+    "done": "Permintaan terkirim. Jika disetujui, Anda akan menerima tautan pribadi.",
+    "invalid": "Jika sudah mengonfirmasi, permintaan Anda telah terkirim. Jika belum, minta dokumen lagi untuk mendapatkan tautan baru.",
+    "failure": "Permintaan Anda tidak dapat dikonfirmasi. Coba lagi.",
+    "purpose": "Tujuan"
+  },
   "privacy": {
     "title": "Permintaan privasi",
     "emailHint": "Tim privasi akan membalas ke alamat ini dan mungkin meminta Anda memverifikasi identitas.",

@@ -379,7 +379,6 @@
   "timelinePages": "Páginas de la cronología",
   "breachAssessment": "Evaluación de la violación de seguridad",
   "noBreachAssessmentRecordedYet": "Aún no se ha registrado una evaluación de la violación de seguridad",
-  "recordAwarenessTimeAffectedDataAndNotification": "Registre cuándo tuvo constancia de la violación, los datos afectados y las decisiones de notificación (arts. 33 y 34 del GDPR).",
   "updateAssessment": "Actualizar evaluación",
   "approx": "aprox. {{approximateDataSubjects}}",
   "approxRecords": "aprox. {{approximateRecords}}",
@@ -391,7 +390,6 @@
   "controllerInformed": "Responsable del tratamiento informado",
   "notNotifiedYet": "Aún sin notificar",
   "decision": "Decisión",
-  "decider": "Responsable de la decisión",
   "notifiedAt": "Fecha de notificación",
   "notificationReference": "Referencia de notificación",
   "phasedUpdateReferences": "Referencias de actualizaciones por fases",
@@ -411,7 +409,6 @@
   "gdprArt34": "Art. 34 del GDPR",
   "restrictedDecisionReasoningIsRedactedForAudit": "Se oculta la justificación restringida de la decisión para la revisión de auditoría.",
   "affectedPeopleAndData": "Personas y datos afectados",
-  "noAffectedPeopleDataCategoriesConsequencesOr": "No se han registrado personas afectadas, categorías de datos, consecuencias ni medidas.",
   "likelyConsequences": "Posibles consecuencias",
   "measuresTaken": "Medidas adoptadas",
   "authorityNotificationChecklist": "Lista de comprobación de la notificación a la autoridad",
@@ -2401,5 +2398,7 @@
     "stepReport": "Último informe",
     "stepFix": "Corrección registrada",
     "stepVerified": "Corrección verificada"
-  }
+  },
+  "notifications": "Notificaciones",
+  "notRecorded": "Sin registrar"
 }

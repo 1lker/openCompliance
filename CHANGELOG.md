@@ -29,6 +29,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- Evidence screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Tests, exceptions, custom rules and tickets explain less: helper texts that repeated a label or a button are gone, and
+  the rest are shorter.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
@@ -37,6 +41,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
   CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
   semicolons or tabs is read also below a title row.
+- With outgoing email, a visitor confirms a Trust Center document request from an email before it reaches the team. Program
+  managers can decline all waiting requests at once, and block addresses and domains under **Blocked senders**. A public
+  form sends at most three emails a day to an address that has not confirmed. A request whose email cannot be sent still
+  reaches the team, marked **Address not confirmed**. In the API, the answer to a document request says so in
+  `confirmByEmail`, and a request in `emailConfirmedAt`. Migration `0688_trust_center_request_confirmation`
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)).
+- An approval of a GitHub or GitLab emergency change after its merge now reads "approval by X, recorded by member Y"
+  in the evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
+  link to the comment or ticket where the approval was given. No result changes
+  ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
@@ -95,6 +109,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Legal holds** name the document beside its number, for whoever may open that document.
+- Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
+  governance record, a management review, a personal data breach assessment and a change without an implementation record.
 
 ## 0.4.0 (2026-12-25)
 
@@ -201,8 +218,6 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
 **Everything that changed**
 
-- **Legal holds** and the erasure of a data subject request name the document beside its number, for whoever may open
-  that document.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library

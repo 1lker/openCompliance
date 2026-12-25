@@ -23706,7 +23706,7 @@
             }
           },
           "400": {
-            "description": "Invalid pull request, reason or approver, an approver without access to the repository, or the pull request's own author",
+            "description": "Invalid pull request, reason, link or approver, an approver without access to the repository, or the pull request's own author",
             "content": {
               "application/json": {
                 "schema": {
@@ -24648,7 +24648,7 @@
             }
           },
           "400": {
-            "description": "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
+            "description": "Invalid project ID, merge request IID, reason, link, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
             "content": {
               "application/json": {
                 "schema": {
@@ -84763,7 +84763,7 @@
         },
         "responses": {
           "202": {
-            "description": "Request received. A repeated request from an address that already waits adds the documents to it",
+            "description": "Request received. With outgoing email, the visitor first confirms their address from the email they get. A repeated request from an address that already waits adds the documents to it",
             "content": {
               "application/json": {
                 "schema": {
@@ -84794,6 +84794,133 @@
           },
           "429": {
             "description": "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access-requests/confirm": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "confirmTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Address confirmed; the team can now decide on the request"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link, or none of the documents is still shared on request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests are waiting; the link still works later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access-requests/unconfirmed": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "readUnconfirmedTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the visitor is about to confirm; nothing changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnconfirmedRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link, or none of the documents is still shared on request",
             "content": {
               "application/json": {
                 "schema": {
@@ -95550,6 +95677,77 @@
           },
           "500": {
             "description": "Access requests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/decline-waiting": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "declineWaitingTrustCenterAccessRequests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineWaitingRequests"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The named requests that still waited are declined, each recorded in Activity. Others, and IDs this workspace does not have, are left out of the count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclinedWaitingRequests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decisions could not be stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -112935,11 +113133,16 @@
       },
       "AccessRequestReceived": {
         "type": "object",
-        "description": "Response to a visitor's request. The same answer is given whether the address already had a\nwaiting request or not.",
+        "description": "Response to a visitor's request. The same answer is given whether the address already had a\nwaiting request, was blocked or neither.",
         "required": [
-          "received"
+          "received",
+          "confirmByEmail"
         ],
         "properties": {
+          "confirmByEmail": {
+            "type": "boolean",
+            "description": "Whether the visitor must confirm their address, from the email they get, before the team\nsees the request. False on a server that sends no email."
+          },
           "received": {
             "type": "boolean"
           }
@@ -131421,6 +131624,19 @@
           }
         ]
       },
+      "ConfirmAccessRequest": {
+        "type": "object",
+        "description": "The token from the email that asks a visitor to confirm their request.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConfirmDocumentPin": {
         "type": "object",
         "required": [
@@ -142118,6 +142334,49 @@
         },
         "additionalProperties": false
       },
+      "DeclineWaitingRequests": {
+        "type": "object",
+        "description": "Request body to decline many waiting access requests at once.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestIds"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The requests the member saw, 1 to 200. One that was decided since stays as it is."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeclinedWaitingRequests": {
+        "type": "object",
+        "description": "Response after declining many waiting requests.",
+        "required": [
+          "access",
+          "declined"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "declined": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many requests this call declined."
+          }
+        }
+      },
       "DeelAssessment": {
         "type": "object",
         "description": "Assessment stored in the receipt and returned on the connection view.",
@@ -151530,6 +151789,7 @@
           "invalid_resume_date",
           "invalid_retest_proof",
           "invalid_retrospective_approval",
+          "invalid_retrospective_approval_link",
           "invalid_retrospective_approval_reason",
           "invalid_retrospective_approver",
           "invalid_review_date",
@@ -158859,9 +159119,17 @@
           "approverLogin",
           "recordedBy",
           "approvedAt",
-          "reason"
+          "reason",
+          "approvalUrl"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -158899,6 +159167,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverLogin": {
             "type": "string",
             "description": "The GitHub login of the person who approved the change after the merge."
@@ -159524,6 +159799,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -159545,6 +159827,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only in the answer to them.\nEvidence keeps the member ID alone."
           }
         },
         "additionalProperties": false
@@ -159559,6 +159848,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverGitlabUsername": {
             "type": "string"
           },
@@ -232047,6 +232343,7 @@
           "purpose",
           "status",
           "requestedAt",
+          "emailConfirmedAt",
           "decidedAt",
           "decidedBy",
           "autoApprovedDomain",
@@ -232104,6 +232401,14 @@
           "downloadCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "emailConfirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the requester confirmed that the address is theirs; null when they did not, because\nthe server could not send them the email that asks."
           },
           "expiresAt": {
             "type": [
@@ -232775,6 +233080,7 @@
           "links",
           "autoApproveDomains",
           "ndaExempt",
+          "blockedSenders",
           "hiddenSections",
           "brandAccent",
           "design",
@@ -232797,6 +233103,13 @@
               "type": "string"
             },
             "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
+          },
+          "blockedSenders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses and domains whose access requests, questionnaires and subscriptions are dropped."
           },
           "brandAccent": {
             "oneOf": [
@@ -233085,6 +233398,43 @@
           "title": {
             "type": "string",
             "description": "The policy's name in the pack list."
+          }
+        }
+      },
+      "UnconfirmedRequest": {
+        "type": "object",
+        "description": "What a visitor is about to confirm.",
+        "required": [
+          "email",
+          "name",
+          "organisation",
+          "purpose",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Public titles of the requested documents that are still shared on request."
+          },
+          "email": {
+            "type": "string",
+            "description": "The address that receives the access link."
+          },
+          "name": {
+            "type": "string",
+            "description": "What was typed with the request, which the team reads once it is confirmed."
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -234713,6 +235063,16 @@
               "type": "string"
             },
             "description": "The full list of work domains approved on arrival; omitted preserves it."
+          },
+          "blockedSenders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of addresses and domains whose requests are dropped; omitted preserves it."
           },
           "brandAccent": {
             "oneOf": [
