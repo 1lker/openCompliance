@@ -12,6 +12,37 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0930_policy_exceptions`.
+- **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
+  and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
+  are left out and named. Migration `0681_policy_pictures`
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
+- **Undo import** and **Edit import details** in the answer library put a wrong import right. Undoing takes out the answers
+  the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
+  `0682_questionnaire_import_undo`
+  ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
+  policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
+  verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
+  when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
+  several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
+  missed Defender machine or Azure DevOps project leaves the test at insufficient evidence.
+- Small faults in forms and dialogs: email sending no longer sends a password whose field is hidden, nor asks to discard
+  changes nobody made. A document whose file was deleted can no longer be chosen for a review, a control or a request, and
+  the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
+  own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
+  a repository.
+- While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
+  the approved exception that is still in force.
+- One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
+  or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
+  `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
+- With the keyboard, approving a change or sending in evidence no longer loses your place when the button disappears: the
+  focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
+  finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
+  owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
+- A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
+  the next read is due within the hour.
 
 ## 0.4.0 (2026-12-25)
 

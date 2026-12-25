@@ -15,7 +15,7 @@ import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
 import { Person } from "../ui/Person";
@@ -359,16 +359,14 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       )}
 
       {history.length > 0 && (
-        <ContentStack as="section" aria-labelledby="connector-remediation-history-heading">
-          <Text type="label" id="connector-remediation-history-heading">{t("connectors.taskHistory")}</Text>
+        <Region title={t("connectors.taskHistory")} headingId="connector-remediation-history-heading" level={3}>
           <RemediationHistoryList
             history={history}
             access={access}
             ariaLabelledBy="connector-remediation-history-heading"
-            kind="log"
             openedAutomatically={task?.openedAutomatically ?? false}
           />
-        </ContentStack>
+        </Region>
       )}
 
       {mayAssign && (

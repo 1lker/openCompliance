@@ -784,7 +784,9 @@
     "trustCenterProofExpired": "Trust Center の根拠文書が期限切れ",
     "policyExceptionEnding": "方針の例外がまもなく終了",
     "commentReply": "コメントへの返信",
-    "requestedTaskFinished": "依頼したタスクの完了"
+    "requestedTaskFinished": "依頼したタスクの完了",
+    "returnedForChanges": "修正のため差し戻し",
+    "retestReady": "再テスト可能"
   },
   "inbox": {
     "accessEnded": "このレコードへのアクセス権がなくなりました",

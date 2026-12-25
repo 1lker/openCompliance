@@ -126,7 +126,7 @@ In **Assets**, filter by source, cloud account, region and resource type. **Down
 
 A complete listing marks a missing resource **Not seen** with the date. It stays there until it returns or a member retires it. An incomplete listing or an excluded region leaves its assets unchanged. An optional tag read can fail while the resource listing succeeds. The record then shows tags as unavailable. Absence detection and run coverage still use the resource listing. Check the read permissions and run collection again. The asset listing, connector health and individual test results are separate.
 
-A database, file system or bucket that should not be tested, such as a trial one, can be [left out with a reason](../tests.md#leave-one-resource-out) on its asset record.
+A server, function, Kubernetes cluster, database, file system or bucket that should not be tested, such as a trial one, can be [left out with a reason](../tests.md#leave-one-resource-out) on its asset record.
 
 ## Permissions
 

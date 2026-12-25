@@ -1586,6 +1586,7 @@
       "title": "Tarefa",
       "notRelevant": "Marcar como irrelevante",
       "unavailable": "Esta tarefa não está mais disponível.",
+      "unavailableReason": "Ela foi removida ou atribuída a outra pessoa.",
       "new": "Nova tarefa",
       "repeatLabel": "Repetir",
       "completedNext": "Tarefa concluída. A próxima já está em Meu trabalho.",
@@ -2214,7 +2215,9 @@
       "paused": "Esta cópia do servidor não envia e-mails enquanto está pausada. Copie o link.",
       "expired": "Este link não funciona mais. Gere outro no menu do membro.",
       "refused": "O servidor de e-mail não aceitou a mensagem. Tente novamente ou copie o link.",
-      "failed": "Não foi possível enviar o e-mail. Tente novamente ou copie o link."
+      "refusedInBulk": "O servidor de e-mail não aceitou a mensagem. Copie o link e envie-o você mesmo.",
+      "failed": "Não foi possível enviar o e-mail. Tente novamente ou copie o link.",
+      "failedInBulk": "Não foi possível enviar o e-mail. Copie o link e envie-o você mesmo."
     },
     "description": {
       "operator": "Uma pessoa da sua equipe. Você escolhe as permissões na próxima etapa.",
@@ -3281,7 +3284,7 @@
     "failed": "Não foi possível salvar a alteração. Tente de novo.",
     "loading": "Carregando quais testes contam",
     "unavailable": "Indisponível",
-    "part": "Quais testes contam",
+    "part": "quais testes contam",
     "loadError": "Não foi possível carregar quais testes contam",
     "refreshError": "Não foi possível atualizar quais testes contam"
   },

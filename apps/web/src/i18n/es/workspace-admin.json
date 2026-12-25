@@ -1586,6 +1586,7 @@
       "title": "Tarea",
       "notRelevant": "Marcar como no pertinente",
       "unavailable": "Esta tarea ya no está disponible.",
+      "unavailableReason": "Se eliminó o se asignó a otra persona.",
       "new": "Nueva tarea",
       "repeatLabel": "Repetir",
       "completedNext": "Tarea completada. La siguiente está en su lista de trabajo.",
@@ -2214,7 +2215,9 @@
       "paused": "Esta copia del servidor no envía correos mientras está en pausa. Copie el enlace.",
       "expired": "Este enlace ya no funciona. Genere otro desde el menú del miembro.",
       "refused": "El servidor de correo no aceptó el mensaje. Inténtelo de nuevo o copie el enlace.",
-      "failed": "No se pudo enviar el correo. Inténtelo de nuevo o copie el enlace."
+      "refusedInBulk": "El servidor de correo no aceptó el mensaje. Copie el enlace y envíelo usted.",
+      "failed": "No se pudo enviar el correo. Inténtelo de nuevo o copie el enlace.",
+      "failedInBulk": "No se pudo enviar el correo. Copie el enlace y envíelo usted."
     },
     "description": {
       "operator": "Alguien de su equipo. A continuación podrá elegir qué puede hacer.",
@@ -3281,7 +3284,7 @@
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
     "loading": "Cargando qué pruebas cuentan",
     "unavailable": "No disponible",
-    "part": "Qué pruebas cuentan",
+    "part": "qué pruebas cuentan",
     "loadError": "No se pudo cargar qué pruebas cuentan",
     "refreshError": "No se pudo actualizar qué pruebas cuentan"
   },

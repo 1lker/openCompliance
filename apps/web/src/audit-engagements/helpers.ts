@@ -194,6 +194,10 @@ export function isRecordPeriod(value: unknown): value is RecordPeriod {
     return false;
   }
   if (value.status === "unavailable") return value.governingDate === undefined;
+  if (value.policyRevisions !== undefined && value.policyRevisions !== null
+    && (!Array.isArray(value.policyRevisions) || !value.policyRevisions.every(isRevisionNumber))) {
+    return false;
+  }
   return isValidIsoDate(value.governingDate)
     && typeof value.governingDateKind === "string"
     && GOVERNING_DATE_KINDS.includes(value.governingDateKind);

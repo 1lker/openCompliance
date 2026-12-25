@@ -31,9 +31,11 @@
     "backup_overdue": "{{date}} tarihinden beri tamamlanan bir gece yedeği yok",
     "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi. Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor.",
     "policy_exception_ending": "{{title}} için bir istisna {{date}} gününden sonra bitiyor",
-    "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}",
     "policy_exception_asked": "{{title}} için bir istisnaya onayınız istendi",
-    "policy_exception_decided": "{{title}} için bir istisnada karar kaydedildi"
+    "policy_exception_decided": "{{title}} için bir istisnada karar kaydedildi",
+    "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}",
+    "returned_for_changes": "{{title}} değişiklik için size geri gönderildi",
+    "retest_ready": "Düzeltme doğrulandı, yeniden test edebilirsiniz: {{title}}"
   },
   "consequence": {
     "backup_overdue": "Nedenini sunucuda “docker compose logs backup” komutu gösterir."

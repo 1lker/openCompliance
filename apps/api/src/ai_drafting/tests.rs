@@ -335,7 +335,8 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
         answer["sources"],
         json!([{
             "kind":"answer","id":id,"title":"Recovery","revision":2,
-            "origin":{"givenTo":"Northwind","givenInFile":"Northwind.xlsx",
+            "origin":{"importId":answer["sources"][0]["origin"]["importId"],
+                "givenTo":"Northwind","givenInFile":"Northwind.xlsx",
                 "answeredOn":"2019-03-12","isEdited":false}
         }])
     );

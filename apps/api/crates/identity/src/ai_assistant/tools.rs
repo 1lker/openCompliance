@@ -322,7 +322,9 @@ pub(crate) fn limit_fields(
                             | "trust_center_proof_expiring"
                             | "trust_center_proof_expired"
                             | "policy_exception_ending"
-                            | "requested_task_finished",
+                            | "requested_task_finished"
+                            | "returned_for_changes"
+                            | "retest_ready",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",

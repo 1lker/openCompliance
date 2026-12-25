@@ -662,6 +662,8 @@ fn message_for(
                 format!("There is a new message on the audit request {title}")
             }
             K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
+            K::ReturnedForChanges => format!("{title} was sent back to you for changes"),
+            K::RetestReady => format!("The fix is verified and ready for your retest: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         let said = event_said(kind, first);

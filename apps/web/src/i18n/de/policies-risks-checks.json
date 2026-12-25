@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Einige Buchstaben können falsch sein",
     "textMayBeStruck": "Text kann durchgestrichen sein",
     "orderMayBeWrong": "Die Reihenfolge des Textes kann falsch sein",
-    "picturesLeftOut": "Bilder oder eingebettete Dateien fehlen",
+    "picturesLeftOut": "Einige Bilder oder eingebettete Dateien fehlen",
+    "pictureWithoutDescription": "Bild ohne Beschreibung",
+    "pictureNotShown": "Bild kann nicht angezeigt werden: {{description}}",
     "textBoxesLeftOut": "Textfelder fehlen",
     "footnotesLeftOut": "Fuß- oder Endnoten fehlen",
     "headersLeftOut": "Kopf- oder Fußzeilen fehlen",
@@ -2266,7 +2268,8 @@
       "notNamed_other": "{{value}} weitere fehlgeschlagene Ressourcen sind nicht genannt, die Ausnahme gilt also nicht für das ganze Ergebnis.",
       "other": "Eine andere Ausnahme akzeptiert das nicht bestandene Ergebnis bis {{date}}.",
       "onlyNamed": "Jeder andere Fehler zählt weiter.",
-      "passedEnds": "Der Test wurde später bestanden, ein Fehler danach ist nicht abgedeckt."
+      "passedEnds": "Der Test wurde später bestanden, ein Fehler danach ist nicht abgedeckt.",
+      "runIncomplete": "Der Lauf hat nicht alles gelesen, daher gilt die Ausnahme nicht für das ganze Ergebnis."
     }
   },
   "policyExceptions": {

@@ -59,6 +59,10 @@ A page never stacks bare lines of text. What happened goes on a timeline; what t
   phone). Its text, or only the fields that changed, stands below. 28 px between two events, 12 inside one.
 - The mark is grey. Green, amber and red are for an event that settled something, asks for care or went against the
   record: approved, reopened, rejected.
+- **A log** of many short events (the Activity log, a record's Activity tab) is a `Timeline` with `kind="log"`: what the
+  event was about stands beside its name, so an event takes one line on a computer. The sign comes from `eventSign`.
+- **A conversation** is made of `MessageEntry`: the writer's initials at the left, the name and time on one line, the text
+  under the name at reading size. Replies stand inside the message they answer, on the text's edge.
 - At most two facts beside the time. A file, a next date or a third fact is a line under the text.
 - **Texts of a record** (scope, criteria, cause, decision) are `RecordTexts`: the question on the left, the answer beside
   it at reading size, at most 42rem wide. On a phone the question stands over its answer. A single text needs no label;

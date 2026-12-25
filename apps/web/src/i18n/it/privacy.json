@@ -1642,6 +1642,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Visualizzata",
     "assessment": "Valutazione",
     "riskAssessment": "Valutazione del rischio",
     "navigation": "Navigazione tra le valutazioni",
@@ -2659,7 +2660,23 @@
         "theirs": "Compilata dal cliente"
       },
       "numberUnsure": "La cella potrebbe mostrare questo numero in modo diverso, ad esempio con un’unità. Confrontarlo con il file.",
-      "tooMany": "Un’importazione contiene al massimo {{limit}} risposte e {{limit}} domande senza risposta. Escludere un foglio o dividere il file."
+      "tooMany": "Un’importazione contiene al massimo {{limit}} risposte e {{limit}} domande senza risposta. Escludere un foglio o dividere il file.",
+      "editDetails": "Modifica i dettagli dell’importazione",
+      "corrected": "Dettagli dell’importazione salvati.",
+      "correctedElsewhere": "Qualcun altro ha modificato questi dettagli. Controllali e salva di nuovo.",
+      "correctFailed": "Impossibile salvare i dettagli dell’importazione. Riprova.",
+      "readFailed": "Impossibile caricare questa importazione. Chiudi e riprova.",
+      "undo": "Annulla importazione",
+      "undoConfirm": "Annullare questa importazione?",
+      "undone": "Importazione annullata. I questionari mantengono le loro risposte.",
+      "undoFailed": "Impossibile annullare l’importazione. Riprova.",
+      "effect": {
+        "removed": "Risposte che escono dalla libreria",
+        "restored": "Risposte che riprendono il testo precedente",
+        "kept": "Risposte modificate in seguito, che restano",
+        "inUse_one": "{{value}} domanda in questionari aperti mantiene una risposta di questa importazione. Controllala prima dell’invio.",
+        "inUse_other": "{{value}} domande in questionari aperti mantengono risposte di questa importazione. Controllale prima dell’invio."
+      }
     },
     "updated": "Aggiornata",
     "answeredAt": "Risposta del <date/>",

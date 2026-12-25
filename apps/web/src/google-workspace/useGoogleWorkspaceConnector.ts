@@ -414,7 +414,7 @@ export function useGoogleWorkspaceConnector(
   );
 
   const decide = useCallback(
-    (userId: string, decision: GoogleRosterDecision, reason: string, shownRoles: GoogleAdministratorRoles | null) =>
+    (userId: string, decision: GoogleRosterDecision, reason: string, shownRoles: GoogleAdministratorRoles | null, returning: boolean) =>
       change(
         "decide",
         async (signal) => {
@@ -434,7 +434,8 @@ export function useGoogleWorkspaceConnector(
             throw failure;
           }
         },
-        decision === "accept" ? t("providers.googleWorkspace.differenceAccepted") : t("providers.googleWorkspace.administratorExcluded"),
+        returning ? t("providers.googleWorkspace.returnedToTheRoster")
+          : decision === "accept" ? t("providers.googleWorkspace.differenceAccepted") : t("providers.googleWorkspace.administratorExcluded"),
         t("providers.googleWorkspace.couldNotSaveTheDecisionTryAgain"),
         true,
         (failure) => failure instanceof RosterChangedError

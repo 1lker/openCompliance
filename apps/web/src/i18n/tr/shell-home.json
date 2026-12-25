@@ -784,7 +784,9 @@
     "trustCenterProofExpired": "Güven Merkezi dayanağının süresi doldu",
     "policyExceptionEnding": "Politika istisnası yakında bitiyor",
     "commentReply": "Yoruma yanıt",
-    "requestedTaskFinished": "İstenen görev tamamlandı"
+    "requestedTaskFinished": "İstenen görev tamamlandı",
+    "returnedForChanges": "Değişiklik için geri gönderildi",
+    "retestReady": "Yeniden teste hazır"
   },
   "inbox": {
     "accessEnded": "Bu kayda artık erişimin yok",

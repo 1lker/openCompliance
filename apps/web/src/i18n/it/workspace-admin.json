@@ -1586,6 +1586,7 @@
       "title": "Attività",
       "notRelevant": "Segna come non pertinente",
       "unavailable": "Questa attività non è più disponibile.",
+      "unavailableReason": "È stata rimossa o assegnata a un’altra persona.",
       "new": "Nuova attività",
       "repeatLabel": "Ripeti",
       "completedNext": "Attività completata. La successiva è in «Il mio lavoro».",
@@ -2214,7 +2215,9 @@
       "paused": "Questa copia del server non invia email durante la pausa. Copiare il link.",
       "expired": "Link non più valido. Generarne uno nuovo dal menu del membro.",
       "refused": "Il server di posta ha rifiutato l’email. Riprovare o copiare il link.",
-      "failed": "Impossibile inviare l’email. Riprovare o copiare il link."
+      "refusedInBulk": "Il server di posta ha rifiutato l’email. Copiare il link e inviarlo personalmente.",
+      "failed": "Impossibile inviare l’email. Riprovare o copiare il link.",
+      "failedInBulk": "Impossibile inviare l’email. Copiare il link e inviarlo personalmente."
     },
     "description": {
       "operator": "Una persona del team. Nel passaggio successivo si scelgono le sue autorizzazioni.",
@@ -3281,7 +3284,7 @@
     "failed": "Impossibile salvare la modifica. Riprova.",
     "loading": "Caricamento dei test che contano",
     "unavailable": "Non disponibile",
-    "part": "Quali test contano",
+    "part": "quali test contano",
     "loadError": "Impossibile caricare quali test contano",
     "refreshError": "Impossibile aggiornare quali test contano"
   },
