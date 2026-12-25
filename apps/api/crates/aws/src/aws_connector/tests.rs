@@ -3413,7 +3413,8 @@ mod lease {
     use sqlx::PgPool;
 
     use super::{
-        ACCOUNT, Fake, db_instance, details, evaluated_in, healthy, lease, page, regions, stored,
+        ACCOUNT, Fake, db_instance, db_resource, details, evaluated_in, healthy, kms, lease, page,
+        regions, stored,
     };
     use crate::{
         access,
