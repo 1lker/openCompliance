@@ -161,7 +161,7 @@ docker compose up -d --wait db
 scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07
 ```
 
-`--new` lets the script make one more server on a machine that already has one, and the port keeps the two apart. The restore reads the Compose files from `.env`, so it finds the evidence volume. Go on with [Verify an isolated restore](#verify-an-isolated-restore), then start the app with `docker compose up -d --wait`.
+`--new` lets the script make one more server on a machine that already has one, and the port keeps the two apart. The restore reads the Compose files from `.env`, so it finds the evidence volume. Go on with [Verify an isolated restore](#verify-an-isolated-restore), then start the app with `docker compose up -d --wait`. If this release is newer than the one that made the backup, start the app first and verify it afterwards, before anyone signs in.
 
 For any other install, name every Compose file the original server used, also `compose.evidence-store.yaml` when the backup has an `evidence.tar`. Restoring that file, and [Verify an isolated restore](#verify-an-isolated-restore), run the app's image and never download it. Get it first with `docker compose pull app`, or `docker compose build app` for a server built from source, with the same `-p` and `-f`:
 
@@ -236,7 +236,7 @@ Keep that version in `.env` until the problem is fixed: a later `docker compose 
 
 If a managed key cannot be unwrapped, the command stops before producing a report. Resolve access and configuration errors before proceeding.
 
-With the restored database, any private evidence volume, and the server encryption secret ready, run `verify-recovery` before opening traffic:
+With the restored database, any private evidence volume, and the server encryption secret ready, run `verify-recovery` before opening traffic. If you restored into a newer release than the one that made the backup, start the app first with `docker compose up -d --wait`: only its start brings the database up to date, and until then the command reports `database: pending` and exits 1. The copy stays paused. Let nobody sign in before the check has passed.
 
 ```sh
 docker compose run --rm --no-deps --pull never -T app verify-recovery
