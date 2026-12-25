@@ -1,9 +1,11 @@
 /**
- * Puts the text of a PDF back into the Markdown a policy is written in. A PDF only says which letters stand where, so
+ * Puts the text of a PDF back into Markdown. A PDF only says which letters stand where, so
  * headings, paragraphs, lists and tables are read from the size, weight and place of the text. In doubt the text stays:
  * only a header or footer that is the same on the pages is left out, and the letters and digits of the result are
  * compared with those of the pages.
  */
+
+import { gridsOf, type Grid, type Rule } from "./pdfGrid";
 
 /** A run of text on a page. Distances are in points from the page's top left corner; `y` is the baseline. */
 export type PdfText = {
@@ -19,7 +21,7 @@ export type PdfText = {
   /** Whether it was filled in or written onto the page, and so comes after all the page's own text in the file. */
   isAdded: boolean;
 };
-export type PdfPage = { height: number; texts: PdfText[] };
+export type PdfPage = { height: number; texts: PdfText[]; /** The lines that may stand around the cells of a table. */ edges: Rule[] };
 
 type Piece = PdfText & { /** Whether the file has a space before it. */ isSpaced: boolean };
 /** Text on one baseline without a wide gap in it. */
@@ -36,6 +38,12 @@ type Block = { text: string; lines: Line[] };
 
 /** Text further apart than this many times its size on one baseline stands in another column. */
 const COLUMN_GAP = 1.5;
+/** How far from the line between two cells the text of the second one starts at most, in text sizes. */
+const CUT_REACH = 1.5;
+/** Fewer lines than this with text beside them are no table: a signature and its date. */
+const LOOSE_LINES_MIN = 2;
+/** How many lines before and after it the text beside a line is looked for. */
+const LOOSE_REACH = 200;
 /** The widest gap between the number or bullet of a list item or a heading and its text, in text sizes. */
 const MARKER_GAP = 4;
 /** The letter "o" is a bullet only in a font of its own and at least this far from its text, in text sizes. */
@@ -207,7 +215,7 @@ function placeOf(line: Line, lines: Line[], previous: Line | undefined): number 
  * The lines of a page in reading order. That is the order the file writes them in, except for text the file writes later
  * although it stands above text it has written before. `leftOut` gets the letters that are not text of their own.
  */
-function linesOf(page: PdfPage, number: number, leftOut: string[]): Line[] {
+function linesOf(page: Pick<PdfPage, "texts">, number: number, leftOut: string[]): Line[] {
   const groups: Piece[][] = [];
   const placed: Piece[] = [];
   let isSpaced = false;
@@ -457,19 +465,111 @@ function tableOf(rows: Cell[][], words: ReadonlySet<string>): string {
   return [texts[0], `|${" --- |".repeat(columns.length)}`, ...texts.slice(1)].join("\n");
 }
 
+/** The first of the private use characters that stand for tables until the text around them is in place. No page that was read holds any. */
+const TABLE_SIGN = 0xe000;
+const TABLE_SIGNS = /[\uE000-\uF8FF]/gu;
+const TABLE_SIGNS_MAX = 0x1900;
+
+const isInside = ({ x, y, width, size, angle }: PdfText, [left, top, right, bottom]: Grid["box"]) => {
+  const [middleX, middleY] = [x + Math.min(width, size) / 2, y - size / 3];
+  return angle === 0 && middleX >= left && middleX <= right && middleY >= top && middleY <= bottom;
+};
+
+/** How wide text of size 1 is about, in a common font. */
+function widthOf(text: string): number {
+  measure ??= document.createElement("canvas").getContext("2d");
+  if (!measure) return text.length / 2;
+  measure.font = "100px sans-serif";
+  return measure.measureText(text).width / 100;
+}
+let measure: CanvasRenderingContext2D | null = null;
+
+/**
+ * Cuts text that runs over a line between two cells: PDF.js joins the end of one cell and the start of the next when
+ * they stand close to each other. It is cut at the space after which the text starts closest to the line.
+ */
+function cutAt(text: PdfText, edges: number[]): PdfText[] {
+  const reach = SAME_PLACE * text.size;
+  const edge = edges.find((at) => at > text.x + reach && at < end(text) - reach);
+  if (edge === undefined) return [text];
+  const scale = Math.min(text.size, text.width / widthOf(text.text));
+  const gap = text.width - scale * widthOf(text.text);
+  let best: { at: number; start: number } | undefined;
+  for (const { index } of text.text.matchAll(/\s+(?=\S)/gu)) {
+    const start = text.x + gap + scale * widthOf(text.text.slice(0, index + 1));
+    if (index > 0 && (!best || Math.abs(start - edge) < Math.abs(best.start - edge))) best = { at: index, start };
+  }
+  // Text that only reaches over the line a little, or has no space near it, belongs to the cell it starts in.
+  if (!best || Math.abs(best.start - edge) > CUT_REACH * text.size) return [text];
+  const start = Math.max(best.start, edge + reach);
+  const before = text.text.slice(0, best.at);
+  return [
+    { ...text, text: before, width: Math.min(edge - text.x, scale * widthOf(before)) },
+    ...cutAt({ ...text, text: text.text.slice(best.at).trimStart(), x: start, width: end(text) - start }, edges),
+  ];
+}
+
+/** A table with lines around its cells. A cell across the whole table is a row with one cell. */
+function gridTable(grid: Grid, whole: PdfText[], number: number, leftOut: string[]): string {
+  const rows = grid.rows.flatMap((row) => {
+    const boxesOfRow = row.flatMap(({ boxes }) => boxes);
+    const edges = [...new Set(row.map(({ boxes }) => Math.max(...boxes.map(([, , right]) => right))))].sort((a, b) => a - b);
+    const texts = whole.filter((text) => boxesOfRow.some((box) => isInside(text, box))).flatMap((text) => cutAt(text, edges));
+    const cells = Array.from({ length: grid.columns }, () => "");
+    for (const { column, boxes } of row) {
+      const own = texts.filter((text) => boxes.some((box) => isInside(text, box))).map((text) => ({ ...text, cell: null, block: null, note: null }));
+      const lines = linesOf({ texts: own }, number, leftOut).map((line) => line.text);
+      if (lines.length > 0) cells[column] = escaped(lines.reduce((whole, next) => joined(whole, next, new Set()))).replace(/\|/gu, "\\|");
+    }
+    if (cells.every((cell) => cell === "")) return [];
+    return [`| ${(row[0]?.isFullWidth ? cells.slice(0, 1) : cells).join(" | ")} |`];
+  });
+  return [rows[0], `|${" --- |".repeat(grid.columns)}`, ...rows.slice(1)].join("\n");
+}
+
+/** Takes the tables with lines around their cells out of a page, and leaves a sign for each in its place. */
+function withoutGrids(page: PdfPage, number: number, tables: string[], leftOut: string[]): PdfPage {
+  let texts = page.texts;
+  for (const grid of gridsOf(page.edges)) {
+    const own = texts.filter((text) => isInside(text, grid.box));
+    if (tables.length === TABLE_SIGNS_MAX || !own.some(({ text }) => text.trim() !== "")) continue;
+    const [left, top, right] = grid.box;
+    // Smaller than all text, so that it stays a paragraph of its own.
+    const size = Math.min(...own.map((text) => text.size)) / 2;
+    texts = [...texts.filter((text) => !own.includes(text)), {
+      ...own[0]!, text: String.fromCharCode(TABLE_SIGN + tables.length), x: left, y: top + size, width: right - left, size, bold: false, font: "",
+      cell: null, block: null, note: null, isAdded: false,
+    }];
+    tables.push(gridTable(grid, own, number, leftOut));
+  }
+  return { ...page, texts };
+}
+
+/** The pages with text side by side that made no table: which text belongs together is a guess there. */
+function loosePages(texts: Line[]): Set<number> {
+  const apart = texts.filter((line, at) => texts.slice(Math.max(0, at - LOOSE_REACH), at + LOOSE_REACH).some((other) => (
+    other.page === line.page && isLevel(line, other) && other.x - end(line) > COLUMN_GAP * line.size)));
+  const counts = new Map<number, number>();
+  for (const { page } of apart) counts.set(page, (counts.get(page) ?? 0) + 1);
+  return new Set([...counts].flatMap(([page, count]) => (count >= LOOSE_LINES_MIN ? [page] : [])));
+}
+
 /**
  * The Markdown of the pages, how many characters of its own each page holds, the pages (from 0) whose order is in doubt, and whether every letter and digit on the
- * pages, but for those of the running headers and footers, is in the Markdown as often as on the pages.
+ * pages, but for those of the running headers and footers, is in the Markdown as often as on the pages. With `isForm`, the lines drawn around cells make tables, and
+ * the order of text side by side that made none is in doubt.
  */
-export function pdfMarkdown(pages: PdfPage[]): {
+export function pdfMarkdown(whole: PdfPage[], isForm = false): {
   markdown: string; pageCharacters: number[]; isWhole: boolean; disordered: Set<number>;
 } {
   const leftOut: string[] = [];
+  const tables: string[] = [];
+  const pages = isForm ? whole.map((page, number) => withoutGrids(page, number, tables, leftOut)) : whole;
   const written = pages.map((page, number) => linesOf(page, number, leftOut));
   const running = runningLines(pages, written);
   for (const line of running) leftOut.push(line.text);
   const lines = written.map((page) => page.filter((line) => !running.has(line)));
-  const pageCharacters = lines.map((page) => page.reduce((count, line) => count + line.text.length, 0));
+  const pageCharacters = lines.map((page) => page.reduce((count, line) => count + (tables[line.text.charCodeAt(0) - TABLE_SIGN] ?? line.text).length, 0));
   const disordered = new Set(lines.flatMap((page, number) => (isOutOfOrder(page) ? [number] : [])));
   // Notes come after all of the text, so that none cuts a sentence that goes on after its mark or on the next page.
   const all = [...lines.flat().filter(({ note }) => note === null), ...lines.flat().filter(({ note }) => note !== null)];
@@ -512,6 +612,8 @@ export function pdfMarkdown(pages: PdfPage[]): {
       }
     }
   }
+
+  if (isForm) for (const page of loosePages(sections.flatMap((section) => (section.kind === "text" ? section.lines : [])))) disordered.add(page);
 
   const steps = all.slice(1).flatMap((line, at): [number, number][] => {
     const before = all[at]!;
@@ -580,7 +682,8 @@ export function pdfMarkdown(pages: PdfPage[]): {
     if (typeof block === "string" || rank !== null) list = [];
     markdown += (markdown === "" ? "" : isItem ? "\n" : "\n\n") + text;
   }
-  const read = letterCounts(pages.flatMap((page) => page.texts.map(({ text }) => text)));
+  markdown = markdown.replace(TABLE_SIGNS, (sign) => tables[sign.charCodeAt(0) - TABLE_SIGN] ?? sign);
+  const read = letterCounts(whole.flatMap((page) => page.texts.map(({ text }) => text)));
   for (const [letter, count] of letterCounts([...leftOut, markdown])) read.set(letter, (read.get(letter) ?? 0) - count);
   return { markdown, pageCharacters, disordered, isWhole: [...read.values()].every((count) => count === 0) };
 }

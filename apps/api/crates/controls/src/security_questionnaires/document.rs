@@ -21,6 +21,7 @@ use super::active::{Kind, is_inert};
 use super::parse::{
     ParsedQuestion, Row, Spot, asks, heads_question, is_closing_line, names_answer,
 };
+use super::pdf_text;
 use super::workbook::{
     AnswerPlace, Asked, CHOICES_BYTES_MAX, Filling, repack, shortened, storable, trial, usable,
 };
@@ -577,8 +578,11 @@ impl<'n> Document<'n> {
                     if let Some(level) = level {
                         headings.retain(|(above, _)| *above < level);
                     }
-                    let is_next =
-                        is_answered && last_asked.is_some_and(|last| follows(xml, last, block));
+                    let is_next = if source.is_pdf_text {
+                        block.node.attribute(xml, pdf_text::ASKED).is_some()
+                    } else {
+                        is_answered && last_asked.is_some_and(|last| follows(xml, last, block))
+                    };
                     if asks(&text) || is_next {
                         last_asked = Some(block);
                         let answer = (is_answered && !closing.is_closed())
@@ -1011,7 +1015,7 @@ fn follows(xml: &str, question: &Block<'_>, next: &Block<'_>) -> bool {
 
 /// The number a paragraph starts with: "2.3 Describe" gives 2 and 3. A number with nothing that
 /// sets it apart, such as "24 hours", is none.
-fn leading_number(text: &str) -> Option<Vec<u32>> {
+pub(super) fn leading_number(text: &str) -> Option<Vec<u32>> {
     let (number, _) = text.split_once(char::is_whitespace)?;
     let shown = number.trim_end_matches(['.', ')', ':']);
     let numbers: Vec<u32> = shown
@@ -1311,6 +1315,8 @@ pub struct Source {
     headings: HashMap<String, u32>,
     /// What the protection of the whole document leaves open.
     access: Access,
+    /// It is made from the text of a PDF.
+    is_pdf_text: bool,
 }
 
 impl Source {
@@ -1331,7 +1337,18 @@ impl Source {
                 .text(SETTINGS_PART)
                 .and_then(|xml| protection(&xml))
                 .unwrap_or_default(),
+            is_pdf_text: false,
         })
+    }
+
+    /// The text of a PDF, read like a document. No answer goes into it.
+    pub fn of_pdf_text(markdown: &str) -> Self {
+        Self {
+            main: pdf_text::body(markdown),
+            headings: HashMap::new(),
+            access: Access::Nothing,
+            is_pdf_text: true,
+        }
     }
 
     /// The level of a heading, from 1, or `None` for any other paragraph.

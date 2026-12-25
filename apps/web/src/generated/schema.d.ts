@@ -24860,6 +24860,11 @@ export interface components {
              */
             fileName?: string | null;
             memberId: string;
+            /**
+             * @description The file is the text of a PDF without form fields, written as Markdown by the browser that
+             *     read its pages. Its answers are exported as CSV.
+             */
+            pdfText?: boolean;
             requestId: string;
             /** @description The customer or prospect who sent it. */
             requester: string;
@@ -41902,7 +41907,10 @@ export interface components {
         };
         /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
         PreviewSecurityQuestionnaire: {
-            /** @description The questionnaire was answered before and is read for its answers. A PDF is refused then. */
+            /**
+             * @description The questionnaire was answered before and is read for its answers. A PDF and its
+             *     text are refused then.
+             */
             answered?: boolean;
             /**
              * @description The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
@@ -41910,6 +41918,11 @@ export interface components {
              */
             file: string;
             memberId: string;
+            /**
+             * @description The file is the text of a PDF without form fields, written as Markdown by the browser that
+             *     read its pages. Its answers are exported as CSV.
+             */
+            pdfText?: boolean;
             workspaceId: string;
         };
         PreviewVulnerabilityImport: {
@@ -43422,7 +43435,7 @@ export interface components {
             sectionColumn: number | null;
             /**
              * Format: int32
-             * @description The number of a Word document's table, when no line above names it.
+             * @description The number of a table in a Word document or a PDF, when no line above names it.
              */
             tableNumber: number | null;
             /** @description How many of them have no cell for their answer in the file, when it can be given back. */

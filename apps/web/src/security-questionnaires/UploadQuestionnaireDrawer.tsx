@@ -1,5 +1,6 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,8 +16,10 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
+import { TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Notice } from "../ui/states/Notice";
+import { PdfTextProblem, readQuestionnairePdf, type QuestionnairePdf } from "./questionnairePdf";
 import { asFound, choiceOf, FILE_PROBLEMS, fileProblem, SheetSection, type Sheet } from "./QuestionnaireSheets";
 import { createQuestionnaire, previewQuestionnaire, type FileProblem, type FormPreview, type QuestionnaireDetail } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
@@ -28,7 +31,8 @@ type Field = "title" | "requester" | "file" | "dueOn";
  * its sheets without storing anything, and each sheet gets a card: whether to read it, its question column and its
  * section column and, for a file that can be given back, the columns its answers go into, as found by the column headers in
  * any app language, which the person may change. A PDF form has no columns to choose: the file field says how many
- * questions its fields ask.
+ * questions its fields ask. The text of a PDF without fields is read here and sent in its place: its tables and written
+ * questions get cards like those of a document, and a notice names the pages to compare.
  */
 export default function UploadQuestionnaireDrawer({
   access,
@@ -57,10 +61,22 @@ export default function UploadQuestionnaireDrawer({
   const [form, setForm] = useState<FormPreview | null>(null);
   const [sheetProblems, setSheetProblems] = useState<Record<number, string>>({});
   const [unfillable, setUnfillable] = useState<FileProblem | null>(null);
+  const [pdf, setPdf] = useState<QuestionnairePdf | null>(null);
   const reading = useRef<AbortController | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
   useEffect(() => () => { mutation.current?.abort(); reading.current?.abort(); }, []);
+
+  /** What the server finds in the file or, for a PDF without form fields, in the text read from its pages. */
+  async function preview(chosen: File, signal: AbortSignal) {
+    try {
+      return { found: await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(signal)), text: null };
+    } catch (failure) {
+      if (apiErrorCode(failure) !== "questionnaire_pdf_has_no_fields") throw failure;
+    }
+    const text = await readQuestionnairePdf(chosen, signal);
+    return { found: await previewQuestionnaire(access, await base64Of(text.file), withRequestTimeout(signal), { pdfText: true }), text };
+  }
 
   async function readSheets(chosen: File) {
     reading.current?.abort();
@@ -68,14 +84,15 @@ export default function UploadQuestionnaireDrawer({
     reading.current = controller;
     setPreviewing(true);
     try {
-      const found = await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(controller.signal));
+      const { found, text } = await preview(chosen, controller.signal);
       if (controller.signal.aborted) return;
+      setPdf(text);
       setUnfillable(found.fileProblem);
       setForm(found.form);
       setSheets(found.form ? null : found.sheets.map(asFound));
     } catch (failure) {
       if (controller.signal.aborted) return;
-      const problem = fileProblem(apiErrorCode(failure) ?? "");
+      const problem = failure instanceof PdfTextProblem ? failure.label : fileProblem(apiErrorCode(failure) ?? "");
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAuthFailure(failure);
         stopUnlessDeferred(onClose);
@@ -124,7 +141,7 @@ export default function UploadQuestionnaireDrawer({
     setError("");
     serverError.submitted();
     try {
-      const body = { ...input, ...(dueOn ? { dueOn } : {}), file: await base64Of(file), fileName: file.name, ...(choices ? { sheets: choices } : {}) };
+      const body = { ...input, ...(dueOn ? { dueOn } : {}), file: await base64Of(pdf?.file ?? file), ...(pdf ? { pdfText: true } : {}), fileName: file.name, ...(choices ? { sheets: choices } : {}) };
       const key = JSON.stringify(body);
       if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
       const detail = await createQuestionnaire(access, body, requestKey.current.id, withRequestTimeout(controller.signal));
@@ -194,6 +211,7 @@ export default function UploadQuestionnaireDrawer({
             setSheets(null);
             setForm(null);
             setUnfillable(null);
+            setPdf(null);
             setSheetProblems({});
             setProblems(({ file: _replaced, ...rest }) => rest);
             if (chosen) void readSheets(chosen);
@@ -216,7 +234,13 @@ export default function UploadQuestionnaireDrawer({
         />
         <DateField label={t("questionnaires.dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
         {(sheets ?? form) && unfillable && (
-          <Notice status="info" title={t("questionnaires.answersAsCsv")} description={t(`questionnaires.fileProblem.${unfillable}`)} />
+          <Notice
+            status={pdf?.toCompare.length ? "warning" : "info"}
+            title={t(pdf ? "questionnaires.comparePdf" : "questionnaires.answersAsCsv")}
+            description={pdf ? (
+              <TightStack>{[...pdf.toCompare, t("questionnaires.pdfAsCsv")].map((line) => <Text key={line} type="supporting">{line}</Text>)}</TightStack>
+            ) : t(`questionnaires.fileProblem.${unfillable}`)}
+          />
         )}
       </FormSection>
       {sheets?.map((sheet, index) => (

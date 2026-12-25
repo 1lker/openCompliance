@@ -137325,6 +137325,10 @@
           "memberId": {
             "type": "string"
           },
+          "pdfText": {
+            "type": "boolean",
+            "description": "The file is the text of a PDF without form fields, written as Markdown by the browser that\nread its pages. Its answers are exported as CSV."
+          },
           "requestId": {
             "type": "string"
           },
@@ -196688,7 +196692,7 @@
         "properties": {
           "answered": {
             "type": "boolean",
-            "description": "The questionnaire was answered before and is read for its answers. A PDF is refused then."
+            "description": "The questionnaire was answered before and is read for its answers. A PDF and its\ntext are refused then."
           },
           "file": {
             "type": "string",
@@ -196696,6 +196700,10 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "pdfText": {
+            "type": "boolean",
+            "description": "The file is the text of a PDF without form fields, written as Markdown by the browser that\nread its pages. Its answers are exported as CSV."
           },
           "workspaceId": {
             "type": "string"
@@ -201873,7 +201881,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "The number of a Word document's table, when no line above names it.",
+            "description": "The number of a table in a Word document or a PDF, when no line above names it.",
             "minimum": 0
           },
           "withoutCell": {

@@ -13,7 +13,7 @@ export const FILE_PROBLEMS = {
   questionnaire_text_too_long: "questionnaires.fileTooLong",
   import_too_large: "questionnaires.fileTooLarge",
   payload_too_large: "questionnaires.fileTooLarge",
-  questionnaire_pdf_has_no_fields: "questionnaires.filePdfNoFields",
+  questionnaire_pdf_has_no_fields: "questionnaires.filePdfNoText",
   pdf_encrypted: "questionnaires.filePdfLocked",
   pdf_unreadable: "questionnaires.filePdfUnreadable",
   pdf_too_large: "questionnaires.fileTooLarge",
@@ -144,7 +144,7 @@ export function SheetSection({ sheet, fileName, answers, problem, answerProblem,
   onChange: (change: Partial<Sheet>) => void;
 }) {
   const { t } = useTranslation("privacy");
-  const isDocument = /\.docx$/i.test(fileName ?? "");
+  const isDocument = /\.(?:docx|pdf)$/i.test(fileName ?? "");
   const options = columnOptions(sheet.preview, t);
   // Answers that were given stand in a column with text.
   const answerOptions = (answers === "read" ? options : emptyColumnOptions(sheet.preview, options, t))

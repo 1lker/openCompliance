@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
+  form names the pages to compare, and your answers are exported as CSV. A scan is still refused
+  ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
 - **Undo import** and **Edit import details** in the answer library put a wrong import right. Undoing takes out the answers
   the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
   `0901_questionnaire_import_undo`
