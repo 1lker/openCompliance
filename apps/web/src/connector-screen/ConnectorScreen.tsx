@@ -289,7 +289,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   );
   return (
     <Page
-      leadFacts={[t("connections.latest")]}
+      leadFacts={[t("evidence-connectors:providers.common.latestRun")]}
       {...(showConnection ? page : { title: page.title, notice: page.notice })}
       type="connection"
       mark={mark}
@@ -593,7 +593,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           <MetadataListItem key={fact.label} label={fact.label}>{fact.value}</MetadataListItem>
         ))}
         <MetadataListItem label={t("connections.schedule")}>{scheduleOn ? intervalText(intervalHours) : t("connections.off")}</MetadataListItem>
-        <MetadataListItem label={t("connections.latest")}>
+        <MetadataListItem label={t("evidence-connectors:providers.common.latestRun")}>
           {run ? <DateText value={run.finishedAt} withTime /> : t("connections.noRun")}
         </MetadataListItem>
         <MetadataListItem label={t("connections.next")}>

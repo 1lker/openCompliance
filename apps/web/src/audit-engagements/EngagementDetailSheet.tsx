@@ -1986,6 +1986,7 @@ export function EngagementDetailSheet({
         leadFacts={[
           engagement.asOfOn ? auditT("asOfUTC") : auditT("periodUTC"),
           auditT("access"),
+          auditT("exportRestrictions"),
           ...(isAuditTypeStated(engagement.assuranceType) ? [] : [auditT("auditType")]),
         ]}
         overlays={overlays}

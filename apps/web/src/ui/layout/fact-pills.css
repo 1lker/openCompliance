@@ -120,6 +120,12 @@
   .oc-fact-pills-more::after {
     inset-block: calc(-1 * var(--spacing-1));
   }
+  /* An arrow alone is narrow: it takes a finger's width, on the height of the pill's one line. */
+  .oc-lead-facts .oc-inline-row > .astryx-button[aria-label] {
+    min-inline-size: var(--spacing-11);
+    block-size: var(--spacing-6);
+    min-block-size: 0;
+  }
 }
 /* On a phone the main action takes the width its menu and Copy link leave. */
 .oc-pill-actions {

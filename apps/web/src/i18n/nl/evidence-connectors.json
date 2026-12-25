@@ -1119,7 +1119,6 @@
     "couldNotLoadThisConnector": "Kan deze connector niet laden",
     "schedule": "Planning",
     "onRequest": "Op aanvraag",
-    "latestRun": "Laatste uitvoering",
     "testsDetail": "Tests",
     "openOnTests": "Openen in Tests",
     "enterAWholeNumberFrom1To": "Voer een geheel getal van 1 tot en met {{limit}} in.",

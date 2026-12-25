@@ -1119,7 +1119,6 @@
     "couldNotLoadThisConnector": "Dieser Konnektor konnte nicht geladen werden",
     "schedule": "Zeitplan",
     "onRequest": "Auf Anfrage",
-    "latestRun": "Letzter Lauf",
     "testsDetail": "Tests",
     "openOnTests": "Unter „Tests“ öffnen",
     "enterAWholeNumberFrom1To": "Geben Sie eine ganze Zahl zwischen 1 und {{limit}} ein.",

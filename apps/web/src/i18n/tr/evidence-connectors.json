@@ -1119,7 +1119,6 @@
     "couldNotLoadThisConnector": "Bu entegrasyon yüklenemedi",
     "schedule": "Zamanlama",
     "onRequest": "İstek üzerine",
-    "latestRun": "En son çalıştırma",
     "testsDetail": "Testler",
     "openOnTests": "Testler sayfasında aç",
     "enterAWholeNumberFrom1To": "1 ile {{limit}} arasında bir tam sayı girin.",

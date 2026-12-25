@@ -1134,7 +1134,6 @@
     "couldNotLoadThisConnector": "Não foi possível carregar este conector",
     "schedule": "Agendamento",
     "onRequest": "Sob demanda",
-    "latestRun": "Execução mais recente",
     "testsDetail": "Testes",
     "openOnTests": "Abrir em Testes",
     "enterAWholeNumberFrom1To": "Informe um número inteiro de 1 a {{limit}}.",
