@@ -460,7 +460,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - GitHub connects to GitHub Enterprise at its own address too: Enterprise Cloud with data residency (`example.ghe.com`)
   and your own Enterprise Server, on a private network as well. **Connect GitHub** has two new optional fields, the
   address and your company's certificate authority. **Edit connection** changes these, the App ID, the installation ID and
-  the private key later. Connections to `github.com` work as before. Migration `0668`.
+  the private key later. Connections to `github.com` work as before. Migration `0691`.
 - Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
   can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the

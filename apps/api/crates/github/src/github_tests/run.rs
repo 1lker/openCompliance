@@ -35,9 +35,18 @@ use crate::{
 
 const COLLECTOR_VERSION: &str = "github-settings-collector@1";
 const SOURCE: &str = "GitHub REST API";
-/// What stands before an organization's number in a result's target, because GitHub gives a repository
-/// the same number.
-pub const ORGANIZATION_TARGET: &str = "organization/";
+/// The target of a result on the organization `account` of the GitHub at `host`. A GitHub Enterprise
+/// counts organizations and repositories from 1 separately, so a repository there has the same number,
+/// and the kind stands before it. `github.com` keeps the number alone: tasks, confirmations and
+/// notices already name its organizations by it.
+pub fn organization_target(host: &str, account: u64) -> String {
+    if host == "github.com" {
+        account.to_string()
+    } else {
+        format!("organization/{account}")
+    }
+}
+
 /// Observation keys that name a permission the installation has not accepted.
 pub const MISSING_PERMISSION_KEY: &str = "missing-permission-";
 
@@ -543,7 +552,7 @@ async fn organization_with_health(
         )
     });
     let target = Target {
-        id: format!("{ORGANIZATION_TARGET}{}", installation.account_id),
+        id: organization_target(transport.server().host(), installation.account_id),
         name: installation.account_login.clone(),
     };
     let finished_at = Utc::now();

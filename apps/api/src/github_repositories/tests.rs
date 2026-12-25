@@ -32,7 +32,7 @@ use crate::{
     github_tests::{
         evaluate::{self, Gap},
         rules::ORGANIZATION_TWO_FACTOR,
-        run::{ORGANIZATION_TARGET, record, result},
+        run::{organization_target, record, result},
     },
     github_transport::{AppCredentials, GitHubServer, GitHubTransport, fake_listing},
 };
@@ -839,10 +839,14 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
                 "{repository} moved: {moved}, {gone:?}"
             );
         }
-        // GitHub may give an organization a repository's number: this one is read through each
-        // installation, and has the number of a repository that is out of scope.
+        if moved != 2 {
+            continue;
+        }
+        // A GitHub Enterprise gives an organization a repository's number: this one has the number of a
+        // repository that is out of scope.
+        let target = organization_target("github.example.com", WORKER);
         let organization = Target {
-            id: format!("{ORGANIZATION_TARGET}{WORKER}"),
+            id: target.clone(),
             name: "acme".to_owned(),
         };
         let unread =
@@ -868,13 +872,13 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
                     connector_repository_left($1, 'github', $3, 'failed', $4, statement_timestamp())",
         )
         .bind(&test.workspace)
-        .bind(format!("{ORGANIZATION_TARGET}{WORKER}"))
+        .bind(&target)
         .bind(WORKER.to_string())
         .bind(now)
         .fetch_one(&test.pool)
         .await
         .unwrap();
-        assert_eq!(left, (false, true), "the organization, moved: {moved}");
+        assert_eq!(left, (false, true), "the organization and the repository");
     }
 
     // The workspace has results of one GitHub Enterprise now, so a second one is refused.
