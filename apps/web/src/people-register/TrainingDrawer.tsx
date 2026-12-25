@@ -401,17 +401,15 @@ export default function TrainingDrawer({
         isDisabled={busy}
         onChange={(value) => setMaterialKind(MATERIAL_KINDS.find((kind) => kind === value) ?? "video")}
       >
-        <RadioListItem value="video" label={t("trainingDrawer.chooseVideo")} description={t("trainingDrawer.videoHint")} />
-        <RadioListItem value="link" label={t("trainingDrawer.chooseLink")} description={t("trainingDrawer.linkHint")} />
+        <RadioListItem value="video" label={t("trainingDrawer.chooseVideo")} />
+        <RadioListItem value="link" label={t("trainingDrawer.chooseLink")} />
         <RadioListItem
           value="file"
           label={t("trainingDrawer.chooseFile")}
           isDisabled={!fileLimits && materialKind !== "file"}
-          description={fileLimits
-            ? t("trainingDrawer.fileHintDescription")
-            : t("trainingDrawer.storageNotConfigured")}
+          description={fileLimits ? undefined : t("trainingDrawer.storageNotConfigured")}
         />
-        <RadioListItem value="text" label={t("catalogue.text")} description={t("catalogue.textHint")} />
+        <RadioListItem value="text" label={t("catalogue.text")} />
       </RadioList>
       {materialKind === "file" ? (
         <FileInput
