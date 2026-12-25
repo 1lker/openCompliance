@@ -5,6 +5,7 @@
 use lopdf::{Document, LoadOptions};
 use quick_xml::{Reader, events::Event};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
@@ -85,6 +86,10 @@ impl FileText {
     }
 }
 
+/// One file is read at a time, whatever the number of models that are asked, so that reading takes no
+/// slot that a person's download waits for.
+static READING: Semaphore = Semaphore::const_new(1);
+
 /// Why a file has no text to read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum NoText {
@@ -104,7 +109,7 @@ pub(super) async fn read(content_type: &str, bytes: Vec<u8>) -> Result<FileText,
     if content_type == "application/pdf" {
         pdf_guard::check_header(&bytes, MAX_OBJECT_BYTES).map_err(|_| NoText::Unreadable)?;
     }
-    // The worker reads one file at a time, so it takes no slot that a person's download waits for.
+    let _turn = READING.acquire().await.map_err(|_| NoText::NotNow)?;
     let reply = pdf_process::run(TEXT_COMMAND, content_type, &bytes)
         .await
         .map_err(|reason| match reason {

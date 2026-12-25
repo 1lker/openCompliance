@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 311] {
+fn writers() -> [Writer; 313] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1484,6 +1484,20 @@ fn writers() -> [Writer; 311] {
             path: "/api/connectors/bamboohr/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("bamboohr_schedule_configured"),
+        },
+        Writer {
+            name: "run the HiBob check",
+            method: Method::POST,
+            path: "/api/connectors/hibob/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("hibob_collected"),
+        },
+        Writer {
+            name: "configure the HiBob schedule",
+            method: Method::POST,
+            path: "/api/connectors/hibob/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("hibob_schedule_configured"),
         },
         Writer {
             name: "run the Deel check",
