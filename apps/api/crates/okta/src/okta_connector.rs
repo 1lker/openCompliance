@@ -42,7 +42,7 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
-    connector_inventory,
+    connector_inventory, hr_roster,
     test_settings::{self, Settings},
 };
 
@@ -347,10 +347,12 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// The settings of the rules beside `okta.admin-mfa`, read before the run.
+/// What the rules beside `okta.admin-mfa` judge with, read before the run.
 pub struct RunSettings {
     pub log_streams: Settings,
     pub posture: posture::RuleSettings,
+    /// The workspace's people list, for the accounts of people who left.
+    pub people: hr_roster::Latest,
 }
 
 impl RunSettings {
@@ -359,6 +361,7 @@ impl RunSettings {
         Self {
             log_streams: Settings::defaults(log_streams::PARAMETERS.parameters),
             posture: posture::RuleSettings::defaults(),
+            people: hr_roster::Latest::None,
         }
     }
 
@@ -367,6 +370,7 @@ impl RunSettings {
             log_streams: test_settings::resolve(connection, workspace, &log_streams::PARAMETERS)
                 .await?,
             posture: posture::RuleSettings::resolve(connection, workspace).await?,
+            people: hr_roster::latest_for_checks(connection, workspace, Utc::now()).await?,
         })
     }
 }
@@ -559,6 +563,7 @@ pub async fn observe_with_settings(
         },
         &readings,
         &inputs,
+        &settings.people,
         &settings.posture,
     );
     let health = run_health(&inputs, failure);
