@@ -1,4 +1,4 @@
-import { dateLabel, formatInlineCount, translate } from "../i18n/securityOperations";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,8 +7,8 @@ import { documentSearch } from "../evidence-documents/route";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { InlineFacts, ListRow, Rows, TightStack, type RowsKind } from "../ui/layout";
-import type { PersonRecord } from "../ui/Person";
+import { TightStack, Timeline, TimelineEntry, type TimelineEntryProps } from "../ui/layout";
+import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { FixDocumentRef, TaskHistoryKind } from "./remediationTransport";
@@ -24,6 +24,16 @@ export type HistoryDisplayEntry = {
   fixDocument?: FixDocumentRef | null;
   handover?: { reason: string; from: PersonRecord };
 };
+
+/** The sign of each event on a task's history. A recorded fix is not proven yet, so it stays grey until it is verified. */
+const HISTORY_SIGNS: Record<TaskHistoryKind, Pick<TimelineEntryProps, "icon" | "tone">> = {
+  assigned: { icon: "oc:factOwner" },
+  fixed: { icon: "oc:tasks" },
+  returned: { icon: "oc:withdrawn", tone: "warning" },
+  verified: { icon: "oc:statusOn", tone: "success" },
+  closed_without_proof: { icon: "oc:needsAttention", tone: "warning" },
+};
+const OPENED_ON_FAILURE_SIGN: Pick<TimelineEntryProps, "icon" | "tone"> = { icon: "oc:needsAttention", tone: "error" };
 
 function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assignedLabel: string): string {
   switch (entry.kind) {
@@ -43,7 +53,7 @@ function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assign
 
 /**
  * Chronological remediation task history (reversed from server `(recorded_at, id)` order, newest
- * first), keeping at most three layers per row: event title, one `InlineFacts` line (actor,
+ * first), keeping at most three layers per `TimelineEntry`: event title, one supporting line (actor,
  * timestamp, linked fix document, assignee), and optional reason/note body.
  */
 export function RemediationHistoryList({
@@ -51,7 +61,6 @@ export function RemediationHistoryList({
   access,
   ariaLabel,
   ariaLabelledBy,
-  kind = "records",
   showDueReason = false,
   assignedLabel,
   openedAutomatically = false,
@@ -60,7 +69,6 @@ export function RemediationHistoryList({
   access: WorkspaceAccess;
   ariaLabel?: string;
   ariaLabelledBy?: string;
-  kind?: RowsKind;
   showDueReason?: boolean;
   assignedLabel?: string;
   /** The task was opened for the failing test's owner by the job that follows failing tests: its first assignment names no person as the one who opened it. */
@@ -74,33 +82,23 @@ export function RemediationHistoryList({
   const firstAssignedReversed = firstAssignedOriginal === -1 ? -1 : history.length - 1 - firstAssignedOriginal;
 
   return (
-    <Rows
-      aria-label={ariaLabel}
-      aria-labelledby={ariaLabelledBy}
-      kind={kind}
-    >
+    <Timeline aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}>
       {newestFirst.map((entry, index) => {
         const body = entry.note ?? (showDueReason && entry.kind === "assigned" ? entry.dueReason : null);
         const automatic = openedAutomatically && index === firstAssignedReversed;
-        const actorName = !(entry.kind === "verified" && !entry.actor) && !automatic
-          ? (entry.actor ? personInSentence(entry.actor) : t("remediation.formerMember"))
-          : null;
-        const metaTitle = [actorName, dateLabel(entry.recordedAt, true)].filter(Boolean).join(", ");
+        const actor = automatic ? null
+          : entry.actor ? <Person key="actor" person={entry.actor} inline />
+            : entry.kind !== "verified" && t("remediation.formerMember");
         const hasBody = Boolean(entry.fixDocument || (entry.kind === "assigned" && entry.owner) || body || entry.handover);
         return (
-          <ListRow
+          <TimelineEntry
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
-            title={<Text weight="semibold">{automatic ? t("remediation.openedOnFailure") : historyTitle(entry, index === firstAssignedReversed, assignedLabel ?? t("remediation.taskAssigned"))}</Text>}
-            meta={(
-              <InlineFacts
-                items={[
-                  actorName ? <bdi key="actor">{actorName}</bdi> : null,
-                  <DateText key="at" value={entry.recordedAt} withTime />,
-                ]}
-              />
-            )}
-            metaTitle={metaTitle}
-            body={hasBody ? (
+            title={automatic ? t("remediation.openedOnFailure") : historyTitle(entry, index === firstAssignedReversed, assignedLabel ?? t("remediation.taskAssigned"))}
+            {...(automatic ? OPENED_ON_FAILURE_SIGN : HISTORY_SIGNS[entry.kind])}
+            at={<DateText value={entry.recordedAt} withTime />}
+            by={[actor]}
+          >
+            {hasBody && (
               <TightStack>
                 {entry.kind === "assigned" && entry.owner && (
                   <Text type="supporting" color="secondary">
@@ -128,10 +126,10 @@ export function RemediationHistoryList({
                 )}
                 {body && <WrittenText>{body}</WrittenText>}
               </TightStack>
-            ) : undefined}
-          />
+            )}
+          </TimelineEntry>
         );
       })}
-    </Rows>
+    </Timeline>
   );
 }

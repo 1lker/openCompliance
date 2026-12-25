@@ -30,7 +30,7 @@ use crate::{
         handover::{self, HandedOver, HandoverNote},
     },
     errors::{self, conflict, invalid, invalid_code, not_found},
-    evidence_documents::{NamesDocuments, names_as_seen_by},
+    evidence_documents::{NamesDocuments, names_as_seen_by, require_nameable},
     limits::{TEXT_MAX, TITLE_MAX},
     notices::{self, Change},
     people::{self, NamesPeople, PersonRef, person_json},
@@ -2820,6 +2820,7 @@ pub async fn record_effectiveness_review(
             return Err(conflict(ErrorCode::CorrectiveActionRequired));
         }
         if let (Some(doc_id), Some(doc_ver)) = (evidence_doc_id, evidence_doc_ver) {
+            require_nameable(&mut tx, &member, doc_id).await?;
             let doc_tombstoned = sqlx::query_scalar::<_, bool>(
                 "SELECT tombstoned_at IS NOT NULL FROM evidence_document_versions
                  WHERE workspace_id = $1 AND document_id = $2 AND version = $3 FOR SHARE",

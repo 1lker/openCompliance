@@ -1080,6 +1080,45 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         );
     }
 
+    // An HR run that read before its roster was erased is refused, or it would bring the erased
+    // people back; one that reads afterwards is recorded.
+    use open_compliance_connectors::{connector_contract::Provider, hr_roster};
+    let read_before = Utc::now();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "erase-roster",
+            "targets": [{ "evidenceClass": "people_records", "recordId": "hr_roster:bamboohr" }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    for (started_at, recorded) in [(read_before, false), (Utc::now(), true)] {
+        let mut tx = pool.begin().await.unwrap();
+        let roster = hr_roster::Roster {
+            as_of: Utc::now(),
+            complete: true,
+            people: Vec::new(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        };
+        let answer = hr_roster::record_unless_erased(
+            &mut tx,
+            &workspace,
+            Provider::Bamboohr,
+            &roster,
+            started_at,
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer, recorded);
+    }
+
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
     let (status, replay_ok) = send_json(
         &app,
@@ -2331,6 +2370,42 @@ async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete
         2
     );
 
+    // Both accounts are classified by hand, and Activity names them for as long as they exist.
+    for id in [jane, omar] {
+        let path = format!("/api/assets/{id}");
+        let (_, read) = send_json(&app, Method::GET, &path, &operator, None).await;
+        let (status, updated) = send_json(
+            &app,
+            Method::PUT,
+            &path,
+            &operator,
+            Some(json!({
+                "classification": ["confidential"],
+                "expectedChangedAt": read["asset"]["changedAt"],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+    }
+    let named_in_activity = async |name: &str| {
+        let path = format!("/api/workspace/activity?q={name}");
+        let (status, found) = send_json(&app, Method::GET, &path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{found}");
+        let stored: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events event
+             WHERE workspace_id = $1 AND strpos(to_jsonb(event)::text, $2) > 0",
+        )
+        .bind(&workspace)
+        .bind(name)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, 0, "Activity keeps no copy of the name");
+        found["events"].as_array().unwrap().len()
+    };
+    assert_eq!(named_in_activity("jane@northwind.example").await, 1);
+    assert_eq!(named_in_activity("omar@northwind.example").await, 1);
+
     // A 30-day people_records rule dates both accounts from when a sync last listed them, and
     // nothing else in the inventory.
     let (status, rule) = send_json(
@@ -2423,6 +2498,7 @@ async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete
         inventory_rows_naming(&pool, &workspace, "jane").await,
         (0, 0)
     );
+    assert_eq!(named_in_activity("jane@northwind.example").await, 0);
 
     // A data subject erasure deletes Omar's account and both of his names from its history.
     let (status, dsr) = send_json(
@@ -2488,6 +2564,7 @@ async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete
         inventory_rows_naming(&pool, &workspace, "omar").await,
         (0, 0)
     );
+    assert_eq!(named_in_activity("omar@northwind.example").await, 0);
 
     // A later sync that still lists Omar records him as a new account, dated under the rule.
     sync_inventory_accounts(

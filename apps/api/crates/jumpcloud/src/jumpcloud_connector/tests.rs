@@ -12,7 +12,10 @@ use tracing_subscriber::fmt::MakeWriter;
 
 use super::{
     ApiKeySeal, Config, Failure, Region,
-    client::{ApiKey, JumpCloud, MAX_PAGE_LIMIT, valid_jumpcloud_id},
+    client::{
+        ApiKey, DISK_ENCRYPTION_SORT, JumpCloud, MAX_PAGE_LIMIT, SYSTEM_INSIGHTS_PAGE_LIMIT,
+        valid_jumpcloud_id,
+    },
     rules::{
         self, ADMIN_MFA, Administrator, BitlockerVolume, DIRECTORY_INSIGHTS_ENABLED,
         DISK_ENCRYPTION, DISK_ENCRYPTION_PARAMETERS, DirectoryInsightsPremium,
@@ -628,6 +631,27 @@ async fn fake_jumpcloud_validates_method_insights_body_split_origins_and_429_rec
     }
     let listing = client.list_system_users(&key, Some(ORG_ID), deadline).await;
     assert_eq!(listing.items.len(), MAX_PAGE_LIMIT);
+    assert_eq!(listing.error, Some(SourceError::PaginationGap));
+
+    // 4. The volume tables state no total: a volume that moved onto the first page is found by a
+    //    second look. It is judged, and the list still counts as incomplete.
+    let volume = |n: usize| json!({ "system_id": format!("sys-{n}"), "name": "/", "uuid": "u" });
+    let full: Vec<_> = (0..SYSTEM_INSIGHTS_PAGE_LIMIT).map(volume).collect();
+    let moved: Vec<_> = (1..=SYSTEM_INSIGHTS_PAGE_LIMIT).map(volume).collect();
+    let path = |skip: usize| {
+        format!(
+            "/api/v2/systeminsights/disk_encryption?limit={SYSTEM_INSIGHTS_PAGE_LIMIT}&skip={skip}&sort={DISK_ENCRYPTION_SORT}"
+        )
+    };
+    fake.set_sequence(
+        &path(0),
+        vec![Reply::ok(json!(full)), Reply::ok(json!(moved))],
+    );
+    fake.set(&path(SYSTEM_INSIGHTS_PAGE_LIMIT), Reply::ok(json!([])));
+    let listing = client
+        .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
+        .await;
+    assert_eq!(listing.items.len(), SYSTEM_INSIGHTS_PAGE_LIMIT + 1);
     assert_eq!(listing.error, Some(SourceError::PaginationGap));
 }
 

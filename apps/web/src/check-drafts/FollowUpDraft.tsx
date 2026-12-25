@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { formatInlineDate } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, PageFailure, Region, Timeline, TimelineEntry, type TimelineEntryProps } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -31,6 +31,13 @@ const ACTION: Record<DraftEvent["action"], string> = {
   dismissed: "drafts.dismissed",
 };
 
+const ACTION_SIGNS: Record<DraftEvent["action"], Pick<TimelineEntryProps, "icon" | "tone">> = {
+  generated: { icon: "oc:aiAssistants" },
+  edited: { icon: "oc:draft" },
+  approved: { icon: "oc:approved", tone: "success" },
+  dismissed: { icon: "oc:dismissed" },
+};
+
 const DONE: Record<DraftDecision, string> = {
   edit: "drafts.savedRequest",
   approve: "drafts.approvedRequest",
@@ -50,20 +57,22 @@ const GENERATION_FAILURE: Record<DraftFailure, string> = {
 function DraftHistory({ draft }: { draft: CheckDraft }) {
   const { t } = useTranslation("policies-risks-checks");
   return (
-    <DividerRows as="ol" kind="log" aria-label={t("drafts.activity")}>
+    <Timeline aria-label={t("drafts.activity")}>
       {draft.history.map((event, index) => {
         const replaced = index > 0 && draft.history[index - 1]!.text !== event.text;
         return (
-          <TightStack key={event.version}>
-            <Person
-              person={event.actor}
-              secondary={[t(ACTION[event.action]), formatInlineDate(event.recordedAt, true)]}
-            />
+          <TimelineEntry
+            key={event.version}
+            {...ACTION_SIGNS[event.action]}
+            title={t(ACTION[event.action])}
+            at={<DateText value={event.recordedAt} withTime />}
+            by={[<Person key="by" person={event.actor} inline />]}
+          >
             {replaced && <WrittenText as="p" color="secondary">{event.text}</WrittenText>}
-          </TightStack>
+          </TimelineEntry>
         );
       })}
-    </DividerRows>
+    </Timeline>
   );
 }
 
