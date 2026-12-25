@@ -208388,6 +208388,13 @@
               "null"
             ]
           },
+          "takesTask": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the check named by `checkId` can take a new task now: it failed, no later run\nproved it fixed and no closed task settled it. Null without `checkId`, and for a member who\ndoes not manage the program and so opens no task."
+          },
           "tasks": {
             "type": "array",
             "items": {

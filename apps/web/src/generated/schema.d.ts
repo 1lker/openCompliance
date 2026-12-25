@@ -45246,6 +45246,12 @@ export interface components {
         RemediationTaskPage: {
             memberId: string;
             nextBefore?: string | null;
+            /**
+             * @description Whether the check named by `checkId` can take a new task now: it failed, no later run
+             *     proved it fixed and no closed task settled it. Null without `checkId`, and for a member who
+             *     does not manage the program and so opens no task.
+             */
+            takesTask?: boolean | null;
             tasks: components["schemas"]["RemediationTask"][];
             workspaceId: string;
         };
