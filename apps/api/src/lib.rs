@@ -97,6 +97,7 @@ mod my_work;
 mod netlify;
 mod terraform;
 use open_compliance_controls::new_hires;
+mod hibob;
 mod notifications;
 mod notion;
 mod oci;

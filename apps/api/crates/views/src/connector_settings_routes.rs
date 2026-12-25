@@ -601,6 +601,12 @@ pub async fn save(
         return Err(errors::invalid());
     }
     if !payload.replace
+        && connection.provider == Provider::Hibob
+        && !crate::hibob::valid_changes(&changes)
+    {
+        return Err(errors::invalid());
+    }
+    if !payload.replace
         && connection.provider == Provider::Posthog
         && !crate::posthog::valid_changes(&changes)
     {

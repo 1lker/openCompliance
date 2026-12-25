@@ -846,6 +846,40 @@
     "personioDeniedHint": "No se leyó nada. Es posible que se haya eliminado la credencial o regenerado su secreto. Compruebe el ID de cliente, actualice el secreto de cliente y repita la ejecución.",
     "personioOffline": "No se pudo contactar con Personio",
     "personioOfflineHint": "No se leyó nada. Compruebe que se pueda acceder a api.personio.de desde este servidor y repita la ejecución.",
+    "hibobPeople": "Personas de HiBob",
+    "hibobTitle": "Lista de personal",
+    "hibobPerson": "Persona",
+    "hibobStatus": "Estado en HiBob",
+    "hibobFailed": "No se pudieron leer las personas en la última ejecución.",
+    "hibobLatest": "Personas en la última ejecución",
+    "hibobComplete": "Correo profesional registrado",
+    "hibobMissingEmail": "Sin correo profesional",
+    "hibobWithoutEmail_one": "{{count}} persona no tiene correo profesional",
+    "hibobWithoutEmail_many": "{{count}} personas no tienen correo profesional",
+    "hibobWithoutEmail_other": "{{count}} personas no tienen correo profesional",
+    "hibobPersonId": "ID de persona de HiBob",
+    "hibobHowToFix": "Cómo solucionarlo",
+    "hibobUndecided": "Sin determinar",
+    "hibobNotStarted": "Aún no ha empezado",
+    "hibobLeft": "Ya no trabaja aquí",
+    "hibobNoPeople": "HiBob no informó ninguna persona en la última ejecución.",
+    "hibobNoEmail": "Sin correo profesional",
+    "hibobRule": "La lista de personas de HiBob está completa",
+    "hibobServiceUser": "ID de usuario de servicio",
+    "hibobNoOneLeft": "Nadie se ha ido todavía",
+    "hibobSetup": "En HiBob, cree un usuario de servicio (service user) cuyo grupo de permisos solo pueda ver Email, Lifecycle status, Start date y Termination date, también de quienes ya no trabajan en la empresa. Introduzca aquí su ID y su token. Nunca permita modificaciones ni datos de salario o salud.",
+    "hibobAccess": "Campos que el usuario de servicio debe poder ver y si la última ejecución los vio.",
+    "hibobRefused": "La prueba de la lista de personas registra evidencia insuficiente hasta que el usuario de servicio pueda ver estos campos.",
+    "hibobSecretHint": "No se leyó nada. Compruebe que el archivo del token en el servidor sea un archivo normal legible con el token del usuario de servicio y repita la ejecución.",
+    "hibobDenied": "HiBob rechazó el usuario de servicio",
+    "hibobDeniedHint": "No se leyó nada. Es posible que se haya eliminado el usuario de servicio o sustituido su token. Compruebe el ID de usuario de servicio, actualice el token y repita la ejecución.",
+    "hibobOffline": "No se pudo contactar con HiBob",
+    "hibobOfflineHint": "No se leyó nada. Compruebe que se pueda acceder a api.hibob.com desde este servidor y repita la ejecución.",
+    "hibobNoLeavers": "HiBob no mostró a nadie que se haya ido",
+    "hibobNoLeaversHint": "No se publicó ninguna lista de personas. Por eso no pueden decidir las pruebas que buscan cuentas de quienes se fueron ni las de verificación de antecedentes y formación.",
+    "hibobNoLongerShown": "HiBob ya no muestra a personas que leyó una ejecución anterior",
+    "hibobNoLongerShownHint": "Es posible que se hayan ido. No se publicó ninguna lista de personas.",
+    "hibobStatusOpenHint": "Es posible que se hayan ido. La lista de personas las incluye con un estado desconocido, salvo que otra persona tenga ahora su correo profesional.",
     "members": "Miembros",
     "spaces": "Espacios",
     "space": "Espacio",
@@ -1358,6 +1392,14 @@
       "status_unknown": "Estado no reconocido",
       "out_of_scope": "Inactivo, fuera del alcance"
     },
+    "hibob_roster": {
+      "complete": "Correo profesional registrado",
+      "missing_email": "Sin correo profesional registrado",
+      "email_hidden": "Correo profesional no visible",
+      "status_unknown": "Estado no reconocido",
+      "not_started": "Aún no ha empezado, fuera del alcance",
+      "left": "Ya no trabaja aquí, fuera del alcance"
+    },
     "connector_account": {
       "two_factor": "Dos factores activado",
       "sso": "SSO con MFA",
@@ -1524,6 +1566,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "Listar las personas mediante GET /v2/persons y conservar el ID, el correo electrónico y el estado de cada una, y leer el último empleo de cada persona (estado, fecha de inicio, fecha de fin y supervisor) mediante GET /v2/persons/{id}/employments."
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Comprobar que cada persona activa tenga un correo profesional y vincular a las personas con sus cuentas."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Saber quién trabaja, está de baja o permiso, está contratado sin haber empezado o ya se fue."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Saber cuándo empezó cada persona."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Saber cuándo se fue cada persona, para encontrar las cuentas que aún conserva."
     },
     "sophos": {
       "label": "Service Principal Read-Only",
@@ -2786,7 +2844,7 @@
       "applicability": "Aplicabilidad",
       "review": "Próxima revisión",
       "search": "Buscar control",
-      "searchHint": "Busca por título, objetivo o alcance del control. Pulse Intro para buscar.",
+      "searchHint": "Busca por título, objetivo o alcance del control.",
       "noMatch": "Ningún control coincide con la búsqueda."
     },
     "form": {

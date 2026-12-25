@@ -57,6 +57,7 @@
   "connectors/pagerduty-setup": "PagerDuty setup",
   "connectors/people-joins-setup": "People joins setup",
   "connectors/personio-setup": "Personio setup",
+  "connectors/hibob-setup": "HiBob setup",
   "connectors/posthog-setup": "PostHog setup",
   "connectors/qualys-vmdr-setup": "Qualys VMDR setup",
   "connectors/render-setup": "Render setup",

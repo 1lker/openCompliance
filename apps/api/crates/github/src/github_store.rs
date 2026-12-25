@@ -707,7 +707,9 @@ async fn discard_unreferenced_capture_object(
 
 /// Identify the recorded revision, including the original display slug for legacy captures. A
 /// reviewer's login is a label for readers and is not part of the identity: a capture made before
-/// logins were stored and one made after it of the same pull request are the same revision.
+/// logins were stored and one made after it of the same pull request are the same revision. The
+/// same goes for whether the recorder of an emergency approval is linked to the author's account:
+/// that can change while the pull request does not.
 pub fn capture_identity(
     mut document: serde_json::Value,
 ) -> Result<(String, serde_json::Value), StoreError> {
@@ -728,6 +730,12 @@ pub fn capture_identity(
                 fields.remove("reviewerLogin");
             }
         }
+    }
+    if let Some(approval) = document
+        .pointer_mut("/snapshot/emergency/approval")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        approval.remove("recordedByAuthor");
     }
     document.sort_all_objects();
     let digest =
@@ -784,7 +792,7 @@ fn emergency_fact(snapshot: &ApprovalSnapshot) -> Option<String> {
     }
     if let Some(approval) = &emergency.approval {
         detail.push_str(&format!(
-            " {} approved it at {}. Reason: {}",
+            " An approval by {} was recorded at {}. Reason: {}",
             approval.approver_login,
             approval.approved_at.to_rfc3339(),
             approval.reason

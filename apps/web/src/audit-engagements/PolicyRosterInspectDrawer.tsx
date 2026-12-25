@@ -523,7 +523,7 @@ export default function PolicyRosterInspectDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title={auditT("recipientsValue", { value: inlineCount(roster.rows.length) })}>
+          <PeekBlock title={auditT("recipientsValue")} count={roster.rows.length}>
             {roster.rows.length === 0 ? (
               <EmptyState
                 isCompact

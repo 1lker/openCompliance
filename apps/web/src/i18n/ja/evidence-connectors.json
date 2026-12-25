@@ -34,8 +34,8 @@
     "requests_other": "依頼{{total}}件",
     "answered_one": "回答済みの追加依頼{{total}}件",
     "answered_other": "回答済みの追加依頼{{total}}件",
-    "waiting_one": "運用担当者の対応待ちの追加依頼{{total}}件",
-    "waiting_other": "運用担当者の対応待ちの追加依頼{{total}}件",
+    "waiting_one": "企業の担当者の対応待ちの追加依頼{{total}}件",
+    "waiting_other": "企業の担当者の対応待ちの追加依頼{{total}}件",
     "showing_one": "チェック{{total}}件を結果ごとに新しい順で表示",
     "showing_other": "チェック{{total}}件を結果ごとに新しい順で表示",
     "unloaded_one": "監査案件1件を読み込めませんでした",
@@ -864,6 +864,7 @@
     "openTailscale": "Tailscaleを開く",
     "openAuth0": "Auth0を開く",
     "openPersonio": "Personioを開く",
+    "openHibob": "HiBobを開く",
     "openOci": "OCIを開く",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM、APIキー、ストレージ、Audit、Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHogを開く",
     "posthogResources": "組織とプロジェクトの設定",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "一部の項目はサーバーで設定されているため、サーバー側で変更してください。",
     "triedAfterSave": "保存すると、使用中の接続が置き換えられます。新しい接続が機能するかどうかは次回の実行で確認できます。",
     "enterTheSecretAgainForTheNewAddress": "アドレスが変更されました。新しいアドレス用のトークンまたはキーをもう一度入力してください。",
+    "hibobNeedsToken": "サービスユーザーごとに専用のトークンがあります。新しいサービスユーザーのトークンも入力してください。",
     "enterTheSecretAgainForTheNewCertificate": "認証局が変更されました。トークンまたはキーをもう一度入力してください。",
     "theServerHasNoEncryptionSecretSo": "サーバーに暗号化用シークレットがないためキーを保存できません。先にサーバーで設定してください。",
     "thisServerDoesNotConnectRealAccounts": "このサーバーでは実際のアカウントに接続できません。",
@@ -1251,7 +1254,7 @@
     "taskClosedByDecision": "判断によりタスクを終了しました",
     "nothingLeftToAssign": "選択中に修正または終了しました。このフォームを閉じて最新の状態を確認してください。",
     "takesNoTask": "ここで割り当てる作業はありません",
-    "takesNoTaskReason": "新しい結果に置き換えられたか、修正がすでに終了している可能性があります。",
+    "takesNoTaskReason": "新しい結果に置き換えられたか、修正がすでに終了しているか、取得元が読み取られなくなった可能性があります。",
     "openedMeanwhile": "選択中に、ほかのメンバーがこのタスクを作成しました。保存すると、選んだメンバーに割り当てられます。",
     "openedForSameOwner": "選択中に、ほかのメンバーが同じ担当者でこのタスクを作成しました。保存する内容はありません。",
     "theDueDateWasFixedWhenThe": "期限はタスクの記録時に確定したため変更できません。",
@@ -1931,6 +1934,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
         "hint": "Employees: Readのみ"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "サービスユーザーID",
+        "hint": "HiBobの Settings > Integrations > Service users で確認"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "サービスユーザートークン",
+        "hint": "サービスユーザーの作成時に一度だけ表示されます"
       },
       "POSTHOG_URL": {
         "label": "PostHogのアドレス",
@@ -2856,6 +2867,9 @@
       "application": "アプリケーション",
       "applicationClientID": "アプリケーションのクライアントID",
       "approval": "承認",
+      "approvalLink": "承認へのリンク",
+      "approvalLinkHint": "コメントやチケットなど、変更が承認された場所。",
+      "approvalLinkInvalid": "https で始まる完全なアドレスを入力してください。",
       "approved": "承認済み",
       "approvedBy": "承認者",
       "approvedBy2": "{{v0}}が承認",
@@ -3011,6 +3025,7 @@
       "on": "設定箇所：",
       "onTheServerThenRunAgain": "（サーバー上）を更新し、もう一度実行してください。",
       "open": "未解決{{v0}}件",
+      "openApproval": "承認を開く",
       "openCheck": "チェックを開く",
       "openConnectors": "コネクタを開く",
       "or": "または",
@@ -3983,6 +3998,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "GitLabの収集はすでに実行中です。",
+      "approverNotNamed": "承認者の記載なし",
       "aPrivateCABundleIsCurrentlyStoredOn": "現在、サーバーにプライベートCAバンドルが保存されています。これを使用する自己管理型インスタンスの検証時や再接続時には、PEM証明書バンドルをもう一度貼り付けてください。",
       "aSelectedGitLabProjectCouldNotBeReached": "選択したGitLabプロジェクトにアクセスできませんでした",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "すでに{{v0}}に接続しています。{{v1}}に接続する前に接続を解除してください。",
@@ -4172,7 +4188,6 @@
       "unnamedToken": "名前のないトークン",
       "unsetOnGitLab": "GitLabで未設定",
       "useCharactersOrFewer": "{{v0}}文字以内で入力してください。",
-      "verifiedApprover": "検証済みの承認者",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "現在のトークンでアクセスできるかを検証し、{{v0}}の判断を保存します。",
       "verifiesTheServerManagedReadApiTokenAnd": "サーバーに保管されているread_apiトークンを検証し、アクセス可能なプロジェクトを検出します。このフォームではトークンを入力しません。",
       "verifyGitLabConnection": "GitLab接続を検証",

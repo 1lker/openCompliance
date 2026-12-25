@@ -16,7 +16,6 @@
   "answered": "Risposta già fornita",
   "source": "Origine",
   "references": "Riferimenti sul sito web",
-  "domainHelp": "Per suggerire risposte al questionario vengono cercate informazioni sulla sicurezza anche sul sito web.",
   "kinds": {
     "security": "Panoramica della sicurezza",
     "dpa": "Accordo sul trattamento dei dati",

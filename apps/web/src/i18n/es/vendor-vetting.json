@@ -16,7 +16,6 @@
   "answered": "Ya se ha respondido",
   "source": "Fuente",
   "references": "Referencias del sitio web",
-  "domainHelp": "También buscamos información de seguridad en el sitio web para sugerir respuestas al cuestionario.",
   "kinds": {
     "security": "Resumen de seguridad",
     "dpa": "Contrato de encargo del tratamiento",
