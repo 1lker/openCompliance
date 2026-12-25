@@ -27,6 +27,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0687_policy_exceptions`.
+- The auditor sees a policy's approved exceptions that were in force during the audit's period, in the audit and in its
+  package. An audit that shares redacted copies only leaves out who is exempt and why.
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
   tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
@@ -112,6 +114,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the approved exception that is still in force.
 - An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
   after it was refused. The page of the check showed only the renewal.
+- Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
+  before ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -170,6 +174,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
+- **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
+  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.

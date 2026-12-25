@@ -2354,6 +2354,7 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
     for guessable in [
         "PasswordPassword",
         "Qwerty123456!",
+        "Password000000000000",
         "abc!abc!abc!abc!",
         own_email.as_str(),
     ] {

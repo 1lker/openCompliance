@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use super::library::AdoptionEvidence;
 use super::{
     ActivePack, PackRef, active_packs, create_control, definition, library, lock_workspace,
-    map_requirements, request_digest, require_owner, today,
+    map_and_cite_requirements, request_digest, require_owner, today,
     updates::{MappingUpdate, RequirementRef, mapping_updates},
 };
 use crate::{
@@ -548,7 +548,8 @@ pub async fn adopt(
                 .await?;
             for pack in &chosen {
                 let codes = entry.codes(&pack.framework, &pack.edition);
-                map_requirements(&mut tx, &member, control_id, 1, pack, codes, &prefix).await?;
+                map_and_cite_requirements(&mut tx, &member, control_id, 1, pack, codes, &prefix)
+                    .await?;
             }
             Some(control_id)
         } else {

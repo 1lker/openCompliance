@@ -1793,5 +1793,20 @@
   "chooseWhoLeadsTheAuditTeam": "Elija quién dirige el equipo de auditoría.",
   "theEarlierLeadIsNotTakenOver": "El revisor principal anterior no se traspasa. Elija quién dirige el equipo de auditoría.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "El nuevo equipo de auditoría lee los textos tal como están. Excluya lo que no deba ver.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un revisor, un registro seleccionado o una solicitud de la auditoría anterior ya no está disponible. Vuelva a elegir la auditoría anterior."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un revisor, un registro seleccionado o una solicitud de la auditoría anterior ya no está disponible. Vuelva a elegir la auditoría anterior.",
+  "policyExceptions": {
+    "title": "Excepciones",
+    "none": "Ninguna excepción a esta política estuvo en vigor durante el período de auditoría.",
+    "person": "Una persona",
+    "thing": "Un equipo, sistema o dispositivo",
+    "withheld": "El nombre y los motivos no se muestran porque esta auditoría solo comparte copias con datos ocultos.",
+    "until": "Hasta el <date/>",
+    "policyRetired": "Política retirada",
+    "ended": "Terminada antes de tiempo",
+    "proposed": "Propuesta",
+    "approved": "Aprobada",
+    "count_one": "{{value}} excepción",
+    "count_other": "{{value}} excepciones",
+    "count_many": "{{value}} excepciones"
+  }
 }

@@ -1726,5 +1726,19 @@
   "chooseWhoLeadsTheAuditTeam": "Wählen Sie, wer das Auditteam leitet.",
   "theEarlierLeadIsNotTakenOver": "Der bisherige leitende Prüfer wird nicht übernommen. Wählen Sie, wer das Auditteam leitet.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "Das neue Auditteam liest die Texte unverändert. Lassen Sie weg, was es nicht sehen soll.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Ein Prüfer, ein ausgewählter Datensatz oder eine Anfrage des früheren Audits ist nicht mehr verfügbar. Wählen Sie das frühere Audit erneut aus."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Ein Prüfer, ein ausgewählter Datensatz oder eine Anfrage des früheren Audits ist nicht mehr verfügbar. Wählen Sie das frühere Audit erneut aus.",
+  "policyExceptions": {
+    "title": "Ausnahmen",
+    "none": "Im Prüfungszeitraum war keine Ausnahme von dieser Richtlinie in Kraft.",
+    "person": "Eine Person",
+    "thing": "Ein Team, System oder Gerät",
+    "withheld": "Name und Begründungen werden zurückgehalten, weil diese Prüfung nur geschwärzte Kopien weitergibt.",
+    "until": "Bis <date/>",
+    "policyRetired": "Richtlinie stillgelegt",
+    "ended": "Vorzeitig beendet",
+    "proposed": "Vorgeschlagen",
+    "approved": "Genehmigt",
+    "count_one": "{{value}} Ausnahme",
+    "count_other": "{{value}} Ausnahmen"
+  }
 }

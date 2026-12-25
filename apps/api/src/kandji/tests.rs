@@ -546,9 +546,9 @@ async fn kandji_disconnect_serializes_and_fences_in_flight_runs() {
     let fake = FakeKandji::start().await;
     fake.all_passing();
     let (_dir, token_path) = token_file();
-    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+    crate::mdm_races::assert_mdm_disconnect_serializes_and_fences_runs(
         pool,
-        crate::test_support::MdmRaceTarget::Kandji(fake.origin.clone(), token_path),
+        crate::mdm_races::MdmRaceTarget::Kandji(fake.origin.clone(), token_path),
         |pool, workspace| async move {
             seed_settings(&pool, &workspace, "priya", &filevault_parameters()).await;
         },
