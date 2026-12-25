@@ -22,6 +22,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
   missed Defender machine or Azure DevOps project leaves the test at insufficient evidence.
+- Small faults in forms and dialogs: email sending no longer sends a password whose field is hidden, nor asks to discard
+  changes nobody made. A document whose file was deleted can no longer be chosen for a review, a control or a request, and
+  the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
+  own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
+  a repository.
 
 ## 0.4.0 (2026-12-25)
 

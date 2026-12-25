@@ -1563,6 +1563,7 @@
       "title": "Task",
       "notRelevant": "Mark not relevant",
       "unavailable": "This task is no longer available.",
+      "unavailableReason": "It was removed or given to someone else.",
       "new": "New task",
       "repeatLabel": "Repeat",
       "completedNext": "Task completed. The next one is in your work.",
@@ -2169,7 +2170,9 @@
       "paused": "This copy of the server sends no email while it is paused. Copy the link instead.",
       "expired": "This link no longer works. Issue a new one from the member's menu.",
       "refused": "The mail server did not take the email. Try again, or copy the link instead.",
-      "failed": "Could not send the email. Try again, or copy the link instead."
+      "refusedInBulk": "The mail server did not take the email. Copy the link and send it yourself.",
+      "failed": "Could not send the email. Try again, or copy the link instead.",
+      "failedInBulk": "Could not send the email. Copy the link and send it yourself."
     },
     "description": {
       "operator": "Someone on your team. You choose what they can do next.",
