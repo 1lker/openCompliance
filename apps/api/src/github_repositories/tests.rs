@@ -26,7 +26,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, OidcSessionPolicy, Role},
     connector_contract::{CoverageReason, Target},
-    github_inventory::{ServerConflict, server_conflict},
+    github_inventory::{ServerConflict, server_conflict, use_server},
     github_routes::Connection,
     github_schedule,
     github_tests::{
@@ -852,33 +852,69 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         let unread =
             evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable));
         let now = chrono::Utc::now();
-        let result = result(
-            &test.workspace,
-            ORGANIZATION_TWO_FACTOR,
-            organization,
-            unread,
-            now,
-            now,
-        );
+        let result_of = |target, judged| {
+            result(
+                &test.workspace,
+                ORGANIZATION_TWO_FACTOR,
+                target,
+                judged,
+                now,
+                now,
+            )
+        };
+        let result = result_of(organization, unread);
         let mut database = test.pool.acquire().await.unwrap();
         let installation = NonZeroU64::new(INSTALLATION_ID + moved).unwrap();
         record(&mut database, &test.workspace, installation, &[result])
             .await
             .unwrap();
+        // On github.com an organization had the number of a repository chosen on this GitHub.
+        let chosen = (200 + moved).to_string();
+        sqlx::query(
+            "UPDATE github_repositories
+             SET decision = 'selected', decided_name = full_name, decided_at = now()
+             WHERE workspace_id = $1 AND installation_id = $2::text::numeric",
+        )
+        .bind(&test.workspace)
+        .bind(installation.to_string())
+        .execute(&mut *database)
+        .await
+        .unwrap();
+        let former = Target {
+            id: chosen.clone(),
+            name: "acme".to_owned(),
+        };
+        let unread =
+            evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable));
+        let former = result_of(former, unread);
+        record(
+            &mut database,
+            &test.workspace,
+            NonZeroU64::new(INSTALLATION_ID).unwrap(),
+            &[former],
+        )
+        .await
+        .unwrap();
         drop(database);
         test.verify().await;
-        let left: (bool, bool) = sqlx::query_as(
+        let left: (bool, bool, bool) = sqlx::query_as(
             "SELECT connector_repository_left($1, 'github', $2, 'failed', $4, statement_timestamp()),
-                    connector_repository_left($1, 'github', $3, 'failed', $4, statement_timestamp())",
+                    connector_repository_left($1, 'github', $3, 'failed', $4, statement_timestamp()),
+                    connector_repository_left($1, 'github', $5, 'failed', $4, statement_timestamp())",
         )
         .bind(&test.workspace)
         .bind(&target)
         .bind(WORKER.to_string())
         .bind(now)
+        .bind(&chosen)
         .fetch_one(&test.pool)
         .await
         .unwrap();
-        assert_eq!(left, (false, true), "the organization and the repository");
+        assert_eq!(
+            left,
+            (false, true, false),
+            "the organization, the repository out of scope and the chosen one"
+        );
     }
 
     // The workspace has results of one GitHub Enterprise now, so a second one is refused.
@@ -905,6 +941,34 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         assert_eq!(
             server_conflict(&mut database, &connection).await.unwrap(),
             conflict,
+            "{address}"
+        );
+        drop(database);
+        // What the installation only listed on a wrong first address does not hold it there.
+        sqlx::query(
+            "INSERT INTO github_repositories (workspace_id, installation_id, repository_id, full_name, accessible)
+             VALUES ($1, $2::text::numeric, 7, 'staging/api', true)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(&test.workspace)
+        .bind((INSTALLATION_ID + 3).to_string())
+        .execute(&test.pool)
+        .await
+        .unwrap();
+        let used = use_server(&test.pool, &connection).await.unwrap();
+        assert_eq!(used.is_ok(), conflict.is_none(), "{address}");
+        let listed: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM github_repositories
+             WHERE workspace_id = $1 AND installation_id = $2::text::numeric",
+        )
+        .bind(&test.workspace)
+        .bind((INSTALLATION_ID + 3).to_string())
+        .fetch_one(&test.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            listed,
+            i64::from(address != "https://github.example.com"),
             "{address}"
         );
     }

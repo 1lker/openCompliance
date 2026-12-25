@@ -1299,8 +1299,8 @@ const ADDRESSES: &[&str] = &[
 ];
 
 /// Certificates a form keeps like a secret. Sending one to another server gives nothing away, but
-/// it says which server is trusted with the secret, so replacing it moves the secret like an
-/// address.
+/// it says which server is trusted with the secret, so adding or replacing it moves the secret like
+/// an address.
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
     "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
@@ -1338,7 +1338,7 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
             && changes.iter().any(|(key, change)| {
                 key == current.field.key
                     && match change {
-                        Change::Set(_) if certificate => current.source != Source::Unset,
+                        Change::Set(_) if certificate => true,
                         Change::Set(value) => current.value.as_deref() != Some(value.trim()),
                         // Without it only public authorities vouch for the same address.
                         Change::Clear => !certificate && current.source != Source::Unset,

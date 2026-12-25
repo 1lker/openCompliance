@@ -2172,6 +2172,7 @@
     },
     "whichTestsCount": "カウントするテスト",
     "editConnection": "接続を編集",
+    "githubEnterprise": "GitHub Enterprise",
     "connectionSaved": "保存しました。{{name}} がアカウントを再度読み取ります。",
     "saveConnection": "接続を保存",
     "issue": "問題",

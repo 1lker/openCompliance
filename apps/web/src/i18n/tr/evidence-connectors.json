@@ -2172,6 +2172,7 @@
     },
     "whichTestsCount": "Hangi testler sayılır",
     "editConnection": "Bağlantıyı düzenle",
+    "githubEnterprise": "GitHub Enterprise",
     "connectionSaved": "Kaydedildi. {{name}} hesabı yeniden okuyor.",
     "saveConnection": "Bağlantıyı kaydet",
     "issue": "Sorun",

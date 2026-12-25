@@ -2213,6 +2213,7 @@
     },
     "whichTestsCount": "Qué pruebas cuentan",
     "editConnection": "Editar conexión",
+    "githubEnterprise": "GitHub Enterprise",
     "connectionSaved": "Guardado. {{name}} vuelve a leer la cuenta.",
     "saveConnection": "Guardar conexión",
     "issue": "Problema",

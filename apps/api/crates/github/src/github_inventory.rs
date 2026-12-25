@@ -313,12 +313,7 @@ pub async fn server_conflict(
              LEFT JOIN github_installation_servers server
                ON (server.workspace_id, server.installation_id) = ($1, used.installation_id))
          SELECT EXISTS (SELECT 1 FROM recorded
-                        WHERE installation_id = $2::text::numeric AND host <> $3)
-                OR EXISTS (SELECT 1 FROM github_repositories
-                           LEFT JOIN github_installation_servers server
-                             USING (workspace_id, installation_id)
-                           WHERE workspace_id = $1 AND installation_id = $2::text::numeric
-                             AND COALESCE(server.host, $4) <> $3),
+                        WHERE installation_id = $2::text::numeric AND host <> $3),
                 $3 <> $4 AND EXISTS (SELECT 1 FROM recorded WHERE host NOT IN ($3, $4))",
     )
     .bind(connection.workspace())
@@ -351,6 +346,28 @@ async fn previous_server(
     .unwrap_or_else(|| GITHUB_COM.to_owned()))
 }
 
+/// Removes the repositories the connection's installation listed on another GitHub than now, as
+/// after a first, wrong address. [`server_conflict`] has made sure that none of them was decided.
+async fn forget_listed_elsewhere(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<(), sqlx::Error> {
+    for table in ["github_repository_names", "github_repositories"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+             AND $3 <> COALESCE((SELECT host FROM github_installation_servers
+                                 WHERE workspace_id = $1 AND installation_id = $2::text::numeric), $4)"
+        )))
+        .bind(connection.workspace())
+        .bind(connection.installation_id().to_string())
+        .bind(connection.transport().server().host())
+        .bind(GITHUB_COM)
+        .execute(&mut *database)
+        .await?;
+    }
+    Ok(())
+}
+
 impl ServerConflict {
     /// What the server says of the refused address.
     fn refusal(self) -> io::Error {
@@ -369,7 +386,8 @@ impl ServerConflict {
 }
 
 /// Records which GitHub the connection's installation is on, or refuses it, recording nothing, when
-/// a [`ServerConflict`] stands against it. A key rotated in the inventory was given for
+/// a [`ServerConflict`] stands against it. Repositories the installation only listed on another
+/// GitHub, with no decision and no result, are forgotten. A key rotated in the inventory was given for
 /// the GitHub used before, so a move to another one goes back to the key in the connection's own
 /// settings.
 pub async fn use_server(
@@ -383,6 +401,7 @@ pub async fn use_server(
     if let Some(conflict) = server_conflict(&mut tx, connection).await? {
         return Ok(Err(conflict.refusal()));
     }
+    forget_listed_elsewhere(&mut tx, connection).await?;
     let previous = previous_server(&mut tx, workspace).await?;
     sqlx::query(
         "INSERT INTO github_installation_servers (workspace_id, installation_id, host)

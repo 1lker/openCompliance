@@ -13,7 +13,7 @@ import { formatNumber } from "../i18n";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, FoldedRows, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -187,7 +187,7 @@ function movedSecretsOf(fields: readonly ConnectorSettingField[], draft: Draft, 
   const moves = (field: ConnectorSettingField) => {
     if (field.movesSecrets !== true) return false;
     const entered = (draft[field.key] ?? "").trim();
-    return field.secret ? field.source !== "unset" && entered !== "" : entered !== (field.value ?? "");
+    return field.secret ? entered !== "" : entered !== (field.value ?? "");
   };
   if (!fields.some(moves)) return [];
   return fields.filter((field) => field.secret && !field.movesSecrets && field.source === "app"
@@ -215,6 +215,9 @@ const CREDENTIAL_IDENTIFIERS: ReadonlySet<string> = new Set([
   "OPEN_COMPLIANCE_RENDER_ORG_ID",
   "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
 ]);
+
+/** What only a GitHub at its own address needs; most people connect github.com, so the form folds these. */
+const GITHUB_ENTERPRISE_FIELDS: ReadonlySet<string> = new Set(["OPEN_COMPLIANCE_GITHUB_URL", "OPEN_COMPLIANCE_GITHUB_CA_FILE"]);
 
 /** The two ways Zendesk signs in, each with fields of its own. */
 type ZendeskMethod = "oauth" | "token";
@@ -490,6 +493,83 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
     alternatives.map((field) => t(`connectors.fields.${field.key.slice("OPEN_COMPLIANCE_".length)}.label`, { defaultValue: field.label })),
   );
 
+  const folded = current.fields.filter((field) => GITHUB_ENTERPRISE_FIELDS.has(field.key));
+
+  const renderField = (field: ConnectorSettingField) => {
+    const name = field.key.slice("OPEN_COMPLIANCE_".length);
+    const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
+    const isRemoved = removed.has(field.key);
+    const isAlternative = alternatives.includes(field);
+    // The message names every alternative, so only the first one carries it.
+    const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
+    const isMoved = moved.includes(field);
+    const shared = {
+      label,
+      description: isMoved ? t("connectors.enterTheSecretAgainForTheNewAddress") : fieldDescription(field, name, isRemoved),
+      value: isRemoved ? "" : draft[field.key] ?? "",
+      onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
+      // One of the alternatives is needed, so none of them reads "Optional".
+      isOptional: !isMoved && ((field.optional && !isAlternative) || (field.secret && field.source === "app")),
+      isDisabled: save.isPending || field.source === "environment" || isRemoved,
+      status: missing.has(field.key) && (!isAlternative || namesAlternatives)
+        ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
+        : undefined,
+    };
+    const { description, ...rest } = shared;
+    const isKept = field.source === "app" && !isRemoved && !isMoved;
+    const secret = {
+      ...rest,
+      isSaved: isKept || field.source === "environment",
+      hint: description,
+      note: isKept || field.source === "unset" ? undefined : description,
+    };
+    // A connector that takes one of two credentials refuses both: the saved one must be removable here.
+    const project = hasProjects ? projectOf(field) : undefined;
+    const projectName = project === undefined ? "" : (draft[`OPEN_COMPLIANCE_HETZNER_PROJECT_${project}`] ?? "").trim() || formatNumber(project);
+    const removal = project !== undefined ? field.secret && isRemovableProject(savedFields, project) && (
+      <Actions>
+        <Button
+          label={t("connectors.removeProject", { name: projectName })}
+          variant="secondary"
+          isDisabled={save.isPending}
+          onClick={() => editProject(project, withoutProject(savedFields, projects, project))}
+        />
+      </Actions>
+    ) : isRemovable(field) && (
+      <Actions>
+        <Button
+          label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}
+          aria-label={isRemoved ? t("connectors.keepTheSavedValueOf", { name: label }) : t("connectors.removeTheSavedValueOf", { name: label })}
+          variant="secondary"
+          isDisabled={save.isPending}
+          onClick={() => setRemoved((before) => {
+            const next = new Set(before);
+            if (!next.delete(field.key)) next.add(field.key);
+            return next;
+          })}
+        />
+      </Actions>
+    );
+    if (!isMultilineSecret(field)) {
+      const input = field.secret
+        ? <SecretField key={field.key} {...secret} />
+        : <TextInput key={field.key} {...shared} type="text" autoComplete="off" />;
+      return removal ? <TightStack key={field.key}>{input}{removal}</TightStack> : input;
+    }
+    return (
+      <TightStack key={field.key}>
+        <SecretField {...secret} isMultiline />
+        {removal}
+        <SecretFileButton
+          label={label}
+          isDisabled={shared.isDisabled}
+          onRead={shared.onChange}
+          onFailed={() => setError(t("connectors.fileCouldNotBeRead", { name: label }))}
+        />
+      </TightStack>
+    );
+  };
+
   const drawer = (
       <FormDrawer
         isOpen={isOpen}
@@ -532,80 +612,12 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
             ))}
           </InlineRow>
         )}
-        {current.fields.map((field) => {
-          const name = field.key.slice("OPEN_COMPLIANCE_".length);
-          const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
-          const isRemoved = removed.has(field.key);
-          const isAlternative = alternatives.includes(field);
-          // The message names every alternative, so only the first one carries it.
-          const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
-          const isMoved = moved.includes(field);
-          const shared = {
-            label,
-            description: isMoved ? t("connectors.enterTheSecretAgainForTheNewAddress") : fieldDescription(field, name, isRemoved),
-            value: isRemoved ? "" : draft[field.key] ?? "",
-            onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
-            // One of the alternatives is needed, so none of them reads "Optional".
-            isOptional: !isMoved && ((field.optional && !isAlternative) || (field.secret && field.source === "app")),
-            isDisabled: save.isPending || field.source === "environment" || isRemoved,
-            status: missing.has(field.key) && (!isAlternative || namesAlternatives)
-              ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
-              : undefined,
-          };
-          const { description, ...rest } = shared;
-          const isKept = field.source === "app" && !isRemoved && !isMoved;
-          const secret = {
-            ...rest,
-            isSaved: isKept || field.source === "environment",
-            hint: description,
-            note: isKept || field.source === "unset" ? undefined : description,
-          };
-          // A connector that takes one of two credentials refuses both: the saved one must be removable here.
-          const project = hasProjects ? projectOf(field) : undefined;
-          const projectName = project === undefined ? "" : (draft[`OPEN_COMPLIANCE_HETZNER_PROJECT_${project}`] ?? "").trim() || formatNumber(project);
-          const removal = project !== undefined ? field.secret && isRemovableProject(savedFields, project) && (
-            <Actions>
-              <Button
-                label={t("connectors.removeProject", { name: projectName })}
-                variant="secondary"
-                isDisabled={save.isPending}
-                onClick={() => editProject(project, withoutProject(savedFields, projects, project))}
-              />
-            </Actions>
-          ) : isRemovable(field) && (
-            <Actions>
-              <Button
-                label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}
-                aria-label={isRemoved ? t("connectors.keepTheSavedValueOf", { name: label }) : t("connectors.removeTheSavedValueOf", { name: label })}
-                variant="secondary"
-                isDisabled={save.isPending}
-                onClick={() => setRemoved((before) => {
-                  const next = new Set(before);
-                  if (!next.delete(field.key)) next.add(field.key);
-                  return next;
-                })}
-              />
-            </Actions>
-          );
-          if (!isMultilineSecret(field)) {
-            const input = field.secret
-              ? <SecretField key={field.key} {...secret} />
-              : <TextInput key={field.key} {...shared} type="text" autoComplete="off" />;
-            return removal ? <TightStack key={field.key}>{input}{removal}</TightStack> : input;
-          }
-          return (
-            <TightStack key={field.key}>
-              <SecretField {...secret} isMultiline />
-              {removal}
-              <SecretFileButton
-                label={label}
-                isDisabled={shared.isDisabled}
-                onRead={shared.onChange}
-                onFailed={() => setError(t("connectors.fileCouldNotBeRead", { name: label }))}
-              />
-            </TightStack>
-          );
-        })}
+        {current.fields.filter((field) => !folded.includes(field)).map(renderField)}
+        {folded.length > 0 && (
+          <FoldedRows label={t("connectors.githubEnterprise")} defaultIsOpen={folded.some((field) => field.source !== "unset")}>
+            <ContentStack>{folded.map(renderField)}</ContentStack>
+          </FoldedRows>
+        )}
         {nextProject !== undefined && (
           <Actions>
             <Button

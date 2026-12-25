@@ -2213,6 +2213,7 @@
     },
     "whichTestsCount": "Tests pris en compte",
     "editConnection": "Modifier la connexion",
+    "githubEnterprise": "GitHub Enterprise",
     "connectionSaved": "Enregistré. {{name}} relit le compte.",
     "saveConnection": "Enregistrer la connexion",
     "issue": "Problème",

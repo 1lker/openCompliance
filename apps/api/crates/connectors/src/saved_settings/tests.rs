@@ -290,4 +290,13 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         &saved,
         &[(authority.to_owned(), Change::Clear)]
     ));
+    // Adding another one in a second save, after removing it, is the same move.
+    let mut without = saved;
+    for current in &mut without {
+        if current.field.key == authority {
+            current.source = Source::Unset;
+        }
+    }
+    let added = set(authority, "new authority");
+    assert!(sends_kept_secret_elsewhere(&without, &[added]));
 }

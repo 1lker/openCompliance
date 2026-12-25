@@ -30,7 +30,7 @@ GitHub Enterprise Cloud organizations on `github.com` connect as above. Follow t
 
 1. On your GitHub, [create the App by hand](#create-the-github-app-by-hand) with the permissions listed there and generate a private key.
 2. Install it on the repositories in scope. Copy the App ID from the App's settings page and the installation ID from the end of the installation's address.
-3. In Open Compliance, open **Connectors** > **GitHub**, choose **Connect GitHub** and enter the App ID, installation ID, private key and **GitHub address**, without a path. Leave **GitHub address** empty for `github.com`.
+3. In Open Compliance, open **Connectors** > **GitHub**, choose **Connect GitHub** and enter the App ID, installation ID and private key. Open **GitHub Enterprise** in the same form and enter **GitHub address**, without a path. Leave it empty for `github.com`.
 4. If your company's own authority signed your GitHub's certificate, paste that authority's PEM certificate under **Certificate authority**. The certificate is always checked and there is no setting that skips it.
 5. Choose **Save and connect**, then **Verify repositories**.
 

@@ -296,8 +296,8 @@ pub(crate) async fn record_listing(
 /// organization, and its repositories the installation does not list. An installation lists the
 /// repositories of one account, so their owner tells the two apart. A repository of the same account
 /// that is not listed stays, because lost access looks the same. On another GitHub every account is
-/// another one, also under the same name, and leaves even when this one lists nothing; a repository
-/// number selected here is this GitHub's.
+/// another one, also under the same name, and leaves even when this one lists nothing. A number
+/// decided here as a repository is this GitHub's, also when it was a former organization's.
 async fn note_former_account(
     database: &mut PgConnection,
     workspace: &str,
@@ -341,6 +341,11 @@ async fn note_former_account(
            AND read.installation_id <> $2::text::numeric
            AND (COALESCE(server.host, 'github.com') <> $5
                 OR (cardinality($4) > 0 AND lower(record.target_name) <> ALL($4)))
+           AND NOT EXISTS (
+               SELECT 1 FROM github_repositories known
+               WHERE known.workspace_id = $1 AND known.installation_id = $2::text::numeric
+                 AND known.repository_id::text = record.target_id
+                 AND known.decision IS NOT NULL)
            AND NOT EXISTS (
                SELECT 1 FROM live_connector_heads present
                JOIN github_organization_reads by USING (workspace_id, check_id)

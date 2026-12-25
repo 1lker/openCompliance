@@ -2172,6 +2172,7 @@
     },
     "whichTestsCount": "Welke tests tellen",
     "editConnection": "Verbinding bewerken",
+    "githubEnterprise": "GitHub Enterprise",
     "connectionSaved": "Opgeslagen. {{name}} leest het account opnieuw.",
     "saveConnection": "Verbinding opslaan",
     "issue": "Probleem",

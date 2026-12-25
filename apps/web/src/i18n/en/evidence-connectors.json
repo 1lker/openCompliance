@@ -2172,6 +2172,7 @@
     },
     "whichTestsCount": "Which tests count",
     "editConnection": "Edit connection",
+    "githubEnterprise": "GitHub Enterprise",
     "connectionSaved": "Saved. {{name}} reads the account again.",
     "saveConnection": "Save connection",
     "issue": "Issue",
