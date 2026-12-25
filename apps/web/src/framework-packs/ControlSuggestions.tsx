@@ -35,6 +35,12 @@ const BASES: readonly { value: Basis; label: string }[] = [
   { value: "shared_starter_controls", get label() { return translate("suggestionSimilarControls"); } },
 ];
 
+/** Whether accepting `chosen` takes other suggestions for the same requirements off the list. */
+function leavesOthersOut(suggestions: readonly ControlSuggestion[], chosen: readonly ControlSuggestion[]) {
+  const requirements = new Set(chosen.map((item) => item.requirementIdentifier));
+  return suggestions.some((item) => requirements.has(item.requirementIdentifier) && !chosen.includes(item));
+}
+
 function suggestionKey({ requirementIdentifier, controlId }: ControlSuggestion) {
   return `${requirementIdentifier}:${controlId}`;
 }
@@ -195,7 +201,10 @@ function SuggestionsDrawer({ access, pack, name, suggestions, withoutSuggestion,
             onRemove: () => removeKey(suggestionKey(item)),
           }))}
           count={chosen.length}
-          note={chosen.length > 0 ? t("dismissedStayAway") : undefined}
+          note={[
+            leavesOthersOut(suggestions, chosen) && t("acceptingRemovesOthers"),
+            chosen.length > 0 && t("dismissedStayAway"),
+          ].filter(Boolean).join(" ") || undefined}
           isDisabled={decide.isPending}
         />
       </FormDrawerFooterContent>
@@ -256,12 +265,15 @@ export function RequirementSuggestions({ access, pack, identifier, found, onDeci
   return (
     <PeekBand title={t("suggestedControls")} headingId="framework-suggestions-heading">
       {suggestions.length === 0 ? <Text color="secondary">{t("noFurtherSuggestion")}</Text> : (
-        <ProofList label={t("suggestedControls")}>
-          {suggestions.map((item) => (
-            <ProofRow key={item.controlId} tone="neutral" title={item.controlTitle} detail={suggestionReason(item)}
-              action={{ label: t("accept"), isDisabled: decide.isPending, onClick: () => accept(item) }} />
-          ))}
-        </ProofList>
+        <TightStack>
+          {suggestions.length > 1 && <Text type="supporting" color="secondary">{t("acceptingRemovesOthers")}</Text>}
+          <ProofList label={t("suggestedControls")}>
+            {suggestions.map((item) => (
+              <ProofRow key={item.controlId} tone="neutral" title={item.controlTitle} detail={suggestionReason(item)}
+                action={{ label: t("accept"), isDisabled: decide.isPending, onClick: () => accept(item) }} />
+            ))}
+          </ProofList>
+        </TightStack>
       )}
     </PeekBand>
   );

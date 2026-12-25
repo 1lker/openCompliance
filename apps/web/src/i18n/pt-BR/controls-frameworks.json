@@ -2152,6 +2152,8 @@
   "noSuggestionsLeft": "Nenhuma sugestão restante",
   "noSuggestionsMatch": "Nenhuma sugestão corresponde",
   "dismissedStayAway": "Sugestões descartadas não voltam.",
+  "acceptingRemovesOthers": "Aceitar um controle remove os outros sugeridos para esse requisito.",
+  "suggestedControlDismissed": "Controle sugerido descartado",
   "noFurtherSuggestion": "Os mapeamentos incluídos não sugerem outro controle.",
   "suggestionsChanged": "As sugestões mudaram. Confira sua seleção.",
   "couldNotSaveSuggestions": "Não foi possível salvar sua decisão. Tente novamente.",

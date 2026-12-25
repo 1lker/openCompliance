@@ -2097,6 +2097,8 @@
   "noSuggestionsLeft": "候補は残っていません",
   "noSuggestionsMatch": "一致する候補はありません",
   "dismissedStayAway": "見送った候補は再表示されません。",
+  "acceptingRemovesOthers": "管理策を承認すると、同じ要求事項の他の候補は一覧から消えます。",
+  "suggestedControlDismissed": "管理策の候補を見送りました",
   "noFurtherSuggestion": "同梱の対応表に、ほかの候補はありません。",
   "suggestionsChanged": "候補が変更されました。選択内容を確認してください。",
   "couldNotSaveSuggestions": "決定を保存できませんでした。再度お試しください。",

@@ -2152,6 +2152,8 @@
   "noSuggestionsLeft": "No quedan sugerencias",
   "noSuggestionsMatch": "Ninguna sugerencia coincide",
   "dismissedStayAway": "Las sugerencias descartadas no vuelven.",
+  "acceptingRemovesOthers": "Al aceptar un control se quitan los demás sugeridos para ese requisito.",
+  "suggestedControlDismissed": "Control sugerido descartado",
   "noFurtherSuggestion": "Las correspondencias incluidas no sugieren ningún otro control.",
   "suggestionsChanged": "Las sugerencias han cambiado. Revise su selección.",
   "couldNotSaveSuggestions": "No se pudo guardar su decisión. Inténtelo de nuevo.",

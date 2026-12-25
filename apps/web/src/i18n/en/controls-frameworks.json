@@ -2097,6 +2097,8 @@
   "noSuggestionsLeft": "No suggestions left",
   "noSuggestionsMatch": "No suggestions match",
   "dismissedStayAway": "Dismissed suggestions do not come back.",
+  "acceptingRemovesOthers": "Accepting a control removes the others suggested for its requirement.",
+  "suggestedControlDismissed": "Suggested control dismissed",
   "noFurtherSuggestion": "The shipped mappings suggest no further control.",
   "suggestionsChanged": "The suggestions changed. Check your selection.",
   "couldNotSaveSuggestions": "Could not save your decision. Try again.",

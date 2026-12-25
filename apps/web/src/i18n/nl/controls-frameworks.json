@@ -2097,6 +2097,8 @@
   "noSuggestionsLeft": "Geen voorstellen meer",
   "noSuggestionsMatch": "Geen passende voorstellen",
   "dismissedStayAway": "Genegeerde voorstellen komen niet terug.",
+  "acceptingRemovesOthers": "Een maatregel accepteren verwijdert de andere voorstellen voor die eis.",
+  "suggestedControlDismissed": "Voorgestelde maatregel genegeerd",
   "noFurtherSuggestion": "De meegeleverde koppelingen stellen geen andere maatregel voor.",
   "suggestionsChanged": "De voorstellen zijn gewijzigd. Controleer uw selectie.",
   "couldNotSaveSuggestions": "Kan uw beslissing niet opslaan. Probeer het opnieuw.",
