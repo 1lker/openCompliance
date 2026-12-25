@@ -42288,6 +42288,11 @@ export interface components {
             kind: components["schemas"]["PopulationKind"];
             label: string;
             /**
+             * @description Sent with true when `readAt` is left out although the last run missed nothing: running the
+             *     connection again is all it takes. Otherwise the connection shows what could not be read.
+             */
+            needsRun?: boolean;
+            /**
              * Format: date-time
              * @description For administrator account populations, when the list the population would hold was read to
              *     its end. Left out when no read since the period started was complete: such a list is

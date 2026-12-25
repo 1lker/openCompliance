@@ -198552,6 +198552,10 @@
           "label": {
             "type": "string"
           },
+          "needsRun": {
+            "type": "boolean",
+            "description": "Sent with true when `readAt` is left out although the last run missed nothing: running the\nconnection again is all it takes. Otherwise the connection shows what could not be read."
+          },
           "readAt": {
             "type": "string",
             "format": "date-time",
