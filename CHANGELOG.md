@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
+  a passing result of a partial scan is marked as such. The file kept as evidence of an access review says where its
+  list of accounts came from, and names a signer who has no display name as "Name not set"
+  ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
