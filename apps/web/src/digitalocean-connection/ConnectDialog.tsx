@@ -49,7 +49,6 @@ export default function ConnectDialog({
   return (
     <FormDialog
       title={TITLES[mode]}
-      subtitle={t("providers.digitalocean.openComplianceReadsTheCustomScopedReadOnly")}
       submitLabel={SUBMIT_LABELS[mode]}
       isSubmitting={busy}
       error={error || undefined}
