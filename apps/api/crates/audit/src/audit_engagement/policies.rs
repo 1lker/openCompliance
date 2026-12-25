@@ -212,7 +212,7 @@ pub(super) fn days(window: EvidenceWindow) -> Option<(NaiveDate, NaiveDate)> {
 }
 
 /// Revisions of the policies in force in the window: `(policy, revision, first day in force)`.
-async fn in_force(
+pub(super) async fn in_force(
     connection: &mut PgConnection,
     workspace_id: &str,
     policy_ids: &[i64],

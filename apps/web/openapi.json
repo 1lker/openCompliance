@@ -203165,6 +203165,17 @@
               }
             ]
           },
+          "policyRevisions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Revisions of a policy in force in the window, first one first; these are the ones the\nengagement takes. Only the period preview names them, and only for a policy."
+          },
           "record": {
             "$ref": "#/components/schemas/PeriodRecord"
           },

@@ -43877,6 +43877,11 @@ export interface components {
             /** Format: date */
             governingDate?: string | null;
             governingDateKind?: components["schemas"]["GoverningDateKind"] | null;
+            /**
+             * @description Revisions of a policy in force in the window, first one first; these are the ones the
+             *     engagement takes. Only the period preview names them, and only for a policy.
+             */
+            policyRevisions?: number[] | null;
             record: components["schemas"]["PeriodRecord"];
             status: components["schemas"]["PeriodStatus"];
         };
