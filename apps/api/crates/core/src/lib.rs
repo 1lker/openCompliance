@@ -15,6 +15,7 @@ pub mod connector_response_limit;
 pub mod csv_export;
 pub mod document_access;
 pub mod due_soon;
+pub mod email_page;
 pub mod error_codes;
 pub mod errors;
 pub mod evidence_store;

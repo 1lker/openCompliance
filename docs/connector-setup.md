@@ -425,6 +425,10 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ### [Connect Doppler step by step](connectors/doppler-setup.md#connect-doppler-step-by-step)
 
+## [Hetzner setup](connectors/hetzner-setup.md)
+
+### [Connect Hetzner step by step](connectors/hetzner-setup.md#connect-hetzner-step-by-step)
+
 ## [Kubernetes setup](connectors/kubernetes-setup.md)
 
 ## [Sentry setup](connectors/sentry-setup.md)

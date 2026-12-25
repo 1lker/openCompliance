@@ -83,6 +83,7 @@ export const viewPaths = {
   openai: "/openai",
   clerk: "/clerk",
   doppler: "/doppler",
+  hetzner: "/hetzner",
   terraform: "/terraform",
   kubernetes: "/kubernetes",
   sentry: "/sentry",

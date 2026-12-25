@@ -25,6 +25,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get openai() { return connectorText("connectors.apiToken"); },
   get clerk() { return connectorText("connectors.apiToken"); },
   get doppler() { return connectorText("connectors.apiToken"); },
+  get hetzner() { return connectorText("connectors.apiToken"); },
   get terraform() { return connectorText("connectors.apiToken"); },
   get kubernetes() { return connectorText("connectors.apiToken"); },
   get sentry() { return connectorText("connectors.apiToken"); },

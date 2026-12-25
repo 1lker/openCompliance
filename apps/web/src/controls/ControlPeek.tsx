@@ -13,7 +13,6 @@ import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure } from "../ui/
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { RecordSections } from "../ui/overlay/RecordSections";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -22,7 +21,7 @@ import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
 import { ControlPeekNeeds } from "./ControlPeekNeeds";
 import { evidenceLabelParts } from "./evidenceType";
-import { sectionCount, CONTROL_TAB_ICONS, CONTROL_TAB_LABELS, controlRecordHref, controlTabs, type ControlTab } from "./links";
+import { sectionCount, controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
 import { PeekNotFound } from "../ui/states";
@@ -206,18 +205,6 @@ export default function ControlPeek({
                 <WrittenText>{control.applicabilityRationale}</WrittenText>
               </PeekBlock>
             )}
-
-            <OriginScope origin={originLabel}>
-              <RecordSections
-                label={t("controlSections")}
-                sections={controlTabs(access).map((section) => ({
-                  label: CONTROL_TAB_LABELS[section],
-                  icon: CONTROL_TAB_ICONS[section],
-                  href: controlRecordHref(control.id, { tab: section, from, revision }),
-                  count: sectionCount(control, section),
-                }))}
-              />
-            </OriginScope>
           </ContentStack>
         </>
       )}

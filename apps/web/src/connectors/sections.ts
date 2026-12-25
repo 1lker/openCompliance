@@ -62,6 +62,7 @@ export const PROVIDER_VIEW = {
   openai: "openai",
   clerk: "clerk",
   doppler: "doppler",
+  hetzner: "hetzner",
   terraform: "terraform",
   kubernetes: "kubernetes",
   sentry: "sentry",

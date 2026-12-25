@@ -808,7 +808,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("clerk_collected", "Clerk check run"),
     ("clerk_schedule_configured", "Clerk schedule updated"),
     ("doppler_collected", "Doppler check run"),
+    ("hetzner_collected", "Hetzner check run"),
     ("doppler_schedule_configured", "Doppler schedule updated"),
+    ("hetzner_schedule_configured", "Hetzner schedule updated"),
     ("terraform_collected", "Terraform check run"),
     (
         "terraform_schedule_configured",

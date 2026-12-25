@@ -302,6 +302,7 @@
     "openai": "Inicie sesión para ver OpenAI",
     "clerk": "Inicie sesión para ver Clerk",
     "doppler": "Inicie sesión para ver Doppler",
+    "hetzner": "Inicie sesión para ver Hetzner",
     "terraform": "Inicie sesión para ver Terraform",
     "kubernetes": "Inicie sesión para ver Kubernetes",
     "sentry": "Inicie sesión para ver Sentry",

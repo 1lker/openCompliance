@@ -10,8 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
   for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
   token must come from a team that can only read; one that can change something or read the variables or state of a
-  workspace is refused.
-  Migration `0790_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
+  workspace is refused. Controls you already added from the starter library count the new tests at once.
+  Migration `0663_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -521,6 +521,30 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   same check is optional in the web API.
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
+- The search window opens with the work that waits for you and the records you opened last, above the commands.
+  Listing them records no view in Activity.
+- Email sent from an address without a name now shows **Open Compliance** as its sender instead of the part before the @.
+  The email settings offer only the ports the chosen provider documents, and say which access a Resend key needs.
+- Several screens now say what is so. A control with a required document missing no longer shows a green bar of passed
+  checks. ISO 27001 gaps call a check with insufficient evidence "Check not passing", not "Failed check". The notification
+  checklists of a data breach mark each step as open or done again. The setup checklist names the company profile as the
+  next step while it is open. The activity log shows "30+ events" while older ones follow.
+- On a phone, the activity log names the record each entry is about, and an asset from AWS shows a missing owner and
+  whether it is in scope, as on a wider screen.
+- Hetzner Cloud is a new connector. With a read-only token for each of up to five projects it checks that SSH and RDP
+  are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
+  and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
+  ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0661_hetzner_connector`.
+- A control added from the starter library now counts the tests that later versions add to it, for example those of a new
+  connector. Until now it kept the tests of the day it was added, so a failed test could show on a framework's requirement
+  while the control read as in order. Controls and framework readiness can drop after the update when such a test fails or
+  lacks evidence, and rise when it passes. Texts, mappings and revisions of controls do not change, nor do earlier days in
+  Trends and audits whose period has ended. Migration `0662_shipped_starter_control_tests`.
+- Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
+  about, one button, and for failed checks and the digest a list with the connection or the due date. The end says why it
+  came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
+  email, so nothing is loaded from a server, and the plain text for other mail programs stays
+  ([Notifications](docs/notifications.md#what-an-email-looks-like)).
 
 ## 0.3.1 (2026-12-24)
 

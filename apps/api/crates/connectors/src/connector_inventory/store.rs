@@ -975,6 +975,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM doppler_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Hetzner => {
+            "SELECT
+                (SELECT max(finished_at) FROM hetzner_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM hetzner_runs
+                 WHERE workspace_id = $1 AND target = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM hetzner_runs
+                 WHERE workspace_id = $1 AND target = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM hetzner_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Terraform => {
             "SELECT
                 (SELECT max(finished_at) FROM terraform_runs
@@ -1101,6 +1114,7 @@ pub(crate) async fn run_times(
         | Provider::Openai
         | Provider::Clerk
         | Provider::Doppler
+        | Provider::Hetzner
         | Provider::Terraform
         | Provider::Kubernetes
         | Provider::Sentry

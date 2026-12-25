@@ -946,6 +946,32 @@
       "viewer": "Viewer",
       "no_access": "No access"
     },
+    "hetznerAdminPortsRule": "Hetzner server SSH and RDP closed to the internet",
+    "hetznerFirewallRule": "Hetzner servers behind a firewall",
+    "hetznerBackupsRule": "Hetzner server backups",
+    "hetznerHttpsRule": "Hetzner load balancer HTTPS",
+    "hetznerCertificatesRule": "Hetzner certificates valid",
+    "hetznerProjects": "Projects",
+    "hetznerProject": "Project",
+    "hetznerServers": "Servers",
+    "hetznerFirewalls": "Firewalls",
+    "hetznerLoadBalancers": "Load balancers",
+    "hetznerCertificatesHeader": "Certificates",
+    "hetznerSetup": "A token with the Read permission reads one project and cannot change anything. It does not show who can sign in or whether they use two-factor authentication.",
+    "hetznerRefused": "Check that each token still exists in its project, then run the tests again.",
+    "hetznerRequired": "Connect a Hetzner Cloud project to check its servers, firewalls, load balancers and certificates.",
+    "hetznerSummary": "{{number}} of {{total}} passed",
+    "hetznerBackupLabels": "Labels of servers without backups",
+    "hetznerMinDays": "Fewest days before a certificate expires",
+    "hetznerRead": {
+      "complete": "Read in full",
+      "pending": "Not read yet",
+      "secret_unreadable": "Token unreadable on the server",
+      "authentication": "Token refused",
+      "permission_denied": "Missing permission",
+      "duplicate_project": "Same project as another token",
+      "incomplete": "Not read in full"
+    },
     "terraformApprovalRule": "Terraform production applies need approval",
     "terraformTwoFactorRule": "Terraform two-factor sign-in required",
     "terraformAdminRule": "Terraform owners and admins within the limit",
@@ -1450,6 +1476,10 @@
     "dopplerServiceAccounts": {
       "label": "Service account token (optional)",
       "purpose": "List service accounts and their API tokens' expiry and last use. Give the account no project access, so it cannot read secrets."
+    },
+    "hetzner": {
+      "label": "Read permission on the project",
+      "purpose": "Read servers, firewalls, Load Balancers and certificates of the project the token was made in. A Read token cannot change anything."
     },
     "terraformWorkspaces": {
       "label": "Project access: Read, with runs Read",

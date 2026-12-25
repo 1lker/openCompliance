@@ -87,7 +87,10 @@ function countedRow(row: ConnectorTestRow, entry: TestCatalogEntry | undefined):
   const result = worstResult([own, ...counted.map((scope) => scope.result)]);
   // The old result went and nothing took its place: what the run said of it stays readable.
   if (!result) return { ...judged, result: "not_run", isLapsed: true };
-  if (result === row.result && result === own && !summed?.isChanged) return judged;
+  if (result === row.result && result === own && !summed?.isChanged) {
+    // Older runs of the test are recorded, but none of them reads what is connected now.
+    return result === "not_run" && row.targetId === undefined && entry.hasPastRuns ? { ...judged, isLapsed: true } : judged;
+  }
   const deciding = counted.filter((scope) => scope.result === result);
   if (deciding.length === 0) return { ...judged, result };
   // A target no run has read yet has no day of its own, and the next run settles it.

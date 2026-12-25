@@ -23,6 +23,7 @@
   "connectors/bitbucket-cloud-setup": "Bitbucket Cloud setup",
   "connectors/clerk-setup": "Clerk setup",
   "connectors/doppler-setup": "Doppler setup",
+  "connectors/hetzner-setup": "Hetzner setup",
   "connectors/terraform-setup": "Terraform setup",
   "connectors/cloudflare-setup": "Cloudflare setup",
   "connectors/confluence-setup": "Confluence setup",

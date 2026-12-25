@@ -752,6 +752,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("doppler", () => import("./screens/DopplerScreen")),
   });
+  const hetznerRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.hetzner,
+    validateSearch: searchParams(),
+    ...screenOptions("hetzner", () => import("./screens/HetznerScreen")),
+  });
   const terraformRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.terraform,
@@ -1167,6 +1173,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       openaiRoute,
       clerkRoute,
       dopplerRoute,
+      hetznerRoute,
       terraformRoute,
       kubernetesRoute,
       sentryRoute,

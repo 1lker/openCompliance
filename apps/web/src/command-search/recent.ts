@@ -5,6 +5,7 @@ import { isCheckId } from "../evidence/exceptionRoute";
 import { parsePeopleRoute } from "../people-register/route";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isValidId } from "../shared/decoders";
+import { viewSearchForLocation } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import type { RecordCommand } from "../ui/CommandMenu";
@@ -13,6 +14,9 @@ import { RECENT_PREFIX } from "./recentStorage";
 const t = i18n.getFixedT(null, "shell-home");
 
 const LIMIT = 8;
+
+/** How many rows each of the menu's two opening lists shows, so `Create` stays in sight under them. */
+export const OPENING_ROWS = 3;
 
 // Remember visits from register rows and deep links as well as command selections.
 function openedRecord(search: string): string | undefined {
@@ -43,7 +47,13 @@ function openedRecord(search: string): string | undefined {
   }
 }
 
-function readRecent(key: string): string[] {
+/** The id in the menu of the record a link opens, or nothing when it opens a list or a page of its own. */
+export function recordAtHref(href: string): string | undefined {
+  const { pathname, search } = new URL(href, window.location.origin);
+  return openedRecord(viewSearchForLocation(pathname, search));
+}
+
+export function readRecent(key: string): string[] {
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, LIMIT) : [];
@@ -52,6 +62,7 @@ function readRecent(key: string): string[] {
   }
 }
 
+/** The key of the member's own list, which this keeps up to date, and the record the address has open now. */
 export function useRecentKey(access: WorkspaceAccess | undefined) {
   const { search, verifyingNavigation } = useWorkspaceRoute();
   const key = access ? `${RECENT_PREFIX}${JSON.stringify(sessionScopeKey(access))}` : undefined;
@@ -65,7 +76,7 @@ export function useRecentKey(access: WorkspaceAccess | undefined) {
       // Storage may be disabled or full. Search still works.
     }
   }, [id, key, verifyingNavigation]);
-  return key;
+  return { key, openId: id };
 }
 
 // Storage only determines order. Labels and destinations always come from current, allowed results.
@@ -76,7 +87,12 @@ export function groupRecent(key: string, records: RecordCommand[]): RecordComman
     const record = remaining.get(id);
     if (!record) continue;
     remaining.delete(id);
-    recent.push({ ...record, group: t("states.recentlyOpened"), hint: record.hint ? `${record.group} · ${record.hint}` : record.group });
+    recent.push(asRecent(record));
   }
   return [...recent, ...remaining.values()];
+}
+
+/** The record under `Recently opened`, where its register's name moves from the heading to the row. */
+export function asRecent(record: RecordCommand): RecordCommand {
+  return { ...record, group: t("states.recentlyOpened"), hint: record.hint ? `${record.group} · ${record.hint}` : record.group };
 }

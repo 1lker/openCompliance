@@ -810,7 +810,8 @@ pub async fn is_configured<'e>(
 /// The settings that together name the account a connector reads, with the domain a value may be
 /// written with (an empty one for a whole address). An edit that changes one reads another account,
 /// so what was read before counts no more. AWS, Azure and Google Cloud are not here: they record
-/// each account, subscription or project on its own and leave those they no longer read.
+/// each account, subscription or project on its own and leave those they no longer read. Neither is
+/// Hetzner: only its tokens tell its projects apart, so an edit of one ends what was read before.
 const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
     (
         Provider::Anthropic,
@@ -1331,8 +1332,7 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
                     && match change {
                         Change::Set(_) if certificate => current.source != Source::Unset,
                         Change::Set(value) => current.value.as_deref() != Some(value.trim()),
-                        // Without it only public authorities vouch for the same address.
-                        Change::Clear => !certificate && current.source != Source::Unset,
+                        Change::Clear => current.source != Source::Unset,
                     }
             })
     });

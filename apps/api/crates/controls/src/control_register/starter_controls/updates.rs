@@ -1,6 +1,7 @@
 //! Newer library versions and frameworks activated after adoption never change an adopted
-//! control by themselves: the operator reads the difference and applies the parts they want as a
-//! new revision.
+//! control's text or mappings by themselves: the operator reads the difference and applies the
+//! parts they want as a new revision. The connector tests that check the control are not part of
+//! its definition and follow the running library (`evidence_schedule::control_test_rules`).
 
 use std::collections::{HashMap, HashSet};
 

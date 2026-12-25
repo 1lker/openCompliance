@@ -879,8 +879,12 @@
     "anthropicResources": "メンバー、招待、ワークスペース、APIキー",
     "openClerk": "Clerkを開く",
     "openDoppler": "Doppler を開く",
+    "openHetzner": "Hetznerを開く",
     "clerkResources": "組織の管理者とMFA",
     "dopplerResources": "ワークプレイス",
+    "hetznerResources": "サーバー、ファイアウォール、ロードバランサー",
+    "addProject": "別のプロジェクトを追加",
+    "removeProject": "プロジェクト {{name}} を削除",
     "openTerraform": "Terraformを開く",
     "terraformResources": "組織",
     "openKubernetes": "Kubernetesを開く",
@@ -913,6 +917,7 @@
     "openOpenai": "OpenAIを開く",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "terraform": "Terraform",
     "sentry": "Sentry",
     "notion": "Notion",
@@ -1998,6 +2003,42 @@
         "label": "サービスアカウントトークン",
         "hint": "dp.sa. で始まります。トークンのテスト専用です。ロールには View Service Accounts と View Service Account API Tokens だけが必要です。"
       },
+      "HETZNER_PROJECT": {
+        "label": "プロジェクト名",
+        "hint": "Hetzner Console に表示される名前です。Hetzner からは送られてこないため、結果にはここで入力した名前を使います。"
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API トークン",
+        "hint": "このプロジェクトの Security、API tokens で、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "プロジェクト 2 の名前"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "プロジェクト 2 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "プロジェクト 3 の名前"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "プロジェクト 3 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "プロジェクト 4 の名前"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "プロジェクト 4 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "プロジェクト 5 の名前"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "プロジェクト 5 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
+      },
       "KUBERNETES_URL": {
         "label": "APIサーバー",
         "hint": "DNS名と任意のポートを含むHTTPSアドレス"
@@ -2228,7 +2269,7 @@
       "disconnectAWS": "AWSを切断しますか？",
       "everyRegionEnabledForTheAccount": "アカウントで有効なすべてのリージョン",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "AWSコネクタが未設定の間は、オープンソースのAWSスキャナーProwlerからAWSのセキュリティスキャンレポートをインポートできます。",
+      "importAWSSecurityScanReportsFromProwlerOpen": "オープンソースのAWSスキャナーProwlerからAWSのセキュリティスキャンレポートをインポートできます。",
       "leaverGraceDays": "退職者の猶予日数",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "既定の読み取り専用ロール（<code>SecurityAudit</code>と<code>OpenComplianceBackupRestoreReadOnly</code>）に任意で追加できます。<code>ssm:GetParameter</code>と<code>logs:FilterLogEvents</code>は、SSMパラメータ値とCloudWatchログイベントの本文を読み取るため、既定のロールから除外されています。ISM-1660のCloudWatchアプリケーション制御ログのテストを有効にする場合のみ、この範囲を限定したインラインポリシー（<policy/>）を<role/>にアタッチしてください。",
@@ -2266,7 +2307,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "ロールに{{v0}}を付与するまで、これらの権限が必要なテストは証拠不足と記録されます。",
       "tryAgainWorkspaceSettingsNamesTheReason": "もう一度お試しください。原因はワークスペース設定に表示されます。",
       "usersAllowedToHoldAdministratorPermissionSets": "管理者権限セットの保持を許可するユーザーです。",
-      "verifiedRegions": "検証済みのリージョン"
+      "verifiedRegions": "検証済みのリージョン",
+      "policyText": "ポリシーの本文"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "設定済みの各サブスクリプションを読み取り専用のIDで読み取ります。Open ComplianceはAzureトークンを保存しません。",
@@ -3668,7 +3710,9 @@
       "throughAGroup": "グループ経由",
       "throughAGroup2": "グループ経由",
       "until": "期限",
-      "until2": "・期限"
+      "until2": "・期限",
+      "permissionsAndLicences": "権限とライセンス",
+      "otherPermissionsAndLicences": "その他の権限とライセンス"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "名簿の差異に未判断のものがあります。",

@@ -4,6 +4,7 @@
 //! in `multi` mode, on those the workspace saved for itself.
 
 use super::proposed;
+use crate::hetzner::EditRefusal;
 use crate::{
     AppError, ErrorCode, access::AccessPolicy, connector_contract::Provider,
     connector_inventory as inventory, errors, test_catalog_routes::PlatformConfigs,
@@ -205,6 +206,7 @@ pub(super) async fn verify(
         Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
         Provider::Clerk => configs.clerk.is_some(),
         Provider::Doppler => configs.doppler.is_some(),
+        Provider::Hetzner => configs.hetzner.is_some(),
         Provider::Terraform => configs.terraform.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
@@ -270,6 +272,26 @@ pub(super) async fn verify(
     // removal so a concurrent save cannot be silently erased.
     if saved_settings::forgets_all_saved(&fields, changes) {
         return Ok(Some(fence));
+    }
+    // A Hetzner connection has one token per project, so one save may rename, add, remove and
+    // re-key projects. The tokens only ever reach Hetzner's own host.
+    if provider == Provider::Hetzner {
+        let config = crate::hetzner::routes::configured_for(&configs.hetzner, workspace)
+            .ok_or_else(changed)?;
+        return match Box::pin(config.accepts_edit(&fields, changes)).await {
+            // Hetzner never says which project a token opens, so results read with other tokens
+            // count no more. Another name for a project changes nothing that was read.
+            Ok(()) => {
+                fence.unknown_account = changes
+                    .iter()
+                    .any(|(key, _)| connection.field(key).is_some_and(|field| field.secret));
+                Ok(Some(fence))
+            }
+            Err(EditRefusal::Incomplete) => Err(errors::invalid()),
+            Err(EditRefusal::TokenRefused) => {
+                Err(errors::conflict(ErrorCode::SecretReferenceUnverified))
+            }
+        };
     }
     let replacing = replaces_saved_secrets(connection, &fields, changes);
     if needs_identity

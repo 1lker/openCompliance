@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<path class="paper" d="M5 41 48 9l43 32v45H5z"/>
+<path class="ink" d="M5 41 34 19M62 19l29 22M37 16 48 8l11 8"/>
+<path class="paper" d="M19 18h58v36L48 72 19 54z"/>
+<path class="tint" d="M27 27h42v23L48 63 27 50z"/>
+<path class="ink" d="M19 51V18h58v33"/>
+<path class="ink" d="M33 35h29M33 45h17"/>
+<path class="ink" d="M5 41v45h86V41M5 41l43 31 43-31M5 86l33-21M91 86 58 65"/>
+</svg>

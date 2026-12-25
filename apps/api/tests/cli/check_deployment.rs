@@ -138,7 +138,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
                 "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
                 "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
                 "render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
-                "intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","terraform":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled",
+                "intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","hetzner":"disabled","terraform":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled",
                 "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
                 "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled"
             })
@@ -167,7 +167,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
             "supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked",
             "render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked",
-            "intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","personio":"not_checked","auth0":"not_checked","tailscale":"not_checked","sentinelone":"not_checked","oci":"not_checked","anthropic":"not_checked","openai":"not_checked","clerk":"not_checked","doppler":"not_checked","terraform":"not_checked","kubernetes":"not_checked","sentry":"not_checked","posthog":"not_checked","notion":"not_checked","confluence":"not_checked","zendesk":"not_checked",
+            "intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","personio":"not_checked","auth0":"not_checked","tailscale":"not_checked","sentinelone":"not_checked","oci":"not_checked","anthropic":"not_checked","openai":"not_checked","clerk":"not_checked","doppler":"not_checked","hetzner":"not_checked","terraform":"not_checked","kubernetes":"not_checked","sentry":"not_checked","posthog":"not_checked","notion":"not_checked","confluence":"not_checked","zendesk":"not_checked",
             "encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked",
             "crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked"
         })
@@ -231,7 +231,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
             "supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled",
             "render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled",
-            "intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","terraform":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled",
+            "intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","hetzner":"disabled","terraform":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled",
             "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled",
             "crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled"
         })
@@ -796,8 +796,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","databaseConnections":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","terraform":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","databaseConnections":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","personio":"not_checked","auth0":"not_checked","tailscale":"not_checked","sentinelone":"not_checked","oci":"not_checked","anthropic":"not_checked","openai":"not_checked","clerk":"not_checked","doppler":"not_checked","terraform":"not_checked","kubernetes":"not_checked","sentry":"not_checked","posthog":"not_checked","notion":"not_checked","confluence":"not_checked","zendesk":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","databaseConnections":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","personio":"disabled","auth0":"disabled","tailscale":"disabled","sentinelone":"disabled","oci":"disabled","anthropic":"disabled","openai":"disabled","clerk":"disabled","doppler":"disabled","hetzner":"disabled","terraform":"disabled","kubernetes":"disabled","sentry":"disabled","posthog":"disabled","notion":"disabled","confluence":"disabled","zendesk":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","databaseConnections":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","personio":"not_checked","auth0":"not_checked","tailscale":"not_checked","sentinelone":"not_checked","oci":"not_checked","anthropic":"not_checked","openai":"not_checked","clerk":"not_checked","doppler":"not_checked","hetzner":"not_checked","terraform":"not_checked","kubernetes":"not_checked","sentry":"not_checked","posthog":"not_checked","notion":"not_checked","confluence":"not_checked","zendesk":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -925,11 +925,23 @@ pub(super) async fn issuer(acr: &'static [&'static str]) -> Issuer {
     Issuer { base, task }
 }
 
+/// The address of a server that hangs up on every connection without an answer. The port stays
+/// taken until the test process ends: a released one could go to another test running at the same
+/// time, which would then receive the request meant to fail.
+fn address_that_hangs_up() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            drop(connection);
+        }
+    });
+    address
+}
+
 #[test]
 fn a_wrong_issuer_fails_the_live_check_with_the_discovery_reason_and_prints_no_secret() {
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", closed.local_addr().unwrap());
-    drop(closed);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
@@ -967,10 +979,7 @@ async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
                 })),
             )
         }
-        None => {
-            let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-            (closed.local_addr().unwrap().to_string(), None)
-        }
+        None => (address_that_hangs_up(), None),
     };
     let exit = tokio::task::spawn_blocking(move || {
         run(&["healthcheck"], None, &[("APP_BIND", bind.as_str())]).0
@@ -1095,6 +1104,7 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
         ("openai_connection", "skipped"),
         ("clerk_connection", "skipped"),
         ("doppler_connection", "skipped"),
+        ("hetzner_connection", "skipped"),
         ("terraform_connection", "skipped"),
         ("kubernetes_connection", "skipped"),
         ("sentry_connection", "skipped"),
@@ -1261,9 +1271,7 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
 
 #[test]
 fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -1615,9 +1623,7 @@ fn ec_certificate_pem() -> String {
 
 #[test]
 fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -1853,9 +1859,7 @@ fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets()
 
 #[test]
 fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2010,9 +2014,7 @@ fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking
 
 #[test]
 fn platform_connectors_deployment_checks_report_states_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2262,9 +2264,7 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
 
 #[test]
 fn render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2426,9 +2426,7 @@ fn render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() 
 
 #[test]
 fn kandji_deployment_checks_report_states_without_leaking_token() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2510,9 +2508,7 @@ fn kandji_deployment_checks_report_states_without_leaking_token() {
 
 #[test]
 fn knowbe4_offline_check_validates_settings_and_api_key_file_without_leaking_secret() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();

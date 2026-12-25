@@ -24,7 +24,7 @@ const groups = {
     "connectors/doppler-setup",
     "connectors/email-domain-setup", "connectors/fleet-setup", "connectors/github-app-setup",
     "connectors/gitlab-setup", "connectors/google-cloud-setup", "connectors/google-workspace-setup",
-    "connectors/jamf-pro-setup", "connectors/jira-cloud-setup",
+    "connectors/hetzner-setup", "connectors/jamf-pro-setup", "connectors/jira-cloud-setup",
     "connectors/jumpcloud-setup", "connectors/kandji-iru-setup", "connectors/knowbe4-setup",
     "connectors/kubernetes-setup", "connectors/linear-setup", "connectors/microsoft-defender-for-endpoint-setup",
     "connectors/microsoft-entra-id-setup", "connectors/microsoft-intune-setup", "connectors/mongodb-atlas-setup",

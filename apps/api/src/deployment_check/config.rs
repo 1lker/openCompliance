@@ -282,6 +282,16 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+    pub(super) async fn hetzner(result: io::Result<Option<Arc<crate::hetzner::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::hetzner::tokens_readable(&config).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 
     pub(super) async fn terraform(
         result: io::Result<Option<Arc<crate::terraform::Config>>>,

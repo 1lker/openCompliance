@@ -3659,6 +3659,7 @@ dependencies = [
  "open-compliance-google",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
+ "open-compliance-hetzner",
  "open-compliance-hr",
  "open-compliance-identity",
  "open-compliance-intune",
@@ -4016,6 +4017,7 @@ dependencies = [
  "open-compliance-google",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
+ "open-compliance-hetzner",
  "open-compliance-hr",
  "open-compliance-identity",
  "open-compliance-intune",
@@ -4375,6 +4377,24 @@ dependencies = [
  "url",
  "utoipa",
  "zeroize",
+]
+
+[[package]]
+name = "open-compliance-hetzner"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
 ]
 
 [[package]]
@@ -5141,6 +5161,7 @@ dependencies = [
  "open-compliance-gitlab",
  "open-compliance-google",
  "open-compliance-google-cloud",
+ "open-compliance-hetzner",
  "open-compliance-hr",
  "open-compliance-identity",
  "open-compliance-intune",

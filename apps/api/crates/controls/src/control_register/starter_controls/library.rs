@@ -28,3 +28,47 @@ impl AdoptionEvidence for LibraryEntry {
         EvidenceSchedule::new(cadence, interval, self.automated_rule.as_deref())
     }
 }
+
+/// Copies the connector tests each entry of the shipped library names into
+/// `shipped_starter_control_tests`, which decides the tests of an adopted control
+/// (`evidence_schedule::control_test_rules`). Runs at every start, after the migrations. A test
+/// that stays keeps the time it was first recorded.
+pub async fn sync_connector_tests(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    let Ok(library) = shipped() else {
+        return Ok(());
+    };
+    let (entries, rules): (Vec<&str>, Vec<&str>) = library
+        .entries
+        .iter()
+        .flat_map(|entry| {
+            entry.connector_tests.iter().map(|rule| {
+                let id = rule.split_once('@').map_or(rule.as_str(), |(id, _)| id);
+                (entry.id.as_str(), id)
+            })
+        })
+        .unzip();
+    let mut tx = pool.begin().await?;
+    sqlx::query("LOCK TABLE shipped_starter_control_tests IN EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "DELETE FROM shipped_starter_control_tests stored
+         WHERE NOT EXISTS (
+             SELECT 1 FROM unnest($1::text[], $2::text[]) AS shipped(entry_id, rule_id)
+             WHERE (shipped.entry_id, shipped.rule_id) = (stored.entry_id, stored.rule_id))",
+    )
+    .bind(&entries)
+    .bind(&rules)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO shipped_starter_control_tests (entry_id, rule_id)
+         SELECT * FROM unnest($1::text[], $2::text[])
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&entries)
+    .bind(&rules)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}

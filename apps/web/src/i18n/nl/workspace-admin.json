@@ -946,6 +946,32 @@
       "viewer": "Kijker",
       "no_access": "Geen toegang"
     },
+    "hetznerAdminPortsRule": "SSH en RDP van Hetzner-servers gesloten voor internet",
+    "hetznerFirewallRule": "Hetzner-servers achter een firewall",
+    "hetznerBackupsRule": "Back-ups van Hetzner-servers",
+    "hetznerHttpsRule": "HTTPS op Hetzner-loadbalancers",
+    "hetznerCertificatesRule": "Hetzner-certificaten geldig",
+    "hetznerProjects": "Projecten",
+    "hetznerProject": "Project",
+    "hetznerServers": "Servers",
+    "hetznerFirewalls": "Firewalls",
+    "hetznerLoadBalancers": "Loadbalancers",
+    "hetznerCertificatesHeader": "Certificaten",
+    "hetznerSetup": "Een token met het recht Read leest één project en kan niets wijzigen. Het laat niet zien wie kan inloggen en of diegenen tweestapsverificatie gebruiken.",
+    "hetznerRefused": "Controleer of elk token nog in zijn project bestaat en voer de tests opnieuw uit.",
+    "hetznerRequired": "Koppel een Hetzner Cloud-project om de servers, firewalls, loadbalancers en certificaten te controleren.",
+    "hetznerSummary": "{{number}} van {{total}} geslaagd",
+    "hetznerBackupLabels": "Labels van servers zonder back-ups",
+    "hetznerMinDays": "Minste aantal dagen voordat een certificaat verloopt",
+    "hetznerRead": {
+      "complete": "Volledig gelezen",
+      "pending": "Nog niet gelezen",
+      "secret_unreadable": "Token onleesbaar op de server",
+      "authentication": "Token geweigerd",
+      "permission_denied": "Recht ontbreekt",
+      "duplicate_project": "Zelfde project als een ander token",
+      "incomplete": "Niet volledig gelezen"
+    },
     "terraformApprovalRule": "Goedkeuring voor productiewijzigingen in Terraform",
     "terraformTwoFactorRule": "Verplichte tweestapsverificatie in Terraform",
     "terraformAdminRule": "Aantal eigenaars en beheerders van Terraform",
@@ -1450,6 +1476,10 @@
     "dopplerServiceAccounts": {
       "label": "Serviceaccounttoken (optioneel)",
       "purpose": "Toont serviceaccounts en de vervaldatum en het laatste gebruik van hun API-tokens. Geef het account geen projecttoegang, zodat het geen secrets kan lezen."
+    },
+    "hetzner": {
+      "label": "Recht Read op het project",
+      "purpose": "Leest de servers, firewalls, loadbalancers en certificaten van het project waarin het token is gemaakt. Een Read-token kan niets wijzigen."
     },
     "terraformWorkspaces": {
       "label": "Projecttoegang: Read, met runs op Read",

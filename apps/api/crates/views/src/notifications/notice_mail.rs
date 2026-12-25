@@ -63,6 +63,33 @@ pub(super) struct Words {
     pub(super) open: String,
     pub(super) choose: String,
     pub(super) turn_off: String,
+    pub(super) page: PageWords,
+}
+
+/// The words of the same emails as pages.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct PageWords {
+    pub(super) digest_heading: Counted,
+    pub(super) digest_button: String,
+    pub(super) digest_work: String,
+    pub(super) digest_news: String,
+    pub(super) due_overdue: String,
+    pub(super) due_soon: String,
+    pub(super) checks_failed: Counted,
+    pub(super) checks_undecided: Counted,
+    pub(super) checks_button: Counted,
+    pub(super) failed_list: String,
+    pub(super) undecided_list: String,
+    pub(super) results_failed: Counted,
+    pub(super) results_undecided: Counted,
+    pub(super) details: String,
+    pub(super) why_checks: String,
+    pub(super) why_digest: String,
+    pub(super) why_notice: String,
+    pub(super) stop_notices: String,
+    pub(super) stop_digest: String,
+    pub(super) preferences: String,
 }
 
 static WORDS: LazyLock<HashMap<String, Words>> = LazyLock::new(|| {
@@ -119,6 +146,16 @@ impl Words {
             &self.line_due_soon
         };
         fill(line, &[("title", title), ("date", &self.date(due_on))])
+    }
+
+    /// The state and the last day of a piece of due work, without its title.
+    pub(super) fn due_detail(&self, due_on: NaiveDate, overdue: bool) -> String {
+        let detail = if overdue {
+            &self.page.due_overdue
+        } else {
+            &self.page.due_soon
+        };
+        fill(detail, &[("date", &self.date(due_on))])
     }
 
     /// `text` as a sentence. A text or a title at its end may bring its own full stop.

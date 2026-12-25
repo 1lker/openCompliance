@@ -240,6 +240,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let hetzner = match &target.hetzner {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let terraform = match &target.terraform {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -370,6 +374,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::OpenaiWorkspace, openai),
         (ProbeId::ClerkWorkspace, clerk),
         (ProbeId::DopplerWorkspace, doppler),
+        (ProbeId::HetznerWorkspace, hetzner),
         (ProbeId::TerraformWorkspace, terraform),
         (ProbeId::KubernetesWorkspace, kubernetes),
         (ProbeId::SentryWorkspace, sentry),

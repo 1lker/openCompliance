@@ -524,6 +524,46 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/hetzner.yaml",
+            &[(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_FILE",
+                "hetzner_token",
+                "/run/secrets/hetzner_token",
+            )],
+        ),
+        (
+            "deploy/compose/hetzner-project-2.yaml",
+            &[(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_2_FILE",
+                "hetzner_token_2",
+                "/run/secrets/hetzner_token_2",
+            )],
+        ),
+        (
+            "deploy/compose/hetzner-project-3.yaml",
+            &[(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_3_FILE",
+                "hetzner_token_3",
+                "/run/secrets/hetzner_token_3",
+            )],
+        ),
+        (
+            "deploy/compose/hetzner-project-4.yaml",
+            &[(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_4_FILE",
+                "hetzner_token_4",
+                "/run/secrets/hetzner_token_4",
+            )],
+        ),
+        (
+            "deploy/compose/hetzner-project-5.yaml",
+            &[(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_5_FILE",
+                "hetzner_token_5",
+                "/run/secrets/hetzner_token_5",
+            )],
+        ),
+        (
             "deploy/compose/kubernetes.yaml",
             &[
                 (

@@ -8,7 +8,7 @@
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use crate::workspace_logo::PrintLogo;
+use crate::email_page::Email;
 
 /// Why an email was not handed to the mail server.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -21,18 +21,10 @@ pub enum MailFailure {
 
 pub type MailFuture<'a> = Pin<Box<dyn Future<Output = Result<(), MailFailure>> + Send + 'a>>;
 
-/// Sends one email, written as plain text in `language` (a code such as `pt-BR`). With the workspace's `logo` the same text also goes
-/// out as an HTML part under the logo, which travels inside the message; without one the email is
-/// plain text only.
+/// Sends one email, written in `language` (a code such as `pt-BR`), as plain text and as a page. The
+/// page's pictures travel inside the message.
 pub trait OutboundMail: Send + Sync {
-    fn send<'a>(
-        &'a self,
-        to: &'a str,
-        language: &'a str,
-        subject: String,
-        body: String,
-        logo: Option<PrintLogo>,
-    ) -> MailFuture<'a>;
+    fn send<'a>(&'a self, to: &'a str, language: &'a str, email: Email) -> MailFuture<'a>;
 }
 
 /// The language of an email whose text has no translations.

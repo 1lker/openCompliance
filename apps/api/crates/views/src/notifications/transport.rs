@@ -15,7 +15,7 @@ use lettre::{
         client::{Tls, TlsParameters},
     },
 };
-use open_compliance_core::workspace_logo::PrintLogo;
+use open_compliance_core::email_page::Email;
 use reqwest::header::CONTENT_TYPE;
 
 use super::{
@@ -32,6 +32,8 @@ use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// Maximum remote HTTP response body bytes drained and discarded per attempt (4 KiB, Plan §6.2).
 const MAX_DISCARD_RESPONSE_BYTES: usize = 4 * 1024;
+/// The sender's name when the configured sender is an address alone.
+const DEFAULT_SENDER_NAME: &str = "Open Compliance";
 /// Minimum interval between Slack Incoming Webhook requests to the same destination (`1 req/sec`,
 /// `https://docs.slack.dev/messaging/incoming-webhooks`).
 const SLACK_MIN_INTERVAL: Duration = Duration::from_secs(1);
@@ -174,28 +176,32 @@ pub(crate) async fn send_email(
     smtp: &Smtp,
     to: &str,
     language: &str,
-    subject: String,
-    body: String,
+    email: Email,
     one_click_unsubscribe: Option<&str>,
-    logo: Option<&PrintLogo>,
 ) -> AttemptOutcome {
-    let Some(from) = parse_single_mailbox(&smtp.from) else {
+    let Some(mut from) = parse_single_mailbox(&smtp.from) else {
         return AttemptOutcome::err(Failure::NotConfigured, None);
     };
+    // Without a name, mail clients show the part before the @ as the sender.
+    from.name
+        .get_or_insert_with(|| DEFAULT_SENDER_NAME.to_owned());
     let Some(to) = parse_single_mailbox(to) else {
         return AttemptOutcome::err(Failure::NoContactAddress, None);
     };
-    let subject = sanitize_email_header(&subject);
-    // The logo travels inside the message, so a mail client fetches nothing to show it.
-    let branded =
-        logo.and_then(|logo| Some((email_html::page(&body, language, logo), logo.png()?)));
+    let subject = sanitize_email_header(&email.subject);
+    // The pictures travel inside the message, so a mail client fetches nothing to show them.
+    let page = email_html::render(&email.page, language, email.logo.as_ref());
+    let mut related = MultiPart::related().singlepart(SinglePart::html(page.html));
+    for (id, png) in page.pictures {
+        related = related.singlepart(
+            Attachment::new_inline_with_name(id.clone(), format!("{id}.png"))
+                .body(png, ContentType::parse("image/png").expect("a media type")),
+        );
+    }
     let mut builder = lettre::Message::builder()
         .from(from)
         .to(to)
         .subject(subject);
-    if branded.is_none() {
-        builder = builder.header(ContentType::TEXT_PLAIN);
-    }
     // RFC 2369 and RFC 8058: mail clients offer their own one-click unsubscribe button.
     if let Some(url) = one_click_unsubscribe.filter(|url| !url.contains(['<', '>', '\r', '\n'])) {
         builder = builder
@@ -208,22 +214,12 @@ pub(crate) async fn send_email(
                 "List-Unsubscribe=One-Click".to_owned(),
             ));
     }
-    let email = match branded {
-        None => builder.body(body),
-        Some((html, png)) => builder.multipart(
-            MultiPart::alternative()
-                .singlepart(SinglePart::plain(body))
-                .multipart(
-                    MultiPart::related()
-                        .singlepart(SinglePart::html(html))
-                        .singlepart(
-                            Attachment::new_inline(email_html::LOGO_CONTENT_ID.to_owned())
-                                .body(png, ContentType::parse("image/png").expect("a media type")),
-                        ),
-                ),
-        ),
-    };
-    let Ok(email) = email else {
+    let message = builder.multipart(
+        MultiPart::alternative()
+            .singlepart(SinglePart::plain(email.text))
+            .multipart(related),
+    );
+    let Ok(message) = message else {
         return AttemptOutcome::err(Failure::Rejected, None);
     };
     // A relay saved in the app is resolved again for every message and must answer on a public
@@ -258,7 +254,7 @@ pub(crate) async fn send_email(
     }
     let transport = builder.build();
     within_timeout(async {
-        match transport.send(email).await {
+        match transport.send(message).await {
             Ok(_) => AttemptOutcome::ok(None),
             Err(error) => AttemptOutcome::err(smtp_failure(&error), None),
         }
