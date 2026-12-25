@@ -30,6 +30,7 @@ import {
   type ProwlerScanImportSummary,
   type ProwlerScopeAssessmentView,
 } from "./prowlerRecordTransport";
+import { ProwlerScanOutcome } from "./ProwlerScanOutcome";
 import { ProwlerSourceRegion } from "./ProwlerSourceRegion";
 import { useProwlerScanRecord } from "./useProwlerScanRecord";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -394,6 +395,7 @@ export function ProwlerScanRecordPage({
         />
       )}
     >
+      <ProwlerScanOutcome scan={scan} scopeAssessments={detail.scopeAssessments} />
       <ProwlerExpectedScopeRegion
         assessments={detail.scopeAssessments}
         onFilterFindings={handleFilterFindingsFromScope}

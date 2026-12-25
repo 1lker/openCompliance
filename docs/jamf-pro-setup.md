@@ -35,7 +35,7 @@ If the API role lacks `Read Computers`, Jamf Pro returns HTTP `403`, the run rec
 
 ## Connect the server
 
-Put only the Jamf Pro client secret in a server-side file readable by the app container (UID `10001`), mounted read-only outside the checkout. The secret is read from the file at the start of each run, so rotating the file needs no restart. Neither the client secret nor any issued bearer token is stored in PostgreSQL, returned in API responses, logged, or written into receipts.
+Put only the Jamf Pro client secret in a server-side file readable by the app container (UID `10001`), mounted read-only outside the checkout. The secret is read from the file at the start of each run, so rotating the file needs no restart. Neither the client secret nor any issued bearer token is stored in PostgreSQL, returned in API responses, logged, or written into receipts. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 | Setting | Value |
 | --- | --- |
@@ -59,7 +59,7 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
 
 ### Schedule and disconnect
 
-- No scheduled collection runs until an operator enables the schedule (`POST /api/connectors/jamf-pro/schedule`, interval 1 to 168 hours). Following Jamf Pro's scalability guidance, a full inventory sync is typically scheduled no more than once every 24 hours unless fresher data is needed.
+- Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables the schedule (`POST /api/connectors/jamf-pro/schedule`, interval 1 to 168 hours). Following Jamf Pro's scalability guidance, a full inventory sync is typically scheduled no more than once every 24 hours unless fresher data is needed.
 - **Run now** (`POST /api/connectors/jamf-pro/runs`) runs both checks on demand.
 - The connector reads computer inventory sequentially (1 active connection, within Jamf's advised maximum of 5 concurrent connections), paging 100 computers per request sorted by `id:asc`, spacing consecutive pages by measured response time, and backing off on HTTP `429`.
 - Disconnecting Jamf Pro in the connector inventory (`POST /api/connectors/inventory/jamf_pro/disconnect`) immediately stops manual runs, scheduled runs, and schedule activation until reconnected.

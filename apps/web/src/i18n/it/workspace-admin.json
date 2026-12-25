@@ -244,6 +244,15 @@
     "settings": "impostazioni delle notifiche"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} elemento è irrisolto.",
+    "openUnresolved_many": "{{number}} elementi sono irrisolti.",
+    "openUnresolved_other": "{{number}} elementi sono irrisolti.",
+    "openMigrated_one": "{{number}} record è stato migrato.",
+    "openMigrated_many": "{{number}} record sono stati migrati.",
+    "openMigrated_other": "{{number}} record sono stati migrati.",
+    "openNone": "Non resta nulla di irrisolto.",
+    "openNoRecords": "Nessun record è stato migrato.",
+    "barMigrated": "Migrati",
     "upload": "Carica esportazione",
     "previewFindings": "Anteprima dei rilievi",
     "report": "Rapporto di importazione",

@@ -61,7 +61,7 @@ Store the Tenable VM access key and secret key in two separate regular server-si
 ### Secret hygiene guarantee
 
 - Open Compliance reads both files fresh on every run via `secret_file::read` (`O_NOFOLLOW | O_NONBLOCK`, regular file `<= 64 KiB`), formats `X-ApiKeys: accessKey=<access>; secretKey=<secret>` inside a sensitive `RedactedHeaderToken`, and wipes secret bytes with volatile writes on drop.
-- Neither key nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles.
+- Neither key nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 ### Deployment settings
 
@@ -91,7 +91,7 @@ All routes require an authenticated workspace operator holding **Workspace admin
 
 - `GET /api/connectors/tenable-vm` — read connection state, permissions, parameters, and latest run assessments.
 - `POST /api/connectors/tenable-vm/runs` — start an asynchronous run (`202 Accepted`; returns `409 tenable_vm_run_in_progress` if a run holds the lease, `409 connector_disconnected` if disconnected, `409 collection_paused` if paused).
-- `POST /api/connectors/tenable-vm/schedule` — save a scheduled interval (`1` to `168` hours, UTC; disabled until explicitly enabled).
+- `POST /api/connectors/tenable-vm/schedule` — save a scheduled interval (`1` to `168` hours, UTC). Connected in the app, the server reads right after the save and then every 24 hours; connected with server settings, nothing runs on a schedule until an operator enables it.
 - `POST /api/connectors/inventory/tenable_vm/disconnect` / `reconnect` — stop or resume collection while keeping all historical `tenable_vm_runs`, checks, receipts, and register rows intact.
 
 ## Configure operator test settings
