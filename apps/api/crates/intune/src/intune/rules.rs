@@ -981,7 +981,8 @@ pub fn device_roster(inputs: &Snapshot) -> device_roster::Roster {
 }
 
 /// What the Intune run read about each managed device of [`device_roster`]: its primary user,
-/// encryption, OS version and last sync.
+/// encryption, OS version and last sync, what its compliance policies say about its screen lock,
+/// firewall and antivirus, and the Microsoft Defender check's verdict where that check decides it.
 pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
     let verdicts: BTreeMap<&str, DiskEncryptionStanding> = receipt
         .disk_encryption
@@ -989,20 +990,53 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
         .iter()
         .map(|device| (device.id.as_str(), device.standing))
         .collect();
+    let defender: BTreeMap<&str, Option<Outcome>> = receipt
+        .defender_protection_state
+        .devices
+        .iter()
+        .map(|device| (device.id.as_str(), device.standing.outcome()))
+        .collect();
+    let days = receipt
+        .parameters
+        .disk_encryption
+        .max_days_since_last_sync
+        .map(u32::from);
     receipt
         .inputs
         .managed_devices
         .iter()
-        .map(|device| device_roster::DevicePosture {
-            device_id: device.id.clone(),
-            user_email: device.user_principal_name.clone(),
-            disk_encrypted: match verdicts.get(device.id.as_str()) {
-                Some(DiskEncryptionStanding::Encrypted) => Some(true),
-                Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
-                _ => None,
-            },
-            os_version: device.os_version.clone(),
-            last_seen_at: device.last_sync_date_time,
+        .map(|device| {
+            let stated = receipt
+                .inputs
+                .compliance_settings
+                .get(&device.id.to_ascii_lowercase())
+                .copied()
+                .filter(|_| {
+                    device_roster::reported_within(
+                        device.last_sync_date_time,
+                        receipt.inputs.observed_at,
+                        days,
+                    )
+                })
+                .unwrap_or_default();
+            device_roster::DevicePosture {
+                device_id: device.id.clone(),
+                user_email: device.user_principal_name.clone(),
+                disk_encrypted: match verdicts.get(device.id.as_str()) {
+                    Some(DiskEncryptionStanding::Encrypted) => Some(true),
+                    Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
+                    _ => None,
+                },
+                screen_lock: stated.screen_lock,
+                firewall: stated.firewall,
+                antivirus: match defender.get(device.id.as_str()) {
+                    Some(Some(Outcome::Passed)) => Some(true),
+                    Some(Some(Outcome::Failed)) => Some(false),
+                    _ => stated.antivirus,
+                },
+                os_version: device.os_version.clone(),
+                last_seen_at: device.last_sync_date_time,
+            }
         })
         .collect()
 }

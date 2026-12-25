@@ -66622,7 +66622,7 @@
           {
             "name": "standing",
             "in": "query",
-            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "description": "`all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -66630,6 +66630,7 @@
               "enum": [
                 "all",
                 "attention",
+                "partly_reported",
                 "not_reported",
                 "meets",
                 "unassigned"
@@ -138231,6 +138232,7 @@
         "enum": [
           "meets",
           "attention",
+          "partly_reported",
           "not_reported"
         ]
       },
@@ -138241,6 +138243,7 @@
           "total",
           "meets",
           "attention",
+          "partlyReported",
           "notReported",
           "unassigned"
         ],
@@ -138254,6 +138257,10 @@
             "format": "int64"
           },
           "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partlyReported": {
             "type": "integer",
             "format": "int64"
           },
@@ -166547,6 +166554,13 @@
               }
             ]
           },
+          "protections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemProtection"
+            },
+            "description": "Firewall and antivirus of each computer. No test judges them; the device register shows\nthem. Empty when System Insights is not readable and in receipts recorded before they were read."
+          },
           "providerId": {
             "type": [
               "string",
@@ -166893,6 +166907,33 @@
               "boolean",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudSystemProtection": {
+        "type": "object",
+        "description": "What System Insights reports of one computer's firewall and antivirus: on a Mac the application\nfirewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says\n(`GET /api/v2/systeminsights/windows_security_center`).",
+        "required": [
+          "systemId",
+          "firewall",
+          "antivirus"
+        ],
+        "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "systemId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -191669,10 +191710,19 @@
           "owner",
           "userNamed",
           "diskEncrypted",
+          "screenLock",
+          "firewall",
+          "antivirus",
           "standing",
           "sourceComplete"
         ],
         "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "deviceId": {
             "type": "string",
             "description": "The device manager's own ID for the device."
@@ -191683,6 +191733,12 @@
               "null"
             ],
             "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "lastSeenAt": {
             "type": [
@@ -191719,6 +191775,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "screenLock": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the device locks itself after inactivity and asks for a password; null when its\ndevice manager does not state it or has not seen the device within the operator's window. The\nsame holds for the next two."
           },
           "serialNumber": {
             "type": [

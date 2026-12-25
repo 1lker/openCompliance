@@ -628,6 +628,20 @@ pub struct BitlockerVolume {
     pub collection_time: Option<String>,
 }
 
+/// What System Insights reports of one computer's firewall and antivirus: on a Mac the application
+/// firewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says
+/// (`GET /api/v2/systeminsights/windows_security_center`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudSystemProtection)]
+pub struct SystemProtection {
+    pub system_id: String,
+    #[schema(required = true)]
+    pub firewall: Option<bool>,
+    #[schema(required = true)]
+    pub antivirus: Option<bool>,
+}
+
 /// Everything one run observed and the settings snapshot it judged with: the receipt's inputs.
 /// Contains zero API keys or secret material.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -688,6 +702,10 @@ pub struct Inputs {
     /// Snapshot of `jumpcloud.disk-encryption` operator settings at run start.
     #[serde(default)]
     pub disk_encryption_settings: Vec<Setting>,
+    /// Firewall and antivirus of each computer. No test judges them; the device register shows
+    /// them. Empty when System Insights is not readable and in receipts recorded before they were read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protections: Vec<SystemProtection>,
 }
 
 /// Outcome of one JumpCloud check as stored in receipts and run summaries.
@@ -4339,26 +4357,46 @@ pub(crate) fn device_roster(inputs: &Inputs) -> device_roster::Roster {
     }
 }
 
-/// What the JumpCloud run read about each system of [`device_roster`]: full-disk encryption, OS
-/// version and last contact. The system listing names no assigned user.
+/// What the JumpCloud run read about each system of [`device_roster`]: full-disk encryption,
+/// firewall, antivirus, OS version and last contact. The system listing names no assigned user, and
+/// JumpCloud does not state the screen lock.
 pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
     let verdicts: BTreeMap<String, DiskEncryptionStanding> = assess_disk_encryption(inputs)
         .devices
         .into_iter()
         .map(|device| (device.system_id, device.standing))
         .collect();
+    let days = DiskEncryptionParameters::from_settings(&disk_encryption_settings_of(inputs))
+        .max_days_since_last_checkin;
+    let mut protections: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
+    for row in &inputs.protections {
+        let entry = protections.entry(row.system_id.as_str()).or_default();
+        entry.0 = device_roster::stricter(entry.0, row.firewall);
+        entry.1 = device_roster::stricter(entry.1, row.antivirus);
+    }
     latest_systems_by_id(&inputs.systems)
         .into_values()
-        .map(|system| device_roster::DevicePosture {
-            device_id: system.id.clone(),
-            disk_encrypted: match verdicts.get(&system.id) {
-                Some(DiskEncryptionStanding::Encrypted) => Some(true),
-                Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
-                _ => None,
-            },
-            os_version: system.os_version.clone(),
-            last_seen_at: system.last_contact,
-            ..Default::default()
+        .map(|system| {
+            let (firewall, antivirus) = protections
+                .get(system.id.as_str())
+                .copied()
+                .filter(|_| {
+                    device_roster::reported_within(system.last_contact, inputs.observed_at, days)
+                })
+                .unwrap_or_default();
+            device_roster::DevicePosture {
+                device_id: system.id.clone(),
+                disk_encrypted: match verdicts.get(&system.id) {
+                    Some(DiskEncryptionStanding::Encrypted) => Some(true),
+                    Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
+                    _ => None,
+                },
+                firewall,
+                antivirus,
+                os_version: system.os_version.clone(),
+                last_seen_at: system.last_contact,
+                ..Default::default()
+            }
         })
         .collect()
 }

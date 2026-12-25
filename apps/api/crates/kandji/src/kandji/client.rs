@@ -1,5 +1,6 @@
 //! Read-only calls to one Kandji (Iru Endpoint Management) tenant API:
-//! `GET /api/v1/prism/device_information` and `GET /api/v1/prism/filevault`.
+//! `GET /api/v1/prism/device_information`, `GET /api/v1/prism/filevault` and
+//! `GET /api/v1/prism/application_firewall`.
 //!
 //! Strictly HTTP `GET` with redirects disabled (`Policy::none()`) so `Authorization: Bearer`
 //! credentials never leak cross-origin. Never requests `/api/v1/devices/{id}/secrets/filevaultkey`
@@ -16,7 +17,7 @@ use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
 
-use super::rules::{DeviceInfo, FileVaultRecord, SourceError};
+use super::rules::{DeviceInfo, FileVaultRecord, FirewallRecord, SourceError};
 
 /// Prism device information endpoint (`GET`).
 /// Source: <https://docs.iru.com/openapi/iru-endpoint-openapi.json>
@@ -25,6 +26,10 @@ pub(crate) const DEVICE_INFORMATION_PATH: &str = "/api/v1/prism/device_informati
 /// Prism FileVault status endpoint (`GET`).
 /// Source: <https://docs.iru.com/openapi/iru-endpoint-openapi.json>
 pub(crate) const FILEVAULT_PATH: &str = "/api/v1/prism/filevault";
+
+/// Prism application firewall endpoint (`GET`), macOS only.
+/// Source: <https://docs.iru.com/openapi/iru-endpoint-openapi.json>
+pub(crate) const FIREWALL_PATH: &str = "/api/v1/prism/application_firewall";
 
 /// Documented hard upper page limit for Kandji (Iru) Prism endpoints.
 /// Source: <https://docs.iru.com/openapi/iru-endpoint-openapi.json>
@@ -154,6 +159,23 @@ struct RawFileVault {
     last_checkin: Option<DateTime<Utc>>,
     #[serde(default, deserialize_with = "deserialize_optional_timestamp")]
     last_collected_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+struct RawFirewall {
+    #[serde(default)]
+    device_id: Option<String>,
+    #[serde(default)]
+    status: Option<bool>,
+}
+
+impl RawFirewall {
+    fn into_firewall_record(self) -> Result<FirewallRecord, SourceError> {
+        Ok(FirewallRecord {
+            device_id: trimmed(self.device_id).ok_or(SourceError::InvalidResponse)?,
+            status: self.status,
+        })
+    }
 }
 
 fn trimmed(value: Option<String>) -> Option<String> {
@@ -517,6 +539,22 @@ impl Kandji {
             token,
             deadline,
             RawFileVault::into_filevault_record,
+            |item| item.device_id.as_str(),
+        )
+        .await
+    }
+
+    /// Reads every page of `GET /api/v1/prism/application_firewall`.
+    pub async fn list_firewall(
+        &self,
+        token: &ApiToken,
+        deadline: Instant,
+    ) -> Listing<FirewallRecord> {
+        self.list_prism(
+            FIREWALL_PATH,
+            token,
+            deadline,
+            RawFirewall::into_firewall_record,
             |item| item.device_id.as_str(),
         )
         .await

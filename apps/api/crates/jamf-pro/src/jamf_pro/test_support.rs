@@ -253,7 +253,8 @@ pub fn computer_json(
             "fileVault2RecoveryKey": RECOVERY_KEY_SENTINEL
         },
         "groupMemberships": groups,
-        "applications": apps
+        "applications": apps,
+        "security": { "firewallEnabled": false }
     })
 }
 

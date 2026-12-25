@@ -1671,7 +1671,6 @@
       "devices": "Je apparaten",
       "unnamed": "Naamloos apparaat",
       "encrypted": "Versleuteld",
-      "notEncrypted": "Niet versleuteld",
       "notReported": "Niet gemeld",
       "completed": "{{done}} van {{total}}",
       "incomplete": "{{source}} · Laatste synchronisatie onvolledig"

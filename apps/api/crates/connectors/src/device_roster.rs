@@ -33,6 +33,28 @@ pub fn is_future_contact(last_contact: DateTime<Utc>, observed_at: DateTime<Utc>
     last_contact.signed_duration_since(observed_at) > MAX_CLOCK_SKEW
 }
 
+/// Whether a device reported within the operator's window of `days`, so what it reported still
+/// stands. Never for an unset window, a device that never reported, or a contact in the future.
+pub fn reported_within(
+    last_contact: Option<DateTime<Utc>>,
+    observed_at: DateTime<Utc>,
+    days: Option<u32>,
+) -> bool {
+    let (Some(contact), Some(days)) = (last_contact, days) else {
+        return false;
+    };
+    !is_future_contact(contact, observed_at)
+        && observed_at - contact <= Duration::days(i64::from(days))
+}
+
+/// Joins two statements about one setting of one device: one that says it is off wins.
+pub fn stricter(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a && b),
+        (a, b) => a.or(b),
+    }
+}
+
 /// The operating system platform of a managed device, mapped into one common vocabulary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -406,7 +428,9 @@ pub async fn record_with_postures(
 /// What a device connector reported about one device of its roster: its assigned user and whether
 /// its disk is encrypted, as the connector's own disk encryption check decides it for the device.
 /// `disk_encrypted` is `None` when that check does not decide the device (not seen within the
-/// operator's window, out of scope, or not reported), and `None` never counts as met.
+/// operator's window, out of scope, or not reported), and `None` never counts as met. The same holds
+/// for `screen_lock`, `firewall` and `antivirus`: `None` unless the connector states them for a
+/// device that reported within the window ([`reported_within`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DevicePosture {
     /// The device connector's own ID for the device, as in [`Device::id`].
@@ -414,6 +438,10 @@ pub struct DevicePosture {
     /// The email of the user the device manager assigns the device to.
     pub user_email: Option<String>,
     pub disk_encrypted: Option<bool>,
+    /// Whether the device locks itself after inactivity and asks for a password.
+    pub screen_lock: Option<bool>,
+    pub firewall: Option<bool>,
+    pub antivirus: Option<bool>,
     pub os_version: Option<String>,
     /// When the device last checked in with the device manager.
     pub last_seen_at: Option<DateTime<Utc>>,
@@ -427,6 +455,13 @@ pub struct StoredPosture {
     pub device_id: String,
     pub owner_digest: Option<String>,
     pub disk_encrypted: Option<bool>,
+    /// Absent from postures stored before the device connectors read these three, so not reported.
+    #[serde(default)]
+    pub screen_lock: Option<bool>,
+    #[serde(default)]
+    pub firewall: Option<bool>,
+    #[serde(default)]
+    pub antivirus: Option<bool>,
     pub os_version: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -458,6 +493,9 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
                     device_id: posture.device_id.clone(),
                     owner_digest: posture.user_email.as_deref().and_then(owner_digest),
                     disk_encrypted: posture.disk_encrypted,
+                    screen_lock: posture.screen_lock,
+                    firewall: posture.firewall,
+                    antivirus: posture.antivirus,
                     os_version: posture
                         .os_version
                         .as_deref()

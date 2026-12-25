@@ -392,6 +392,16 @@ impl FakeJumpCloud {
                 }
             ])),
         );
+        self.set(
+            "/api/v2/systeminsights/alf?limit=10000&skip=0&sort=system_id",
+            Reply::ok(json!([{ "system_id": SYS_MAC_ID, "global_state": 0 }])),
+        );
+        self.set(
+            "/api/v2/systeminsights/windows_security_center?limit=10000&skip=0&sort=system_id",
+            Reply::ok(json!([
+                { "system_id": SYS_WIN_ID, "firewall": "Good", "antivirus": "Not Monitored" }
+            ])),
+        );
     }
 
     pub fn set(&self, path_and_query: &str, reply: Reply) {
@@ -478,6 +488,8 @@ fn is_org_scoped_path(path: &str) -> bool {
         || path == "/api/systems"
         || path == "/api/v2/systeminsights/disk_encryption"
         || path == "/api/v2/systeminsights/bitlocker_info"
+        || path == "/api/v2/systeminsights/alf"
+        || path == "/api/v2/systeminsights/windows_security_center"
         || path == "/insights/directory/v1/events/count"
 }
 

@@ -195,6 +195,9 @@ impl Fixture {
                 device_id: (*id).to_owned(),
                 user_email: email.map(str::to_owned),
                 disk_encrypted: *encrypted,
+                screen_lock: Some(true),
+                firewall: Some(true),
+                antivirus: Some(true),
                 os_version: Some("15.2".to_owned()),
                 last_seen_at: Some(as_of),
             })

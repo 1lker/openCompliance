@@ -1671,7 +1671,6 @@
       "devices": "Your devices",
       "unnamed": "Unnamed device",
       "encrypted": "Encrypted",
-      "notEncrypted": "Not encrypted",
       "notReported": "Not reported",
       "completed": "{{done}} of {{total}}",
       "incomplete": "{{source}} · Last sync incomplete"

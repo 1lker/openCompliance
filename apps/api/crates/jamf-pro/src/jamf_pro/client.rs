@@ -40,13 +40,14 @@ pub const PAGE_SIZE: u64 = 100;
 
 /// Sections requested from `GET /api/v4/computers-inventory`. Recovery key endpoints are never
 /// called and no password or recovery key field is deserialized.
-pub(crate) const INVENTORY_SECTIONS: [&str; 6] = [
+pub(crate) const INVENTORY_SECTIONS: [&str; 7] = [
     "GENERAL",
     "DISK_ENCRYPTION",
     "USER_AND_LOCATION",
     "HARDWARE",
     "GROUP_MEMBERSHIPS",
     "APPLICATIONS",
+    "SECURITY",
 ];
 
 /// Stable sort order for paginated computer inventory reads.
@@ -163,6 +164,8 @@ struct RawComputer {
     group_memberships: Vec<RawGroupMembership>,
     #[serde(default)]
     applications: Option<Vec<RawApplication>>,
+    #[serde(default)]
+    security: Option<RawSecurity>,
 }
 
 #[derive(Deserialize)]
@@ -188,6 +191,13 @@ struct RawRemoteManagement {
 struct RawHardware {
     #[serde(default)]
     serial_number: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawSecurity {
+    #[serde(default)]
+    firewall_enabled: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -313,6 +323,7 @@ impl RawComputer {
             encryption_configuration_name,
             group_ids,
             applications,
+            firewall_enabled: self.security.and_then(|security| security.firewall_enabled),
         })
     }
 }

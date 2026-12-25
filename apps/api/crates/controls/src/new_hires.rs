@@ -1884,10 +1884,19 @@ async fn device_evidence(
             .chars()
             .take(DETAIL_MAX)
             .collect();
+        // A laptop is set up once its disk is encrypted and nothing its manager reports is off, also
+        // where the manager does not state every setting.
+        let standing = match device.standing {
+            DeviceStanding::PartlyReported if device.disk_encrypted == Some(true) => {
+                DeviceStanding::Meets
+            }
+            DeviceStanding::PartlyReported => DeviceStanding::NotReported,
+            standing => standing,
+        };
         by_person
             .entry(person)
             .or_default()
-            .push((device.standing, detail, *read_on));
+            .push((standing, detail, *read_on));
     }
     Ok(DeviceEvidence {
         connected: !sources.is_empty(),

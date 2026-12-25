@@ -1703,7 +1703,6 @@
       "devices": "Dispositivi personali",
       "unnamed": "Dispositivo senza nome",
       "encrypted": "Cifrato",
-      "notEncrypted": "Non cifrato",
       "notReported": "Non segnalato",
       "completed": "{{done}} di {{total}}",
       "incomplete": "{{source}} · Ultima sincronizzazione incompleta"

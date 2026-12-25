@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { UnmetSettingsMark } from "../people-register/deviceSettings";
 import { deviceKey, type PostureDevice } from "../people-register/devicesTransport";
 import { myDevicesQuery, myTrainingsQuery } from "../people-register/queries";
 import type { Assignment } from "../policy-acknowledgements/transport";
@@ -82,8 +83,8 @@ export function ParticipantProgress({ progress }: { progress: ParticipantProgres
                 key={deviceKey(device)}
                 title={device.name ?? device.serialNumber ?? t("myWork.progress.unnamed")}
                 meta={device.sourceComplete ? device.source : t("myWork.progress.incomplete", { source: device.source })}
-                status={device.standing === "meets" ? <StatusMark form="done" label={t("myWork.progress.encrypted")} />
-                  : device.standing === "attention" ? <StatusMark form="attention" label={t("myWork.progress.notEncrypted")} />
+                status={device.standing === "attention" ? <UnmetSettingsMark device={device} />
+                  : device.diskEncrypted && device.sourceComplete ? <StatusMark form="done" label={t("myWork.progress.encrypted")} />
                   : <StatusMark form="plain" label={t("myWork.progress.notReported")} />}
               />
             ))}

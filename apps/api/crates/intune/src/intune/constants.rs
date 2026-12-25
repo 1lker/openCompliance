@@ -408,6 +408,45 @@ pub(crate) fn is_antimalware_setting_name(setting_name: Option<&str>) -> bool {
     )
 }
 
+/// A compliance setting that states one of the security settings the device register shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PostureSetting {
+    ScreenLock,
+    Firewall,
+    Antivirus,
+}
+
+/// Which security setting a `deviceCompliancePolicySettingStateSummary.setting` ("the setting class
+/// name and property name", such as `Windows10CompliancePolicy.ActiveFirewallRequired`) states.
+/// Requiring a password alone does not say that the device locks itself, so it is not a screen lock.
+///
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-devicecompliancepolicysettingstatesummary?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-windows10compliancepolicy?view=graph-rest-beta>
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-macoscompliancepolicy?view=graph-rest-1.0>
+pub(crate) fn posture_setting(setting: &str) -> Option<PostureSetting> {
+    let (_, property) = setting.trim().rsplit_once('.')?;
+    match property.to_ascii_lowercase().as_str() {
+        "passwordminutesofinactivitybeforelock" | "passcodeminutesofinactivitybeforelock" => {
+            Some(PostureSetting::ScreenLock)
+        }
+        "activefirewallrequired" | "firewallenabled" => Some(PostureSetting::Firewall),
+        "antivirusrequired" => Some(PostureSetting::Antivirus),
+        _ => None,
+    }
+}
+
+/// Whether a `complianceStatus` says the device meets the setting. Every other status (unknown,
+/// not applicable, error, conflict, not assigned) says neither.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-compliancestatus?view=graph-rest-1.0>
+pub(crate) fn compliance_met(state: &str) -> Option<bool> {
+    match state.trim().to_ascii_lowercase().as_str() {
+        "compliant" | "remediated" => Some(true),
+        "noncompliant" => Some(false),
+        _ => None,
+    }
+}
+
 /// Critical unhealthy flags in Microsoft Graph `v1.0` `windowsDefenderProductStatus`
 /// (`IsFlags="true"`).
 ///

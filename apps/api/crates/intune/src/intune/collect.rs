@@ -8,16 +8,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::microsoft_graph::{
-    Fetch, GRAPH, SourceError as GraphError, list_all_until,
+use open_compliance_connectors::{
+    device_roster::stricter,
+    microsoft_graph::{Fetch, GRAPH, SourceError as GraphError, list_all_until},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::time::Instant;
 
 use super::constants::{
-    CONFIGURATION_READ, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
-    is_config_manager_agent, valid_intune_id,
+    CONFIGURATION_READ, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, PostureSetting,
+    classify_graph_os, compliance_met, is_config_manager_agent, posture_setting, valid_intune_id,
 };
 use crate::connector_contract::CoverageReason;
 
@@ -174,6 +175,16 @@ pub struct WindowsProtectionState {
     pub last_reported_unparseable: bool,
 }
 
+/// What Intune's compliance policies say about three security settings of one device; null where no
+/// policy that reaches the device asks for the setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComplianceSettings {
+    pub screen_lock: Option<bool>,
+    pub firewall: Option<bool>,
+    pub antivirus: Option<bool>,
+}
+
 /// Everything one Microsoft Intune run read from Microsoft Graph v1.0.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -197,6 +208,10 @@ pub struct Snapshot {
     #[serde(default)]
     pub protection_state_errors: BTreeMap<String, SourceError>,
     pub protection_states_error: Option<SourceError>,
+    /// By lowercase managed device ID. No test judges these; the device register shows them. Empty
+    /// when they could not be read and in receipts recorded before they were read.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub compliance_settings: BTreeMap<String, ComplianceSettings>,
 }
 
 /// Scope and policy selection controlling which Intune endpoints and per-device reads a run makes.
@@ -279,6 +294,64 @@ pub(crate) fn policy_setting_summaries_url(policy_id: &str) -> String {
 
 pub(crate) fn windows_protection_state_url(device_id: &str) -> String {
     format!("{GRAPH}/deviceManagement/managedDevices/{device_id}/windowsProtectionState")
+}
+
+pub(crate) fn setting_summaries_url() -> String {
+    format!("{GRAPH}/deviceManagement/deviceCompliancePolicySettingStateSummaries")
+}
+
+pub(crate) fn setting_device_states_url(summary_id: &str) -> String {
+    format!(
+        "{GRAPH}/deviceManagement/deviceCompliancePolicySettingStateSummaries/{summary_id}/deviceComplianceSettingStates"
+    )
+}
+
+/// A setting summary's ID as one path segment. Intune names it after the setting
+/// (`Windows10CompliancePolicy.ActiveFirewallRequired`), so it may hold dots.
+fn valid_summary_id(value: &str) -> bool {
+    value.contains(|character: char| character != '.') && valid_intune_id(&value.replace('.', "-"))
+}
+
+/// What each device's compliance policies say about its screen lock, firewall and antivirus, one
+/// listing per setting over every device. A read that failed leaves its setting unstated, and
+/// changes neither the connection's health nor a test, because only the device register shows it.
+async fn compliance_settings(
+    fetch: &impl Fetch,
+    deadline: Instant,
+) -> BTreeMap<String, ComplianceSettings> {
+    let mut devices: BTreeMap<String, ComplianceSettings> = BTreeMap::new();
+    for summary in list_all_until(fetch, setting_summaries_url(), deadline)
+        .await
+        .items
+    {
+        let Some(setting) = text(&summary, "setting").and_then(|name| posture_setting(&name))
+        else {
+            continue;
+        };
+        let Some(id) = text(&summary, "id").filter(|id| valid_summary_id(id)) else {
+            continue;
+        };
+        for row in list_all_until(fetch, setting_device_states_url(&id), deadline)
+            .await
+            .items
+        {
+            let (Some(device), Some(met)) = (
+                text(&row, "deviceId"),
+                text(&row, "state").and_then(|state| compliance_met(&state)),
+            ) else {
+                continue;
+            };
+            let entry = devices.entry(device.to_ascii_lowercase()).or_default();
+            let field = match setting {
+                PostureSetting::ScreenLock => &mut entry.screen_lock,
+                PostureSetting::Firewall => &mut entry.firewall,
+                PostureSetting::Antivirus => &mut entry.antivirus,
+            };
+            // A device has one row per user; one that is not compliant counts.
+            *field = stricter(*field, Some(met));
+        }
+    }
+    devices
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -764,6 +837,13 @@ pub async fn snapshot(
         }
     }
 
+    let compliance_settings =
+        if deadline_hit || managed_devices.is_empty() || compliance_policies.is_empty() {
+            BTreeMap::new()
+        } else {
+            compliance_settings(fetch, deadline).await
+        };
+
     Snapshot {
         tenant_id: tenant_id.to_owned(),
         observed_at: Utc::now(),
@@ -776,6 +856,7 @@ pub async fn snapshot(
         protection_states,
         protection_state_errors,
         protection_states_error,
+        compliance_settings,
     }
 }
 
@@ -797,5 +878,6 @@ pub fn unread_snapshot(
         protection_states: BTreeMap::new(),
         protection_state_errors: BTreeMap::new(),
         protection_states_error: Some(error),
+        compliance_settings: BTreeMap::new(),
     }
 }

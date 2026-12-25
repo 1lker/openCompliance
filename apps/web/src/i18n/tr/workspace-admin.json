@@ -1671,7 +1671,6 @@
       "devices": "Cihazlarınız",
       "unnamed": "Adsız cihaz",
       "encrypted": "Şifreli",
-      "notEncrypted": "Şifrelenmemiş",
       "notReported": "Bildirilmedi",
       "completed": "{{done}} / {{total}}",
       "incomplete": "{{source}} · Son eşitleme tamamlanmadı"

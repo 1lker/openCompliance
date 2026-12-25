@@ -1671,7 +1671,6 @@
       "devices": "Ihre Geräte",
       "unnamed": "Unbenanntes Gerät",
       "encrypted": "Verschlüsselt",
-      "notEncrypted": "Nicht verschlüsselt",
       "notReported": "Nicht gemeldet",
       "completed": "{{done}} von {{total}}",
       "incomplete": "{{source}} · Letzte Synchronisierung unvollständig"

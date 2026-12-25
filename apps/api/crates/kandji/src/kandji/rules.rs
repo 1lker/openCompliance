@@ -316,6 +316,17 @@ pub struct FileVaultRecord {
     pub last_collected_at: Option<DateTime<Utc>>,
 }
 
+/// Whether the macOS application firewall of one device is on, captured from
+/// `GET /api/v1/prism/application_firewall`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = KandjiFirewallRecord)]
+pub struct FirewallRecord {
+    pub device_id: String,
+    #[schema(required = true)]
+    pub status: Option<bool>,
+}
+
 /// Everything one Kandji (Iru) run observed, plus the operator parameters it ran with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -336,6 +347,10 @@ pub struct Inputs {
     pub filevault: Vec<FileVaultRecord>,
     #[schema(required = true)]
     pub filevault_error: Option<SourceError>,
+    /// What was read of the application firewall. No test judges it; the device register shows it.
+    /// Empty when the token may not read it and in receipts recorded before it was read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub firewall: Vec<FirewallRecord>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -1522,12 +1537,18 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
 }
 
 /// What the Kandji (Iru) run read about each managed device of [`device_roster`]: its assigned
-/// user, FileVault status, OS version and last check-in. A device with no FileVault record, or a
-/// FileVault listing that failed, reports no encryption.
+/// user, FileVault status, application firewall, OS version and last check-in. A device with no
+/// FileVault record, or a FileVault listing that failed, reports no encryption. Prism does not state
+/// whether the screen locks with a password, nor which antivirus runs.
 pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
     let excluded_blueprint_ids =
         normalize_blueprint_ids(inputs.parameters.excluded_blueprint_ids.clone());
     let filevault = latest_filevault_by_id(&inputs.filevault);
+    let firewall: BTreeMap<&str, Option<bool>> = inputs
+        .firewall
+        .iter()
+        .map(|record| (record.device_id.as_str(), record.status))
+        .collect();
     latest_devices_by_id(&inputs.devices)
         .into_values()
         .map(|device| device_roster::DevicePosture {
@@ -1545,8 +1566,20 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
                 FileVaultStanding::NotEncrypted => Some(false),
                 _ => None,
             },
+            firewall: firewall
+                .get(device.device_id.as_str())
+                .copied()
+                .flatten()
+                .filter(|_| {
+                    device_roster::reported_within(
+                        effective_checkin(device),
+                        inputs.observed_at,
+                        inputs.parameters.max_days_since_last_checkin,
+                    )
+                }),
             os_version: device.os_version.clone(),
             last_seen_at: device.last_checkin,
+            ..Default::default()
         })
         .collect()
 }
