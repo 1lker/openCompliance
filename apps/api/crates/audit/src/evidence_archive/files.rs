@@ -284,8 +284,13 @@ fn last_day(facts: &Facts<'_>) -> NaiveDate {
 fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String {
     let mut notes = Vec::new();
     if let Some(at) = evidence.replaced_at {
+        let attached = match evidence.attached_result.as_deref() {
+            Some("failed") => "Failed",
+            Some("insufficient_evidence") => "Insufficient evidence",
+            _ => "Passed",
+        };
         notes.push(format!(
-            "Passed on {}; a later run on the same target failed on {}. The file holds the earlier result",
+            "{attached} on {}; a later run on the same target took its place on {}. The file holds the earlier result",
             evidence.dated,
             at.date_naive()
         ));
