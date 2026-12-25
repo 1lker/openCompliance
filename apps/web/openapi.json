@@ -76833,7 +76833,7 @@
           {
             "name": "rating",
             "in": "query",
-            "description": "Only risks with this peak inherent rating",
+            "description": "Only risks with this peak inherent rating. A draft counts as not_assessed: its rating is a suggestion",
             "required": false,
             "schema": {
               "type": "string",

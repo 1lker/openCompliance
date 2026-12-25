@@ -115480,7 +115480,7 @@ export interface operations {
                 treatment?: "mitigate" | "accept" | "avoid" | "transfer" | "not_set";
                 /** @description Only risks in this lifecycle or acceptance status */
                 status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance" | "draft";
-                /** @description Only risks with this peak inherent rating */
+                /** @description Only risks with this peak inherent rating. A draft counts as not_assessed: its rating is a suggestion */
                 rating?: "high" | "medium" | "low" | "not_assessed";
                 /** @description Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc */
                 sort?: "newest" | "title_asc" | "title_desc" | "rating_desc" | "rating_asc";

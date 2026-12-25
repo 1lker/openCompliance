@@ -43,12 +43,10 @@ export default function OperatorHome({
   const embedded = useShellPageContext()?.embedded;
   const isDemoWorkspace = access.workspaceId === "demo";
   const showsSetupChecklist = !isDemoWorkspace && reachesSection(access, "setupChecklist");
-  // A setup that was cut short comes first: until it is finished, the registers below hold only a part of the program.
-  const cutShort = wasCutShort(access);
-  // The setup checklist card names the same steps, so the "Finish setting up" row shows without it, or for a setup that was cut short.
+  // The setup checklist card names the same steps, so the "Finish setting up" notice shows without it, or for a setup that was cut short.
   const guide = !embedded && guidesFirstRun(access) && (
     <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} isOfferShown={!showsSetupChecklist}
-      isCutShort={cutShort} />
+      isCutShort={wasCutShort(access)} />
   );
   return (
     <HomeReads>
@@ -63,10 +61,10 @@ export default function OperatorHome({
               />
             )}
             <HomeReadsBanner />
+            {guide}
           </>
         )}
       >
-        {cutShort && guide}
         {isDemoWorkspace ? (
           <HomeFocus
             main={overview && overview.total > 0 && <RecentChecks overview={overview} />}
@@ -98,7 +96,6 @@ export default function OperatorHome({
             )}
           />
         )}
-        {!cutShort && guide}
         {!isDemoWorkspace && reachesSection(access, "githubCoverage") && lacksViewCapability(access, "github") && (
           <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}
