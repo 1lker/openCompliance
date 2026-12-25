@@ -33,7 +33,7 @@ use crate::{
     capabilities::Capability,
     control_register::policies::pdf::{MissingCharacters, isolated},
     errors::{conflict, database_unavailable, forbidden, invalid, not_found},
-    evidence_documents::{NamesDocuments, names_as_seen_by},
+    evidence_documents::{NamesDocuments, names_as_seen_by, require_nameable},
     limits::{PAGE_SIZE, TITLE_MAX},
     people::{PersonRef, person_sql},
     valid_id,
@@ -1343,6 +1343,7 @@ pub async fn add_signed_copy(
     {
         return Err(conflict(ErrorCode::Soc2DocumentNotApproved));
     }
+    require_nameable(&mut tx, &member, evidence).await?;
     let stored: Option<i32> = sqlx::query_scalar(
         "SELECT version FROM evidence_document_versions
          WHERE workspace_id = $1 AND document_id = $2 AND version = $3 AND tombstoned_at IS NULL

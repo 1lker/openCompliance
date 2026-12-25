@@ -12,8 +12,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AccessDecision, AccessReview, AccessReviewDetail, EarlierAccessDecision, bound_to_session,
-    read_detail,
+    AccessDecision, AccessReview, AccessReviewDetail, AccessReviewSource, EarlierAccessDecision,
+    bound_to_session, read_detail,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -167,8 +167,30 @@ pub(super) async fn suggested(
     })
 }
 
+/// How the review names a member who has no display name, as its page does.
+const NAME_NOT_SET: &str = "Name not set";
+
+/// A person's name. The cell stays empty only when no person is on record.
+fn name(person: &PersonRef) -> &str {
+    match person.display_name.trim() {
+        "" => NAME_NOT_SET,
+        name => name,
+    }
+}
+
 fn person(person: Option<&PersonRef>) -> String {
-    person.map_or_else(String::new, |person| person.display_name.clone())
+    person.map_or_else(String::new, |person| name(person).to_owned())
+}
+
+/// Where the reviewed accounts came from. A list a person supplied never reads like one a
+/// connector read.
+fn source_word(source: AccessReviewSource) -> &'static str {
+    match source {
+        AccessReviewSource::WorkspaceMembers => "workspace members",
+        AccessReviewSource::PastedList => "pasted list",
+        AccessReviewSource::Connected => "connected systems",
+        AccessReviewSource::Csv => "uploaded CSV file",
+    }
 }
 
 fn text(value: Option<&str>) -> String {
@@ -204,7 +226,7 @@ fn earlier_decision(earlier: &EarlierAccessDecision) -> String {
     format!(
         "{} by {} at {}{reason}",
         decision_word(earlier.decision),
-        earlier.decided_by.display_name,
+        name(&earlier.decided_by),
         earlier.decided_at.to_rfc3339()
     )
 }
@@ -219,7 +241,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
         .iter()
         .map(|former| {
             let day = former.ended_at.date_naive();
-            format!("{} ({day})", former.person.display_name)
+            format!("{} ({day})", name(&former.person))
         })
         .collect::<Vec<_>>()
         .join("; ");
@@ -257,6 +279,8 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "decided_by_signer",
             "uninvolved_managers_who_lost_the_role_during_the_review",
             "earlier_decisions",
+            "account_list_source",
+            "account_list_source_note",
         ],
         CRLF,
     )
@@ -323,6 +347,8 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                     .map(earlier_decision)
                     .collect::<Vec<_>>()
                     .join("; "),
+                source_word(review.source).to_owned(),
+                text(review.source_note.as_deref()),
             ],
             CRLF,
         )
