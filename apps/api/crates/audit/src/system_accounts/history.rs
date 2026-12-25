@@ -1,8 +1,8 @@
 //! What the connected systems said about each account over time, so "who was an administrator in
 //! May" has an answer.
 //!
-//! Only complete reads count. Each entry covers the reads that listed an account with the same roles
-//! and the same state, and names the reads around it, because a change happened somewhere between
+//! Only complete reads count. Each entry covers the reads that listed an account under the same name,
+//! with the same roles and the same state, and names the reads around it, because a change happened somewhere between
 //! two of them. Time without a read is reported as a gap and never filled.
 
 use axum::{
@@ -43,7 +43,7 @@ const ENTRIES_MAX: i64 = 100;
 pub enum PastSystemAccountFilter {
     #[default]
     All,
-    /// Accounts whose role reached far.
+    /// Accounts whose role reached far and that could sign in.
     HighAccess,
 }
 
@@ -71,14 +71,18 @@ pub struct PastSystemAccount {
     pub reach: RoleReach,
     /// Whether the system listed it as an account that cannot sign in.
     pub blocked: bool,
-    /// The last read before that did not say so. Null when no earlier read of this connection is kept.
+    /// The last read before, which did not say so. Null when no earlier read that covered the account is kept.
     #[schema(required = true)]
     pub not_before: Option<DateTime<Utc>>,
     pub first_read_at: DateTime<Utc>,
     pub last_read_at: DateTime<Utc>,
-    /// The next read of this connection, which no longer said so. Null when there was none.
+    /// The next read of this connection, which no longer said so. Null when there was none, and when it
+    /// did not cover the account.
     #[schema(required = true)]
     pub changed_by: Option<DateTime<Utc>>,
+    /// The next read, when it no longer covered the account. Nobody knows what happened to it since.
+    #[schema(required = true)]
+    pub unread_since: Option<DateTime<Utc>>,
     /// Whether the system's latest complete read still said so.
     pub current: bool,
 }
@@ -93,6 +97,16 @@ pub struct SystemAccountGap {
     /// The first read after it; null while there is none.
     #[schema(required = true)]
     pub until: Option<DateTime<Utc>>,
+}
+
+/// Accounts a system's reads no longer cover, although the system is read.
+#[derive(Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnreadSystemAccounts {
+    pub provider: String,
+    /// The first read that did not cover them.
+    pub since: DateTime<Utc>,
+    pub accounts: i64,
 }
 
 /// From when on the accounts of a system are known.
@@ -112,6 +126,8 @@ pub struct PastSystemAccountPage {
     pub systems: Vec<SystemAccountKnowledge>,
     /// The gaps that reach into the month.
     pub gaps: Vec<SystemAccountGap>,
+    /// The accounts that were read before and not in all of the month, because the reads no longer covered them.
+    pub unread: Vec<UnreadSystemAccounts>,
     /// Entries matching the filters.
     pub total: i64,
     /// Entries of the month before any filter.
@@ -151,17 +167,27 @@ pub struct PastSystemAccountQuery {
 const SELECTED: &str =
     "SELECT account.id::text AS id, account.provider, account.account, account.display_name,
         account.email, account.roles, account.reach, account.blocked,
-        account.first_read_at, account.last_read_at,
+        account.first_read_at, account.last_read_at, account.unread_since,
         owners.account_id IS NOT NULL AND person.id IS NULL AS several_people,
         CASE WHEN person.id IS NOT NULL THEN jsonb_build_object(
             'id', person.id::text, 'displayName', person.display_name, 'email', person.email,
             'leftOn', person.left_on) END AS person,
-        (SELECT CASE WHEN earlier.scope = account.scope THEN earlier.read_at END
+        (SELECT CASE WHEN earlier.scope = account.scope AND NOT EXISTS (
+                    SELECT 1 FROM system_account_history unread
+                    WHERE (unread.workspace_id, unread.provider, unread.account_key)
+                          = (account.workspace_id, account.provider, account.account_key)
+                      AND unread.unread_since <= earlier.read_at
+                      AND NOT EXISTS (
+                          SELECT 1 FROM system_account_history again
+                          WHERE (again.workspace_id, again.provider, again.account_key)
+                                = (unread.workspace_id, unread.provider, unread.account_key)
+                            AND again.first_read_at BETWEEN unread.unread_since AND earlier.read_at))
+                THEN earlier.read_at END
          FROM system_account_reads earlier
          WHERE (earlier.workspace_id, earlier.provider) = (account.workspace_id, account.provider)
            AND earlier.read_at < account.first_read_at
          ORDER BY earlier.read_at DESC LIMIT 1) AS not_before,
-        (SELECT CASE WHEN later.scope = account.scope THEN later.read_at END
+        (SELECT CASE WHEN later.scope = account.scope AND account.unread_since IS NULL THEN later.read_at END
          FROM system_account_reads later
          WHERE (later.workspace_id, later.provider) = (account.workspace_id, account.provider)
            AND later.read_at > account.last_read_at
@@ -185,7 +211,7 @@ const IN_MONTH: &str = "SELECT account.* FROM system_account_history account
               AND read.read_at <= $2), $2)";
 
 /// SQL: whether a `PastSystemAccount` is in the filter `$4`, the system `$5` and the search `$6`.
-const MATCHING: &str = "(NOT $4 OR reach = 'high')
+const MATCHING: &str = "(NOT $4 OR (reach = 'high' AND NOT blocked))
      AND ($5::text IS NULL OR provider = $5)
      AND ($6::text IS NULL OR strpos(lower(concat_ws(' ', account, display_name, email,
              person->>'displayName', person->>'email', array_to_string(roles, ' '))), $6) > 0)";
@@ -306,12 +332,30 @@ pub async fn list(
     .await
     .map_err(database_unavailable)?;
     let gaps = gaps(&mut tx, workspace, None, from, until).await?;
+    let unread = sqlx::query_as::<_, UnreadSystemAccounts>(
+        "SELECT provider, unread_since AS since, count(*) AS accounts
+         FROM system_account_history past
+         WHERE workspace_id = $1 AND unread_since < $3
+           AND NOT EXISTS (
+               SELECT 1 FROM system_account_history again
+               WHERE (again.workspace_id, again.provider, again.account_key)
+                     = (past.workspace_id, past.provider, past.account_key)
+                 AND again.first_read_at > past.last_read_at AND again.first_read_at <= $2)
+         GROUP BY provider, unread_since ORDER BY unread_since, provider",
+    )
+    .bind(workspace)
+    .bind(from)
+    .bind(until)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(PastSystemAccountPage {
         access: member,
         accounts,
         systems,
         gaps,
+        unread,
         total,
         unfiltered,
         page,
@@ -378,7 +422,9 @@ pub async fn read(
 }
 
 /// Adds a complete read that `system_accounts` already holds. An entry goes on only when the read
-/// before was of the same connection and said the same, whatever happened in between.
+/// before was of the same connection and said the same, whatever happened in between. A member linked
+/// to a login that had none is filled in, and one unlinked stays; any other change of who it is starts
+/// a new entry, so that an earlier month keeps the name it had.
 pub(super) async fn record(
     db: &mut PgConnection,
     workspace: &str,
@@ -388,16 +434,20 @@ pub(super) async fn record(
 ) -> Result<(), AppError> {
     for statement in [
         "UPDATE system_account_history past
-         SET last_read_at = $4, account = kept.account, user_name = kept.user_name,
-             display_name = kept.display_name, email = kept.email,
-             linked_members = kept.linked_members, reach = kept.reach
+         SET last_read_at = $4, reach = kept.reach,
+             linked_members = CASE WHEN kept.linked_members = '{}' THEN past.linked_members
+                                   ELSE kept.linked_members END
          FROM system_accounts kept
          WHERE (kept.workspace_id, kept.provider, kept.last_listed_at) = ($1, $2, $4)
            AND (past.workspace_id, past.provider, past.account_key, past.scope)
                = ($1, $2, kept.account_key, $3)
            AND past.last_read_at = (SELECT max(read_at) FROM system_account_reads
                                     WHERE (workspace_id, provider) = ($1, $2) AND read_at < $4)
-           AND past.blocked = kept.blocked
+           AND past.blocked = kept.blocked AND past.account = kept.account
+           AND (past.user_name, past.display_name, past.email)
+               IS NOT DISTINCT FROM (kept.user_name, kept.display_name, kept.email)
+           AND (past.linked_members = kept.linked_members
+                OR '{}' IN (past.linked_members, kept.linked_members))
            AND past.roles = ARRAY(SELECT DISTINCT role COLLATE \"C\"
                                   FROM unnest(kept.roles) AS role ORDER BY 1)",
         "INSERT INTO system_account_history
@@ -413,6 +463,12 @@ pub(super) async fn record(
                SELECT 1 FROM system_account_history past
                WHERE (past.workspace_id, past.provider, past.account_key, past.last_read_at)
                      = ($1, $2, kept.account_key, $4))",
+        // The read says nothing about the accounts it did not cover.
+        "UPDATE system_account_history past SET unread_since = $4
+         FROM system_accounts kept
+         WHERE (kept.workspace_id, kept.provider, kept.superseded_at) = ($1, $2, $4)
+           AND (past.workspace_id, past.provider, past.account_key, past.last_read_at)
+               = ($1, $2, kept.account_key, kept.last_listed_at)",
         "INSERT INTO system_account_reads (workspace_id, provider, scope, read_at)
          VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
     ] {
@@ -459,23 +515,83 @@ pub(super) async fn tidy(
     Ok(())
 }
 
-/// Takes the names, logins and roles out of the entries an erasure marked, once the list of accounts
-/// no longer holds the account. How far its role reached and when stay, under no name, so that a
-/// month still counts everyone who had high access. The mark goes when the account is listed for
-/// somebody who works here. An open legal hold on the person keeps the details.
+/// SQL: whether an entry (`past`) is what the list of accounts (`kept`) says now.
+const LIVE: &str = "(kept.workspace_id, kept.provider, kept.account_key, kept.last_listed_at)
+         = (past.workspace_id, past.provider, past.account_key, past.last_read_at)
+     AND kept.closed_at IS NULL AND kept.superseded_at IS NULL";
+
+/// Marks the entries of a person whose details are erased: those `theirs` says are theirs (a
+/// condition on `account` and `person`), and of the same accounts the earlier ones under another name
+/// and the later ones under the same login or email. An entry `of_other` says is somebody else's
+/// is left alone, and so is what lies before it.
+pub(crate) async fn mark_erased(
+    db: &mut PgConnection,
+    workspace: &str,
+    person: i64,
+    theirs: &str,
+    of_other: &str,
+) -> Result<(), AppError> {
+    for statement in [
+        format!(
+            "UPDATE system_account_history account SET erased_person_id = person.id
+             FROM policy_directory_people person WHERE {theirs}"
+        ),
+        format!(
+            "WITH others AS (
+                 SELECT account.id FROM system_account_history account
+                 WHERE account.workspace_id = $1 AND EXISTS (
+                     SELECT 1 FROM policy_directory_people other
+                     WHERE other.workspace_id = $1 AND other.id <> $2 AND {of_other}))
+             UPDATE system_account_history past SET erased_person_id = $2
+             FROM system_account_history own
+             WHERE (own.workspace_id, own.erased_person_id) = ($1, $2) AND past.erased_person_id IS NULL
+               AND (past.workspace_id, past.provider, past.account_key)
+                   = (own.workspace_id, own.provider, own.account_key)
+               AND past.id NOT IN (SELECT id FROM others)
+               AND (past.account = own.account OR past.user_name = own.user_name
+                    OR lower(past.email) = lower(own.email)
+                    OR (past.first_read_at < own.first_read_at AND NOT EXISTS (
+                        SELECT 1 FROM system_account_history between_them
+                        WHERE (between_them.workspace_id, between_them.provider, between_them.account_key)
+                              = (own.workspace_id, own.provider, own.account_key)
+                          AND between_them.first_read_at > past.first_read_at
+                          AND between_them.first_read_at < own.first_read_at
+                          AND between_them.id IN (SELECT id FROM others))))"
+        ),
+        // The list marks the account as well, so that its next entries are marked.
+        format!(
+            "UPDATE system_accounts kept SET erased_person_id = $2
+             FROM system_account_history past
+             WHERE (past.workspace_id, past.erased_person_id) = ($1, $2) AND {LIVE}"
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .bind(workspace)
+            .bind(person)
+            .execute(&mut *db)
+            .await
+            .map_err(database_unavailable)?;
+    }
+    Ok(())
+}
+
+/// Takes the names, logins and roles out of the entries an erasure marked, once they are over: the
+/// list of accounts says something else by now, or no longer holds the account. How far its role
+/// reached and when stay, under no name, so that a month still counts everyone who had high access.
+/// Only the entry the list says now loses its mark with the account, when that is somebody's who
+/// works here. An open legal hold on the person keeps the details.
 pub(crate) async fn clear_erased(
     db: &mut PgConnection,
     workspace: &str,
     provider: Option<Provider>,
 ) -> Result<(), AppError> {
     for statement in [
-        "UPDATE system_account_history past SET erased_person_id = NULL
-         FROM system_accounts kept
-         WHERE past.workspace_id = $1 AND ($2::text IS NULL OR past.provider = $2)
-           AND past.erased_person_id IS NOT NULL AND kept.erased_person_id IS NULL
-           AND (kept.workspace_id, kept.provider, kept.account_key)
-               = (past.workspace_id, past.provider, past.account_key)"
-            .to_owned(),
+        format!(
+            "UPDATE system_account_history past SET erased_person_id = NULL
+             FROM system_accounts kept
+             WHERE past.workspace_id = $1 AND ($2::text IS NULL OR past.provider = $2)
+               AND past.erased_person_id IS NOT NULL AND kept.erased_person_id IS NULL AND {LIVE}"
+        ),
         format!(
             "UPDATE system_account_history account
              SET account_key = 'erased:' || account.id, account = NULL, user_name = NULL,
@@ -483,9 +599,7 @@ pub(crate) async fn clear_erased(
              WHERE account.workspace_id = $1 AND ($2::text IS NULL OR account.provider = $2)
                AND account.erased_person_id IS NOT NULL AND account.account IS NOT NULL
                AND NOT EXISTS (
-                   SELECT 1 FROM system_accounts kept
-                   WHERE (kept.workspace_id, kept.provider, kept.account_key)
-                         = (account.workspace_id, account.provider, account.account_key))
+                   SELECT 1 FROM system_accounts kept WHERE {})
                AND NOT EXISTS (
                    SELECT 1 FROM evidence_legal_holds hold
                    WHERE hold.workspace_id = account.workspace_id
@@ -494,7 +608,8 @@ pub(crate) async fn clear_erased(
                          SELECT 1 FROM policy_directory_people person
                          WHERE person.workspace_id = account.workspace_id
                            AND hold.record_id IN ('person:' || person.id, 'member:' || person.member_id)
-                           AND (person.id = account.erased_person_id OR {PERSON_ACCOUNT}))))"
+                           AND (person.id = account.erased_person_id OR {PERSON_ACCOUNT}))))",
+            LIVE.replace("past.", "account.")
         ),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))

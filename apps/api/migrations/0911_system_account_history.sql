@@ -14,7 +14,8 @@ CREATE TABLE system_account_reads (
         REFERENCES system_account_sources (workspace_id, provider) ON DELETE CASCADE
 );
 
--- One row for each stretch of reads that listed an account with the same roles and the same state.
+-- One row for each stretch of reads that listed an account under the same name with the same roles and
+-- the same state.
 -- It outlives the account's row in `system_accounts`, which goes when the connection changes.
 CREATE TABLE system_account_history (
     workspace_id text NOT NULL,
@@ -34,12 +35,16 @@ CREATE TABLE system_account_history (
     blocked boolean NOT NULL,
     first_read_at timestamptz NOT NULL,
     last_read_at timestamptz NOT NULL,
+    -- The next read when it did not cover the account, such as one of an AWS account taken out since. It
+    -- says nothing about whether the account was still there.
+    unread_since timestamptz,
     -- The person whose details were erased while the system still listed the account like this.
     erased_person_id bigint,
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, provider)
         REFERENCES system_account_sources (workspace_id, provider) ON DELETE CASCADE,
     CHECK (last_read_at >= first_read_at),
+    CHECK (unread_since > last_read_at),
     CHECK (account IS NOT NULL
            OR (user_name IS NULL AND display_name IS NULL AND email IS NULL
                AND linked_members = '{}' AND roles = '{}'))

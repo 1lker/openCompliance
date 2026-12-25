@@ -218,8 +218,8 @@
     "none": "登録済みのベンダーはすべてこのリストにあります。",
     "noMatch": "検索に一致するベンダーはありません。",
     "history": "ベンダーの履歴",
-    "putOnBy": "{{person}} が追加",
-    "takenOffBy": "{{person}} が削除"
+    "added": "{{name}}を追加",
+    "takenOffTitle": "{{name}}を削除"
   },
   "newHires": {
     "title": "新入社員",
@@ -1478,7 +1478,10 @@
     "seenOn": "{{date}} に確認",
     "seenBetween": "{{from}} – {{until}} に確認",
     "inMonth": "{{month}}のアカウント",
-    "partlyKnown": "{{month}}については一部しか分かっていません。",
+    "partlyKnown_one": "{{month}}の全期間を読み取れていないシステムが{{value}}件あります。",
+    "partlyKnown_other": "{{month}}の全期間を読み取れていないシステムが{{value}}件あります。",
+    "showDetails": "詳細を表示",
+    "access": "アクセス",
     "knownFrom": "{{date}} 以降のみ記録あり: {{systems}}。",
     "notRead": "{{from}} から {{until}} まで読み取りなし: {{systems}}。",
     "notReadSince": "{{from}} 以降読み取りなし: {{systems}}。",
@@ -1489,6 +1492,12 @@
     "firstRead": "最初の読み取りは {{date}}。それ以前は不明です。",
     "beganBetween": "{{from}} から {{until}} の間に変更",
     "notListed": "{{date}} の時点で一覧になし",
+    "accountsUnread_one": "{{date}}以降読み取られていないアカウントが{{value}}件あります: {{systems}}。",
+    "accountsUnread_other": "{{date}}以降読み取られていないアカウントが{{value}}件あります: {{systems}}。",
+    "unreadSince": "{{date}}以降は読み取られていません",
+    "changedOrNotListed": "{{date}}に変更されたか、一覧からなくなりました",
+    "renamedBetween": "{{from}}から{{until}}の間に名前またはログインが変更されました",
+    "readAgain": "{{date}}に再び読み取りました。それ以前は不明です。",
     "connectionChanged": "{{date}} より後は別の接続で読み取り",
     "gap": "{{from}} から {{until}} まで読み取りなし。その間の変更の日付は分かりません。",
     "gapSince": "{{from}} 以降読み取りなし。"

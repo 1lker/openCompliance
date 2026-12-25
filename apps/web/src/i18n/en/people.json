@@ -218,8 +218,8 @@
     "none": "Every recorded vendor is on this list.",
     "noMatch": "No vendor matches your search.",
     "history": "Vendor history",
-    "putOnBy": "Added by {{person}}",
-    "takenOffBy": "Taken off by {{person}}"
+    "added": "{{name}} added",
+    "takenOffTitle": "{{name}} taken off"
   },
   "newHires": {
     "title": "New hires",
@@ -1478,7 +1478,10 @@
     "seenOn": "Seen {{date}}",
     "seenBetween": "Seen {{from}} – {{until}}",
     "inMonth": "Accounts in {{month}}",
-    "partlyKnown": "Not everything about {{month}} is known.",
+    "partlyKnown_one": "{{value}} system was not read in all of {{month}}.",
+    "partlyKnown_other": "{{value}} systems were not read in all of {{month}}.",
+    "showDetails": "Show details",
+    "access": "Access",
     "knownFrom": "Known from {{date}}: {{systems}}.",
     "notRead": "Not read between {{from}} and {{until}}: {{systems}}.",
     "notReadSince": "Not read since {{from}}: {{systems}}.",
@@ -1489,6 +1492,12 @@
     "firstRead": "First read {{date}}. Nothing is known before.",
     "beganBetween": "Changed between {{from}} and {{until}}",
     "notListed": "Not listed any more on {{date}}",
+    "accountsUnread_one": "{{value}} account not read any more since {{date}}: {{systems}}.",
+    "accountsUnread_other": "{{value}} accounts not read any more since {{date}}: {{systems}}.",
+    "unreadSince": "Not read any more since {{date}}",
+    "changedOrNotListed": "Changed or not listed any more on {{date}}",
+    "renamedBetween": "Name or login changed between {{from}} and {{until}}",
+    "readAgain": "Read again {{date}}. The time before is not known.",
     "connectionChanged": "Read through another connection after {{date}}",
     "gap": "Not read between {{from}} and {{until}}. Changes in that time are not dated.",
     "gapSince": "Not read since {{from}}."

@@ -1818,7 +1818,7 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let lines: Vec<&str> = stored.lines().collect();
     assert!(
         lines[0].ends_with(
-            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review,earlier_decisions"
+            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review,earlier_decisions,account_list_source,account_list_source_note"
         ),
         "{stored}"
     );
@@ -1831,6 +1831,8 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         let (_, last) = line
             .rsplit_once(&format!(",yes,{decided_by_signer},Lena Brandt ({day}),"))
             .unwrap();
+        // The file says that a person supplied the list, and which export it came from.
+        let (last, _) = last.split_once(",pasted list,").unwrap();
         assert!(
             last.starts_with(earlier) && last.is_empty() == earlier.is_empty(),
             "{line}"
@@ -2977,6 +2979,15 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     .execute(&fixture.pool)
     .await
     .unwrap();
+    // And that Lena's account was somebody else's.
+    sqlx::query(
+        "UPDATE system_account_history SET display_name = 'Holder before'
+         WHERE workspace_id = $1 AND account = 'lena-fischer'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     read(state).await;
     let ended = list("ended").await;
     assert_eq!(names(&ended), ["gone"]);
@@ -2989,7 +3000,7 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     assert_eq!(status, StatusCode::OK, "{admins}");
     assert_eq!(
         (&admins["total"], &admins["unfiltered"]),
-        (&json!(1), &json!(6)),
+        (&json!(1), &json!(7)),
         "{admins}"
     );
     let latest = &admins["accounts"][0];
@@ -3003,6 +3014,11 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     assert_eq!(both["entries"][1]["reach"], "usual");
     assert_eq!(both["entries"][1]["changedBy"], latest["firstReadAt"]);
     assert_eq!(both["gaps"], json!([]));
+    // An account given to somebody else keeps the earlier name in the earlier entry.
+    let path = format!("{history}?month={month}&q=holder%20before");
+    let (_, before) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    assert_eq!(before["total"], 1, "{before}");
+    assert_eq!(before["accounts"][0]["current"], false);
     let path = format!("{history}?month={month}");
     let (_, foreign) = call(&fixture.app, &path, Some(outsider), None).await;
     assert_eq!(
@@ -3055,6 +3071,16 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     // lose access.
     earlier("elsewhere").await;
     sqlx::query(
+        "INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account,
+             reach, blocked, first_read_at, last_read_at)
+         SELECT workspace_id, provider, scope, 'elsewhere', 'elsewhere', 'unknown', false, read_at, read_at
+         FROM system_account_sources WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query(
         "INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
          SELECT workspace_id, provider, statement_timestamp()
          FROM system_account_sources WHERE workspace_id = $1",
@@ -3069,6 +3095,13 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     read(state).await;
     assert_eq!(list("open").await["total"], 5);
     assert_eq!(names(&list("ended").await), ["gone"]);
+    // The history says that it is not read any more, not that it ended.
+    let path = format!("{history}?month={month}&q=elsewhere");
+    let (_, unread) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let entry = &unread["accounts"][0];
+    assert_eq!(entry["changedBy"], Value::Null, "{unread}");
+    assert_eq!(unread["unread"][0]["since"], entry["unreadSince"]);
+    assert_eq!(unread["unread"][0]["accounts"], 1);
 }
 
 /// A due schedule starts one review, however often it is looked at; when the accounts cannot be

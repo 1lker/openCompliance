@@ -2402,6 +2402,8 @@ pub async fn sampled_record(
         record.undoable = false;
         record.app_membership = None;
         record.closed_role = None;
+        // What was put on the list by mistake, and by whom, is not part of the sample.
+        record.vendor_changes.clear();
         record
             .samples
             .retain(|sample| sample.engagement_id == engagement);

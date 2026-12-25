@@ -218,8 +218,8 @@
     "none": "Kayıtlı tedarikçilerin hepsi bu listede.",
     "noMatch": "Aramanızla eşleşen tedarikçi yok.",
     "history": "Tedarikçi geçmişi",
-    "putOnBy": "{{person}} ekledi",
-    "takenOffBy": "{{person}} çıkardı"
+    "added": "{{name}} eklendi",
+    "takenOffTitle": "{{name}} çıkarıldı"
   },
   "newHires": {
     "title": "Yeni çalışanlar",
@@ -1478,7 +1478,10 @@
     "seenOn": "{{date}} tarihinde görüldü",
     "seenBetween": "{{from}} – {{until}} arasında görüldü",
     "inMonth": "{{month}} hesapları",
-    "partlyKnown": "{{month}} hakkında her şey bilinmiyor.",
+    "partlyKnown_one": "{{value}} sistemin {{month}} okumaları eksik.",
+    "partlyKnown_other": "{{value}} sistemin {{month}} okumaları eksik.",
+    "showDetails": "Ayrıntıları göster",
+    "access": "Erişim",
     "knownFrom": "{{date}} tarihinden beri biliniyor: {{systems}}.",
     "notRead": "{{from}} ile {{until}} arasında okunmadı: {{systems}}.",
     "notReadSince": "{{from}} tarihinden beri okunmadı: {{systems}}.",
@@ -1489,6 +1492,12 @@
     "firstRead": "İlk okuma {{date}}. Öncesi bilinmiyor.",
     "beganBetween": "{{from}} ile {{until}} arasında değişti",
     "notListed": "{{date}} okumasında artık listede yok",
+    "accountsUnread_one": "{{value}} hesap {{date}} tarihinden beri okunmuyor: {{systems}}.",
+    "accountsUnread_other": "{{value}} hesap {{date}} tarihinden beri okunmuyor: {{systems}}.",
+    "unreadSince": "{{date}} tarihinden beri okunmuyor",
+    "changedOrNotListed": "{{date}} okumasında değişmiş veya artık listede yok",
+    "renamedBetween": "Ad veya giriş adı {{from}} ile {{until}} arasında değişti",
+    "readAgain": "{{date}} tarihinde yeniden okundu. Öncesindeki süre bilinmiyor.",
     "connectionChanged": "{{date}} sonrasında başka bir bağlantıyla okundu",
     "gap": "{{from}} ile {{until}} arasında okunmadı. Bu süredeki değişikliklerin tarihi bilinmiyor.",
     "gapSince": "{{from}} tarihinden beri okunmadı."

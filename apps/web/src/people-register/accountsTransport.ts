@@ -63,6 +63,7 @@ function isPastAccount(value: unknown): value is PastAccount {
     && Array.isArray(value.roles) && value.roles.every((role) => typeof role === "string")
     && isOneOf(REACHES, value.reach) && typeof value.blocked === "boolean" && isNullableTime(value.notBefore)
     && isTimestamp(value.firstReadAt) && isTimestamp(value.lastReadAt) && isNullableTime(value.changedBy)
+    && isNullableTime(value.unreadSince)
     && typeof value.current === "boolean";
 }
 
@@ -72,6 +73,10 @@ function isGap(value: unknown): value is Schemas["SystemAccountGap"] {
 
 function isKnowledge(value: unknown): value is Schemas["SystemAccountKnowledge"] {
   return isRecord(value) && isNonBlankString(value.provider) && isTimestamp(value.since);
+}
+
+function isUnread(value: unknown): value is Schemas["UnreadSystemAccounts"] {
+  return isRecord(value) && isNonBlankString(value.provider) && isTimestamp(value.since) && isNonNegativeSafeInteger(value.accounts);
 }
 
 /** The body of a read under `/api/program/accounts`, once it is known to be this member's. */
@@ -111,13 +116,13 @@ export async function listPastAccounts(access: WorkspaceAccess, query: PastAccou
   if (query.onlyHigh) params.set("show", "high_access");
   if (query.system) params.set("provider", query.system);
   if (query.page > 1) params.set("page", String(query.page));
-  const { accounts, systems, gaps, total, unfiltered, page, pageSize } = await readScoped(access, `/history?${params}`, signal);
+  const { accounts, systems, gaps, unread, total, unfiltered, page, pageSize } = await readScoped(access, `/history?${params}`, signal);
   if (!Array.isArray(accounts) || !accounts.every(isPastAccount) || !Array.isArray(systems) || !systems.every(isKnowledge)
-    || !Array.isArray(gaps) || !gaps.every(isGap) || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(unfiltered)
+    || !Array.isArray(gaps) || !gaps.every(isGap) || !Array.isArray(unread) || !unread.every(isUnread) || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(unfiltered)
     || !isNonNegativeSafeInteger(page) || !isNonNegativeSafeInteger(pageSize)) {
     throw new Error("Invalid past accounts page");
   }
-  return { accounts, systems, gaps, total, unfiltered, page, pageSize };
+  return { accounts, systems, gaps, unread, total, unfiltered, page, pageSize };
 }
 
 /** Everything kept of one account, the latest first. `historyId` is any entry of it. */

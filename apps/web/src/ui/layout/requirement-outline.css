@@ -1,8 +1,10 @@
 /* RequirementOutline (ui/layout/RequirementOutline.tsx): a framework's requirements under their sections. */
 
+/* The rows' words start on the page title's edge; their fill reaches past it. */
 .oc-outline {
   container-type: inline-size;
   min-inline-size: 0;
+  margin-inline: calc(-1 * var(--spacing-3));
 }
 
 .oc-outline ul {

@@ -218,8 +218,8 @@
     "none": "Alle erfassten Anbieter stehen in dieser Liste.",
     "noMatch": "Kein Anbieter passt zu Ihrer Suche.",
     "history": "Anbieterverlauf",
-    "putOnBy": "Hinzugefügt von {{person}}",
-    "takenOffBy": "Entfernt von {{person}}"
+    "added": "{{name}} hinzugefügt",
+    "takenOffTitle": "{{name}} entfernt"
   },
   "newHires": {
     "title": "Neueinstellungen",
@@ -1478,7 +1478,10 @@
     "seenOn": "Gesehen am {{date}}",
     "seenBetween": "Gesehen {{from}} – {{until}}",
     "inMonth": "Konten im {{month}}",
-    "partlyKnown": "Über {{month}} ist nicht alles bekannt.",
+    "partlyKnown_one": "{{value}} System wurde im {{month}} nicht durchgehend gelesen.",
+    "partlyKnown_other": "{{value}} Systeme wurden im {{month}} nicht durchgehend gelesen.",
+    "showDetails": "Details anzeigen",
+    "access": "Zugriff",
     "knownFrom": "Bekannt ab {{date}}: {{systems}}.",
     "notRead": "Zwischen {{from}} und {{until}} nicht gelesen: {{systems}}.",
     "notReadSince": "Seit {{from}} nicht gelesen: {{systems}}.",
@@ -1489,6 +1492,12 @@
     "firstRead": "Zuerst gelesen {{date}}. Davor ist nichts bekannt.",
     "beganBetween": "Zwischen {{from}} und {{until}} geändert",
     "notListed": "Am {{date}} nicht mehr aufgeführt",
+    "accountsUnread_one": "{{value}} Konto wird seit {{date}} nicht mehr gelesen: {{systems}}.",
+    "accountsUnread_other": "{{value}} Konten werden seit {{date}} nicht mehr gelesen: {{systems}}.",
+    "unreadSince": "Seit {{date}} nicht mehr gelesen",
+    "changedOrNotListed": "Geändert oder nicht mehr aufgeführt am {{date}}",
+    "renamedBetween": "Name oder Login zwischen {{from}} und {{until}} geändert",
+    "readAgain": "Wieder gelesen {{date}}. Die Zeit davor ist nicht bekannt.",
     "connectionChanged": "Nach {{date}} über eine andere Verbindung gelesen",
     "gap": "Zwischen {{from}} und {{until}} nicht gelesen. Änderungen in dieser Zeit sind nicht datiert.",
     "gapSince": "Seit {{from}} nicht gelesen."

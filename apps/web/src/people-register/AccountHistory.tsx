@@ -18,6 +18,7 @@ export function AccountHistory({ access, historyId }: { access: WorkspaceAccess;
   const { t } = useTranslation("people");
   const query = useQuery(accountHistoryQuery(access, historyId));
   const entries = query.data?.entries ?? [];
+  const wasRenamed = new Set(entries.filter(({ account }) => account !== null).map(nameText)).size > 1;
   return (
     <PeekBlock title={t("accountHistory.history")}>
       {query.isPending ? (
@@ -29,7 +30,8 @@ export function AccountHistory({ access, historyId }: { access: WorkspaceAccess;
         <ContentStack>
           <DividerRows>
             {entries.map((entry, index) => (
-              <HistoryEntry key={entry.id} entry={entry} next={entries[index - 1]} />
+              <HistoryEntry key={entry.id} entry={entry} next={entries[index - 1]} previous={entries[index + 1]}
+                wasRenamed={wasRenamed} />
             ))}
           </DividerRows>
           {query.data?.gaps.map(({ from, until }) => (
@@ -45,11 +47,28 @@ export function AccountHistory({ access, historyId }: { access: WorkspaceAccess;
   );
 }
 
-/** `next` is the entry after it in time, which tells how it ended when both reads follow each other. */
-function HistoryEntry({ entry, next }: { entry: PastAccount; next: PastAccount | undefined }) {
+/** Whose account the system said it was. */
+function nameText({ account, displayName }: PastAccount): string {
+  return [displayName, account].filter((name, index, all) => name && all.indexOf(name) === index).join(" · ");
+}
+
+function hasSameAccess(one: PastAccount, other: PastAccount): boolean {
+  return one.blocked === other.blocked && one.roles.join("\n") === other.roles.join("\n");
+}
+
+/** `next` is the entry after it in time, which tells how it ended when both reads follow each other, and `previous` the one before. */
+function HistoryEntry({ entry, next, previous, wasRenamed }: {
+  entry: PastAccount;
+  next: PastAccount | undefined;
+  previous: PastAccount | undefined;
+  /** Whether the entries of the account name it differently, so each says its own name. */
+  wasRenamed: boolean;
+}) {
   const { t } = useTranslation("people");
+  const between = entry.notBefore && { from: formatDateTime(entry.notBefore), until: formatDateTime(entry.firstReadAt) };
   const end = entry.current || (next && next.firstReadAt === entry.changedBy) ? null
-    : entry.changedBy ? t("accountHistory.notListed", { date: formatDateTime(entry.changedBy) })
+    : entry.unreadSince ? t("accountHistory.unreadSince", { date: formatDateTime(entry.unreadSince) })
+    : entry.changedBy ? t(entry.account === null ? "accountHistory.changedOrNotListed" : "accountHistory.notListed", { date: formatDateTime(entry.changedBy) })
       : t("accountHistory.connectionChanged", { date: formatDateTime(entry.lastReadAt) });
   return (
     <TimelineEntry
@@ -59,9 +78,11 @@ function HistoryEntry({ entry, next }: { entry: PastAccount; next: PastAccount |
         <StatusMark form="plain" label={t(entry.blocked ? "accountList.blocked" : "accountList.highAccess")} />
       ) : undefined}
       meta={[
-        entry.notBefore
-          ? t("accountHistory.beganBetween", { from: formatDateTime(entry.notBefore), until: formatDateTime(entry.firstReadAt) })
-          : t("accountHistory.firstRead", { date: formatDateTime(entry.firstReadAt) }),
+        wasRenamed && entry.account !== null && <bdi key="name">{nameText(entry)}</bdi>,
+        between
+          ? t(previous && hasSameAccess(previous, entry) && previous.changedBy === entry.firstReadAt
+            ? "accountHistory.renamedBetween" : "accountHistory.beganBetween", between)
+          : t(previous ? "accountHistory.readAgain" : "accountHistory.firstRead", { date: formatDateTime(entry.firstReadAt) }),
         end,
       ]}
     />

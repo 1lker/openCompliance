@@ -218,8 +218,8 @@
     "none": "Alle vastgelegde leveranciers staan op deze lijst.",
     "noMatch": "Geen leverancier komt overeen met uw zoekopdracht.",
     "history": "Leveranciersgeschiedenis",
-    "putOnBy": "Toegevoegd door {{person}}",
-    "takenOffBy": "Verwijderd door {{person}}"
+    "added": "{{name}} toegevoegd",
+    "takenOffTitle": "{{name}} verwijderd"
   },
   "newHires": {
     "title": "Nieuwe medewerkers",
@@ -1478,7 +1478,10 @@
     "seenOn": "Gezien op {{date}}",
     "seenBetween": "Gezien {{from}} – {{until}}",
     "inMonth": "Accounts in {{month}}",
-    "partlyKnown": "Niet alles over {{month}} is bekend.",
+    "partlyKnown_one": "{{value}} systeem is niet heel {{month}} gelezen.",
+    "partlyKnown_other": "{{value}} systemen zijn niet heel {{month}} gelezen.",
+    "showDetails": "Details tonen",
+    "access": "Toegang",
     "knownFrom": "Bekend vanaf {{date}}: {{systems}}.",
     "notRead": "Niet gelezen tussen {{from}} en {{until}}: {{systems}}.",
     "notReadSince": "Niet gelezen sinds {{from}}: {{systems}}.",
@@ -1489,6 +1492,12 @@
     "firstRead": "Eerst gelezen op {{date}}. Van daarvoor is niets bekend.",
     "beganBetween": "Gewijzigd tussen {{from}} en {{until}}",
     "notListed": "Niet meer vermeld op {{date}}",
+    "accountsUnread_one": "{{value}} account wordt sinds {{date}} niet meer gelezen: {{systems}}.",
+    "accountsUnread_other": "{{value}} accounts worden sinds {{date}} niet meer gelezen: {{systems}}.",
+    "unreadSince": "Niet meer gelezen sinds {{date}}",
+    "changedOrNotListed": "Gewijzigd of niet meer vermeld op {{date}}",
+    "renamedBetween": "Naam of login gewijzigd tussen {{from}} en {{until}}",
+    "readAgain": "Opnieuw gelezen op {{date}}. De tijd ervoor is niet bekend.",
     "connectionChanged": "Na {{date}} via een andere verbinding gelezen",
     "gap": "Niet gelezen tussen {{from}} en {{until}}. Wijzigingen in die tijd hebben geen datum.",
     "gapSince": "Niet gelezen sinds {{from}}."

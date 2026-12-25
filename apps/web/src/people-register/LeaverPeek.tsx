@@ -26,6 +26,7 @@ import { formatDate } from "../ui/format";
 import { ContentStack, DividerRows, Facts, InlineFacts, ListRow, PageFailure, RowGroup, RowGroups, Rows, TimelineEntry } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -387,15 +388,16 @@ export default function LeaverPeek({
                           : [];
                     // Only a service account's kind stands by its name: the others' names already say what they are.
                     const scope = item.kind === "service_account" ? KIND_LABEL.service_account : item.targetName;
+                    const name = (
+                      <>
+                        <bdi>{item.name}</bdi>
+                        {scope && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{scope}</bdi></Text>}
+                      </>
+                    );
                     return (
                       <ListRow
                         key={item.key}
-                        title={(
-                          <>
-                            <bdi>{item.name}</bdi>
-                            {scope && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{scope}</bdi></Text>}
-                          </>
-                        )}
+                        title={item.kind === "checklist" ? name : <Mark kind="connector" id={item.provider} inline lazy>{name}</Mark>}
                         meta={sharedReason && unverified.includes(item) ? undefined : <InlineFacts items={item.kind === "checklist"
                           ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
                             item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]
@@ -428,9 +430,9 @@ export default function LeaverPeek({
                   {record.vendorChanges.map(({ name, added, by, at }) => (
                     <TimelineEntry
                       key={`${at} ${name}`}
-                      title={<bdi>{name}</bdi>}
+                      title={<bdi>{t(added ? "leaverVendors.added" : "leaverVendors.takenOffTitle", { name })}</bdi>}
                       meta={[
-                        t(added ? "leaverVendors.putOnBy" : "leaverVendors.takenOffBy", { person: personFact(by) }),
+                        <bdi key="by">{personFact(by)}</bdi>,
                         <DateText key="at" value={at} withTime />,
                       ]}
                     />

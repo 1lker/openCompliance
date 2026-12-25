@@ -27,14 +27,14 @@ An erased person's closed accounts are deleted from the list. An account the sys
 
 ### Who had access in a past month
 
-To see who was an administrator in May, choose that month instead of **Now**, and **High access**. The list shows what each system said about its accounts then. An account whose roles changed in the month has one entry for each. **History** in an account's side panel shows all its entries.
+To see who was an administrator in May, choose that month instead of **Now**, and **High access**. The list shows what each system said about its accounts then. An account whose roles, name or login changed in the month has one entry for each, under the name it had then. **History** in an account's side panel shows all its entries.
 
 - **From when on.** The history starts with the last complete read before the update that added it. No earlier month can be chosen, and a system connected later is known from its own first read.
 - **What a date means.** The systems are read once a day, so a change lies between two reads, and the panel gives both. An entry says what the reads found, not what was true between them.
-- **Missing reads.** When a system was not read for more than 36 hours, the page names the system and the dates. A month begins with what the last read before it found.
+- **Missing reads.** When a system was not read for more than 36 hours, the page names the system and the dates. A month begins with what the last read before it found. Accounts that a system's reads no longer cover, such as those of an AWS account taken out of the connection, are named as not read any more, never as closed.
 - **After a new connection.** What an earlier connection read stays in the history, also when the system is no longer connected.
 - **How long.** An entry is kept for three years after the last read that found it. An open legal hold on people's records keeps all of them.
-- **Erased people.** Their name, login and roles go from the history when their account goes from the list. How far the access reached and when stays, as **Erased person**, so the count of people with high access in a month still holds.
+- **Erased people.** Their name, login and roles go from every earlier entry of their accounts at once, also under an older name, and from the present one when the account changes or goes from the list. How far the access reached and when stays, as **Erased person**, so the count of people with high access in a month still holds.
 
 Months are counted in UTC, and a person's name is the one in People today.
 

@@ -1872,6 +1872,10 @@ async fn erase_person_details(
     .map_err(database_unavailable)?;
     // What the connected systems list of a leaver goes too: at once where the access ended, and an
     // account a system still lists goes once it does not.
+    let of_other = format!(
+        "(other.active OR other.details_erased_at IS NULL) AND {}",
+        SYSTEM_ACCOUNT.replace("person.", "other.")
+    );
     let accounts = format!(
         "account.workspace_id = person.workspace_id
          AND person.workspace_id = $1 AND person.id = $2 AND NOT person.active
@@ -1879,9 +1883,16 @@ async fn erase_person_details(
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-               AND (other.active OR other.details_erased_at IS NULL) AND {})",
-        SYSTEM_ACCOUNT.replace("person.", "other.")
+               AND {of_other})"
     );
+    system_account_history::mark_erased(
+        &mut *connection,
+        workspace_id,
+        person_id,
+        &accounts,
+        &of_other,
+    )
+    .await?;
     for statement in [
         format!(
             "DELETE FROM system_accounts account USING policy_directory_people person
@@ -1889,10 +1900,6 @@ async fn erase_person_details(
         ),
         format!(
             "UPDATE system_accounts account SET erased_person_id = person.id
-             FROM policy_directory_people person WHERE {accounts}"
-        ),
-        format!(
-            "UPDATE system_account_history account SET erased_person_id = person.id
              FROM policy_directory_people person WHERE {accounts}"
         ),
     ] {

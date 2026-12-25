@@ -14,3 +14,7 @@ export function released(version) {
   for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] < b[i];
   return true;
 }
+
+// Whether a release newer than `version` is out. What main gained after a release is described only
+// from then on, whatever number the next release gets.
+export const releasedAfter = (version) => version !== release && released(version);

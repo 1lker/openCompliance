@@ -441,6 +441,7 @@ mod tests {
         review_failure: Option<SourceError>,
     ) -> Capture {
         Capture {
+            server: None,
             repository_id: Some(id(repository_id)),
             snapshot: ApprovalSnapshot {
                 author_id: Some(id(1)),

@@ -3,11 +3,12 @@
 // `requirements` counts the mappable requirements in the pack (sections excluded).
 // `since` names the release that first ships a pack merged after the last release; the site lists
 // it only once that release is out, so it never offers a pack the install commands do not install.
-import { released } from "./release.mjs";
+// A pack that changes on main between releases keeps the count of the last release until the next one.
+import { released, releasedAfter } from "./release.mjs";
 
 const all = [
   { name: "SOC 2", detail: "All five Trust Services Categories, 2017 criteria", region: "Global", requirements: 61, page: "/soc-2" },
-  { name: "ISO/IEC 27001", detail: "2022 edition, clauses 4 to 10 and all 93 Annex A controls", region: "Global", requirements: 118, page: "/iso-27001" },
+  { name: "ISO/IEC 27001", detail: "2022 edition, clauses 4 to 10 and all 93 Annex A controls", region: "Global", requirements: releasedAfter("0.3.1") ? 118 : 100, page: "/iso-27001" },
   { name: "GDPR", detail: "Regulation (EU) 2016/679", region: "EU", requirements: 43, page: "/gdpr" },
   { name: "HIPAA Security Rule", detail: "45 CFR Part 164, Subpart C", region: "US", requirements: 74, page: "/hipaa" },
   { name: "EU AI Act", detail: "Regulation (EU) 2024/1689 as amended in 2026", region: "EU", requirements: 178, page: "/ai-compliance" },
@@ -15,7 +16,7 @@ const all = [
   { name: "NIS2", detail: "Directive (EU) 2022/2555 and Implementing Regulation 2024/2690", region: "EU", requirements: 258, page: "/nis2" },
   { name: "DORA", detail: "Regulation (EU) 2022/2554 and its technical standards", region: "EU", requirements: 174, page: "/dora" },
   { name: "NIST CSF 2.0", detail: "6 Functions, 22 Categories, 106 Subcategories", region: "US", requirements: 106, page: "/nist-csf" },
-  { name: "KVKK", detail: "Law No. 6698 and its binding regulations", region: "Türkiye", requirements: 65, page: "/kvkk" },
+  { name: "KVKK", detail: "Law No. 6698 and its binding regulations", region: "Türkiye", requirements: releasedAfter("0.3.1") ? 65 : 61, page: "/kvkk" },
   { name: "NIST SP 800-53 Rev. 5", detail: "Release 5.2.0 with SP 800-53B baselines", region: "US", requirements: 1014 },
   { name: "NIST SP 800-171 Rev. 3", detail: "Protecting controlled unclassified information", region: "US", requirements: 97 },
   { name: "CMMC 2.0", detail: "Levels 1, 2 and 3", region: "US", requirements: 149, page: "/cmmc" },

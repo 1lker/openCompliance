@@ -21,6 +21,7 @@ import {
   FilterBar,
   FilterFooter,
   FilterSelector,
+  FoldedRows,
   InlineFacts,
   Notice,
   PageFailure,
@@ -29,7 +30,7 @@ import {
   RowSummary,
   TightStack,
 } from "../ui/layout";
-import { FactLines, PersonTitle } from "../ui/layout/RowFacts";
+import { PersonTitle } from "../ui/layout/RowFacts";
 import { TextLink } from "../ui/layout/TextLink";
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -68,9 +69,11 @@ function SeenText({ account }: { account: PastAccount }) {
 }
 
 /** What the month's list cannot say: systems first read later, and times without a complete read. Systems with the same dates share a line. */
-function unknownLines(page: PastAccountsPage, month: string): string[] {
-  const lines = new Map<string, { providers: string[]; line: (systems: string) => string }>();
-  const add = (key: string, provider: string, line: (systems: string) => string) => {
+function unknownTimes(page: PastAccountsPage, month: string): { systems: number; gaps: string[]; since: string[] } {
+  type Lines = Map<string, { providers: string[]; line: (systems: string) => string }>;
+  const missing: Lines = new Map();
+  const first: Lines = new Map();
+  const add = (lines: Lines, key: string, provider: string, line: (systems: string) => string) => {
     const known = lines.get(key);
     if (known) known.providers.push(provider);
     else lines.set(key, { providers: [provider], line });
@@ -78,17 +81,29 @@ function unknownLines(page: PastAccountsPage, month: string): string[] {
   for (const { provider, from, until } of page.gaps) {
     const start = formatDate(from);
     const end = until && formatDate(until);
-    add(`gap ${start} ${end ?? ""}`, provider, (systems) => (end
+    add(missing, `gap ${start} ${end ?? ""}`, provider, (systems) => (end
       ? translate("accountHistory.notRead", { from: start, until: end, systems })
       : translate("accountHistory.notReadSince", { from: start, systems })));
+  }
+  for (const { provider, since, accounts } of page.unread) {
+    const date = formatDate(since);
+    add(missing, `unread ${provider} ${since}`, provider, (systems) => translate("accountHistory.accountsUnread", {
+      count: accounts, value: inlineCount(accounts), date, systems,
+    }));
   }
   // The latest first read last: about those systems the month says the least.
   for (const { provider, since } of [...page.systems].sort((one, other) => one.since.localeCompare(other.since))) {
     if (since <= `${month}-01T00:00:00Z`) continue;
     const date = formatDate(since);
-    add(`since ${date}`, provider, (systems) => translate("accountHistory.knownFrom", { date, systems }));
+    add(first, `since ${date}`, provider, (systems) => translate("accountHistory.knownFrom", { date, systems }));
   }
-  return [...lines.values()].map(({ providers, line }) => line(listText([...new Set(providers)].map(systemName))));
+  const texts = (lines: Lines) => [...lines.values()]
+    .map(({ providers, line }) => line(listText([...new Set(providers)].map(systemName))));
+  return {
+    systems: new Set([...missing.values(), ...first.values()].flatMap(({ providers }) => providers)).size,
+    gaps: texts(missing),
+    since: texts(first),
+  };
 }
 
 /**
@@ -117,7 +132,8 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
   const peekIndex = route.peek ? accounts.findIndex(({ id }) => id === route.peek) : -1;
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
   const countText = data ? t("accountHistory.entries", { count: data.total, value: inlineCount(data.total) }) : undefined;
-  const unknown = data ? unknownLines(data, month) : [];
+  const unknown = data ? unknownTimes(data, month) : { systems: 0, gaps: [], since: [] };
+  const hasBlocked = accounts.some((account) => account.blocked);
   const since = systems.map((system) => system.since).sort()[0] ?? null;
 
   const columns: TableColumn<PastAccount>[] = [{
@@ -140,10 +156,11 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
           </Link>
         )}
         status={account.blocked ? <StatusMark form="plain" label={t("accountList.blocked")} /> : null}
+        statusSize={hasBlocked ? undefined : "none"}
         columns={[
-          { key: "system", size: "phrase", content: <Mark kind="connector" id={account.provider} inline lazy>{systemName(account.provider)}</Mark> },
-          { key: "role", size: "phrase", content: <FactLines lines={[account.reach === "high" && t("accountList.highAccess"), <bdi key="roles">{rolesText(account)}</bdi>]} /> },
-          { key: "seen", size: "phrase", content: <SeenText account={account} /> },
+          { key: "system", size: "detail", content: <Mark kind="connector" id={account.provider} inline lazy>{systemName(account.provider)}</Mark> },
+          { key: "role", size: "detail", content: <InlineFacts items={[account.reach === "high" && t("accountList.highAccess"), <bdi key="roles">{rolesText(account)}</bdi>]} /> },
+          { key: "seen", size: "time", content: <SeenText account={account} /> },
         ]}
         meta={<InlineFacts items={[
           systemName(account.provider),
@@ -175,7 +192,7 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
         />
         <MonthSelector month={month} since={since} onChange={(next) => onNavigate({ month: next, ...FIRST_PAGE })} />
         <FilterSelector
-          label={t("accountList.show")}
+          label={t("accountHistory.access")}
           isLabelHidden
           options={PAST_FILTERS.map((value) => ({
             value, label: t(value === "open" ? "accountHistory.everyAccount" : "accountList.highAccess"),
@@ -200,9 +217,16 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
       {query.isError && data ? (
         <PageFailure kind="refresh" title={t("accountHistory.couldNotRefresh")} loadedAt={query.dataUpdatedAt || undefined}
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
-      ) : unknown.length > 0 && (
-        <Notice status="info" title={t("accountHistory.partlyKnown", { month: monthText(month) })}>
-          <TightStack>{unknown.map((line) => <Text key={line}>{line}</Text>)}</TightStack>
+      ) : unknown.systems > 0 && (
+        <Notice status="info" title={t("accountHistory.partlyKnown", { count: unknown.systems, value: inlineCount(unknown.systems), month: monthText(month) })}>
+          <TightStack>
+            {unknown.gaps.map((line) => <Text key={line}>{line}</Text>)}
+            {unknown.since.length > 0 && (
+              <FoldedRows label={t("accountHistory.showDetails")}>
+                <TightStack>{unknown.since.map((line) => <Text key={line}>{line}</Text>)}</TightStack>
+              </FoldedRows>
+            )}
+          </TightStack>
         </Notice>
       )}
       {query.isPending ? (
@@ -221,7 +245,7 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
             { key: "system", label: t("accountList.system") },
             { key: "role", label: t("accountList.role") },
             { key: "seen", label: t("accountHistory.seen") },
-            { key: "status", label: t("accountList.state") },
+            ...(hasBlocked ? [{ key: "status", label: t("accountList.state") }] : []),
           ]}
           isOneColumnList
           pagination={(

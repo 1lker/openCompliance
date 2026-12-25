@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 
 use crate::access::Role;
 
+/// How the screens name a member who has no display name.
+pub const NAME_NOT_SET: &str = "Name not set";
+
 /// A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
 /// the member never set one.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -33,6 +36,14 @@ impl PersonRef {
             &self.id
         } else {
             &self.display_name
+        }
+    }
+
+    /// The name, or [`NAME_NOT_SET`] when none is recorded, for a list a person downloads.
+    pub fn name_or_not_set(&self) -> &str {
+        match self.display_name.trim() {
+            "" => NAME_NOT_SET,
+            name => name,
         }
     }
 }

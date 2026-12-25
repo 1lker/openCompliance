@@ -27,6 +27,9 @@ const READ_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How long after a failed read a system is tried again.
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 
+/// How often the history of a system that is not connected is looked through for what is too old.
+const TIDY_EVERY: Duration = Duration::from_secs(60 * 60);
+
 /// How long one server has a system to itself. Longer than an access review source may take.
 const LEASE: Duration = Duration::from_secs(10 * 60);
 
@@ -147,7 +150,29 @@ async fn read_one(
     {
         Source::Connected(reader) => reader,
         Source::NotConnected => {
-            remove_dropped(&mut tx, workspace, provider, false).await?;
+            // Most looks find nothing to remove, and leave the history alone.
+            let has_work = sqlx::query(
+                "UPDATE system_account_sources source
+                 SET next_read_at = statement_timestamp() + make_interval(secs => $3)
+                 WHERE (workspace_id, provider) = ($1, $2)
+                   AND (next_read_at <= statement_timestamp() OR EXISTS (
+                       SELECT 1 FROM system_accounts account
+                       WHERE (account.workspace_id, account.provider)
+                             = (source.workspace_id, source.provider)
+                         AND (account.superseded_at IS NOT NULL
+                              OR account.erased_person_id IS NOT NULL)))",
+            )
+            .bind(workspace)
+            .bind(provider.as_str())
+            .bind(TIDY_EVERY.as_secs_f64())
+            .execute(&mut *tx)
+            .await
+            .map_err(database_unavailable)?
+            .rows_affected()
+                > 0;
+            if has_work {
+                remove_dropped(&mut tx, workspace, provider, false).await?;
+            }
             return tx.commit().await.map_err(database_unavailable);
         }
         Source::Unreadable => {
