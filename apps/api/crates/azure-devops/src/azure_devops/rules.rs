@@ -184,6 +184,10 @@ pub(crate) fn coverage_from_source_error(err: &SourceError) -> (CoverageReason, 
             CoverageReason::SourceUnavailable,
             "Azure DevOps resource was not found (HTTP 404)".to_owned(),
         ),
+        SourceError::BranchNotFound => (
+            CoverageReason::NotStated,
+            "The branch set as the production branch does not exist in the repository".to_owned(),
+        ),
         SourceError::InvalidResponse { detail } | SourceError::Unavailable { detail } => {
             (CoverageReason::SourceUnavailable, detail.clone())
         }

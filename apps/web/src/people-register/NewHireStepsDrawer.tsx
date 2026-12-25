@@ -160,7 +160,8 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
           </Rows>
         </PeekBlock>
         <PeekBlock
-          title={t("newHires.teamSteps", { value: inlineCount(team.length) })}
+          title={t("newHires.teamSteps")}
+          count={team.length}
           actions={<Button label={t("newHires.addStep")} variant="secondary" onClick={() => start({ kind: "add" })} />}
         >
           {team.length === 0 ? (
@@ -241,7 +242,6 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
           <DateField label={t("newHires.appliesFrom")} status={missingStatus("appliesFrom")} labelTooltip={t("newHires.appliesFromHint")} value={appliesFrom}
             onChange={change(setAppliesFrom)} isDisabled={save.isPending} />
           <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")}
-            description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
             value={required} onChange={change(setRequired)} isDisabled={save.isPending} />
         </FormDrawer>
       </OverlayPresence>

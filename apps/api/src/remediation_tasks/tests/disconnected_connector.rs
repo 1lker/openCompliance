@@ -433,6 +433,17 @@ async fn a_failure_over_without_proof_hides_no_later_one(f: &DisconnectedFixture
         .await;
     assert_eq!(status, StatusCode::OK, "{due}");
     assert_eq!(of_check(second.clone()).await.len(), 1);
+    let (status, listed) = f
+        .call(
+            &format!("/api/remediations?checkId={second}"),
+            operator,
+            None,
+        )
+        .await;
+    assert_eq!(
+        (status, &listed["takesTask"]),
+        (StatusCode::OK, &json!(true))
+    );
 
     let mut tx = f.pool.begin().await.unwrap();
     for (check, closures) in [(&first, 1), (&second, 0)] {
@@ -443,6 +454,76 @@ async fn a_failure_over_without_proof_hides_no_later_one(f: &DisconnectedFixture
         assert!(found.iter().all(|closure| {
             closure.connector_disconnected_at.is_none() && closure.resources_left_out_at.is_some()
         }));
+    }
+    drop(tx);
+
+    // A run with nothing to test ends a failure only when it left out what had failed: `server`
+    // failed and another one was left out, or the service it uses failed and both runs left it out.
+    let trial: i64 =
+        sqlx::query_scalar("SELECT id FROM assets WHERE workspace_id = $1 AND name = 'trial'")
+            .bind(w)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    for (target, failing, alone, first_left_out, discovered_days_ago) in [
+        ("T02", json!([{"id": "server"}]), false, false, 20),
+        ("T03", json!([]), true, true, 1),
+    ] {
+        let run = |days: i64, outcome| {
+            f.record_rule_run(
+                rule,
+                target,
+                "Northwind",
+                Utc::now() - Duration::days(days),
+                outcome,
+            )
+        };
+        let old = run(20, Outcome::Failed).await;
+        let untested = run(15, Outcome::NotApplicable).await;
+        let new = run(1, Outcome::Failed).await;
+        sqlx::query(
+            "UPDATE connector_check_records
+             SET record = jsonb_set(record, '{failingResources}', $2)
+             WHERE workspace_id = $1 AND check_id IN ($3, $4)",
+        )
+        .bind(w)
+        .bind(&failing)
+        .bind(&old)
+        .bind(&new)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        let mut left_out = vec![(&untested, alone), (&new, false)];
+        if first_left_out {
+            left_out.push((&old, alone));
+        }
+        for (check, alone) in left_out {
+            sqlx::query(
+                "INSERT INTO connector_check_left_out
+                     (workspace_id, check_id, asset_id, event_id, alone, failed)
+                 SELECT workspace_id, $2, asset_id, id, $4,
+                        CASE WHEN $2 = $5 AND NOT $4 THEN '[\"other\"]'::jsonb ELSE '[]' END
+                 FROM asset_events WHERE (workspace_id, asset_id) = ($1, $3)",
+            )
+            .bind(w)
+            .bind(check)
+            .bind(trial)
+            .bind(alone)
+            .bind(&untested)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+        let (status, due) = f
+            .call(
+                &format!("/api/remediations/due-dates?sourceKind=connector_check&sourceId={new}"),
+                operator,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{due}");
+        let discovered = (Utc::now() - Duration::days(discovered_days_ago)).date_naive();
+        assert_eq!(due["discoveredOn"], json!(discovered), "{target}");
     }
 }
 
@@ -510,6 +591,13 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
     assert_eq!(
         (status, due_refused["error"].as_str()),
         (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+    let (status, listed) = f
+        .call(&format!("/api/remediations?checkId={c1}"), &operator, None)
+        .await;
+    assert_eq!(
+        (status, &listed["takesTask"]),
+        (StatusCode::OK, &json!(false))
     );
     let (status, dup_refused) = f
         .call(

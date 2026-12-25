@@ -38,9 +38,9 @@
     "answered_one": "{{total}} demande de suivi avec réponse",
     "answered_other": "{{total}} demandes de suivi avec réponse",
     "answered_many": "{{total}} demandes de suivi avec réponse",
-    "waiting_one": "{{total}} demande de suivi en attente d’un opérateur",
-    "waiting_other": "{{total}} demandes de suivi en attente d’un opérateur",
-    "waiting_many": "{{total}} demandes de suivi en attente d’un opérateur",
+    "waiting_one": "{{total}} demande de suivi en attente de l’entreprise",
+    "waiting_other": "{{total}} demandes de suivi en attente de l’entreprise",
+    "waiting_many": "{{total}} demandes de suivi en attente de l’entreprise",
     "showing_one": "{{total}} vérification affichée, la plus récente en premier pour chaque résultat",
     "showing_other": "{{total}} vérifications affichées, les plus récentes en premier pour chaque résultat",
     "showing_many": "{{total}} vérifications affichées, les plus récentes en premier pour chaque résultat",
@@ -879,6 +879,7 @@
     "openTailscale": "Ouvrir Tailscale",
     "openAuth0": "Ouvrir Auth0",
     "openPersonio": "Ouvrir Personio",
+    "openHibob": "Ouvrir HiBob",
     "openOci": "Ouvrir OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, clés API, stockage, Audit et Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Ouvrir PostHog",
     "posthogResources": "Paramètres de l’organisation et du projet",
@@ -994,6 +996,7 @@
     "theServerSetsOneOfTheseSettings": "Un de ces paramètres est défini sur le serveur. Modifiez-le sur le serveur.",
     "triedAfterSave": "L’enregistrement remplace la connexion en service. La prochaine exécution montre si la nouvelle fonctionne.",
     "enterTheSecretAgainForTheNewAddress": "L’adresse a changé. Saisissez de nouveau le jeton ou la clé pour la nouvelle adresse.",
+    "hibobNeedsToken": "Chaque utilisateur de service a son propre jeton. Saisissez aussi le jeton du nouvel utilisateur de service.",
     "enterTheSecretAgainForTheNewCertificate": "L’autorité de certification a changé. Saisissez de nouveau le jeton ou la clé.",
     "theServerHasNoEncryptionSecretSo": "Le serveur ne peut pas conserver de clés sans secret de chiffrement. Définissez-en d’abord un sur le serveur.",
     "thisServerDoesNotConnectRealAccounts": "Ce serveur ne permet pas de connecter de comptes réels.",
@@ -1266,7 +1269,7 @@
     "taskClosedByDecision": "Tâche clôturée sur décision",
     "nothingLeftToAssign": "Le problème a été corrigé ou fermé pendant votre choix. Fermez ce formulaire pour voir l’état actuel.",
     "takesNoTask": "Il n’y a plus rien à attribuer ici",
-    "takesNoTaskReason": "Un résultat plus récent a peut-être remplacé celui-ci, ou sa correction est peut-être déjà fermée.",
+    "takesNoTaskReason": "Un résultat plus récent a peut-être remplacé celui-ci, sa correction est peut-être déjà fermée ou sa source n’est peut-être plus lue.",
     "openedMeanwhile": "Quelqu’un a ouvert cette tâche pendant votre choix. L’enregistrement la confie à la personne que vous avez choisie.",
     "openedForSameOwner": "Quelqu’un a ouvert cette tâche pour la même personne pendant votre choix. Il n’y a plus rien à enregistrer.",
     "theDueDateWasFixedWhenThe": "L’échéance a été fixée à l’enregistrement de la tâche et ne peut plus être modifiée.",
@@ -1966,6 +1969,14 @@
         "label": "Secret client",
         "hint": "Secret API de l’intégration personnalisée avec accès en lecture à Employees"
       },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID de l’utilisateur de service",
+        "hint": "Dans HiBob, sous Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Jeton de l’utilisateur de service",
+        "hint": "HiBob l’affiche une seule fois, à la création de l’utilisateur de service"
+      },
       "POSTHOG_URL": {
         "label": "Adresse PostHog",
         "hint": "Laissez vide pour US Cloud. Utilisez https://eu.posthog.com pour EU Cloud ou votre origine HTTPS publique. Saisissez de nouveau la clé si vous changez l’adresse."
@@ -2254,7 +2265,7 @@
     },
     "showOnly": "Afficher un seul état",
     "working": "Fonctionne",
-    "inBothLists": "Dans les deux listes : {{names}}",
+    "inBothLists": "Dans les deux listes : {{names}}",
     "nothingIsReadUntilConnected": "Rien n’est lu dans {{name}} tant qu’un administrateur ne l’a pas connecté."
   },
   "providers": {
@@ -2916,6 +2927,9 @@
       "application": "Application",
       "applicationClientID": "ID client de l’application",
       "approval": "Approbation",
+      "approvalLink": "Lien vers l’approbation",
+      "approvalLinkHint": "Où la modification a été approuvée, par exemple dans un commentaire ou un ticket.",
+      "approvalLinkInvalid": "Saisissez une adresse https complète.",
       "approved": "Approuvé",
       "approvedBy": "Approuvé par",
       "approvedBy2": "Approuvé par {{v0}}",
@@ -2982,7 +2996,7 @@
       "emergencyChangeLabelIsSetSetARetrospective": "L’étiquette d’urgence {{v0}} n’a pas de délai d’approbation.",
       "emergencyChangeSettings2": "Paramètres des changements urgents",
       "emergencyChangeSettingsCouldNotBeLoaded": "Impossible de charger les paramètres des changements urgents",
-      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Étiquette d’urgence {{v0}} : approbation sous {{v1}} après la mise en œuvre",
+      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Étiquette d’urgence {{v0}} : approbation sous {{v1}} après la mise en œuvre",
       "enableSchedule": "Activer la planification",
       "enableScheduledCollection": "Activer la collecte planifiée",
       "encrypted": "Chiffré",
@@ -3073,6 +3087,7 @@
       "on": "sur",
       "onTheServerThenRunAgain": "sur le serveur, puis relancez l’exécution.",
       "open": "Écarts ouverts : {{v0}}",
+      "openApproval": "Ouvrir l’approbation",
       "openCheck": "Ouvrir la vérification",
       "openConnectors": "Ouvrir les connecteurs",
       "or": "ou",
@@ -4067,6 +4082,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Une collecte GitLab est déjà en cours.",
+      "approverNotNamed": "Approbateur non indiqué",
       "aPrivateCABundleIsCurrentlyStoredOn": "Un ensemble de certificats d’autorité privée est stocké sur le serveur. Collez à nouveau les certificats PEM pour vérifier ou reconnecter une instance autogérée qui en dépend.",
       "aSelectedGitLabProjectCouldNotBeReached": "Impossible de joindre un projet GitLab sélectionné",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "Déjà connecté à {{v0}}. Déconnectez-vous avant de vous connecter à {{v1}}.",
@@ -4259,7 +4275,6 @@
       "unnamedToken": "Jeton sans nom",
       "unsetOnGitLab": "Non défini dans GitLab",
       "useCharactersOrFewer": "Utilisez {{v0}} caractères maximum.",
-      "verifiedApprover": "Approbateur vérifié",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Vérifie l’accès du jeton en temps réel et enregistre votre décision pour {{v0}}.",
       "verifiesTheServerManagedReadApiTokenAnd": "Vérifie le jeton read_api conservé sur le serveur et détecte les projets accessibles. Ce formulaire ne demande aucun jeton.",
       "verifyGitLabConnection": "Vérifier la connexion à GitLab",
@@ -4675,7 +4690,7 @@
       "accessGrantedStatuses": "Statuts d’octroi d’accès",
       "accessRequestIssueTypes": "Types de tickets de demande d’accès",
       "allIssueTypes": "Tous les types de tickets",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Les approbations nécessitent Jira Service Management ; celles des changements, Premium ou Enterprise.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Les approbations nécessitent Jira Service Management ; celles des changements, Premium ou Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Les statuts d’approbation et d’octroi d’accès se chevauchent",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Chevauchement des statuts d’approbation et d’octroi d’accès lors de la dernière exécution",
       "approvedAndImplementedStatusesOverlap": "Les statuts d’approbation et de mise en œuvre se chevauchent",
@@ -4750,7 +4765,7 @@
       "updateJiraCloudChangeAndAccessRequestTest": "Modifier les paramètres des tests de changement et de demande d’accès Jira Cloud",
       "workflowTransition": "Transition du flux de travail",
       "jiraCloudSiteDidNotAnswer": "Jira Cloud n'a pas répondu",
-      "jiraCloudSiteDidNotAnswerDescription": "Si Jira affiche « Product has been deactivated », réactivez-le dans Atlassian Administration."
+      "jiraCloudSiteDidNotAnswerDescription": "Si Jira affiche « Product has been deactivated », réactivez-le dans Atlassian Administration."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "La MFA est configurée pour les utilisateurs actifs",

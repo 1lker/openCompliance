@@ -835,6 +835,39 @@
     "personioDeniedHint": "Hiçbir veri okunamadı. Kimlik bilgisi silinmiş veya gizli anahtarı yeniden oluşturulmuş olabilir. İstemci kimliğini kontrol edin, gizli anahtarı güncelleyin ve tekrar çalıştırın.",
     "personioOffline": "Personio’ya ulaşılamadı",
     "personioOfflineHint": "Hiçbir veri okunamadı. api.personio.de adresine bu sunucudan erişilebildiğini doğrulayıp tekrar çalıştırın.",
+    "hibobPeople": "HiBob kişileri",
+    "hibobTitle": "Kişi listesi",
+    "hibobPerson": "Kişi",
+    "hibobStatus": "HiBob’daki durum",
+    "hibobFailed": "Son çalıştırmada kişiler okunamadı.",
+    "hibobLatest": "Son çalıştırmadaki kişiler",
+    "hibobComplete": "İş e-postası kayıtlı",
+    "hibobMissingEmail": "İş e-postası yok",
+    "hibobWithoutEmail_one": "{{count}} kişinin iş e-postası yok",
+    "hibobWithoutEmail_other": "{{count}} kişinin iş e-postası yok",
+    "hibobPersonId": "HiBob kişi kimliği",
+    "hibobHowToFix": "Nasıl düzeltilir",
+    "hibobUndecided": "Karar verilemedi",
+    "hibobNotStarted": "Henüz başlamadı",
+    "hibobLeft": "Ayrıldı",
+    "hibobNoPeople": "HiBob son çalıştırmada hiç kişi bildirmedi.",
+    "hibobNoEmail": "İş e-postası yok",
+    "hibobRule": "HiBob kişi listesi eksiksiz",
+    "hibobServiceUser": "Hizmet kullanıcısı kimliği",
+    "hibobNoOneLeft": "Henüz kimse ayrılmadı",
+    "hibobSetup": "HiBob’da bir hizmet kullanıcısı (service user) oluşturun. İzin grubunda ayrılan kişiler dahil yalnızca Email, Lifecycle status, Start date ve Termination date alanlarını görüntüleme izni verin. Kimliğini ve belirtecini buraya girin. Düzenleme izni ya da maaş veya sağlık verisi erişimi asla vermeyin.",
+    "hibobAccess": "Hizmet kullanıcısının görüntüleyebilmesi gereken alanlar ve son çalıştırmada görüp göremediği.",
+    "hibobRefused": "Hizmet kullanıcısı bu alanları görüntüleyene kadar liste testi yetersiz kanıt kaydeder.",
+    "hibobSecretHint": "Hiçbir veri okunamadı. Sunucudaki dosyanın, hizmet kullanıcısının belirtecini içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
+    "hibobDenied": "HiBob hizmet kullanıcısını reddetti",
+    "hibobDeniedHint": "Hiçbir veri okunamadı. Hizmet kullanıcısı silinmiş veya belirteci değiştirilmiş olabilir. Hizmet kullanıcısı kimliğini kontrol edin, belirteci güncelleyin ve tekrar çalıştırın.",
+    "hibobOffline": "HiBob’a ulaşılamadı",
+    "hibobOfflineHint": "Hiçbir veri okunamadı. api.hibob.com adresine bu sunucudan erişilebildiğini doğrulayıp tekrar çalıştırın.",
+    "hibobNoLeavers": "HiBob ayrılan kimseyi göstermedi",
+    "hibobNoLeaversHint": "Kişi listesi yayımlanmadı. Bu yüzden ayrılan kişilerin hesaplarını arayan testler ile tarama ve eğitim testleri karar veremez.",
+    "hibobNoLongerShown": "HiBob önceki bir çalıştırmada okunan kişileri artık göstermiyor",
+    "hibobNoLongerShownHint": "Bu kişiler ayrılmış olabilir. Kişi listesi yayımlanmadı.",
+    "hibobStatusOpenHint": "Bu kişiler ayrılmış olabilir. Kişi listesinde durumları bilinmiyor olarak yer alıyorlar; iş e-postası artık başkasında olanlar listede yoktur.",
     "members": "Üyeler",
     "spaces": "Alanlar",
     "space": "Alan",
@@ -1335,6 +1368,14 @@
       "status_unknown": "Durum tanınmadı",
       "out_of_scope": "Pasif, kapsam dışı"
     },
+    "hibob_roster": {
+      "complete": "İş e-postası kayıtlı",
+      "missing_email": "İş e-postası kayıtlı değil",
+      "email_hidden": "İş e-postası görünmüyor",
+      "status_unknown": "Durum tanınmadı",
+      "not_started": "Henüz başlamadı, kapsam dışı",
+      "left": "Ayrıldı, kapsam dışı"
+    },
     "connector_account": {
       "two_factor": "İki adımlı doğrulama açık",
       "sso": "MFA'lı SSO",
@@ -1501,6 +1542,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "GET /v2/persons üzerinden kişileri listeler ve her kişinin kimliğini, e-postasını ve durumunu saklar. GET /v2/persons/{id}/employments üzerinden her kişinin son istihdam kaydını (durum, başlangıç tarihi, bitiş tarihi ve yönetici) okur."
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Her aktif kişinin iş e-postası olduğunu doğrular ve kişileri hesaplarıyla eşleştirir."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Kimin çalıştığını, izinde olduğunu, işe alınıp henüz başlamadığını veya ayrıldığını gösterir."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Her kişinin ne zaman başladığını gösterir."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Her kişinin ne zaman ayrıldığını gösterir; böylece hâlâ açık kalan hesapları bulunur."
     },
     "sophos": {
       "label": "Service Principal Read-Only",
@@ -2709,7 +2766,7 @@
       "applicability": "Uygulanabilirlik",
       "review": "Sonraki inceleme",
       "search": "Kontrollerde ara",
-      "searchHint": "Kontrol başlığında, amacında veya kapsamında arama yapar. Aramak için Enter tuşuna basın.",
+      "searchHint": "Kontrol başlığında, amacında veya kapsamında arama yapar.",
       "noMatch": "Bu aramayla eşleşen kontrol yok."
     },
     "form": {

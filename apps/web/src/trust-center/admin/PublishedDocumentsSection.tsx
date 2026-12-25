@@ -174,7 +174,6 @@ export default function PublishedDocumentsSection({
               isCompact
               headingLevel={3}
               title={t("documents.none")}
-              description={t("documents.choose")}
             />
           ) : null
         ) : (
@@ -189,7 +188,6 @@ export default function PublishedDocumentsSection({
             />
             {filtered.length === 0 ? (
               <OcEmptyState variant="no-results"
-                hint={search.q ? undefined : t("documents.filtered")}
                 action={<Button label={t("documents.show")} variant="secondary" onClick={() => onFilterChange("all", "")} />}>
                 {t("documents.noMatch")}
               </OcEmptyState>

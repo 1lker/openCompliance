@@ -268,7 +268,7 @@ export default function TrainingPeek({
                 <WrittenText>{training.description}</WrittenText>
               </PeekBlock>
             )}
-            <PeekBlock title={t("trainingPeek.peopleCount", { value: inlineCount(detail.people.length) })}>
+            <PeekBlock title={t("trainingPeek.peopleCount")} count={detail.people.length}>
               {detail.people.length === 0 ? (
                 <Text color="secondary">{t("trainingPeek.noAssignments")}</Text>
               ) : (

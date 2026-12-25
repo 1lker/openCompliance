@@ -236,11 +236,15 @@ def main():
                     say("Starting a backup.")
                     with contextlib.suppress(OSError):
                         write_status(running=True)
+                    began = time.monotonic()
                     made = back_up(now)
+                    took = round(time.monotonic() - began)
                     size = sum(path.stat().st_size for path in made.iterdir())
                     failures = 0
                     told = made
-                    write_status(lastSuccess=iso(now), lastTry=iso(now), failed=False, running=False)
+                    write_status(
+                        lastSuccess=iso(now), lastTook=took, lastTry=iso(now), failed=False, running=False,
+                    )
                     say(f"Finished backup {made.name}, {size / 1_000_000:.1f} MB.")
                     # Only a new backup makes an old one go, so failures never use up the good ones.
                     for old in finished_backups(now)[:-keep]:

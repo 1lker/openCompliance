@@ -195,7 +195,7 @@ Use for downloads of evidence, handoff packages and restricted exports.
 - 1440 px: centered `Dialog`; 360 px: the dialog fills the width and the options stack. Loading: options show a `Skeleton` until the server returns what is allowed.
 - States: empty scope disables export with the reason; denied hides the action; failure keeps the dialog with an error `Banner` and `Retry`.
 - Focus: focus returns to the `Export` button after the dialog closes; the ready file's link receives focus.
-- Reference: `Download evidence` in the Evidence header; handoff package: none yet, first built by IAN-114.
+- Reference: `Download evidence` in the Evidence header; `Export evidence` on a framework's page (`EvidenceArchiveDialog`); handoff package: none yet, first built by IAN-114.
 
 ### 14. Framework requirement tree and gap view
 
