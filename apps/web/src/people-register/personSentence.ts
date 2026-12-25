@@ -17,9 +17,9 @@ export function knownAccounts({ accounts, systemAccounts }: PersonRecord): Known
   return known.sort((a, b) => rank(a) - rank(b));
 }
 
-/** Whether the account may still stand: its system lists it as open, or only an access review knows it and lists it. */
+/** Whether the account may still stand: its system lists it as open or does not say that access ended, or only an access review knows it and lists it. */
 export function isOpenAccount({ listed, reviewed }: KnownAccount): boolean {
-  return listed ? listed.state === "open" : reviewed?.state !== "removed";
+  return listed ? listed.state === "open" || listed.state === "unlisted" : reviewed?.state !== "removed";
 }
 
 /** Whether somebody recorded the removal of an account its system still listed as open at its last read. */
@@ -41,10 +41,12 @@ function accessText(record: PersonRecord): string {
   const standing = knownAccounts(record).filter(isOpenAccount);
   const removed = standing.filter(isRemovedButListed).length;
   const reviewedOnly = standing.filter(({ listed }) => !listed).length;
-  const open = standing.length - removed - reviewedOnly;
+  const unlisted = standing.filter(({ listed }) => listed?.state === "unlisted").length;
+  const open = standing.length - removed - unlisted - reviewedOnly;
   const said: string[] = [];
   if (open > 0) said.push(translate(person.active ? "personRecord.openHeld" : "personRecord.stillOpen", { count: open, value: inlineCount(open) }));
   if (removed > 0) said.push(translate("personRecord.removedStillListed", { count: removed, value: inlineCount(removed) }));
+  if (unlisted > 0) said.push(translate("personRecord.unlisted", { count: unlisted, value: inlineCount(unlisted) }));
   if (reviewedOnly > 0) {
     const key = said.length > 0 ? "personRecord.reviewedOnly" : person.active ? "personRecord.accessHeld" : "personRecord.accessAfterLeaving";
     said.push(translate(key, { count: reviewedOnly, value: inlineCount(reviewedOnly) }));
@@ -55,7 +57,8 @@ function accessText(record: PersonRecord): string {
     said.push(translate(!person.email ? "personRecord.accountsNoEmail"
       : sharedEmail ? "personRecord.accountsSharedEmail"
         : !isRead ? "personRecord.accessNone"
-          : systemSources.some(({ readAt, failed }) => failed || !readAt) ? "personRecord.noneOpenUnread" : "personRecord.noneOpen"));
+          : systemSources.some(({ readAt, failed }) => failed || !readAt) ? "personRecord.noneOpenUnread"
+            : systemSources.some(({ membersUnnamed }) => membersUnnamed) ? "personRecord.noneOpenGroup" : "personRecord.noneOpen"));
   }
   if (reviewedSystems === 0) said.push(translate("personRecord.accessNotReviewed"));
   return said.join(" ");

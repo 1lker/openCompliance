@@ -3,8 +3,20 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { i18n } from "../i18n";
 import { translate } from "../i18n/accessReviews";
 import { personFact } from "../ui/Person";
+import { truncateMiddle } from "../ui/truncate";
 import { systemLabel } from "./systems";
 import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
+
+/**
+ * The group or domain an account of Google Cloud or Azure stands for, whose members the system does not name: what it
+ * is, and its email, domain name or, with `isId`, the ID that is all the system says about it.
+ */
+export function unnamedMembers({ provider, account }: { provider?: string | null; account: string }): { kind: string; name: string; isId: boolean } | null {
+  if (provider !== "google_cloud" && provider !== "azure") return null;
+  const [, kind, name] = /^(group|domain|principalSet):(.+)$/.exec(account) ?? [];
+  if (!kind || !name) return null;
+  return { kind: translate(kind === "domain" ? "domain" : "group"), name, isId: provider === "azure" || kind === "principalSet" };
+}
 
 /**
  * How the review names an account: a workspace member by their name (never their member ID), an account from
@@ -12,6 +24,8 @@ import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
  */
 export function accountLabel(review: AccessReviewDetail["review"], account: AccessReviewAccount): string {
   if (review.source === "workspace_members") return account.displayName ?? translate("unnamed");
+  const group = unnamedMembers(account);
+  if (group) return translate("namedAccount", { name: group.kind, account: group.isId ? truncateMiddle(group.name) : group.name });
   return account.displayName ? translate("namedAccount", { name: account.displayName, account: account.account }) : account.account;
 }
 
