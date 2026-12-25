@@ -4,7 +4,7 @@ Open Compliance is young: the first release was in December 2026 and versions ar
 
 ## How releases work
 
-A release is cut about once a week from `main`, after a maintainer has read the draft notes. Security fixes do not wait for the weekly release. Until 1.0, a release can include database migrations and small interface changes; the changelog's upgrade notes list every migration.
+Releases are small and frequent. Each one is cut from `main` after a maintainer has read the draft notes: about one a day while a lot is changing, about one a week when less is. Security fixes do not wait for the next planned release. Until 1.0, a release can include database migrations and small interface changes; the changelog's upgrade notes list every migration.
 
 ## Recently shipped
 

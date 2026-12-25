@@ -168,12 +168,53 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
         vec![Some(Preset::Contributor), Some(Preset::Approver), None]
     );
     let path = format!("Users/{user}");
-    let email = json!({"Operations":[{"op":"replace","path":"emails","value":[{"value":"new@example.org"}]}]});
+    // Another address ends the sessions and the unused sign-in link of the one before. The same
+    // address written differently ends nothing.
+    sqlx::query("INSERT INTO sessions(digest,workspace_id,member_id,expires_at) VALUES(sha256($1::bytea),$1,$2,statement_timestamp()+interval '1 day')")
+        .bind(&dir.workspace).bind(&member).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO access_codes(digest,workspace_id,member_id,expires_at) VALUES(sha256($1::bytea),$1,$2,statement_timestamp()+interval '1 day')")
+        .bind(&dir.workspace).bind(&member).execute(&pool).await.unwrap();
+    for (address, opened) in [("Person@example.org", 1), ("new@example.org", 0)] {
+        let email =
+            json!({"Operations":[{"op":"replace","path":"emails","value":[{"value":address}]}]});
+        assert_eq!(
+            dir.call(&app, Method::PATCH, &path, Some(email))
+                .await
+                .status,
+            StatusCode::OK
+        );
+        let left: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM sessions WHERE workspace_id=$1 AND member_id=$2),
+                (SELECT count(*) FROM access_codes WHERE workspace_id=$1 AND member_id=$2)",
+        )
+        .bind(&dir.workspace)
+        .bind(&member)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(left, (opened, opened), "{address}");
+    }
+    // Who signs in with a password has the address alone on this server.
+    sqlx::query("INSERT INTO member_passwords(workspace_id,member_id,password_hash,password_salt,memory_kib,passes,lanes,totp_secret,totp_sealed,confirmed_at)
+        VALUES($1,$2,sha256('p'),substring(sha256('s') FOR 16),8,1,1,'t',false,statement_timestamp())")
+        .bind(&dir.workspace).bind(&member).execute(&pool).await.unwrap();
+    let elsewhere = Directory::new(&pool, &app).await;
+    let holder = format!("{}@example.org", elsewhere.token_id);
+    let created = elsewhere
+        .call(
+            &app,
+            Method::POST,
+            "Users",
+            Some(json!({"userName":holder})),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let taken = json!({"Operations":[{"op":"replace","path":"emails","value":[{"value":holder}]}]});
     assert_eq!(
-        dir.call(&app, Method::PATCH, &path, Some(email))
+        dir.call(&app, Method::PATCH, &path, Some(taken))
             .await
             .status,
-        StatusCode::OK
+        StatusCode::CONFLICT
     );
     let other = json!({"userName":"other@example.org","externalId":"other"});
     assert_eq!(
@@ -219,7 +260,12 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
         .bind(&dir.workspace).bind(&dir.token_id).bind(member).fetch_all(&pool).await.unwrap();
     assert_eq!(
         actions,
-        ["member_added", "scim_contact_changed", "access_revoked"]
+        [
+            "member_added",
+            "scim_contact_changed",
+            "scim_contact_changed",
+            "access_revoked"
+        ]
     );
 }
 

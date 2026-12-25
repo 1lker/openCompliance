@@ -164,11 +164,12 @@ impl CheckException {
         self
     }
 
-    /// The exception beside a redacted copy of its check: the accepted resources by ID alone,
-    /// because a name can repeat what the copy masks.
+    /// The exception beside a redacted copy of its check: the accepted resources numbered,
+    /// because a name, and an ID made from one, can repeat what the copy masks.
     pub fn without_resource_names(mut self) -> Self {
-        for resource in self.accepted_resources.iter_mut().flatten() {
-            resource.name.clone_from(&resource.id);
+        for (resource, number) in self.accepted_resources.iter_mut().flatten().zip(1..) {
+            *resource =
+                FailingResource::new(format!("resource-{number}"), format!("Resource {number}"));
         }
         self
     }
