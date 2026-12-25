@@ -598,7 +598,6 @@ function NotConfiguredView({
   refreshNotice?: ReactNode;
   onAccessFailure: (error: unknown) => boolean;
 }) {
-  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const createApp = useCreateGitHubApp(scope, onAccessFailure);
   // The example workspace cannot connect a real account (the page says so), so it offers no App to create.
@@ -623,7 +622,6 @@ function NotConfiguredView({
     >
       <GitHubNotSetUp
         headingId={headingId}
-        consequence={t("providers.github.pullRequestApprovalsAndRepositorySettingsCannotBe")}
         access={operator}
       />
     </ConnectorScreen>

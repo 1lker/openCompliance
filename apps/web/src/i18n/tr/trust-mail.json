@@ -4,6 +4,14 @@
   "instructions": "Güncellemeleri e-postayla almak istediğinizi onaylamak için aşağıdaki bağlantıyı açın. Bağlantı 24 saat geçerlidir.",
   "ignore": "Abonelik talebinde bulunmadıysanız bu e-postayı dikkate almayın.",
   "unsubscribe": "Güncelleme aboneliğinden çık",
+  "request": {
+    "confirm": "Belge talebinizi onaylayın",
+    "instructions": "Belge talebinizi {{site}} ekibine göndermek için aşağıdaki bağlantıyı açıp “Talebi onayla” düğmesini seçin. Bağlantı 24 saat geçerlidir.",
+    "text": "{{site}} üzerinden belge talep ettiğinizi onaylayın. Ekip talebinizi siz onayladıktan sonra görür.",
+    "button": "Talebi onayla",
+    "note": "Bağlantı 24 saat geçerlidir.",
+    "ignore": "Belge talep etmediyseniz bu e-postayı dikkate almayın. Onayınız olmadan hiçbir şey gönderilmez."
+  },
   "access": {
     "subject": "Belgeleriniz hazır: {{site}}",
     "body": "Şu sayfada talep ettiğiniz belgeler hazır: {{site}}. Belgeleri aşağıdaki bağlantıdan açabilirsiniz. Son geçerlilik zamanı: {{expires}}.",

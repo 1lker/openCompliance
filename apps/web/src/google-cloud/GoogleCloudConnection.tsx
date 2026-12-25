@@ -48,9 +48,6 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ConnectorTestList } from "../connectors/ConnectorResults";
 import { summarizeTargets } from "../connectors/targetResults";
 
-const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
-const scheduleSubtitleText = (isPartLeftOut: boolean) => connectorText(isPartLeftOut
-  ? "providers.googleCloud.leftOut.scheduleHint" : "providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
 
 /** A project's own result of a test; one that no longer counts keeps its day and its check. */
 function projectTest(test: Connection["tests"][number], project: GoogleCloudProject): ConnectorTestRow {
@@ -276,7 +273,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     return (
       <ConnectorScreen
         provider="google_cloud"
-        setup={{ access, consequence: consequenceText() }}
+        setup={{ access }}
       />
     );
   }
@@ -362,7 +359,6 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           intervalHours={intervalHours}
           busy={action === "schedule"}
           error={scheduleError}
-          subtitle={scheduleSubtitleText(isPartLeftOut)}
           onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
           onClose={() => setEditingSchedule(false)}
         />

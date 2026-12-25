@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { testRecordHref } from "../test-catalog/route";
 import { PageFailure, SettingCode } from "../ui/layout";
+import { ActionLink } from "../ui/layout/ActionLink";
 import { TextLink } from "../ui/layout/TextLink";
 import { translate } from "../i18n/workspaceAdmin";
 import type { BaseConnection, ConnectorScreenDefinition } from "./definition";
@@ -209,7 +210,17 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
   }
 
   const advisory = definition.advisory?.(connection);
-  if (advisory) return <Banner status="warning" role="status" title={advisory.title} description={advisory.description} />;
+  if (advisory) {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={advisory.title}
+        description={advisory.description}
+        endContent={advisory.guide ? <ActionLink href={advisory.guide.href} label={advisory.guide.label} isExternal /> : undefined}
+      />
+    );
+  }
 
   return null;
 }

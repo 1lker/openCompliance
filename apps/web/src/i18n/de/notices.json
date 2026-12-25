@@ -38,8 +38,8 @@
     "retest_ready": "Die Behebung ist verifiziert, der Wiederholungstest kann beginnen: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Danach zeigt Ihr Trust Center nur den Namen des Regelwerks.",
-    "trust_center_proof_expired": "Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks.",
+    "trust_center_proof_expiring": "Danach zeigt Ihr Trust Center dieses Regelwerk nur mit Namen, ohne Status.",
+    "trust_center_proof_expired": "Ihr Trust Center zeigt dieses Regelwerk jetzt nur mit Namen, ohne Status.",
     "backup_overdue": "Den Grund zeigt auf dem Server „docker compose logs backup“."
   },
   "mention": {

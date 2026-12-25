@@ -347,7 +347,7 @@ export default function LeaverPeek({
                 </MetadataListItem>}
               </Facts>
             </ContentStack>
-            <PeekBlock title={t("leaverPeek.itemCount", { label: hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems"), value: inlineCount(items.length) })}
+            <PeekBlock title={hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems")} count={items.length}
               actions={offered > 0 || (!readOnly && vendors.isError)
                 ? <Button variant="secondary" label={t("leaverVendors.add")} onClick={() => setAddsVendors(true)} />
                 : undefined}>

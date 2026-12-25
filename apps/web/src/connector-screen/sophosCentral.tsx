@@ -180,7 +180,6 @@ export const sophosCentralScreen: ConnectorScreenDefinition<Connection> = {
     cautionInDescription: true,
     get refusedAdvice() { return translate("connections.sophosRefused"); },
   },
-  get consequence() { return translate("connections.sophosRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

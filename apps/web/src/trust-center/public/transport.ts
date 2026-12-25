@@ -1,8 +1,8 @@
 import { isCommitmentIcon } from "./commitmentIcons";
-import type { paths } from "../../generated/schema";
+import type { components, paths } from "../../generated/schema";
 import { readApiError } from "../../shared/apiError";
 import { isNonNegativeSafeInteger, isOptionalString, isPositiveSafeInteger, isRecord, isTimestamp } from "../../shared/decoders";
-import { withRequestTimeout } from "../../shared/timeouts";
+import { FILE_PREVIEW_TIMEOUT_MS, withRequestTimeout } from "../../shared/timeouts";
 import { isCalendarDate } from "../../ui/format";
 import { isTrustCenterUpdate, type TrustCenterUpdate } from "../types";
 import {
@@ -300,16 +300,27 @@ export async function loadPublicTrustCenter(slug: string, signal?: AbortSignal):
   return data;
 }
 
-type VisitorEndpoint = "questionnaires" | "access-requests" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
+/** What the link from the email confirms. */
+export type UnconfirmedRequest = components["schemas"]["UnconfirmedRequest"];
+
+type VisitorEndpoint = "questionnaires" | "access-requests" | "access-requests/unconfirmed" | "access-requests/confirm" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
 type VisitorInput<E extends VisitorEndpoint> =
   paths[`/api/public/trust-center/{slug}/${E}`]["post"]["requestBody"]["content"]["application/json"];
 
-/** Visitor forms and email links never use a signed-in session or put private input in a URL. */
 export async function postVisitorRequest<E extends VisitorEndpoint>(
   slug: string,
   endpoint: E,
   input: VisitorInput<E>,
 ): Promise<void> {
+  await sendVisitorRequest(slug, endpoint, input);
+}
+
+/** Visitor forms and email links never use a signed-in session or put private input in a URL. */
+async function sendVisitorRequest<E extends VisitorEndpoint>(
+  slug: string,
+  endpoint: E,
+  input: VisitorInput<E>,
+): Promise<Response> {
   const response = await fetch(`${publicTrustCenterPath(slug)}/${endpoint}`, {
     method: "POST",
     cache: "no-store",
@@ -320,10 +331,31 @@ export async function postVisitorRequest<E extends VisitorEndpoint>(
     signal: withRequestTimeout(undefined),
   });
   if (!response.ok) throw await readApiError(response);
+  return response;
 }
 
-export function requestTrustCenterAccess(slug: string, input: VisitorInput<"access-requests">): Promise<void> {
-  return postVisitorRequest(slug, "access-requests", input);
+/** Sends the request and tells whether the visitor must confirm it from an email first. */
+export async function requestTrustCenterAccess(slug: string, input: VisitorInput<"access-requests">): Promise<boolean> {
+  const response = await sendVisitorRequest(slug, "access-requests", input);
+  const answer: unknown = await response.json().catch(() => undefined);
+  return isRecord(answer) && answer.confirmByEmail === true;
+}
+
+/** Reads what the link from the email confirms: the address, what was typed with it and the documents. */
+export async function loadUnconfirmedRequest(slug: string, token: string): Promise<UnconfirmedRequest> {
+  const answer: unknown = await (await sendVisitorRequest(slug, "access-requests/unconfirmed", { token })).json();
+  if (!isRecord(answer) || typeof answer.email !== "string" || typeof answer.name !== "string"
+    || typeof answer.organisation !== "string" || !isOptionalString(answer.purpose) || !Array.isArray(answer.documents)
+    || !answer.documents.every((title) => typeof title === "string")) {
+    throw new Error("Invalid Trust Center request");
+  }
+  return {
+    email: answer.email,
+    name: answer.name,
+    organisation: answer.organisation,
+    purpose: answer.purpose ?? null,
+    documents: answer.documents,
+  };
 }
 
 function grantPath(slug: string, token: string): string {
@@ -413,4 +445,11 @@ export async function acceptAccessTerms(
   });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   return decodeGrant(await response.json(), slug, token);
+}
+
+/** One published policy as a PDF. The server may first wait for its turn to write the file. */
+export async function fetchPolicyFile(path: string): Promise<Blob> {
+  const response = await fetch(path, { credentials: "omit", signal: withRequestTimeout(undefined, FILE_PREVIEW_TIMEOUT_MS) });
+  if (!response.ok) throw await readApiError(response);
+  return response.blob();
 }

@@ -334,7 +334,6 @@ export default function FindAccountsDrawer({ access, startedInterval, onClose, o
             onToggleAll={toggleMany}
             search={search}
             onSearch={setSearch}
-            liveSearch
             searchLabel={t("providers.aws.accounts.find.search")}
             loading={isLoading}
             hasMore={false}

@@ -148,6 +148,13 @@
   align-items: start;
   min-inline-size: 0;
 }
+/* A long name wraps in the opened part; it is never cut. */
+.oc-fact-pills .oc-person-text,
+.oc-fact-pills .oc-person-name {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .oc-fact-pills-rest {
   display: grid;
   grid-template-columns: fit-content(45%) minmax(0, 1fr);

@@ -20,13 +20,13 @@ use super::{
     fixture_seal,
     rules::{
         APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, JUDGES, PARAMETERS, RULES,
-        ReplayError,
+        ReplayError, merged_pr,
     },
     schedule::{ObservationContext, budget, observe},
     test_support::{
-        FakeBitbucket, Page, TEST_ACCOUNT_EMAIL, TEST_BB_WORKSPACE, TEST_TOKEN, TEST_WORKSPACE_ID,
-        USER_ANA_UUID, USER_BOT_UUID, northwind_hr_roster, northwind_manual_evidence,
-        northwind_settings, northwind_stored_repositories,
+        FakeBitbucket, MISSING_BRANCH, Page, TEST_ACCOUNT_EMAIL, TEST_BB_WORKSPACE, TEST_TOKEN,
+        TEST_WORKSPACE_ID, USER_ANA_UUID, USER_BOT_UUID, northwind_hr_roster,
+        northwind_manual_evidence, northwind_settings, northwind_stored_repositories,
     },
 };
 use crate::{
@@ -192,6 +192,30 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
     let verifications = collected.evaluated.receipt.replay().unwrap();
     assert_eq!(verifications.len(), collected.evaluated.results.len());
     assert_portable_replays(&collected.evaluated.results);
+
+    // Nothing merged only passes for a branch that exists.
+    for (branch, outcome) in [
+        ("release", Outcome::Passed),
+        (MISSING_BRANCH, Outcome::InsufficientEvidence),
+    ] {
+        let mut context = base_context(now);
+        for repo in &mut context.stored_repositories {
+            repo.production_branch = Some(branch.to_owned());
+        }
+        let collected = observe(
+            &fake.client(),
+            Some(&fake.token()),
+            Some(TEST_ACCOUNT_EMAIL),
+            context,
+            Instant::now() + budget(),
+        )
+        .await;
+        let checks = find_checks(&collected.evaluated.results, merged_pr::RULE.id);
+        assert!(!checks.is_empty());
+        assert!(checks.iter().all(|check| check.outcome() == outcome));
+        assert_eq!(collected.health.state, HealthState::Verified);
+        assert_portable_replays(&collected.evaluated.results);
+    }
 
     // An unknown member must keep the entire failure out of a scoped exception.
     let mut permissions =

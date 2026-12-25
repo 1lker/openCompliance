@@ -20,7 +20,6 @@ export const vercelScreen = tokenChecksScreen<components["schemas"]["VercelConne
   accountLabel: "common.team",
   accessDescription: "vercel.theReadOnlyPermissionsTheTeamScopedAccess",
   refusedAdvice: "vercel.checksThatNeedThesePermissionsRecordInsufficientEvidence",
-  consequence: "vercel.vercelSecurityChecksCannotRunUntilAnAdministrator",
   tokenUnreadable: ["common.theAPITokenCouldNotBeRead", "vercel.nothingWasReadCheckThatOPENCOMPLIANCEVERCEL"],
   tokenRefused: ["vercel.vercelRefusedTheAPIToken", "vercel.nothingWasReadTheTokenMayHaveExpired3"],
   revoked: ["vercel.vercelRefusedTheAPIToken", "vercel.theTokenMayHaveExpiredOrBeenRevoked"],

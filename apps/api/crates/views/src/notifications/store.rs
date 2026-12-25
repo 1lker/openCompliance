@@ -401,12 +401,14 @@ pub(crate) struct Claimed {
     pub(crate) now_epoch: i64,
 }
 
-/// Leases the next delivery that is due, in one workspace or all, and counts the attempt. The
-/// lease covers that one attempt only, so it cannot run out while earlier messages are sent,
-/// and two workers never send the same delivery while it runs.
+/// Leases the next delivery that is due, in one workspace or in all but the `busy` ones, and counts
+/// the attempt. The lease covers that one attempt only, so it cannot run out while earlier messages
+/// are sent, and two workers never send the same delivery while it runs. A workspace with a message
+/// that did not arrive and waits for its next attempt comes after the others.
 pub(crate) async fn claim_next(
     connection: &mut PgConnection,
     workspace: Option<&str>,
+    busy: &[String],
     lease_seconds: i32,
 ) -> Result<Option<Claimed>, sqlx::Error> {
     sqlx::query_as(
@@ -422,8 +424,13 @@ pub(crate) async fn claim_next(
                       AND prior.status = 'pending' AND prior.id < candidate.id
                )) AND status = 'pending' AND next_attempt_at <= statement_timestamp()
                  AND ($2::text IS NULL OR workspace_id = $2)
+                 AND workspace_id <> ALL($3)
                  AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
-               ORDER BY next_attempt_at, id
+               ORDER BY workspace_id IN (
+                   SELECT waiting.workspace_id FROM notification_deliveries waiting
+                   WHERE waiting.status = 'pending'
+                     AND waiting.next_attempt_at > statement_timestamp()
+               ), next_attempt_at, id
                LIMIT 1
                FOR UPDATE SKIP LOCKED) due
          WHERE d.workspace_id = due.workspace_id AND d.id = due.id
@@ -433,6 +440,7 @@ pub(crate) async fn claim_next(
     )
     .bind(f64::from(lease_seconds))
     .bind(workspace)
+    .bind(busy)
     .fetch_optional(connection)
     .await
 }

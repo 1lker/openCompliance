@@ -236,7 +236,7 @@ function NotConfigured({ connection, access }: {
   return (
     <ConnectorScreen
       provider="azure"
-      setup={{ access, consequence: t("providers.azure.theAzureSecurityTestsDoNotRunUntil") }}
+      setup={{ access }}
     >
       {/* The example workspace shows Azure as connected, with a result for each of these tests. */}
       {settled && !isExampleWorkspace && <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
@@ -372,7 +372,6 @@ export default function AzureConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.azure.scheduledRunsReadEveryConfiguredSubscriptionAtThis")}
           onSave={(hours) => void submitSchedule(true, hours)}
           onClose={() => setEditingSchedule(false)}
         />

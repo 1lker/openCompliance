@@ -147,7 +147,6 @@ export default function EntraConnection({ access }: {
         provider="entra"
         setup={{
           access,
-          consequence: t("providers.entra.microsoftEntraIDTestsDoNotRunUntil"),
           permissions: (
             <EntraPermissions
               permissions={connection.permissions}
@@ -231,7 +230,6 @@ export default function EntraConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.entra.scheduledRunsReadTheTenantAtThisInterval")}
           onSave={(hours) => void submitSchedule(true, hours)}
           onClose={() => setEditingSchedule(false)}
         />
