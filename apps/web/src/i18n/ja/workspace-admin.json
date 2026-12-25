@@ -1238,7 +1238,7 @@
     "ofTotal": "/ {{total}}",
     "ofUnit": "/ {{total}} {{unit}}",
     "reconnectRun": "完了した実行がありません。{{label}}に再接続して読み取ってください。",
-    "startRun": "完了した実行がありません",
+    "noCompletedRun": "完了した実行がありません。",
     "properties": "{{title}}の設定",
     "computerUnit": "コンピューター",
     "openUnit": "未完了",

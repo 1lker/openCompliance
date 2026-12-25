@@ -1238,7 +1238,7 @@
     "ofTotal": "van {{total}}",
     "ofUnit": "van {{total}} {{unit}}",
     "reconnectRun": "Nog geen voltooide uitvoering. Koppel {{label}} opnieuw om de gegevens uit te lezen.",
-    "startRun": "Nog geen voltooide uitvoering",
+    "noCompletedRun": "Nog geen voltooide uitvoering.",
     "properties": "Instellingen voor {{title}}",
     "computerUnit": "computers",
     "openUnit": "open",

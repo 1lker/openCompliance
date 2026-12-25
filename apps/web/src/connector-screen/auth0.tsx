@@ -50,7 +50,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
   if (assessment === null) {
     return (
       <Region title={title}>
-        <Quiet>{connection.disconnected ? t("connections.reconnectRun", { label }) : t("connections.startRun")}</Quiet>
+        <Quiet>{connection.disconnected ? t("connections.reconnectRun", { label }) : t("connections.noCompletedRun")}</Quiet>
       </Region>
     );
   }

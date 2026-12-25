@@ -1256,7 +1256,7 @@
     "ofTotal": "de {{total}}",
     "ofUnit": "de {{total}} {{unit}}",
     "reconnectRun": "Aún no hay ejecuciones completas. Vuelva a conectar {{label}} para leer los datos.",
-    "startRun": "Aún no hay ejecuciones completas",
+    "noCompletedRun": "Aún no hay ejecuciones completas.",
     "properties": "Ajustes de {{title}}",
     "computerUnit": "equipos",
     "openUnit": "abiertos",

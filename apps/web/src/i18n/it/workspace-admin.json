@@ -1256,7 +1256,7 @@
     "ofTotal": "di {{total}}",
     "ofUnit": "di {{total}} {{unit}}",
     "reconnectRun": "Nessuna esecuzione completata. Riconnettere {{label}} per leggere i dati.",
-    "startRun": "Nessuna esecuzione completata",
+    "noCompletedRun": "Nessuna esecuzione completata.",
     "properties": "Impostazioni di {{title}}",
     "computerUnit": "computer",
     "openUnit": "aperti",
