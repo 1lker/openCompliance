@@ -787,7 +787,7 @@
     "effectiveOn": "Van kracht op <date/>",
     "supersededOn": "Vervangen op <date/>",
     "approvalBy": "Goedgekeurd door <person/>",
-    "draftDetails": "Opgesteld door <person/> · <date/>",
+    "draftedBy": "Opgesteld door <person/>",
     "effectiveFromDate": "Van kracht vanaf <date/>",
     "nextReviewDate": "Volgende beoordeling <date/>",
     "acknowledgedAt": "Bevestigd op <date/>",

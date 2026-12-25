@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Volledige versie tonen",
+    "showFullNumbered": "Volledige versie {{number}} tonen",
     "changedFields": "Gewijzigde velden",
     "was": "Was",
     "now": "Nu",

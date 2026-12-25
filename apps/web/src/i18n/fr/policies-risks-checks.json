@@ -789,7 +789,7 @@
     "effectiveOn": "En vigueur le <date/>",
     "supersededOn": "Remplacée le <date/>",
     "approvalBy": "Approuvée par <person/>",
-    "draftDetails": "Rédigée par <person/> · <date/>",
+    "draftedBy": "Rédigée par <person/>",
     "effectiveFromDate": "En vigueur à partir du <date/>",
     "nextReviewDate": "Prochain examen le <date/>",
     "acknowledgedAt": "Lecture confirmée le <date/>",

@@ -9,7 +9,7 @@ import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, Facts, PageFailure, TimelineEntry } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Timeline, TimelineEntry } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -151,14 +151,13 @@ function RevisionEntry({
 
   return (
     <TimelineEntry
+      icon={revision.revision === 1 ? "oc:add" : "oc:draft"}
       title={t("processing.revisionEvent", {
         number: formatInlineCount(revision.revision),
         change: processingActivityChangeLabel(revision.change),
       })}
-      meta={[
-        <Person key="by" person={revision.revisedBy} inline />,
-        <DateText key="at" value={revision.revisedAt} withTime />,
-      ]}
+      at={<DateText value={revision.revisedAt} withTime />}
+      by={[<Person key="by" person={revision.revisedBy} inline />]}
       changes={previous
         ? changed.map((row) => ({
           key: row.key,
@@ -168,7 +167,7 @@ function RevisionEntry({
           isProse: row.isProse,
         }))
         : undefined}
-      fullLabel={t("processing.fullRevisionHint", { number: formatInlineCount(revision.revision) })}
+      revision={revision.revision}
       full={snapshotRows.length > 0 && (
         <Facts placement="stack" aria-label={t("processing.fullRevision")}>
           {snapshotRows.map((row) => (
@@ -237,7 +236,7 @@ export default function ProcessingActivityRevisions({
           }
         />
       ) : revisions.length > 0 ? (
-        <DividerRows kind="log" aria-label={t("processing.revisionHistory")}>
+        <Timeline aria-label={t("processing.revisionHistory")}>
           {revisions.map((revision, index) => {
             const nextOlder = revisions[index + 1];
             const previous =
@@ -250,7 +249,7 @@ export default function ProcessingActivityRevisions({
               />
             );
           })}
-        </DividerRows>
+        </Timeline>
       ) : null}
 
       {showPagination && (

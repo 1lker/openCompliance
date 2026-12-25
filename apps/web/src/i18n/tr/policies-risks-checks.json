@@ -787,7 +787,7 @@
     "effectiveOn": "Yürürlük tarihi: <date/>",
     "supersededOn": "Yeni revizyona geçiş tarihi: <date/>",
     "approvalBy": "Onaylayan: <person/>",
-    "draftDetails": "Taslağı hazırlayan: <person/> · <date/>",
+    "draftedBy": "Taslağı hazırlayan: <person/>",
     "effectiveFromDate": "Yürürlük tarihi: <date/>",
     "nextReviewDate": "Sonraki inceleme: <date/>",
     "acknowledgedAt": "Okundu onayı tarihi: <date/>",

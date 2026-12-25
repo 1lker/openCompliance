@@ -746,7 +746,6 @@
     "revisionTitle": "{{name}} · Revizyon {{number}}",
     "revisionNumber": "Revizyon {{number}}",
     "revisionEvent": "Revizyon {{number}} · {{change}}",
-    "fullRevisionHint": "{{number}}. revizyonun tamamını göster",
     "versionNumber": "Sürüm {{number}}",
     "screeningEvent": "DPIA ön değerlendirmesi · {{outcome}}",
     "dpiaEvent": "DPIA sürümü {{number}} · {{decision}}",

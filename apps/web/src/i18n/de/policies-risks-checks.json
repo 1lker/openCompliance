@@ -787,7 +787,7 @@
     "effectiveOn": "Gültig ab <date/>",
     "supersededOn": "Ersetzt am <date/>",
     "approvalBy": "Genehmigt von <person/>",
-    "draftDetails": "Entwurf von <person/> · <date/>",
+    "draftedBy": "Entwurf von <person/>",
     "effectiveFromDate": "Gültig ab <date/>",
     "nextReviewDate": "Nächste Überprüfung am <date/>",
     "acknowledgedAt": "Bestätigt am <date/>",

@@ -787,7 +787,7 @@
     "effectiveOn": "発効日：<date/>",
     "supersededOn": "置換日：<date/>",
     "approvalBy": "承認者：<person/>",
-    "draftDetails": "下書き作成者：<person/> · <date/>",
+    "draftedBy": "下書き作成者：<person/>",
     "effectiveFromDate": "発効日：<date/>",
     "nextReviewDate": "次回レビュー：<date/>",
     "acknowledgedAt": "確認日：<date/>",

@@ -29,7 +29,6 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
-  DividerRows,
   type FactItem,
   Facts,
   InlineFacts,
@@ -47,6 +46,7 @@ import {
   Rows,
   TabPanel,
   TightStack,
+  Timeline,
   TimelineEntry,
 } from "../ui/layout";
 import { OutcomeBody, OutcomeSection } from "../ui/layout/OutcomePanel";
@@ -75,6 +75,7 @@ import {
   IncidentStateText,
   NotificationDecisionText,
   PROCESSING_ROLE_LABELS,
+  TIMELINE_KIND_ICONS,
   TIMELINE_KIND_LABELS,
 } from "./display";
 import { AuthorityReportDrawer } from "./reporting/AuthorityReportDrawer";
@@ -145,10 +146,11 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
   const { t } = useTranslation("incidents-actions-registers");
   return (
     <TimelineEntry
+      icon={TIMELINE_KIND_ICONS[entry.entryKind]}
       title={timelineText(entry.summary)}
-      meta={[
+      at={<DateText value={entry.occurredAt} withTime />}
+      by={[
         <Person key="author" person={entry.author} inline />,
-        <DateText key="at" value={entry.occurredAt} withTime />,
         TIMELINE_KIND_LABELS[entry.entryKind],
         entry.csfFunction ? t("phase", { value: CSF_FUNCTION_LABELS[entry.csfFunction] }) : false,
       ]}
@@ -220,9 +222,9 @@ function TimelineTab({
             : undefined}
         />
       ) : (
-        <DividerRows aria-label={t("incidentTimeline")}>
+        <Timeline aria-label={t("incidentTimeline")}>
           {entries.map((entry) => <TimelineEntryRow key={entry.id} entry={entry} />)}
-        </DividerRows>
+        </Timeline>
       )}
       {(pageNumber > 1 || nextBefore !== null) && (
         <Pager
