@@ -5,7 +5,7 @@
 ## Bring findings in
 
 - **A connected scanner.** Each run of [Snyk](snyk-setup.md), [Qualys VMDR](qualys-vmdr-setup.md) and [Tenable VM](tenable-vm-setup.md) adds its open findings and updates the ones already listed.
-- **Import CSV**, in the page's menu, for another scanner or a penetration test report. Download the template there. Commas, semicolons and tabs between the cells are read, dates such as 24.12.2026 and scores such as 7,5, so a spreadsheet in German or Turkish can save the file as it is. The preview shows what is new, updated or invalid before anything is saved. Importing the same scan again creates no duplicates.
+- **Import from CSV**, in the page's menu, for another scanner or a penetration test report. Download the template there. Commas, semicolons and tabs between the cells are read, dates such as 24.12.2026 and scores such as 7,5, so a spreadsheet in German or Turkish can save the file as it is. The preview shows what is new, updated or invalid before anything is saved. Importing the same scan again creates no duplicates.
 - **Add vulnerability** for a single finding.
 
 ## Set the deadlines
