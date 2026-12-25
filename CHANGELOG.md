@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A connector's test no longer passes when a record was missed while a list was being read. When a list gets shorter between
+  pages, Bitbucket, Cloudflare, CrowdStrike Falcon, Datadog, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas, PagerDuty and
+  Supabase read on in an order that cannot skip a record, or report the list as incomplete. An empty list of the people of
+  a Bitbucket workspace, an Azure DevOps organization or a MongoDB Atlas organization is an invalid answer, not a pass.
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF

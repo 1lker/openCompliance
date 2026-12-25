@@ -1287,9 +1287,9 @@ impl Falcon {
                     ordered_ids.push(trimmed.to_owned());
                 }
             }
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
-            }
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(pagination.total);
 
             if let Some(total) = expected_total {
                 if seen_ids.len() >= total {
@@ -1661,9 +1661,9 @@ impl Falcon {
                 });
             }
 
-            if let Some(total) = pagination.total {
-                expected_total = Some(total);
-            }
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(pagination.total);
             let next_cursor = if let Some(next) = pagination.next.clone() {
                 if !page_empty && seen_ids.len() == before_seen {
                     return Listing {

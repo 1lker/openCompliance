@@ -4,6 +4,7 @@
 //! sequential offset pagination, tolerant REST v4 wire DTOs, and explicit error classification.
 
 use std::{
+    collections::BTreeSet,
     fmt,
     net::{IpAddr, SocketAddr},
 };
@@ -708,6 +709,10 @@ impl GitLabClient {
     /// Lists merge requests merged into `target_branch` updated at or after `window_from`
     /// (`GET /api/v4/projects/:id/merge_requests`, `https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests`).
     /// Callers filter `merged_at` strictly to `[from, until)`.
+    ///
+    /// Ordered by creation, which never changes. In the order of the last update, a comment on a
+    /// merge request already read moves it to the end and another one onto a page already read,
+    /// so that one is never seen. One that enters the listing meanwhile only repeats a row.
     pub(crate) async fn list_merged_merge_requests(
         &self,
         token: &AccessToken,
@@ -727,7 +732,7 @@ impl GitLabClient {
             ("state", "merged".to_owned()),
             ("target_branch", target_branch.to_owned()),
             ("updated_after", window_from.to_rfc3339()),
-            ("order_by", "updated_at".to_owned()),
+            ("order_by", "created_at".to_owned()),
             ("sort", "asc".to_owned()),
         ];
         let raw: Listing<RawMergeRequest> = self
@@ -739,10 +744,12 @@ impl GitLabClient {
                 deadline,
             )
             .await;
+        let mut seen = BTreeSet::new();
         Listing {
             items: raw
                 .items
                 .into_iter()
+                .filter(|mr| seen.insert(mr.iid))
                 .map(GitLabMergeRequest::from)
                 .collect(),
             error: raw.error,
