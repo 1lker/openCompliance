@@ -41,6 +41,7 @@ pub mod mail;
 pub mod nda_pdf;
 pub mod pages;
 pub mod policies;
+mod policy_files;
 pub mod privacy;
 pub mod proof_expiry;
 pub mod questionnaires;

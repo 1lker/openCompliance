@@ -105,5 +105,9 @@
   "commitments": {
     "title": "Sicherheitszusagen",
     "other": "Weitere"
+  },
+  "download": {
+    "wait": "Derzeit werden zu viele Richtlinien heruntergeladen. Versuchen Sie es später erneut.",
+    "failure": "{{title}} konnte nicht heruntergeladen werden. Versuchen Sie es erneut."
   }
 }

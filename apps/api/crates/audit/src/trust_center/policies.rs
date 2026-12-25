@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use axum::{
     Json,
+    body::Bytes,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue},
     response::Response,
@@ -20,12 +21,17 @@ use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
-use super::{PUBLICATION_ID_LEN, Visitor, bind_actor, is_public_sql};
+use super::{
+    PUBLICATION_ID_LEN, Visitor, bind_actor, is_public_sql,
+    policy_files::{self, Shown},
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::policies::{
-        pdf::{MissingCharacters, Report, isolated, public_report_response, require_printable},
+        pdf::{
+            MissingCharacters, Report, attachment, isolated, public_report_bytes, require_printable,
+        },
         pictures,
         second_text::{SecondText, second_text_sql, whole},
     },
@@ -46,16 +52,16 @@ const PUBLIC_PDFS: usize = 2;
 static PDF_TURNS: Semaphore = Semaphore::const_new(PUBLIC_PDFS);
 /// How long a visitor's download waits for its turn before it is told to try again.
 const PDF_TURN_WAIT: Duration = Duration::from_secs(10);
-/// The name a visitor's downloads are counted under.
-const DOWNLOAD: &str = "policy_download";
-/// The turns serve the whole server, so a visitor's downloads count together across workspaces.
-/// No workspace can have this ID.
+/// The name the files written for a visitor are counted under.
+const WRITTEN_FILE: &str = "policy_file";
+/// The turns serve the whole server, so a visitor's files count together across workspaces. No
+/// workspace can have this ID.
 const EVERY_WORKSPACE: &str = "";
-/// Policy files one address may ask for: every policy of a company several times over, also for
-/// the people behind one office address.
-const DOWNLOAD_SHARE: FormShare = FormShare {
-    per_hour: 60,
-    per_day: 200,
+/// Policy files written for one address. A file that is kept is sent without counting, so this is
+/// far more than visitors need, also when a proxy makes all of them one address.
+const WRITTEN_SHARE: FormShare = FormShare {
+    per_hour: 300,
+    per_day: 1_000,
 };
 
 /// SQL: the policy publications `p` that visitors see now, each with its revision in force as
@@ -556,6 +562,8 @@ pub(super) async fn load_public(
 struct StoredPublicText {
     revision: i32,
     effective_from: NaiveDate,
+    workspace_name: Option<String>,
+    logo_updated_at: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     text: StoredText,
 }
@@ -590,8 +598,10 @@ pub async fn public_download(
         .map_err(errors::database_unavailable)?;
     let stored: StoredPublicText = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT schedule.in_force_revision AS revision, schedule.effective_from,
+                workspace.display_name AS workspace_name, workspace.logo_updated_at,
                 r.title, r.content, {second_text} AS second_text
          FROM {PUBLIC_POLICY}
+         JOIN workspaces workspace ON workspace.id = p.workspace_id
          JOIN program_policy_revisions r
            ON (r.workspace_id, r.policy_id, r.revision)
             = (p.workspace_id, p.policy_id, schedule.in_force_revision)
@@ -605,14 +615,29 @@ pub async fn public_download(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    let (title, content) = stored.text.whole();
+    let file_name = format!("{title}.pdf");
+    let shown = Shown {
+        workspace: &slug,
+        workspace_name: stored.workspace_name.as_deref(),
+        logo_updated_at: stored.logo_updated_at,
+        title: &title,
+        content: &content,
+        revision: stored.revision,
+        effective_from: stored.effective_from,
+    }
+    .key()?;
+    if let Some(file) = policy_files::kept(shown) {
+        return Ok(public_file(&file_name, file));
+    }
+
     // Counted before the logo and the pictures are read, which may take several MB.
     if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
-        throttle.admit_public_form(source, EVERY_WORKSPACE, DOWNLOAD, DOWNLOAD_SHARE)?;
+        throttle.admit_public_form(source, EVERY_WORKSPACE, WRITTEN_FILE, WRITTEN_SHARE)?;
     }
     let logo = workspace_logo::load(&mut connection, &slug)
         .await
         .map_err(errors::database_unavailable)?;
-    let (title, content) = stored.text.whole();
     let pictures = pictures::load(&mut connection, &slug, [content.as_str()]).await?;
     // Neither waiting for a turn nor writing the file holds a database connection.
     drop(connection);
@@ -622,7 +647,10 @@ pub async fn public_download(
         .ok()
         .and_then(Result::ok)
         .ok_or_else(|| AppError::too_many_requests(ErrorCode::RateLimited))?;
-    let file_name = format!("{title}.pdf");
+    // Another visitor's request may have written it while this one waited.
+    if let Some(file) = policy_files::kept(shown) {
+        return Ok(public_file(&file_name, file));
+    }
     let report = Report {
         footer: format!("{}, revision {}", isolated(&title), stored.revision),
         title,
@@ -637,10 +665,17 @@ pub async fn public_download(
     };
     // A revision that became public on its own may hold a character no font carries. It prints as
     // a mark, which serves a visitor better than no file.
-    let mut response = public_report_response(report, pictures, &file_name, logo, turn).await?;
+    let file = Bytes::from(public_report_bytes(report, pictures, logo, turn).await?);
+    policy_files::keep(shown, file.clone());
+    Ok(public_file(&file_name, file))
+}
+
+/// A policy file as visitors get it, which search engines leave out.
+fn public_file(file_name: &str, file: Bytes) -> Response {
+    let mut response = attachment(file_name, file);
     response.headers_mut().insert(
         route_guard::X_ROBOTS_TAG,
         HeaderValue::from_static(route_guard::NOINDEX),
     );
-    Ok(response)
+    response
 }

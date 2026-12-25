@@ -105,5 +105,9 @@
   "commitments": {
     "title": "Engagements de sécurité",
     "other": "Autres"
+  },
+  "download": {
+    "wait": "Trop de politiques sont téléchargées en ce moment. Réessayez plus tard.",
+    "failure": "Impossible de télécharger {{title}}. Réessayez."
   }
 }

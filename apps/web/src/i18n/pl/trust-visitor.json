@@ -105,5 +105,9 @@
   "commitments": {
     "title": "Zobowiązania dotyczące bezpieczeństwa",
     "other": "Pozostałe"
+  },
+  "download": {
+    "wait": "W tej chwili pobieranych jest zbyt wiele polityk. Spróbuj później.",
+    "failure": "Nie udało się pobrać: {{title}}. Spróbuj ponownie."
   }
 }
