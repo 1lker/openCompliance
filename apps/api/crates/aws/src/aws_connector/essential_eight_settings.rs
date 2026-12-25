@@ -3718,7 +3718,7 @@ impl CloudWatchServerLogsInputs {
             return false;
         }
         if self.nothing_left
-            && self.running_internet_facing_ec2 + self.running_non_internet_facing_ec2 > 0
+            && (self.running_internet_facing_ec2 > 0 || self.running_non_internet_facing_ec2 > 0)
         {
             return false;
         }

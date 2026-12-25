@@ -563,6 +563,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
 
         for det in enabled_detectors {
             let mut cluster_count: usize = 0;
+            let mut other_clusters = "";
             let mut det_has_eks = false;
             let mut det_has_ecs_any = false;
             let mut det_has_ecs_fargate = false;
@@ -605,6 +606,9 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 }
                             },
                         );
+                    }
+                    if det_has_eks && !resources.iter().any(|res| of_kind(res, "eks")) {
+                        other_clusters = "other ";
                     }
                     for res in resources {
                         let res_type_norm = res.resource_type.as_deref().map(normalize_token);
@@ -701,18 +705,18 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
             };
             if workload_scope.has_confirmed_workloads() {
                 info.push(format!(
-                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}.",
+                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; {other_clusters}covered EKS/ECS clusters: {cluster_count}.",
                     det.id
                 ));
             } else if workload_scope.confirmed_zero_workloads() {
                 info.push(format!(
-                    "GuardDuty detector {}: no {}running EC2 instances or EKS/ECS clusters in this Region, so runtime and network log feature requirements do not apply ({feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}).",
+                    "GuardDuty detector {}: no {}running EC2 instances or EKS/ECS clusters in this Region, so runtime and network log feature requirements do not apply ({feature_summary}; {ec2_summary}; {other_clusters}covered EKS/ECS clusters: {cluster_count}).",
                     det.id,
                     ec2_state.as_ref().map_or("", |inv| inv.other)
                 ));
             } else {
                 info.push(format!(
-                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}; workload presence was not completely read.",
+                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; {other_clusters}covered EKS/ECS clusters: {cluster_count}; workload presence was not completely read.",
                     det.id
                 ));
             }

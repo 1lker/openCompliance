@@ -2410,6 +2410,11 @@ async fn a_server_a_function_and_a_cluster_left_out() {
             .as_deref()
             .is_some_and(|arn| arn.contains(ACCOUNT) && arn.contains("trial-"))
     });
+    // A closed finding is judged by no deadline.
+    let mut closed = fake.inspector_findings[&key()].as_ref().unwrap().items[0].clone();
+    closed.status = Some("CLOSED".to_owned());
+    closed.resource_id = Some("i-0ccc3333dddd4444e".to_owned());
+    add(&mut fake.inspector_findings, key(), closed);
     let here = [EU.to_owned()];
     for rule in [
         rules::INSPECTOR_VULNERABILITY_SLA,
@@ -2433,6 +2438,19 @@ async fn a_server_a_function_and_a_cluster_left_out() {
             rule.id
         );
     }
+    // An image Inspector scans without a finding is something left to judge.
+    let covered = fake.inspector_coverage[&key()].as_ref().unwrap().clone();
+    add(
+        &mut fake.inspector_coverage,
+        key(),
+        InspectorCoveredResource {
+            resource_type: Some("AWS_ECR_CONTAINER_IMAGE".to_owned()),
+            ..fixtures::inspector_ec2_coverage("orders-image", "ACTIVE", None, None)
+        },
+    );
+    let deadlines = evaluated_in(&fake, rules::INSPECTOR_VULNERABILITY_SLA, &here).await;
+    assert_eq!(deadlines.outcome, Outcome::Passed);
+    fake.inspector_coverage.insert(key(), Ok(covered));
     // A server left out still needs the services it runs under: what is wrong with one stands.
     for detector in fake.guardduty_detector.values_mut().flatten() {
         for feature in &mut detector.features {
@@ -4205,6 +4223,31 @@ mod lease {
                 .await
                 .unwrap();
             assert!(over, "{status}");
+            if status == "not_applicable" {
+                // So is one that left out as much: what failed was the service, not a resource.
+                let mut same = pool.begin().await.unwrap();
+                sqlx::query(
+                    "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
+                     SELECT $1, $2, asset_id, event_id FROM connector_check_left_out
+                     WHERE (workspace_id, check_id) = ($1, $3)",
+                )
+                .bind(workspace)
+                .bind(&failure.0)
+                .bind(&run.0)
+                .execute(&mut *same)
+                .await
+                .unwrap();
+                let ended: (bool, bool) = sqlx::query_as(
+                    "SELECT connector_check_over($1, $2),
+                            connector_check_fixed_by($1, $2) IS NULL",
+                )
+                .bind(workspace)
+                .bind(&failure.0)
+                .fetch_one(&mut *same)
+                .await
+                .unwrap();
+                assert_eq!(ended, (true, true));
+            }
         }
 
         // Another database that fails while the first is left out is a new failure, which the

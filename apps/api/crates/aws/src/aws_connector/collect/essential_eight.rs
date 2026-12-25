@@ -425,9 +425,6 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
         let servers = ec2_res.as_ref().map_or(0, |list| {
             list.iter().filter(|server| server.judged()).count()
         });
-        judged = judged
-            .saturating_add(servers)
-            .saturating_add(findings.len());
         let mut checked_count: usize = 0;
         for finding in &findings {
             let status_norm = finding.status.as_deref().map(normalize_token);
@@ -590,6 +587,31 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
                     )),
                 }
             }
+        }
+        judged = judged.saturating_add(servers).saturating_add(checked_count);
+        // Images and functions without a finding are judged too, but only the coverage names them.
+        if nothing_left(
+            source.left_out(),
+            rules::INSPECTOR_VULNERABILITY_SLA,
+            judged,
+        ) && let Ok(rows) = by(
+            deadline,
+            all_pages(|token| source.inspector_coverage(region, token)),
+        )
+        .await
+        {
+            judged = source
+                .left_out()
+                .keep_mentions(rules::INSPECTOR_VULNERABILITY_SLA, rows, |row| {
+                    Some(&row.resource_id)
+                })
+                .iter()
+                .filter(|row| {
+                    row.resource_type
+                        .as_deref()
+                        .is_some_and(|kind| normalize_token(kind) != "aws_ec2_instance")
+                })
+                .count();
         }
         let passes = if checked_count == 0 {
             "Inspector is enabled; no active fixable vulnerability findings.".to_owned()

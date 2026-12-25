@@ -232,20 +232,24 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                 // The volumes of a server left out go with it, but not one it shares.
                 let left_out = source.left_out();
                 let holds = |id: &String| left_out.holds(left_out::SERVERS, region, id);
+                let attached_any = volumes.iter().any(|volume| volume.in_use);
                 let volumes: Vec<Volume> = volumes
                     .into_iter()
                     .filter(|volume| match volume.instances.as_slice() {
-                        [first, others @ ..] if volume.in_use && others.iter().all(holds) => {
+                        [_, ..] if volume.in_use && volume.instances.iter().all(holds) => {
                             // One that would fail is noted by its ID: it may have failed on another
                             // server before.
                             let part = (volume.encrypted != Some(true))
                                 .then(|| format!("ebs-volume/{region}/{}", volume.id));
-                            !left_out.meet(
-                                &[rules::VOLUMES_ENCRYPTED],
-                                (left_out::SERVERS, region),
-                                first,
-                                part,
-                            )
+                            for server in &volume.instances {
+                                left_out.meet(
+                                    &[rules::VOLUMES_ENCRYPTED],
+                                    (left_out::SERVERS, region),
+                                    server,
+                                    part.clone(),
+                                );
+                            }
+                            false
                         }
                         _ => true,
                     })
@@ -289,7 +293,10 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                         },
                     }
                 } else if attached.is_empty() {
-                    RegionVerdict::Empty("No EBS volume is attached.".to_owned())
+                    RegionVerdict::Empty(format!(
+                        "No {}EBS volume is attached.",
+                        if attached_any { "other " } else { "" }
+                    ))
                 } else {
                     RegionVerdict::Pass(format!(
                         "All {} attached volume{} encrypted.",

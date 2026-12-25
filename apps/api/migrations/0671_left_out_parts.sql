@@ -17,3 +17,57 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
                   = (p_workspace, p_earlier, later.asset_id)
                 AND earlier.parts @> later.parts))
 $$;
+
+-- Whether a run left anything out of its test.
+CREATE FUNCTION connector_check_left_something_out(p_workspace text, p_check text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM connector_check_left_out
+        WHERE (workspace_id, check_id) = (p_workspace, p_check) AND NOT gone)
+$$;
+
+-- As in 0666, but a run that has nothing to test because of what it left out ends a failure also
+-- when the failed run left out as much: a service was off while only left-out servers ran, and is on
+-- now. It is still no proof (`connector_check_fixed_by`).
+CREATE OR REPLACE FUNCTION connector_check_fixed_before(workspace text, failure_check text, run text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM connector_check_records failure_record
+        JOIN checks failure
+          ON (failure.workspace_id, failure.id) = (failure_record.workspace_id, failure_record.check_id)
+        JOIN checks later_run ON (later_run.workspace_id, later_run.id) = (workspace, run)
+        JOIN connector_check_records passed
+          ON (passed.workspace_id, passed.provider, passed.rule_id, passed.target_id)
+           = (failure_record.workspace_id, failure_record.provider, failure_record.rule_id, failure_record.target_id)
+        JOIN checks proof ON (proof.workspace_id, proof.id) = (passed.workspace_id, passed.check_id)
+        WHERE failure_record.workspace_id = workspace AND failure_record.check_id = failure_check
+          AND ((passed.coverage = 'complete' AND proof.status = 'passed')
+               OR (proof.status = 'not_applicable'
+                   AND connector_check_left_something_out(workspace, passed.check_id)))
+          AND proof.checked_at > failure.checked_at AND proof.checked_at < later_run.checked_at
+          AND (NOT connector_check_leaves_out_more(workspace, passed.check_id, failure_check)
+               OR NOT connector_check_leaves_out_more(workspace, passed.check_id, run)))
+$$;
+
+CREATE OR REPLACE FUNCTION connector_check_over(workspace text, failure_check text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT COALESCE((
+        SELECT (run.checked_at > failure.checked_at
+                AND (run.status = 'not_applicable' OR (latest.coverage = 'complete' AND run.status = 'passed')))
+               OR connector_check_fixed_before(workspace, failure_check, run.id)
+        FROM connector_check_records failure_record
+        JOIN checks failure
+          ON (failure.workspace_id, failure.id) = (failure_record.workspace_id, failure_record.check_id)
+        JOIN connector_check_records latest
+          ON (latest.workspace_id, latest.provider, latest.rule_id, latest.target_id)
+           = (failure_record.workspace_id, failure_record.provider, failure_record.rule_id, failure_record.target_id)
+        JOIN checks run ON (run.workspace_id, run.id) = (latest.workspace_id, latest.check_id)
+        WHERE failure_record.workspace_id = workspace AND failure_record.check_id = failure_check
+          AND (run.status IN ('passed', 'failed')
+               OR (run.status = 'not_applicable'
+                   AND connector_check_left_something_out(workspace, latest.check_id)))
+        ORDER BY run.checked_at DESC, run.status = 'failed', run.id DESC
+        LIMIT 1
+    ), false)
+$$;

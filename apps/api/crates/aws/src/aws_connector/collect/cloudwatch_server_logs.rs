@@ -68,6 +68,8 @@ struct RegionAlarmsCache {
 #[derive(Clone, Copy)]
 struct RegionRoutingContext<'a> {
     region: &'a str,
+    /// "other " where servers of the Region were left out.
+    other: &'static str,
     account_id: &'a str,
     siem_patterns: &'a [String],
     required_alarms: &'a [String],
@@ -1313,7 +1315,8 @@ async fn evaluate_region_log_groups<S: Source>(
 
     if !missing_entries.is_empty() && has_running_ec2 == Some(false) {
         acc.info.push(format!(
-            "No running EC2 servers in this Region; absent configured server CloudWatch log group or prefix ({}) does not fail this Region.",
+            "No {}running EC2 servers in this Region; absent configured server CloudWatch log group or prefix ({}) does not fail this Region.",
+            ctx.other,
             missing_entries.join(", ")
         ));
     }
@@ -1479,13 +1482,19 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
     for region in regions_in_scope {
         let mut acc = RegionAccumulator::default();
 
+        let other = other(
+            ec2_map
+                .get(region)
+                .and_then(|res| res.as_ref().ok())
+                .map(Vec::as_slice),
+        );
         let has_running_ec2 = match ec2_map.get(region).copied() {
             Some(Ok(instances)) => {
                 acc.read_any = true;
                 let running_total = instances.iter().filter(|i| i.judged()).count();
                 judged = judged.saturating_add(running_total);
                 if running_total == 0 {
-                    acc.info.push(if other(Some(instances)).is_empty() {
+                    acc.info.push(if other.is_empty() {
                         "Running EC2 servers: 0 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)."
                             .to_owned()
                     } else {
@@ -1547,14 +1556,14 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         } else if has_running_ec2 == Some(true) {
             verify_ssm_manage_agent(source, ssm_associations, region, deadline, &mut acc).await;
         } else if has_running_ec2 == Some(false) {
-            acc.info.push(
-                "No running EC2 servers in this Region; SSM AmazonCloudWatch-ManageAgent association not required."
-                    .to_owned(),
-            );
+            acc.info.push(format!(
+                "No {other}running EC2 servers in this Region; SSM AmazonCloudWatch-ManageAgent association not required."
+            ));
         }
 
         let ctx = RegionRoutingContext {
             region,
+            other,
             account_id: source.account_id(),
             siem_patterns: &inputs.queried_siem_destinations,
             required_alarms: &inputs.queried_required_alarms,

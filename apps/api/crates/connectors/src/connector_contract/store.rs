@@ -100,11 +100,12 @@ pub async fn record_leaving_out(
 
 /// Notes the resources that earlier runs of the check's test left out and that the run which began
 /// at `started_at` did not test either. Those in `held` are still left out, though the run did not
-/// meet them, such as a stopped server: they stay left out of the test, so its pass proves nothing
-/// about them. The others are gone: deleted, or their Region is no longer read. A run that tried
-/// their listing or their account and failed notes none of those, because the resource may still
-/// be there, unless an earlier listing already lacked it. Nor does one that didn't list the Region of an S3 bucket: the bucket tests read every
-/// Region at once, so it may have tested the bucket.
+/// meet them, such as a function without findings: they stay left out of the test, so its pass
+/// proves nothing about them. The others are gone: deleted, or their Region is no longer read. A
+/// run that tried their listing or their account and failed notes none of those, because the
+/// resource may still be there, unless an earlier listing already lacked it. Nor does one that
+/// didn't list the Region of an S3 bucket: the bucket tests read every Region at once, so it may
+/// have tested the bucket.
 async fn note_unmet(
     connection: &mut PgConnection,
     workspace: &str,
