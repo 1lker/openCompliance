@@ -91,12 +91,12 @@ function moving(vendor, importer) {
     return [
       ["Carries over", `Controls with their codes, evidence files with their dates, policies written in ${vendor} (as plain text), framework mappings and the links between policies and controls.`],
       ["From your other tools", "People from your HR or identity connector, and training completions from a CSV export or the KnowBe4 connector."],
-      ["By hand", "Risks and vendors. Policy files kept as uploads can be imported as Markdown or Word files, each as a draft."],
+      ["By hand", "Risks and vendors. Policy files kept as uploads can be imported as Markdown, Word or PDF files, each as a draft."],
       ["Does not carry over", `Test and monitoring results, readiness flags and audit status are kept as history only and never become passing checks here. Integrations are connected again, and files over 8 MiB or of an unsupported type are listed in the report and skipped.`],
     ];
   }
   return [
-    ["With a file import", "Your control list as CSV or JSON, with the requirement codes it maps to. Policies as Markdown or Word files, each as a draft. A custom framework as a CSV of requirements."],
+    ["With a file import", "Your control list as CSV or JSON, with the requirement codes it maps to. Policies as Markdown, Word or PDF files, each as a draft. A custom framework as a CSV of requirements."],
     ["From your other tools", "People from your HR or identity connector, and training completions from a CSV export or the KnowBe4 connector."],
     ["By hand", "Evidence files, uploaded to their controls, and your risks and vendors."],
     ["Does not carry over", `${vendor}'s test results, monitoring history and audit history. Connect your systems here and the checks start from their first run.`],

@@ -100,7 +100,6 @@ type Props = {
   tableRef?: Ref<HTMLTableElement>;
   selectionToolbar?: ReactNode;
   isAutoHeight?: boolean;
-  notice?: ReactNode;
   /** Previous and Next under the rows (`RecordPages`). */
   pagination?: ReactNode;
   /** The whole library grouped by state, in place of the one paged table; null keeps the paged table. */
@@ -281,7 +280,6 @@ export default function PolicyRegister({
   tableRef,
   selectionToolbar,
   isAutoHeight = false,
-  notice,
   pagination,
   sections,
   selectAll,
@@ -347,7 +345,6 @@ export default function PolicyRegister({
 
   return (
     <ContentStack>
-      {notice}
       {searching && !hasPage ? (
         <RegionSkeleton label={t("policies.searchingPolicies")} rows={2} />
       ) : hasPage && policies.length === 0 ? (

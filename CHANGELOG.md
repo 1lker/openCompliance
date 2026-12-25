@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
+  a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
+  and the app names its pages to compare with the PDF
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
 - Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
   for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
   token must come from a team that can only read; one that can change something or read the variables or state of a
