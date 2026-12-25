@@ -5,7 +5,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import { checkSubjectText, SelfReportedSubject, sourceNoun } from "../evidence/CheckSourceFacts";
 import { testTitle } from "../i18n/testTitles";
 import { TITLE_MAX } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -177,10 +177,14 @@ export function CheckLinkDrawer({
           {preview.selfReported ? (
             <SelfReportedSubject subject={preview.repository} source={preview.selfReported} />
           ) : (
-            <MetadataListItem label={t("repository")}>
-              <MachineText>
-                <bdi><BreakAtSeparators value={preview.repository} /></bdi>
-              </MachineText>
+            <MetadataListItem label={sourceNoun(preview.source).label}>
+              {sourceNoun(preview.source).identifier ? (
+                <MachineText>
+                  <bdi><BreakAtSeparators value={preview.repository} /></bdi>
+                </MachineText>
+              ) : (
+                <Text><bdi>{preview.source?.targetName ?? preview.repository}</bdi></Text>
+              )}
             </MetadataListItem>
           )}
           <MetadataListItem label={t("checkResult")}>

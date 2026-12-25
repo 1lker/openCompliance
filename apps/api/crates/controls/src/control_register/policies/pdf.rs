@@ -17,6 +17,7 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::workspace_logo::{self, StoredLogo};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 
 pub use direction::isolated;
@@ -31,8 +32,12 @@ pub(crate) use render::{
 pub(super) use render::{Document, render};
 
 use super::{
-    PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,
-    require_policy, revision, revision_number, second_text::whole, summary,
+    PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT,
+    comparison::state_label,
+    pictures::{self, Pictures},
+    require_policy, revision, revision_number,
+    second_text::whole,
+    summary,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, control_register::positive_id, errors,
@@ -132,8 +137,13 @@ fn approved(saved: &PolicyRevision) -> bool {
         .is_some_and(|review| review.decision == PolicyReviewDecision::Approved)
 }
 
-/// The revision as printed: its owner, author, approval record and dates before its text.
-pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Document {
+/// The revision as printed: its owner, author, approval record and dates before its text, which
+/// shows its `pictures`.
+pub(super) fn revision_document(
+    owner: &PersonRef,
+    saved: &PolicyRevision,
+    pictures: Pictures,
+) -> Document {
     let mut facts = vec![
         ("Revision", saved.revision.to_string()),
         ("State", state_label(saved.state).to_owned()),
@@ -182,8 +192,24 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
         title,
         facts,
         content,
+        pictures,
         link_addresses: true,
     }
+}
+
+/// The pictures of a revision's texts.
+pub(super) async fn revision_pictures(
+    connection: &mut PgConnection,
+    workspace: &str,
+    saved: &PolicyRevision,
+) -> Result<Pictures, AppError> {
+    let second = saved.second_text.as_ref().map(|text| text.content.as_str());
+    pictures::load(
+        connection,
+        workspace,
+        [saved.content.as_str()].into_iter().chain(second),
+    )
+    .await
 }
 
 /// Writes the documents as one PDF away from the request threads and sends it as an attachment.
@@ -245,6 +271,7 @@ pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
             title: title.clone(),
             facts,
             content,
+            pictures: Pictures::default(),
             footer,
             link_addresses: true,
         };
@@ -274,6 +301,7 @@ pub async fn report_response(
         title: title.clone(),
         facts,
         content,
+        pictures: Pictures::default(),
         footer,
         link_addresses: true,
     };
@@ -283,11 +311,12 @@ pub async fn report_response(
     respond(title, vec![document], file_name, logo, &query).await
 }
 
-/// Sends `report` as a PDF attachment to a reader outside the workspace: links print their text
-/// only, and a character the PDF cannot show prints as a mark. The writing holds `turn` until it
-/// ends.
+/// Sends `report` as a PDF attachment to a reader outside the workspace: the `pictures` its text
+/// names are in it, links print their text only, and a character the PDF cannot show prints as a
+/// mark. The writing holds `turn` until it ends.
 pub async fn public_report_response(
     report: Report,
+    pictures: Pictures,
     file_name: &str,
     logo: Option<StoredLogo>,
     turn: impl Send + 'static,
@@ -302,6 +331,7 @@ pub async fn public_report_response(
         title: title.clone(),
         facts,
         content,
+        pictures,
         footer,
         link_addresses: false,
     };
@@ -337,6 +367,7 @@ pub async fn revision_pdf(
     require_policy(&mut tx, &member, id, false).await?;
     let saved = revision(&mut tx, &member, id, number).await?;
     let policy = summary(&mut tx, &member, id).await?;
+    let pictures = revision_pictures(&mut tx, &member.workspace_id, &saved).await?;
     let logo = workspace_logo::load(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -344,7 +375,7 @@ pub async fn revision_pdf(
     if !approved(&saved) {
         return Err(errors::conflict(ErrorCode::RevisionNotApproved));
     }
-    let document = revision_document(&policy.owner, &saved);
+    let document = revision_document(&policy.owner, &saved, pictures);
     respond(
         saved.title,
         vec![document],
@@ -389,10 +420,11 @@ pub async fn in_force_pdf(
             .parse::<i64>()
             .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
         let saved = revision(&mut tx, &member, id, number).await?;
+        let pictures = revision_pictures(&mut tx, &member.workspace_id, &saved).await?;
         documents.push((
             saved.title.to_lowercase(),
             id,
-            revision_document(&policy.owner, &saved),
+            revision_document(&policy.owner, &saved, pictures),
         ));
     }
     let logo = workspace_logo::load(&mut tx, &member.workspace_id)

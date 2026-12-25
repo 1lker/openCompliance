@@ -451,7 +451,7 @@ export default function GoogleWorkspaceConnector({
     const shownRoles = administrator
       ? { superAdmin: administrator.superAdmin, delegated: administrator.delegated, viaGroup: administrator.viaGroup }
       : null;
-    const failure = await decide(userId, decision, reason, shownRoles);
+    const failure = await decide(userId, decision, reason, shownRoles, target.kind === "excluded");
     if (failure) setDecisionError(failure);
     else setReviewing(null);
   }

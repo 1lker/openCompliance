@@ -41,6 +41,7 @@ use crate::{
         applicability_statements::export::ApplicabilityStatementExport,
         iso27001_soa::Iso27001SoaExport,
         policies::{
+            pictures::{self, Picture},
             roster::{RosterCounts, render_csv, render_json},
             second_text,
         },
@@ -69,6 +70,8 @@ pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 /// Most feedback events one package carries: 20 for each record an engagement can hold. Feedback
 /// is never deleted, so a lower limit would leave a long review without a package for good.
 const MAX_FEEDBACK_EVENTS: i64 = MAX_ENGAGEMENT_RECORDS as i64 * 20;
+/// Bytes of the pictures of the pinned policies one package may carry.
+const MAX_PICTURE_BYTES: usize = 32 * 1024 * 1024;
 /// Bytes of population rows (canonical JSON and CSV together) one package may carry.
 const MAX_POPULATION_BYTES: usize = 32 * 1024 * 1024;
 /// Bytes of the selected vendors, incidents, change records and vulnerabilities one package may
@@ -1292,9 +1295,37 @@ async fn assemble(
         handoff_controls.push(HandoffControl { control, file });
     }
     let mut handoff_policies = Vec::with_capacity(selected_policies.len());
+    let mut picture_artifacts = Vec::new();
+    let mut picture_bytes = 0;
     for policy in selected_policies {
         let file = package::policy_path(&policy.policy_id, policy.revision);
-        let bytes = render_policy_markdown(&policy);
+        let second = policy
+            .second_text
+            .as_ref()
+            .map(|text| text.content.as_str());
+        let texts = policy.content.as_deref().into_iter().chain(second);
+        let pictures = pictures::load(tx, &engagement.workspace_id, texts).await?;
+        let name = |digest: &str, picture: &Picture| format!("{digest}.{}", picture.extension());
+        for (digest, picture) in pictures.iter() {
+            picture_bytes += picture.bytes().len();
+            if picture_bytes > MAX_PICTURE_BYTES {
+                return Err(errors::unprocessable(
+                    ErrorCode::AuditHandoffPicturesTooLarge,
+                ));
+            }
+            picture_artifacts.push(PackageArtifact {
+                path: package::policy_picture_path(
+                    &policy.policy_id,
+                    policy.revision,
+                    &name(digest, picture),
+                ),
+                bytes: picture.bytes().to_vec(),
+            });
+        }
+        let text = pictures.readdressed(&render_policy_markdown(&policy), |digest, picture| {
+            package::policy_picture_link(&name(digest, picture))
+        });
+        let bytes = text.into_bytes();
         artifacts.push(PackageArtifact {
             path: file.clone(),
             bytes,
@@ -1443,6 +1474,7 @@ async fn assemble(
     if artifacts_bytes > MAX_DOWNLOAD_BYTES {
         return Err(too_large());
     }
+    artifacts.extend(picture_artifacts);
     artifacts.extend(population_artifacts);
     artifacts.extend(record_artifacts);
     let mut text = BoundedBytes::with_limit(MAX_DOWNLOAD_BYTES - artifacts_bytes);
@@ -1726,7 +1758,7 @@ pub async fn export(
     ))
 }
 
-fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
+fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
     let (title, content) = second_text::whole(
         &policy.title,
         policy.content.as_deref().unwrap_or(""),
@@ -1803,7 +1835,7 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
     if !out.ends_with('\n') {
         out.push('\n');
     }
-    out.into_bytes()
+    out
 }
 
 pub(super) fn unavailable() -> AppError {

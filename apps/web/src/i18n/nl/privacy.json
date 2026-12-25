@@ -2600,7 +2600,23 @@
         "theirs": "Ingevuld door de klant"
       },
       "numberUnsure": "De cel toont dit getal misschien anders, bijvoorbeeld met een eenheid. Vergelijk het met je bestand.",
-      "tooMany": "Een import bevat maximaal {{limit}} antwoorden en {{limit}} vragen zonder antwoord. Laat een blad weg of splits het bestand."
+      "tooMany": "Een import bevat maximaal {{limit}} antwoorden en {{limit}} vragen zonder antwoord. Laat een blad weg of splits het bestand.",
+      "editDetails": "Importgegevens bewerken",
+      "corrected": "Importgegevens opgeslagen.",
+      "correctedElsewhere": "Iemand anders heeft deze gegevens gewijzigd. Controleer ze en sla opnieuw op.",
+      "correctFailed": "De importgegevens konden niet worden opgeslagen. Probeer het opnieuw.",
+      "readFailed": "Deze import kon niet worden geladen. Sluit en probeer het opnieuw.",
+      "undo": "Import ongedaan maken",
+      "undoConfirm": "Deze import ongedaan maken?",
+      "undone": "Import ongedaan gemaakt. Vragenlijsten behouden hun antwoorden.",
+      "undoFailed": "De import kon niet ongedaan worden gemaakt. Probeer het opnieuw.",
+      "effect": {
+        "removed": "Antwoorden die uit de bibliotheek verdwijnen",
+        "restored": "Antwoorden die hun eerdere tekst terugkrijgen",
+        "kept": "Sindsdien bewerkte antwoorden, die blijven",
+        "inUse_one": "{{value}} vraag in open vragenlijsten houdt een antwoord uit deze import. Controleer het vóór verzending.",
+        "inUse_other": "{{value}} vragen in open vragenlijsten houden antwoorden uit deze import. Controleer ze vóór verzending."
+      }
     },
     "updated": "Bijgewerkt",
     "answeredAt": "Beantwoord op <date/>",

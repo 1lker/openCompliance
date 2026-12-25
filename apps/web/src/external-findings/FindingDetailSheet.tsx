@@ -355,6 +355,8 @@ export function FindingDetailSheet({
         <>
           <FindingOutcome
             status={status}
+            isTester={isTester}
+            waitsForRetest={details.waitsForRetest}
             latestReport={latestReport ?? (reportPage === 1 ? details.reports[0] : undefined)}
             remediation={remediation}
           />
