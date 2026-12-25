@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Geschwärzte Kopie erstellt",
     "theRedactedCopyCouldNotBeCreated": "Geschwärzte Kopie konnte nicht erstellt werden. Versuchen Sie es erneut.",
     "fieldsToHide": "Auszublendende Felder",
-    "replacedWithREDACTEDInTheCopyThe": "Diese Felder werden in der Kopie durch [REDACTED] ersetzt. Der ursprüngliche Nachweis bleibt unverändert.",
+    "replacedWithREDACTEDInTheCopyThe": "Diese Felder werden in der Kopie durch [REDACTED] ersetzt. Der ursprüngliche Nachweis bleibt unverändert. Begründungen und Notizen Ihres Teams zum Ergebnis und die Namen der Entscheidenden bleiben für Prüfer sichtbar.",
     "otherFieldsToHide": "Weitere auszublendende Felder",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Geben Sie die Feldnamen aus dem heruntergeladenen Nachweis durch Kommas getrennt ein. Verbinden Sie bei verschachtelten Feldern beide Namen mit einem Punkt, etwa observations.actor.",
     "textValuesCanBeHiddenOnThe": "Auf dem Server lassen sich Textwerte nur in Klartext- und CSV-Dokumenten ausblenden.",
@@ -1056,8 +1056,6 @@
     "permissionsItNeeds": "Erforderliche Berechtigungen",
     "adminConnect": "Ein Administrator stellt hier die Verbindung her. Die Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
     "setItUpOnTheServerInstead": "Alternativ auf dem Server einrichten",
-    "degradedRateLimitedOrPartial": "Eingeschränkt: Anfragelimit erreicht oder unvollständig",
-    "failingAccessRefusedOrUnreachable": "Fehler: Zugriff verweigert oder Quelle nicht erreichbar",
     "noRepositorySelected": "Kein Repository ausgewählt",
     "validatedOnly": "{{repositories}}, nur validiert",
     "collectedValidatedOnly": "{{repository}} erfasst, {{others}} nur validiert",
@@ -1260,6 +1258,8 @@
     "fixSentBack": "Behebung zurückverwiesen",
     "taskClosedByDecision": "Aufgabe per Entscheidung geschlossen",
     "nothingLeftToAssign": "Während Ihrer Auswahl wurde dies behoben oder geschlossen. Schließen Sie dieses Formular, um den aktuellen Stand zu sehen.",
+    "takesNoTask": "Hier gibt es nichts mehr zuzuweisen",
+    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, oder die Behebung ist bereits geschlossen.",
     "openedMeanwhile": "Während Ihrer Auswahl hat jemand diese Aufgabe eröffnet. Beim Speichern geht sie an die von Ihnen gewählte Person.",
     "openedForSameOwner": "Während Ihrer Auswahl hat jemand diese Aufgabe für dieselbe Person eröffnet. Es gibt nichts mehr zu speichern.",
     "theDueDateWasFixedWhenThe": "Das Fälligkeitsdatum wurde beim Erfassen der Aufgabe festgelegt und kann nicht geändert werden.",
@@ -1600,6 +1600,14 @@
         "label": "Privater Schlüssel",
         "hint": "Die von GitHub bereitgestellte .pem-Datei"
       },
+      "GITHUB_URL": {
+        "label": "GitHub-Adresse",
+        "hint": "Für github.com leer lassen; Ihr GitHub Enterprise wie https://github.example.com oder https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Zertifizierungsstelle",
+        "hint": "Nur wenn die eigene Zertifizierungsstelle Ihres Unternehmens das Zertifikat Ihres GitHub ausgestellt hat: deren PEM-Zertifikat"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Zugriffstoken",
         "hint": "Nur read_api verwenden. Für eine Gruppe oder ein Projekt: Settings > Access tokens. Für ein persönliches Token unter Generate token die Option Legacy token wählen"
@@ -1670,7 +1678,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "Aus Settings > Access > API Token, nur mit den Leserechten Device information und FileVault"
+        "hint": "Aus Settings > Access > API Token, nur mit den Leserechten Device information, FileVault und optional Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse der Reporting API",
@@ -3867,6 +3875,7 @@
       "githubLimitedRequests": "GitHub hat Anfragen begrenzt.",
       "githubNoLongerListsItSoItCannot": "GitHub führt das Repository nicht mehr auf. Es kann daher nicht ausgewählt werden.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub führt dieses Repository nicht mehr auf. Sie können es daher nicht auswählen. Prüfen Sie die Repositorys erneut oder schließen Sie es aus dem Geltungsbereich aus.",
+      "repositoryNumberUsedOnAnotherGitHub": "Dieses Repository hat dieselbe Nummer wie eines auf einem anderen GitHub, über das Sie bereits entschieden haben. Sie können es daher nicht auswählen.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub führt dieses Repository nicht mehr auf. Bis es wieder in der Liste steht, können Sie es nur aus dem Geltungsbereich ausschließen.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub öffnet sich mit den voreingestellten Berechtigungen. Prüfen Sie diese dort und erstellen Sie die App.",
       "githubRateLimitedTheRequestTryAgainLater": "Anfragelimit bei GitHub erreicht. Versuchen Sie es später erneut.",
@@ -6426,6 +6435,8 @@
     "refusedCredential": "{{setting}} enthält keine gültigen Zugangsdaten",
     "refusedMissing": "{{setting}} fehlt oder ist ungültig",
     "refusedValue": "{{setting}} ist ungültig ({{detail}})",
+    "refusedOtherGithub": "{{setting}} ist ein anderes GitHub als das, mit dem diese Installations-ID verwendet wurde. Geben Sie die Installations-ID ein, die die App auf diesem GitHub hat",
+    "refusedSecondGithubEnterprise": "{{setting}} ist ein zweites GitHub Enterprise. Dieser Arbeitsbereich enthält bereits Ergebnisse eines anderen und kann nur dieses und github.com verwenden",
     "slackLeaversManyRosters": "Die Slack-Konten der ausgeschiedenen Personen in Slack {{team}} konnten nicht beurteilt werden: Mehrere HR-Quellen haben Personenlisten ({{sources}}). Trennen Sie die nicht mehr genutzten und führen Sie den Test erneut aus.",
     "refusedOneOf": "Legen Sie genau eine der Einstellungen {{first}} und {{second}} fest",
     "refusedEitherFile": "{{first}} oder {{second}} muss die Datei mit den Zugangsdaten angeben"

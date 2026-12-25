@@ -261,7 +261,7 @@ export default function ResponsibilitiesView({
     <InlineRow wrap="nowrap">
       <TableRowButton label={entry.name} selected={entry.key === peekKey} onClick={() => setPeekKey(entry.key)}>
         <InlineRow as="span" wrap="nowrap">
-          <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+          <bdi>{entry.name}</bdi>
           <Icon icon="chevronRight" size="sm" color="secondary" />
         </InlineRow>
       </TableRowButton>

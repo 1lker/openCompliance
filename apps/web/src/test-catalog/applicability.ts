@@ -50,7 +50,7 @@ export const checkBasisKey = (access: WorkspaceAccess, checkId: string) => ["che
 
 export function isLeftOutResource(value: unknown): value is LeftOutResource {
   return isRecord(value) && isNonBlankString(value.assetId) && isNonBlankString(value.name) && typeof value.service === "string"
-    && typeof value.region === "string" && isNonBlankString(value.reason) && isTimestamp(value.decidedAt)
+    && typeof value.region === "string" && (value.reason === undefined || isNonBlankString(value.reason)) && isTimestamp(value.decidedAt)
     && isRecord(value.decidedBy) && typeof value.decidedBy.id === "string" && isPersonOf(value.decidedBy, value.decidedBy.id);
 }
 

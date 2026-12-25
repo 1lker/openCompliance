@@ -581,6 +581,7 @@ async fn finish(
         facts,
         content: String::new(),
         footer: format!("Signature request {}", doc.id),
+        link_addresses: true,
     };
     let source = store
         .read(&doc.source_hash)

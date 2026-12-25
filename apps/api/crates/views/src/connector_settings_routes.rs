@@ -24,10 +24,10 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    aws_connector, azure_devops, bitbucket, cloudflare,
+    anthropic, aws_connector, azure_devops, bitbucket, clerk, cloudflare,
     connector_contract::{Provider, schedule},
-    connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
-    jumpcloud_connector, mongodb_atlas_connector, netlify, render_connector, supabase,
+    connector_inventory, device_roster, digitalocean_connector, doppler, errors, gitlab,
+    jumpcloud_connector, mongodb_atlas_connector, netlify, openai, render_connector, supabase,
     test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
     token_account::valid_setup,
     vercel,
@@ -656,13 +656,12 @@ pub async fn save(
     let live = tokio::time::timeout(
         VERIFICATION_TIMEOUT,
         live_credentials::verify(
-            &state.pool,
+            &state,
             scope,
             &member.workspace_id,
             connection,
             &mut changes,
             &platforms,
-            &state.access,
         ),
     )
     .await
@@ -693,8 +692,12 @@ pub async fn save(
         }
         // No start of the server refuses these settings either, so the save has to.
         let valid_setup = match connection.provider {
+            Provider::Anthropic => Some(valid_setup::<anthropic::Config> as ValidSetup),
+            Provider::Clerk => Some(valid_setup::<clerk::Config> as ValidSetup),
             Provider::Cloudflare => Some(valid_setup::<cloudflare::Config> as ValidSetup),
+            Provider::Doppler => Some(valid_setup::<doppler::Config> as ValidSetup),
             Provider::Netlify => Some(valid_setup::<netlify::Config> as ValidSetup),
+            Provider::Openai => Some(valid_setup::<openai::Config> as ValidSetup),
             Provider::Supabase => Some(valid_setup::<supabase::Config> as ValidSetup),
             Provider::Vercel => Some(valid_setup::<vercel::Config> as ValidSetup),
             Provider::Render if !removing => Some(render_connector::valid_setup as ValidSetup),
@@ -808,6 +811,16 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    // A key rotated for the server's own file would otherwise stay in force over the one just entered.
+    if connection.provider == Provider::Github
+        && changes
+            .iter()
+            .any(|(key, _)| key == "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE")
+    {
+        crate::github_inventory::use_settings_key(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     if taken_away && connection.provider == Provider::Aws {
         aws_connector::accounts::stop_reading_all(&mut tx, &member.workspace_id, &member.member_id)
             .await

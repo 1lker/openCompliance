@@ -2,6 +2,8 @@
 
 How to install, run and use Open Compliance: frameworks, controls, evidence, connectors, audits and the upkeep of your own server.
 
+The guides describe the `main` branch. If you run a release, read them [as they were at that release](https://github.com/1lker/openCompliance/tags): open its tag and then the `docs` folder. The [changelog](../CHANGELOG.md) lists what came after it under **Unreleased**.
+
 ## Get started
 
 1. [Install Open Compliance](install.md)
@@ -11,7 +13,11 @@ How to install, run and use Open Compliance: frameworks, controls, evidence, con
 
 ## Use Open Compliance
 
+- [Find your way around](find-your-way.md): Home, My work, the Inbox and the search window
 - [Scope and controls](controls.md)
+- [ISO 27001](iso-27001.md): the Statement of Applicability, the risk assessment and the records of clauses 4 to 10
+- [HIPAA risk assessment](hipaa-risk-assessment.md)
+- [Governance](governance.md): obligations, AI systems and the business impact analysis
 - [Risks and treatment](risks.md)
 - [Policies and acknowledgements](policies.md)
 - [Tests and exceptions](tests.md): what a result means, which tests count, and what to do about a failure

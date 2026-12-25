@@ -28,7 +28,7 @@ export function waitingRecords(work: MyWork, access: WorkspaceAccess, openId: st
       group: translate("myWork.group.waitingForYou"),
       icon: workGlyph(row.kind),
       hint: workKindLabel(row.kind),
-      note: <WorkUrgency item={row} asOf={work.asOf} />,
+      note: <WorkUrgency item={row} asOf={work.asOf} memberId={access.memberId} />,
       href,
       opens: recordAtHref(href),
     }));

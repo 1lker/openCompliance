@@ -338,7 +338,9 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
     })
     .unwrap()
     .unwrap();
-    let foreign = app.clone().layer(axum::Extension(clerk));
+    let foreign = app
+        .clone()
+        .layer(axum::Extension(crate::clerk::Connector::of(clerk)));
     for (method, suffix, expected) in [
         (Method::GET, "", StatusCode::OK),
         (Method::POST, "/runs", StatusCode::NOT_FOUND),

@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Redacted copy created",
     "theRedactedCopyCouldNotBeCreated": "The redacted copy could not be created. Try again.",
     "fieldsToHide": "Fields to hide",
-    "replacedWithREDACTEDInTheCopyThe": "Replaced with [REDACTED] in the copy; the original evidence stays unchanged.",
+    "replacedWithREDACTEDInTheCopyThe": "Replaced with [REDACTED] in the copy; the original evidence stays unchanged. Reasons and notes your team wrote about the result, and the names of those who decided, stay visible to auditors.",
     "otherFieldsToHide": "Other fields to hide",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Field names from the downloaded evidence, separated by commas. A field inside another takes both names joined by a dot, such as observations.actor.",
     "textValuesCanBeHiddenOnThe": "Text values can be hidden on the server only in plain text and CSV documents.",
@@ -1056,8 +1056,6 @@
     "permissionsItNeeds": "Permissions it needs",
     "adminConnect": "An administrator connects it here. Its keys are encrypted on the server and never shown again.",
     "setItUpOnTheServerInstead": "Set it up on the server instead",
-    "degradedRateLimitedOrPartial": "Degraded: rate limited or partial",
-    "failingAccessRefusedOrUnreachable": "Failing: access refused or unreachable",
     "noRepositorySelected": "No repository selected",
     "validatedOnly": "{{repositories}}, validated only",
     "collectedValidatedOnly": "{{repository}} collected, {{others}} validated only",
@@ -1260,6 +1258,8 @@
     "fixSentBack": "Fix sent back",
     "taskClosedByDecision": "Task closed by decision",
     "nothingLeftToAssign": "This was fixed or closed while you were choosing. Close this form to see where it stands.",
+    "takesNoTask": "Nothing is left to assign here",
+    "takesNoTaskReason": "A newer result may have replaced this one, or its fix may already be closed.",
     "openedMeanwhile": "Someone opened this task while you were choosing. Saving gives it to the person you chose.",
     "openedForSameOwner": "Someone opened this task for the same person while you were choosing. There is nothing left to save.",
     "theDueDateWasFixedWhenThe": "The due date was fixed when the task was recorded and cannot change.",
@@ -1748,6 +1748,14 @@
         "label": "Private key",
         "hint": "The .pem file GitHub gave you"
       },
+      "GITHUB_URL": {
+        "label": "GitHub address",
+        "hint": "Leave empty for github.com; your GitHub Enterprise such as https://github.example.com or https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Certificate authority",
+        "hint": "Only when your company's own authority signed your GitHub's certificate: that authority's PEM certificate"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Access token",
         "hint": "Use only read_api. For a group or project, go to Settings > Access tokens. For a personal token, choose Legacy token under Generate token"
@@ -1818,7 +1826,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Settings > Access > API Token, with only Device information and FileVault read permissions"
+        "hint": "From Settings > Access > API Token, with only Device information, FileVault and, optionally, Application firewall read permissions"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting API address",
@@ -3867,6 +3875,7 @@
       "githubLimitedRequests": "GitHub limited requests.",
       "githubNoLongerListsItSoItCannot": "GitHub no longer lists it, so it cannot be selected.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub no longer lists this repository, so it cannot be selected. Verify repositories again, or mark it out of scope.",
+      "repositoryNumberUsedOnAnotherGitHub": "This repository has the same number as one you already decided on another GitHub, so it cannot be selected.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub no longer lists this repository, so it can only be marked out of scope until it is listed again.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub opens with the permissions filled in. Review them there and create the App.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub rate limited the request. Try again later.",
@@ -6426,6 +6435,8 @@
     "refusedCredential": "{{setting}} does not hold a valid credential",
     "refusedMissing": "{{setting}} is missing or not valid",
     "refusedValue": "{{setting}} is not valid ({{detail}})",
+    "refusedOtherGithub": "{{setting}} is another GitHub than the one this installation ID was used with. Enter the installation ID the App has on this GitHub",
+    "refusedSecondGithubEnterprise": "{{setting}} is a second GitHub Enterprise. This workspace already holds results of another one and can use only that one and github.com",
     "slackLeaversManyRosters": "The Slack accounts of the people who left could not be judged in Slack {{team}}: several HR sources have people rosters ({{sources}}). Disconnect the ones you no longer use and run the test again.",
     "refusedOneOf": "Set exactly one of {{first}} and {{second}}",
     "refusedEitherFile": "{{first}} or {{second}} must name the credential file"

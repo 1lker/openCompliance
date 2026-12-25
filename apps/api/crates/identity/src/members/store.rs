@@ -657,6 +657,8 @@ pub async fn change_role(
     {
         keep_an_administrator(connection, workspace, member).await?;
     }
+    // An audit access that ended by its date ends for good before the new role hides that it did.
+    access::ended::end_sessions(&mut *connection, workspace, member).await?;
     set_membership_actor(connection, Some(actor)).await?;
     let presets: Vec<Preset> = sqlx::query_scalar(
         "UPDATE workspace_members SET role = $3, presets = $4
@@ -814,6 +816,18 @@ pub async fn change_email(
     let Some(previous) = replaced else {
         return Ok(EmailChange::Written);
     };
+    end_what_address_opened(connection, workspace, member, local_sign_in).await?;
+    Ok(EmailChange::Replaced { previous })
+}
+
+/// Ends what was sent to an address the member no longer has, or started with it. The caller ends
+/// their sessions.
+pub(crate) async fn end_what_address_opened(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    local_sign_in: bool,
+) -> Result<(), sqlx::Error> {
     // Whoever reads the old mailbox may hold an unused link, and a sign-in may have been started
     // with the old address.
     for ended in [
@@ -839,10 +853,11 @@ pub async fn change_email(
             .execute(&mut *connection)
             .await?;
     }
-    Ok(EmailChange::Replaced { previous })
+    Ok(())
 }
 
-async fn has_password(
+/// Whether the member signs in with a password.
+pub(crate) async fn has_password(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -1090,7 +1105,8 @@ async fn set_membership_actor(
     Ok(())
 }
 
-/// Shared revoke step for the CLI recovery path and deactivation. The CLI path is the
+/// Shared revoke step for the CLI recovery path and deactivation: the membership and the member's
+/// own API tokens and assistant connections end for good. The CLI path is the
 /// recovery tool, so it is not limited by the last-operator rule.
 pub async fn end_access(
     connection: &mut PgConnection,
@@ -1122,6 +1138,7 @@ pub async fn end_access(
     .bind(actor)
     .execute(&mut *connection)
     .await?;
+    access::ended::end_tokens(&mut *connection, workspace, member, actor).await?;
     record(
         connection,
         Event {

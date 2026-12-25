@@ -25,9 +25,16 @@ use url::Url;
 use crate::{
     AppState,
     access::{self, AccessPolicy, OidcSessionPolicy, Role},
+    connector_contract::{CoverageReason, Target},
+    github_inventory::{ServerConflict, server_conflict},
     github_routes::Connection,
     github_schedule,
-    github_transport::{AppCredentials, GitHubTransport, fake_listing},
+    github_tests::{
+        evaluate::{self, Gap},
+        rules::ORGANIZATION_TWO_FACTOR,
+        run::{organization_target, record, result},
+    },
+    github_transport::{AppCredentials, GitHubServer, GitHubTransport, fake_listing},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -772,14 +779,19 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
     )));
 
     // The connection moves to another account: once its repositories are listed, no result of the
-    // former account's counts. Back on that account, the next run brings back what it reads.
+    // former account's counts. Back on that account, the next run brings back what it reads. An
+    // account of the same name on another GitHub is another account.
     let acme = test
         .source
         .with(|installation| installation.repositories.clone());
-    for (moved, left) in [(true, vec![API, WEB, WORKER]), (false, vec![WORKER])] {
+    for (moved, listed, left) in [
+        (1, Some("northwind/api"), vec![API, WEB, WORKER]),
+        (0, None, vec![WORKER]),
+        (2, Some("acme/api"), vec![API, WEB, WORKER]),
+    ] {
         let credentials = AppCredentials::new(
             NonZeroU64::MIN,
-            NonZeroU64::new(INSTALLATION_ID + u64::from(moved)).unwrap(),
+            NonZeroU64::new(INSTALLATION_ID + moved).unwrap(),
             &private_key(),
         )
         .unwrap();
@@ -790,14 +802,24 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         )));
         test.router = crate::app(test.state.clone(), FsPath::new("unused"));
         test.source.with(|installation| {
-            installation.repositories = if moved {
-                [(201, "northwind/api".to_owned())].into()
-            } else {
-                acme.clone()
-            };
+            installation.repositories = listed.map_or_else(
+                || acme.clone(),
+                |name| [(200 + moved, name.to_owned())].into(),
+            );
         });
+        if moved == 2 {
+            sqlx::query(
+                "INSERT INTO github_installation_servers (workspace_id, installation_id, host)
+                 VALUES ($1, $2::text::numeric, 'github.example.com')",
+            )
+            .bind(&test.workspace)
+            .bind((INSTALLATION_ID + moved).to_string())
+            .execute(&test.pool)
+            .await
+            .unwrap();
+        }
         test.verify().await;
-        if !moved {
+        if moved == 0 {
             test.run_due().await;
         }
         let gone: BTreeSet<String> = sqlx::query_scalar(
@@ -817,6 +839,74 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
                 "{repository} moved: {moved}, {gone:?}"
             );
         }
+        if moved != 2 {
+            continue;
+        }
+        // A GitHub Enterprise gives an organization a repository's number: this one has the number of a
+        // repository that is out of scope.
+        let target = organization_target("github.example.com", WORKER);
+        let organization = Target {
+            id: target.clone(),
+            name: "acme".to_owned(),
+        };
+        let unread =
+            evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable));
+        let now = chrono::Utc::now();
+        let result = result(
+            &test.workspace,
+            ORGANIZATION_TWO_FACTOR,
+            organization,
+            unread,
+            now,
+            now,
+        );
+        let mut database = test.pool.acquire().await.unwrap();
+        let installation = NonZeroU64::new(INSTALLATION_ID + moved).unwrap();
+        record(&mut database, &test.workspace, installation, &[result])
+            .await
+            .unwrap();
+        drop(database);
+        test.verify().await;
+        let left: (bool, bool) = sqlx::query_as(
+            "SELECT connector_repository_left($1, 'github', $2, 'failed', $4, statement_timestamp()),
+                    connector_repository_left($1, 'github', $3, 'failed', $4, statement_timestamp())",
+        )
+        .bind(&test.workspace)
+        .bind(&target)
+        .bind(WORKER.to_string())
+        .bind(now)
+        .fetch_one(&test.pool)
+        .await
+        .unwrap();
+        assert_eq!(left, (false, true), "the organization and the repository");
+    }
+
+    // The workspace has results of one GitHub Enterprise now, so a second one is refused.
+    for (address, conflict) in [
+        ("https://github.com", None),
+        ("https://github.example.com", None),
+        (
+            "https://github.example.net",
+            Some(ServerConflict::SecondEnterprise),
+        ),
+    ] {
+        let credentials = AppCredentials::new(
+            NonZeroU64::MIN,
+            NonZeroU64::new(INSTALLATION_ID + 3).unwrap(),
+            &private_key(),
+        )
+        .unwrap();
+        let connection = Connection::fixture_without_repository(
+            test.workspace.clone(),
+            credentials,
+            GitHubTransport::for_server(GitHubServer::parse(address).unwrap(), Vec::new()).unwrap(),
+        );
+        let mut database = test.pool.acquire().await.unwrap();
+        assert_eq!(
+            server_conflict(&mut database, &connection).await.unwrap(),
+            conflict,
+            "{address}"
+        );
     }
     test.server.abort();
 }

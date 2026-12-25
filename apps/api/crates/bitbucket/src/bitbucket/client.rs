@@ -447,6 +447,9 @@ struct Paginated<T> {
     values: Vec<T>,
     #[serde(default)]
     next: Option<String>,
+    /// How many records the whole listing has. Bitbucket leaves it out of some listings.
+    #[serde(default)]
+    size: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -932,7 +935,8 @@ impl BitbucketClient {
 
     /// Follows Bitbucket Cloud's paginated envelope (`values` + `next`) until `next` is absent.
     /// Any cross-origin `next` link, loop, or mid-pagination error stops the listing and marks it
-    /// incomplete.
+    /// incomplete. A stated size that falls between two pages marks it too, once it is read to its
+    /// end: a deleted record moved one not read yet onto a page already read.
     #[allow(clippy::too_many_arguments)]
     async fn list_paginated<T: DeserializeOwned>(
         &self,
@@ -946,6 +950,8 @@ impl BitbucketClient {
     ) -> Listing<T> {
         let mut seen = BTreeSet::from([url.to_string()]);
         let mut items = Vec::new();
+        let mut largest_size: Option<usize> = None;
+        let mut shrank = false;
         loop {
             let first_page = seen.len() == 1;
             match self
@@ -962,6 +968,8 @@ impl BitbucketClient {
             {
                 Ok(page) => {
                     items.extend(page.values);
+                    shrank |= page.size.is_some() && page.size < largest_size;
+                    largest_size = largest_size.max(page.size);
                     let Some(next_raw) = page
                         .next
                         .as_deref()
@@ -970,7 +978,7 @@ impl BitbucketClient {
                     else {
                         return Listing {
                             items,
-                            failure: None,
+                            failure: shrank.then(|| CallFailure::of(SourceError::PaginationGap)),
                         };
                     };
                     match url.join(next_raw) {
@@ -1162,9 +1170,12 @@ impl BitbucketClient {
     /// Uses `pagelen=50` (maximum accepted by Bitbucket Cloud pull request endpoints; `100` returns
     /// HTTP 400 `Invalid pagelen`). Always puts `state="MERGED"` inside BBQL `q` because Bitbucket
     /// Cloud ignores the separate `state=` query parameter whenever `q` is present, and adds
-    /// `destination.branch.name="..."` plus unquoted ISO 8601 `updated_on` bounds per
+    /// `destination.branch.name="..."` plus an unquoted ISO 8601 lower `updated_on` bound per
     /// <https://developer.atlassian.com/cloud/bitbucket/rest/intro/#filtering> and
     /// <https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-get>.
+    /// Sorted by creation, and the upper bound is applied here, not in `q`: with it in `q`, a pull
+    /// request updated while the pages are read leaves the listing and moves another one onto a
+    /// page already read, so that one is never seen.
     /// Also decodes `state` into [`PullRequestSummary`] and defensively filters to `Some("MERGED")`.
     /// Scope: `read:pullrequest:bitbucket`.
     #[allow(clippy::too_many_arguments)]
@@ -1198,14 +1209,12 @@ impl BitbucketClient {
                 from.to_rfc3339_opts(SecondsFormat::AutoSi, true)
             ));
         }
-        if let Some(until) = window_until {
-            clauses.push(format!(
-                "updated_on <= {}",
-                until.to_rfc3339_opts(SecondsFormat::AutoSi, true)
-            ));
-        }
         let q = clauses.join(" AND ");
-        let query: [(&str, &str); 2] = [("pagelen", PAGELEN_PULLREQUEST_MAX), ("q", q.as_str())];
+        let query = [
+            ("pagelen", PAGELEN_PULLREQUEST_MAX),
+            ("q", q.as_str()),
+            ("sort", "created_on"),
+        ];
         let url = match self.endpoint(
             &["repositories", bb_workspace, repo_slug, "pullrequests"],
             &query,
@@ -1237,6 +1246,10 @@ impl BitbucketClient {
                     .as_deref()
                     .map(str::trim)
                     .is_some_and(|state| state.eq_ignore_ascii_case("MERGED"))
+            })
+            .filter(|pr| {
+                window_until
+                    .is_none_or(|until| pr.updated_on.is_none_or(|updated| updated <= until))
             })
             .map(|pr| PullRequestSummary {
                 id: pr.id,
@@ -1504,7 +1517,7 @@ impl BitbucketClient {
                 deadline,
             )
             .await;
-        decode_workspace_members(listing)
+        require_people(decode_workspace_members(listing))
     }
 
     /// Correlates workspace member UUIDs with verified email addresses by querying
@@ -1654,10 +1667,10 @@ impl BitbucketClient {
                 permission: entry.permission.filter(|value| !value.trim().is_empty()),
             });
         }
-        Listing {
+        require_people(Listing {
             items,
             failure: listing.failure,
-        }
+        })
     }
 
     /// Lists effective repository permissions across the workspace
@@ -1750,6 +1763,15 @@ impl BitbucketClient {
             failure: listing.failure,
         }
     }
+}
+
+/// Refuses an empty listing of the workspace's people that was read to its end. A workspace always
+/// has a member who administers it, so an empty answer left them out.
+fn require_people<T>(mut listing: Listing<T>) -> Listing<T> {
+    if listing.items.is_empty() && listing.failure.is_none() {
+        listing.failure = Some(CallFailure::of(SourceError::InvalidResponse));
+    }
+    listing
 }
 
 fn decode_workspace_members(listing: Listing<RawWorkspaceMembership>) -> Listing<WorkspaceMember> {

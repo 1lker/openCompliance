@@ -1197,8 +1197,7 @@ pub async fn implement(
                 _ => return Err(conflict(ErrorCode::InvalidStateTransition)),
             };
 
-        let resolved_docs =
-            resolve_evidence_documents(&mut tx, &member.workspace_id, &doc_ids).await?;
+        let resolved_docs = resolve_evidence_documents(&mut tx, &member, &doc_ids).await?;
         let (window_hours, due_at) = if needs_emergency_window {
             match read_emergency_window_hours(&mut tx, &member.workspace_id).await? {
                 Some(hours) => {

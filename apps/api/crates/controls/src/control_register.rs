@@ -478,6 +478,7 @@ pub mod evidence_items;
 pub mod evidence_links;
 pub mod evidence_requests;
 pub mod evidence_schedule;
+pub mod export;
 pub mod framework_references;
 pub mod handover;
 pub mod health;
@@ -854,15 +855,28 @@ pub async fn list(
 ) -> Result<Json<ControlPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
+    if !(1..=LARGEST_PAGE).contains(&page_size) {
+        return Err(invalid());
+    }
+    let page = read_page(&mut tx, member, &query, due_soon_days(window), page_size).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(page))
+}
+
+/// The list under `query`, `page_size` controls at a time.
+async fn read_page(
+    tx: &mut PgConnection,
+    member: Member,
+    query: &ControlListQuery,
+    due_soon: Option<i32>,
+    page_size: usize,
+) -> Result<ControlPage, AppError> {
     let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = query.page.as_deref().map(positive_id).transpose()?;
     let framework = query.framework.as_deref().map(positive_id).transpose()?;
     if before.is_some() && (page.is_some() || sort != ControlSort::Newest) {
-        return Err(invalid());
-    }
-    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
-    if !(1..=LARGEST_PAGE).contains(&page_size) {
         return Err(invalid());
     }
     let offset = match page {
@@ -882,7 +896,6 @@ pub async fn list(
     if query.owner.as_deref().is_some_and(|owner| !valid_id(owner)) {
         return Err(invalid());
     }
-    let due_soon = due_soon_days(window);
     let cadence_filter = query
         .evidence_cadence
         .map(evidence_schedule::CadenceFilter::as_str);
@@ -1078,8 +1091,7 @@ pub async fn list(
             origin,
         })
         .collect();
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(ControlPage {
+    Ok(ControlPage {
         access: member,
         controls,
         next_before,
@@ -1087,7 +1099,7 @@ pub async fn list(
         total_count,
         owners,
         frameworks,
-    }))
+    })
 }
 
 #[utoipa::path(

@@ -1,8 +1,9 @@
 import { isCommitmentIcon } from "./commitmentIcons";
 import type { paths } from "../../generated/schema";
 import { readApiError } from "../../shared/apiError";
-import { isNonNegativeSafeInteger, isOptionalString, isRecord, isTimestamp } from "../../shared/decoders";
+import { isNonNegativeSafeInteger, isOptionalString, isPositiveSafeInteger, isRecord, isTimestamp } from "../../shared/decoders";
 import { withRequestTimeout } from "../../shared/timeouts";
+import { isCalendarDate } from "../../ui/format";
 import { isTrustCenterUpdate, type TrustCenterUpdate } from "../types";
 import {
   BRAND_ACCENTS,
@@ -19,6 +20,7 @@ import {
   type PublicSubprocessor,
   type PublicTrustCenter,
   type PublicTrustCenterDocument,
+  type PublicTrustCenterPolicy,
   type PublicVendorStatus,
   type TrustCenterCommitment,
   type TrustCenterFaq,
@@ -79,6 +81,28 @@ function decodePublicDocument(value: unknown, slug: string): PublicTrustCenterDo
     publishedAt: value.publishedAt,
     access,
     downloadPath,
+  };
+}
+
+function decodePublicPolicy(value: unknown, slug: string): PublicTrustCenterPolicy {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string" || value.id.length === 0
+    || typeof value.title !== "string" || value.title.length === 0
+    || !isOptionalString(value.summary)
+    || !isPositiveSafeInteger(value.revision)
+    || typeof value.effectiveFrom !== "string" || !isCalendarDate(value.effectiveFrom)
+    || value.downloadPath !== `${publicTrustCenterPath(slug)}/policies/${encodeURIComponent(value.id)}/download`
+  ) {
+    throw new Error("Invalid public Trust Center policy payload");
+  }
+  return {
+    id: value.id,
+    title: value.title,
+    summary: value.summary ?? null,
+    revision: value.revision,
+    effectiveFrom: value.effectiveFrom,
+    downloadPath: value.downloadPath,
   };
 }
 
@@ -208,6 +232,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     || !isOptionalString(value.summary)
     || (value.updatedAt !== undefined && value.updatedAt !== null && !isTimestamp(value.updatedAt))
     || !Array.isArray(value.documents)
+    || (value.policies !== undefined && !Array.isArray(value.policies))
     || (value.updates !== undefined && !Array.isArray(value.updates))
     || (value.emailEnabled !== undefined && typeof value.emailEnabled !== "boolean")
     || (value.questionnaireUploadsEnabled !== undefined && typeof value.questionnaireUploadsEnabled !== "boolean")
@@ -238,6 +263,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     summary: value.summary ?? null,
     updatedAt: value.updatedAt ?? null,
     documents: value.documents.map((item) => decodePublicDocument(item, slug)),
+    policies: Array.isArray(value.policies) ? value.policies.map((item) => decodePublicPolicy(item, slug)) : [],
     updates: Array.isArray(value.updates) ? value.updates.map(decodeTrustCenterUpdate) : [],
     emailEnabled: value.emailEnabled === true,
     questionnaireUploadsEnabled: value.questionnaireUploadsEnabled === true,

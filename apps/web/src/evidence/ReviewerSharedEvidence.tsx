@@ -293,10 +293,8 @@ export default function ReviewerSharedEvidence({
       selectionLabel={pinnedSelectionLabel(activeItem.selection)}
       activeDrawer={feedbackDrawer}
       onClose={() => setFeedbackDrawer(null)}
-      onCommitted={() => {
-        setFeedbackDrawer(null);
-        handleRefreshAll();
-      }}
+      onAskFollowUp={() => setFeedbackDrawer("follow_up")}
+      onCommitted={handleRefreshAll}
       onEngagementMissing={handleRefreshAll}
       onAuthFailure={onAccessChange}
     />
