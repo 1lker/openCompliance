@@ -33,6 +33,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a repository.
 - While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
   the approved exception that is still in force.
+- One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
+  or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
+  `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
+- With the keyboard, approving a change or sending in evidence no longer loses your place when the button disappears: the
+  focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
+  finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
+  owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
+- A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
+  the next read is due within the hour.
+- The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
+  that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
+  looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
+  which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
+  in every Region ([AWS](docs/connectors/aws-account-setup.md)).
 
 ## 0.4.0 (2026-12-25)
 

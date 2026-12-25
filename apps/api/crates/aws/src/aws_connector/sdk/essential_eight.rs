@@ -223,6 +223,7 @@ pub(super) async fn ec2_instances(
                 public_ip,
                 private_ips,
                 is_windows,
+                left_out: false,
             });
         }
     }
@@ -1170,12 +1171,11 @@ pub(super) async fn security_hub_runtime_findings(
             .filter(|id| !id.is_empty())
             .ok_or(CallError::Unavailable)?
             .to_owned();
-        let resource_id = finding
+        let resource_arn = finding
             .resources()
             .first()
             .and_then(|r| r.id())
-            .filter(|id| !id.is_empty())
-            .map(sigv4::short_arn_id);
+            .filter(|id| !id.is_empty());
         items.push(SecurityHubRuntimeFinding {
             control_id,
             compliance_status: finding
@@ -1187,7 +1187,8 @@ pub(super) async fn security_hub_runtime_findings(
                 .and_then(|w| w.status())
                 .map(|s| s.as_str().to_owned()),
             record_state: finding.record_state().map(|s| s.as_str().to_owned()),
-            resource_id,
+            resource_id: resource_arn.map(sigv4::short_arn_id),
+            resource_arn: resource_arn.map(str::to_owned),
         });
     }
     Ok(Page {

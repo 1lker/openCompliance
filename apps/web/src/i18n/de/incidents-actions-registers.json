@@ -2291,6 +2291,7 @@
     "back": "Wieder in den Tests",
     "testAgain": "Wieder testen",
     "consequence": "Ab dem nächsten Lauf bewerten die Tests dieses Asset nicht mehr. Es gilt nie als bestanden: Die Tests führen es mit Ihrer Begründung und Ihrem Namen auf.",
+    "consequenceCompute": "Ab dem nächsten Lauf bewerten die Tests dieses Asset nicht mehr. Es gilt nie als bestanden: Die Tests führen es mit Ihrer Begründung und Ihrem Namen auf. Seine Backups und die zügige Bearbeitung von Bedrohungen, die Sicherheitsdienste daran finden, werden weiterhin getestet.",
     "consequenceBucket": "Ab dem nächsten Lauf bewerten die Tests dieses Asset nicht mehr. Es gilt nie als bestanden: Die Tests führen es mit Ihrer Begründung und Ihrem Namen auf. Ein Bucket, den Ihre Einstellungen für Backups nennen, wird weiterhin auf Object Lock getestet, und einer mit CloudTrail-Protokollen auf deren Schutz.",
     "reason": "Begründung",
     "placeholder": "Zum Beispiel: Das ist ein Testserver ohne echte Daten.",

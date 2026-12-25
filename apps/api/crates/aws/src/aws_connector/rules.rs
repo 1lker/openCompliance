@@ -567,10 +567,22 @@ pub(crate) const INSPECTOR_VULNERABILITY_SLA: RuleIdentity = identity(
         "ec2:DescribeInstances",
         "inspector2:BatchGetAccountStatus",
         "inspector2:ListFindings",
+        "inspector2:ListCoverage",
     ],
     "Amazon Inspector vulnerability remediation SLAs",
     "Active fixable Inspector findings stay within the Essential Eight remediation windows: 48 hours for critical or exploited flaws, 14 days for non-critical flaws on online services and internet-facing servers, and 30 days for non-critical flaws on internal servers.",
 );
+
+/// The deadlines test as recorded before it read what Inspector covers.
+const INSPECTOR_VULNERABILITY_SLA_WITHOUT_COVERAGE: RuleIdentity = RuleIdentity {
+    permissions: &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "inspector2:BatchGetAccountStatus",
+        "inspector2:ListFindings",
+    ],
+    ..INSPECTOR_VULNERABILITY_SLA
+};
 
 pub(crate) const BACKUP_VAULT_ACCESS_CONTROLS: RuleIdentity = identity(
     "aws-backup-vault-access-controls",
@@ -1062,8 +1074,13 @@ identity_center_rule!(
     "Every AWS IAM Identity Center permission set enforces a session duration at or below the configured maximum.",
 );
 
-/// Prior Identity Center permission lists for offline receipt verification.
-pub fn identity_center_history() -> impl Iterator<Item = RuleIdentity> {
+/// Rules with a prior permission list, for offline receipt verification.
+pub fn permission_history() -> impl Iterator<Item = RuleIdentity> {
+    identity_center_history().chain([INSPECTOR_VULNERABILITY_SLA_WITHOUT_COVERAGE])
+}
+
+/// Prior Identity Center permission lists.
+pub(crate) fn identity_center_history() -> impl Iterator<Item = RuleIdentity> {
     PRIVILEGED_HISTORY
         .into_iter()
         .chain(LEAVERS_HISTORY)
@@ -2123,7 +2140,7 @@ pub const CATALOG_INSPECTOR_VULNERABILITY_SLA: CatalogRule = catalog(
         checks: "Active PACKAGE_VULNERABILITY and CODE_VULNERABILITY findings with an available fix from Amazon Inspector v2 ListFindings across every selected Region, joined with EC2 DescribeInstances public IP exposure. Age is measured from max(vendorCreatedAt, firstObservedAt) against the Essential Eight SLAs: 48 hours for critical or exploited flaws (ISM-1876, ISM-1877, ISM-1696), 14 days for non-critical unexploited flaws on online services and internet-facing EC2 instances (ISM-1690, ISM-1694), and 30 days for non-critical unexploited flaws on internal EC2 instances (ISM-1693, ISM-1695, ISM-1902).",
         passes_when: "Amazon Inspector is enabled in every selected Region, scans EC2 where EC2 instances run and at least one of EC2, ECR and Lambda, and no active fixable finding exceeds its Essential Eight SLA. The result names the scan types that are off.",
         fails_when: "Any active fixable finding exceeds 48 hours (critical or exploited), 14 days (non-critical on online services or internet-facing EC2), or 30 days (non-critical on internal EC2).",
-        insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), it does not scan EC2 while EC2 instances run or scans none of EC2, ECR and Lambda, any active finding is UNTRIAGED or lacks required severity/timestamp fields, a timestamp is in the future, or an Inspector or EC2 call could not be read to its last page.",
+        insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), it does not scan EC2 while EC2 instances run or scans none of EC2, ECR and Lambda, any active finding is UNTRIAGED or lacks required severity/timestamp fields, a timestamp is in the future, or an Inspector or EC2 call could not be read to its last page. Where every server and finding was left out of the test, that includes Inspector v2 ListCoverage, which shows whether images or functions are left to judge.",
     }],
 );
 
@@ -2543,7 +2560,7 @@ pub const CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE: CatalogRule = catalog(
         checks: "Whether active GuardDuty and Security Hub threat findings stay within your triage SLA windows. Evaluates unarchived GuardDuty findings (service.archived == false) and active NEW Security Hub threat findings (excluding CSPM posture controls) across every selected Region against min_severity, per-severity triage SLA hours, and optional securityhub_threat_products (ISM-1228).",
         passes_when: "min_severity and triage SLA hours for every in-scope severity band are set on this test's Settings page, at least one threat-detection service (GuardDuty or Security Hub) is active in every selected Region, and zero unarchived GuardDuty or ACTIVE NEW Security Hub threat findings exceed their severity band's triage SLA.",
         fails_when: "Any unarchived GuardDuty finding or ACTIVE NEW Security Hub threat finding in scope exceeds the configured triage SLA for its severity band.",
-        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, GuardDuty lists a finding but does not describe it, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
+        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, securityhub_threat_products names a product Security Hub does not know, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, GuardDuty lists a finding but does not describe it, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
     }],
 );
 

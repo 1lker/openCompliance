@@ -2157,7 +2157,6 @@
       "backfill": "Recupera dati per un intervallo più breve",
       "updateFailed": "Impossibile aggiornare la pianificazione. Riprovare.",
       "runsFailed": "Impossibile caricare le esecuzioni. Riprovare.",
-      "disableSchedule": "Disattiva pianificazione",
       "latestRuns": "Ultime esecuzioni",
       "olderRuns": "Esecuzioni precedenti",
       "githubSchedule": "Pianificazione GitHub",

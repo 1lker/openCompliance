@@ -2117,7 +2117,6 @@
       "backfill": "Backfill a shorter window",
       "updateFailed": "Could not update the schedule. Try again.",
       "runsFailed": "Could not load runs. Try again.",
-      "disableSchedule": "Disable schedule",
       "latestRuns": "Latest runs",
       "olderRuns": "Older runs",
       "githubSchedule": "GitHub schedule",
