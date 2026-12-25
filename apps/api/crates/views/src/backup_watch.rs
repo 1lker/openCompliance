@@ -31,11 +31,15 @@ pub const SETTING: &str = "OPEN_COMPLIANCE_BACKUP_STATUS_FILE";
 /// days makes the missed backup right after its start, and that is no news.
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
-/// A nightly backup is late this long after the last one: a day, and time for a few more tries.
+/// A nightly backup is late this long after the last one was started: a day, and time for a few more tries. The
+/// time the last one took comes on top.
 const LATE_AFTER: TimeDelta = TimeDelta::hours(28);
 
 /// After a failed try it is late sooner: a day, and the hour in which the first tries follow each other.
 const LATE_AFTER_FAILURE: TimeDelta = TimeDelta::hours(25);
+
+/// The longest that comes on top, so that a wrong number cannot hide missing backups.
+const LONGEST_BACKUP: TimeDelta = TimeDelta::hours(24);
 
 /// The very first backup starts as soon as nightly backups are turned on.
 const FIRST_LATE_AFTER: TimeDelta = TimeDelta::hours(4);
@@ -56,6 +60,9 @@ const TELL_AGAIN_AFTER: TimeDelta = TimeDelta::days(7);
 struct Status {
     watched_since: DateTime<Utc>,
     last_success: Option<DateTime<Utc>>,
+    /// How many seconds that one took.
+    #[serde(default)]
+    last_took: u32,
     /// Whether the newest try failed. The file has no word on it before the first try ends.
     #[serde(default)]
     failed: bool,
@@ -118,11 +125,14 @@ impl Waiting {
             .as_ref()
             .and_then(|status| status.last_success)
             .filter(known);
+        let took = status.as_ref().map_or(TimeDelta::zero(), |status| {
+            TimeDelta::seconds(status.last_took.into()).min(LONGEST_BACKUP)
+        });
         let has_failed = status.as_ref().is_some_and(|status| status.failed);
         let watched = status.map(|status| status.watched_since).filter(known);
         let (since, allowed) = match (last, watched) {
-            (Some(last), _) if is_failing => (last, LATE_AFTER_FAILURE),
-            (Some(last), _) => (last, LATE_AFTER),
+            (Some(last), _) if is_failing => (last, LATE_AFTER_FAILURE + took),
+            (Some(last), _) => (last, LATE_AFTER + took),
             (None, Some(watched)) if is_failing => (watched, FIRST_LATE_AFTER_FAILURE),
             (None, Some(watched)) => (watched, FIRST_LATE_AFTER),
             (None, None) => {

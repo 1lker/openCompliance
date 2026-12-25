@@ -2868,7 +2868,7 @@
       "applicability": "Applicabilité",
       "review": "Prochain examen",
       "search": "Rechercher des mesures",
-      "searchHint": "Recherche dans le titre, l’objectif ou le périmètre de la mesure. Appuyez sur Entrée pour lancer la recherche.",
+      "searchHint": "Recherche dans le titre, l’objectif ou le périmètre de la mesure.",
       "noMatch": "Aucune mesure de sécurité ne correspond à cette recherche."
     },
     "form": {

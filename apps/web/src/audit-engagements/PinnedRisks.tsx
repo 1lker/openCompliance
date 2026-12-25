@@ -183,7 +183,8 @@ export default function PinnedRisks({
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={auditT("risksValue", { value: inlineCount(items.length) })}
+      title={auditT("risksValue")}
+      meta={inlineCount(items.length)}
       headingId="pinned-risks-heading"
       level={headingLevel}
       description={auditT("risksFromTheRiskRegisterAtTheRevisionThe")}

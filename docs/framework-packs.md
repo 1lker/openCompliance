@@ -302,9 +302,22 @@ Each active framework has one readiness figure, computed by the API and shown th
 
 `GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` returns the figure, its parts and what each part is missing for an active pack (`409 pack_inactive` otherwise). The pack list carries the figure on each active pack, and the gap view carries each requirement's readiness and each mapped control's owner and evidence. Other code reads the same figure through `framework_packs::readiness::of_pack(connection, member, origin, framework, edition, window)`, which returns the report with `figure()` and `as_of()`, the time it was judged; a surface that shows the figure states that date beside it.
 
+## Export the evidence
+
+On an active framework's page, **Export evidence** downloads a ZIP of the evidence on the controls mapped to it, without an audit engagement. The page of a control you may change has the same action in its menu, for that control alone. Leave the period empty for the evidence in use now, or enter a first and a last day. The dialog counts what the ZIP will hold before you download it, and says at once when it is too much for one ZIP.
+
+The ZIP holds `README.txt`, `controls.csv` (every mapped control, also one without evidence), `evidence.csv` (each piece of evidence, the control it supports, its file and the file's digest), `tests.csv` (automated test results), the stored files, the attached check results as JSON, the policies in force with the pictures in their texts and, when an evidence item is linked to it, the approved Statement of Applicability as JSON. Files and results can name people.
+
+- **Only what you may open.** The framework export needs program management and access to the controls' evidence; a control's export needs access to its evidence. A file or policy you may not open, a file deleted under the retention rules, and a linked policy or statement without an approved version in force stay out, and `evidence.csv` says why.
+- **Results as the control's page counts them.** A check that passed when it was attached reads `failed` once a later run on the same target failed, by the end of the period if you chose one. `evidence.csv` also gives the coverage of each result, and marks results a script reported itself, scans a person imported and evidence attached to an earlier revision of the control. `tests.csv` gives each result's coverage and how many resources a member left out of it.
+- **A period** keeps evidence dated inside it, earlier evidence that covers or is valid on one of its days, the policies in force on one of its days, the statement approved by its end, and the latest result each target of a test had inside it, as it was recorded. When that result did not count any more at the end of the period, because the pass was too old, its source was disconnected, its target was no longer in scope, or the test had not read everything it was to read, `tests.csv` says so beside it. While the period still runs, that is judged now. A failure from before the period and a target whose latest run had nothing to test are not listed. Where a later result has been deleted under the retention rules, a note says the listed one may not be the latest, and each test with such results has a row `deleted`. Earlier evidence without a validity date stays out. The controls and what is attached to them are today's. Without a period the ZIP also holds expired evidence, marked as expired.
+- **Not an audit result.** The ZIP is not signed and says nothing about whether a requirement is met. A signed package belongs to an audit: see [Offline verification](offline-verification.md).
+
+Activity records the export with the framework or control, and each stored file as downloaded. An archive holds up to 10,000 pieces of evidence, 50,000 test results and 8 MiB of lists, check results, policies and the statement; the stored files do not count. Beyond that the API answers `422 export_too_large`. The pictures of the policies may have 32 MiB together beside that: one that does not fit stays out, and `evidence.csv` names it beside its policy.
+
 ## API
 
-Every route admits internal members whose capability its registration names: program management for all of them except the requirements mapped to one control, which contribution reaching the member's own controls also reads. A signed-in member the route does not admit (a reviewer, a tester, a participant, or an internal member without that capability) gets `403 role_not_allowed`. Another workspace's pack, requirement or control answers `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
+Every route admits internal members whose capability its registration names: program management for all of them except the requirements mapped to one control, which contribution reaching the member's own controls also reads, and the evidence archive, which needs both. A signed-in member the route does not admit (a reviewer, a tester, a participant, or an internal member without that capability) gets `403 role_not_allowed`. Another workspace's pack, requirement or control answers `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -314,6 +327,8 @@ Every route admits internal members whose capability its registration names: pro
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/activation` | Activate or deactivate |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements` | Gap view; `state` and `section` filters |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` | Readiness figure, its parts and what each is missing |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/evidence-archive` | What the evidence ZIP would hold; optional `from` and `to` |
+| `POST /api/framework-packs/{origin}/{framework}/{edition}/evidence-archive` | Download the evidence ZIP |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests` | Tests of the controls mapped to one requirement that do not map to it directly, so do not count for it |

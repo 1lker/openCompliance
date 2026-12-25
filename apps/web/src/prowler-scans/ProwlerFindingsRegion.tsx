@@ -422,7 +422,6 @@ export function ProwlerFindingsRegion({
       headingId="prowler-findings-heading"
       isFocusTarget
       meta={meta}
-      description={t("prowler.finding.description")}
       aria-busy={findingsQuery.isFetching || undefined}
     >
       <ContentStack>
@@ -569,7 +568,7 @@ export function ProwlerFindingsRegion({
         {findingsQuery.state.kind === "ready" && (
           findings.length === 0 ? (
             filtered ? (
-              <OcEmptyState variant="no-results" hint={t("prowler.finding.clearHint")}
+              <OcEmptyState variant="no-results"
                 action={(
                   <Button
                     label={t("prowler.clearFilters")}
@@ -580,7 +579,7 @@ export function ProwlerFindingsRegion({
                 {t("prowler.finding.noMatches")}
               </OcEmptyState>
             ) : (
-              <EmptyState isCompact headingLevel={3} title={t("prowler.finding.empty")} description={t("prowler.finding.none")} />
+              <EmptyState isCompact headingLevel={3} title={t("prowler.finding.empty")} />
             )
           ) : (
             <RegisterTable<ProwlerFindingView>

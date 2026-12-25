@@ -3,10 +3,10 @@
     "title": "Send questionnaire",
     "contact": "Contact details",
     "name": "Full name",
-    "emailHint": "The team keeps your name, email and file to reply until it erases them or declines your questionnaire.",
+    "emailHint": "Your details and file are kept until erased or declined.",
     "file": "Security questionnaire",
     "format": "CSV, XLSX, DOCX or PDF form, up to {{size}} MB",
-    "hint": "Use a column headed “Question” or list one question per row. Up to {{limit}} questions. In a PDF, each form field must say what it asks.",
+    "hint": "One question per row or a “Question” column, up to {{limit}}. PDF form fields must say what they ask.",
     "submit": "Send questionnaire",
     "sent": "Questionnaire sent to the team.",
     "invalidName": "Enter your name in 160 characters or fewer.",
@@ -40,7 +40,7 @@
   "linkFailure": "Could not change your subscription. Try again.",
   "subscribe": {
     "title": "Subscribe to updates",
-    "emailHint": "We’ll send a link to confirm your address. You can unsubscribe from any update.",
+    "emailHint": "We’ll send a link to confirm. You can unsubscribe from any update.",
     "submit": "Send confirmation",
     "sent": "Check your inbox to confirm your subscription.",
     "unavailable": "Email subscriptions are unavailable right now.",
@@ -60,13 +60,26 @@
     "done": "You’ve unsubscribed from updates.",
     "invalid": "If you already used this link, you are unsubscribed. If not, use the unsubscribe link in your most recent update email."
   },
+  "request": {
+    "sentTitle": "Check your inbox",
+    "sent": "Open the link in our email to confirm your request.",
+    "sentLimit": "We send at most three emails a day.",
+    "title": "Confirm your request",
+    "description": "The team sees your request for documents once you confirm it.",
+    "asked": "The team sees these details once you confirm. If you did not enter them, do not confirm.",
+    "submit": "Confirm request",
+    "done": "Request sent. You get a private link if it is approved.",
+    "invalid": "If you already confirmed, your request was sent. If not, request the documents again to get a new link.",
+    "failure": "Could not confirm your request. Try again.",
+    "purpose": "Purpose"
+  },
   "privacy": {
     "title": "Privacy request",
-    "emailHint": "The privacy team will use this address to reply and may ask you to verify your identity.",
+    "emailHint": "We may ask you to verify your identity.",
     "type": "Request type",
     "chooseType": "Choose a request type",
     "details": "Details",
-    "detailsHint": "Describe what you’d like the team to do. Leave out passwords and ID numbers.",
+    "detailsHint": "Leave out passwords and ID numbers.",
     "missingDetails": "Describe your request.",
     "submit": "Send request",
     "sent": "Your request went to the privacy team.",
@@ -105,5 +118,9 @@
   "commitments": {
     "title": "Security commitments",
     "other": "Other"
+  },
+  "download": {
+    "wait": "Too many policies are being downloaded right now. Try again later.",
+    "failure": "Could not download {{title}}. Try again."
   }
 }

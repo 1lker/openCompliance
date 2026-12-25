@@ -453,7 +453,6 @@ export default function RiskHistory({ current, access, onAccessError }: {
           headingLevel={2}
           variant="first-use"
           placement="region"
-          hint={t("risks.revisionsHint")}
         >
           {t("risks.noRevisions")}
         </EmptyState>

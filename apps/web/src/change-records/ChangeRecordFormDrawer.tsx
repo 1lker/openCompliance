@@ -648,7 +648,6 @@ export function ChangeRecordFormDrawer({
 
       <TextArea
         label={t("changes.rollbackPlan")}
-        labelTooltip={t("changes.rollbackHelp")}
         isOptional
         value={values.rollbackPlan}
         rows={3}
