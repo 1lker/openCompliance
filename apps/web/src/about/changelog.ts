@@ -59,7 +59,8 @@ function readChangelog(text: string): ReleaseNotes[] {
 }
 
 async function loadChangelog(signal: AbortSignal): Promise<ReleaseNotes[]> {
-  const response = await fetch(CHANGELOG_PATH, { signal });
+  // The file has no cache rule of its own: ask the server again, or an update could keep showing the old notes.
+  const response = await fetch(CHANGELOG_PATH, { signal, cache: "no-cache" });
   if (!response.ok) throw new ApiError(response.status);
   const text = await response.text();
   if (!text.startsWith(TITLE)) throw new Error("The server has no changelog");
