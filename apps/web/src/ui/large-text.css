@@ -134,15 +134,17 @@
   }
 
   /* The group's name can take two lines, so the column names stand under it, over the rows. */
-  .oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) {
+  .oc-row-section:has(thead .oc-register-sort),
+  .oc-group-with-add:has(thead .oc-register-sort) {
     padding-block-start: 0;
   }
 
-  .oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) > button + * {
+  .oc-row-section:has(thead .oc-register-sort) > button + * {
     margin-block-start: 0;
   }
 
-  .oc-row-section:has(.oc-marked-title) thead:has(.oc-register-sort) {
+  .oc-row-section thead:has(.oc-register-sort),
+  .oc-group-with-add .oc-row-section thead:has(.oc-register-sort) {
     transform: none;
   }
 
