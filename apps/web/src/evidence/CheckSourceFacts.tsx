@@ -216,11 +216,17 @@ function BrokenConnection({ source, access }: { source: CheckSource; access: Wor
   );
 }
 
+/** The labels of the `checkSourceFacts` a reader must see without opening anything: what limits the result. */
+export function checkSourceLeadFacts(): string[] {
+  return [translate("outOfScope"), translate("connection"), translate("coverage")];
+}
+
 /**
  * A single-source check: the source by its own noun, the connector's health and
- * the coverage of that one source, without a count.
+ * the coverage of that one source, without a count. A function and not a component, because `Facts` reads the label of
+ * each fact it is given.
  */
-export function CheckSourceFacts({
+export function checkSourceFacts({
   check,
   access,
   omitSubject = false,
@@ -232,16 +238,15 @@ export function CheckSourceFacts({
   /** The page already says why the source could not be read in full, so the coverage fact names only its state. */
   omitGaps?: boolean;
 }) {
-  const { t } = useTranslation("controls-frameworks");
   const reported = check.selfReported;
   if (reported) {
     return (
       <>
-        {!omitSubject && <MetadataListItem label={t("subject")}><CheckSubject check={check} /></MetadataListItem>}
-        <MetadataListItem label={t("source")}>
-          <Text>{t("selfReportedThroughTheAPIToken")} <bdi>{reported.tokenName}</bdi></Text>
+        {!omitSubject && <MetadataListItem label={translate("subject")}><CheckSubject check={check} /></MetadataListItem>}
+        <MetadataListItem label={translate("source")}>
+          <Text>{translate("selfReportedThroughTheAPIToken")} <bdi>{reported.tokenName}</bdi></Text>
         </MetadataListItem>
-        <MetadataListItem label={t("coverage")}>
+        <MetadataListItem label={translate("coverage")}>
           <CoverageText coverage={selfReportedCoverage[reported.coverage] ?? "not_assessed"} detail={omitGaps ? undefined : reported.coverageReason ?? undefined} />
         </MetadataListItem>
       </>
@@ -253,11 +258,11 @@ export function CheckSourceFacts({
   );
   const scopeDecision = check.outOfScope && (
     <>
-      <MetadataListItem label={t("outOfScope")}>
+      <MetadataListItem label={translate("outOfScope")}>
         <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={check.outOfScope.since} /> }} /></Text>
       </MetadataListItem>
       {check.outOfScope.decidedBy && (
-        <MetadataListItem label={t("outOfScopeBy")}><Person person={check.outOfScope.decidedBy} inline /></MetadataListItem>
+        <MetadataListItem label={translate("outOfScopeBy")}><Person person={check.outOfScope.decidedBy} inline /></MetadataListItem>
       )}
     </>
   );
@@ -279,15 +284,15 @@ export function CheckSourceFacts({
       {scopeDecision}
       {/* A working connection adds nothing beside a result that was read through it, so only another state is said. */}
       {source.health && source.health !== "verified" && (
-        <MetadataListItem label={t("connection")}>
+        <MetadataListItem label={translate("connection")}>
           <CheckConnection source={source} access={access} />
         </MetadataListItem>
       )}
-      <MetadataListItem label={t("coverage")}>
+      <MetadataListItem label={translate("coverage")}>
         {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            <ActionLink isFlush href={settingsHref} label={t("openTestSettings")} />
+            <ActionLink isFlush href={settingsHref} label={translate("openTestSettings")} />
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

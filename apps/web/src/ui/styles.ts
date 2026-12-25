@@ -36,6 +36,7 @@ import "./layout/record-texts.css";
 import "./forms/markdown.css";
 import "./displayOptions.css";
 import "./people/owner-field.css";
+import "./layout/fact-pills.css";
 import "./account-menu.css";
 import "./large-text.css";
 import "./motion.css";
