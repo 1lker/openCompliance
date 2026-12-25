@@ -266,7 +266,7 @@
     "onboarding": "入社手続き",
     "addedBy": "追加者",
     "checklist": "チェックリスト",
-    "noStepsHint": "管理対象の項目がありません。「入社手続きの項目」で選択してください。",
+    "noStepsHint": "この入社日に当てはまる項目がありません。「入社手続きの項目」で選択してください。",
     "noSteps": "項目なし",
     "progress": "{{total}}件中{{done}}件完了",
     "openPerson": "人物を開く",

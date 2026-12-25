@@ -278,7 +278,7 @@
     "onboarding": "Intégration",
     "addedBy": "Ajouté par",
     "checklist": "Liste de contrôle",
-    "noStepsHint": "Aucune étape n’est suivie. Choisissez-les dans Étapes d’intégration.",
+    "noStepsHint": "Aucune étape ne s’applique à cette date d’arrivée. Choisissez-les dans Étapes d’intégration.",
     "noSteps": "Aucune étape",
     "progress": "{{done}} sur {{total}} faites",
     "openPerson": "Ouvrir la personne",

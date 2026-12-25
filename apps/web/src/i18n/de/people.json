@@ -266,7 +266,7 @@
     "onboarding": "Onboarding",
     "addedBy": "Hinzugefügt von",
     "checklist": "Checkliste",
-    "noStepsHint": "Es wird kein Schritt verfolgt. Wählen Sie Schritte unter Onboarding-Schritte.",
+    "noStepsHint": "Für dieses Eintrittsdatum gilt kein Schritt. Wählen Sie Schritte unter Onboarding-Schritte.",
     "noSteps": "Keine Schritte",
     "progress": "{{done}} von {{total}} erledigt",
     "openPerson": "Person öffnen",
