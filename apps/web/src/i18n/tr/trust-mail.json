@@ -6,7 +6,7 @@
   "unsubscribe": "Güncelleme aboneliğinden çık",
   "request": {
     "confirm": "Belge talebinizi onaylayın",
-    "instructions": "Belge talebinizi {{site}} ekibine göndermek için aşağıdaki bağlantıyı açın. Bağlantı 24 saat geçerlidir.",
+    "instructions": "Belge talebinizi {{site}} ekibine göndermek için aşağıdaki bağlantıyı açıp “Talebi onayla” düğmesini seçin. Bağlantı 24 saat geçerlidir.",
     "text": "{{site}} üzerinden belge talep ettiğinizi onaylayın. Ekip talebinizi siz onayladıktan sonra görür.",
     "button": "Talebi onayla",
     "note": "Bağlantı 24 saat geçerlidir.",

@@ -52078,6 +52078,12 @@ export interface components {
             documents: components["schemas"]["AccessRequestDocument"][];
             /** Format: int64 */
             downloadCount: number;
+            /**
+             * Format: date-time
+             * @description When the requester confirmed that the address is theirs; null when they did not, because
+             *     the server could not send them the email that asks.
+             */
+            emailConfirmedAt: string | null;
             /** Format: date-time */
             expiresAt: string | null;
             id: string;
@@ -52424,6 +52430,10 @@ export interface components {
             documents: string[];
             /** @description The address that receives the access link. */
             email: string;
+            /** @description What was typed with the request, which the team reads once it is confirmed. */
+            name: string;
+            organisation: string;
+            purpose: string | null;
         };
         UndoPersonDeparture: {
             memberId: string;
@@ -122391,7 +122401,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests wait for an identity check, arrived at this workspace in the last hour, or came from this address in the last hour or day */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;

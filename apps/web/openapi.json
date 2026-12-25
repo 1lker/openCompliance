@@ -85028,7 +85028,7 @@
             }
           },
           "429": {
-            "description": "Too many requests wait for an identity check, arrived at this workspace in the last hour, or came from this address in the last hour or day",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -230759,6 +230759,7 @@
           "purpose",
           "status",
           "requestedAt",
+          "emailConfirmedAt",
           "decidedAt",
           "decidedBy",
           "autoApprovedDomain",
@@ -230816,6 +230817,14 @@
           "downloadCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "emailConfirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the requester confirmed that the address is theirs; null when they did not, because\nthe server could not send them the email that asks."
           },
           "expiresAt": {
             "type": [
@@ -231813,6 +231822,9 @@
         "description": "What a visitor is about to confirm.",
         "required": [
           "email",
+          "name",
+          "organisation",
+          "purpose",
           "documents"
         ],
         "properties": {
@@ -231826,6 +231838,19 @@
           "email": {
             "type": "string",
             "description": "The address that receives the access link."
+          },
+          "name": {
+            "type": "string",
+            "description": "What was typed with the request, which the team reads once it is confirmed."
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

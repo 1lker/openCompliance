@@ -62,6 +62,13 @@ async fn confirm(fx: &Fixture, slug: &str, email: &str) -> StatusCode {
     let (status, shown) = call_json(&fx.app, Method::POST, &path, None, body).await;
     if slug == fx.workspace {
         assert_eq!(shown["email"], email, "{shown}");
+        // The owner of the address sees all the team will read under it.
+        let read = json!([shown["name"], shown["organisation"], shown["purpose"]]);
+        assert!(
+            read == json!(["Ana Lopez", "Example Buyer Ltd", "Vendor security review"])
+                || read == json!(["Ece Demir", "Example Ltd", null]),
+            "{shown}"
+        );
         assert_eq!(shown["documents"].as_array().unwrap().len(), 1);
     } else {
         assert_eq!(status, StatusCode::NOT_FOUND, "{shown}");
@@ -973,6 +980,25 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
             "{field}"
         );
     }
+    // A blocked sender gets the same answers, and nothing is kept.
+    for (blocked, file, expected) in [
+        ("{example.org}", "<script>", StatusCode::BAD_REQUEST),
+        ("{example.org}", "Question\nBlocked?", StatusCode::ACCEPTED),
+        ("{}", "<script>", StatusCode::BAD_REQUEST),
+    ] {
+        sqlx::query(
+            "UPDATE trust_center_settings SET blocked_senders = $2::text[] WHERE workspace_id = $1",
+        )
+        .bind(slug)
+        .bind(blocked)
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+        let mut sent = form.clone();
+        sent["file"] = json!(STANDARD.encode(file));
+        let (status, _) = call_json(&fx.app, Method::POST, &upload, None, Some(sent)).await;
+        assert_eq!(status, expected, "{blocked} {file}");
+    }
     for _ in 0..2 {
         assert_eq!(
             call_json(&fx.app, Method::POST, &upload, None, Some(form.clone())).await,
@@ -1700,12 +1726,19 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
 
     let stranger = "stranger@elsewhere.example";
     let mut answer = Value::Null;
-    for _ in 0..5 {
-        let (status, body) = ask(fx, &fx.workspace, stranger, &[shared]).await;
+    for typed in [
+        stranger,
+        stranger,
+        stranger,
+        stranger,
+        "stranger+9@elsewhere.example",
+    ] {
+        let (status, body) = ask(fx, &fx.workspace, typed, &[shared]).await;
         assert_eq!(status, StatusCode::ACCEPTED, "{body}");
         answer = body;
     }
     assert_eq!(kept(stranger).await, 3);
+    assert_eq!(kept("stranger+9@elsewhere.example").await, 0);
     let other = access::random_token().unwrap();
     sign_in_as(&fx.pool, &fx.app, &other, "omar", Role::Operator, &[]).await;
     open_by_default(&fx.pool, &other).await;
@@ -1723,15 +1756,62 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
         .unwrap()
     };
     block("{blocked.example}").await;
-    let blocked = ask(fx, &fx.workspace, "eve@Blocked.example", &[shared]).await;
-    assert_eq!(blocked, (StatusCode::ACCEPTED, answer));
-    assert_eq!(kept("eve@Blocked.example").await, 0);
+    for email in ["eve@Blocked.example", "eve@mail.blocked.example"] {
+        let blocked = ask(fx, &fx.workspace, email, &[shared]).await;
+        assert_eq!(blocked, (StatusCode::ACCEPTED, answer.clone()));
+        assert_eq!(kept(email).await, 0);
+    }
+    assert_eq!(
+        ask(fx, &fx.workspace, "ed@notblocked.example", &[shared])
+            .await
+            .0,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(kept("ed@notblocked.example").await, 1);
     // Blocked between the request and its confirmation.
     block("{stranger@elsewhere.example}").await;
     let confirmed = confirm(fx, &fx.workspace, stranger).await;
     assert_eq!(confirmed, StatusCode::NO_CONTENT);
     assert!(!listed(stranger).await);
     block("{}").await;
+
+    // Still to be sent, it is nobody's; once the email is given up, the team gets it unconfirmed.
+    // Its domain is approved on arrival, but only for an address someone confirmed.
+    let unsent = "ed@buyer.example";
+    ask(fx, &fx.workspace, unsent, &[shared]).await;
+    let state = AppState {
+        pool: fx.pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let hand_over = async || {
+        crate::trust_center::access_requests::hand_over(&state, &fx.workspace, true)
+            .await
+            .unwrap()
+    };
+    hand_over().await;
+    assert!(!listed(unsent).await);
+    sqlx::query(
+        "UPDATE trust_center_unconfirmed_requests SET attempts = 7
+         WHERE workspace_id = $1 AND requester_email = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(unsent)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    let list = requests(fx).await;
+    let handed = list["requests"].as_array().unwrap().iter();
+    let handed: Vec<&Value> = handed
+        .filter(|item| item["requesterEmail"] == unsent)
+        .collect();
+    assert_eq!(handed.len(), 1);
+    assert_eq!(handed[0]["status"], "pending");
+    assert_eq!(handed[0]["emailConfirmedAt"], Value::Null);
+    assert_eq!(kept(unsent).await, 0);
 }
 
 /// The requester alone gets the working link, in their language; a mail server that is down undoes

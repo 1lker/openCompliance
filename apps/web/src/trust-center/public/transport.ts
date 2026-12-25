@@ -1,5 +1,5 @@
 import { isCommitmentIcon } from "./commitmentIcons";
-import type { paths } from "../../generated/schema";
+import type { components, paths } from "../../generated/schema";
 import { readApiError } from "../../shared/apiError";
 import { isNonNegativeSafeInteger, isOptionalString, isPositiveSafeInteger, isRecord, isTimestamp } from "../../shared/decoders";
 import { withRequestTimeout } from "../../shared/timeouts";
@@ -300,6 +300,9 @@ export async function loadPublicTrustCenter(slug: string, signal?: AbortSignal):
   return data;
 }
 
+/** What the link from the email confirms. */
+export type UnconfirmedRequest = components["schemas"]["UnconfirmedRequest"];
+
 type VisitorEndpoint = "questionnaires" | "access-requests" | "access-requests/unconfirmed" | "access-requests/confirm" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
 type VisitorInput<E extends VisitorEndpoint> =
   paths[`/api/public/trust-center/{slug}/${E}`]["post"]["requestBody"]["content"]["application/json"];
@@ -338,14 +341,21 @@ export async function requestTrustCenterAccess(slug: string, input: VisitorInput
   return isRecord(answer) && answer.confirmByEmail === true;
 }
 
-/** Reads what the link from the email confirms: the address and the documents it asked for. */
-export async function loadUnconfirmedRequest(slug: string, token: string): Promise<{ email: string; documents: string[] }> {
+/** Reads what the link from the email confirms: the address, what was typed with it and the documents. */
+export async function loadUnconfirmedRequest(slug: string, token: string): Promise<UnconfirmedRequest> {
   const answer: unknown = await (await sendVisitorRequest(slug, "access-requests/unconfirmed", { token })).json();
-  if (!isRecord(answer) || typeof answer.email !== "string" || !Array.isArray(answer.documents)
+  if (!isRecord(answer) || typeof answer.email !== "string" || typeof answer.name !== "string"
+    || typeof answer.organisation !== "string" || !isOptionalString(answer.purpose) || !Array.isArray(answer.documents)
     || !answer.documents.every((title) => typeof title === "string")) {
     throw new Error("Invalid Trust Center request");
   }
-  return { email: answer.email, documents: answer.documents };
+  return {
+    email: answer.email,
+    name: answer.name,
+    organisation: answer.organisation,
+    purpose: answer.purpose ?? null,
+    documents: answer.documents,
+  };
 }
 
 function grantPath(slug: string, token: string): string {

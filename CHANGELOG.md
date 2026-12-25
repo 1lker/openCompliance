@@ -9,8 +9,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - With outgoing email, a visitor confirms a Trust Center document request from an email before it reaches the team. Program
   managers can decline all waiting requests at once, and block addresses and domains under **Blocked senders**. A public
-  form sends at most three emails a day to an address that has not confirmed. In the API, the answer to a document request
-  says so in `confirmByEmail`. Migration `0970_trust_center_request_confirmation`
+  form sends at most three emails a day to an address that has not confirmed. A request whose email cannot be sent still
+  reaches the team, marked **Address not confirmed**. In the API, the answer to a document request says so in
+  `confirmByEmail`, and a request in `emailConfirmedAt`. Migration `0970_trust_center_request_confirmation`
   ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)).
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the

@@ -74,7 +74,8 @@
     "columnRequester": "Aanvrager",
     "columnDocuments": "Documenten",
     "columnActions": "Acties",
-    "columnAccess": "Toegang"
+    "columnAccess": "Toegang",
+    "unconfirmed": "Adres niet bevestigd"
   },
   "access": {
     "daysError": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",
@@ -101,7 +102,7 @@
     "domains": "Verzoeken van adressen binnen deze zakelijke domeinen worden direct goedgekeurd. De link wordt per e-mail verstuurd. Eén domein per regel.",
     "noMail": "Zodra deze server e-mail kan versturen, worden verzoeken van deze zakelijke domeinen direct goedgekeurd. Tot dan wachten ze op jou. Eén domein per regel.",
     "blocked": "Geblokkeerde afzenders",
-    "blockedHint": "Toegangsaanvragen, vragenlijsten en abonnementen van deze adressen of domeinen worden verwijderd zonder dat de afzender dat hoort. Privacyverzoeken bereiken je nog wel. Eén per regel.",
+    "blockedHint": "Toegangsaanvragen, vragenlijsten en abonnementen van deze adressen of domeinen (met hun subdomeinen) worden verwijderd zonder dat de afzender dat hoort. Privacyverzoeken bereiken je nog wel. Eén per regel.",
     "noneBlocked": "Niemand",
     "title": "Toegang tot afgeschermde documenten",
     "unset": "Niet ingesteld",

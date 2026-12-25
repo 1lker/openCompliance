@@ -197,6 +197,7 @@ export default function AccessRequestsSection({
             <InlineFacts>
               <InlineFact><bdi>{request.organisation}</bdi></InlineFact>
               {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
+              {request.status === "pending" && !request.emailConfirmedAt && <InlineFact>{t("requests.unconfirmed")}</InlineFact>}
             </InlineFacts>
           )}
         />
@@ -233,6 +234,7 @@ export default function AccessRequestsSection({
               <InlineFacts>
                 <InlineFact>{state(request)}</InlineFact>
                 {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
+                {request.status === "pending" && !request.emailConfirmedAt && <InlineFact>{t("requests.unconfirmed")}</InlineFact>}
                 <InlineFact>{t("requests.asked")} <DateText value={request.requestedAt} /></InlineFact>
               </InlineFacts>
             )}

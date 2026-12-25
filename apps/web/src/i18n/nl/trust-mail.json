@@ -6,7 +6,7 @@
   "unsubscribe": "Afmelden voor updates",
   "request": {
     "confirm": "Bevestig je documentaanvraag",
-    "instructions": "Open de onderstaande link om je aanvraag voor documenten naar {{site}} te sturen. De link verloopt na 24 uur.",
+    "instructions": "Open de onderstaande link en kies ‘Aanvraag bevestigen’ om je aanvraag voor documenten naar {{site}} te sturen. De link verloopt na 24 uur.",
     "text": "Bevestig dat je documenten hebt aangevraagd bij {{site}}. Het team ziet je aanvraag zodra je deze bevestigt.",
     "button": "Aanvraag bevestigen",
     "note": "De link is 24 uur geldig.",

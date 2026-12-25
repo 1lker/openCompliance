@@ -44,14 +44,18 @@
     "invalid": "Se você já usou este link, sua assinatura foi cancelada. Caso contrário, use o link de cancelamento no e-mail de atualização mais recente."
   },
   "request": {
-    "sent": "Confira sua caixa de entrada para confirmar a solicitação. A equipe a vê depois disso.",
+    "sentTitle": "Confira sua caixa de entrada",
+    "sent": "Um e-mail enviado para {{email}} pede que você confirme sua solicitação. A equipe a vê depois disso. Se nada chegar em alguns minutos, confira a pasta de spam. Um endereço recebe no máximo três desses e-mails por dia.",
     "title": "Confirme sua solicitação",
     "description": "A equipe vê sua solicitação de documentos depois que você a confirma.",
-    "asked": "Você solicitou estes documentos com {{email}}. A equipe vê sua solicitação depois que você a confirma.",
+    "asked": "Você solicitou documentos com {{email}} e os dados abaixo. A equipe os vê depois que você confirmar. Se não foi você que os informou, não confirme.",
     "submit": "Confirmar solicitação",
     "done": "Solicitação enviada. Você receberá um link privado se ela for aprovada.",
     "invalid": "Se você já confirmou, sua solicitação foi enviada. Caso contrário, solicite os documentos novamente para receber um novo link.",
-    "failure": "Não foi possível confirmar sua solicitação. Tente novamente."
+    "failure": "Não foi possível confirmar sua solicitação. Tente novamente.",
+    "line": "{{label}}: {{value}}",
+    "purpose": "Finalidade",
+    "document": "Documento"
   },
   "privacy": {
     "title": "Solicitação de privacidade",

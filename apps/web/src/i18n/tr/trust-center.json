@@ -74,7 +74,8 @@
     "columnRequester": "Talep eden",
     "columnDocuments": "Belgeler",
     "columnActions": "İşlemler",
-    "columnAccess": "Erişim"
+    "columnAccess": "Erişim",
+    "unconfirmed": "Adres onaylanmadı"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",
@@ -101,7 +102,7 @@
     "domains": "Bu kurumsal alan adlarından gelen talepler hemen onaylanır ve bağlantı e-postayla gönderilir. Her satıra bir alan adı girin.",
     "noMail": "Sunucu e-posta gönderebildiğinde bu kurumsal alan adlarından gelen talepler hemen onaylanır. O zamana kadar onayınızı bekler. Her satıra bir alan adı girin.",
     "blocked": "Engellenen gönderenler",
-    "blockedHint": "Bu adreslerden veya alan adlarından gelen erişim talepleri, soru formları ve abonelikler kaydedilmez, gönderene de bildirilmez. Gizlilik talepleri size ulaşmaya devam eder. Her satıra bir tane girin.",
+    "blockedHint": "Bu adreslerden veya alan adlarından (alt alan adları dahil) gelen erişim talepleri, soru formları ve abonelikler kaydedilmez, gönderene de bildirilmez. Gizlilik talepleri size ulaşmaya devam eder. Her satıra bir tane girin.",
     "noneBlocked": "Kimse",
     "title": "Özel belgelere erişim",
     "unset": "Ayarlanmadı",

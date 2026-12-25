@@ -54,6 +54,7 @@ function LinkDecision({ slug, link, onClose }: {
   onClose: () => void;
 }) {
   const { t } = useTranslation("trust-visitor");
+  const { t: tc } = useTranslation("trust-center");
   const toast = useActionToast();
   const { action, token } = link;
   const change = useMutation({
@@ -65,7 +66,7 @@ function LinkDecision({ slug, link, onClose }: {
       toast.done(t(`${action}.done`));
     },
   });
-  // A request names what it asks for before the visitor confirms it.
+  // Everything the team will read under this address, also what someone else may have typed.
   const request = useQuery({
     queryKey: ["trust-center-unconfirmed-request", slug, token],
     queryFn: () => loadUnconfirmedRequest(slug, token ?? ""),
@@ -73,6 +74,13 @@ function LinkDecision({ slug, link, onClose }: {
     gcTime: 0,
     staleTime: Infinity,
   });
+  const line = (label: string, value: string) => t("request.line", { label, value });
+  const asked = request.data && [
+    line(tc("fullName"), request.data.name),
+    line(tc("visitor.company"), request.data.organisation),
+    ...(request.data.purpose ? [line(t("request.purpose"), request.data.purpose)] : []),
+    ...request.data.documents.map((title) => line(t("request.document"), title)),
+  ];
   const error = change.error ?? request.error;
   const status = error instanceof ApiError ? error.status : null;
   if (!token || status === 400 || status === 404) {
@@ -86,7 +94,7 @@ function LinkDecision({ slug, link, onClose }: {
     <ConfirmDialog
       title={t(`${action}.title`)}
       description={request.data ? t("request.asked", { email: request.data.email }) : t(`${action}.description`)}
-      items={request.data?.documents}
+      items={asked}
       isChecking={request.isFetching}
       actionLabel={request.isError ? t("shell-home:shell.retry") : t(`${action}.submit`)}
       actionVariant="primary"

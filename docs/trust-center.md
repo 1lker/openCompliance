@@ -11,9 +11,9 @@ Configure the [Trust Center address](self-hosting.md#publish-the-trust-center-on
 - **Anyone** lets visitors download the file directly.
 - **On request** lets you review access requests before granting a download.
 
-With [outgoing email](notifications.md), a visitor first confirms the request from an email sent to their address, within 24 hours. The link shows the address and the documents before they confirm. Until then it is not on your list, tells nobody, and approves nothing, also for a work domain that is approved on arrival. Without outgoing email, and on a restored copy that nobody confirmed yet, requests reach you unconfirmed.
+With [outgoing email](notifications.md), a visitor first confirms the request from an email sent to their address, within 24 hours. The link shows the address, the documents and what was typed with the request before they confirm. Until then it is not on your list, tells nobody, and approves nothing, also for a work domain that is approved on arrival. One address gets at most three of these emails a day. When the email cannot be sent, the request reaches you anyway and the list says **Address not confirmed**: at once when the mail server refuses it for good or outgoing email is switched off, otherwise after seven attempts over a little more than four days. Without outgoing email, and on a restored copy that nobody confirmed yet, every request reaches you this way, and none is approved on arrival.
 
-To clear unwanted requests, use the menu beside **Access requests**: it declines every waiting request the list shows, so search for a name or domain first to decline only those. Under **Access to private documents**, **Blocked senders** takes addresses and whole domains. Access requests, questionnaires and subscriptions from them are dropped, and the sender gets the usual answer. Privacy requests still reach you, because people have a right to make them.
+To clear unwanted requests, use the menu beside **Access requests**: it declines every waiting request the list shows, so search for a name or domain first to decline only those. Under **Access to private documents**, **Blocked senders** takes addresses and whole domains with their subdomains. An address also covers its variants with a `+tag`. Access requests, questionnaires and subscriptions from them are dropped, and the sender gets the usual answer. Privacy requests still reach you, because people have a right to make them.
 
 When you approve a request, the server emails the visitor their link, in the language they read the page in when it is one of the app's nine, otherwise in English. The email says until when the link works and whether a confidentiality agreement comes first. The app then says that the email was sent and shows the link once. Without [outgoing email](notifications.md), when sending fails, or on a restored copy that nobody confirmed yet, the approval still counts: the app says that no email went out, and you copy the link and send it yourself. **Email a new link**, in the menu of an approved request, replaces a lost link; the earlier one stops working. Activity records the approval and each new link, never the link itself.
 
@@ -58,7 +58,7 @@ To leave the commitments, the questions and answers or the links off the public 
 
 ## Accept privacy requests
 
-A workspace administrator can turn on **Privacy requests** so visitors can submit a data subject request from the public page. While 200 requests from the page wait for an identity check, the form takes no more. Each request starts its response deadline and appears under [Privacy](privacy.md#assign-and-track-a-request).
+A workspace administrator can turn on **Privacy requests** so visitors can submit a data subject request from the public page. Each request starts its response deadline and appears under [Privacy](privacy.md#assign-and-track-a-request).
 
 ## Show your logo
 

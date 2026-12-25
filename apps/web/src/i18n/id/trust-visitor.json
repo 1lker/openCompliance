@@ -61,14 +61,18 @@
     "invalid": "Jika sudah menggunakan tautan ini, Anda sudah berhenti berlangganan. Jika belum, gunakan tautan berhenti berlangganan di email pembaruan terakhir Anda."
   },
   "request": {
-    "sent": "Periksa kotak masuk Anda untuk mengonfirmasi permintaan. Setelah itu tim dapat melihatnya.",
+    "sentTitle": "Periksa kotak masuk Anda",
+    "sent": "Email ke {{email}} meminta Anda mengonfirmasi permintaan. Setelah itu tim dapat melihatnya. Jika tidak ada yang masuk dalam beberapa menit, periksa folder spam. Satu alamat menerima paling banyak tiga email ini per hari.",
     "title": "Konfirmasi permintaan Anda",
     "description": "Tim melihat permintaan dokumen Anda setelah Anda mengonfirmasinya.",
-    "asked": "Anda meminta dokumen ini dengan {{email}}. Tim melihat permintaan Anda setelah Anda mengonfirmasinya.",
+    "asked": "Anda meminta dokumen dengan {{email}} dan data di bawah ini. Tim melihatnya setelah Anda mengonfirmasi. Jika bukan Anda yang mengisinya, jangan konfirmasi.",
     "submit": "Konfirmasi permintaan",
     "done": "Permintaan terkirim. Jika disetujui, Anda akan menerima tautan pribadi.",
     "invalid": "Jika sudah mengonfirmasi, permintaan Anda telah terkirim. Jika belum, minta dokumen lagi untuk mendapatkan tautan baru.",
-    "failure": "Permintaan Anda tidak dapat dikonfirmasi. Coba lagi."
+    "failure": "Permintaan Anda tidak dapat dikonfirmasi. Coba lagi.",
+    "line": "{{label}}: {{value}}",
+    "purpose": "Tujuan",
+    "document": "Dokumen"
   },
   "privacy": {
     "title": "Permintaan privasi",

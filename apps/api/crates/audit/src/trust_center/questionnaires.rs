@@ -107,11 +107,7 @@ pub async fn create(
     // Count malformed files too. Release settings locks and the connection before parsing.
     let mut tx = intake(&state, &slug).await?;
     super::limit_intake(&mut tx, &slug, IntakeForm::Questionnaire, &visitor).await?;
-    let blocked = super::is_blocked(&mut tx, &slug, &email).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    if blocked {
-        return Ok(StatusCode::ACCEPTED);
-    }
     let permit = PARSERS
         .try_acquire()
         .map_err(|_| AppError::too_many_requests(ErrorCode::RateLimited))?;
@@ -196,6 +192,10 @@ pub async fn create(
     .map_err(errors::database_unavailable)?;
     if pending >= access_requests::MAX_PENDING_REQUESTS {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
+    // Only after every check, so that a blocked sender gets the answers anyone gets.
+    if super::is_blocked(&mut tx, &slug, &email).await? {
+        return Ok(StatusCode::ACCEPTED);
     }
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO security_questionnaires

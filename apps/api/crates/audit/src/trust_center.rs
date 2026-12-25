@@ -849,7 +849,7 @@ async fn limit_intake(
     Ok(())
 }
 
-/// Whether the team blocked the address or its domain. What a blocked sender sends is dropped and
+/// Whether the team blocked the address, its domain or a domain above it. What a blocked sender sends is dropped and
 /// answered like any other, so that the answer never tells them.
 async fn is_blocked(
     connection: &mut PgConnection,
@@ -863,7 +863,38 @@ async fn is_blocked(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(blocked.is_some_and(|blocked| branding::sender_match(email, &blocked).is_some()))
+    let mailbox = mailbox_key(email);
+    let email = email.trim().to_lowercase();
+    let Some((_, domain)) = email.rsplit_once('@') else {
+        return Ok(false);
+    };
+    Ok(blocked.is_some_and(|blocked| {
+        blocked.iter().any(|entry| {
+            if entry.contains('@') {
+                return mailbox_key(entry) == mailbox;
+            }
+            // `mail.example.com` is under `example.com`; `notexample.com` is not.
+            let above = domain.strip_suffix(entry.as_str());
+            above.is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
+    }))
+}
+
+/// One text for every way to write the same mailbox: in lower case, without a `+tag`, and without
+/// dots at Gmail, which ignores them. Compare with it only; mail goes to the address as typed.
+fn mailbox_key(email: &str) -> String {
+    let email = email.trim().to_lowercase();
+    let Some((local, domain)) = email.rsplit_once('@') else {
+        return email;
+    };
+    let local = match local.split_once('+') {
+        Some((name, _)) if !name.is_empty() => name,
+        _ => local,
+    };
+    if matches!(domain, "gmail.com" | "googlemail.com") {
+        return format!("{}@gmail.com", local.replace('.', ""));
+    }
+    format!("{local}@{domain}")
 }
 
 /// The public page's canonical address for `workspace_id`.

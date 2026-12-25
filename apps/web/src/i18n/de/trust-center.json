@@ -74,7 +74,8 @@
     "columnRequester": "Angefragt von",
     "columnDocuments": "Dokumente",
     "columnActions": "Aktionen",
-    "columnAccess": "Zugriff"
+    "columnAccess": "Zugriff",
+    "unconfirmed": "Adresse nicht bestätigt"
   },
   "access": {
     "daysError": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",
@@ -101,7 +102,7 @@
     "domains": "Anfragen von Adressen dieser Unternehmensdomains werden sofort genehmigt. Der Link wird per E-Mail versendet. Eine Domain pro Zeile.",
     "noMail": "Sobald dieser Server E-Mails senden kann, werden Anfragen dieser Unternehmensdomains sofort genehmigt. Bis dahin entscheiden Sie. Eine Domain pro Zeile.",
     "blocked": "Blockierte Absender",
-    "blockedHint": "Zugriffsanfragen, Fragebögen und Abonnements von diesen Adressen oder Domains werden verworfen, ohne dass der Absender es erfährt. Datenschutzanfragen erreichen Sie weiterhin. Eine pro Zeile.",
+    "blockedHint": "Zugriffsanfragen, Fragebögen und Abonnements von diesen Adressen oder Domains (samt Subdomains) werden verworfen, ohne dass der Absender es erfährt. Datenschutzanfragen erreichen Sie weiterhin. Eine pro Zeile.",
     "noneBlocked": "Niemand",
     "title": "Zugriff auf private Dokumente",
     "unset": "Nicht festgelegt",

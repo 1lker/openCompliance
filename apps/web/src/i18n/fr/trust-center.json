@@ -76,7 +76,8 @@
     "columnRequester": "Demandeur",
     "columnDocuments": "Documents",
     "columnActions": "Actions",
-    "columnAccess": "Accès"
+    "columnAccess": "Accès",
+    "unconfirmed": "Adresse non confirmée"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
@@ -103,7 +104,7 @@
     "domains": "Les demandes provenant de ces domaines professionnels sont approuvées dès réception et le lien est envoyé par e-mail. Un domaine par ligne.",
     "noMail": "Les demandes provenant de ces domaines professionnels seront approuvées automatiquement dès que ce serveur pourra envoyer des e-mails. En attendant, vous devez les traiter. Un domaine par ligne.",
     "blocked": "Expéditeurs bloqués",
-    "blockedHint": "Les demandes d’accès, questionnaires et abonnements provenant de ces adresses ou domaines sont ignorés, sans que l’expéditeur en soit informé. Les demandes relatives à la vie privée vous parviennent toujours. Un élément par ligne.",
+    "blockedHint": "Les demandes d’accès, questionnaires et abonnements provenant de ces adresses ou domaines (sous-domaines compris) sont ignorés, sans que l’expéditeur en soit informé. Les demandes relatives à la vie privée vous parviennent toujours. Un élément par ligne.",
     "noneBlocked": "Personne",
     "title": "Accès aux documents privés",
     "unset": "Non défini",

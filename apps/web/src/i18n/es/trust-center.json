@@ -76,7 +76,8 @@
     "columnRequester": "Solicitante",
     "columnDocuments": "Documentos",
     "columnActions": "Acciones",
-    "columnAccess": "Acceso"
+    "columnAccess": "Acceso",
+    "unconfirmed": "Dirección sin confirmar"
   },
   "access": {
     "daysError": "Introduzca un número entero de días entre 1 y {{max}}.",
@@ -103,7 +104,7 @@
     "domains": "Las solicitudes de direcciones de estos dominios de trabajo se aprueban al instante y el enlace se envía por correo. Un dominio por línea.",
     "noMail": "Las solicitudes de estos dominios de trabajo se aprobarán al instante cuando el servidor pueda enviar correo. Hasta entonces, necesitarán su aprobación. Un dominio por línea.",
     "blocked": "Remitentes bloqueados",
-    "blockedHint": "Las solicitudes de acceso, los cuestionarios y las suscripciones de estas direcciones o dominios se descartan sin avisar al remitente. Las solicitudes de privacidad te siguen llegando. Una entrada por línea.",
+    "blockedHint": "Las solicitudes de acceso, los cuestionarios y las suscripciones de estas direcciones o dominios (incluidos sus subdominios) se descartan sin avisar al remitente. Las solicitudes de privacidad te siguen llegando. Una entrada por línea.",
     "noneBlocked": "Nadie",
     "title": "Acceso a documentos privados",
     "unset": "Sin definir",

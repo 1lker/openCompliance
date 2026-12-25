@@ -6,7 +6,7 @@
   "unsubscribe": "Annulla l’iscrizione agli aggiornamenti",
   "request": {
     "confirm": "Conferma la tua richiesta di documenti",
-    "instructions": "Apri il link qui sotto per inviare la tua richiesta di documenti a {{site}}. Il link scade tra 24 ore.",
+    "instructions": "Apri il link qui sotto e scegli “Conferma richiesta” per inviare la tua richiesta di documenti a {{site}}. Il link scade tra 24 ore.",
     "text": "Conferma di aver chiesto documenti a {{site}}. Il team vede la richiesta dopo la tua conferma.",
     "button": "Conferma richiesta",
     "note": "Il link è valido per 24 ore.",

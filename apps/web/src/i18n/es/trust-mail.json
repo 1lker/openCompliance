@@ -5,12 +5,12 @@
   "ignore": "Si no solicitó la suscripción, puede ignorar este mensaje.",
   "unsubscribe": "Cancelar la suscripción a las novedades",
   "request": {
-    "confirm": "Confirma tu solicitud de documentos",
-    "instructions": "Abre el enlace siguiente para enviar tu solicitud de documentos a {{site}}. El enlace caduca en 24 horas.",
-    "text": "Confirma que pediste documentos a {{site}}. El equipo verá tu solicitud cuando la confirmes.",
+    "confirm": "Confirme su solicitud de documentos",
+    "instructions": "Abra el enlace siguiente y elija «Confirmar solicitud» para enviar su solicitud de documentos a {{site}}. El enlace caduca en 24 horas.",
+    "text": "Confirme que pidió documentos a {{site}}. El equipo verá su solicitud cuando la confirme.",
     "button": "Confirmar solicitud",
     "note": "El enlace es válido durante 24 horas.",
-    "ignore": "Si no pediste documentos, puedes ignorar este mensaje. No se envía nada sin tu confirmación."
+    "ignore": "Si no pidió documentos, puede ignorar este mensaje. No se envía nada sin su confirmación."
   },
   "access": {
     "subject": "Su acceso: {{site}}",

@@ -6,7 +6,7 @@
   "unsubscribe": "Unsubscribe from updates",
   "request": {
     "confirm": "Confirm your document request",
-    "instructions": "Open the link below to send your request for documents to {{site}}. The link expires in 24 hours.",
+    "instructions": "Open the link below and choose “Confirm request” to send your request for documents to {{site}}. The link expires in 24 hours.",
     "text": "Confirm that you asked {{site}} for documents. The team sees your request after you confirm it.",
     "button": "Confirm request",
     "note": "The link is valid for 24 hours.",

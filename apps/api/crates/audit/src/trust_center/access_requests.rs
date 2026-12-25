@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 
 use super::{
     DEFAULT_TITLE, IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras, is_blocked,
-    limit_intake, mail, nda_pdf, record_download, subscriptions::SubscriptionLanguage,
+    limit_intake, mail, mailbox_key, nda_pdf, record_download, subscriptions::SubscriptionLanguage,
 };
 use crate::{
     AppError, AppState, ErrorCode,
@@ -37,7 +37,7 @@ use crate::{
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
     notices::{self, Approvers, Change},
     notification_events::{ACCESS_REQUEST_TARGET, NotificationEventKind},
-    outbound_mail::{Mailer, UNTRANSLATED},
+    outbound_mail::{Mailer, OUTSIDE_RETRY_WAITS_MINUTES, UNTRANSLATED},
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
@@ -67,7 +67,9 @@ const MAX_WATERMARK_BYTES: usize = crate::evidence_store::MAX_OBJECT_BYTES;
 const REQUEST_ID_LEN: usize = 32;
 /// Most emails one public form sends in a day to an address nobody confirmed, so that it cannot be
 /// used to fill a stranger's mailbox.
-pub(super) const MAX_UNCONFIRMED_MAILS: i32 = 3;
+pub(super) const MAX_UNCONFIRMED_MAILS: usize = 3;
+/// How often the email that asks to confirm a request is tried: once more than there are waits.
+pub(super) const CONFIRMATION_ATTEMPTS: i32 = OUTSIDE_RETRY_WAITS_MINUTES.len() as i32 + 1;
 /// How long further requests wait after a notice about one, to go out together.
 const ACCESS_NOTICE_HOURS: i32 = 1;
 
@@ -130,6 +132,10 @@ pub struct TrustCenterAccessRequest {
     purpose: Option<String>,
     status: AccessRequestStatus,
     requested_at: DateTime<Utc>,
+    /// When the requester confirmed that the address is theirs; null when they did not, because
+    /// the server could not send them the email that asks.
+    #[schema(required = true)]
+    email_confirmed_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     decided_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
@@ -299,10 +305,15 @@ pub struct ConfirmAccessRequest {
 }
 
 /// What a visitor is about to confirm.
-#[derive(Serialize, ToSchema)]
+#[derive(FromRow, Serialize, ToSchema)]
 pub struct UnconfirmedRequest {
     /// The address that receives the access link.
     email: String,
+    /// What was typed with the request, which the team reads once it is confirmed.
+    name: String,
+    organisation: String,
+    #[schema(required = true)]
+    purpose: Option<String>,
     /// Public titles of the requested documents that are still shared on request.
     documents: Vec<String>,
 }
@@ -399,6 +410,7 @@ struct StoredRequest {
     status: String,
     expired: bool,
     requested_at: DateTime<Utc>,
+    email_confirmed_at: Option<DateTime<Utc>>,
     decided_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     decided_by: Option<PersonRef>,
@@ -441,6 +453,7 @@ impl From<StoredRequest> for TrustCenterAccessRequest {
             purpose: row.purpose,
             status,
             requested_at: row.requested_at,
+            email_confirmed_at: row.email_confirmed_at,
             decided_at: row.decided_at,
             decided_by: row.decided_by,
             auto_approved_domain: row.auto_approved_domain,
@@ -466,7 +479,7 @@ fn request_select_sql() -> String {
         "SELECT r.id, r.requester_name, r.requester_email, r.requester_erased_at, r.organisation,
                 r.purpose, r.status,
                 (r.status = 'approved' AND r.expires_at <= statement_timestamp()) AS expired,
-                r.requested_at, r.decided_at, {decided_by} AS decided_by,
+                r.requested_at, r.email_confirmed_at, r.decided_at, {decided_by} AS decided_by,
                 r.auto_approved_domain, r.decline_reason,
                 r.expires_at, r.link_issued_at, r.nda_version, r.nda_accepted_at,
                 r.nda_accepted_name, r.nda_exempt_match, r.revoked_at,
@@ -1012,6 +1025,7 @@ pub async fn erase_requester(
     if !valid_request_id(&id) {
         return Err(not_found());
     }
+    lock_requests(&mut tx, &member.workspace_id).await?;
     // As an erasure under Evidence retention does, so no hold is placed while this one runs.
     lock_lifecycle_exclusive(
         &mut tx,
@@ -1186,13 +1200,24 @@ async fn ask_to_confirm(
     request: &CheckedRequest,
 ) -> Result<(), AppError> {
     // The hourly cleanup may run late, so the age is checked here too.
+    let asked: Vec<String> = sqlx::query_scalar(
+        "SELECT requester_email FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $1
+           AND (next_attempt IS NOT NULL
+                OR requested_at > statement_timestamp() - interval '24 hours')",
+    )
+    .bind(slug)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mailbox = mailbox_key(&request.email);
+    let sent = asked.iter().filter(|email| mailbox_key(email) == mailbox);
+    if sent.count() >= MAX_UNCONFIRMED_MAILS {
+        return Ok(());
+    }
     sqlx::query(
         "INSERT INTO trust_center_unconfirmed_requests (workspace_id, requester_email, request)
-         SELECT $1, $2, $3
-         WHERE (SELECT count(*) FROM trust_center_unconfirmed_requests
-                WHERE workspace_id = $1 AND lower(requester_email) = lower($2)
-                  AND (next_attempt IS NOT NULL
-                       OR requested_at > statement_timestamp() - interval '24 hours')) < $4",
+         VALUES ($1, $2, $3)",
     )
     .bind(slug)
     .bind(&request.email)
@@ -1204,7 +1229,6 @@ async fn ask_to_confirm(
         document_ids: request.document_ids.clone(),
         language: request.language,
     }))
-    .bind(MAX_UNCONFIRMED_MAILS)
     .execute(connection)
     .await
     .map_err(errors::database_input)?;
@@ -1230,12 +1254,13 @@ pub async fn unconfirmed(
     public_slug(&state, &slug)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let digest = access::digest_token(&input.token).ok_or_else(not_found)?;
-    let (email, documents): (String, Vec<String>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT u.requester_email, ARRAY(
+    let request: UnconfirmedRequest = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT u.requester_email AS email, u.request->>'name' AS name,
+                u.request->>'organisation' AS organisation, u.request->>'purpose' AS purpose, ARRAY(
                  SELECT d.public_title FROM trust_center_documents d
                  WHERE d.workspace_id = u.workspace_id AND u.request->'documentIds' ? d.id
                    AND d.withdrawn_at IS NULL AND d.access = 'on_request'
-                 ORDER BY lower(d.public_title), d.id)
+                 ORDER BY lower(d.public_title), d.id) AS documents
              FROM trust_center_unconfirmed_requests u
              WHERE u.workspace_id = $1 AND u.token_digests @> ARRAY[$2::bytea]
                AND u.requested_at > statement_timestamp() - interval '24 hours' AND {}",
@@ -1247,13 +1272,10 @@ pub async fn unconfirmed(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    if documents.is_empty() {
+    if request.documents.is_empty() {
         return Err(not_found());
     }
-    Ok((
-        [(header::CACHE_CONTROL, "no-store")],
-        Json(UnconfirmedRequest { email, documents }),
-    ))
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(request)))
 }
 
 #[utoipa::path(
@@ -1353,13 +1375,82 @@ async fn lock_intake(
     if exists.is_none() {
         return Err(not_found());
     }
+    lock_requests(&mut tx, slug).await?;
+    Ok(tx)
+}
+
+/// Taken before any lock on a request's own rows, so that receiving and erasing never wait for
+/// each other.
+async fn lock_requests(connection: &mut PgConnection, slug: &str) -> Result<(), AppError> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('trust_center_access:' || $1, 0))")
         .bind(slug)
-        .execute(&mut *tx)
+        .execute(connection)
         .await
         .map_err(errors::database_unavailable)?;
+    Ok(())
+}
 
-    Ok(tx)
+/// Kept requests whose confirmation nobody will be sent: the email was given up ($2 attempts), or
+/// this server sends none ($1 is false).
+const UNSENT_SQL: &str = "next_attempt IS NOT NULL
+    AND (NOT $1 OR (attempts >= $2 AND next_attempt <= statement_timestamp()))";
+
+/// Gives the team every request whose visitor could not be asked to confirm it.
+pub(super) async fn hand_over_due(state: &AppState, sends_email: bool) -> Result<(), AppError> {
+    let slugs: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT workspace_id FROM trust_center_unconfirmed_requests
+         WHERE {UNSENT_SQL} AND {}",
+        super::is_public_sql("workspace_id")
+    )))
+    .bind(sends_email)
+    .bind(CONFIRMATION_ATTEMPTS)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for slug in slugs {
+        // One workspace that fails holds up no other; the next round tries it again.
+        if hand_over(state, &slug, sends_email).await.is_err() {
+            tracing::warn!(workspace = %slug, "Could not hand unconfirmed Trust Center requests to the team");
+        }
+    }
+    Ok(())
+}
+
+/// Puts the kept requests of one workspace that no email will ask about on the team's list, marked
+/// as unconfirmed. The number that already waits is no reason to lose one: the hourly limit
+/// admitted it. A restored copy that nobody confirmed yet leaves them where they are.
+pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Result<(), AppError> {
+    let mut tx = lock_intake(state, slug).await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Ok(());
+    }
+    let kept: Vec<sqlx::types::Json<CreateAccessRequest>> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "WITH unsent AS (
+                 DELETE FROM trust_center_unconfirmed_requests
+                 WHERE workspace_id = $3 AND {UNSENT_SQL} RETURNING id, request)
+             SELECT request FROM unsent ORDER BY id"
+        )))
+        .bind(sends_email)
+        .bind(CONFIRMATION_ATTEMPTS)
+        .bind(slug)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    for sqlx::types::Json(request) in kept {
+        // A request the rules of a newer version refuse cannot be shown either.
+        let Ok(mut request) = request.check() else {
+            continue;
+        };
+        request.document_ids = on_request(&mut tx, slug, &request.document_ids).await?;
+        if !request.document_ids.is_empty() && !is_blocked(&mut tx, slug, &request.email).await? {
+            receive(&mut tx, slug, &request, false).await?;
+        }
+    }
+    tx.commit().await.map_err(errors::database_unavailable)
 }
 
 /// Which of `ids` are published on request now.

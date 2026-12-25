@@ -6,7 +6,7 @@
   "unsubscribe": "Mitteilungen abbestellen",
   "request": {
     "confirm": "Bestätigen Sie Ihre Dokumentenanfrage",
-    "instructions": "Öffnen Sie den Link unten, um Ihre Anfrage nach Dokumenten an {{site}} zu senden. Der Link ist 24 Stunden gültig.",
+    "instructions": "Öffnen Sie den Link unten und wählen Sie „Anfrage bestätigen“, um Ihre Anfrage nach Dokumenten an {{site}} zu senden. Der Link ist 24 Stunden gültig.",
     "text": "Bestätigen Sie, dass Sie bei {{site}} Dokumente angefragt haben. Das Team sieht Ihre Anfrage erst nach Ihrer Bestätigung.",
     "button": "Anfrage bestätigen",
     "note": "Der Link ist 24 Stunden gültig.",

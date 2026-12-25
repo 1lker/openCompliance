@@ -6,7 +6,7 @@
   "unsubscribe": "Cancelar assinatura de atualizações",
   "request": {
     "confirm": "Confirme sua solicitação de documentos",
-    "instructions": "Abra o link abaixo para enviar sua solicitação de documentos a {{site}}. O link expira em 24 horas.",
+    "instructions": "Abra o link abaixo e escolha “Confirmar solicitação” para enviar sua solicitação de documentos a {{site}}. O link expira em 24 horas.",
     "text": "Confirme que você pediu documentos a {{site}}. A equipe vê sua solicitação depois que você a confirma.",
     "button": "Confirmar solicitação",
     "note": "O link é válido por 24 horas.",

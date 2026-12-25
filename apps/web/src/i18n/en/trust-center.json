@@ -74,7 +74,8 @@
     "columnRequester": "Requester",
     "columnDocuments": "Documents",
     "columnActions": "Actions",
-    "columnAccess": "Access"
+    "columnAccess": "Access",
+    "unconfirmed": "Address not confirmed"
   },
   "access": {
     "daysError": "Enter a whole number of days from 1 to {{max}}.",
@@ -101,7 +102,7 @@
     "domains": "Requests from addresses at these work domains are approved at once and the link is emailed. One domain per line.",
     "noMail": "Requests from these work domains are approved at once once this server can send email. Until then they wait for you. One domain per line.",
     "blocked": "Blocked senders",
-    "blockedHint": "Access requests, questionnaires and subscriptions from these addresses or domains are dropped, and the sender is not told. Privacy requests still reach you. One per line.",
+    "blockedHint": "Access requests, questionnaires and subscriptions from these addresses or domains (with their subdomains) are dropped, and the sender is not told. Privacy requests still reach you. One per line.",
     "noneBlocked": "No one",
     "title": "Access to private documents",
     "unset": "Not set",

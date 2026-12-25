@@ -61,14 +61,18 @@
     "invalid": "Jeśli ten link został już użyty, subskrypcja jest anulowana. Jeśli nie, użyj linku rezygnacji z ostatniej wiadomości z aktualizacją."
   },
   "request": {
-    "sent": "Sprawdź skrzynkę odbiorczą, aby potwierdzić prośbę. Zespół zobaczy ją dopiero potem.",
+    "sentTitle": "Sprawdź skrzynkę odbiorczą",
+    "sent": "Wiadomość wysłana na adres {{email}} zawiera prośbę o potwierdzenie. Zespół zobaczy Twoją prośbę dopiero potem. Jeśli nic nie nadejdzie w ciągu kilku minut, sprawdź folder ze spamem. Na jeden adres wysyłamy najwyżej trzy takie wiadomości dziennie.",
     "title": "Potwierdź swoją prośbę",
     "description": "Zespół zobaczy Twoją prośbę o dokumenty, gdy ją potwierdzisz.",
-    "asked": "Prośba o te dokumenty została wysłana z adresu {{email}}. Zespół zobaczy ją, gdy ją potwierdzisz.",
+    "asked": "Prośba o dokumenty została wysłana z adresu {{email}} z poniższymi danymi. Zespół zobaczy je, gdy potwierdzisz. Jeśli to nie Twoje dane, nie potwierdzaj.",
     "submit": "Potwierdź prośbę",
     "done": "Prośba wysłana. Po jej zatwierdzeniu otrzymasz prywatny link.",
     "invalid": "Jeśli prośba została już potwierdzona, zespół ją otrzymał. W przeciwnym razie poproś o dokumenty ponownie, aby otrzymać nowy link.",
-    "failure": "Nie udało się potwierdzić prośby. Spróbuj ponownie."
+    "failure": "Nie udało się potwierdzić prośby. Spróbuj ponownie.",
+    "line": "{{label}}: {{value}}",
+    "purpose": "Cel",
+    "document": "Dokument"
   },
   "privacy": {
     "title": "Wniosek dotyczący prywatności",

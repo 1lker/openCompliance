@@ -76,7 +76,8 @@
     "columnRequester": "Richiedente",
     "columnDocuments": "Documenti",
     "columnActions": "Azioni",
-    "columnAccess": "Accesso"
+    "columnAccess": "Accesso",
+    "unconfirmed": "Indirizzo non confermato"
   },
   "access": {
     "daysError": "Inserire un numero intero di giorni da 1 a {{max}}.",
@@ -103,7 +104,7 @@
     "domains": "Le richieste da indirizzi di questi domini aziendali vengono approvate subito e il link viene inviato via email. Un dominio per riga.",
     "noMail": "Le richieste da questi domini aziendali saranno approvate automaticamente quando il server potrà inviare email. Fino ad allora richiedono un’approvazione manuale. Un dominio per riga.",
     "blocked": "Mittenti bloccati",
-    "blockedHint": "Le richieste di accesso, i questionari e le iscrizioni da questi indirizzi o domini vengono scartati senza avvisare il mittente. Le richieste sulla privacy continuano ad arrivare. Uno per riga.",
+    "blockedHint": "Le richieste di accesso, i questionari e le iscrizioni da questi indirizzi o domini (sottodomini compresi) vengono scartati senza avvisare il mittente. Le richieste sulla privacy continuano ad arrivare. Uno per riga.",
     "noneBlocked": "Nessuno",
     "title": "Accesso ai documenti privati",
     "unset": "Non impostato",

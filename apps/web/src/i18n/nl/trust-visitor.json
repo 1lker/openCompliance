@@ -44,14 +44,18 @@
     "invalid": "Als je deze link al hebt gebruikt, ben je afgemeld. Zo niet, gebruik dan de afmeldlink in de laatste e-mail met een update."
   },
   "request": {
-    "sent": "Controleer je inbox om je aanvraag te bevestigen. Daarna ziet het team deze.",
+    "sentTitle": "Controleer je inbox",
+    "sent": "Een e-mail aan {{email}} vraagt je om je aanvraag te bevestigen. Daarna ziet het team deze. Komt er na een paar minuten niets aan, kijk dan in je spammap. Eén adres krijgt hooguit drie van deze e-mails per dag.",
     "title": "Bevestig je aanvraag",
     "description": "Het team ziet je documentaanvraag zodra je deze bevestigt.",
-    "asked": "Je hebt deze documenten aangevraagd met {{email}}. Het team ziet je aanvraag zodra je deze bevestigt.",
+    "asked": "Je hebt documenten aangevraagd met {{email}} en de gegevens hieronder. Het team ziet ze zodra je bevestigt. Heb je ze niet zelf ingevuld, bevestig dan niet.",
     "submit": "Aanvraag bevestigen",
     "done": "Aanvraag verstuurd. Je krijgt een privélink als deze wordt goedgekeurd.",
     "invalid": "Heb je al bevestigd, dan is je aanvraag verstuurd. Zo niet, vraag de documenten dan opnieuw aan voor een nieuwe link.",
-    "failure": "Je aanvraag kon niet worden bevestigd. Probeer het opnieuw."
+    "failure": "Je aanvraag kon niet worden bevestigd. Probeer het opnieuw.",
+    "line": "{{label}}: {{value}}",
+    "purpose": "Doel",
+    "document": "Document"
   },
   "privacy": {
     "title": "Privacyverzoek",

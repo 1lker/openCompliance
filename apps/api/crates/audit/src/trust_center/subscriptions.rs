@@ -79,6 +79,24 @@ pub async fn subscribe(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(StatusCode::ACCEPTED);
     }
+    let asked: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT email, confirmations_sent FROM trust_center_subscribers
+         WHERE workspace_id = $1 AND confirmed_at IS NULL",
+    )
+    .bind(&slug)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mailbox = mailbox_key(&email);
+    let sent: usize = asked
+        .iter()
+        .filter(|(asked, _)| mailbox_key(asked) == mailbox)
+        .map(|(_, sent)| usize::try_from(*sent).unwrap_or_default())
+        .sum();
+    if sent >= access_requests::MAX_UNCONFIRMED_MAILS {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(StatusCode::ACCEPTED);
+    }
     // A repeat request cannot change an active subscription or continually invalidate links.
     // Renewing a pending request discards its old confirmation and creates a fresh one, a few times
     // at most, so the form cannot fill a stranger's mailbox.
@@ -89,13 +107,11 @@ pub async fn subscribe(
              language = EXCLUDED.language, requested_at = statement_timestamp(),
              confirmations_sent = s.confirmations_sent + 1
          WHERE s.confirmed_at IS NULL AND s.requested_at < statement_timestamp() - interval '15 minutes'
-           AND s.confirmations_sent < $4
          RETURNING id",
     )
     .bind(&slug)
     .bind(email)
     .bind(input.language.code())
-    .bind(access_requests::MAX_UNCONFIRMED_MAILS)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;

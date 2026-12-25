@@ -66,6 +66,7 @@ function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
     && (value.purpose === null || typeof value.purpose === "string")
     && typeof value.status === "string" && REQUEST_STATUSES.has(value.status)
     && isTimestamp(value.requestedAt)
+    && isNullableTimestamp(value.emailConfirmedAt)
     && isNullableTimestamp(value.decidedAt)
     && (value.decidedBy === null || isPerson(value.decidedBy))
     && isNullableTimestamp(value.expiresAt)
@@ -508,20 +509,31 @@ export async function loadAccessRequests(
   return payload.requests;
 }
 
+/** The most requests the server declines in one call; more can wait once unconfirmed ones were handed over. */
+const DECLINE_WAITING_MAX = 200;
+
 /** Declines the named requests that still wait and returns how many that were. */
 export async function declineWaitingRequests(
   access: WorkspaceAccess,
   requestIds: readonly string[],
   signal: AbortSignal,
 ): Promise<number> {
-  const payload = await requestJson(`${TRUST_CENTER_PATH}/access-requests/decline-waiting`, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestIds }),
-    signal,
-  });
-  if (typeof payload.declined !== "number") throw new Error("Invalid declined Trust Center access requests");
-  return payload.declined;
+  let declined = 0;
+  for (let start = 0; start < requestIds.length; start += DECLINE_WAITING_MAX) {
+    const payload = await requestJson(`${TRUST_CENTER_PATH}/access-requests/decline-waiting`, access, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: access.workspaceId,
+        memberId: access.memberId,
+        requestIds: requestIds.slice(start, start + DECLINE_WAITING_MAX),
+      }),
+      signal,
+    });
+    if (typeof payload.declined !== "number") throw new Error("Invalid declined Trust Center access requests");
+    declined += payload.declined;
+  }
+  return declined;
 }
 
 export type AccessRequestAction = "approve" | "decline" | "revoke" | "link" | "erase-requester";
