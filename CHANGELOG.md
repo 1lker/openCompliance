@@ -10,8 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
   that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
-  which `SecurityAudit` includes
-  ([AWS](docs/connectors/aws-account-setup.md)).
+  which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
+  in every Region ([AWS](docs/connectors/aws-account-setup.md)).
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
