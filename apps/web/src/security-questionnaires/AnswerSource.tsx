@@ -54,11 +54,14 @@ export function AnswerSource({ question }: { question: SecurityQuestion }) {
   if (question.source === "draft") {
     return (
       <Sources heading={t("questionnaires.fromDraft")}>
-        {(question.draftSources ?? []).map(({ kind, id, title, revision }) => (
+        {(question.draftSources ?? []).map(({ kind, id, title, revision, origin }) => (
           <ListItem key={`${kind}:${id}`} label={<Text dir="auto">{title}</Text>}
-            description={revision != null
-              ? t("aiDraft.revision", { source: t(`aiDraft.${kind}`), revision: formatNumber(revision) })
-              : t(`aiDraft.${kind}`)} />
+            description={<InlineFacts items={[
+              revision != null
+                ? t("aiDraft.revision", { source: t(`aiDraft.${kind}`), revision: formatNumber(revision) })
+                : t(`aiDraft.${kind}`),
+              origin && <OriginText key="origin" origin={origin} />,
+            ]} />} />
         ))}
       </Sources>
     );

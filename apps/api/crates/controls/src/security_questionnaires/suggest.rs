@@ -17,6 +17,7 @@ use sqlx::PgConnection;
 
 use super::{
     AnswerSourceKind, SecurityQuestionnaireSuggestions, SuggestSecurityAnswers, bound_to_session,
+    library::origin_sql,
     lock_open, read_detail,
     topics::{self, Topics},
 };
@@ -439,12 +440,17 @@ pub async fn suggest(
 
     let questions = open_questions(&mut tx, &member.workspace_id, id).await?;
     let found = suggestions(&mut tx, &member.workspace_id, &questions).await?;
-    let filled = sqlx::query(
+    let filled = sqlx::query(concat!(
         "UPDATE security_questionnaire_questions question
          SET answer = suggestion.answer,
              state = 'suggested',
              source = suggestion.source,
              source_answer_id = suggestion.answer_id,
+             source_origin = (
+                 SELECT ",
+        origin_sql!("entry"),
+        " FROM questionnaire_answers entry
+                 WHERE entry.workspace_id = $1 AND entry.id = suggestion.answer_id),
              source_policy_id = suggestion.policy_id,
              source_policy_revision = suggestion.policy_revision,
              matched_topics = string_to_array(suggestion.topics, ','),
@@ -454,8 +460,8 @@ pub async fn suggest(
               AS suggestion(position, answer, source, answer_id, policy_id, policy_revision, topics)
          WHERE question.workspace_id = $1 AND question.questionnaire_id = $2
            AND question.position = suggestion.position
-           AND question.state = 'open'",
-    )
+           AND question.state = 'open'"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(found.positions)

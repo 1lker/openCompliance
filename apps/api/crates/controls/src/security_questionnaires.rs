@@ -188,7 +188,8 @@ pub struct SecurityQuestion {
     /// The library entry's question, or the policy revision's title.
     #[schema(required = true)]
     pub source_title: Option<String>,
-    /// The earlier questionnaire the library entry came from, when it was imported from one.
+    /// The earlier questionnaire the library entry came from when the answer was taken from it, if
+    /// it was imported from one.
     #[sqlx(json(nullable))]
     #[schema(required = true)]
     pub source_origin: Option<library::AnswerOrigin>,
@@ -535,9 +536,7 @@ const QUESTION_SELECT: &str = concat!(
                 WHEN 'library' THEN library.question
                 WHEN 'policy' THEN policy_revision.title
             END AS source_title,
-            CASE WHEN question.source = 'library' THEN ",
-    library::origin_sql!("library"),
-    " END AS source_origin,
+            question.source_origin,
             question.matched_topics,
             question.draft_sources,
             question.revision, ",
@@ -1301,11 +1300,19 @@ pub async fn answer(
         (Some(_), true) => SecurityQuestionState::Approved,
         (Some(_), false) => SecurityQuestionState::Drafted,
     };
-    sqlx::query(
+    sqlx::query(concat!(
         "UPDATE security_questionnaire_questions
          SET answer = $4,
              state = $5,
              source = $6,
+             source_origin = CASE
+                 WHEN $6::text IS DISTINCT FROM 'library' THEN NULL
+                 WHEN $7::bigint IS NOT NULL THEN (
+                     SELECT ",
+        library::origin_sql!("entry"),
+        " FROM questionnaire_answers entry
+                     WHERE entry.workspace_id = $1 AND entry.id = $7)
+                 ELSE source_origin END,
              source_answer_id = CASE
                  WHEN $6::text IS NULL THEN NULL
                  WHEN $7::bigint IS NOT NULL THEN $7
@@ -1318,8 +1325,8 @@ pub async fn answer(
              revision = revision + 1,
              updated_by_member_id = $8,
              updated_at = statement_timestamp()
-         WHERE workspace_id = $1 AND questionnaire_id = $2 AND position = $3",
-    )
+         WHERE workspace_id = $1 AND questionnaire_id = $2 AND position = $3"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(position)

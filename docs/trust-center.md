@@ -60,11 +60,13 @@ Compare each question with the answer library. Check that the answer covers this
 In **Audits → Questionnaires → Answer library**, choose **Import answers** and a questionnaire you answered before: an Excel workbook, a Word document or a CSV file. Say who it was given to and when, and check the question and answer columns that were found. The next step shows every answer that was read, and only what you leave ticked is added:
 
 - **Answered differently**: the library, or the same file, answers the question in another way. The library keeps its answer unless you pick the file's.
-- **Check first**: the library has a similar question or an archived copy of the answer, or the row may be no question with its answer.
+- **Check first**: the library has a similar question, shown with its answer beside the file's, or an archived copy of the answer, or the row may be no question with its answer.
 - **New answers**: everything else.
 - **Not imported**: answers the library has already, repeated rows, and questions without an answer.
 
-An imported answer shows who it was given to and when. Until you edit it, a newer answer to the same question is suggested before it. The file itself is not kept. No AI provider is needed.
+An imported answer shows who it was given to and when. Until you edit it, a newer answer to the same question is suggested before it. A question that took the answer keeps showing whom that answer had been given to, also after a later import replaces it in the library. The file itself is not kept. No AI provider is needed.
+
+An Excel date is read as `2024-03-12` and a percentage as `99.9%`; other number formats, such as currencies, are read as the plain number. A cell whose formula failed, such as `#N/A`, counts as no answer. A CSV file may be separated by commas, semicolons or tabs and has to be UTF-8: in Excel, choose **CSV UTF-8**. A file may hold up to 2,000 answers and 2,000 questions without one. An import can't be undone as a whole, and its customer and date can't be changed: archive or edit the answers one by one.
 
 ### Give the customer's own Excel, Word or PDF file back
 

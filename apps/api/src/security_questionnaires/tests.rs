@@ -323,6 +323,26 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
         assert!(["Hayır", "Every year"].contains(&entry["answer"].as_str().unwrap()));
     }
     assert!(library(other.clone()).await.is_empty());
+    // A question that took the entry before says nothing of the import that replaced it since; one
+    // that takes it now does.
+    let path = format!("/api/security-questionnaires/{mine}");
+    let (_, detail) = call(&app, Method::GET, &path, &op, None).await;
+    assert_eq!(
+        detail["questions"][0]["sourceAnswerId"],
+        saved["answer"]["id"]
+    );
+    assert_eq!(detail["questions"][0]["sourceOrigin"], Value::Null);
+    let body = json!({
+        "workspaceId": ours, "memberId": "op", "approved": false,
+        "revision": detail["questions"][0]["revision"], "libraryAnswerId": saved["answer"]["id"],
+    });
+    let path = format!("{path}/questions/1");
+    let (status, taken) = call(&app, Method::PUT, &path, &op, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{taken}");
+    assert_eq!(
+        taken["questions"][0]["sourceOrigin"]["givenTo"],
+        "Northwind"
+    );
 }
 
 #[tokio::test]

@@ -18080,7 +18080,8 @@ export interface components {
              * @description The day it was given.
              */
             answeredOn: string;
-            fileName: string;
+            /** @description The name of the file it was read from, which often names the customer. */
+            givenInFile: string;
             /** @description The customer or prospect it was given to. */
             givenTo: string;
             /** @description Whether someone edited the entry since the import. */
@@ -27305,6 +27306,7 @@ export interface components {
         DraftingSource: {
             id: string;
             kind: string;
+            origin?: components["schemas"]["AnswerOrigin"] | null;
             /** Format: int64 */
             revision?: number | null;
             title: string;
@@ -121599,7 +121601,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The file is larger than an import may be, or holds more than 2,000 answers (import_too_large) */
+            /** @description The file is larger than an import may be, or holds more than 2,000 answers or 2,000 questions without one (import_too_large) */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -121677,7 +121679,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The file is larger than an import may be, or holds more than 2,000 answers (import_too_large) */
+            /** @description The file is larger than an import may be, or holds more than 2,000 answers or 2,000 questions without one (import_too_large) */
             413: {
                 headers: {
                     [name: string]: unknown;

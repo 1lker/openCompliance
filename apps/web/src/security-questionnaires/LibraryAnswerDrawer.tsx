@@ -132,7 +132,7 @@ export default function LibraryAnswerDrawer({
   return (
     <FormDrawer
       title={entry ? t("questionnaires.editAnswer") : t("questionnaires.addAnswer")}
-      subtitle={entry?.origin && <InlineFacts items={[<OriginText key="origin" origin={entry.origin} />, <bdi key="file">{entry.origin.fileName}</bdi>]} />}
+      subtitle={entry?.origin && <InlineFacts items={[<OriginText key="origin" origin={entry.origin} />, <bdi key="file">{entry.origin.givenInFile}</bdi>]} />}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={submit}

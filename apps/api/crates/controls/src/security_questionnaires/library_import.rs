@@ -41,6 +41,8 @@ use crate::{
 
 /// The most answers read from one file. The longest standard questionnaires ask under 2,000.
 const ANSWERS_MAX: usize = 2_000;
+/// The most questions without an answer that are listed for one file.
+const LEFT_OUT_MAX: usize = 2_000;
 /// The first year an answer may be from.
 const FIRST_YEAR: i32 = 2000;
 
@@ -285,7 +287,7 @@ impl AnsweredQuestionnaireFile {
                 }),
             }
         }
-        if file.answers.len() > ANSWERS_MAX {
+        if file.answers.len() > ANSWERS_MAX || file.left_out.len() > LEFT_OUT_MAX {
             return Err(AppError::payload_too_large(ErrorCode::ImportTooLarge));
         }
         Ok(file)
@@ -309,6 +311,20 @@ async fn known(connection: &mut PgConnection, workspace: &str) -> Result<Vec<Kno
          FROM questionnaire_answers
          WHERE workspace_id = $1
          ORDER BY updated_at DESC, id DESC",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Every entry with its revision, which any change to it raises: the same list is the same library.
+async fn state_of(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<(i64, i32)>, AppError> {
+    sqlx::query_as(
+        "SELECT id, revision FROM questionnaire_answers WHERE workspace_id = $1 ORDER BY id",
     )
     .bind(workspace)
     .fetch_all(connection)
@@ -478,7 +494,7 @@ async fn compared(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 413, description = "The file is larger than an import may be, or holds more than 2,000 answers (import_too_large)", body = ApiError),
+        (status = 413, description = "The file is larger than an import may be, or holds more than 2,000 answers or 2,000 questions without one (import_too_large)", body = ApiError),
         (status = 500, description = "The file could not be compared with the library", body = ApiError)
     )
 )]
@@ -491,10 +507,12 @@ pub async fn preview(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
     let file = input.read().await?;
-    // The library is read in the transaction that checks the session again.
+    // Nothing is locked while a long file is compared with a long library.
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = known(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let (file, compared, digest) = compared(file, library).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let ids: Vec<i64> = compared
         .iter()
         .filter_map(|compared| compared.library)
@@ -595,7 +613,7 @@ fn count(items: usize) -> i32 {
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "The library changed since the preview (import_preview_changed), or requestId was already used for a different import", body = ApiError),
-        (status = 413, description = "The file is larger than an import may be, or holds more than 2,000 answers (import_too_large)", body = ApiError),
+        (status = 413, description = "The file is larger than an import may be, or holds more than 2,000 answers or 2,000 questions without one (import_too_large)", body = ApiError),
         (status = 500, description = "The answers could not be stored", body = ApiError)
     )
 )]
@@ -628,6 +646,20 @@ pub async fn import(
     ))
     .map_err(|_| errors::invalid())?;
     let content_digest = sha256_hex(&content);
+    // Compared before anything is locked: a long file against a long library takes a while.
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let library = known(&mut connection, &member.workspace_id).await?;
+    drop(connection);
+    let mut compared_with: Vec<(i64, i32)> = library
+        .iter()
+        .map(|entry| (entry.id, entry.revision))
+        .collect();
+    compared_with.sort_unstable();
+    let (file, compared, digest) = compared(file, library).await?;
 
     let mut tx = state
         .pool
@@ -664,9 +696,9 @@ pub async fn import(
         ));
     }
 
-    let library = known(&mut tx, &member.workspace_id).await?;
-    let (file, compared, digest) = compared(file, library).await?;
-    if digest != input.preview_digest {
+    if digest != input.preview_digest
+        || state_of(&mut tx, &member.workspace_id).await? != compared_with
+    {
         return Err(errors::conflict(ErrorCode::ImportPreviewChanged));
     }
     let (added, replaced) = chosen(&input.accepted, &file.answers, &compared)?;

@@ -1381,6 +1381,11 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   font-weight: var(--font-weight-medium);
 }
 
+/* FoldedRows: indented rows start where the trigger's text does (its 16 px chevron and an 8 px gap). */
+.oc-folded-rows-body {
+  padding-inline-start: calc(16px + var(--spacing-2));
+}
+
 /* KeptLines: text somebody wrote, with its line breaks. */
 .oc-kept-lines {
   overflow-wrap: anywhere;

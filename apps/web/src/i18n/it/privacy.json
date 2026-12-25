@@ -2616,6 +2616,7 @@
       "changed": "Nel frattempo la libreria è cambiata",
       "changedHint": "Le risposte sono state confrontate di nuovo. Verificare le scelte prima di importare.",
       "chooseAnswer": "Scegliere almeno una risposta.",
+      "noAnswers": "Nessuna domanda di questo file ha una risposta accanto.",
       "nothingNew": "La libreria contiene già tutte le risposte di questo file.",
       "conflicts": "Risposte diverse",
       "keep": "Ora nella libreria",
@@ -2625,7 +2626,8 @@
       "toCheck": "Da verificare prima",
       "unsure": "Potrebbe non essere una domanda con la relativa risposta.",
       "archived": "Questa risposta è stata archiviata nella libreria.",
-      "similar": "La libreria contiene una domanda simile:",
+      "similarTo": "Domanda simile nella libreria: <question>{{question}}</question>",
+      "addBeside": "Si aggiunge accanto alla risposta della libreria",
       "new": "Nuove risposte",
       "selectAll": "Seleziona tutto",
       "clearAll": "Deseleziona tutto",
@@ -2643,6 +2645,7 @@
         "theirs": "Compilata dal cliente"
       }
     },
+    "updated": "Aggiornata",
     "answeredAt": "Risposta del <date/>",
     "originName": "Data a <name>{{name}}</name>"
   }

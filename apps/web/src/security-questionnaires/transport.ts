@@ -2,7 +2,7 @@ import { translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { isDraftingSource } from "../ai-drafting/transport";
+import { isAnswerOrigin, isDraftingSource } from "../ai-drafting/transport";
 import { isPersonOf } from "../people/personRecord";
 import { parseContentDispositionFilename } from "../policies/transport";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -122,7 +122,7 @@ function isQuestion(value: unknown): value is SecurityQuestion {
     && (isAbsent(value.sourcePolicyId) || isId(value.sourcePolicyId))
     && (isAbsent(value.sourcePolicyRevision) || isPositiveSafeInteger(value.sourcePolicyRevision))
     && (isAbsent(value.sourceTitle) || isNonBlankString(value.sourceTitle))
-    && isOrigin(value.sourceOrigin)
+    && isAnswerOrigin(value.sourceOrigin)
     && Array.isArray(value.matchedTopics) && value.matchedTopics.every(isNonBlankString)
     && (value.source === "draft"
       ? Array.isArray(value.draftSources) && value.draftSources.every(isDraftingSource)
@@ -136,12 +136,7 @@ function isQuestion(value: unknown): value is SecurityQuestion {
 function isAnswer(value: unknown): value is QuestionnaireAnswer {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.question) && isNonBlankString(value.answer)
     && isNonNegativeSafeInteger(value.revision) && isPerson(value.updatedBy) && isTimestamp(value.updatedAt)
-    && isOrigin(value.origin);
-}
-
-function isOrigin(value: unknown): value is AnswerOrigin | null {
-  return value === null || (isRecord(value) && isNonBlankString(value.givenTo) && isControlDate(value.answeredOn)
-    && isNonBlankString(value.fileName) && typeof value.isEdited === "boolean");
+    && isAnswerOrigin(value.origin);
 }
 
 /** Where a question of an answered file stands. */

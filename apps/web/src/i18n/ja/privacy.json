@@ -2560,6 +2560,7 @@
       "changed": "その間にライブラリが変更されました",
       "changedHint": "回答を比較し直しました。インポートする前に選択内容を確認してください。",
       "chooseAnswer": "回答を 1 件以上選択してください。",
+      "noAnswers": "このファイルには、回答が書かれた質問がありません。",
       "nothingNew": "このファイルの回答はすべてライブラリにあります。",
       "conflicts": "異なる回答",
       "keep": "現在のライブラリの回答",
@@ -2569,7 +2570,8 @@
       "toCheck": "先に確認",
       "unsure": "質問と回答の組み合わせではない可能性があります。",
       "archived": "この回答はライブラリでアーカイブされています。",
-      "similar": "ライブラリに似た質問があります:",
+      "similarTo": "ライブラリの類似の質問: <question>{{question}}</question>",
+      "addBeside": "ライブラリの回答と並べて追加されます",
       "new": "新しい回答",
       "selectAll": "すべて選択",
       "clearAll": "選択を解除",
@@ -2587,6 +2589,7 @@
         "theirs": "顧客が記入"
       }
     },
+    "updated": "更新日",
     "answeredAt": "回答日 <date/>",
     "originName": "<name>{{name}}</name> への回答"
   }

@@ -184,7 +184,7 @@ const NON_PERSONAL: &[&str] = &[
 const PERSONAL: &[&str] = &[
     "account", "acknowledgementLink", "affectedPeople", "appAccountEmail", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "currentName", "department",
-    "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "givenTo", "googleAdministrator", "healthReason",
+    "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "givenInFile", "givenTo", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "itemLabels", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "newHireName", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone", "previousName",

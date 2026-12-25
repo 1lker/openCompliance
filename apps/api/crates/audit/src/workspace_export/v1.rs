@@ -2376,7 +2376,7 @@ pub(super) const TABLES: &[Table] = &[
         Export(Portable) => [workspace_id, questionnaire_id, position, section, question, answer,
             state, source, source_answer_id, source_policy_id, source_policy_revision,
             matched_topics, draft_sources, answer_place, choices, choice, revision,
-            updated_by_member_id, updated_at],
+            updated_by_member_id, updated_at, source_origin],
     ),
     table!(security_questionnaires, Export(Workspace),
         Export(Portable) => [workspace_id, id, request_id, title, requester, due_on,

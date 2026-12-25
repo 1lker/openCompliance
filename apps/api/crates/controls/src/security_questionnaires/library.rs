@@ -53,7 +53,8 @@ pub struct AnswerOrigin {
     pub given_to: String,
     /// The day it was given.
     pub answered_on: NaiveDate,
-    pub file_name: String,
+    /// The name of the file it was read from, which often names the customer.
+    pub given_in_file: String,
     /// Whether someone edited the entry since the import.
     pub is_edited: bool,
 }
@@ -64,7 +65,7 @@ macro_rules! origin_sql {
         concat!(
             "(SELECT jsonb_build_object('givenTo', origin.given_to,
                                         'answeredOn', origin.answered_on,
-                                        'fileName', origin.file_name,
+                                        'givenInFile', origin.file_name,
                                         'isEdited', ",
             $entry,
             ".revision > ",
@@ -79,7 +80,7 @@ macro_rules! origin_sql {
         )
     };
 }
-pub(super) use origin_sql;
+pub(crate) use origin_sql;
 
 impl NamesPeople for QuestionnaireAnswer {
     fn people(&mut self) -> Vec<&mut PersonRef> {

@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
+  workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
+  library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
+  answers behind them are. An uploaded questionnaire may also be a CSV file separated by semicolons. Migration
+  `0900_questionnaire_answer_imports`
+  ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or

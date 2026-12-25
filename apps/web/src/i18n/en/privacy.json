@@ -2560,6 +2560,7 @@
       "changed": "The library changed meanwhile",
       "changedHint": "The answers were compared again. Check your choices before you import.",
       "chooseAnswer": "Choose at least one answer.",
+      "noAnswers": "No question in this file has an answer beside it.",
       "nothingNew": "The library already has every answer in this file.",
       "conflicts": "Answered differently",
       "keep": "In the library now",
@@ -2569,7 +2570,8 @@
       "toCheck": "Check first",
       "unsure": "This may not be a question with your answer.",
       "archived": "This answer was archived in the library.",
-      "similar": "The library has a similar question:",
+      "similarTo": "Similar question in the library: <question>{{question}}</question>",
+      "addBeside": "Adds it next to the library answer",
       "new": "New answers",
       "selectAll": "Select all",
       "clearAll": "Clear all",
@@ -2587,6 +2589,7 @@
         "theirs": "Filled in by the customer"
       }
     },
+    "updated": "Updated",
     "answeredAt": "Answered <date/>",
     "originName": "Given to <name>{{name}}</name>"
   }

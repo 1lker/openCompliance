@@ -2560,6 +2560,7 @@
       "changed": "Kitaplık bu arada değişti",
       "changedHint": "Yanıtlar yeniden karşılaştırıldı. İçe aktarmadan önce seçimlerinizi kontrol edin.",
       "chooseAnswer": "En az bir yanıt seçin.",
+      "noAnswers": "Bu dosyadaki hiçbir sorunun yanında yanıt yok.",
       "nothingNew": "Bu dosyadaki tüm yanıtlar kitaplıkta zaten var.",
       "conflicts": "Farklı yanıtlananlar",
       "keep": "Şu an kitaplıkta",
@@ -2569,7 +2570,8 @@
       "toCheck": "Önce kontrol edin",
       "unsure": "Bu, yanıtınızın bulunduğu bir soru olmayabilir.",
       "archived": "Bu yanıt kitaplıkta arşivlenmişti.",
-      "similar": "Kitaplıkta benzer bir soru var:",
+      "similarTo": "Kitaplıktaki benzer soru: <question>{{question}}</question>",
+      "addBeside": "Kitaplıktaki yanıtın yanına eklenir",
       "new": "Yeni yanıtlar",
       "selectAll": "Tümünü seç",
       "clearAll": "Tümünü temizle",
@@ -2587,6 +2589,7 @@
         "theirs": "Müşteri doldurmuş"
       }
     },
+    "updated": "Güncellendi",
     "answeredAt": "Yanıt tarihi: <date/>",
     "originName": "<name>{{name}}</name> için verildi"
   }

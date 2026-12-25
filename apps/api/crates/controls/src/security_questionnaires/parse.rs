@@ -24,6 +24,7 @@ use super::document;
 use crate::control_register::policies::CONTENT_MAX;
 use crate::framework_packs::publisher::xlsx::{COLUMNS_MAX, Formats, ROWS_MAX, Workbook};
 use crate::limits::{TEXT_MAX, TITLE_MAX};
+use open_compliance_parsers::register_csv;
 
 /// One question as the file lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,7 +94,8 @@ impl Written {
             // A dash alone says that nothing was filled in.
             let says_something =
                 cell.chars().any(char::is_alphanumeric) || document::has_form(cell);
-            if says_something && !is_prompt(cell) && !lines.contains(&cell) {
+            if says_something && !is_prompt(cell) && !is_error_value(cell) && !lines.contains(&cell)
+            {
                 lines.push(cell);
             }
         }
@@ -124,6 +126,21 @@ impl Written {
         }
         self
     }
+}
+
+/// Whether a cell holds what a spreadsheet shows for a formula that failed: `#REF!`, or `#N/A` in
+/// the languages that have another word for it.
+fn is_error_value(cell: &str) -> bool {
+    let Some(name) = cell.strip_prefix('#') else {
+        return false;
+    };
+    matches!(name, "N/A" | "N/D" | "N/B" | "NB" | "NV" | "YOK")
+        || (name.ends_with(['!', '?'])
+            && name.chars().all(|character| {
+                character.is_uppercase()
+                    || character.is_ascii_digit()
+                    || matches!(character, '/' | '.' | '_' | '!' | '?')
+            }))
 }
 
 /// The most words a prompt in an answer's place has.
@@ -717,6 +734,9 @@ fn each_sheet(
             Workbook::open(bytes)
         }
         .ok_or(ParseFailure::Unreadable)?;
+        if purpose == Purpose::Read {
+            workbook.show_numbers();
+        }
         let names: Vec<String> = workbook.sheet_names().map(str::to_owned).collect();
         for name in names {
             let (rows, formats): (Option<Vec<(u32, Row)>>, _) =
@@ -745,10 +765,7 @@ fn each_sheet(
     if text.contains('\0') {
         return Err(ParseFailure::Unreadable);
     }
-    let mut reader = csv::ReaderBuilder::new()
-        .has_headers(false)
-        .flexible(true)
-        .from_reader(text.as_bytes());
+    let mut reader = csv_reader(text, separator(text));
     let mut rows = Vec::new();
     // A CSV file is read as far as a workbook sheet is: its first `ROWS_MAX` rows.
     for (number, record) in (1..).zip(
@@ -777,6 +794,36 @@ fn each_sheet(
             ..About::default()
         },
     )
+}
+
+fn csv_reader(text: &str, separator: u8) -> csv::Reader<&[u8]> {
+    csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .delimiter(separator)
+        .from_reader(text.as_bytes())
+}
+
+/// How many rows have to be divided alike before a CSV file counts as separated by anything but
+/// commas.
+const SEPARATOR_ROWS: usize = 50;
+
+/// What stands between the cells of a CSV file. Excel writes semicolons where the comma is the
+/// decimal sign, as in German and Turkish, and gives every row as many cells. A list of questions
+/// with a semicolon in one of them is not divided so.
+fn separator(text: &str) -> u8 {
+    let found = u8::try_from(register_csv::delimiter(text)).unwrap_or(b',');
+    let mut reader = csv_reader(text, found);
+    let mut lengths = reader
+        .records()
+        .take(SEPARATOR_ROWS)
+        .map(|record| record.map_or(0, |record| record.len()));
+    let first = lengths.next().unwrap_or(0);
+    if first > 1 && lengths.all(|length| length == first) {
+        found
+    } else {
+        b','
+    }
 }
 
 /// Where a sheet's questions are: under a question header, or in a plain list, whose answers go
@@ -2639,6 +2686,58 @@ mod tests {
         assert_eq!(formatted(untitled, &[1])[3..], [false; 2]);
         let not = "Question,Answer,Partially compliant,Not compliant\nA?,,,\n";
         assert_eq!(preview(not.into()).unwrap()[0].layout.comment_column, None);
+        // An answered workbook says what a person sees in it: a date, a percentage, no formula that
+        // failed. An answered CSV file may be divided by semicolons.
+        let said = |bytes: Vec<u8>| -> Vec<Option<String>> {
+            let sheets = preview_answered(bytes).unwrap();
+            let found = sheets[0].found.iter();
+            found
+                .map(|asked| asked.written.clone().unwrap().answer.ok())
+                .collect()
+        };
+        let cells: String = (2..)
+            .zip([
+                r#"s="1"><v>45363</v>"#,
+                r#"s="2"><v>0.999</v>"#,
+                r#"t="e"><v>#N/A</v>"#,
+                r#"s="0"><v>45363</v>"#,
+            ])
+            .map(|(row, cell)| {
+                format!(
+                    r#"<row r="{row}"><c r="A{row}" t="str"><v>Is it {row}?</v></c><c r="B{row}" {cell}</c></row>"#
+                )
+            })
+            .collect();
+        let answered_book = zip(&[
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheet name="Review" id="one"/></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="one" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/styles.xml",
+                r#"<styleSheet><numFmts><numFmt numFmtId="170" formatCode="0.0%"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="170"/></cellXfs></styleSheet>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                &format!(
+                    r#"<worksheet><row r="1"><c r="A1" t="str"><v>Question</v></c><c r="B1" t="str"><v>Answer</v></c></row>{cells}</worksheet>"#
+                ),
+            ),
+        ]);
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            said(answered_book),
+            [some("2024-03-12"), some("99.9%"), None, some("45363")]
+        );
+        assert_eq!(
+            said("Soru;Yanıt\nYedekleniyor mu?;Evet, her gün\nTest edildi mi?;#YOK\n".into()),
+            [some("Evet, her gün"), None]
+        );
+        assert_eq!(places("Question,Answer\nA; or B?,\n"), [(2, 0, Some(1))]);
         // A title above the header is no header.
         assert_eq!(
             places("Security questions\nNo.,Question,Answer\n1,A?,\n"),

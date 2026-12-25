@@ -33,7 +33,7 @@ pub(crate) struct Workbook {
     hidden: Vec<String>,
     shared: Vec<String>,
     visitor: bool,
-    dates: Option<Dates>,
+    shown: Option<Shown>,
     /// The formats of the cell styles, once they were looked for.
     formats: Option<Option<Arc<[Format]>>>,
     reach: Reach,
@@ -53,27 +53,100 @@ struct Reach {
 const DAYS_END: f64 = 2_958_466.0;
 
 /// How a workbook stores a date: a day count, shown as a date by the style of its cell.
-struct Dates {
-    /// For each cell style, in order, whether it shows a date.
-    styles: Vec<bool>,
+struct Shown {
+    /// How each cell style, in order, shows a number.
+    styles: Vec<NumberStyle>,
     day_zero: chrono::NaiveDate,
 }
 
-impl Dates {
-    /// The ISO date a number stands for in a cell with this style.
-    fn shown(&self, style: Option<usize>, value: &str) -> Option<String> {
-        if !self.styles.get(style?).copied()? {
-            return None;
+#[derive(Clone, Copy)]
+enum NumberStyle {
+    AsStored,
+    Date,
+    /// With at most this many decimals.
+    Percent(usize),
+}
+
+/// The fewest decimals a percentage is read with: 99.9% in a cell that rounds it stays 99.9%.
+const PERCENT_DECIMALS_MIN: usize = 2;
+/// The most decimals a number format of Excel has.
+const PERCENT_DECIMALS_MAX: usize = 30;
+
+impl Shown {
+    /// The ISO date or the percentage a number stands for in a cell with this style.
+    fn text(&self, style: Option<usize>, value: &str) -> Option<String> {
+        let number = || value.trim().parse::<f64>().ok();
+        match self.styles.get(style?)? {
+            NumberStyle::AsStored => None,
+            NumberStyle::Date => {
+                let days = number()?;
+                // A share of one day is a time, and past the year 9999 Excel shows no date.
+                if !(1.0..DAYS_END).contains(&days) {
+                    return None;
+                }
+                let day = self
+                    .day_zero
+                    .checked_add_days(chrono::Days::new(days as u64))?;
+                Some(day.to_string())
+            }
+            NumberStyle::Percent(decimals) => {
+                let share = number().filter(|share| share.is_finite())? * 100.0;
+                let text = format!("{share:.decimals$}");
+                let text = if text.contains('.') {
+                    text.trim_end_matches('0').trim_end_matches('.')
+                } else {
+                    &text
+                };
+                Some(format!("{text}%"))
+            }
         }
-        let days: f64 = value.trim().parse().ok()?;
-        // A share of one day is a time, and past the year 9999 Excel shows no date.
-        if !(1.0..DAYS_END).contains(&days) {
-            return None;
+    }
+}
+
+/// How a number format shows a number. Text in quotes and brackets is left out.
+fn number_style(code: &str) -> NumberStyle {
+    if is_date_format(code) {
+        return NumberStyle::Date;
+    }
+    let mut closing = None;
+    let mut is_escaped = false;
+    let mut plain = String::new();
+    // The format of positive numbers stands before the first semicolon.
+    for character in code.chars() {
+        if let Some(end) = closing {
+            if character == end {
+                closing = None;
+            }
+        } else if is_escaped {
+            is_escaped = false;
+        } else {
+            match character {
+                '"' => closing = Some('"'),
+                '[' => closing = Some(']'),
+                '\\' => is_escaped = true,
+                ';' => break,
+                _ => plain.push(character),
+            }
         }
-        let day = self
-            .day_zero
-            .checked_add_days(chrono::Days::new(days as u64))?;
-        Some(day.to_string())
+    }
+    if !plain.contains('%') {
+        return NumberStyle::AsStored;
+    }
+    let decimals = plain.split_once('.').map_or(0, |(_, after)| {
+        after
+            .chars()
+            .filter(|character| matches!(character, '0' | '#' | '?'))
+            .count()
+    });
+    NumberStyle::Percent(decimals.clamp(PERCENT_DECIMALS_MIN, PERCENT_DECIMALS_MAX))
+}
+
+/// How the number formats Excel builds in show a number.
+fn built_in_style(format: u32) -> NumberStyle {
+    match format {
+        9 | 10 => NumberStyle::Percent(PERCENT_DECIMALS_MIN),
+        format if is_built_in_date(format) => NumberStyle::Date,
+        _ => NumberStyle::AsStored,
     }
 }
 
@@ -103,7 +176,7 @@ fn is_built_in_date(format: u32) -> bool {
     matches!(format, 14..=17 | 22 | 27..=31 | 36 | 50..=54 | 57 | 58)
 }
 
-fn date_styles(text: &str) -> Option<Vec<bool>> {
+fn number_styles(text: &str) -> Option<Vec<NumberStyle>> {
     let mut reader = Reader::from_str(text);
     let mut custom = BTreeMap::new();
     let mut formats = Vec::new();
@@ -116,18 +189,15 @@ fn date_styles(text: &str) -> Option<Vec<bool>> {
                         attribute(&element, "numFmtId"),
                         attribute(&element, "formatCode"),
                     ) {
-                        custom.insert(id, is_date_format(&code));
+                        custom.insert(id, number_style(&code));
                     }
                 }
                 "cellXfs" => in_cell_styles = true,
                 "xf" if in_cell_styles => {
                     let id = attribute(&element, "numFmtId").unwrap_or_default();
-                    formats.push(
-                        custom
-                            .get(&id)
-                            .copied()
-                            .unwrap_or_else(|| id.parse().is_ok_and(is_built_in_date)),
-                    );
+                    formats.push(custom.get(&id).copied().unwrap_or_else(|| {
+                        id.parse().map_or(NumberStyle::AsStored, built_in_style)
+                    }));
                 }
                 _ => {}
             },
@@ -389,7 +459,7 @@ impl Workbook {
             hidden,
             shared,
             visitor,
-            dates: None,
+            shown: None,
             formats: None,
             reach: Reach {
                 room: TEXT_BYTES_MAX,
@@ -399,8 +469,9 @@ impl Workbook {
         })
     }
 
-    /// Reads a cell styled as a date as `2026-03-31` instead of the day count it is stored as.
-    pub(crate) fn show_dates(&mut self) {
+    /// Reads a cell styled as a date as `2026-03-31` instead of the day count it is stored as, and
+    /// one styled as a percentage as `99.9%` instead of `0.999`.
+    pub(crate) fn show_numbers(&mut self) {
         let is_1904 = self.archive.text("xl/workbook.xml").is_some_and(|book| {
             book.contains("date1904=\"1\"") || book.contains("date1904=\"true\"")
         });
@@ -409,12 +480,12 @@ impl Workbook {
         } else {
             chrono::NaiveDate::from_ymd_opt(1899, 12, 30)
         };
-        self.dates = self
+        self.shown = self
             .archive
             .text("xl/styles.xml")
-            .and_then(|styles| date_styles(&styles))
+            .and_then(|styles| number_styles(&styles))
             .zip(day_zero)
-            .map(|(styles, day_zero)| Dates { styles, day_zero });
+            .map(|(styles, day_zero)| Shown { styles, day_zero });
     }
 
     pub(crate) fn sheet_names(&self) -> impl Iterator<Item = &str> {
@@ -459,7 +530,7 @@ impl Workbook {
             &text,
             &self.shared,
             self.visitor,
-            self.dates.as_ref(),
+            self.shown.as_ref(),
             &mut self.reach,
         )
     }
@@ -472,7 +543,7 @@ impl Workbook {
             &text,
             &self.shared,
             self.visitor,
-            self.dates.as_ref(),
+            self.shown.as_ref(),
             &mut self.reach,
         )?;
         Some((cells, self.formats(&text)))
@@ -605,7 +676,7 @@ fn sheet_cells(
     text: &str,
     shared: &[String],
     visitor: bool,
-    dates: Option<&Dates>,
+    shown: Option<&Shown>,
     reach: &mut Reach,
 ) -> Option<Cells> {
     let mut remaining = VISITOR_CELL_BYTES;
@@ -636,11 +707,11 @@ fn sheet_cells(
                     let Some((column, row)) = cell.take() else {
                         continue;
                     };
-                    let date = matches!(kind.as_str(), "" | "n")
-                        .then(|| dates?.shown(style, &value))
+                    let number = matches!(kind.as_str(), "" | "n")
+                        .then(|| shown?.text(style, &value))
                         .flatten();
                     let text = match kind.as_str() {
-                        _ if date.is_some() => date.as_ref()?,
+                        _ if number.is_some() => number.as_ref()?,
                         "s" => shared.get(value.trim().parse::<usize>().ok()?)?,
                         // As a person sees it.
                         "b" => {

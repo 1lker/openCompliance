@@ -23,7 +23,7 @@ export function CheckLines({ label, value, isDisabled, onChange, children }: {
   );
 }
 
-/** Text somebody wrote, such as an answer with a comment under it: its line breaks and its direction are kept. */
+/** Text somebody wrote under its question or name, such as an answer with a comment: its line breaks and its direction are kept. */
 export function KeptLines({ children }: { children: string }) {
-  return <Text><span dir="auto" className="oc-kept-lines">{children}</span></Text>;
+  return <Text color="secondary"><span dir="auto" className="oc-kept-lines">{children}</span></Text>;
 }

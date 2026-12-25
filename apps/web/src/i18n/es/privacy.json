@@ -2616,6 +2616,7 @@
       "changed": "La biblioteca cambió mientras tanto",
       "changedHint": "Las respuestas se compararon de nuevo. Revise sus opciones antes de importar.",
       "chooseAnswer": "Elija al menos una respuesta.",
+      "noAnswers": "Ninguna pregunta de este archivo tiene una respuesta al lado.",
       "nothingNew": "La biblioteca ya tiene todas las respuestas de este archivo.",
       "conflicts": "Respuestas distintas",
       "keep": "Ahora en la biblioteca",
@@ -2625,7 +2626,8 @@
       "toCheck": "Revisar primero",
       "unsure": "Puede que esto no sea una pregunta con su respuesta.",
       "archived": "Esta respuesta se archivó en la biblioteca.",
-      "similar": "La biblioteca tiene una pregunta similar:",
+      "similarTo": "Pregunta similar en la biblioteca: <question>{{question}}</question>",
+      "addBeside": "Se añade junto a la respuesta de la biblioteca",
       "new": "Respuestas nuevas",
       "selectAll": "Seleccionar todo",
       "clearAll": "Quitar selección",
@@ -2643,6 +2645,7 @@
         "theirs": "Rellenada por el cliente"
       }
     },
+    "updated": "Actualizada",
     "answeredAt": "Respondida el <date/>",
     "originName": "Dada a <name>{{name}}</name>"
   }

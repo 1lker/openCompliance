@@ -3,6 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
@@ -92,9 +93,16 @@ export default function AnswerLibrary({
     ).finally(() => setArchiveBusy(false));
   }
 
+  const factHeaders = [
+    ...(hasOrigins ? [
+      { key: "origin", label: t("questionnaires.import.givenTo") },
+      { key: "answered", label: t("questionnaires.import.answeredOn") },
+    ] : []),
+    { key: "updated", label: t("questionnaires.updated") },
+  ];
   const columns: TableColumn<QuestionnaireAnswer>[] = [{
     key: "answer",
-    header: t("questionnaires.answer"),
+    header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (entry) => (
       <RowSummary
@@ -111,10 +119,13 @@ export default function AnswerLibrary({
           </Link>
         )}
         columns={[
-          { key: "answer", size: "time", content: <bdi>{entry.answer}</bdi> },
-          ...(hasOrigins ? [{ key: "origin", size: "text" as const, content: entry.origin && <OriginName origin={entry.origin} /> }] : []),
-          { key: "updated", size: "date", content: <AnswerAge entry={entry} /> },
+          ...(hasOrigins ? [
+            { key: "origin", size: "text" as const, content: entry.origin && <bdi>{entry.origin.givenTo}</bdi> },
+            { key: "answered", size: "date" as const, content: entry.origin && <DateText value={entry.origin.answeredOn} /> },
+          ] : []),
+          { key: "updated", size: "date", content: <DateText value={entry.updatedAt} /> },
         ]}
+        columnsDetail={<Text type="supporting" color="secondary" maxLines={1}><bdi>{entry.answer}</bdi></Text>}
         meta={<InlineFacts items={[<bdi key="answer">{entry.answer}</bdi>, entry.origin && <OriginName key="origin" origin={entry.origin} />]} />}
         metaTitle={entry.answer}
         date={<AnswerAge entry={entry} />}
@@ -149,6 +160,7 @@ export default function AnswerLibrary({
           data={answers}
           idKey="id"
           columns={columns}
+          factHeaders={factHeaders}
           isOneColumnList
           pagination={(
             <RecordPages label={t("questionnaires.libraryPages")} page={records.pageNumber} hasMore={records.hasNext}

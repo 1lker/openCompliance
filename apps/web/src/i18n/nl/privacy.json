@@ -2560,6 +2560,7 @@
       "changed": "De bibliotheek is intussen gewijzigd",
       "changedHint": "De antwoorden zijn opnieuw vergeleken. Controleer je keuzes voordat je importeert.",
       "chooseAnswer": "Kies minstens één antwoord.",
+      "noAnswers": "Bij geen enkele vraag in dit bestand staat een antwoord.",
       "nothingNew": "De bibliotheek heeft alle antwoorden uit dit bestand al.",
       "conflicts": "Anders beantwoord",
       "keep": "Nu in de bibliotheek",
@@ -2569,7 +2570,8 @@
       "toCheck": "Eerst controleren",
       "unsure": "Dit is misschien geen vraag met jouw antwoord.",
       "archived": "Dit antwoord is in de bibliotheek gearchiveerd.",
-      "similar": "De bibliotheek heeft een vergelijkbare vraag:",
+      "similarTo": "Vergelijkbare vraag in de bibliotheek: <question>{{question}}</question>",
+      "addBeside": "Komt naast het antwoord uit de bibliotheek",
       "new": "Nieuwe antwoorden",
       "selectAll": "Alles selecteren",
       "clearAll": "Selectie wissen",
@@ -2587,6 +2589,7 @@
         "theirs": "Ingevuld door de klant"
       }
     },
+    "updated": "Bijgewerkt",
     "answeredAt": "Beantwoord op <date/>",
     "originName": "Gegeven aan <name>{{name}}</name>"
   }

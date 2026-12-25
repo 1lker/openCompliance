@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import { formatInlineCount, translate } from "../i18n/privacy";
@@ -27,7 +27,8 @@ import { Notice } from "../ui/states/Notice";
 import { OriginText } from "./AnswerSource";
 import { asFound, choiceOf, fileProblem, SheetSection, type Sheet } from "./QuestionnaireSheets";
 import {
-  importAnswers, previewAnswers, previewQuestionnaire, tableNumber, type AnsweredFile, type AnswersPreview, type LeftOutQuestion, type ReadAnswer,
+  importAnswers, previewAnswers, previewQuestionnaire, tableNumber, type AnsweredFile, type AnswersPreview, type LeftOutQuestion, type QuestionnaireAnswer,
+  type ReadAnswer,
 } from "./transport";
 
 type Field = "file" | "givenTo" | "answeredOn";
@@ -91,18 +92,10 @@ function placeOf({ sheet, row }: Pick<ReadAnswer, "sheet" | "row">): string | un
 /** Why the person has to look at an answer before taking it. */
 function CheckReasons({ item }: { item: ReadAnswer }) {
   const { t } = useTranslation("privacy");
-  const entry = item.library?.kind === "similar" ? item.library.entry : null;
   return (
     <>
       {item.isUnsure && <Text>{t("questionnaires.import.unsure")}</Text>}
       {item.library?.kind === "archived" && <Text>{t("questionnaires.import.archived")}</Text>}
-      {entry && (
-        <TightStack>
-          <Text>{t("questionnaires.import.similar")}</Text>
-          <Text type="supporting" color="secondary" dir="auto">{entry.question}</Text>
-          <Text type="supporting" color="secondary" dir="auto">{entry.answer}</Text>
-        </TightStack>
-      )}
     </>
   );
 }
@@ -135,7 +128,10 @@ function AnswerChecks({ title, hasSelectAll = false, items, ticked, isDisabled, 
       )}
     >
       <DividerRows kind="log" aria-label={title}>
-        {items.map((item) => (
+        {items.map((item) => item.library?.kind === "similar" && item.library.entry ? (
+          <SimilarChoice key={item.position} item={item} entry={item.library.entry} isTaken={ticked.has(item.position)} isDisabled={isDisabled}
+            onTake={(isTaken) => onTick([item.position], isTaken)} />
+        ) : (
           <CheckLines
             key={item.position}
             label={item.question}
@@ -153,6 +149,47 @@ function AnswerChecks({ title, hasSelectAll = false, items, ticked, isDisabled, 
   );
 }
 
+/** The question over the answers to choose from, drawn like the name of a `CheckLines`. */
+function AnswerChoice({ question, value, isDisabled, onChange, children }: {
+  question: string;
+  value: string;
+  isDisabled: boolean;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <TightStack>
+      <Text weight="medium" dir="auto">{question}</Text>
+      <RadioList label={question} isLabelHidden value={value} isDisabled={isDisabled} onChange={onChange}>{children}</RadioList>
+    </TightStack>
+  );
+}
+
+/** A question the library has in other words: its answer there beside the file's, which is added only when it is picked. */
+function SimilarChoice({ item, entry, isTaken, isDisabled, onTake }: {
+  item: ReadAnswer;
+  entry: QuestionnaireAnswer;
+  isTaken: boolean;
+  isDisabled: boolean;
+  onTake: (isTaken: boolean) => void;
+}) {
+  const { t } = useTranslation("privacy");
+  return (
+    <AnswerChoice question={item.question} value={isTaken ? item.position.toString() : NONE} isDisabled={isDisabled}
+      onChange={(value) => onTake(value !== NONE)}>
+      <RadioListItem value={NONE} label={<KeptLines>{entry.answer}</KeptLines>}
+        description={<Trans ns="privacy" i18nKey="questionnaires.import.similarTo" values={{ question: entry.question }} components={{ question: <bdi /> }} />} />
+      <RadioListItem value={item.position.toString()} label={<KeptLines>{item.answer}</KeptLines>}
+        description={(
+          <TightStack>
+            <InlineFacts items={[t("questionnaires.import.addBeside"), placeOf(item)]} />
+            <CheckReasons item={item} />
+          </TightStack>
+        )} />
+    </AnswerChoice>
+  );
+}
+
 /** One question with more than one answer: the library's, or one of the file's. */
 function ConflictChoice({ conflict, picked, isDisabled, onPick }: {
   conflict: Review["conflicts"][number];
@@ -165,7 +202,7 @@ function ConflictChoice({ conflict, picked, isDisabled, onPick }: {
   if (!first) return null;
   const entry = conflict.library?.kind === "other_answer" ? conflict.library.entry : null;
   return (
-    <RadioList label={first.question} value={picked?.toString() ?? NONE} isDisabled={isDisabled}
+    <AnswerChoice question={first.question} value={picked?.toString() ?? NONE} isDisabled={isDisabled}
       onChange={(value) => onPick(value === NONE ? null : Number(value))}>
       {entry ? (
         <RadioListItem value={NONE} label={<KeptLines>{entry.answer}</KeptLines>}
@@ -180,7 +217,7 @@ function ConflictChoice({ conflict, picked, isDisabled, onPick }: {
             </TightStack>
           )} />
       ))}
-    </RadioList>
+    </AnswerChoice>
   );
 }
 
@@ -188,7 +225,7 @@ function ConflictChoice({ conflict, picked, isDisabled, onPick }: {
 function FoldedQuestions({ label, children }: { label: string; children: ReactNode[] }) {
   if (children.length === 0) return null;
   return (
-    <FoldedRows label={label}>
+    <FoldedRows label={label} isIndented>
       <DividerRows kind="log" aria-label={label}>{children}</DividerRows>
     </FoldedRows>
   );
@@ -375,7 +412,8 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
       isSubmitting={busy}
       isSubmitDisabled={previewing || (review !== null && accepted.length === 0)}
       disabledReason={review && accepted.length === 0
-        ? t(hasChoice ? "questionnaires.import.chooseAnswer" : "questionnaires.import.nothingNew") : undefined}
+        ? t(hasChoice ? "questionnaires.import.chooseAnswer"
+          : review.preview.answers.length === 0 ? "questionnaires.import.noAnswers" : "questionnaires.import.nothingNew") : undefined}
       isDirty={Boolean(file || givenTo || answeredOn)}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
@@ -451,10 +489,12 @@ function ReviewStep({ review, leftOut, hasChanged, ticked, picks, isDisabled, on
       {hasChanged && <Notice status="warning" title={t("questionnaires.import.changed")} description={t("questionnaires.import.changedHint")} />}
       {review.conflicts.length > 0 && (
         <FormSection title={t("questionnaires.import.conflicts")} count={review.conflicts.length}>
-          {review.conflicts.map((conflict) => (
-            <ConflictChoice key={conflict.key} conflict={conflict} picked={picks[conflict.key] ?? null} isDisabled={isDisabled}
-              onPick={(position) => onPick(conflict.key, position)} />
-          ))}
+          <DividerRows kind="log" aria-label={t("questionnaires.import.conflicts")}>
+            {review.conflicts.map((conflict) => (
+              <ConflictChoice key={conflict.key} conflict={conflict} picked={picks[conflict.key] ?? null} isDisabled={isDisabled}
+                onPick={(position) => onPick(conflict.key, position)} />
+            ))}
+          </DividerRows>
         </FormSection>
       )}
       <AnswerChecks title={t("questionnaires.import.toCheck")} items={review.toCheck} ticked={ticked} isDisabled={isDisabled} onTick={onTick} />

@@ -29,3 +29,10 @@ ALTER TABLE questionnaire_answers
         REFERENCES questionnaire_answer_imports (workspace_id, id),
     ADD CONSTRAINT questionnaire_answers_import_check
         CHECK ((import_id IS NULL) = (import_revision IS NULL) AND import_revision <= revision);
+
+-- Who the library's answer had been given to and when at the time a question took it: a later import
+-- may replace the entry, and the question keeps the text it took.
+ALTER TABLE security_questionnaire_questions
+    ADD COLUMN source_origin jsonb,
+    ADD CONSTRAINT security_questionnaire_questions_source_origin_check
+        CHECK (source_origin IS NULL OR source IS NOT DISTINCT FROM 'library');
