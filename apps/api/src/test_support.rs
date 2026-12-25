@@ -1,11 +1,9 @@
 //! Shared `#[cfg(test)]` helpers for `open-compliance-api` library tests.
 
-mod ddl_isolation_tests;
-pub(crate) mod mdm_races;
+#[allow(dead_code)] // each half of the tests uses its own part
+pub(crate) mod requests;
 
 use sqlx::{PgConnection, PgPool, migrate::Migrator, postgres::PgConnectOptions};
-
-pub(crate) use mdm_races::{MdmRaceTarget, assert_mdm_disconnect_serializes_and_fences_runs};
 
 /// Parses a PostgreSQL connection URL and applies the bounded test `lock_timeout`.
 pub(crate) fn test_connect_options(url: &str) -> PgConnectOptions {
@@ -17,6 +15,7 @@ pub(crate) async fn connect_test_pool(url: &str) -> PgPool {
     open_compliance_core::test_support::connect_test_pool(url).await
 }
 
+#[allow(dead_code)] // only the second half uses it
 /// Fallible counterpart to [`connect_test_pool`] for best-effort cleanup paths.
 pub(crate) async fn connect_test_pool_result(url: &str) -> Result<PgPool, sqlx::Error> {
     open_compliance_core::test_support::connect_test_pool_result(url).await
@@ -60,4 +59,24 @@ pub(crate) fn secondary_rsa_private_key_pem() -> &'static [u8] {
 /// Process-wide dynamically generated 2048-bit RSA private key + self-signed X.509 certificate PEM.
 pub(crate) fn rsa_certificate_pem() -> &'static str {
     open_compliance_core::test_support::rsa_certificate_pem()
+}
+
+/// Runs `future` as the handler of a declared route, for a test that calls a handler's
+/// function directly instead of through the router.
+pub(crate) async fn serving<F: std::future::Future>(
+    access: &crate::access::AccessPolicy,
+    method: axum::http::Method,
+    path: &str,
+    future: F,
+) -> F::Output {
+    let requirement = crate::api_routes(access)
+        .declared()
+        .iter()
+        .find(|route| route.method == method && route.path == path)
+        .map(|route| route.requirement)
+        .expect("the route is declared");
+    let admission = requirement
+        .admission(&method)
+        .expect("the route needs a session");
+    crate::route_guard::ADMISSION.scope(admission, future).await
 }

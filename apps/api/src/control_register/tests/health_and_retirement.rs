@@ -21,6 +21,25 @@ async fn sign_in_presets(
     cookie
 }
 
+/// The router with a webhook seal and an address lookup that never leaves the machine.
+fn webhook_app(pool: &PgPool) -> Router {
+    use open_compliance_views::notifications::destinations::{
+        DestinationTestHooks, NotificationSeal,
+    };
+    router(pool)
+        .layer(axum::Extension(std::sync::Arc::new(
+            NotificationSeal::derive(&[42; 32]),
+        )))
+        .layer(axum::Extension(DestinationTestHooks {
+            dns_lookup: std::sync::Arc::new(|_, port| {
+                Box::pin(
+                    async move { Ok(vec![std::net::SocketAddr::from(([93, 184, 216, 34], port))]) },
+                )
+            }),
+            forward_to: None,
+        }))
+}
+
 const URL_VAR: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 async fn database() -> PgPool {
@@ -95,7 +114,7 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let (status, _) = call(&crate::api_tokens::tests::webhook_app(&pool), "/api/notifications/destinations", Some(&operator),
+    let (status, _) = call(&webhook_app(&pool), "/api/notifications/destinations", Some(&operator),
         Some(json!({"name":"Lifecycle","kind":"webhook","url":"https://hooks.example/changes","events":[],"recordEvents":["control.updated"]}))).await;
     assert_eq!(status, StatusCode::CREATED);
     let control_owner = sign_in_presets(

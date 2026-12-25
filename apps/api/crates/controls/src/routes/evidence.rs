@@ -349,6 +349,12 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::readiness::read),
         )
         .route(
+            "/framework-packs/{origin}/{framework}/{edition}/control-suggestions",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::suggestions::list)
+                .post(Members(MANAGE_PROGRAM), framework_packs::suggestions::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/framework-packs/{origin}/{framework}/{edition}/mappings",
             route_guard::post(Members(MANAGE_PROGRAM), framework_packs::gaps::map)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

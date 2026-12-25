@@ -1552,6 +1552,11 @@
   "administratorAccounts": "管理者アカウント",
   "acknowledgementRosterOfLabel": "{{label}}の確認対象者名簿",
   "administratorAccountsInLabel": "{{label}}の管理者アカウント",
+  "administratorsReadInFull": "{{date}}に全件を取得",
+  "administratorsNotReadInFull": "全件を取得できていません。不足している項目は接続画面で確認できます。",
+  "administratorsNeedRun": "期間の開始後、全件を取得していません。接続を再実行してください。",
+  "openDirectoryConnection": "{{name}} を開く",
+  "noCompleteListOfAdministrators": "管理者の完全な一覧がありません。接続を確認してから再実行してください。",
   "requestNumber": "依頼 R-{{number}}",
   "opensOffboardingRecord": "退職手続きの記録を開きます",
   "plan": {
@@ -1721,5 +1726,19 @@
   "chooseWhoLeadsTheAuditTeam": "監査チームの主任を選択してください。",
   "theEarlierLeadIsNotTakenOver": "以前の主任レビュー担当者は引き継がれません。監査チームの主任を選択してください。",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "新しい監査チームには依頼の本文がそのまま表示されます。見せたくないものは外してください。",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "レビュー担当者、選択した記録、または以前の監査の依頼が利用できなくなりました。以前の監査を選び直してください。"
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "レビュー担当者、選択した記録、または以前の監査の依頼が利用できなくなりました。以前の監査を選び直してください。",
+  "policyExceptions": {
+    "title": "例外",
+    "none": "監査対象期間中に有効だったこのポリシーの例外はありません。",
+    "person": "個人",
+    "thing": "チーム、システム、またはデバイス",
+    "withheld": "この監査ではマスキング済みのコピーのみを共有するため、名前と理由は表示されません。",
+    "until": "<date/>まで",
+    "policyRetired": "方針は廃止済み",
+    "ended": "早期終了",
+    "proposed": "提案",
+    "approved": "承認",
+    "count_one": "{{value}}件の例外",
+    "count_other": "{{value}}件の例外"
+  }
 }

@@ -3,7 +3,7 @@ import { attribute, descendants, readParts, relationshipId, relationships, Unrea
 /**
  * What a Word file holds that its draft does not, or not as the file shows it. The server turns the file into Markdown
  * and says of the rest only how many pictures it left out, so the file is looked through here. Keep it in step with what
- * `policies/import/docx.rs` leaves out.
+ * `policies/docx.rs` in the parsers crate leaves out.
  */
 export type WordLoss =
   | "pictures" | "text_boxes" | "footnotes" | "headers" | "comments" | "tracked" | "tables" | "symbols" | "numbers" | "raised" | "equations"

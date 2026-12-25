@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use super::exploited;
+use super::exploited::{self, Origin};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -373,22 +373,36 @@ async fn known_exploitation_is_shown_and_moves_nothing(
         catalogue(1, now, &["CVE-2026-1001 "]).is_none(),
         "not a CVE"
     );
+    let twice = ["CVE-2026-1001", "CVE-2026-1001"];
+    assert!(catalogue(2, now, &twice).is_none(), "one CVE twice");
+    // A release with a damaged list would only log an error at start.
+    assert!(exploited::shipped().is_some());
 
     assert_eq!(before["cveIds"], json!(["CVE-2026-1001"]));
     let mut connection = pool.acquire().await.unwrap();
-    // Neither an older list nor a newer one that shrank to half takes the place of the first.
-    let newer = now + chrono::Duration::minutes(1);
-    for (released, cves, is_taken) in [
-        (now, &["CVE-2026-1001", "CVE-2026-1003"][..], true),
+    // Neither an older list nor a newer one that shrank to half online takes the place of the
+    // first. A release may ship the shorter list.
+    let newer = now + chrono::Duration::milliseconds(1);
+    for (released, cves, origin, is_taken) in [
+        (
+            now,
+            &["CVE-2026-1001", "CVE-2026-1003"][..],
+            Origin::Online,
+            true,
+        ),
         (
             now - Days::new(1),
             &["CVE-2026-1002", "CVE-2026-1003"],
+            Origin::Online,
             true,
         ),
-        (newer, &["CVE-2026-1003"], false),
+        (newer, &["CVE-2026-1003"], Origin::Online, false),
+        (newer, &["CVE-2026-1001"], Origin::Release, true),
     ] {
         let list = catalogue(cves.len(), released, cves).unwrap();
-        let stored = exploited::store(&mut connection, &list).await.unwrap();
+        let stored = exploited::store(&mut connection, &list, origin)
+            .await
+            .unwrap();
         assert_eq!(stored, is_taken);
     }
 
