@@ -284,7 +284,7 @@
     "onboarding": "Incorporación",
     "addedBy": "Añadido por",
     "checklist": "Lista de verificación",
-    "noStepsHint": "No se sigue ningún paso. Elíjalos en Pasos de incorporación.",
+    "noStepsHint": "Ningún paso de incorporación se aplica a esta persona. Elija pasos en Pasos de incorporación.",
     "noSteps": "Sin pasos",
     "progress": "{{done}} de {{total}} hechos",
     "openPerson": "Abrir persona",

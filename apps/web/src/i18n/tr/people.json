@@ -272,7 +272,7 @@
     "onboarding": "İşe giriş",
     "addedBy": "Ekleyen",
     "checklist": "Kontrol listesi",
-    "noStepsHint": "Takip edilen adım yok. İşe giriş adımları bölümünden seçin.",
+    "noStepsHint": "Bu kişi için geçerli işe giriş adımı yok. İşe giriş adımları bölümünden adım seçin.",
     "noSteps": "Adım yok",
     "progress": "{{done}}/{{total}} tamamlandı",
     "openPerson": "Kişiyi aç",

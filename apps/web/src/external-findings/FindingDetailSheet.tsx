@@ -4,7 +4,6 @@ import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -23,13 +22,13 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
-  DividerRows,
   Facts,
   InlineFacts,
   Page,
   PageFailure,
   Region,
   TightStack,
+  Timeline,
   TimelineEntry,
   useTabPanelIds,
 } from "../ui/layout";
@@ -111,8 +110,8 @@ export interface FindingDetailSheetProps {
 /**
  * Three-layer Report history row (DESIGN-GATE check 5), drawn by the shared `TimelineEntry`:
  * 1. Revision number + outcome with status mark
- * 2. One supporting line (recorder, assessment date, stored file link or custodian reference)
- * 3. Summary body text
+ * 2. Recorder and assessment date
+ * 3. Summary body text, then the stored file link or custodian reference
  * No report ID or hash/digest chip appears in the row; technical receipts live in the Details tab.
  */
 function ReportHistoryRow({
@@ -125,24 +124,25 @@ function ReportHistoryRow({
   const { t } = useTranslation("incidents-actions-registers");
   return (
     <TimelineEntry
+      icon="oc:document"
       title={t("revision", { revisionNumber: formatCount(report.revisionNumber) })}
       status={<RegisterLifecycle kind="finding" state={report.outcome} />}
-      meta={[
-        <Fragment key="by">{recorder}</Fragment>,
-        <Fragment key="assessed"><Trans ns="incidents-actions-registers" i18nKey="assessed" components={{ date: <DateText value={report.assessedOn} /> }} /></Fragment>,
-        report.file ? (
-          <Fragment key="file">
+      at={<Trans ns="incidents-actions-registers" i18nKey="assessed" components={{ date: <DateText value={report.assessedOn} /> }} />}
+      by={[<Fragment key="by">{recorder}</Fragment>]}
+    >
+      <WrittenText as="p">{report.summary}</WrittenText>
+      <Text as="p" color="secondary">
+        {report.file ? (
+          <>
             <Link href={reportFileHref(report.findingId, report.id)} download>
               <bdi>{report.file.fileName}</bdi>
             </Link>
             {` (${formatBytes(report.file.sizeBytes)})`}
-          </Fragment>
+          </>
         ) : (
-          <ReferenceText key="reference" value={report.documentReference} plain={<bdi>{report.documentReference}</bdi>} />
-        ),
-      ]}
-    >
-      <WrittenText as="p">{report.summary}</WrittenText>
+          <ReferenceText value={report.documentReference} plain={<bdi>{report.documentReference}</bdi>} />
+        )}
+      </Text>
     </TimelineEntry>
   );
 }
@@ -152,12 +152,13 @@ function ReportReceipt({ report }: { report: Report }) {
   const { t } = useTranslation("incidents-actions-registers");
   const { file } = report;
   return (
-    <ContentStack>
-      <Heading level={3}>{t("revision", { revisionNumber: formatCount(report.revisionNumber) })}</Heading>
+    <TimelineEntry
+      icon="oc:document"
+      headingLevel={3}
+      title={t("revision", { revisionNumber: formatCount(report.revisionNumber) })}
+      at={<>{t("recorded")} <DateText value={report.recordedAt} withTime /></>}
+    >
       <Facts placement="peek">
-        <MetadataListItem label={t("recorded")}>
-          <DateText value={report.recordedAt} withTime />
-        </MetadataListItem>
         <MetadataListItem label={t("reportDocument")}>
           {file ? (
             <TightStack>
@@ -187,7 +188,7 @@ function ReportReceipt({ report }: { report: Report }) {
           <Identifier value={report.id} label={t("reportIdLabel")} />
         </MetadataListItem>
       </Facts>
-    </ContentStack>
+    </TimelineEntry>
   );
 }
 
@@ -354,6 +355,8 @@ export function FindingDetailSheet({
         <>
           <FindingOutcome
             status={status}
+            isTester={isTester}
+            waitsForRetest={details.waitsForRetest}
             latestReport={latestReport ?? (reportPage === 1 ? details.reports[0] : undefined)}
             remediation={remediation}
           />
@@ -374,7 +377,7 @@ export function FindingDetailSheet({
                   : t("waitingForTheAssignedTesterToRecord")}
               />
             ) : (
-              <DividerRows kind="log" aria-labelledby="report-history-heading">
+              <Timeline aria-labelledby="report-history-heading">
                 {details.reports.map((report) => (
                   <ReportHistoryRow
                     key={report.id}
@@ -382,7 +385,7 @@ export function FindingDetailSheet({
                     recorder={recorderFact(report.recordedBy ?? report.recordedByMemberId, access, roster)}
                   />
                 ))}
-              </DividerRows>
+              </Timeline>
             )}
 
             {loadOlderReportsError && (
@@ -409,19 +412,20 @@ export function FindingDetailSheet({
 
           {details.recurrences && details.recurrences.length > 0 && (
             <Region title={t("relatedFindings")} headingId="related-findings-heading" level={2}>
-              <DividerRows kind="log" aria-labelledby="related-findings-heading">
+              <Timeline aria-labelledby="related-findings-heading">
                 {details.recurrences.map((link) => (
                   <TimelineEntry
                     key={link.id}
+                    icon="oc:personalLink"
                     title={link.earlier ? t("regressionOfEarlierFinding") : t("recurredInALaterFinding")}
-                    meta={[<DateText key="date" value={link.recordedAt} withTime />]}
+                    at={<DateText value={link.recordedAt} withTime />}
                   >
                     <TextLink href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
                       <bdi>{link.title}</bdi>
                     </TextLink>
                   </TimelineEntry>
                 ))}
-              </DividerRows>
+              </Timeline>
             </Region>
           )}
           <Region title={t("scope")} headingId="finding-scope-heading" level={2}>
@@ -440,11 +444,11 @@ export function FindingDetailSheet({
             {details.reports.length === 0 ? (
               <OcEmptyState variant="first-use">{t("noReportReceiptsRecordedYet")}</OcEmptyState>
             ) : (
-              <DividerRows>
+              <Timeline aria-labelledby="finding-report-receipts-heading">
                 {details.reports.map((report) => (
                   <ReportReceipt key={report.id} report={report} />
                 ))}
-              </DividerRows>
+              </Timeline>
             )}
           </Region>
         </>

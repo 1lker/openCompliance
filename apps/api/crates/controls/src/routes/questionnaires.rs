@@ -6,7 +6,7 @@ use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{self, ApiRoutes, MANAGE_PROGRAM};
 
 use crate::control_register::starter_controls::import::limit_body;
-use crate::security_questionnaires::{self, library, library_import};
+use crate::security_questionnaires::{self, library, library_import, library_undo};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -89,6 +89,17 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::post(Members(MANAGE_PROGRAM), library_import::import)
                 .layer(DefaultBodyLimit::disable())
                 .layer(axum::middleware::from_fn(limit_body)),
+        )
+        .route(
+            "/questionnaire-answers/imports/{id}",
+            route_guard::get(Members(MANAGE_PROGRAM), library_undo::read)
+                .put(Members(MANAGE_PROGRAM), library_undo::correct)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/questionnaire-answers/imports/{id}/undo",
+            route_guard::post(Members(MANAGE_PROGRAM), library_undo::undo)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/questionnaire-answers/{id}",

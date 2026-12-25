@@ -272,7 +272,7 @@
     "onboarding": "Onboarding",
     "addedBy": "Added by",
     "checklist": "Checklist",
-    "noStepsHint": "No step is tracked. Choose them under Onboarding steps.",
+    "noStepsHint": "No onboarding step applies to this person. Choose steps under Onboarding steps.",
     "noSteps": "No steps",
     "progress": "{{done}} of {{total}} done",
     "openPerson": "Open person",

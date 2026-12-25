@@ -34,7 +34,7 @@ import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decod
 import { vendorHref } from "../vendors/route";
 import { vulnerabilityFullRecordHref } from "../vulnerabilities/route";
 import { views } from "../workspace-nav";
-import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
 type Schemas = components["schemas"];
@@ -602,6 +602,9 @@ function mentionHref(parentId: string | null): string {
   }
 }
 
+/** How the API names the external finding a remediation task belongs to: `finding:<finding ID>`. */
+export const FINDING_PARENT = "finding:";
+
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
@@ -615,9 +618,21 @@ export function opensOwnAction(item: WorkItem, access: WorkspaceAccess): boolean
   return item.kind === "risk_treatment_item" && !reachesSection(access, "manageRisks");
 }
 
+/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
+export function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
+  if (item.checkId) return "evidence";
+  if (!item.parentId || item.parentId.startsWith(FINDING_PARENT)) return "findings";
+  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
+  return item.revision !== null ? "controls" : "vendors";
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
   if (access && opensOwnAction(item, access)) return views["my-work"].href;
+  // The owner of a fix who cannot open the record it belongs to does it over My work, narrowed to that task.
+  if (access && item.kind === "remediation_task" && lacksViewCapability(access, taskRecordView(item))) {
+    return workspaceHref("my-work", { q: item.title });
+  }
   switch (item.kind) {
     case "control_review":
       return scopedControlHref(item.id, item.revision ?? 1);
@@ -625,10 +640,13 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
     case "remediation_task":
       // A control review's item names its control, with the revision to open; a DSR item names
-      // its request as `dsr:<id>`; a vendor finding's names its vendor; a task with neither check
-      // nor parent belongs to an external finding.
+      // its request as `dsr:<id>`; an external finding's names it as `finding:<id>`; a vendor
+      // finding's names its vendor.
       if (item.checkId) return evidenceHref(item.checkId);
       if (item.parentId?.startsWith("dsr:")) return dsrDetailHref(item.parentId.slice(4));
+      if (item.parentId?.startsWith(FINDING_PARENT)) {
+        return hrefForViewSearch(buildFindingsSearch(item.parentId.slice(FINDING_PARENT.length), "remediation"));
+      }
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
       return item.parentId ? vendorHref(item.parentId, item.id) : views.findings.href;
     case "exception_decision":
