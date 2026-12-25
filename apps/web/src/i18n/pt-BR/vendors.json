@@ -273,6 +273,7 @@
   "recordReview": "Registrar análise",
   "startReview": "Iniciar análise",
   "editDetails": "Editar detalhes",
+  "addDetails": "Adicionar detalhes",
   "assessRisk": "Avaliar risco",
   "reopenVendor": "Reabrir fornecedor",
   "offboard": "Encerrar relação",
@@ -422,6 +423,7 @@
   "vendor_not_proposed": "Este fornecedor já tem uma decisão de aprovação.",
   "approval_required": "Aprove o fornecedor antes de marcá-lo em uso.",
   "tier_required": "Responda às perguntas de classificação antes de registrar uma análise.",
+  "vendor_details_required": "Informe primeiro quais dados este fornecedor recebe, o papel dele no tratamento e o país.",
   "role_not_allowed": "Sua função não permite alterar fornecedores.",
   "review_date_in_future": "A data da análise não pode ser posterior a hoje.",
   "review_evidence_required": "A análise precisa examinar o que o nível deste fornecedor exige.",
@@ -691,7 +693,9 @@
     "overdueFindings": "Constatações atrasadas",
     "openFindings": "Constatações abertas",
     "closedFindings": "Constatações encerradas",
-    "late": "Atrasada"
+    "late": "Atrasada",
+    "noDetails": "Faltam informações sobre este fornecedor.",
+    "detailsWhy": "O nível e a aprovação exigem os dados compartilhados, o papel no tratamento e o país."
   },
   "signalChanges": {
     "title": "O que mudou",

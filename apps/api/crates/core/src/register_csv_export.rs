@@ -10,12 +10,13 @@ use axum::{
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use url::form_urlencoded;
-use utoipa::ToSchema;
+use utoipa::IntoParams;
 
+pub use crate::csv_export::CsvSeparator;
 use crate::{
     AppError, ErrorCode,
     attachment::{self, CSV_BOM},
-    csv_export::safe_parts,
+    csv_export::{CRLF, write_row},
     errors::{invalid, unprocessable},
 };
 
@@ -25,15 +26,14 @@ const PAGING: [&str; 4] = ["before", "offset", "page", "pageSize"];
 /// Between the values of a cell that holds a list, as the imports read it.
 const LIST_JOINT: &str = "; ";
 
-/// What stands between the cells. Excel splits a file only at the separator of the computer's
-/// region: a semicolon where the comma is the decimal mark, as in Turkish and German.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum CsvSeparator {
-    #[default]
-    Comma,
-    /// Numbers are then written with a decimal comma.
-    Semicolon,
+/// The query of a file whose rows the address alone names.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CsvDownloadQuery {
+    /// What stands between the cells: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 /// The query of an export: the list's own filters, and what only the export reads.
@@ -102,14 +102,14 @@ pub fn refuse_more(has_more: bool) -> Result<(), AppError> {
 
 /// A CSV file as it is written, row by row.
 pub struct RegisterCsv {
-    out: String,
+    out: Vec<u8>,
     separator: CsvSeparator,
 }
 
 impl RegisterCsv {
     pub fn new(separator: CsvSeparator, header: &[&str]) -> Self {
         let mut file = Self {
-            out: CSV_BOM.to_owned(),
+            out: CSV_BOM.as_bytes().to_vec(),
             separator,
         };
         file.row(header);
@@ -119,25 +119,8 @@ impl RegisterCsv {
     /// Writes one row. Every cell reaches a spreadsheet as text or as a plain number, never as a
     /// formula, so a caller passes values as they are.
     pub fn row(&mut self, cells: &[impl AsRef<str>]) {
-        for (index, cell) in cells.iter().enumerate() {
-            if index > 0 {
-                self.out.push(match self.separator {
-                    CsvSeparator::Comma => ',',
-                    CsvSeparator::Semicolon => ';',
-                });
-            }
-            let cell = safe_parts(cell.as_ref());
-            // Both separators are quoted in either file. Where a program splits at the other one
-            // all the same, `safe_parts` has made each part safe.
-            if cell.contains([',', ';', '"', '\t', '\n', '\r']) {
-                self.out.push('"');
-                self.out.push_str(&cell.replace('"', "\"\""));
-                self.out.push('"');
-            } else {
-                self.out.push_str(&cell);
-            }
-        }
-        self.out.push_str("\r\n");
+        // Writing to memory does not fail.
+        let _ = write_row(&mut self.out, cells, self.separator, CRLF);
     }
 
     /// A number with the decimal mark that goes with the separator. Excel in Turkish would read
@@ -148,6 +131,10 @@ impl RegisterCsv {
             CsvSeparator::Comma => value,
             CsvSeparator::Semicolon => value.replace('.', ","),
         }
+    }
+
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.out
     }
 
     /// The file as a download named after the register and today's date.

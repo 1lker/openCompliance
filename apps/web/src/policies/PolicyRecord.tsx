@@ -39,6 +39,7 @@ import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
 import TemplateComparison from "./TemplateComparison";
 import PolicyControls from "./PolicyControls";
+import PolicyExceptions, { isOpenException, usePolicyExceptions } from "./PolicyExceptions";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import { RevisionSelector } from "./RevisionSelector";
 import PolicyDraftForm from "./PolicyDraftForm";
@@ -242,6 +243,11 @@ export default function PolicyRecord({
     policyLinkKeys.policyControls(access, policy.id),
     (signal) => listPolicyControls(access, policy.id, signal),
   );
+  const canSeeExceptions = reachesSection(access, "policyExceptions");
+  const exceptions = usePolicyExceptions(access, policy.id, undefined, canSeeExceptions).page;
+  // Open exceptions come first, so the count is whole unless they fill the page and go on.
+  const openExceptions = exceptions?.items.filter((exception) => isOpenException(exception, policy)).length ?? 0;
+  const isCountWhole = !exceptions?.nextBefore || openExceptions < exceptions.items.length;
   const distributionRead = useLinkQuery(
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
     (signal) => getPolicyDistribution(access, policy.id, signal),
@@ -506,6 +512,10 @@ export default function PolicyRecord({
         endContent={<TabCount value={recipients || undefined} />}
       />
       <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length || undefined} />} />
+      {canSeeExceptions && (
+        <Tab id={tabId("exceptions")} panelId={panelId("exceptions")} value="exceptions" label={t("policyExceptions.title")}
+          endContent={<TabCount value={isCountWhole ? openExceptions || undefined : undefined} />} />
+      )}
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("policies.history")} />
       <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount hideZero access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
@@ -801,6 +811,9 @@ export default function PolicyRecord({
           onAccessError={vm.rejectScope}
           onAccessChange={onAccessChange}
         />
+      )}
+      {tab === "exceptions" && canSeeExceptions && (
+        <PolicyExceptions access={access} policy={policy} canWrite={!disabled} onAccessError={vm.rejectScope} />
       )}
       {tab === "history" && (
         <PolicyHistory

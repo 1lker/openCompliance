@@ -261,7 +261,7 @@ export interface SharedLinkPickerProps {
 
 function vendorOption(vendor: Vendor, t: TFunction<"privacy">): LinkedRecordOption {
   const details = [
-    vendor.processingRole !== "none" ? t(`processing.roles.${vendor.processingRole}`) : undefined,
+    vendor.processingRole && vendor.processingRole !== "none" ? t(`processing.roles.${vendor.processingRole}`) : undefined,
     vendor.country || undefined,
   ].filter(Boolean);
   return {
@@ -402,7 +402,7 @@ export function SystemScopePicker({
 }
 
 function riskOption(risk: Risk, t: TFunction<"privacy">): LinkedRecordOption {
-  const details = [
+  const details = risk.suggested ? [t("processing.draftRisk")] : [
     risk.likelihood ? t("processing.likelihood", { level: t(`processing.level.${risk.likelihood}`) }) : undefined,
     risk.impact ? t("processing.impact", { level: t(`processing.level.${risk.impact}`) }) : undefined,
   ].filter(Boolean);
