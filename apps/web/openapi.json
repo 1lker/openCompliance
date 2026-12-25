@@ -158957,7 +158957,7 @@
               "string",
               "null"
             ],
-            "description": "The display name of the member who recorded the approval, never their email address."
+            "description": "The display name of the member who recorded the approval, only in the answer to them.\nEvidence keeps the member ID alone."
           }
         },
         "additionalProperties": false
