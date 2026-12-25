@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -523,13 +524,11 @@ export function ProwlerFrameworkSuggestionsRegion({
   const showPagination = suggestions.pageNumber > 1 || suggestions.hasMore;
 
   const emptyState = hasFilters ? (
-    <EmptyState
-      title={t("prowler.suggestions.noMatches")}
-      headingLevel={3}
-      isCompact
-      description={t("prowler.suggestions.clearHint")}
-      actions={<Button label={t("prowler.clearFilters")} variant="secondary" onClick={clearFilters} />}
-    />
+    <OcEmptyState variant="no-results"
+      hint={t("prowler.suggestions.clearHint")}
+      action={<Button label={t("prowler.clearFilters")} variant="secondary" onClick={clearFilters} />}>
+      {t("prowler.suggestions.noMatches")}
+    </OcEmptyState>
   ) : (
     <EmptyState
       title={t("prowler.suggestions.empty")}

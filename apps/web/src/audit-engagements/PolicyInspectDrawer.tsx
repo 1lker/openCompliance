@@ -19,7 +19,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { withoutTitleHeading } from "../ui/forms/markdownSource";
 import { WrittenText } from "../ui/WrittenText";
@@ -293,7 +293,7 @@ export default function PolicyInspectDrawer({
                     <ListRow
                       key={item.id}
                       title={(
-                        <AuditLifecycleText
+                        <LifecycleText
                           kind="follow_up"
                           state={item.resolved ? "resolved" : "open"}
                         />

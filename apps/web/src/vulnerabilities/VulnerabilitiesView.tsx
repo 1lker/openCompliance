@@ -8,6 +8,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -1053,13 +1054,12 @@ export default function VulnerabilitiesView({
               actions={<Button label={t("vulnerabilities.firstPage")} variant="secondary" onClick={goToFirstPage} />}
             />
           ) : hasFilters ? (
-            <EmptyState
-              isCompact
+            <OcEmptyState variant="no-results"
               headingLevel={2}
-              title={t("vulnerabilities.noMatch")}
-              description={t("vulnerabilities.adjustFilters")}
-              actions={<Button label={t("vulnerabilities.clearFilters")} variant="secondary" onClick={clearFilters} />}
-            />
+              hint={t("vulnerabilities.adjustFilters")}
+              action={<Button label={t("vulnerabilities.clearFilters")} variant="secondary" onClick={clearFilters} />}>
+              {t("vulnerabilities.noMatch")}
+            </OcEmptyState>
           ) : (
             <EmptyState
               isCompact
