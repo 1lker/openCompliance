@@ -508,9 +508,6 @@ struct Outcome {
 #[schema(as = TestOutcomes)]
 struct RuleOutcomes {
     state: RuleState,
-    /// As in the catalog's `hasPastRuns`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    has_past_runs: bool,
     /// Whether the workspace follows the test's results, as in the catalog's `needed`.
     needed: bool,
     scopes: Vec<Outcome>,
@@ -550,7 +547,6 @@ impl CatalogOutcomes {
                 }
                 RuleOutcomes {
                     state: entry.state,
-                    has_past_runs: entry.has_past_runs,
                     needed: entry.needed,
                     scopes,
                 }

@@ -220611,10 +220611,6 @@
           "scopes"
         ],
         "properties": {
-          "hasPastRuns": {
-            "type": "boolean",
-            "description": "As in the catalog's `hasPastRuns`."
-          },
           "needed": {
             "type": "boolean",
             "description": "Whether the workspace follows the test's results, as in the catalog's `needed`."
