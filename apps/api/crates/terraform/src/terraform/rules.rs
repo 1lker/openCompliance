@@ -311,7 +311,7 @@ pub fn source_error_reason(error: SourceError) -> String {
             "Terraform does not show this to the token. Check the organization name and what the token's team can see."
         }
         SourceError::RateLimited => "Terraform rate limited the collection.",
-        SourceError::PaginationGap => "A Terraform page was missing or repeated.",
+        SourceError::PaginationGap => "The Terraform list changed while it was read, or a page was missing or repeated.",
         SourceError::InvalidResponse => "Terraform returned incomplete or invalid fields.",
         SourceError::ResponseTooLarge => "A Terraform response exceeded the size limit.",
         SourceError::Unavailable => "Terraform could not be reached.",
