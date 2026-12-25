@@ -68,7 +68,11 @@
     "erase": "Effacer les coordonnées",
     "erased": "Coordonnées effacées",
     "refreshFailed": "Impossible d’actualiser les demandes d’accès",
-    "titleWithdrawn": "{{title}} (retiré)"
+    "titleWithdrawn": "{{title}} (retiré)",
+    "columnRequester": "Demandeur",
+    "columnDocuments": "Documents",
+    "columnActions": "Actions",
+    "columnAccess": "Accès"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",

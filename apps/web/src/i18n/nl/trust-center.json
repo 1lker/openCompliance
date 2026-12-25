@@ -67,7 +67,11 @@
     "erase": "Contactgegevens wissen",
     "erased": "Contactgegevens gewist",
     "refreshFailed": "Kan toegangsverzoeken niet vernieuwen",
-    "titleWithdrawn": "{{title}} (teruggetrokken)"
+    "titleWithdrawn": "{{title}} (teruggetrokken)",
+    "columnRequester": "Aanvrager",
+    "columnDocuments": "Documenten",
+    "columnActions": "Acties",
+    "columnAccess": "Toegang"
   },
   "access": {
     "daysError": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",

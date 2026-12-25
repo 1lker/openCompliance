@@ -67,7 +67,11 @@
     "erase": "連絡先を消去",
     "erased": "連絡先を消去済み",
     "refreshFailed": "アクセス申請を更新できませんでした",
-    "titleWithdrawn": "{{title}}（公開取り下げ）"
+    "titleWithdrawn": "{{title}}（公開取り下げ）",
+    "columnRequester": "申請者",
+    "columnDocuments": "文書",
+    "columnActions": "操作",
+    "columnAccess": "アクセス"
   },
   "access": {
     "daysError": "日数は 1 から{{max}}までの整数で入力してください。",

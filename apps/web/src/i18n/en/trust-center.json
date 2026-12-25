@@ -67,7 +67,11 @@
     "erase": "Erase contact details",
     "erased": "Contact details erased",
     "refreshFailed": "Could not refresh access requests",
-    "titleWithdrawn": "{{title}} (withdrawn)"
+    "titleWithdrawn": "{{title}} (withdrawn)",
+    "columnRequester": "Requester",
+    "columnDocuments": "Documents",
+    "columnActions": "Actions",
+    "columnAccess": "Access"
   },
   "access": {
     "daysError": "Enter a whole number of days from 1 to {{max}}.",

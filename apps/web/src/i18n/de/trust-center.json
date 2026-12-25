@@ -67,7 +67,11 @@
     "erase": "Kontaktdaten löschen",
     "erased": "Kontaktdaten gelöscht",
     "refreshFailed": "Zugriffsanfragen konnten nicht aktualisiert werden",
-    "titleWithdrawn": "{{title}} (zurückgezogen)"
+    "titleWithdrawn": "{{title}} (zurückgezogen)",
+    "columnRequester": "Angefragt von",
+    "columnDocuments": "Dokumente",
+    "columnActions": "Aktionen",
+    "columnAccess": "Zugriff"
   },
   "access": {
     "daysError": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",
