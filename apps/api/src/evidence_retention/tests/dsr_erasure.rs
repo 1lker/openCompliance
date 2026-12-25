@@ -820,8 +820,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                     ('{workspace}', 'okta', 'listed', 'secret.hire@example.test', 'Secret Hire', 'suspended', 'SUSPENDED', current_date - 9, current_date),
                     ('{workspace}', 'okta', 'early', 'secret.hire@example.test', 'New Holder', 'deleted', 'DELETED', current_date + 1, current_date + 2),
                     ('{workspace}', 'okta', 'undated', 'secret.hire@example.test', NULL, 'deleted', 'DELETED', NULL, NULL);
-         INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at, read_at)
-             VALUES ('{workspace}', 'slack', repeat('0', 64), now(), now() + interval '3 days');
+         INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at, read_at, scope)
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now(), now() + interval '3 days', repeat('0', 64));
          INSERT INTO system_accounts (workspace_id, provider, account_key, account, email, reach,
                  first_listed_at, last_listed_at, closed_at)
              VALUES ('{workspace}', 'slack', 'closed', 'hire', 'secret.hire@example.test', 'usual', now() - interval '2 days', now() - interval '2 days', now()),
@@ -959,59 +959,29 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .await
     .unwrap();
     assert_eq!(left, 5);
-    // Which were kept is said as People says it, until the request is anonymised. The one the source made
-    // after the last day is known to be somebody else's, so nobody has to decide about it.
+    // Which were kept is said as People says it. The one the source made after the last day is known to
+    // be somebody else's, so nobody has to decide about it.
     let request_path = format!("/api/data-subject-requests/{dsr_id}");
-    for (anonymised, expected) in [
-        (
-            false,
-            vec![
-                "okta closed",
-                "slack closed",
-                "slack open",
-                "slack unlisted",
-            ],
-        ),
-        (true, vec![]),
-    ] {
-        sqlx::query(
-            "UPDATE data_subject_requests
-             SET closed_at = CASE WHEN $2 THEN now() END, outcome = CASE WHEN $2 THEN 'fulfilled' END,
-                 responded_on = CASE WHEN $2 THEN current_date END,
-                 effective_due_on_at_close = CASE WHEN $2 THEN current_date END,
-                 closed_by_member_id = CASE WHEN $2 THEN 'operator' END,
-                 anonymised_at = CASE WHEN $2 THEN now() END,
-                 anonymised_by_member_id = CASE WHEN $2 THEN 'operator' END
-             WHERE workspace_id = $1",
-        )
-        .bind(&workspace)
-        .bind(anonymised)
-        .execute(&pool)
-        .await
-        .unwrap();
-        let (status, request) = send_json(&app, Method::GET, &request_path, &operator, None).await;
-        assert_eq!(status, StatusCode::OK, "{request}");
-        let request = &request["request"];
-        let mut kept: Vec<_> = request["erasureKeptAccounts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|account| format!("{} {}", account["provider"], account["state"]).replace('"', ""))
-            .collect();
-        kept.sort();
-        assert_eq!(kept, expected, "{request}");
-        assert_eq!(request["erasureKeptCount"], expected.len(), "{request}");
-    }
-    sqlx::query(
-        "UPDATE data_subject_requests
-         SET closed_at = NULL, outcome = NULL, responded_on = NULL, effective_due_on_at_close = NULL,
-             closed_by_member_id = NULL, anonymised_at = NULL, anonymised_by_member_id = NULL
-         WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let (status, request) = send_json(&app, Method::GET, &request_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{request}");
+    let mut kept: Vec<_> = request["request"]["erasureKeptAccounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|account| format!("{} {}", account["provider"], account["state"]).replace('"', ""))
+        .collect();
+    kept.sort();
+    assert_eq!(
+        kept,
+        [
+            "okta closed",
+            "slack closed",
+            "slack open",
+            "slack unlisted"
+        ],
+        "{request}"
+    );
+    assert_eq!(request["request"]["erasureKeptCount"], 4, "{request}");
     // The notices stay under the entry's number, and the namesake's are untouched.
     let named: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT count(*) FILTER (WHERE stored LIKE '%Secret Hire%'),
@@ -1361,6 +1331,28 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .await
     .unwrap();
     assert_eq!((drafts_left, events_left), (0, 0));
+
+    // Once the request is anonymised, it no longer shows the address through the accounts.
+    sqlx::query(
+        "UPDATE data_subject_requests
+         SET closed_at = now(), outcome = 'fulfilled', responded_on = current_date,
+             effective_due_on_at_close = current_date, closed_by_member_id = 'operator',
+             anonymised_at = now(), anonymised_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(dsr_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, request) = send_json(&app, Method::GET, &request_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{request}");
+    assert_eq!(
+        request["request"]["erasureKeptAccounts"],
+        json!([]),
+        "{request}"
+    );
+    assert_eq!(request["request"]["erasureKeptCount"], 0, "{request}");
 }
 
 #[tokio::test]
