@@ -961,7 +961,6 @@ export default function ChangeRecordPage({
                 isCompact
                 headingLevel={3}
                 title={t("changes.noHistory")}
-                description={t("changes.noHistoryHelp")}
               />
             )}
           </Region>

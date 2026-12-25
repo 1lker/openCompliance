@@ -121,6 +121,8 @@ Each throttle burst records one summarized `sign_in_throttled` event in Activity
 
 The Trust Center's public forms have a limit for each workspace and a smaller one for each visitor address, so one visitor cannot use up the form for everyone. A visitor's address is the last public `X-Forwarded-For` entry that is not a proxy in the list. When there is none, only the workspace limit applies. A CDN or load balancer with public addresses in front of your proxy hides its visitors: all of them then count as its own address, unless your proxy passes the visitor's on (in nginx, `set_real_ip_from` with the CDN's ranges and `real_ip_header`). The forms for document requests and for subscriptions each send at most three emails a day to an address that has not confirmed. That limit and the workspace limits are kept in the database and hold across several servers. The visitor limits are kept in memory, never in the database, and start again when the server restarts.
 
+The published policies that visitors download as PDF have a limit of their own: the server writes at most 300 policy files an hour and 1,000 a day for one visitor address, all workspaces together, and two at a time for everyone. It keeps the last files in memory, up to 32 MiB, and sending a kept file does not count. A file over 8 MiB is never kept, so every download of it counts. At most 100 downloads wait for their turn, each for up to 10 seconds; further ones are asked to try again later. When the visitors behind a CDN all count as one address, they share this limit too, so pass their addresses on as described above.
+
 ## Connector response size limit
 
 | Setting | Default | Effect |

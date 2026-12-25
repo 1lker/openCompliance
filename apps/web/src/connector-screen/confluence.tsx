@@ -72,7 +72,6 @@ export const confluenceScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.confluenceRefused"); },
   },
-  get consequence() { return translate("connections.confluenceRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

@@ -125,7 +125,6 @@ export default function LeaveOutDrawer({ access, standing, onClose, onLeftOut, o
           onToggleAll={toggleMany}
           search={search}
           onSearch={setSearch}
-          liveSearch
           searchLabel={t("providers.googleCloud.leftOut.search")}
           searchDescription={t("providers.googleCloud.leftOut.searchHint")}
           loading={listing.isPending || (listing.isFetching && !listing.data)}

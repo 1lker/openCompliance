@@ -986,7 +986,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "DELETE FROM people_sources WHERE workspace_id = '{workspace}';
          INSERT INTO workspace_member_profiles (workspace_id, member_id, created_at, deactivated_at, tombstoned_at)
              VALUES ('{workspace}', 'skipped', now() - interval '9 days', now() - interval '5 days', now() - interval '1 day');
-         UPDATE policy_directory_people SET display_name = 'Secret Skipped', email = 'skipped-1@example.test', external_ref = 'bamboohr:skipped-1'
+         UPDATE policy_directory_people SET display_name = 'Secret Skipped', email = 'skipped-1@example.test', external_ref = 'hibob:h1'
              WHERE workspace_id = '{workspace}' AND member_id = 'skipped';"
     )))
     .execute(&pool)
@@ -999,6 +999,28 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // HiBob's last run read them and one person who is not in People, and misses a third.
+    sqlx::query(
+        "INSERT INTO hibob_runs (workspace_id, scope_id, trigger, started_at, finished_at, outcome, complete, check_id, receipt)
+         VALUES ($1, 'SERVICE-1', 'scheduled', now(), now(), 'insufficient_evidence', true, 'hibob-1', $2)",
+    )
+    .bind(&workspace)
+    .bind(json!({ "inputs": {
+        "peopleError": null,
+        "people": [
+            { "id": "h1", "email": "Former@example.test" },
+            { "id": "h6", "email": "former@example.test", "lifecycleStatus": "Terminated" },
+            { "id": "h5", "email": "skipped-1@example.test", "lifecycleStatus": "Employed" },
+            { "id": "h2", "email": "present@example.test", "lifecycleStatus": "Employed" },
+            { "id": "h4", "email": "left@example.test", "lifecycleStatus": "Terminated" },
+        ],
+        "noLongerShown": [{ "id": "h3", "email": "missing@example.test" }],
+    } }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let hibob_erased = "SELECT COALESCE(array_agg(person_id ORDER BY person_id), '{}')
+                        FROM hibob_erased_people WHERE workspace_id = $1";
     let hold = "INSERT INTO evidence_legal_holds
                     (workspace_id, evidence_class, record_id, title, reason, placed_by_member_id, request_id)
                 VALUES ($1, 'people_records', 'member:skipped', 'Hold', 'Case', 'operator', 'hold-1')";
@@ -1079,7 +1101,51 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             ],
             "{step}"
         );
+        // Later HiBob runs do not carry an erased person over, under any ID they had; nobody else is
+        // taken off with them.
+        let forgotten: Vec<String> = sqlx::query_scalar(hibob_erased)
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let expected: &[&str] = if skipped == "skipped" {
+            &["h1", "h5", "h6"]
+        } else {
+            &[]
+        };
+        assert_eq!(forgotten, expected, "{step}");
     }
+
+    // Erasing HiBob's roster settles whom its last run missed or read as having left. Somebody who
+    // still works there stays expected, or a later leave of theirs would go unnoticed.
+    sqlx::query(
+        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, 'hibob', statement_timestamp(), false, '{\"people\": []}')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "erase-hibob-roster",
+            "targets": [{ "evidenceClass": "people_records", "recordId": "hr_roster:hibob" }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    let forgotten: Vec<String> = sqlx::query_scalar(hibob_erased)
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(forgotten, ["h1", "h3", "h4", "h5", "h6"]);
 
     // An HR run that read before its roster was erased is refused, or it would bring the erased
     // people back; one that reads afterwards is recorded.

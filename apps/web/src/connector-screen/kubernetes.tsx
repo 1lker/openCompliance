@@ -32,7 +32,6 @@ export const kubernetesScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.kubernetesUnknown"); },
     get refusedAdvice() { return translate("connections.kubernetesRefused"); },
   },
-  get consequence() { return translate("connections.kubernetesRequired"); },
   runResult: (run, ruleId) => {
     const index = tests.findIndex((test) => test.ruleId === ruleId);
     const assessment = run.assessments[index];

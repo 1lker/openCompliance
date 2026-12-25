@@ -93,6 +93,7 @@ export type WorkspaceView =
   | "snyk"
   | "fleet"
   | "personio"
+  | "hibob"
   | "auth0"
   | "tailscale"
   | "sentinelone"

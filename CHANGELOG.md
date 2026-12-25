@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
+  fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
   approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
@@ -33,6 +35,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   shorter.
 - Tests, exceptions, custom rules and tickets explain less: helper texts that repeated a label or a button are gone, and
   the rest are shorter.
+- **People > Devices** says why a setting of a device is unknown: the device manager does not report it, the report is
+  too old, the settings of its tests leave the device out or are not filled in yet, or the last read gave no usable
+  answer.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
@@ -62,7 +67,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
-  sent it in. Webhooks send these as `returned_for_changes` and `retest_ready`.
+  sent it in. When that member has left, those who manage the program are told to assign it again. Webhooks send
+  these as `returned_for_changes` and `retest_ready`.
+- Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
+  So do the AI notes on new evidence.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
@@ -83,6 +91,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
   finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
   owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
+- HiBob is a new connector under **Connectors**. It reads the people of your company with a read-only service user
+  that sees four fields: work email, lifecycle status, start date and termination date. Its test finds active people
+  without a work email, and its people list feeds People sync and the tests that look for accounts of people who left.
+  HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
+  erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
+  starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
@@ -106,9 +120,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- Connector pages explain less: the pages of Linear, Jira Cloud and JumpCloud say what is missing in a few words and link
+  to the test it concerns. The setup page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.
+- **External findings** and **Prowler** scans explain less. What cannot be undone, and what does not count as passing, is
+  still said, in fewer words.
+- **Export evidence** on a framework's page, and in the menu of a control you may change, downloads the evidence on
+  those controls as a ZIP without an audit engagement, as it stands now or for a period. It holds only what you may
+  open, says what it left out and why, and is not signed: a signed package still belongs to an audit
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)). Migration `0690_evidence_archive_activity`.
+- **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
+  does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
+  and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 
 ## 0.4.0 (2026-12-25)
 
