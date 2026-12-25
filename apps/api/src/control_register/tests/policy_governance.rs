@@ -842,37 +842,36 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
         (-15, 5, "approved"),
         (-25, -1, "expired"),
     ] {
-        // Only the clock moves an exception, so its guard is lifted to move it here.
-        let mut moved = pool.begin().await.unwrap();
-        sqlx::query("ALTER TABLE policy_exceptions DISABLE TRIGGER policy_exceptions_ended_once")
-            .execute(&mut *moved)
-            .await
-            .unwrap();
-        sqlx::query(
-            "UPDATE policy_exceptions
-             SET proposed_at = statement_timestamp() + make_interval(days => $3), expires_on = $4::date
-             WHERE workspace_id = $1 AND id = $2::bigint",
+        // What was recorded cannot be moved in time, so each stage is a copy with its own days.
+        let copy: String = sqlx::query_scalar(
+            "WITH copy AS (
+                 INSERT INTO policy_exceptions (workspace_id, policy_id, policy_revision, person_id, subject, reason,
+                     expires_on, proposed_at, proposed_by_member_id, request_id)
+                 SELECT workspace_id, policy_id, policy_revision, person_id, subject, reason, $4::date,
+                        statement_timestamp() + make_interval(days => $3), proposed_by_member_id, 'copy-' || $4
+                 FROM policy_exceptions WHERE workspace_id = $1 AND id = $2::bigint RETURNING id
+             )
+             INSERT INTO policy_exception_decisions (workspace_id, exception_id, decision, reason, decided_at,
+                 decided_by_member_id, request_id)
+             SELECT decision.workspace_id, copy.id, decision.decision, decision.reason,
+                    statement_timestamp() + make_interval(days => $3), decision.decided_by_member_id, 'copy-' || $4
+             FROM copy, policy_exception_decisions decision
+             WHERE decision.workspace_id = $1 AND decision.exception_id = $2::bigint
+             RETURNING exception_id::text",
         )
         .bind(workspace)
         .bind(&exception)
         .bind(proposed)
         .bind(utc_day(pool, ends).await)
-        .execute(&mut *moved)
+        .fetch_one(pool)
         .await
         .unwrap();
-        sqlx::query("ALTER TABLE policy_exceptions ENABLE TRIGGER policy_exceptions_ended_once")
-            .execute(&mut *moved)
-            .await
-            .unwrap();
-        moved.commit().await.unwrap();
         sweep(pool, Some(workspace)).await.unwrap();
         sweep(pool, Some(workspace)).await.unwrap();
         let (status, page) = call(app, &path, Some(alice), None).await;
         assert_eq!(status, StatusCode::OK, "{page}");
         let listed = page["exceptions"].as_array().unwrap();
-        let shown = listed
-            .iter()
-            .find(|shown| shown["id"] == exception.as_str());
+        let shown = listed.iter().find(|shown| shown["id"] == copy.as_str());
         assert_eq!(shown.unwrap()["state"], state, "{page}");
         let events: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM notification_events
