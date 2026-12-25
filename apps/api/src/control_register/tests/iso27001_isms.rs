@@ -1300,6 +1300,7 @@ async fn iso27001_security_concurrency_and_isolation() {
             })
             .collect::<Value>()
     };
+    activate_iso_pack(&app, &author, &workspace, "author").await;
     assert_eq!(left_out().await, json!([]));
     let (st, res) = req_json(&app, Method::POST, &path, &author, Some(approve(false))).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{res}");
