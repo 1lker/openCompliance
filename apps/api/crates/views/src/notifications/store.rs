@@ -1,6 +1,6 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
-use sqlx::{FromRow, PgConnection, types::Json as DbJson};
+use sqlx::{Connection, FromRow, PgConnection, types::Json as DbJson};
 
 use open_compliance_core::mail_language_sql;
 use utoipa::ToSchema;
@@ -438,7 +438,8 @@ pub(crate) async fn claim_next(
 }
 
 /// Records the result of one attempt. A retryable failure before the last attempt waits
-/// `retry_seconds` times the attempts made; the last one is recorded as failed.
+/// `retry_seconds` times the attempts made; the last one is recorded as failed. The updates of a
+/// digest that was not sent wait for the member's next one.
 pub(crate) async fn finish(
     connection: &mut PgConnection,
     claimed: &Claimed,
@@ -452,7 +453,8 @@ pub(crate) async fn finish(
         Err(failure) if claimed.attempts >= i32::from(max_attempts) => ("failed", Some(failure)),
         Err(failure) => ("pending", Some(failure)),
     };
-    sqlx::query(
+    let mut tx = connection.begin().await?;
+    let recorded = sqlx::query(
         "UPDATE notification_deliveries
          SET status = $4, failure = $5, http_status = $7, lease_expires_at = NULL,
              next_attempt_at = CASE WHEN $4 = 'pending'
@@ -467,6 +469,59 @@ pub(crate) async fn finish(
     .bind(failure.map(Failure::as_str))
     .bind(retry_seconds)
     .bind(outcome.http_status)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if recorded > 0 && matches!(status, "failed" | "suppressed") {
+        return_digest_items(&mut tx, claimed).await?;
+    }
+    tx.commit().await
+}
+
+/// Lets the updates of a digest that reached its member on no channel wait for their next digest.
+/// Any other delivery is left alone, a digest an administrator sent again by hand included.
+async fn return_digest_items(
+    connection: &mut PgConnection,
+    claimed: &Claimed,
+) -> Result<(), sqlx::Error> {
+    // The digest's row is held, so that of two channels failing at once the later sees the earlier.
+    let digest: Option<(String, NaiveDate, DateTime<Utc>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT digest.member_id, digest.digest_on, digest.prepared_at, delivery.created_at
+         FROM notification_deliveries delivery
+         JOIN notification_digests digest
+           ON digest.workspace_id = delivery.workspace_id
+          AND digest.member_id = delivery.recipient_member_id
+          AND delivery.dedupe_key = concat_ws(
+              ':', 'work_digest', digest.digest_on, delivery.channel, digest.member_id)
+         WHERE delivery.workspace_id = $1 AND delivery.id = $2
+         FOR UPDATE OF digest",
+    )
+    .bind(&claimed.workspace_id)
+    .bind(claimed.id)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some((member, day, prepared_at, queued_at)) = digest else {
+        return Ok(());
+    };
+    // One transaction prepares a digest, takes its updates and queues it, in this order.
+    sqlx::query(
+        "UPDATE notification_digest_items item SET digested_at = NULL
+         WHERE item.workspace_id = $1 AND item.member_id = $2
+           AND item.digested_at BETWEEN $4 AND $5
+           AND NOT EXISTS (
+               SELECT FROM notification_deliveries other
+               WHERE other.workspace_id = item.workspace_id AND other.status IN ('pending', 'sent')
+                 AND other.dedupe_key IN (
+                     concat_ws(':', 'work_digest', $3::date, $6::text, item.member_id),
+                     concat_ws(':', 'work_digest', $3::date, $7::text, item.member_id)))",
+    )
+    .bind(&claimed.workspace_id)
+    .bind(member)
+    .bind(day)
+    .bind(prepared_at)
+    .bind(queued_at)
+    .bind(EMAIL)
+    .bind(WEBHOOK)
     .execute(connection)
     .await?;
     Ok(())

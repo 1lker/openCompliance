@@ -17,7 +17,7 @@ use super::{
 use open_compliance_core::{
     account_mail,
     email_page::{Email, Link},
-    outbound_mail::UNTRANSLATED,
+    outbound_mail::{OUTSIDE_RETRY_WAITS_MINUTES, UNTRANSLATED},
     workspace_logo::{self, PrintLogo},
 };
 
@@ -191,8 +191,8 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         sqlx::query(
             "UPDATE policy_distribution_recipients
             SET link_emailed_at=CASE WHEN id=ANY($4) THEN clock_timestamp() ELSE link_emailed_at END,
-                link_mail_due=CASE WHEN id=ANY($5) AND link_mail_attempts<$6
-                        THEN now()+make_interval(secs=>$7*link_mail_attempts)
+                link_mail_due=CASE WHEN id=ANY($5)
+                        THEN now()+make_interval(mins=>($6::integer[])[link_mail_attempts])
                     WHEN NOT id=ANY($4) AND EXISTS (SELECT 1 FROM workspace_lifecycle l
                         WHERE l.workspace_id=$1 AND l.suspended_at IS NOT NULL) THEN now() END
             WHERE workspace_id=$1 AND id=ANY($2) AND link_mail_due=$3",
@@ -202,8 +202,7 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         .bind(lease)
         .bind(&sent)
         .bind(&retry)
-        .bind(i32::from(config.max_attempts))
-        .bind(config.retry_after.as_secs_f64())
+        .bind(OUTSIDE_RETRY_WAITS_MINUTES.as_slice())
         .execute(&state.pool)
         .await?;
     }

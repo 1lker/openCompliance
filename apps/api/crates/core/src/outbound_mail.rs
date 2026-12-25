@@ -30,5 +30,11 @@ pub trait OutboundMail: Send + Sync {
 /// The language of an email whose text has no translations.
 pub const UNTRANSLATED: &str = "en";
 
+/// Minutes to wait after each attempt that failed to send an email to someone without an account, such
+/// as a policy to acknowledge or a Trust Center update; there is one attempt more than waits. The
+/// email is all they get, and a relay can be down for a weekend, so together the waits pass four days:
+/// RFC 5321, section 4.5.4.1, puts the time to give up at four to five days at least.
+pub const OUTSIDE_RETRY_WAITS_MINUTES: [i32; 6] = [1, 15, 60, 6 * 60, 24 * 60, 3 * 24 * 60];
+
 /// The server's mailer, present as an extension only when email is configured.
 pub type Mailer = Arc<dyn OutboundMail>;

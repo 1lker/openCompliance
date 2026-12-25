@@ -229,6 +229,13 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         .unwrap();
         emit_check_failed(&pool, &workspace, "chk-backup", "Backups are encrypted").await;
         let state = app_state(&pool, None);
+        // The relay is down for every attempt of yesterday's digest. Today's still lists its updates.
+        let unreachable = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        worker::run_once(&state, &super::config(Some(unreachable.port()), None)).await.unwrap();
+        assert!(log(&pool, &workspace).await.iter().any(|row| {
+            (row.0.as_deref(), row.1.as_str(), row.2.as_str()) == (Some("priya"), "work_digest", "failed")
+        }));
+        super::github_installation::advance_digest_day(&pool, &workspace, 1).await;
         worker::run_once(&state, &config).await.unwrap();
         deliver(&pool, &config, &workspace).await;
 
@@ -239,7 +246,7 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         assert!(digest.contains("fehlgeschlagen: Backups are encrypted"), "{digest}");
         read_in("auto").await.unwrap();
         let mut rows = log(&pool, &workspace).await;
-        rows.retain(|row| row.0.as_deref() == Some("priya"));
+        rows.retain(|row| row.0.as_deref() == Some("priya") && row.2 != "failed");
         assert_eq!(
             rows,
             vec![(

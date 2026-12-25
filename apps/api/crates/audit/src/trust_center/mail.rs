@@ -4,6 +4,7 @@ use std::{sync::LazyLock, time::Duration};
 
 use open_compliance_core::{
     email_page::{Email, Link, Page},
+    outbound_mail::OUTSIDE_RETRY_WAITS_MINUTES,
     workspace_logo::PrintLogo,
 };
 
@@ -186,7 +187,7 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
     let digest =
         access::digest_token(&token).ok_or(AppError::internal(ErrorCode::EntropyUnavailable))?;
     // SMTP may accept a message just before the worker loses its connection. Keep every
-    // issued digest for the seven bounded attempts so the first email still works.
+    // issued digest for the bounded attempts (the table holds seven) so the first email still works.
     let delivery: Option<Delivery> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH due AS (
             SELECT m.id, s.email, s.language, COALESCE(t.title, $1) AS site, u.title, u.body
@@ -202,14 +203,15 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
          )
          UPDATE trust_center_mail m
          SET attempts = attempts + 1, token_digests = array_append(token_digests, $2::bytea),
-             next_attempt = CASE WHEN attempts < 6
-                 THEN statement_timestamp() + interval '1 minute' * (1 << attempts) END
+             next_attempt =
+                 statement_timestamp() + make_interval(mins => ($3::integer[])[attempts + 1])
          FROM due WHERE m.id = due.id
          RETURNING m.id, m.workspace_id, due.language, due.email, due.site, due.title, due.body",
         super::is_public_sql("m.workspace_id")
     )))
     .bind(DEFAULT_TITLE)
     .bind(digest.as_slice())
+    .bind(OUTSIDE_RETRY_WAITS_MINUTES.as_slice())
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
