@@ -121,7 +121,7 @@ A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 ho
 
 Validation rejects the whole pack and names each problem: the rule (`code`), the `field` it is in, the requirement's `identifier`, and its position (`line`): the 1-based requirement position for JSON, the file line for CSV. A field that an object of the file names twice is refused first (`duplicate_field`), never read as one of its values. Then the version: a missing `formatVersion` is `missing_field`, one that is not a whole number is `invalid_field`, and a version the format does not have is `unsupported_format_version`. Then the fields: a field the format does not name (`unknown_field`), a field of a later version than the file states (`field_not_in_format_version`), a missing field (`missing_field`) and a value of the wrong shape (`invalid_field`). Once every field is right, the rules on the content follow: a duplicate identifier, a missing parent, a parent cycle, an empty or too long title, and the rest. A shipped pack with any problem stops the API at startup, with an error that names the pack's file and each problem; a unit test fails on it too.
 
-A section groups requirements, is not counted and cannot be mapped; every other requirement is `No control`, `Mapped` or `Not applicable`. The framework list and the framework header show the same requirement count. Mapping a control to a section answers `409 requirement_is_section`.
+A section groups requirements, is not counted and cannot be mapped; every other requirement is `No control`, `Mapped`, `Not applicable` or `Outside the level`. The framework list and the framework header show the same requirement count. Mapping a control to a section answers `409 requirement_is_section`.
 
 When a release divides a requirement that controls were mapped to, as it did with ISO/IEC 27001 clauses 4 to 10, the requirement becomes a section. Controls adopted from the starter library move to the requirements the library names for them. Any other control stays on the section, counts for none of the requirements inside it, and is listed there with **Choose sub-clauses**. If someone removes it from the section, they can undo that. The days before the update, a closed audit period's last day included, are still judged on the requirements of that time.
 
@@ -171,6 +171,24 @@ An approver who also manages the program can leave out one requirement: open it 
 - The numbered clauses of ISO/IEC 27001, 27701 and 42001 and of ISO 22301 always apply, so they have no such button.
 - Annex A of ISO/IEC 27001 is decided in the Statement of Applicability. What its newest approved version excludes leaves the figure; a draft changes nothing.
 - A new edition of your own custom framework keeps the decision for a requirement whose identifier and title stay the same.
+
+## The level you work towards
+
+Some frameworks sort their requirements into levels. An approver who also manages the program can choose one with **Choose level** on the framework's page. Only its requirements count then.
+
+| Framework | Levels |
+|---|---|
+| NIST SP 800-53 | Low, moderate or high baseline, each with or without the privacy baseline |
+| CMMC 2.0 | Level 1 (15 requirements), Level 2 (110, which restate Level 1) or Level 3 (Level 2 and 24 more) |
+| FedRAMP | Class A, B, C or D; a rule that only may follow a class does not count for it, a rule for the whole program always counts |
+| Essential Eight | Maturity Level 1, 2 or 3 |
+| Bilgi ve İletişim Güvenliği Rehberi | Level 1, 2 or 3; a higher level includes those below it |
+| CIS Controls (your own import) | Implementation Group 1, 2 or 3 |
+
+- The requirements outside the level leave the figure, the counts and everything that asks for work on them. They stay in the list as **Outside the level** and are never counted as met.
+- Without a choice every requirement counts. **Every requirement** goes back to that. Each choice is kept with who made it and when.
+- A requirement marked as not applicable stays so at every level.
+- An audit against the framework names the level, and so do its package and the framework's evidence ZIP. A closed audit period and Trends use the level of that day.
 
 ## Suggested controls
 
