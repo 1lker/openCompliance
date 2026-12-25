@@ -3,7 +3,7 @@ use sqlx::PgPool;
 use crate::{
     access::AccessPolicy,
     connector_inventory::SecretProblem,
-    github_inventory::key_in_force,
+    github_inventory::{ServerConflict, key_in_force, server_conflict},
     github_routes::{self, Connection},
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
@@ -24,6 +24,8 @@ pub(crate) enum Issue {
     AppId,
     InstallationId,
     PrivateKeySource,
+    Address,
+    Authority,
     SecretDirectory,
     Invalid,
 }
@@ -61,6 +63,10 @@ fn classify(policy: &AccessPolicy, message: &str) -> Issue {
         Issue::InstallationId
     } else if names("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE") {
         Issue::PrivateKeySource
+    } else if names(github_routes::ADDRESS_SETTING) {
+        Issue::Address
+    } else if names(github_routes::AUTHORITY_SETTING) {
+        Issue::Authority
     } else if names("OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY") {
         Issue::SecretDirectory
     } else {
@@ -78,6 +84,20 @@ pub(super) async fn probes(
         ConnectorSetup::Ready(connection) if scope.includes(connection.workspace()) => {
             if paused {
                 return vec![paused_probe(ProbeId::GithubApp)];
+            }
+            if let Some(conflict) = recorded_conflict(pool, connection).await {
+                return vec![match conflict {
+                    ServerConflict::Installation => Probe::failed(
+                        ProbeId::GithubApp,
+                        "installation_on_another_server",
+                        "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID was used with another GitHub than OPEN_COMPLIANCE_GITHUB_URL names. Enter the installation ID the App has on this GitHub.",
+                    ),
+                    ServerConflict::SecondEnterprise => Probe::failed(
+                        ProbeId::GithubApp,
+                        "second_github_enterprise",
+                        "The workspace already holds results of another GitHub Enterprise than OPEN_COMPLIANCE_GITHUB_URL names. It can use only that one and github.com.",
+                    ),
+                }];
             }
             let (transport, repository) = connection.verification_parts();
             let probe = match key_in_force(connection, pool).await.credentials {
@@ -102,6 +122,19 @@ pub(super) async fn probes(
             )]
         }
     }
+}
+
+/// Why the server would refuse this connection at its next start. `None` when the database cannot be
+/// read, which its own check reports.
+async fn recorded_conflict(
+    pool: Option<&PgPool>,
+    connection: &Connection,
+) -> Option<ServerConflict> {
+    let mut database = pool?.acquire().await.ok()?;
+    server_conflict(&mut database, connection)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Names the refused setting and what it must hold, never its value.
@@ -132,6 +165,16 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             id,
             "installation_id_invalid",
             "Set OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID to the numeric ID of the App's installation.",
+        ),
+        Issue::Address => Probe::failed(
+            id,
+            "address_invalid",
+            "OPEN_COMPLIANCE_GITHUB_URL must be the https address of your GitHub, such as https://github.example.com, without a path, or be removed for github.com.",
+        ),
+        Issue::Authority => Probe::failed(
+            id,
+            "certificate_authority_invalid",
+            "OPEN_COMPLIANCE_GITHUB_CA_FILE must name a PEM file with the certificate of the authority that signed your GitHub's own, or be removed.",
         ),
         Issue::PrivateKeySource => Probe::failed(
             id,
@@ -202,7 +245,7 @@ pub(super) async fn app(
         Err(_) => Probe::failed(
             ProbeId::GithubApp,
             "github_unreachable",
-            "GitHub did not answer as expected. Check outbound HTTPS access to api.github.com from this host and GitHub's status page.",
+            "GitHub did not answer as expected. Check outbound HTTPS access from this host to api.github.com, or to the address in OPEN_COMPLIANCE_GITHUB_URL when it is set, and GitHub's status page.",
         ),
     }
 }

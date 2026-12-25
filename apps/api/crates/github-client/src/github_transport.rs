@@ -1,8 +1,15 @@
-use std::{collections::BTreeMap, fmt, num::NonZeroU64, sync::Mutex, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    num::NonZeroU64,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
+use open_compliance_core::net_guard::ServerResolver;
+use reqwest::{Certificate, Client, ClientBuilder, Response, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use url::Url;
 
@@ -13,16 +20,14 @@ use crate::{
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake_listing;
+mod server;
 mod settings;
 mod window;
 
-pub use settings::{Installation, Paging, Unlisted, valid_github_app_html_url};
+pub use server::{GitHubServer, certificate_authorities};
+pub use settings::{Installation, Paging, Unlisted};
 
-const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
-/// GitHub's GraphQL endpoint, the same for every query, relative to the API root:
-/// https://docs.github.com/en/graphql/guides/forming-calls-with-graphql#the-graphql-endpoint
-const GRAPHQL_PATH: &str = "graphql";
 /// Records per page: the most a REST page or a GraphQL connection returns (`first` is 1
 /// to 100): https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 const PAGE_SIZE: usize = 100;
@@ -147,11 +152,21 @@ impl AppCredentials {
     }
 }
 
+#[derive(Clone)]
 pub struct Capture {
+    /// The host of the GitHub it was read from, when that is not github.com.
+    pub server: Option<String>,
     pub repository_id: Option<NonZeroU64>,
     pub snapshot: ApprovalSnapshot,
     pub review_failure: Option<SourceError>,
     pub dismissal_failure: Option<SourceError>,
+}
+
+/// A GitHub account by its immutable ID, with the login it has now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitHubAccount {
+    pub id: NonZeroU64,
+    pub login: String,
 }
 
 pub struct WindowSource {
@@ -205,7 +220,7 @@ pub struct WindowCaptures {
 
 pub struct GitHubTransport {
     client: Client,
-    api: Url,
+    server: GitHubServer,
     rate_limit_wait: Mutex<Option<Duration>>,
 }
 
@@ -218,23 +233,54 @@ struct InstallationToken {
 
 impl GitHubTransport {
     pub fn new() -> Result<Self, SourceError> {
-        Self::with_api(Url::parse(API).expect("GitHub API URL is valid"))
+        Self::build(GitHubServer::github_com(), Self::client())
     }
 
     pub fn with_api(api: Url) -> Result<Self, SourceError> {
+        Self::build(GitHubServer::github_com_at(api), Self::client())
+    }
+
+    /// Reads `server`. A GitHub other than github.com stands at an address an administrator typed:
+    /// it is reached over https only, may be on a private network, and is refused when its name
+    /// leads to this machine or a link-local or metadata address, which every connection checks.
+    /// `authorities` are trusted beside the public ones; github.com never needs them.
+    pub fn for_server(
+        server: GitHubServer,
+        authorities: Vec<Certificate>,
+    ) -> Result<Self, SourceError> {
+        let mut client = Self::client();
+        if !server.is_github_com() {
+            let host = server.api.host_str().ok_or(SourceError::Configuration)?;
+            client = client
+                .https_only(true)
+                .dns_resolver(Arc::new(ServerResolver::new(host)));
+            for authority in authorities {
+                client = client.add_root_certificate(authority);
+            }
+        }
+        Self::build(server, client)
+    }
+
+    fn client() -> ClientBuilder {
         // Ask for compressed responses; `decode` limits the decompressed body.
-        let client = Client::builder()
+        Client::builder()
             .gzip(true)
             .redirect(Policy::none())
             .timeout(Duration::from_secs(10))
             .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
-            .map_err(|_| SourceError::Configuration)?;
+    }
+
+    fn build(server: GitHubServer, client: ClientBuilder) -> Result<Self, SourceError> {
         Ok(Self {
-            client,
-            api,
+            client: client.build().map_err(|_| SourceError::Configuration)?,
+            server,
             rate_limit_wait: Mutex::new(None),
         })
+    }
+
+    /// The GitHub this transport reads.
+    pub fn server(&self) -> &GitHubServer {
+        &self.server
     }
 
     /// The longest wait GitHub asked for since the last call, read from the
@@ -280,6 +326,59 @@ impl GitHubTransport {
         let repository = source.repository().ok_or(SourceError::InvalidResponse)?;
         self.read_snapshot(&source.token, &repository, number, None)
             .await
+    }
+
+    /// The account behind a login, when it can reach the repository. `None` for a login GitHub
+    /// does not know and for an account without access.
+    /// https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user
+    pub async fn repository_account(
+        &self,
+        source: &WindowSource,
+        login: &str,
+    ) -> Result<Option<GitHubAccount>, SourceError> {
+        #[derive(Deserialize)]
+        struct Access {
+            permission: String,
+            user: Option<Account>,
+        }
+        #[derive(Deserialize)]
+        struct Account {
+            id: NonZeroU64,
+            login: String,
+        }
+        /// The permission GitHub reports for an account that cannot reach the repository.
+        const NO_ACCESS: &str = "none";
+
+        let Some(login) = github_source::recorded_login(login.to_owned()) else {
+            return Ok(None);
+        };
+        let repository = source.repository().ok_or(SourceError::InvalidResponse)?;
+        let endpoint = self.url(&[
+            "repos",
+            repository.owner,
+            repository.name,
+            "collaborators",
+            &login,
+            "permission",
+        ]);
+        let request = self.client.get(endpoint).bearer_auth(&source.token);
+        let response = match self.respond(request, true).await {
+            Ok(response) => response,
+            Err((Some(StatusCode::NOT_FOUND), _)) => return Ok(None),
+            Err((_, error)) => return Err(error),
+        };
+        let access: Access = decode(response).await?;
+        if access.permission == NO_ACCESS {
+            return Ok(None);
+        }
+        let account = access.user.ok_or(SourceError::InvalidResponse)?;
+        if !account.login.eq_ignore_ascii_case(&login) {
+            return Err(SourceError::InvalidResponse);
+        }
+        Ok(Some(GitHubAccount {
+            id: account.id,
+            login: account.login,
+        }))
     }
 
     async fn installation_token(
@@ -404,6 +503,7 @@ impl GitHubTransport {
             self.pages::<IssueEvent>(token, &events),
         );
         Ok(Capture {
+            server: (!self.server.is_github_com()).then(|| self.server.host().to_owned()),
             repository_id,
             snapshot: github_source::normalize(detail.pull, reviews, events),
             review_failure,
@@ -476,7 +576,7 @@ impl GitHubTransport {
     }
 
     fn url(&self, segments: &[&str]) -> Url {
-        let mut url = self.api.clone();
+        let mut url = self.server.api.clone();
         url.path_segments_mut()
             .expect("GitHub API is a base URL")
             .pop_if_empty()

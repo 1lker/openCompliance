@@ -1,6 +1,7 @@
 //! The GitHub connector: its routes, repository selection, schedule, capture stores, remediation
 //! and the portable bundle. It uses `core`, `connectors` and the GitHub client.
 
+pub mod github_emergency;
 pub mod github_inventory;
 pub mod github_remediation;
 pub mod github_remediation_store;

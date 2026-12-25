@@ -659,6 +659,7 @@ fn deterministic_github_capture() -> crate::github_transport::Capture {
         Some(CommitSha::try_from("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned()).unwrap());
     let ts = |secs: i64| DateTime::from_timestamp(1_764_000_000 + secs, 0).unwrap();
     crate::github_transport::Capture {
+        server: None,
         repository_id: Some(NonZeroU64::new(901).unwrap()),
         snapshot: ApprovalSnapshot {
             author_id: Some(NonZeroU64::new(11).unwrap()),
@@ -675,6 +676,8 @@ fn deterministic_github_capture() -> crate::github_transport::Capture {
                 commit_sha: head,
             }]),
             dismissals: Some(Vec::new()),
+            labels: None,
+            emergency: None,
         },
         review_failure: None,
         dismissal_failure: None,

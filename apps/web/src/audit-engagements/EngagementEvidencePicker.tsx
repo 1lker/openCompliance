@@ -23,7 +23,7 @@ import {
   RecordPicker, SelectionTray, type PickerFilter, type PickerRecord, type TrayItem,
 } from "../ui/pickers/RecordPicker";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { truncateMiddle } from "../ui/truncate";
 import {
@@ -199,7 +199,7 @@ function FindingVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <AuditLifecycleText kind="prowler_verdict" state="excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 
@@ -346,7 +346,7 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
       return (
         <InlineRow>
           <FindingVerdictMark verdict={detail.effectiveVerdict} />
-          {detail.superseded && <AuditLifecycleText kind="record" state="superseded" />}
+          {detail.superseded && <LifecycleText kind="record" state="superseded" />}
         </InlineRow>
       );
     case "prowler_evidence":
@@ -358,7 +358,7 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
         </TightStack>
       );
     case "report":
-      return <AuditLifecycleText kind="finding" state={detail.outcome} />;
+      return <LifecycleText kind="finding" state={detail.outcome} />;
     case "manual_evidence":
       return <Text color="secondary">{translate("revision")} {detail.controlRevision}</Text>;
     case "document_version":

@@ -17,6 +17,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
 import { ArrowUpRight, FilePlus, Pencil } from "lucide-react";
@@ -1145,12 +1146,12 @@ export default function ControlRegister({
   );
 
   const noMatch = (
-    <EmptyState
-      title={t("noControlsMatch")}
+    <OcEmptyState variant="no-results"
       headingLevel={2}
-      description={t("changeOrClearTheSearchAndFiltersTo")}
-      actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
-    />
+      hint={t("changeOrClearTheSearchAndFiltersTo")}
+      action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+      {t("noControlsMatch")}
+    </OcEmptyState>
   );
 
   return (

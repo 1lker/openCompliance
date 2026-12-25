@@ -40,7 +40,7 @@ import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { AuditRequestStateText } from "./AuditStatus";
+import { AuditRequestStateText } from "../ui/status/AuditRequestStateText";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";

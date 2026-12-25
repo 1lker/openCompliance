@@ -8,7 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
-import { connectionHeaderLinks } from "./connectors/connectionMenu";
+import { useCredentialChange } from "./connectors/connectionMenu";
 import { useConnectionRemoval } from "./connectors/useConnectionRemoval";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { onConnectorsReloaded } from "./connectors/connectorSettings";
@@ -21,6 +21,7 @@ import { isRecord } from "./shared/decoders";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useConnectionVerification } from "./github-connection/ConnectionVerification";
 import { useCreateGitHubApp } from "./github-connection/CreateGitHubApp";
+import { EmergencyChangesRegion, RecordApprovalDrawer, type ApprovalTarget } from "./github-connection/EmergencyChanges";
 import GitHubNotSetUp from "./github-connection/GitHubNotSetUp";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
 import GitHubRepositories, { GitHubRepositoryDecisionOverlay } from "./github-connection/GitHubRepositories";
@@ -277,6 +278,8 @@ function ConfiguredView({
   const verification = useConnectionVerification({ scope: connection, signal, onAccessFailure, onHealthChanged: healthChanged });
   /** The form for collecting by hand that is open. */
   const [collecting, setCollecting] = useState<"pull-request" | "window">();
+  /** The retrospective approval form is open, for one listed change or for any. */
+  const [approving, setApproving] = useState<{ target?: ApprovalTarget }>();
   const toast = useActionToast();
   /** Run again was pressed here, and its end is still to be said. */
   const awaitingEnd = useRef(false);
@@ -359,6 +362,12 @@ function ConfiguredView({
   }
 
   const connected = Boolean(connector && connector.collection !== "disconnected");
+  // Another installation has repositories, results and a schedule of its own.
+  const credentials = useCredentialChange(access, "github", connected, () => {
+    settingsTests.reload();
+    repositories.reload();
+    void schedule.refresh();
+  });
   const headerActions: ConnectorActions = {
     label: t("providers.github.moreGitHubConnectionActions"),
     schedule: githubScheduleActions(schedule),
@@ -372,8 +381,9 @@ function ConfiguredView({
       { label: t("providers.common.verifyConnection"), isDisabled: disconnected || verification.checking, onClick: () => void verification.verify() },
       { label: t("providers.github.recordPullRequest"), isDisabled: blocked, onClick: () => setCollecting("pull-request") },
       { label: t("connectors.githubSchedule.dateCollection"), isDisabled: blocked, onClick: () => setCollecting("window") },
+      { label: t("providers.common.recordRetrospectiveApproval"), isDisabled: blocked || selected.length === 0, onClick: () => setApproving({}) },
       { type: "divider" as const },
-      ...connectionHeaderLinks,
+      ...(credentials.items ?? []),
       ...(connected
         ? [
           { type: "divider" as const },
@@ -459,6 +469,7 @@ function ConfiguredView({
         onAccessFailure={onAccessFailure}
         onClose={() => setDecidingRepositoryId(undefined)}
       />
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={collecting === "pull-request"}>
         <CapturePullRequest
@@ -482,6 +493,17 @@ function ConfiguredView({
           onHealthChanged={healthChanged}
           onClose={() => setCollecting(undefined)}
         />
+      </OverlayPresence>
+      <OverlayPresence value={approving}>
+        {(form) => (
+          <RecordApprovalDrawer
+            access={access}
+            target={form.target}
+            selected={selected}
+            onRecorded={healthChanged}
+            onClose={() => setApproving(undefined)}
+          />
+        )}
       </OverlayPresence>
       <SettingsTestsDrawer repositories={repositoryResults} />
       <GitHubScheduleDialog state={schedule} />
@@ -556,6 +578,11 @@ function ConfiguredView({
         onSelectRepository={setDecidingRepositoryId}
         onOpenTests={(repositoryId) => onNavigateSearch(withOpenTests(search, repositoryId))}
       />
+      <EmergencyChangesRegion
+        access={access}
+        canRecord={!blocked}
+        onRecord={(target) => setApproving({ target })}
+      />
       <GitHubRunHistory state={schedule} repositoryNames={repositoryNames} />
     </ConnectorScreen>
   );
@@ -586,7 +613,7 @@ function NotConfiguredView({
     <ConnectorScreen
       {...GITHUB_HEADER}
       headingId={headingId}
-      setupAction={settled && !isExampleWorkspace ? cloneElement(createApp.action, {
+      setupAction={createApp.action && settled && !isExampleWorkspace ? cloneElement(createApp.action, {
         variant: "secondary",
         isDisabled: scope.workspaceId === "demo",
       }) : undefined}

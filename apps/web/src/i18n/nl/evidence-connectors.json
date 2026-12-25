@@ -1600,6 +1600,14 @@
         "label": "Privésleutel",
         "hint": "Het .pem-bestand dat je van GitHub hebt gekregen"
       },
+      "GITHUB_URL": {
+        "label": "GitHub-adres",
+        "hint": "Laat leeg voor github.com; je GitHub Enterprise zoals https://github.example.com of https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Certificeringsinstantie",
+        "hint": "Alleen als de eigen instantie van je bedrijf het certificaat van je GitHub heeft ondertekend: het PEM-certificaat van die instantie"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Toegangstoken",
         "hint": "Gebruik alleen read_api. Ga voor een groep of project naar Settings > Access tokens. Kies voor een persoonlijk token Legacy token onder Generate token"
@@ -3867,6 +3875,7 @@
       "githubLimitedRequests": "GitHub heeft het aantal verzoeken beperkt.",
       "githubNoLongerListsItSoItCannot": "GitHub vermeldt deze repository niet meer. Je kunt deze daarom niet selecteren.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub vermeldt deze repository niet meer. Je kunt deze daarom niet selecteren. Verifieer de repository’s opnieuw of markeer deze als buiten bereik.",
+      "repositoryNumberUsedOnAnotherGitHub": "Deze repository heeft hetzelfde nummer als een repository op een andere GitHub waarover je al hebt beslist. Je kunt deze daarom niet selecteren.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub vermeldt deze repository niet meer. Totdat de repository weer in de lijst staat, kun je deze alleen als buiten bereik markeren.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub wordt geopend met de machtigingen al ingevuld. Controleer ze daar en maak de app.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub heeft het aantal verzoeken beperkt. Probeer het later opnieuw.",
@@ -3991,7 +4000,20 @@
       "viewTests": "Tests bekijken",
       "windowRange": "Datumbereik",
       "windowStatus": "Periodestatus",
-      "workspaceID": "werkruimte-ID"
+      "workspaceID": "werkruimte-ID",
+      "emergencyChanges": "Spoedwijzigingen",
+      "approvalWindowNotSet": "Termijn voor goedkeuring achteraf nog niet ingesteld",
+      "emergencyChangesHint": "Samengevoegd zonder onafhankelijke goedkeuring en gemarkeerd met het spoedlabel. De test voor wijzigingsgoedkeuring wacht tot iemand anders dan de auteur de wijziging goedkeurt.",
+      "latestApprovalsShown": "De {{v0}} meest recente goedkeuringen worden getoond.",
+      "approveBy": "Goedkeuren vóór",
+      "githubUsername": "GitHub-gebruikersnaam",
+      "enterTheApproverSGitHubUsername": "Voer de GitHub-gebruikersnaam van de goedkeurder in.",
+      "approverHasNoAccess": "Volgens GitHub heeft deze gebruiker geen toegang tot de repository.",
+      "approverOpenedThePullRequest": "Deze gebruiker heeft de pull request geopend en kan die dus niet goedkeuren.",
+      "noEmergencyChangeIsWaiting": "Voor deze pull request wacht geen spoedwijziging op goedkeuring. Controleer het spoedlabel, beide spoedinstellingen van de test voor wijzigingsgoedkeuring en de termijn.",
+      "couldNotLoadEmergencyChanges": "Kan spoedwijzigingen niet laden",
+      "unlistedRepository": "Niet-vermelde repository",
+      "recordedBy": "Vastgelegd door"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Er worden al gegevens uit GitLab verzameld.",
@@ -6413,6 +6435,8 @@
     "refusedCredential": "{{setting}} bevat geen geldige inloggegevens",
     "refusedMissing": "{{setting}} ontbreekt of is ongeldig",
     "refusedValue": "{{setting}} is ongeldig ({{detail}})",
+    "refusedOtherGithub": "{{setting}} is een andere GitHub dan die waarmee deze installatie-ID is gebruikt. Voer de installatie-ID in die de App op deze GitHub heeft",
+    "refusedSecondGithubEnterprise": "{{setting}} is een tweede GitHub Enterprise. Deze werkruimte bevat al resultaten van een andere en kan alleen die en github.com gebruiken",
     "slackLeaversManyRosters": "De Slack-accounts van vertrokken personen in Slack {{team}} konden niet worden beoordeeld: meerdere HR-bronnen hebben personenlijsten ({{sources}}). Verbreek de verbinding met bronnen die je niet meer gebruikt en voer de test opnieuw uit.",
     "refusedOneOf": "Stel precies één van {{first}} en {{second}} in",
     "refusedEitherFile": "{{first}} of {{second}} moet het bestand met inloggegevens aangeven"
