@@ -212,6 +212,7 @@
   "duplicate": "{{account}} is listed more than once.",
   "runAgain": "Run the connector again.",
   "failedSystems": "Could not read accounts from {{systems}}. Check the connection and permissions, then run the connector again. No review was started.",
+  "nobodyToReview": "Nobody holds a role in {{systems}}, so there is nothing to review. No review was started.",
   "startWith_one": "Start with {{formattedCount}} system",
   "startWith_other": "Start with {{formattedCount}} systems",
   "pending_one": "{{formattedCount}} change pending",
@@ -222,6 +223,7 @@
   "actions": "Actions for {{name}}",
   "providerFetched": "{{system}} fetched",
   "notRead": "Not read from {{system}}",
+  "nobodyHeldRole": "Nobody held a role when the review started",
   "notReadFrom": {
     "google_cloud": "Roles on a single resource, such as a bucket, projects and folders that were left out, roles above projects that were connected one by one, who is in a group, and access that is open to everyone",
     "azure": "Roles that are only eligible in Privileged Identity Management, and who is in a group shown as one line"
@@ -264,6 +266,7 @@
   "notStarted": "Not started",
   "startFailedRetrying": "The server tries again every hour",
   "unreadable": "Could not read {{systems}}",
+  "unreadableOrEmpty": "Could not read {{systems}}, or nobody holds a role there",
   "nextReview": "Next review",
   "noRepeating": "No repeating reviews",
   "repeatingHint": "Choose Repeat when you start a review, and the next one starts by itself.",

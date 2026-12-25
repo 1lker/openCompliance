@@ -3220,6 +3220,32 @@ async fn a_repeating_review_starts_again_with_the_same_systems_and_reviewers(
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["schedules"][0]["failedProviders"], json!(["github"]));
 
+    // Nor does a review start in which there is nobody to decide on: it could never be signed off.
+    sqlx::query(
+        "UPDATE access_review_schedules
+         SET providers = '{google_cloud}', system_reviewers = '{}', failed_providers = NULL, failed_at = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let nobody = CloudList::default();
+    nobody.0.lock().unwrap().0 = "organizations/1";
+    let mut extensions = axum::http::Extensions::new();
+    extensions.insert(nobody);
+    let empty = super::live::Connections::of(|e| Box::new(CloudList::of(e)), &extensions);
+    super::schedule::start_due(state, &empty, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    let (_, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
+    assert_eq!(
+        body["schedules"][0]["failedProviders"],
+        json!(["google_cloud"])
+    );
+    let (_, body) = call(&fixture.app, REVIEWS, Some(&fixture.priya), None).await;
+    assert_eq!(body["reviews"].as_array().unwrap().len(), 2);
+
     // A start that fails for any other reason is announced once too: here the database refuses the
     // review of a schedule nobody created.
     sqlx::query(

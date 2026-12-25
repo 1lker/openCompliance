@@ -17419,7 +17419,7 @@ export interface components {
             /** @description Whether the review that was due did not start. The server tries again every hour. */
             failed: boolean;
             /**
-             * @description The systems whose accounts could not be read when the review was due to start; empty when
+             * @description The systems whose accounts could not be read when the review was due to start, or in which nobody holds a role; empty when
              *     nothing is wrong, or when it failed for another reason.
              */
             failedProviders: string[];
@@ -54758,7 +54758,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No review started. failedSources lists the systems to retry or omit. */
+            /** @description No review started. failedSources lists the systems to retry or omit, or, with the error access_review_no_accounts, the systems in which nobody holds a role. */
             424: {
                 headers: {
                     [name: string]: unknown;

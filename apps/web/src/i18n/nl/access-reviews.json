@@ -212,6 +212,7 @@
   "duplicate": "{{account}} staat meermaals in de lijst.",
   "runAgain": "Voer de connector opnieuw uit.",
   "failedSystems": "Kan de accounts van {{systems}} niet lezen. Controleer de verbinding en machtigingen en voer de connector opnieuw uit. Er is geen beoordeling gestart.",
+  "nobodyToReview": "Niemand heeft een rol in {{systems}}, dus er is niets te beoordelen. Er is geen beoordeling gestart.",
   "startWith_one": "Starten met {{formattedCount}} systeem",
   "startWith_other": "Starten met {{formattedCount}} systemen",
   "pending_one": "{{formattedCount}} wijziging open",
@@ -222,6 +223,7 @@
   "actions": "Acties voor {{name}}",
   "providerFetched": "{{system}} opgehaald",
   "notRead": "Niet gelezen uit {{system}}",
+  "nobodyHeldRole": "Niemand had een rol toen de beoordeling begon",
   "notReadFrom": {
     "google_cloud": "Rollen op één resource, zoals een bucket, weggelaten projecten en mappen, rollen boven projecten die één voor één zijn verbonden, wie in een groep zit, en toegang die voor iedereen open is",
     "azure": "Rollen die in Privileged Identity Management alleen beschikbaar zijn, en wie in een groep zit die als één regel staat"
@@ -264,6 +266,7 @@
   "notStarted": "Niet gestart",
   "startFailedRetrying": "De server probeert het elk uur opnieuw",
   "unreadable": "{{systems}} niet leesbaar",
+  "unreadableOrEmpty": "{{systems}} niet leesbaar, of niemand heeft er een rol",
   "nextReview": "Volgende beoordeling",
   "noRepeating": "Geen terugkerende beoordelingen",
   "repeatingHint": "Kies een herhaling als je een beoordeling start, dan start de volgende vanzelf.",

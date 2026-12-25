@@ -212,6 +212,7 @@
   "duplicate": "{{account}}が重複しています。",
   "runAgain": "コネクタをもう一度実行してください。",
   "failedSystems": "{{systems}}のアカウントを読み取れませんでした。接続と権限を確認し、コネクタを再実行してください。レビューは開始されていません。",
+  "nobodyToReview": "{{systems}}でロールを持つ人がいないため、確認する対象がありません。レビューは開始されていません。",
   "startWith_one": "{{formattedCount}}システムで開始",
   "startWith_other": "{{formattedCount}}システムで開始",
   "pending_one": "変更待ち{{formattedCount}}件",
@@ -222,6 +223,7 @@
   "actions": "{{name}}の操作",
   "providerFetched": "{{system}}を取得済み",
   "notRead": "{{system}}から読み取らないもの",
+  "nobodyHeldRole": "レビュー開始時にロールを持つ人はいませんでした",
   "notReadFrom": {
     "google_cloud": "バケットなど単一リソースのロール、除外したプロジェクトとフォルダー、個別に接続したプロジェクトより上位のロール、グループのメンバー、全員に公開されているアクセス",
     "azure": "Privileged Identity Managementで資格があるだけのロール、1行で表示されるグループのメンバー"
@@ -264,6 +266,7 @@
   "notStarted": "未開始",
   "startFailedRetrying": "サーバーが1時間ごとに再試行します",
   "unreadable": "{{systems}}を読み取れませんでした",
+  "unreadableOrEmpty": "{{systems}}を読み取れなかったか、ロールを持つ人がいません",
   "nextReview": "次回のレビュー",
   "noRepeating": "繰り返しのレビューはありません",
   "repeatingHint": "レビューの開始時に繰り返しを選ぶと、次のレビューが自動的に始まります。",

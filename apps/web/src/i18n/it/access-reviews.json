@@ -215,6 +215,7 @@
   "duplicate": "{{account}} compare più volte.",
   "runAgain": "Eseguire di nuovo il connettore.",
   "failedSystems": "Impossibile leggere gli account di {{systems}}. Verificare connessione e autorizzazioni, poi eseguire di nuovo il connettore. Nessun riesame avviato.",
+  "nobodyToReview": "Nessuno ha un ruolo in {{systems}}, quindi non c’è nulla da riesaminare. Nessun riesame avviato.",
   "startWith_one": "Avvia con {{formattedCount}} sistema",
   "startWith_many": "Avvia con {{formattedCount}} sistemi",
   "startWith_other": "Avvia con {{formattedCount}} sistemi",
@@ -227,6 +228,7 @@
   "actions": "Azioni per {{name}}",
   "providerFetched": "Dati di {{system}} acquisiti",
   "notRead": "Non letto da {{system}}",
+  "nobodyHeldRole": "Nessuno aveva un ruolo all’avvio del riesame",
   "notReadFrom": {
     "google_cloud": "Ruoli su una singola risorsa, come un bucket, progetti e cartelle esclusi, ruoli al di sopra di progetti collegati uno per uno, chi fa parte di un gruppo e l'accesso aperto a tutti",
     "azure": "Ruoli solo idonei in Privileged Identity Management e chi fa parte di un gruppo mostrato come una riga"
@@ -270,6 +272,7 @@
   "notStarted": "Non avviato",
   "startFailedRetrying": "Il server riprova ogni ora",
   "unreadable": "Impossibile leggere {{systems}}",
+  "unreadableOrEmpty": "Impossibile leggere {{systems}}, oppure nessuno vi ha un ruolo",
   "nextReview": "Prossimo riesame",
   "noRepeating": "Nessun riesame ricorrente",
   "repeatingHint": "Scegli una ripetizione quando avvii un riesame e il successivo partirà da solo.",

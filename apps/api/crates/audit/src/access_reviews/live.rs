@@ -134,6 +134,11 @@ pub(crate) struct Snapshot {
     pub(crate) rows: Vec<ReviewIdentity>,
 }
 
+/// Whether the systems were read and none of them lists anybody. Such a review could never be signed off.
+pub(super) fn nobody_listed(reads: &[Snapshot]) -> bool {
+    !reads.is_empty() && reads.iter().all(|read| read.rows.is_empty())
+}
+
 /// A source as the server can open it now.
 pub(crate) enum Source {
     NotConnected,

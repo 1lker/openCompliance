@@ -212,6 +212,7 @@
   "duplicate": "{{account}} birden fazla kez listelenmiş.",
   "runAgain": "Entegrasyonu tekrar çalıştırın.",
   "failedSystems": "{{systems}} için hesaplar okunamadı. Bağlantıyı ve izinleri kontrol edip entegrasyonu tekrar çalıştırın. İnceleme başlatılmadı.",
+  "nobodyToReview": "{{systems}} içinde kimsenin rolü yok, bu yüzden incelenecek bir şey yok. İnceleme başlatılmadı.",
   "startWith_one": "{{formattedCount}} sistemle başlat",
   "startWith_other": "{{formattedCount}} sistemle başlat",
   "pending_one": "{{formattedCount}} değişiklik bekliyor",
@@ -222,6 +223,7 @@
   "actions": "{{name}} için işlemler",
   "providerFetched": "{{system}} alınma zamanı",
   "notRead": "{{system}} için okunmayanlar",
+  "nobodyHeldRole": "İnceleme başladığında kimsenin rolü yoktu",
   "notReadFrom": {
     "google_cloud": "Bucket gibi tek bir kaynaktaki roller, dışarıda bırakılan projeler ve klasörler, tek tek bağlanan projelerin üstündeki roller, gruplarda kimlerin olduğu ve herkese açık erişim",
     "azure": "Privileged Identity Management'ta yalnızca uygun olan roller ve tek satır görünen gruplarda kimlerin olduğu"
@@ -264,6 +266,7 @@
   "notStarted": "Başlamadı",
   "startFailedRetrying": "Sunucu saatte bir yeniden deniyor",
   "unreadable": "{{systems}} okunamadı",
+  "unreadableOrEmpty": "{{systems}} okunamadı veya orada kimsenin rolü yok",
   "nextReview": "Sonraki inceleme",
   "noRepeating": "Tekrarlanan inceleme yok",
   "repeatingHint": "İnceleme başlatırken Tekrar alanını seçin, sonraki kendiliğinden başlar.",

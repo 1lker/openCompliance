@@ -30,7 +30,7 @@ A person's side panel has **Open full record**: what they still owe, and their a
 - **MFA** is unknown for both. For Azure it is taken from the same account in Microsoft Entra ID when that is connected and was read less than seven days ago.
 - **No longer listed** marks an account that is missing from a list that cannot show every role: it names a group whose members are unknown, it reads single Google Cloud projects without the folders and organization above them, or projects or folders were left out of the organization. The person may still have access, so the account stays with the open ones and does not count under **Access ended**. Check it in the system itself. When no open account of a person is known but such a group exists, their full record says that the group may give access.
 
-Service accounts and app registrations are not listed. When nobody else holds a role, the list of that system is empty.
+Service accounts and app registrations are not listed. When nobody else holds a role, the list of that system is empty, and an access review of that system alone does not start.
 
 An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person.
 

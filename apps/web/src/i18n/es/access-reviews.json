@@ -215,6 +215,7 @@
   "duplicate": "{{account}} aparece más de una vez.",
   "runAgain": "Vuelva a ejecutar el conector.",
   "failedSystems": "No se pudieron leer las cuentas de {{systems}}. Revise la conexión y los permisos y vuelva a ejecutar el conector. No se inició ninguna revisión.",
+  "nobodyToReview": "Nadie tiene un rol en {{systems}}, así que no hay nada que revisar. No se inició ninguna revisión.",
   "startWith_one": "Empezar con {{formattedCount}} sistema",
   "startWith_many": "Empezar con {{formattedCount}} sistemas",
   "startWith_other": "Empezar con {{formattedCount}} sistemas",
@@ -227,6 +228,7 @@
   "actions": "Acciones para {{name}}",
   "providerFetched": "Datos obtenidos de {{system}}",
   "notRead": "No leído de {{system}}",
+  "nobodyHeldRole": "Nadie tenía un rol al iniciar la revisión",
   "notReadFrom": {
     "google_cloud": "Roles en un solo recurso, como un bucket, proyectos y carpetas excluidos, roles por encima de proyectos conectados uno a uno, quién está en un grupo y el acceso abierto a todos",
     "azure": "Roles que solo son aptos en Privileged Identity Management y quién está en un grupo mostrado como una línea"
@@ -270,6 +272,7 @@
   "notStarted": "Sin iniciar",
   "startFailedRetrying": "El servidor lo reintenta cada hora",
   "unreadable": "No se pudo leer {{systems}}",
+  "unreadableOrEmpty": "No se pudo leer {{systems}} o nadie tiene un rol allí",
   "nextReview": "Próxima revisión",
   "noRepeating": "No hay revisiones periódicas",
   "repeatingHint": "Elija una repetición al iniciar una revisión y la siguiente empezará sola.",
