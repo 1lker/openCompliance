@@ -17,12 +17,14 @@ const components = { image: TextImage };
  * other is shown as its description, never loaded. Template placeholders still in the text are marked so they are seen.
  * Every rendered block carries its source line (`data-source-line`), which the editor uses to jump to a section.
  */
-export function MarkdownText({ text, placeholders = [], pictures, ref }: {
+export function MarkdownText({ text, placeholders = [], pictures, language, ref }: {
   text: string;
   /** The pictures the server sent with the text. Left out where the reader may read the policy library. */
   pictures?: schema["schemas"]["PolicyPicture"][];
   /** Exact placeholder strings to mark wherever they still appear. */
   placeholders?: readonly string[];
+  /** The text's language, where it is not the one the app is read in. */
+  language?: string;
   ref?: Ref<HTMLDivElement>;
 }) {
   const source = useMemo(() => renderableMarkdown(text), [text]);
@@ -38,5 +40,6 @@ export function MarkdownText({ text, placeholders = [], pictures, ref }: {
       {source}
     </Markdown>
   );
-  return pictures ? <TextPictures pictures={pictures}>{shown}</TextPictures> : shown;
+  const inLanguage = language ? <div lang={language}>{shown}</div> : shown;
+  return pictures ? <TextPictures pictures={pictures}>{inLanguage}</TextPictures> : inLanguage;
 }

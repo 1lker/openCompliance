@@ -348,7 +348,9 @@ function Reminders({ settings, workspaceSettings, access, onChanged }: {
         <SettingRow
           label={t("notifications.retries")}
           description={workspaceSettings ? t("notifications.managed") : undefined}
-          value={<Text>{t("notifications.retriesAfter", { max: formatCount(shown.maxAttempts), wait: retryWait(shown.retrySeconds) })}</Text>}
+          value={<Text>{shown.maxAttempts === 1
+            ? t("notifications.oneAttempt")
+            : t("notifications.retriesAfter", { max: formatCount(shown.maxAttempts), wait: retryWait(shown.retrySeconds) })}</Text>}
         />
       </SettingRows>
       <OverlayPresence value={editing && workspaceSettings ? workspaceSettings : undefined}>

@@ -316,7 +316,7 @@ export default function RiskRecordPage({
       ) : undefined}
       facts={facts}
       plainFacts
-      leadFacts={[t("risks.owner"), t("risks.treatment"), ...(isReviewDueOrLate ? [t("risks.nextReview")] : [])]}
+      leadFacts={[t("risks.owner"), t("risks.residualRating"), t("risks.treatment"), t("risks.acceptance"), ...(isReviewDueOrLate ? [t("risks.nextReview")] : [])]}
       overlays={overlays}
     >
       {activeTab === "controls" && (
