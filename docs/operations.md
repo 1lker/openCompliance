@@ -99,6 +99,12 @@ The server contacts the domains of the vendors in the register, and a public bre
 | `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` | `daily` | How often each domain is read: `daily`, `weekly`, or `off` for a server on a closed network. Invalid values stop startup. |
 | `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES` | `on` | `off` never asks the breach catalogue. Invalid values stop startup. |
 
+## Known exploited vulnerabilities
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_EXPLOITED_LIST_READS` | `on` | `off` never reads the CISA catalogue online and keeps to the list of the release ([what is read](self-hosting.md#known-exploited-vulnerabilities)). Invalid values stop startup. |
+
 ## Sign-in throttling
 
 `POST /api/session` enforces in-process rate limits on repeated failed access-code attempts per source IP and per targeted workspace member. Once a source or a named member reaches the limit, further wrong codes from that source or for that member receive `429 Too Many Requests` with a `Retry-After` header (in seconds) and `{"error":"rate_limited"}`, and are not counted again. A valid, unused code is not counted and signs the member in. An IPv6 /64 counts as one source.

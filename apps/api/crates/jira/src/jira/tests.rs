@@ -146,6 +146,80 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
             "CHG-102"
         )]
     );
+
+    // A type or status Jira does not have leaves tickets out without an error. The failure stays,
+    // without a complete list; nothing passes.
+    for (types, statuses, missing) in [
+        (vec!["Change", "Chnage"], vec!["Implemented"], "chnage"),
+        (vec!["Change"], vec!["Implemented", "Closd"], "closd"),
+    ] {
+        let misspelled = settings_with(Some(vec!["CHG"]), Some(types), Some(statuses), Some(30));
+        for expected in [Outcome::Failed, Outcome::InsufficientEvidence] {
+            if expected == Outcome::Failed {
+                fake.serve_self_approved(Utc::now());
+            } else {
+                fake.serve_approved(Utc::now());
+            }
+            let collected = observe(&config, &misspelled, super::deadline()).await;
+            assert_eq!(collected.receipt.inputs.unknown_names, [missing]);
+            assert_eq!(collected.health.state, HealthState::Verified);
+            let result = rules::result(
+                "northwind",
+                config.cloud_id(),
+                &config.target_name(),
+                &collected.receipt.inputs,
+                &collected.receipt.assessment,
+                &collected.settings,
+                collected.started_at,
+            );
+            assert_eq!(verify_portable("northwind", &result), expected);
+            assert!(result.failing_resources().is_empty());
+            assert!(
+                result
+                    .observations()
+                    .iter()
+                    .any(|fact| { fact.key == "names-not-found" && fact.detail.contains(missing) })
+            );
+        }
+    }
+
+    // A name that differs only in upper and lower case is the same name, in Turkish and German too.
+    for (configured, read, expected) in [
+        (&["İptal"][..], "iptal", "İptal"),
+        (&["iptal"], "İPTAL", "iptal"),
+        (&["kapalı"], "KAPALI", "kapalı"),
+        (&["änderung"], "Änderung", "änderung"),
+        // Another letter is another name, and a name in the settings stays as it is.
+        (&["Onaylı"], "Onayli", "Onayli"),
+        (&["onayli"], "Onaylı", "Onaylı"),
+        (&["kapali", "kapalı"], "Kapalı", "Kapalı"),
+        (&["kapali", "kapalı"], "kapali", "kapali"),
+    ] {
+        let mut name = read.to_owned();
+        crate::ticketing_approval::ConfiguredNames::new(configured.iter().copied())
+            .adopt(&mut name);
+        assert_eq!(name, expected);
+    }
+    let other_case = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["ımplemented"]),
+        Some(30),
+    );
+    fake.serve_approved(Utc::now());
+    let collected = observe(&config, &other_case, super::deadline()).await;
+    assert!(collected.receipt.inputs.unknown_names.is_empty());
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+
+    // A refused look-up leaves the test undecided, and says nothing about the connection.
+    fake.refuse_name_lists();
+    let collected = observe(&config, &other_case, super::deadline()).await;
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(collected.receipt.assessment.sampled_tickets, 1);
+    assert_eq!(collected.health.state, HealthState::Verified);
 }
 
 #[tokio::test]

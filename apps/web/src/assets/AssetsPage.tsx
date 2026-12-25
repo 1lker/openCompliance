@@ -527,7 +527,6 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           ) : page && filtered ? (
             <OcEmptyState variant="no-results"
               headingLevel={2}
-              hint={t("changeOrClearTheSearchOrFilters")}
               action={(
                 <Button
                   label={t("clearFilters")}

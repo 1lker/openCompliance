@@ -2357,6 +2357,32 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "password_too_short"})
         )
     );
+    // A common password, one with another sign at its end, one piece typed over and over, and the
+    // member's own email are long enough and still refused.
+    let own_email = format!("{email}2026!");
+    for guessable in [
+        "PasswordPassword",
+        "Qwerty123456!",
+        "abc!abc!abc!abc!",
+        own_email.as_str(),
+    ] {
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/account/password",
+            &by_link,
+            Some(json!({"password": guessable})),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"error": "password_guessable"})
+            ),
+            "{guessable}"
+        );
+    }
     let (status, setup) = call(
         &app,
         "POST",
@@ -2652,6 +2678,16 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
         (
             StatusCode::UNPROCESSABLE_ENTITY,
             json!({"error": "password_too_short"})
+        )
+    );
+    let common = "PasswordPassword";
+    let (status, _, body) =
+        reset(json!({"token": first_link, "password": common, "recoveryCode": recovery[1]})).await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": "password_guessable"})
         )
     );
     // Wrong second steps on a reset link are counted apart from the member's sign-ins: three

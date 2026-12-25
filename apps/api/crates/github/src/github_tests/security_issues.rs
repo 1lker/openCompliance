@@ -106,7 +106,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         checks: "Whether Issues is enabled on the repository and every open issue plus every closed issue updated during the audit period carrying the operator's security label, listed through every page with Issues (read). Pull requests are left out, and closed issues already resolved before the audit period began are left out. Each matching issue is timed from created_at to closed_at (when closed) or to the end of the run (when still open) against the operator's resolution days. Only issue number, title, labels, state, state reason, created_at, closed_at and html_url are recorded, never issue bodies or comments.",
         passes_when: "Issues is enabled, every page of both listings was read in full, the security label, resolution days and audit period are set, no matching issue stayed open longer than the resolution days, and either at least one matching issue exists in the period or the operator confirmed this repository tracks security findings as GitHub issues.",
         fails_when: "Issues is enabled, every page of both listings was read in full, the security label, resolution days and audit period are set, and at least one matching issue stayed open longer than the resolution days (still open past the deadline or closed late).",
-        insufficient_when: "Issues is turned off for the repository, the GitHub App has not been granted Issues (read), a listing could not be read in full, the security label, resolution days or audit period is not set, or no matching issue exists in the period and this repository is not on the operator's confirmed tracking list.",
+        insufficient_when: "Issues is turned off for the repository, the GitHub App has not been granted Issues (read), a listing could not be read in full, the repository has no label with the name set as the security label, the security label, resolution days or audit period is not set, or no matching issue exists in the period and this repository is not on the operator's confirmed tracking list.",
     }],
 };
 
@@ -396,7 +396,7 @@ fn valid_issue(issue: &SecurityIssue) -> bool {
     }
 }
 
-fn has_label(issue: &SecurityIssue, target_label: &str) -> bool {
+pub(super) fn has_label(issue: &SecurityIssue, target_label: &str) -> bool {
     issue
         .labels
         .iter()

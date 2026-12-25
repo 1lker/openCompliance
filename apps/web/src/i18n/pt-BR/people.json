@@ -881,7 +881,7 @@
     "notStarted": "Não iniciado",
     "peopleRoster": "Lista de pessoas",
     "read": "Leitura",
-    "firstRead": "Nenhuma execução leu a lista ainda. Escolha {{run}} para ler {{noun}} de {{provider}}.",
+    "firstRead": "Nenhuma execução leu a lista ainda",
     "failedRead": "A última execução não leu {{noun}} de {{provider}}. Nenhuma lista foi registrada.",
     "emptyRead": "{{provider}} retornou zero {{noun}} na última execução. A lista está incompleta e não exibe ninguém.",
     "partialRead": "A última execução leu apenas parte da lista de {{noun}} de {{provider}}. A lista não exibe ninguém.",

@@ -51,7 +51,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { CheckSourceFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
+import { checkSourceFacts, checkSourceLeadFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { rememberReturnFocus } from "./returnFocus";
 import { ObservationDetailText } from "./ObservationDetailText";
@@ -561,11 +561,11 @@ export function CheckDetail({
         />
       ) : undefined}
       plainFacts
-      leadFacts={[subjectLabel]}
+      leadFacts={[subjectLabel, ...checkSourceLeadFacts()]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={subjectLabel}><CheckSubject check={check} /></MetadataListItem>
-          <CheckSourceFacts check={check} access={access} omitSubject omitGaps={check.status === "insufficient_evidence"} />
+          {checkSourceFacts({ check, access, omitSubject: true, omitGaps: check.status === "insufficient_evidence" })}
           <MetadataListItem label={t("evidence.checked")}><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && effectiveRetentionDueAt && (
             <MetadataListItem label={t("evidence.retentionDue")}>

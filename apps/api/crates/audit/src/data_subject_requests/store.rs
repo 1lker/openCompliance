@@ -17,9 +17,9 @@ use super::{
     types::{
         DataSubjectRequestDetail, DataSubjectRequestSummary, DsrAffectedSystem, DsrArt19Status,
         DsrAuditEvent, DsrClockPause, DsrErasureBlockedError, DsrErasureBlockedItem,
-        DsrErasureRetainedItem, DsrEventKind, DsrExportRow, DsrIntakeChannel, DsrOutcome,
-        DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts, DsrQueueState,
-        DsrRequesterType, DsrRightType, DsrSettings, DsrSystemExecutionStatus,
+        DsrErasureRetainedItem, DsrEventKind, DsrExportRow, DsrIntakeChannel, DsrKeptAccount,
+        DsrOutcome, DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts,
+        DsrQueueState, DsrRequesterType, DsrRightType, DsrSettings, DsrSystemExecutionStatus,
         DsrSystemExecutionUpdate, DsrTimelinessSummary, DsrVerificationStatus, DsrWorkflowSteps,
         ErasureTarget, ListDsrQuery, RequesterDetails, RequesterDetailsInput,
         RetainedLegalBasisInput, deadline_error, optional_text, validate_date,
@@ -40,7 +40,7 @@ use crate::{
         },
         compute_original_digest, delete_record_to_tombstone, document_titles,
         engine::{TombstoneRow, lock_lifecycle_exclusive, lock_rule_shared},
-        evaluate_blockers, lookup_record,
+        evaluate_blockers, lookup_record, reads_class, shared_accounts,
         types::{CanonicalLockKey, EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
     },
     limits::TEXT_MAX,
@@ -1017,6 +1017,16 @@ pub async fn load_detail(
     let erasure_tombstones = load_dsr_tombstones(connection, &member.workspace_id, dsr_id).await?;
     let erasure_retained_items =
         load_dsr_retained_items(connection, &member.workspace_id, dsr_id).await?;
+    // An address can be the requester's, so an anonymised request names no account.
+    let mut erasure_kept_accounts = if member.has_privacy() && base.anonymised_at.is_none() {
+        load_dsr_kept_accounts(connection, &member.workspace_id, dsr_id).await?
+    } else {
+        Vec::new()
+    };
+    let erasure_kept_count = erasure_kept_accounts.len();
+    if !reads_class(member, EvidenceRetentionClass::PeopleRecords) {
+        erasure_kept_accounts.clear();
+    }
 
     let mut detail = DataSubjectRequestDetail {
         base,
@@ -1051,6 +1061,8 @@ pub async fn load_detail(
         requester_details,
         erasure_tombstones,
         erasure_retained_items,
+        erasure_kept_accounts,
+        erasure_kept_count,
     };
     people::as_seen_by(member.role, [&mut detail]);
     Ok(detail)
@@ -3227,6 +3239,44 @@ async fn name_blocked_documents(
     Ok(())
 }
 
+/// The accounts of a shared address that the erasures under a request left in place, as they are now.
+async fn load_dsr_kept_accounts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    dsr_id: i64,
+) -> Result<Vec<DsrKeptAccount>, AppError> {
+    sqlx::query_as(
+        "WITH shared AS (
+             SELECT accounts
+             FROM dsr_erasure_runs run
+             CROSS JOIN LATERAL jsonb_array_elements(run.response->'sharedAccounts') AS accounts
+             WHERE run.workspace_id = $1 AND run.dsr_id = $2)
+         SELECT 'listed:' || account.id AS id, account.provider, account.account,
+                CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
+                     WHEN account.blocked THEN 'blocked'
+                     WHEN account.last_listed_at < source.read_at THEN 'unlisted' ELSE 'open' END AS state
+         FROM system_accounts account
+         JOIN system_account_sources source USING (workspace_id, provider)
+         WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
+           AND account.superseded_at IS NULL
+           AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'listed' @> to_jsonb(account.id))
+         UNION ALL
+         SELECT 'source:' || account.provider || ':' || account.account_id, account.provider,
+                COALESCE(account.email, account.account_id),
+                CASE account.state WHEN 'deleted' THEN 'closed' WHEN 'suspended' THEN 'blocked' ELSE 'open' END
+         FROM people_source_accounts account
+         WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
+           AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'source'
+                       @> jsonb_build_array(jsonb_build_array(account.provider, account.account_id)))
+         ORDER BY provider, account, id",
+    )
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_erasure(
     connection: &mut PgConnection,
@@ -3434,6 +3484,8 @@ pub async fn execute_erasure(
     let mut retained_items = Vec::new();
     let mut retained_item_ids: Vec<i64> = Vec::new();
     let mut candidate_digests = Vec::new();
+    // By reference only, so that no name or address outlives the account here.
+    let mut shared = Vec::new();
 
     // Sort targets by the shared CanonicalLockKey (class -> table -> raw DB PK tuple in
     // COLLATE "C" / numeric ascending order) documented in `evidence_retention::engine`, so
@@ -3505,6 +3557,16 @@ pub async fn execute_erasure(
                 .map_err(errors::database_unavailable)?;
                 locked_rule_class = Some(plan.target.evidence_class);
             }
+            if plan.target.evidence_class == EvidenceRetentionClass::PeopleRecords {
+                let accounts = shared_accounts(
+                    &mut *connection,
+                    &member.workspace_id,
+                    &plan.target.record_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+                shared.push(accounts);
+            }
             let outcome = match delete_record_to_tombstone(
                 &mut *connection,
                 DeleteRecordParams {
@@ -3557,6 +3619,7 @@ pub async fn execute_erasure(
         "retainedItemIds": retained_item_ids,
         "tombstones": &tombstones,
         "retainedItems": &retained_items,
+        "sharedAccounts": shared,
     });
 
     sqlx::query(

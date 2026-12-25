@@ -401,7 +401,7 @@ export default function NonconformityRecord({
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={facts}
       plainFacts
-      leadFacts={[t("owner"), t("severity")]}
+      leadFacts={[t("owner"), t("dueDate"), t("severity")]}
       overlays={overlays}
     >
       {tab === "details" && (

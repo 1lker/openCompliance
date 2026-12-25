@@ -122,7 +122,7 @@ export function SettingControlPair({ first, second }: { first: ReactNode; second
 
 type ToggleProps = {
   title: string;
-  description: string;
+  description?: string;
   /** The description is a state or a caution (why the switch is off or locked): it stays under the title. */
   isDescriptionShown?: boolean;
   checked: boolean;

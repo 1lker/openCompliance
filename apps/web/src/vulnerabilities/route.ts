@@ -38,6 +38,7 @@ export const VULNERABILITY_SORT_OPTIONS: { value: VulnerabilitySort; label: stri
   { value: "severity_asc", get label() { return translate("vulnerabilities.lowestSeverity"); } },
   { value: "due_asc", get label() { return translate("vulnerabilities.dueFirst"); } },
   { value: "due_desc", get label() { return translate("vulnerabilities.dueLast"); } },
+  { value: "exploited_first", get label() { return translate("vulnerabilities.exploited.sort"); } },
 ];
 
 /**
@@ -88,6 +89,7 @@ export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRe
   const severity = parseOne<VulnerabilitySeverity>(params.get("severity"), VULNERABILITY_SEVERITIES);
   const source = parseOne<VulnerabilitySource>(params.get("source"), VULNERABILITY_SOURCES);
   const timeliness = parseOne<VulnerabilityTimeliness>(params.get("timeliness"), VULNERABILITY_TIMELINESS_FILTERS);
+  const exploited = parseOne(params.get("exploited"), ["true", "false"]);
   const rawScopeId = params.get("scopeId");
   const scopeId = rawScopeId && isProgramRecordId(rawScopeId) ? rawScopeId : undefined;
   const rawOwner = params.get("ownerMemberId")?.trim();
@@ -108,6 +110,7 @@ export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRe
       ...(severity ? { severity } : {}),
       ...(source ? { source } : {}),
       ...(timeliness ? { timeliness } : {}),
+      ...(exploited ? { exploited: exploited === "true" } : {}),
       ...(scopeId ? { scopeId } : {}),
       ...(ownerMemberId ? { ownerMemberId } : {}),
       ...(foundFrom ? { foundFrom } : {}),
@@ -127,6 +130,7 @@ export function buildVulnerabilityRegisterSearch(route: VulnerabilityRegisterRou
   if (filters.severity) params.set("severity", filters.severity);
   if (filters.source) params.set("source", filters.source);
   if (filters.timeliness) params.set("timeliness", filters.timeliness);
+  if (filters.exploited !== undefined) params.set("exploited", String(filters.exploited));
   if (filters.scopeId) params.set("scopeId", filters.scopeId);
   if (filters.ownerMemberId) params.set("ownerMemberId", filters.ownerMemberId);
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
@@ -150,6 +154,7 @@ export function serializeRegisterFrom(route: VulnerabilityRegisterRoute): string
   if (filters.severity) params.set("severity", filters.severity);
   if (filters.source) params.set("source", filters.source);
   if (filters.timeliness) params.set("timeliness", filters.timeliness);
+  if (filters.exploited !== undefined) params.set("exploited", String(filters.exploited));
   if (filters.scopeId) params.set("scopeId", filters.scopeId);
   if (filters.ownerMemberId) params.set("ownerMemberId", filters.ownerMemberId);
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
@@ -196,6 +201,7 @@ export function hasActiveVulnerabilityFilters(filters: VulnerabilityListFilters)
     || filters.severity
     || filters.source
     || filters.timeliness
+    || filters.exploited !== undefined
     || filters.scopeId
     || filters.ownerMemberId
     || filters.foundFrom

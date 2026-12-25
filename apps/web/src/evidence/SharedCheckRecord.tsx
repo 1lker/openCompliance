@@ -42,7 +42,7 @@ import { checkCrumbs } from "./CheckDetail";
 import { REDACTED_VALUE } from "./checkFinding";
 import { CheckBasisHistory } from "./CheckDecisions";
 import { CheckOutcome } from "./CheckOutcome";
-import { CheckSourceFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
+import { checkSourceFacts, checkSourceLeadFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
 import { ObservationDetailText } from "./ObservationDetailText";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import type { SharedCheckItem } from "./sharedChecks";
@@ -168,7 +168,7 @@ export function SharedCheckRecord({
       ) : check && (
         <>
           <MetadataListItem label={subjectLabel}><CheckSubject check={check} /></MetadataListItem>
-          <CheckSourceFacts check={check} omitSubject omitGaps={check.status === "insufficient_evidence"} />
+          {checkSourceFacts({ check, omitSubject: true, omitGaps: check.status === "insufficient_evidence" })}
         </>
       )}
       {prowler?.accountId && (
@@ -229,7 +229,7 @@ export function SharedCheckRecord({
         </>
       ) : undefined}
       plainFacts
-      leadFacts={[prowler ? auditT("resource") : subjectLabel, auditT("disposition")]}
+      leadFacts={[t("evidence.sharedChecks"), prowler ? auditT("resource") : subjectLabel, auditT("disposition"), ...checkSourceLeadFacts()]}
       facts={facts}
     >
       {check && (
