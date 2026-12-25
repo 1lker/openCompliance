@@ -307,7 +307,7 @@ function DsrErasureDrawer({
           description={blockedItems
             .map((item) => t("dsr.heldItem", {
               label: t(EVIDENCE_CLASS_KEYS[item.evidenceClass]),
-              id: truncateMiddle(item.recordId),
+              id: item.documentTitle ? `${item.documentTitle}, ${truncateMiddle(item.recordId)}` : truncateMiddle(item.recordId),
               holders: formatHolders(item.blockers),
             }))
             .join(" ")}

@@ -27639,6 +27639,11 @@ export interface components {
         /** @description Blocked target missing a legal basis when executing DSR erasure. */
         DsrErasureBlockedItem: {
             blockers: components["schemas"]["RetentionBlocker"][];
+            /**
+             * @description Current title of the held document, or `null` when the record is no document or the member
+             *     may not open it.
+             */
+            documentTitle: string | null;
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
             recordId: string;
         };
@@ -35000,6 +35005,11 @@ export interface components {
         };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
+            /**
+             * @description Current title of the held document, or `null` when the record is no document, its version
+             *     is deleted or the reader may not open it.
+             */
+            documentTitle: string | null;
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
             id: string;
             /** Format: date-time */
