@@ -39,9 +39,11 @@ export function AssessmentFacts({ row, peek = false }: { row: Version; peek?: bo
   const f = row.fields;
   return (
     <Facts placement={peek ? "peek" : "page"}>
-      <MetadataListItem label={t("assessment.status")}>
-        <LifecycleText kind="assessment" state={f.status} />
-      </MetadataListItem>
+      {!peek && (
+        <MetadataListItem label={t("assessment.status")}>
+          <LifecycleText kind="assessment" state={f.status} />
+        </MetadataListItem>
+      )}
       <MetadataListItem label={t("assessment.owner")}>
         <Person person={row.owner} inline />
       </MetadataListItem>

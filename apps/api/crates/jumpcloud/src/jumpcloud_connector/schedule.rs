@@ -223,6 +223,7 @@ async fn observe_latest(
         bitlocker_volumes: Vec::new(),
         bitlocker_error: None,
         disk_encryption_settings: disk_encryption_settings.into_vec(),
+        protections: Vec::new(),
     };
 
     let failure = match api_key {
@@ -340,6 +341,15 @@ async fn observe_latest(
             }
             inputs.bitlocker_volumes = bitlocker.items;
             inputs.bitlocker_error = bitlocker.error;
+
+            // Only the device register shows these, so a gap here changes neither the connection's
+            // health nor a test. Both need the licence and scope the two reads above used.
+            if inputs.disk_encryption_error.is_none() && inputs.bitlocker_error.is_none() {
+                inputs.protections = config
+                    .jumpcloud()
+                    .list_system_protections(&key, org_header, deadline)
+                    .await;
+            }
 
             inputs.missing_scopes.sort();
             inputs.missing_scopes.dedup();
@@ -473,6 +483,7 @@ fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Obser
         bitlocker_volumes: Vec::new(),
         bitlocker_error: Some(SourceError::Unavailable),
         disk_encryption_settings: disk_encryption_settings.into_vec(),
+        protections: Vec::new(),
     };
     let failure = Some(Failure::Unavailable);
     let health = run_health(&inputs, failure);

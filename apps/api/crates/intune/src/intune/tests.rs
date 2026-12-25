@@ -4,12 +4,16 @@
 //! arithmetic, secret/recovery-key redaction, and offline portable export replay.
 
 use chrono::{DateTime, Duration, Utc};
-use open_compliance_connectors::microsoft_graph::{Credentials, SourceError as GraphError};
+use open_compliance_connectors::{
+    device_roster::Setting,
+    microsoft_graph::{Credentials, SourceError as GraphError},
+};
 use serde_json::json;
 
 use super::{
     Config,
-    collect::{managed_devices_url, windows_protection_state_url},
+    collect::{SourceError, managed_devices_url, windows_protection_state_url},
+    collect::{setting_device_states_url, setting_summaries_url},
     constants::MANAGED_DEVICES_READ,
     observe_with_fetch,
     rules::{
@@ -149,6 +153,9 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
     let now = Utc::now();
     let recent = now - Duration::hours(2);
     let stale = now - Duration::days(15);
+    const FIREWALL_SETTING: &str = "Windows10CompliancePolicy.ActiveFirewallRequired";
+    const LOCK_SETTING: &str = "Windows10CompliancePolicy.PasswordMinutesOfInactivityBeforeLock";
+    const ANTIVIRUS_SETTING: &str = "Windows10CompliancePolicy.AntivirusRequired";
 
     // Case A: isEncrypted == null -> insufficient_evidence
     let graph_null = FakeGraph::new()
@@ -184,6 +191,30 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
                 Some(false),
                 Some(recent),
             ),
+        )
+        .ok(
+            setting_summaries_url(),
+            json!({ "value": [
+                { "id": FIREWALL_SETTING, "setting": FIREWALL_SETTING },
+                { "id": LOCK_SETTING, "setting": LOCK_SETTING },
+                { "id": ANTIVIRUS_SETTING, "setting": ANTIVIRUS_SETTING },
+            ]}),
+        )
+        .ok(
+            setting_device_states_url(FIREWALL_SETTING),
+            json!({ "value": [{ "deviceId": DEV_WIN_NULL_ENC, "state": "compliant" }] }),
+        )
+        .ok(
+            setting_device_states_url(ANTIVIRUS_SETTING),
+            json!({ "value": [{ "deviceId": DEV_WIN_NULL_ENC, "state": "nonCompliant" }] }),
+        )
+        .ok(
+            setting_device_states_url(LOCK_SETTING),
+            // One user's row meets the lock, another's could not be judged: not stated.
+            json!({ "value": [
+                { "deviceId": DEV_WIN_NULL_ENC, "state": "compliant" },
+                { "deviceId": DEV_WIN_NULL_ENC, "state": "error" },
+            ]}),
         );
     let collected_null = observe_with_fetch(&graph_null, TENANT_ID, &configured_settings()).await;
     assert_eq!(
@@ -195,6 +226,44 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
         DiskEncryptionStanding::EncryptionUnknown
     );
     assert_all_replay("acme", &collected_null);
+    let stated = |collected: &super::Collected| {
+        let posture = super::rules::device_postures(&collected.receipt).remove(0);
+        (posture.screen_lock, posture.firewall, posture.antivirus)
+    };
+    // The Defender check passes, but the policy says its antivirus is not as required.
+    assert_eq!(
+        collected_null.receipt.defender_protection_state.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(stated(&collected_null), (None, Some(true), Some(false)));
+    // An answer that could not be read is not the same as a question nobody asked: with one side
+    // met, the antivirus is met only when the other side was not asked.
+    let antivirus = |policy: Option<bool>, policy_unknown: bool, defender_read_failed: bool| {
+        let mut receipt = collected_null.receipt.clone();
+        let device = receipt.defender_protection_state.devices[0].id.clone();
+        let settings = receipt
+            .inputs
+            .compliance_settings
+            .get_mut(&device.to_ascii_lowercase())
+            .unwrap();
+        settings.antivirus = policy;
+        settings.antivirus_unknown = policy_unknown;
+        if policy == Some(true) {
+            receipt.defender_protection_state.devices[0].standing =
+                DefenderStanding::ProtectionStateMissing;
+        }
+        if defender_read_failed {
+            receipt
+                .inputs
+                .protection_state_errors
+                .insert(device, SourceError::RateLimited);
+        }
+        super::rules::device_postures(&receipt)[0].antivirus
+    };
+    assert_eq!(antivirus(None, false, false), Some(true));
+    assert_eq!(antivirus(None, true, false), None);
+    assert_eq!(antivirus(Some(true), false, false), Some(true));
+    assert_eq!(antivirus(Some(true), false, true), None);
 
     // Case B: stale lastSyncDateTime (> 7 days) -> insufficient_evidence even if isEncrypted=true
     let graph_stale = FakeGraph::new()
@@ -224,6 +293,21 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
         .with_protection_state(
             DEV_WIN_STALE,
             protection_state_json(Some(true), Some(true), Some(true), Some(false), Some(stale)),
+        )
+        .ok(
+            setting_summaries_url(),
+            json!({ "value": [
+                { "id": FIREWALL_SETTING, "setting": FIREWALL_SETTING },
+                { "id": LOCK_SETTING, "setting": LOCK_SETTING },
+            ]}),
+        )
+        .ok(
+            setting_device_states_url(FIREWALL_SETTING),
+            json!({ "value": [{ "deviceId": DEV_WIN_STALE, "state": "compliant" }] }),
+        )
+        .ok(
+            setting_device_states_url(LOCK_SETTING),
+            json!({ "value": [{ "deviceId": DEV_WIN_STALE, "state": "notApplicable" }] }),
         );
     let collected_stale = observe_with_fetch(&graph_stale, TENANT_ID, &configured_settings()).await;
     assert_eq!(
@@ -243,6 +327,11 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
         Outcome::InsufficientEvidence
     );
     assert_all_replay("acme", &collected_stale);
+    assert_eq!(stated(&collected_stale), (None, None, None));
+    assert_eq!(
+        super::rules::device_postures(&collected_stale.receipt)[0].outdated,
+        [Setting::Firewall, Setting::Antivirus]
+    );
 
     // Case C: Microsoft Graph zero-date sentinel 0001-01-01T00:00:00Z -> stale/insufficient_evidence
     let sentinel = DateTime::parse_from_rfc3339("0001-01-01T00:00:00Z")
@@ -269,6 +358,17 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
     assert_eq!(
         collected_sentinel.receipt.disk_encryption.outcome,
         Outcome::InsufficientEvidence
+    );
+    // The setting listing failed, so what the policies say is unknown; a device that never synced
+    // reported nothing that could be too old.
+    assert!(
+        collected_sentinel.receipt.inputs.compliance_settings[&DEV_WIN_STALE.to_ascii_lowercase()]
+            .antivirus_unknown
+    );
+    assert!(
+        super::rules::device_postures(&collected_sentinel.receipt)[0]
+            .outdated
+            .is_empty()
     );
     assert_all_replay("acme", &collected_sentinel);
 }

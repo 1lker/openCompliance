@@ -325,6 +325,7 @@ pub(crate) fn limit_fields(
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",
+                        Some("backup_overdue") => "No nightly backup has finished in time",
                         Some("mention") => "You were mentioned in a comment",
                         Some("comment_reply") => "There is a reply in your comment thread",
                         Some("break_glass_sign_in") => {
