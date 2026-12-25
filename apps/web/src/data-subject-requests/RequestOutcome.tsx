@@ -38,7 +38,7 @@ export function RequestOutcome({ request }: { request: DataSubjectRequestDetail 
         : { state: identity === "not_needed" ? "done" as const : isClosed ? "todo" as const : "now" as const, note: verificationStatusLabel(identity) }),
     },
     ...(needsAcceptance && (request.acceptedAt || !isClosed) ? [{
-      key: "accepted", label: t("dsr.opening.acceptedStep"), target: { sectionId: DSR_SECTION_IDS.workflow },
+      key: "accepted", label: t("dsr.opening.acceptedStep"), target: { sectionId: DSR_SECTION_IDS.systems },
       ...(request.acceptedAt
         ? { state: "done" as const, date: request.acceptedAt, note: by(request.acceptedBy) }
         : { state: isIdentityDone ? "now" as const : "todo" as const, note: isIdentityDone ? t("dsr.opening.stepNotAccepted") : undefined }),
