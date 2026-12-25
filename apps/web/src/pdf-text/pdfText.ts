@@ -21,6 +21,8 @@ const LITTLE_TEXT = 200;
 const SCAN_PICTURE_SHARE = 0.5;
 /** More curves than this, with little text, are letters turned into shapes. A logo has fewer. */
 const DRAWN_LETTERS_CURVES = 300;
+/** A page with more pieces of text than this is no page a person fills in or reads, and would keep the browser busy. */
+const PAGE_TEXTS_MAX = 5_000;
 /** Words this long on average mean that the file's spaces, and so its letters, were not read right. */
 const WORD_LENGTH_MAX = 20;
 
@@ -65,11 +67,14 @@ async function read(opened: ReturnType<typeof openPdf>, signal: AbortSignal, { c
     pages[at] = { ...pages[at]!, texts: [], suspects: new Map(), hasStruckText: false, hasHiddenText: false, isPainted: false };
   };
   let characters = 0;
+  let isCrowded = false;
   for (let number = 1; number <= document.numPages; number += 1) {
     signal.throwIfAborted();
     const page = await readPage(await document.getPage(number));
     pages.push(page);
-    if (page.isUncertain || (page.isPainted && isPicture(page, page.texts.reduce((count, { text }) => count + text.trim().length, 0)))) {
+    const hasTooManyTexts = page.texts.length > PAGE_TEXTS_MAX;
+    isCrowded ||= hasTooManyTexts;
+    if (page.isUncertain || hasTooManyTexts || (page.isPainted && isPicture(page, page.texts.reduce((count, { text }) => count + text.trim().length, 0)))) {
       leaveOut(number - 1);
       continue;
     }
@@ -85,7 +90,7 @@ async function read(opened: ReturnType<typeof openPdf>, signal: AbortSignal, { c
     layout = pdfMarkdown(pages, isForm);
   }
   const { markdown, isWhole, disordered, unsureTables, tablePages } = layout;
-  if (!/\p{L}/u.test(markdown)) throw new PdfTextError("empty");
+  if (!/\p{L}/u.test(markdown)) throw new PdfTextError(isCrowded ? "unreadable" : "empty");
   if (!isWhole || isRunTogether(markdown)) throw new PdfTextError("unreadable");
   const doubt = (kind: PdfDoubt["kind"], isDoubtful: (page: ReadPage, at: number) => boolean): PdfDoubt => (
     { kind, pages: pages.flatMap((page, at) => (isDoubtful(page, at) ? [at + 1] : [])) });

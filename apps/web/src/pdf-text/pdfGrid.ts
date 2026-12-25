@@ -23,7 +23,7 @@ const ROW_EDGES_MIN = 2;
 const CELLS_MAX = 20_000;
 
 /** More pairs of lines than this to compare are a drawing, and would keep the browser busy. */
-const LINE_PAIRS_MAX = 10_000_000;
+export const LINE_PAIRS_MAX = 10_000_000;
 
 /** The lines of a painted shape: a thin bar is a line itself, and the outline of a box has four. */
 export function edgesOf(rule: Rule, isOutline: boolean): Rule[] {
