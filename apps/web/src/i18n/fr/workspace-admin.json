@@ -2178,6 +2178,7 @@
       "back": "Retour à {{clientName}}",
       "connect": "Connecter {{clientName}} ?",
       "redirect": "Retour à {{returnsTo}}",
+      "selfNamed": "N’importe quelle application peut se nommer {{clientName}}. N’autorisez l’accès que si vous avez lancé la connexion vous-même et connaissez l’adresse ci-dessus.",
       "problem": "{{clientName}} a envoyé une demande que cet espace de travail ne peut pas accepter",
       "problemHint": "Retournez dans {{clientName}} et reconnectez-vous. ({{problem}})"
     }

@@ -2135,6 +2135,7 @@
       "back": "Terug naar {{clientName}}",
       "connect": "{{clientName}} koppelen?",
       "redirect": "Keert terug naar {{returnsTo}}",
+      "selfNamed": "Elke app kan zich {{clientName}} noemen. Sta toegang alleen toe als je de koppeling zelf hebt gestart en het adres hierboven kent.",
       "problem": "{{clientName}} heeft een verzoek gestuurd dat deze werkruimte niet kan accepteren",
       "problemHint": "Ga terug naar {{clientName}} en maak opnieuw verbinding. ({{problem}})"
     }

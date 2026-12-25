@@ -2096,6 +2096,8 @@
   "noSuggestionsLeft": "Öneri kalmadı",
   "noSuggestionsMatch": "Eşleşen öneri yok",
   "dismissedStayAway": "Yok sayılan öneriler geri gelmez.",
+  "acceptingRemovesOthers": "Bir kontrolü kabul etmek, aynı gereksinim için önerilen diğerlerini kaldırır.",
+  "suggestedControlDismissed": "Önerilen kontrol yok sayıldı",
   "noFurtherSuggestion": "Hazır eşleştirmeler başka kontrol önermiyor.",
   "suggestionsChanged": "Öneriler değişti. Seçiminizi kontrol edin.",
   "couldNotSaveSuggestions": "Kararınız kaydedilemedi. Tekrar deneyin.",

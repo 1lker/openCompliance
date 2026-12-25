@@ -2135,6 +2135,7 @@
       "back": "{{clientName}}に戻る",
       "connect": "{{clientName}}に接続しますか？",
       "redirect": "{{returnsTo}}に戻ります",
+      "selfNamed": "どのアプリでも{{clientName}}と名乗ることができます。自分で接続を開始し、上のアドレスに見覚えがある場合にのみ許可してください。",
       "problem": "{{clientName}}がこのワークスペースで受け付けられないリクエストを送信しました",
       "problemHint": "{{clientName}}に戻って再接続してください。（{{problem}}）"
     }

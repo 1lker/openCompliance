@@ -124,6 +124,7 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
               : t("assistants.authorization.enableAdmin")} />
         )}
         {decideError && <Banner status="error" title={decideError} />}
+        {!problem && <Text as="p">{t("assistants.authorization.selfNamed", { clientName })}</Text>}
         {!problem && requestsChanges ? (
           <>
             <Text as="p">

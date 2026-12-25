@@ -79,7 +79,7 @@ pub(crate) type RegionalManaged = Vec<(String, Result<Vec<ManagedInstance>, Call
 pub(crate) type RegionalInspectorStatus = Vec<(String, Result<InspectorAccountStatus, CallError>)>;
 
 /// The tests that judge every running server.
-const SERVER_RULES: [RuleIdentity; 7] = [
+const SERVER_RULES: [RuleIdentity; 8] = [
     rules::INSPECTOR_VULNERABILITY_SLA,
     rules::INSPECTOR_SCANNING_COVERAGE,
     rules::SSM_APP_CONTROL_COMPLIANCE,
@@ -87,9 +87,10 @@ const SERVER_RULES: [RuleIdentity; 7] = [
     rules::SSM_OS_RELEASE_CURRENCY,
     rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    rules::EC2_IMDSV2,
 ];
 /// The tests that judge every running Windows server.
-const WINDOWS_SERVER_RULES: [RuleIdentity; 8] = [
+const WINDOWS_SERVER_RULES: [RuleIdentity; 9] = [
     rules::SSM_WINDOWS_FEATURE_INVENTORY,
     rules::INSPECTOR_VULNERABILITY_SLA,
     rules::INSPECTOR_SCANNING_COVERAGE,
@@ -98,6 +99,7 @@ const WINDOWS_SERVER_RULES: [RuleIdentity; 8] = [
     rules::SSM_OS_RELEASE_CURRENCY,
     rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    rules::EC2_IMDSV2,
 ];
 /// The tests that judge every server Systems Manager knows.
 const MANAGED_SERVER_RULES: [RuleIdentity; 3] = [

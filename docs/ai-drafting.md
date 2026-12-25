@@ -87,6 +87,7 @@ What needs a closer look comes first, then what the note can't tell. The review 
 - With **Read new evidence with AI** on, for each new file: its text, title and file name, the title and objective of its control, the name and description of the evidence item, and the text of the evidence request. This happens in the background. Documents classified as **Restricted** are never sent.
 - The request goes from your server straight to the base URL you configured. Open Compliance operates no AI service and receives none of it.
 - With that switch off, evidence documents are never sent. Findings, the people register and draft or retired policies are never sent. A check follow-up sends that one check's summary and source list, not the files behind it; a source's detail text can name an account or a person the check observed.
+- Characters nobody can see, such as zero-width and tag characters, are taken out of everything that is sent, and out of what the model writes back. What you review is the whole text.
 - Prompts are not stored. A policy draft, or an answer drafted for one question, exists only in the member's browser until they use it. An answer drafted for a whole questionnaire is stored on its question with the records it was written from. A check follow-up draft is stored on its check with the model's name and the sources it cites.
 
 Your provider's own terms decide what it keeps. Check them, or use a model you host.

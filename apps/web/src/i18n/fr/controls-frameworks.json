@@ -2150,6 +2150,8 @@
   "noSuggestionsLeft": "Plus aucune suggestion",
   "noSuggestionsMatch": "Aucune suggestion ne correspond",
   "dismissedStayAway": "Les suggestions ignorées ne reviennent pas.",
+  "acceptingRemovesOthers": "Accepter une mesure retire les autres suggérées pour cette exigence.",
+  "suggestedControlDismissed": "Mesure suggérée ignorée",
   "noFurtherSuggestion": "Les correspondances fournies ne suggèrent aucune autre mesure.",
   "suggestionsChanged": "Les suggestions ont changé. Vérifiez votre sélection.",
   "couldNotSaveSuggestions": "Impossible d’enregistrer votre décision. Réessayez.",
