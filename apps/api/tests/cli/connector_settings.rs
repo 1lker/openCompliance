@@ -53,6 +53,14 @@ impl Boot {
     }
 }
 
+/// The address the server logged once it listened. The server picks its own free port: a port
+/// chosen for it beforehand could go to another test, which would then get the readiness checks.
+fn listening_address(log: &Path) -> Option<String> {
+    let log = fs::read_to_string(log).unwrap();
+    let (_, address) = log.split_once(" Listening address=")?;
+    Some(address.split_once('\n')?.0.to_owned())
+}
+
 /// Starts the built server on `database` with shared sign-in and `connector` settings, waits for
 /// its readiness check, stops it and returns what it logged.
 async fn boot(database: &Url, directory: &Path, name: &str, connector: &[(&str, &str)]) -> Boot {
@@ -61,15 +69,11 @@ async fn boot(database: &Url, directory: &Path, name: &str, connector: &[(&str, 
     fs::create_dir(&store).unwrap();
     fs::set_permissions(&store, fs::Permissions::from_mode(0o700)).unwrap();
     let log = directory.join(format!("{name}.log"));
-    let bind = {
-        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        free.local_addr().unwrap().to_string()
-    };
 
     let mut server = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
         .env_clear()
         .env("DATABASE_URL", database.as_str())
-        .env("APP_BIND", &bind)
+        .env("APP_BIND", "127.0.0.1:0")
         .envs(oidc_settings(
             &provider.base,
             store.to_str().unwrap(),
@@ -85,14 +89,16 @@ async fn boot(database: &Url, directory: &Path, name: &str, connector: &[(&str, 
         if server.try_wait().unwrap().is_some() {
             break false;
         }
-        let healthy = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
-            .arg("healthcheck")
-            .env_clear()
-            .env("APP_BIND", &bind)
-            .output()
-            .unwrap()
-            .status
-            .success();
+        let healthy = listening_address(&log).is_some_and(|bind| {
+            Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
+                .arg("healthcheck")
+                .env_clear()
+                .env("APP_BIND", bind)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        });
         if healthy || started.elapsed() > STARTUP_BOUND {
             break healthy;
         }

@@ -118,7 +118,7 @@ Center decisions as history without reinstating access or publication.
 | Classification and ownership | Tables |
 | --- | --- |
 | Installation level | `_sqlx_migrations`, `connector_settings`, `connector_switches`, `installation_identity`, `notification_channels`, `oauth_clients`, `oidc_session_policy`, `platform_calls` |
-| Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_test_rule_frameworks` |
+| Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_starter_control_tests`, `shipped_test_rule_frameworks` |
 | Never · installation | `company_signup_requests`, `signup_confirmation_mail` |
 | Never · sign-in material | `access_codes`, `api_token_controls`, `api_token_custom_rules`, `api_token_evidence_requests`, `api_tokens`, `embed_links`, `first_setup_token`, `google_workspace_grants` |
 | Never · sign-in material | `identity_invitations`, `member_passkeys`, `member_passwords`, `member_recovery_codes`, `member_sign_in_factors`, `oauth_authorization_codes`, `oauth_grants`, `oauth_used_refresh_tokens`, `oidc_identities` |
@@ -143,7 +143,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `bitbucket_connections`, `bitbucket_manual_evidence`, `bitbucket_open_emergency_prs`, `bitbucket_pr_authors`, `bitbucket_repositories`, `bitbucket_retrospective_approvals`, `bitbucket_runs`, `bitbucket_workspace_identities` |
 | Export · workspace_id | `change_import_batches`, `change_record_evidence_documents`, `change_record_history`, `change_record_settings`, `change_records`, `check_draft_events`, `check_drafts`, `check_exception_coverage` |
 | Export · workspace_id | `check_exception_decisions`, `check_exception_proposals`, `check_exception_retests`, `checks`, `clerk_check_schedules`, `clerk_runs`, `cloudflare_check_schedules`, `cloudflare_runs` |
-| Export · workspace_id | `confluence_check_schedules`, `confluence_runs`, `connector_check_records`, `connector_health_events`, `connector_inventory`, `connector_read_targets`, `connector_repositories_left`, `connector_settings_removals`, `connector_test_selections`, `control_adoption_entries`, `control_adoptions` |
+| Export · workspace_id | `confluence_check_schedules`, `confluence_runs`, `connector_check_left_out`, `connector_check_records`, `connector_health_events`, `connector_inventory`, `connector_read_targets`, `connector_repositories_left`, `connector_settings_removals`, `connector_test_selections`, `control_adoption_entries`, `control_adoptions` |
 | Export · workspace_id | `control_document_pins`, `control_evidence_item_checks`, `control_evidence_item_documents`, `control_evidence_item_revisions`, `control_evidence_items`, `control_evidence_links`, `control_evidence_request_documents`, `control_evidence_request_due_changes` |
 | Export · workspace_id | `control_evidence_request_periods`, `control_evidence_request_reassignments`, `control_evidence_request_reviews`, `control_evidence_request_submissions`, `control_evidence_requests`, `control_framework_references`, `control_manual_evidence`, `control_prowler_evidence` |
 | Export · workspace_id | `control_restore_drill_links`, `control_scope_links`, `cookie_sites`, `crowdstrike_falcon_check_schedules`, `crowdstrike_falcon_runs`, `custom_rule_results`, `custom_rule_versions`, `custom_rules` |
@@ -156,7 +156,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `framework_pack_activations`, `framework_pack_editors`, `framework_pack_requirements`, `framework_packs`, `framework_requirement_mappings`, `gdpr_workspace_profiles`, `github_change_captures`, `github_check_schedules` |
 | Export · workspace_id | `github_collection_runs`, `github_organization_reads`, `github_repositories`, `github_repository_names`, `github_scheduled_check_run_checks`, `github_scheduled_check_runs`, `github_scope_observations`, `gitlab_collection_windows` |
 | Export · workspace_id | `gitlab_connections`, `gitlab_observed_mrs`, `gitlab_open_emergency_mrs`, `gitlab_project_identities`, `gitlab_projects`, `gitlab_retrospective_approvals`, `gitlab_runs`, `google_admin_accounts` |
-| Export · workspace_id | `google_admin_discoveries`, `google_admin_roster`, `google_cloud_runs`, `google_cloud_schedules`, `google_directory_runs`, `google_roster_decisions`, `google_roster_state`, `google_workspace_schedules` |
+| Export · workspace_id | `google_admin_discoveries`, `google_admin_roster`, `google_cloud_exclusions`, `google_cloud_runs`, `google_cloud_schedules`, `google_directory_runs`, `google_roster_decisions`, `google_roster_state`, `google_workspace_schedules` |
 | Export · workspace_id | `governance_revisions`, `handoff_signing_keys`, `hetzner_check_schedules`, `hetzner_runs`, `hipaa_sra_assessments`, `hipaa_sra_safeguard_answers`, `hipaa_sra_threat_ratings`, `hipaa_sra_versions`, `hr_rosters`, `in_app_notifications` |
 | Export · workspace_id | `incident_breach_assessments`, `incident_controls`, `incident_documents`, `incident_exercises`, `incident_follow_ups`, `incident_risks`, `incident_scope_entries`, `incident_timeline_entries` |
 | Export · workspace_id | `incident_workspace_settings`, `incidents`, `internal_audit_findings`, `internal_audit_revision_controls`, `internal_audit_revision_scope_entries`, `internal_audit_revisions`, `internal_audits`, `intune_check_schedules` |
@@ -185,8 +185,8 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `signing_recipients`, `signing_requests`, `signing_views`, `slack_connections`, `slack_runs`, `snowflake_check_schedules`, `snowflake_runs`, `snyk_check_schedules` |
 | Export · workspace_id | `snyk_runs` |
 | Export · workspace_id | `soc2_document_approvals`, `soc2_document_revisions`, `soc2_document_signed_copies`, `soc2_documents` |
-| Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs` |
-| Export · workspace_id | `tailscale_check_schedules`, `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `test_applicability_decisions`, `test_owners`, `test_settings` |
+| Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs`, `system_account_sources`, `system_accounts` |
+| Export · workspace_id | `tailscale_check_schedules`, `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `terraform_check_schedules`, `terraform_runs`, `test_applicability_decisions`, `test_owners`, `test_settings` |
 | Export · workspace_id | `training_audience`, `training_completion_snapshots`, `training_completions`, `training_events`, `training_material_files`, `trainings`, `trust_center_access_request_documents`, `trust_center_access_requests` |
 | Export · workspace_id | `trust_center_commitments`, `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_settings` |
 | Export · workspace_id | `trust_center_subscribers`, `trust_center_updates`, `vendor_agreements`, `vendor_app_sightings`, `vendor_app_sources`, `vendor_contacts`, `vendor_findings`, `vendor_review_questionnaire_drafts`, `vendor_reviews`, `vendor_revisions` |

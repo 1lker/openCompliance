@@ -12,6 +12,7 @@ import {
   type PeopleQuery,
   type TrainingDetail,
 } from "./transport";
+import { listSystemAccounts, type SystemAccountsQuery } from "./accountsTransport";
 import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
 import { listSourceAccounts, readPeopleSource, type SourceAccountsQuery } from "./sourceTransport";
 import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
@@ -34,12 +35,21 @@ export const peopleKeys = {
   newHires: (access: WorkspaceAccess) => [...peopleKeys.all(access), "new-hires"] as const,
   newHiresPage: (access: WorkspaceAccess, query: NewHireQuery) => [...peopleKeys.newHires(access), query] as const,
   newHire: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "new-hire", id] as const,
+  accountsPage: (access: WorkspaceAccess, query: SystemAccountsQuery) => [...peopleKeys.all(access), "accounts", query] as const,
   devices: (access: WorkspaceAccess) => [...peopleKeys.all(access), "devices"] as const,
   devicesPage: (access: WorkspaceAccess, query: DevicesQuery) => [...peopleKeys.devices(access), query] as const,
   source: (access: WorkspaceAccess) => [...peopleKeys.all(access), "source"] as const,
   sourceAccounts: (access: WorkspaceAccess, query: SourceAccountsQuery) => [...peopleKeys.all(access), "source-accounts", query] as const,
   myDevices: (access: WorkspaceAccess) => ["my-devices", ...sessionScopeKey(access)] as const,
 };
+
+export function accountsPageQuery(access: WorkspaceAccess, query: SystemAccountsQuery) {
+  return queryOptions({
+    queryKey: peopleKeys.accountsPage(access, query),
+    queryFn: ({ signal }) => listSystemAccounts(access, query, withRequestTimeout(signal)),
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function devicesPageQuery(access: WorkspaceAccess, query: DevicesQuery) {
   return queryOptions({

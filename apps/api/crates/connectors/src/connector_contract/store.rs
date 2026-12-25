@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     access::DEMO_WORKSPACE,
-    checks::{TASK_OPEN, follows_check, left_behind, note_run_targets},
+    checks::{TASK_OPEN, follows_check, left_behind, note_run_targets, on_earlier_failure},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +71,35 @@ pub async fn record_with_batch_key(
     result: &CheckResult,
     batch_key: Option<&str>,
 ) -> Result<String, StoreError> {
+    write(connection, workspace, result, batch_key, &[]).await
+}
+
+/// A resource a run did not test because a member left it out, with the entry of its history that
+/// holds the decision.
+#[derive(Clone, Copy, Debug)]
+pub struct LeftOutAsset {
+    pub asset_id: i64,
+    pub event_id: i64,
+}
+
+/// Like [`record`], for a run that left resources out of its test. They are written before the
+/// run is compared with the ones before it: whether an exception still covers it depends on them.
+pub async fn record_leaving_out(
+    connection: &mut PgConnection,
+    workspace: &str,
+    result: &CheckResult,
+    left_out: &[LeftOutAsset],
+) -> Result<String, StoreError> {
+    write(connection, workspace, result, None, left_out).await
+}
+
+async fn write(
+    connection: &mut PgConnection,
+    workspace: &str,
+    result: &CheckResult,
+    batch_key: Option<&str>,
+    left_out: &[LeftOutAsset],
+) -> Result<String, StoreError> {
     if workspace == DEMO_WORKSPACE {
         return Err(StoreError::DemoWorkspace);
     }
@@ -108,6 +137,22 @@ pub async fn record_with_batch_key(
         .execute(&mut *write)
         .await?;
         insert(&mut write, workspace, &check_id, collection, &document).await?;
+        if !left_out.is_empty() {
+            let (assets, events): (Vec<i64>, Vec<i64>) = left_out
+                .iter()
+                .map(|asset| (asset.asset_id, asset.event_id))
+                .unzip();
+            sqlx::query(
+                "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
+                 SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[])",
+            )
+            .bind(workspace)
+            .bind(&check_id)
+            .bind(assets)
+            .bind(events)
+            .execute(&mut *write)
+            .await?;
+        }
         let provider = collection.rule.provider;
         if provider.reads_one_account() && collection.target.id != provider.as_str() {
             note_run_targets(
@@ -249,7 +294,8 @@ pub fn check_failed_dedupe_key(check_id: &str) -> String {
 /// Emits one transactional `check_failed` outbox event inside the caller's write transaction when
 /// `outcome` is `Failed` or `InsufficientEvidence`, the check moved into that status from its
 /// subject's previous non-tombstoned run (and is not a historical backfill), and neither an active
-/// approved exception nor an open remediation task already covers it.
+/// approved exception nor an open remediation task already covers it. A task on a failure that was
+/// over before this run covers nothing new, also while it stays open.
 #[allow(clippy::too_many_arguments)]
 pub async fn emit_check_failed_if_eligible(
     connection: &mut PgConnection,
@@ -311,8 +357,10 @@ pub async fn emit_check_failed_if_eligible(
                  WHERE task.workspace_id = $1
                    AND {TASK_OPEN}
                    AND {follows}
+                   AND NOT {earlier}
              )",
         follows = follows_check("$2"),
+        earlier = on_earlier_failure("task", "$2"),
     )))
     .bind(workspace)
     .bind(check_id)

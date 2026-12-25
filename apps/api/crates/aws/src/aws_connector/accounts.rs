@@ -179,7 +179,9 @@ pub(crate) async fn stop_reading(
            ON (record.workspace_id, record.check_id) = (task.workspace_id, task.failure_check_id)
          WHERE task.workspace_id = $1 AND task.source_kind = 'connector_check'
            AND record.provider = 'aws' AND record.target_id = $2
-         ON CONFLICT (workspace_id, check_id) DO NOTHING",
+         ON CONFLICT (workspace_id, check_id) DO UPDATE
+         SET removed_at = EXCLUDED.removed_at, left_out = false
+         WHERE removed_connector_check_records.left_out",
     )
     .bind(workspace)
     .bind(account_id)

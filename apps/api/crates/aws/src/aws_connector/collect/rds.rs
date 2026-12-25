@@ -12,7 +12,10 @@ use std::collections::HashMap;
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
-use crate::aws_connector::source::{AtRest, CallError, DbInstance, DbResource, Snapshots, Source};
+use crate::aws_connector::{
+    rules,
+    source::{AtRest, CallError, DbInstance, DbResource, Snapshots, Source},
+};
 
 const INSTANCES_CALL: &str = "RDS DescribeDBInstances";
 const CLUSTERS_CALL: &str = "RDS DescribeDBClusters";
@@ -33,6 +36,10 @@ pub(crate) const NEPTUNE: &str = "neptune";
 /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html
 const AURORA: &str = "aurora";
 
+/// DB instances and DB clusters as the asset inventory names them.
+const INSTANCES: &str = "RDS";
+const CLUSTERS: &str = "RDS cluster";
+
 type Read<T> = Result<T, CallError>;
 
 /// What the tests read in one Region.
@@ -41,6 +48,9 @@ struct RegionReads {
     instances: Read<Vec<DbInstance>>,
     /// DescribeDBClusters of every engine.
     clusters: Read<Vec<DbResource>>,
+    /// The instances whose encryption is judged: those of `instances` without the ones of a
+    /// cluster that a member left out of the tests.
+    encrypted_instances: Read<Vec<DbInstance>>,
     /// DescribeDBClusters with the engine filter, by engine.
     engine_clusters: Vec<(&'static str, Read<Vec<DbResource>>)>,
     /// The account's automated and manual DB snapshots.
@@ -77,25 +87,65 @@ pub(crate) struct Reads(Vec<RegionReads>);
 /// them are not held back by the restore attribute reads, one per snapshot. A read that fails or
 /// ends after the deadline is kept as the gap it is, and each test names it.
 pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: Instant) -> Reads {
+    let left_out = source.left_out();
     let mut read = Vec::new();
     for region in regions {
         let instances = by(
             deadline,
             all_pages(|token| source.db_instances(region, token)),
         )
-        .await;
+        .await
+        .map(|listed| {
+            left_out.keep(
+                &[rules::RDS_NOT_PUBLIC, rules::RDS_ENCRYPTED],
+                (INSTANCES, region),
+                listed,
+                |instance| &instance.id,
+            )
+        });
         let clusters = by(
             deadline,
             all_pages(|token| source.db_clusters(region, None, token)),
         )
         .await;
+        // Only a cluster that AWS lists takes its instances with it: one that is missing from the
+        // listing stays a gap.
+        let skipped: Vec<String> = clusters
+            .iter()
+            .flatten()
+            .filter(|cluster| left_out.holds(CLUSTERS, region, &cluster.id))
+            .map(|cluster| cluster.id.clone())
+            .collect();
+        let encrypted_instances = instances.clone().map(|mut listed| {
+            listed.retain(|instance| {
+                !instance
+                    .cluster
+                    .as_ref()
+                    .is_some_and(|cluster| skipped.contains(cluster))
+            });
+            listed
+        });
+        let clusters = clusters.map(|listed| {
+            left_out.keep(
+                &[rules::RDS_ENCRYPTED],
+                (CLUSTERS, region),
+                listed,
+                |cluster| &cluster.id,
+            )
+        });
         let mut engine_clusters = Vec::new();
-        for engine in [DOCUMENTDB, NEPTUNE] {
+        for (engine, rule) in [
+            (DOCUMENTDB, rules::DOCUMENTDB_ENCRYPTED),
+            (NEPTUNE, rules::NEPTUNE_ENCRYPTED),
+        ] {
             let listing = by(
                 deadline,
                 all_pages(|token| source.db_clusters(region, Some(engine), token)),
             )
-            .await;
+            .await
+            .map(|listed| {
+                left_out.keep(&[rule], (CLUSTERS, region), listed, |cluster| &cluster.id)
+            });
             engine_clusters.push((engine, listing));
         }
         let snapshots = by(
@@ -123,6 +173,7 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
         read.push(RegionReads {
             region: region.clone(),
             instances,
+            encrypted_instances,
             clusters,
             engine_clusters,
             snapshots,
@@ -289,6 +340,14 @@ fn cluster_managed(engine: Option<&str>) -> bool {
     })
 }
 
+/// The DB cluster whose encryption an instance has, when it has one.
+fn cluster_of(instance: &DbInstance) -> Option<&str> {
+    instance
+        .cluster
+        .as_deref()
+        .filter(|cluster| !cluster.is_empty() && cluster_managed(instance.engine.as_deref()))
+}
+
 /// How the encryption of one DB instance is judged.
 enum Judged<'a> {
     /// By its own fields, which the instance listing answered.
@@ -308,11 +367,7 @@ enum Judged<'a> {
 /// identifier, an empty one included, is judged by its own.
 fn judged<'a>(instance: &'a DbInstance, clusters: &'a Read<Vec<DbResource>>) -> Judged<'a> {
     let name = named("DB instance", &instance.id, instance.engine.as_deref());
-    let Some(cluster) = instance
-        .cluster
-        .as_deref()
-        .filter(|cluster| !cluster.is_empty() && cluster_managed(instance.engine.as_deref()))
-    else {
+    let Some(cluster) = cluster_of(instance) else {
         return Judged::Own(name, &instance.at_rest);
     };
     let Ok(listed) = clusters else {
@@ -475,7 +530,7 @@ pub(crate) fn instances_and_clusters_encrypted(reads: &Reads) -> Evaluation {
     let mut verdicts = Vec::new();
     for region in &reads.0 {
         let mut findings = Findings::in_region(&region.region);
-        let instances = findings.listed(INSTANCES_CALL, &region.instances);
+        let instances = findings.listed(INSTANCES_CALL, &region.encrypted_instances);
         let clusters = findings.listed(CLUSTERS_CALL, &region.clusters);
         let mut by_instance = Vec::new();
         let mut by_cluster = Vec::new();

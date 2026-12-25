@@ -29,7 +29,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
 import { OpenTicketAction, TestTicketLine } from "../test-tickets/TestTicket";
-import { cadenceText, firstSentence, lastCompleteRun, namesTarget, ScopeTarget, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
+import { cadenceText, firstSentence, lastCompleteRun, namesTarget, ScopeTarget, setupActionLabel, testEntryResult, versionLabel, whyItMatters, withoutUncountedResults } from "./display";
 import { PeekGuidance } from "./PeekGuidance";
 import { mayRunFromPeek } from "./runFromPeek";
 import { ResultPeek, saysFinding } from "./ResultPeek";
@@ -81,7 +81,7 @@ export default function TestPeek({
   );
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
-  const test = loaded?.entry ?? entry;
+  const test = withoutUncountedResults(loaded?.entry ?? entry);
   const single = test.state === "run" && test.scopes.length === 1 ? test.scopes[0] : undefined;
   const failedRun = useReadableCheck(access, single?.result === "failed" ? single.checkId ?? undefined : undefined);
   const peopleJoinsStatus = useQuery({
@@ -170,6 +170,17 @@ export default function TestPeek({
         target={isResultSaid && namesTarget(test) && <ScopeTarget scope={single} />}
         ticketAction={isResultSaid && <OpenTicketAction access={access} ruleId={test.ruleId} failing={result === "failed"} />} />
       {isResultSaid && <TestTicketLine access={access} ruleId={test.ruleId} failing={result === "failed"} />}
+      {loaded && loaded.leftOut.length > 0 && (
+        <PeekBlock isFramed>
+          <Rows aria-label={t("applicability.leftOut")}>
+            <ListRow
+              title={t("applicability.leftOut")}
+              href={testRecordHref(test.ruleId, "runs", filters)}
+              status={<RowGoEnd count={formatInlineCount(loaded.leftOut.length)} />}
+            />
+          </Rows>
+        </PeekBlock>
+      )}
       {why && <PeekBand title={t("tests.peekWhy")}>{why}</PeekBand>}
       <PeekGuidance entry={test} result={result} mayRun={mayRunFromPeek(access, test)} />
       {current.passesWhen.trim() && (

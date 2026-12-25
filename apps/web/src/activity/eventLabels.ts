@@ -309,6 +309,8 @@ const labels = new Map<string, () => string>([
   ["github_repository_selected", () => translate("events.github_repository_selected")],
   ["github_schedule_configured", () => translate("events.github_schedule_configured")],
   ["github_window_collected", () => translate("events.github_window_collected")],
+  ["google_cloud_exclusion_added", () => translate("events.google_cloud_exclusion_added")],
+  ["google_cloud_exclusion_removed", () => translate("events.google_cloud_exclusion_removed")],
   ["google_cloud_schedule_configured", () => translate("events.google_cloud_schedule_configured")],
   ["google_roster_changed", () => translate("events.google_roster_changed")],
   ["google_schedule_configured", () => translate("events.google_schedule_configured")],
@@ -352,6 +354,7 @@ const labels = new Map<string, () => string>([
   ["clerk_collected", () => translate("events.clerk_collected")],
   ["doppler_collected", () => translate("events.doppler_collected")],
   ["hetzner_collected", () => translate("events.hetzner_collected")],
+  ["terraform_collected", () => translate("events.terraform_collected")],
   ["kubernetes_collected", () => translate("events.kubernetes_collected")],
   ["sentry_collected", () => translate("events.sentry_collected")],
   ["posthog_collected", () => translate("events.posthog_collected")],
@@ -373,6 +376,7 @@ const labels = new Map<string, () => string>([
   ["clerk_schedule_configured", () => translate("events.clerk_schedule_configured")],
   ["doppler_schedule_configured", () => translate("events.doppler_schedule_configured")],
   ["hetzner_schedule_configured", () => translate("events.hetzner_schedule_configured")],
+  ["terraform_schedule_configured", () => translate("events.terraform_schedule_configured")],
   ["kubernetes_schedule_configured", () => translate("events.kubernetes_schedule_configured")],
   ["sentry_schedule_configured", () => translate("events.sentry_schedule_configured")],
   ["posthog_schedule_configured", () => translate("events.posthog_schedule_configured")],
@@ -382,6 +386,8 @@ const labels = new Map<string, () => string>([
   ["asset_recorded", () => translate("events.asset_recorded")],
   ["asset_updated", () => translate("events.asset_updated")],
   ["asset_retired", () => translate("events.asset_retired")],
+  ["asset_left_out_of_tests", () => translate("events.asset_left_out_of_tests")],
+  ["asset_tested_again", () => translate("events.asset_tested_again")],
   ["ad_hoc_task_recorded", () => translate("events.ad_hoc_task_recorded")],
   ["ad_hoc_task_created", () => translate("events.ad_hoc_task_created")],
   ["ad_hoc_task_updated", () => translate("events.ad_hoc_task_updated")],
@@ -1000,6 +1006,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.kind === rosterDecisionKind && event.googleRosterReason !== null) {
     named.push({ label: translate("reason"), value: event.googleRosterReason, supporting: true });
   }
+  if (event.googleCloudResource !== null) {
+    named.push({ label: translate("projectOrFolder"), value: event.googleCloudResource });
+  }
+  if (event.googleCloudExclusionReason !== null) {
+    named.push({ label: translate("leftOutReason"), value: event.googleCloudExclusionReason, supporting: true });
+  }
   // A pushed result's check carries its rule's title, so the rule names it once.
   if (event.checkTitle !== null && event.customRuleTitle === null) {
     named.push({
@@ -1406,6 +1418,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === controlReviewed) return [];
       if (event.kind === rosterDecisionKind) return [];
+      if (event.googleCloudResource !== null) return [];
       if (event.kind === oktaRosterDecisionKind) return [];
       if (event.kind === entraRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];

@@ -32,6 +32,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   not_in_use: "tests.notInUse",
   too_early: "tests.tooEarly",
   contradictory: "tests.contradictory",
+  everything_left_out: "tests.everythingLeftOut",
 };
 
 function settingNotSetText(unsetSettings?: readonly string[]): string {
@@ -331,6 +332,7 @@ export function EntryState({
       );
     }
   }
+  if (entry.hasPastRuns) return <Text color="secondary">{translate("tests.noCurrentResult")}</Text>;
   if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
   return (
     <TightStack>
@@ -397,6 +399,19 @@ export function testEntryResult(entry: CountedEntry): CheckResult | null {
   const worst = RESULT_PRIORITY.find((candidate) => counted.some((scope) => scope.result === candidate)) ?? "not_run";
   if (disabled && worst !== "failed" && worst !== "insufficient_evidence") return null;
   return worst;
+}
+
+/**
+ * The test as its page and its panel show it. Without its source it counts only a failure or a gap, so any other result
+ * it recorded reads as lapsed.
+ */
+export function withoutUncountedResults(entry: TestCatalogEntry): TestCatalogEntry {
+  if (entry.state !== "disabled") return entry;
+  return {
+    ...entry,
+    scopes: entry.scopes.map((scope) => scope.result === "failed" || scope.result === "insufficient_evidence"
+      ? scope : { ...scope, lapsed: true }),
+  };
 }
 
 /** The connectors whose tests read repositories, which a member can take out of scope. */
@@ -490,8 +505,8 @@ export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatal
   if (entry.notApplicable) return <CheckResultBadge result="not_applicable" />;
   if (testEntryNotNeeded(entry, reviewer)) return <Text color="secondary">{t("tests.notCounted")}</Text>;
   const result = testEntryResult(entry);
-  if (result) return <CheckResultBadge result={result} />;
-  if (testEntryLapsed(entry)) return <Text color="secondary">{t("tests.noCurrentResult")}</Text>;
+  if (result && !entry.hasPastRuns) return <CheckResultBadge result={result} />;
+  if (entry.hasPastRuns || testEntryLapsed(entry)) return <Text color="secondary">{t("tests.noCurrentResult")}</Text>;
   return reviewer && entry.scopes.length === 0
     ? <Text color="secondary">{t("tests.sharedEvidence")}</Text>
     : <LifecycleText kind="test" state="disabled" />;

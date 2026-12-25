@@ -42,6 +42,16 @@ pub struct RemediationTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     closed_connector_disconnected_at: Option<DateTime<Utc>>,
+    /// For an open task whose test passed since with resources left out of it: when that began. No
+    /// run proved the fix, so the task may be closed without proof.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    resources_left_out_at: Option<DateTime<Utc>>,
+    /// For a task closed without proof because its test passed with resources left out of it, when
+    /// that began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    closed_resources_left_out_at: Option<DateTime<Utc>>,
     failed_at: DateTime<Utc>,
     /// Kept when the owner loses the operator role, cleared when the owner leaves the
     /// workspace; either way `unowned` says the task needs a new owner.
@@ -289,8 +299,8 @@ pub(crate) struct RemediationPerson {
     active: bool,
 }
 
-/// A connector remediation task closed without proof while its connector was disconnected,
-/// shown alongside the failed check in auditor engagement views and handoffs.
+/// A connector remediation task closed without proof while its connector was disconnected or its
+/// test passed with resources left out, shown alongside the failed check in auditor engagement views and handoffs.
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemediationClosureWithoutProof {
@@ -304,6 +314,10 @@ pub struct RemediationClosureWithoutProof {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub connector_disconnected_at: Option<DateTime<Utc>>,
+    /// When the test began to pass with resources left out of it, for a task closed because of that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub resources_left_out_at: Option<DateTime<Utc>>,
     pub closed_at: DateTime<Utc>,
     #[sqlx(json)]
     pub closed_by: PersonRef,

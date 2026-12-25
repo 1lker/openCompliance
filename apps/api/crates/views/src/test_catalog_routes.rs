@@ -37,7 +37,7 @@ use crate::{
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
-    sentry, zendesk,
+    sentry, terraform, zendesk,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -78,6 +78,7 @@ pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
 pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Config>>>;
 pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
+pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
@@ -135,6 +136,7 @@ pub struct PlatformConfigs {
     pub clerk: ClerkConfig,
     pub doppler: DopplerConfig,
     pub hetzner: HetznerConfig,
+    pub terraform: TerraformConfig,
     pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
     pub posthog: PosthogConfig,
@@ -299,6 +301,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             hetzner: parts
                 .extensions
                 .get::<Arc<hetzner::Config>>()
+                .cloned()
+                .map(Extension),
+            terraform: parts
+                .extensions
+                .get::<Arc<terraform::Config>>()
                 .cloned()
                 .map(Extension),
             kubernetes: parts
@@ -994,6 +1001,14 @@ pub(crate) async fn sources(
         "hetzner_check_schedules",
     )
     .await?;
+    let (terraform, terraform_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Terraform,
+        terraform::routes::configured_for(&platforms.terraform, workspace).is_some(),
+        "terraform_check_schedules",
+    )
+    .await?;
     let (kubernetes, kubernetes_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1637,6 +1652,7 @@ pub(crate) async fn sources(
             (Provider::Clerk, clerk),
             (Provider::Doppler, doppler),
             (Provider::Hetzner, hetzner),
+            (Provider::Terraform, terraform),
             (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
             (Provider::Posthog, posthog),
@@ -1695,6 +1711,7 @@ pub(crate) async fn sources(
         clerk_interval_hours,
         doppler_interval_hours,
         hetzner_interval_hours,
+        terraform_interval_hours,
         kubernetes_interval_hours,
         sentry_interval_hours,
         posthog_interval_hours,

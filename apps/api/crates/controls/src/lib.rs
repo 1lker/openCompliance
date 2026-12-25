@@ -25,6 +25,7 @@ pub mod governance_registers;
 pub mod hipaa_sra;
 pub mod independence;
 pub mod isms_registers;
+pub mod left_out_resources;
 pub mod new_hires;
 pub mod offboarding;
 pub mod pdf_guard;
@@ -102,6 +103,7 @@ use open_compliance_sophos_central::sophos_central;
 use open_compliance_supabase::supabase;
 use open_compliance_tailscale::tailscale;
 use open_compliance_tenable_vm::tenable_vm;
+use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel;
 use open_compliance_zendesk::zendesk;
 

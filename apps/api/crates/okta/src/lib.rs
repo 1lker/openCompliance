@@ -5,7 +5,7 @@ pub mod okta_connector;
 mod routes;
 
 use open_compliance_connectors::{
-    admin_roster, connector_contract, connector_inventory, test_settings,
+    admin_roster, connector_contract, connector_inventory, hr_roster, test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, people, valid_id,

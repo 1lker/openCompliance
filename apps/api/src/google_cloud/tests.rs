@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use super::{
     Parameters, Scope,
     collect::{self, AncestorPolicies, Project},
-    routes::verify_with,
+    exclusions::Exclusion,
+    routes::{reads_every_target, verify_with},
     rules::{self, EssentialEightSettings, RULES},
     source::{Fetch, Request, SourceError, TokenScope},
 };
@@ -1303,6 +1304,33 @@ async fn in_organization_scope_verify_checks_the_policy_permissions_on_each_fold
         serde_json::to_value(&projects).unwrap()[0]["reachable"],
         false
     );
+
+    // Replacing the key needs access to every project but those left out, as Verify does.
+    source.set(
+        format!("{RM}/folders/77:testIamPermissions"),
+        Ok(json!({ "permissions": [rules::FOLDER_POLICY_PERMISSION] })),
+    );
+    source.set(
+        format!("{RM}/projects?parent=organizations/1234"),
+        Ok(json!({ "projects": [{
+            "name": "projects/9001",
+            "projectId": "northwind-lab",
+            "displayName": "Northwind lab",
+            "state": "ACTIVE"
+        }] })),
+    );
+    source.set(
+        format!("{RM}/projects/northwind-lab:testIamPermissions"),
+        Err(SourceError::Unavailable),
+    );
+    let left_out = [Exclusion {
+        resource: "projects/northwind-lab".into(),
+        name: "Northwind lab".into(),
+        reason: "Training only".into(),
+        added_at: Utc::now(),
+    }];
+    assert!(!reads_every_target(&source, &organization_scope, &[]).await);
+    assert!(reads_every_target(&source, &organization_scope, &left_out).await);
 
     // With a list of projects no folder or organization is asked.
     let mut listed = compliant();
@@ -3180,6 +3208,7 @@ mod routes {
         google_cloud::{
             Config, Parameters, Scope,
             auth::Credentials,
+            collect, exclusions,
             routes::{read, run_now, verify},
             run, schedule,
             source::SourceError,
@@ -3869,13 +3898,22 @@ mod routes {
     }
 
     /// While the walk is incomplete no test counts, and the tests still show what the recorded
-    /// projects last read: the project that read whole, and the reason the one that could not.
-    fn assert_held_back_by_the_unreadable_project(seen: &serde_json::Value) {
+    /// projects last read: the project that read whole, and the reason the one that could not. A
+    /// firewall test reads whole only where every folder was listed once (`folders_read`).
+    fn assert_held_back_by_the_unreadable_project(seen: &serde_json::Value, folders_read: bool) {
         let tests = seen["tests"].as_array().unwrap();
         assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
         for test in tests {
             assert_eq!(test["covers"], false, "{test}");
-            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+            let firewall = test["ruleId"]
+                .as_str()
+                .unwrap()
+                .starts_with("google-cloud.fw-no-public-");
+            assert_eq!(
+                test["lastCompleteRunAt"].is_string(),
+                folders_read || !firewall,
+                "{test}"
+            );
             assert_eq!(
                 test["partialReasons"],
                 json!(["missing_permission"]),
@@ -3940,7 +3978,7 @@ mod routes {
         assert_eq!(summary.listed, None);
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
-        assert_held_back_by_the_unreadable_project(&seen);
+        assert_held_back_by_the_unreadable_project(&seen, true);
 
         // A walk that listed every project says the other one is gone, and only that one.
         let left = || async {
@@ -4077,6 +4115,199 @@ mod routes {
             assert_eq!(to_read().await.len(), reads.len());
             assert!(!failures_counted().await);
         }
+
+        // An administrator leaves the other project out: no run reads it, every check says so with
+        // the reason, and nothing waits for it.
+        let member = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/exclusions",
+            access::current_member(&state, &operator),
+        )
+        .await
+        .ok()
+        .unwrap();
+        let walk = collect::projects(&incomplete, &config.scope).await;
+        let mut tx = pool.begin().await.unwrap();
+        exclusions::leave_out_found(
+            &mut tx,
+            &member,
+            &config,
+            &walk,
+            &std::collections::BTreeSet::from([format!("projects/{NEW_PROJECT}")]),
+            "Sandbox for training",
+        )
+        .await
+        .ok()
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(left().await, [NEW_PROJECT]);
+        assert_eq!(to_read().await, [PROJECT]);
+        let before = records().await;
+        // A run in progress listed its systems after it was left out: the next one ends that too.
+        sqlx::query(
+            "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at,
+                                      complete, completed_at)
+             VALUES ($1, 'google_cloud', $2 || '/Cloud SQL', 'system', statement_timestamp(), true,
+                     statement_timestamp())",
+        )
+        .bind(&workspace)
+        .bind(NEW_PROJECT)
+        .execute(&pool)
+        .await
+        .unwrap();
+        walked(&incomplete, claim().await).await;
+        assert_eq!(records().await, before);
+        // A folder it could not list may own a firewall policy above the project it read.
+        let firewall: String = sqlx::query_scalar(
+            "SELECT checks.status::text FROM live_connector_heads head
+             JOIN connector_check_records record USING (workspace_id, check_id)
+             JOIN checks ON (checks.workspace_id, checks.id) = (head.workspace_id, head.check_id)
+             WHERE head.workspace_id = $1 AND head.target_id = $2 AND record.rule_id = $3",
+        )
+        .bind(&workspace)
+        .bind(PROJECT)
+        .bind(crate::google_cloud::rules::NO_PUBLIC_SSH.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(firewall, "insufficient_evidence");
+        assert_eq!(left().await, [NEW_PROJECT]);
+        let listings: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM asset_syncs
+             WHERE workspace_id = $1 AND split_part(source, '/', 1) = $2",
+        )
+        .bind(&workspace)
+        .bind(NEW_PROJECT)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(listings, 0);
+        let connection = shown(&state, &config, &operator).await;
+        assert_eq!(connection["leftOut"][0]["projects"], json!([NEW_PROJECT]));
+        assert_eq!(connection["projects"].as_array().unwrap().len(), 1);
+        // The connection now reads another organization: what was left out of this one is not of it.
+        let other = Config {
+            workspace: workspace.clone(),
+            scope: Scope::Organization("999".into()),
+            credentials: config.credentials.clone(),
+            parameters: config.parameters.clone(),
+        };
+        let mut other_connection = pool.acquire().await.unwrap();
+        assert!(
+            exclusions::standing(&mut other_connection, &other)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        drop(other_connection);
+        assert_eq!(
+            shown(&state, &Arc::new(other), &operator).await["leftOut"],
+            json!([])
+        );
+        let silent: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM live_connector_heads head
+             JOIN connector_check_records record USING (workspace_id, check_id)
+             WHERE head.workspace_id = $1 AND head.target_id = $2
+               AND record.record::text NOT LIKE '%Sandbox for training%'",
+        )
+        .bind(&workspace)
+        .bind(PROJECT)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(silent, 0);
+
+        // Deleted or moved away, it is named as gone and counts as left out no more. A later walk
+        // that lists it says it is back.
+        for (walk, found, projects) in [
+            (&readable, false, json!([])),
+            (&incomplete, true, json!([NEW_PROJECT])),
+        ] {
+            walked(walk, claim().await).await;
+            let connection = shown(&state, &config, &operator).await;
+            assert_eq!(connection["leftOut"][0]["found"], found);
+            assert_eq!(connection["leftOut"][0]["projects"], projects);
+        }
+
+        // Read again, it is waited for at once, before any run has read it.
+        let request =
+            serde_json::from_value(json!({ "resource": format!("projects/{NEW_PROJECT}") }));
+        let _ = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/exclusions/remove",
+            exclusions::remove(
+                State(state.clone()),
+                Some(Extension(config.clone())),
+                operator.clone(),
+                Ok(Json(request.unwrap())),
+            ),
+        )
+        .await
+        .ok()
+        .unwrap();
+        assert!(left().await.is_empty());
+        assert_eq!(to_read().await, [NEW_PROJECT, PROJECT]);
+
+        // The folder that holds the last project is left out too. A folder it does not list could own
+        // a firewall policy above a project that is read, so that listing's failure is a gap of the
+        // run. Listed whole, nothing is left to read, and health says why.
+        let walk = collect::projects(&readable, &config.scope).await;
+        let mut tx = pool.begin().await.unwrap();
+        exclusions::leave_out_found(
+            &mut tx,
+            &member,
+            &config,
+            &walk,
+            &std::collections::BTreeSet::from(["folders/77".to_owned()]),
+            "Not in use",
+        )
+        .await
+        .ok()
+        .unwrap();
+        tx.commit().await.unwrap();
+        for (walk, reason) in [
+            (&refused, "missing_permission"),
+            (&readable, "everything_left_out"),
+        ] {
+            walked(walk, claim().await).await;
+            let (complete, health): (bool, String) = sqlx::query_as(
+                "SELECT run.complete, health.reason
+                 FROM google_cloud_runs run, connector_health_events health
+                 WHERE run.workspace_id = $1 AND health.workspace_id = $1
+                 ORDER BY run.id DESC, health.id DESC LIMIT 1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert!(!complete);
+            assert_eq!(health, reason);
+            // What a run could not list inside the folder is still known to be left out.
+            let connection = shown(&state, &config, &operator).await;
+            let folder = connection["leftOut"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["resource"] == "folders/77")
+                .unwrap();
+            assert_eq!(folder["projects"], json!([PROJECT]));
+        }
+        // Activity can say what was left out or read again, and why.
+        let named: Vec<String> = sqlx::query_scalar(
+            "SELECT excluded.resource FROM access_events event
+             JOIN google_cloud_exclusions excluded
+               ON (excluded.workspace_id, excluded.id::text) = (event.workspace_id, event.audit_item_id)
+             WHERE event.workspace_id = $1 AND event.kind LIKE 'google_cloud_exclusion_%'
+             ORDER BY event.occurred_at",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let new_project = format!("projects/{NEW_PROJECT}");
+        assert_eq!(named, [&new_project, &new_project, "folders/77"]);
     }
 
     #[tokio::test]
@@ -4103,12 +4334,12 @@ mod routes {
         assert!(!summary.complete());
         assert_eq!(summary.listed, None);
         let seen = google_cloud_coverage(&state, &config, &operator).await;
-        assert_held_back_by_the_unreadable_project(&seen);
+        assert_held_back_by_the_unreadable_project(&seen, false);
 
         // The run ends with no listing of the organization, and the tests read the same.
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
-        assert_held_back_by_the_unreadable_project(&seen);
+        assert_held_back_by_the_unreadable_project(&seen, false);
     }
 
     #[tokio::test]

@@ -55,7 +55,7 @@ use open_compliance_connectors::{
 };
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, framework_packs,
-    isms_registers, people_register, test_applicability, test_catalog,
+    isms_registers, left_out_resources, people_register, test_applicability, test_catalog,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,
@@ -108,6 +108,7 @@ use open_compliance_sophos_central::sophos_central;
 use open_compliance_supabase::supabase;
 use open_compliance_tailscale::tailscale;
 use open_compliance_tenable_vm::tenable_vm;
+use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel;
 use open_compliance_zendesk::zendesk;
 

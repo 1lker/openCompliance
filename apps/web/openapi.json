@@ -4217,6 +4217,98 @@
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
+    "/api/assets/{id}/tests": {
+      "put": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "decideAssetTests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideAssetTests"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The asset. The tests follow the decision from their next run; what they leave out never counts as passed and is listed on each result with the reason and who decided. Repeating the decision in force changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management, approval or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The asset can't be left out (`asset_always_tested`): its tests do not judge it on its own, or its source no longer lists it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & approval:workspace"
+      }
+    },
     "/api/audit-engagements": {
       "get": {
         "tags": [
@@ -17740,6 +17832,198 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/aws/organization/accounts": {
+      "post": {
+        "tags": [
+          "aws_connector::organization"
+        ],
+        "operationId": "addAwsOrganizationAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsOrganizationAccountsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What became of each account; those whose role opened are connected, and the next run, due now, reads them with the others",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsOrganizationAccountsAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or no external ID where the connection has none of its own",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace has no room for this many accounts (aws_account_limit_reached), an account or name was added meanwhile (aws_account_already_connected, aws_account_name_taken), the account belongs to no organization (aws_organization_not_in_use), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The accounts could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "AWS refused to list the organization or did not answer, or the connection's own role could not be assumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/aws/organization/accounts/find": {
+      "post": {
+        "tags": [
+          "aws_connector::organization"
+        ],
+        "operationId": "findAwsOrganizationAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The accounts of the organization; nothing is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsOrganizationAccounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account belongs to no organization (aws_organization_not_in_use), the credentials belong to another account (aws_account_mismatch), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "AWS refused the list, because the permission organizations:ListAccounts is missing or the account is neither the management account nor a delegated administrator (aws_organization_access_denied), AWS did not answer (aws_organization_unavailable), or the role could not be assumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/aws/runs": {
       "post": {
         "tags": [
@@ -18712,6 +18996,168 @@
           },
           "409": {
             "description": "The connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure/subscriptions": {
+      "post": {
+        "tags": [
+          "azure::subscriptions"
+        ],
+        "operationId": "addAzureSubscriptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureSubscriptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What became of each subscription; the server loads the connector again and reads the added ones with the others",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureSubscriptionsAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or more subscriptions than the setting holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server's environment names the subscriptions (connector_setting_set_by_environment), the connection changed meanwhile (connector_scope_changed), the connector is disconnected, or Azure refused its credential; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Azure did not answer with the whole list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure/subscriptions/find": {
+      "post": {
+        "tags": [
+          "azure::subscriptions"
+        ],
+        "operationId": "findAzureSubscriptions",
+        "responses": {
+          "200": {
+            "description": "The subscriptions the identity can read; nothing is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureFoundSubscriptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or Azure refused its credential (credential_refused, credential_unreadable); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Azure did not answer with the whole list",
             "content": {
               "application/json": {
                 "schema": {
@@ -24222,6 +24668,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/google-cloud/exclusions": {
+      "post": {
+        "tags": [
+          "google_cloud::exclusions"
+        ],
+        "operationId": "leaveOutGoogleCloudResources",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCloudExclusionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "They are left out; the next run, due now where a schedule is on, reads without them, and their last results stop counting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No resource, no reason, one that is too long, or more than a workspace may leave out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector does not read an organization for this workspace, or the organization does not list one of them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or Google refused its credential; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/google-cloud/exclusions/remove": {
+      "post": {
+        "tags": [
+          "google_cloud::exclusions"
+        ],
+        "operationId": "readGoogleCloudResourceAgain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCloudExclusionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "It is no longer left out; the next run, due now where a schedule is on, reads it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector does not read an organization for this workspace, or it is not left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/google-cloud/resources/find": {
+      "post": {
+        "tags": [
+          "google_cloud::exclusions"
+        ],
+        "operationId": "findGoogleCloudResources",
+        "responses": {
+          "200": {
+            "description": "The projects and folders of the organization; nothing is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudResources"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector does not read an organization for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or Google refused its credential (credential_refused, credential_unreadable); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/google-cloud/runs": {
       "post": {
         "tags": [
@@ -25537,7 +26216,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -25609,7 +26288,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -25681,7 +26360,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -25773,7 +26452,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -33889,6 +34568,239 @@
           },
           "404": {
             "description": "No Tenable VM connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/terraform": {
+      "get": {
+        "tags": [
+          "terraform::routes"
+        ],
+        "operationId": "readTerraformConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Terraform connection, required permissions, current check parameters, the organization, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerraformConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/terraform/runs": {
+      "post": {
+        "tags": [
+          "terraform::routes"
+        ],
+        "operationId": "runTerraformCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerraformOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerraformConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Terraform organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (terraform_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/terraform/schedule": {
+      "post": {
+        "tags": [
+          "terraform::routes"
+        ],
+        "operationId": "scheduleTerraformCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerraformScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerraformConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Terraform organization is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -66201,6 +67113,115 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/accounts": {
+      "get": {
+        "tags": [
+          "system_accounts"
+        ],
+        "operationId": "listSystemAccounts",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search an account, its name, email or roles, or its person's name or email.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "description": "`open` (default), `left`, `high_access`, `no_mfa`, `mfa_unknown`, `no_person` or `ended`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which accounts the list shows. Every filter but `ended` leaves out accounts whose access ended.",
+              "enum": [
+                "open",
+                "left",
+                "high_access",
+                "no_mfa",
+                "mfa_unknown",
+                "no_person",
+                "ended"
+              ]
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Only the accounts of this connected system.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 accounts.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 accounts of the connected systems, first those still open for someone who left, then by person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAccountPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Accounts could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/applicability-statements": {
       "get": {
         "tags": [
@@ -84387,7 +85408,7 @@
         },
         "responses": {
           "200": {
-            "description": "Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note",
+            "description": "Task closed by decision (or without proof while its connector is disconnected or its test passed with resources left out) with the note, or replayed with the same note",
             "content": {
               "application/json": {
                 "schema": {
@@ -110600,6 +111621,20 @@
             ],
             "description": "The Google administrator a roster decision is about: the primary email, else the user ID."
           },
+          "googleCloudExclusionReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why that project or folder was left out."
+          },
+          "googleCloudResource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project or folder left out of the Google Cloud connection, or read again: its name and\nits resource name (`projects/<project ID>` or `folders/<folder number>`)."
+          },
           "googleRosterDecision": {
             "type": [
               "string",
@@ -114828,6 +115863,7 @@
         "required": [
           "access",
           "asset",
+          "tests",
           "history"
         ],
         "properties": {
@@ -114842,6 +115878,17 @@
             "items": {
               "$ref": "#/components/schemas/AssetEvent"
             }
+          },
+          "tests": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetTests",
+                "description": "Whether the tests of its source judge it; null when it can't be left out of them."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -114872,7 +115919,7 @@
           },
           "event": {
             "type": "string",
-            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled or retired."
+            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again\nor retired."
           },
           "id": {
             "type": "string"
@@ -114935,6 +115982,27 @@
           "device",
           "system"
         ]
+      },
+      "AssetLeftOutOfTests": {
+        "type": "object",
+        "description": "Why a resource is left out of the tests, and who decided it.",
+        "required": [
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "AssetList": {
         "type": "object",
@@ -115144,6 +116212,26 @@
           "source": {
             "type": "string",
             "description": "The installation, customer or account inside the provider; empty when it has none."
+          }
+        }
+      },
+      "AssetTests": {
+        "type": "object",
+        "description": "Whether the tests of the asset's source judge it.",
+        "required": [
+          "leftOut"
+        ],
+        "properties": {
+          "leftOut": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetLeftOutOfTests",
+                "description": "The decision that leaves it out; null while it is tested."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -116140,7 +117228,7 @@
                 "items": {
                   "$ref": "#/components/schemas/RemediationClosureWithoutProof"
                 },
-                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected, oldest first."
+                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected or the test passed with resources left out, oldest first."
               }
             }
           }
@@ -118526,6 +119614,17 @@
           }
         }
       },
+      "AwsAccountOutcome": {
+        "type": "string",
+        "description": "What became of one picked account.",
+        "enum": [
+          "added",
+          "already_connected",
+          "not_in_organization",
+          "role_refused",
+          "unavailable"
+        ]
+      },
       "AwsAccountRequest": {
         "type": "object",
         "required": [
@@ -118566,6 +119665,21 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "AwsAccountResult": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "outcome"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/AwsAccountOutcome"
           }
         }
       },
@@ -118684,6 +119798,131 @@
         "properties": {
           "memberId": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "AwsOrganizationAccount": {
+        "type": "object",
+        "description": "One account of the organization.",
+        "required": [
+          "accountId",
+          "name",
+          "connected",
+          "active"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "False for an account that is suspended, closed or not yet active: its role cannot be read."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Whether the workspace reads the account already."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the organization gave the account."
+          }
+        }
+      },
+      "AwsOrganizationAccounts": {
+        "type": "object",
+        "description": "The accounts of the organization the connection's own account belongs to.",
+        "required": [
+          "access",
+          "accounts",
+          "placesLeft",
+          "roleName"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsOrganizationAccount"
+            }
+          },
+          "placesLeft": {
+            "type": "integer",
+            "description": "How many more accounts the workspace may add.",
+            "minimum": 0
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The role the connection itself reads with, offered as the role of the other accounts; null\nwhen it reads with an access key alone."
+          }
+        }
+      },
+      "AwsOrganizationAccountsAdded": {
+        "type": "object",
+        "description": "What became of each picked account, and the connection after it.",
+        "required": [
+          "access",
+          "results",
+          "connection"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/AwsConnection"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsAccountResult"
+            }
+          }
+        }
+      },
+      "AwsOrganizationAccountsRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountIds",
+          "roleName"
+        ],
+        "properties": {
+          "accountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts to add, each one the organization lists."
+          },
+          "externalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The external ID the roles' trust policies require. Left out, the connection's own is used,\nwhich only a connection that reads with a role has. It is stored and never returned."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Regions to read; left out or empty reads every Region enabled for each account."
+          },
+          "roleName": {
+            "type": "string",
+            "description": "The name of the read-only role, the same in every account; a path may come before it."
           },
           "workspaceId": {
             "type": "string"
@@ -120010,6 +121249,62 @@
           }
         }
       },
+      "AzureFoundSubscription": {
+        "type": "object",
+        "description": "One subscription the identity can read.",
+        "required": [
+          "subscriptionId",
+          "name",
+          "connected",
+          "enabled"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "Whether the tests read the subscription already."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "False for a subscription that is disabled or past due: the tests refuse it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureFoundSubscriptions": {
+        "type": "object",
+        "description": "The subscriptions of the connection's tenant the identity can read.",
+        "required": [
+          "access",
+          "subscriptions",
+          "placesLeft",
+          "canAdd"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canAdd": {
+            "type": "boolean",
+            "description": "False when the server's environment names the subscriptions, so the app cannot add one."
+          },
+          "placesLeft": {
+            "type": "integer",
+            "description": "How many more subscriptions the setting has room for.",
+            "minimum": 0
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureFoundSubscription"
+            }
+          }
+        }
+      },
       "AzureRun": {
         "type": "object",
         "required": [
@@ -120137,6 +121432,30 @@
           "not_enabled"
         ]
       },
+      "AzureSubscriptionOutcome": {
+        "type": "string",
+        "description": "What became of one picked subscription.",
+        "enum": [
+          "added",
+          "already_connected",
+          "not_readable"
+        ]
+      },
+      "AzureSubscriptionResult": {
+        "type": "object",
+        "required": [
+          "subscriptionId",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/AzureSubscriptionOutcome"
+          },
+          "subscriptionId": {
+            "type": "string"
+          }
+        }
+      },
       "AzureSubscriptionVerification": {
         "type": "object",
         "required": [
@@ -120168,6 +121487,40 @@
             "type": "string"
           }
         }
+      },
+      "AzureSubscriptionsAdded": {
+        "type": "object",
+        "description": "What became of each picked subscription. The server loads the connector again after a save, so\nthe connection lists the added ones a moment later.",
+        "required": [
+          "access",
+          "results"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureSubscriptionResult"
+            }
+          }
+        }
+      },
+      "AzureSubscriptionsRequest": {
+        "type": "object",
+        "required": [
+          "subscriptionIds"
+        ],
+        "properties": {
+          "subscriptionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "AzureTest": {
         "type": "object",
@@ -124380,7 +125733,8 @@
         "required": [
           "ruleId",
           "peopleList",
-          "applicability"
+          "applicability",
+          "leftOut"
         ],
         "properties": {
           "applicability": {
@@ -124393,6 +125747,13 @@
                 "type": "null"
               }
             ]
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutResource"
+            },
+            "description": "The resources a member had left out of the tests when the check ran, by name. None of them\ncounts as passed."
           },
           "peopleList": {
             "oneOf": [
@@ -127648,7 +129009,8 @@
           "not_stated",
           "not_in_use",
           "too_early",
-          "contradictory"
+          "contradictory",
+          "everything_left_out"
         ]
       },
       "ConnectorCoverageView": {
@@ -128037,6 +129399,7 @@
           "healthReason",
           "resources",
           "resourceName",
+          "partLeftOut",
           "secretReference",
           "previousSecretReference",
           "rotatedAt",
@@ -128122,6 +129485,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "partLeftOut": {
+            "type": "boolean",
+            "description": "Whether an administrator left out part of what `resources` name, as projects of a Google\nCloud organization, so that the connector does not read all of it."
           },
           "previousSecretReference": {
             "type": [
@@ -128224,6 +129591,7 @@
           "clerk",
           "doppler",
           "hetzner",
+          "terraform",
           "kubernetes",
           "sentry",
           "posthog",
@@ -136990,6 +138358,28 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideAssetTests": {
+        "type": "object",
+        "required": [
+          "tested"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is left out. Needed unless `tested` is true.",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "tested": {
+            "type": "boolean",
+            "description": "False leaves the asset out of the tests, true has it tested again."
           }
         },
         "additionalProperties": false
@@ -146428,6 +147818,9 @@
           "aws_account_mismatch",
           "aws_account_name_taken",
           "aws_assume_role_failed",
+          "aws_organization_access_denied",
+          "aws_organization_not_in_use",
+          "aws_organization_unavailable",
           "aws_region_missing",
           "aws_regions_unreadable",
           "aws_run_in_progress",
@@ -146615,6 +148008,7 @@
           "extension_notice_outside_initial_month",
           "extension_notification_date_required",
           "extension_reason_required",
+          "asset_always_tested",
           "test_gave_answer",
           "test_can_answer",
           "false_positive_already_decided",
@@ -147058,6 +148452,7 @@
           "clerk_run_in_progress",
           "doppler_run_in_progress",
           "hetzner_run_in_progress",
+          "terraform_run_in_progress",
           "kubernetes_run_in_progress",
           "sentry_run_in_progress",
           "posthog_run_in_progress",
@@ -155031,7 +156426,8 @@
           "health",
           "disconnected",
           "lastRun",
-          "projects"
+          "projects",
+          "leftOut"
         ],
         "properties": {
           "access": {
@@ -155066,6 +156462,13 @@
                 "type": "null"
               }
             ]
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudExclusion"
+            },
+            "description": "Organization scope: the projects and folders an administrator left out, each with a reason."
           },
           "projects": {
             "type": "array",
@@ -155133,6 +156536,82 @@
           "unavailable"
         ]
       },
+      "GoogleCloudExclusion": {
+        "type": "object",
+        "description": "A project or folder that is left out, as the connection shows it.",
+        "required": [
+          "resource",
+          "name",
+          "reason",
+          "addedBy",
+          "addedAt",
+          "projects",
+          "found"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "addedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "found": {
+            "type": "boolean",
+            "description": "False once a run listed the whole organization without it: it was deleted or moved away."
+          },
+          "name": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects left out for it: those the latest run found, or, before one did, those it held\nwhen it was left out. Where Google did not list all of them, those known before count too."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string",
+            "description": "`projects/<project ID>` or `folders/<folder number>`."
+          }
+        }
+      },
+      "GoogleCloudExclusionRequest": {
+        "type": "object",
+        "required": [
+          "resource"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleCloudExclusionsRequest": {
+        "type": "object",
+        "required": [
+          "resources",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why, at most 200 characters. Every check names it."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`projects/<project ID>` or `folders/<folder number>`, each one the organization lists."
+          }
+        },
+        "additionalProperties": false
+      },
       "GoogleCloudProject": {
         "type": "object",
         "required": [
@@ -155180,6 +156659,60 @@
           "reachable": {
             "type": "boolean",
             "description": "False when Google refused or could not answer the permission check."
+          }
+        }
+      },
+      "GoogleCloudResource": {
+        "type": "object",
+        "description": "One project or folder of the organization.",
+        "required": [
+          "resource",
+          "name",
+          "path",
+          "leftOut"
+        ],
+        "properties": {
+          "leftOut": {
+            "type": "boolean",
+            "description": "Whether it, or a folder above it, is left out already."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the folders above it, the outermost first."
+          },
+          "resource": {
+            "type": "string",
+            "description": "`projects/<project ID>` or `folders/<folder number>`."
+          }
+        }
+      },
+      "GoogleCloudResources": {
+        "type": "object",
+        "description": "The projects and folders of the organization.",
+        "required": [
+          "access",
+          "resources",
+          "complete"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False when Google did not list everything, so a project or folder may be missing."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudResource"
+            }
           }
         }
       },
@@ -168619,6 +170152,44 @@
           "version": {
             "type": "string",
             "description": "The newest release, such as `0.1.6`."
+          }
+        }
+      },
+      "LeftOutResource": {
+        "type": "object",
+        "description": "A resource a run did not test, with the decision it followed.",
+        "required": [
+          "assetId",
+          "name",
+          "service",
+          "region",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "description": "The product it belongs to, such as RDS."
           }
         }
       },
@@ -192265,9 +193836,11 @@
           "clerk_connection",
           "doppler_connection",
           "hetzner_connection",
+          "terraform_connection",
           "clerk_workspace",
           "doppler_workspace",
           "hetzner_workspace",
+          "terraform_workspace",
           "kubernetes_connection",
           "sentry_connection",
           "posthog_connection",
@@ -200093,7 +201666,7 @@
       },
       "RemediationClosureWithoutProof": {
         "type": "object",
-        "description": "A connector remediation task closed without proof while its connector was disconnected,\nshown alongside the failed check in auditor engagement views and handoffs.",
+        "description": "A connector remediation task closed without proof while its connector was disconnected or its\ntest passed with resources left out, shown alongside the failed check in auditor engagement views and handoffs.",
         "required": [
           "taskId",
           "failureCheckId",
@@ -200138,6 +201711,14 @@
           },
           "reason": {
             "type": "string"
+          },
+          "resourcesLeftOutAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the test began to pass with resources left out of it, for a task closed because of that."
           },
           "taskId": {
             "type": "string"
@@ -200369,6 +201950,14 @@
             "format": "date-time",
             "description": "For a task closed without proof while its connector was disconnected, the disconnect\ntimestamp recorded at closure (preserved even if the connector reconnects later)."
           },
+          "closedResourcesLeftOutAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For a task closed without proof because its test passed with resources left out of it, when\nthat began."
+          },
           "closureNote": {
             "type": [
               "string",
@@ -200524,6 +202113,14 @@
               "null"
             ],
             "description": "The check's connector provider (`github` for GitHub checks); absent for self-reported\nchecks, checks without a recorded provider, and findings."
+          },
+          "resourcesLeftOutAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For an open task whose test passed since with resources left out of it: when that began. No\nrun proved the fix, so the task may be closed without proof."
           },
           "ruleId": {
             "type": [
@@ -208082,6 +209679,15 @@
           }
         }
       },
+      "RoleReach": {
+        "type": "string",
+        "description": "`high` where the system's own role model says it can change everything or who has access, `usual`\nwhere it names a role that cannot, and `unknown` where the system states no role, or a name is\nall there is, such as a group. A name never settles it, however it reads.",
+        "enum": [
+          "high",
+          "usual",
+          "unknown"
+        ]
+      },
       "RoleRequest": {
         "type": "object",
         "required": [
@@ -210649,7 +212255,7 @@
                 "items": {
                   "$ref": "#/components/schemas/RemediationClosureWithoutProof"
                 },
-                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected, oldest first."
+                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected or the test passed with resources left out, oldest first."
               }
             }
           }
@@ -218343,6 +219949,265 @@
         },
         "additionalProperties": false
       },
+      "SystemAccount": {
+        "type": "object",
+        "description": "One account in one connected system.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "displayName",
+          "email",
+          "person",
+          "severalPeople",
+          "roles",
+          "reach",
+          "mfa",
+          "lastActivity",
+          "state",
+          "firstListedAt",
+          "lastListedAt",
+          "endedAt"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "What the system calls the account."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The first read that found it blocked, or no longer listed. Null while it is open, and when it\nwas already blocked at the first read, because nobody saw when that happened."
+          },
+          "firstListedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The first read that listed it, which says nothing about when it was created."
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastActivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastListedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mfa": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether two-factor sign-in is on; null when the system does not say."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SystemAccountPerson",
+                "description": "Whose account it is; null when it matches nobody in the directory, or more than one person."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/RoleReach"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles and groups the system states; empty when it states none."
+          },
+          "severalPeople": {
+            "type": "boolean",
+            "description": "Whether it matches more than one person, so it is not said whose it is."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SystemAccountState"
+          }
+        }
+      },
+      "SystemAccountPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "accounts",
+          "sources",
+          "summary",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccount"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccountSource"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SystemAccountSummary"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accounts matching the filters."
+          }
+        }
+      },
+      "SystemAccountPerson": {
+        "type": "object",
+        "description": "The directory person an account belongs to.",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "leftOn"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day they left; null while they work here."
+          }
+        }
+      },
+      "SystemAccountSource": {
+        "type": "object",
+        "description": "A connected system and how current its accounts are here.",
+        "required": [
+          "provider",
+          "readAt",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "boolean",
+            "description": "Whether the latest attempt read nothing. The accounts shown are then those of `readAt`."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the shown accounts were read; null when none were read through this connection yet."
+          }
+        }
+      },
+      "SystemAccountState": {
+        "type": "string",
+        "description": "Whether an account still works.",
+        "enum": [
+          "open",
+          "blocked",
+          "closed"
+        ]
+      },
+      "SystemAccountSummary": {
+        "type": "object",
+        "description": "Counts over every account of the list, before any filter. All but `ended` leave out accounts\nwhose access ended.",
+        "required": [
+          "open",
+          "left",
+          "highAccess",
+          "noMfa",
+          "mfaUnknown",
+          "noPerson",
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "highAccess": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mfaUnknown": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "noMfa": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "noPerson": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "TailscaleConnection": {
         "type": "object",
         "required": [
@@ -220289,6 +222154,473 @@
           }
         }
       },
+      "TerraformAdministrator": {
+        "type": "object",
+        "description": "One person or token account that owns or administers the organization.",
+        "required": [
+          "userId",
+          "name",
+          "owner",
+          "teams",
+          "serviceAccount"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": "boolean",
+            "description": "Whether they are in the owners team."
+          },
+          "serviceAccount": {
+            "type": "boolean",
+            "description": "The account behind a team's API token, which is not counted as a person."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The teams that give them these rights."
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformAssessment": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "reason",
+          "failingResources",
+          "workspaces",
+          "unmatchedNames",
+          "administrators"
+        ],
+        "properties": {
+          "administrators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformAdministrator"
+            },
+            "description": "Owners and admins; empty for the other tests."
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "failingResources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailingResource"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TerraformOutcome"
+          },
+          "reason": {
+            "type": "string",
+            "description": "What the run found, or why it could not read the source."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "unmatchedNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of production workspaces and projects that match nothing the token sees; empty for\nthe other tests."
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformWorkspaceResult"
+            },
+            "description": "Production workspaces with their result; empty for the other tests."
+          }
+        }
+      },
+      "TerraformConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "target",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "organization",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Terraform organization configured."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "organization": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformOrganization",
+                "description": "What the latest run read of the organization itself; null before a run read it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/TerraformParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Terraform organization the connection reads, as host and name."
+          }
+        }
+      },
+      "TerraformOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformOrganization": {
+        "type": "object",
+        "description": "The organization as the latest run read it.",
+        "required": [
+          "ssoEnabled",
+          "visibleWorkspaces"
+        ],
+        "properties": {
+          "ssoEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether SAML single sign-on is on; null when Terraform did not say."
+          },
+          "visibleWorkspaces": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many workspaces the token's team can see; null when they were not all read.",
+            "minimum": 0
+          }
+        }
+      },
+      "TerraformOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "TerraformParameters": {
+        "type": "object",
+        "required": [
+          "productionWorkspaces",
+          "productionProjects",
+          "maxAdmins"
+        ],
+        "properties": {
+          "maxAdmins": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "productionProjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productionWorkspaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TerraformPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run was allowed under the permission; null before the first run, or when\nthe run could not tell."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "TerraformRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "results"
+        ],
+        "properties": {
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerraformRunFailure",
+                "description": "Why the run failed before reading endpoints; null when the token was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TerraformOutcome"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerraformRunResult"
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/TerraformRunTrigger"
+          }
+        }
+      },
+      "TerraformRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach Terraform.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "TerraformRunResult": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/TerraformAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          }
+        }
+      },
+      "TerraformRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "TerraformSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "TerraformScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformWorkspaceResult": {
+        "type": "object",
+        "description": "Per-workspace result of the approval test.",
+        "required": [
+          "workspaceId",
+          "name",
+          "project",
+          "standing"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/TerraformWorkspaceStanding"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TerraformWorkspaceStanding": {
+        "type": "string",
+        "description": "What the approval test established for one production workspace.",
+        "enum": [
+          "needs_approval",
+          "applies_automatically",
+          "runs_locally",
+          "not_reported"
+        ]
+      },
       "TestApplicability": {
         "type": "object",
         "description": "What was decided about a test, newest first.",
@@ -220452,6 +222784,10 @@
             "$ref": "#/components/schemas/TestRuleVersion",
             "description": "What the version this release runs checks and how its outcomes are decided."
           },
+          "hasPastRuns": {
+            "type": "boolean",
+            "description": "Present and true when runs are recorded although the state is `never_run`: none of them gives the\ntest a result now, as when the only account it read was removed."
+          },
           "howToFix": {
             "type": "string"
           },
@@ -220526,7 +222862,7 @@
       },
       "TestDetachedControl": {
         "type": "object",
-        "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
+        "description": "A control the workspace adopted from a starter entry whose automated rule is this one, whose\ncurrent revision no longer names it.",
         "required": [
           "controlId",
           "title",
@@ -220548,7 +222884,7 @@
       },
       "TestIntendedControl": {
         "type": "object",
-        "description": "A control whose current revision names the rule as the one that checks it, before any\nresult is pinned to it.",
+        "description": "A control the rule checks, before any result is pinned to it: its current revision names the\nrule, or it was adopted from a starter entry that names the rule among its connector tests.",
         "required": [
           "controlId",
           "title",
@@ -220566,7 +222902,7 @@
           },
           "ruleVersion": {
             "type": "string",
-            "description": "The rule version the control names."
+            "description": "The rule version the control, or its starter entry, names."
           },
           "title": {
             "type": "string"
@@ -220938,6 +223274,7 @@
         "required": [
           "entry",
           "applicability",
+          "leftOut",
           "runs",
           "controls",
           "intendedControls",
@@ -220982,7 +223319,14 @@
             "items": {
               "$ref": "#/components/schemas/TestIntendedControl"
             },
-            "description": "Controls whose current revision names this rule, whether or not it has run."
+            "description": "Controls this rule checks, by their current revision or their starter entry's connector\ntests, whether or not it has run."
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutResource"
+            },
+            "description": "The resources the results of `entry` left out because a member decided so, by name. None of\nthem counts as passed."
           },
           "nextAfter": {
             "type": [

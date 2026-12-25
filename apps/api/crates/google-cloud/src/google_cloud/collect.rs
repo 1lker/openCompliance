@@ -14,6 +14,7 @@ use super::{
         LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone, log_window_bounds, normalize_enum_upper,
         normalize_token_lower,
     },
+    exclusions::{Exclusion, LeftOut, LeftOutProjects},
     source::{
         APP_ENGINE, BACKUP_DR, BIGQUERY, CLOUD_FUNCTIONS, CLOUD_FUNCTIONS_V1, CLOUD_KMS,
         CLOUD_RUN_V1, CLOUD_RUN_V2, COMPUTE, CONTAINER, ESSENTIAL_CONTACTS, Fetch, IAM, LOGGING,
@@ -66,8 +67,27 @@ pub struct Project {
 pub struct Projects {
     pub projects: Vec<Project>,
     pub gaps: Vec<SourceError>,
-    /// The organization and every folder the walk reached; empty for listed projects.
+    /// The organization and every folder the walk reached; empty for listed projects. A folder left
+    /// out is one of them: a firewall policy it owns can apply to a project that is read.
     pub containers: Vec<String>,
+    /// Why folders may be missing from `containers`.
+    pub(crate) folder_gaps: Vec<SourceError>,
+    /// The folders the walk reached.
+    pub(crate) folders: Vec<Folder>,
+    /// What an administrator left out and the walk found, with the projects that go unread for it.
+    pub(crate) left_out: Vec<LeftOut>,
+    /// What an administrator left out and the organization no longer lists: deleted, or moved away.
+    pub(crate) missing: Vec<Exclusion>,
+}
+
+/// A folder of the organization.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Folder {
+    /// Its resource name, such as `folders/77`.
+    pub(crate) resource: String,
+    pub(crate) name: String,
+    /// The folders and the organization above it, nearest first.
+    pub(crate) above: Vec<String>,
 }
 
 /// Extracts the numeric project number from Resource Manager v3 `Project.name`
@@ -118,6 +138,18 @@ fn valid_folder_name(raw: &str) -> Option<&str> {
 /// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/get
 /// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/list
 pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
+    projects_leaving_out(fetch, scope, &[]).await
+}
+
+/// [`projects`] without the projects and folders of the organization that `exclusions` name. The
+/// walk still lists them, so that what goes unread has a name. A listing that fails inside one is a
+/// gap all the same: a folder it hides can own a firewall policy that applies to a project that is
+/// read, and nobody would see that the policy is missing.
+pub(crate) async fn projects_leaving_out(
+    fetch: &impl Fetch,
+    scope: &Scope,
+    exclusions: &[Exclusion],
+) -> Projects {
     let mut result = Projects::default();
     match scope {
         Scope::Projects(ids) => {
@@ -147,8 +179,9 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
         Scope::Organization(organization) => {
             let root = format!("organizations/{organization}");
             let mut visited_folders: BTreeSet<String> = BTreeSet::from([root.clone()]);
-            let mut parents = vec![(root.clone(), vec![root])];
-            while let Some((parent, chain)) = parents.pop() {
+            let mut left_out = LeftOutProjects::new(exclusions);
+            let mut parents = vec![(root.clone(), vec![root], Vec::new())];
+            while let Some((parent, chain, excluded)) = parents.pop() {
                 let projects = list_all(
                     fetch,
                     &format!("{RESOURCE_MANAGER}/projects?parent={parent}"),
@@ -156,22 +189,27 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     TokenScope::ReadOnly,
                 )
                 .await;
-                result.gaps.extend(projects.gaps);
+                let mut gaps = projects.gaps;
                 for item in projects
                     .items
                     .iter()
                     .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
                 {
                     match project(item) {
-                        Some(project) => result.projects.push(Project {
-                            ancestors: Some(chain.clone()),
-                            ..project
-                        }),
-                        None => {
-                            if !result.gaps.contains(&SourceError::Unavailable) {
-                                result.gaps.push(SourceError::Unavailable);
+                        Some(project) => {
+                            let own = left_out.find(&format!("projects/{}", project.id));
+                            if own.is_none() && excluded.is_empty() {
+                                result.projects.push(Project {
+                                    ancestors: Some(chain.clone()),
+                                    ..project
+                                });
+                            } else {
+                                for index in excluded.iter().copied().chain(own) {
+                                    left_out.add(index, project.clone());
+                                }
                             }
                         }
+                        None => gaps.push(SourceError::Unavailable),
                     }
                 }
                 let folders = list_all(
@@ -181,7 +219,7 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     TokenScope::ReadOnly,
                 )
                 .await;
-                result.gaps.extend(folders.gaps);
+                let mut folder_gaps = folders.gaps;
                 let mut seen_children = BTreeSet::new();
                 for item in folders
                     .items
@@ -189,9 +227,7 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
                 {
                     let Some(folder) = item["name"].as_str().and_then(valid_folder_name) else {
-                        if !result.gaps.contains(&SourceError::Unavailable) {
-                            result.gaps.push(SourceError::Unavailable);
-                        }
+                        folder_gaps.push(SourceError::Unavailable);
                         continue;
                     };
                     if !seen_children.insert(folder.to_owned()) {
@@ -207,9 +243,34 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     }
                     let mut above = vec![folder.to_owned()];
                     above.extend(chain.iter().cloned());
-                    parents.push((folder.to_owned(), above));
+                    let mut excluded = excluded.clone();
+                    excluded.extend(left_out.find(folder));
+                    result.folders.push(Folder {
+                        resource: folder.to_owned(),
+                        name: item["displayName"]
+                            .as_str()
+                            .map(str::trim)
+                            .filter(|name| !name.is_empty())
+                            .unwrap_or(folder)
+                            .to_owned(),
+                        above: chain.clone(),
+                    });
+                    parents.push((folder.to_owned(), above, excluded));
                 }
+                gaps.extend(folder_gaps.iter().copied());
+                add_gaps(&mut result.folder_gaps, folder_gaps);
+                if !gaps.is_empty() {
+                    for index in excluded {
+                        left_out.cut_short(index);
+                    }
+                }
+                add_gaps(&mut result.gaps, gaps);
             }
+            // Only a walk that listed everything, and found something, can say what is gone.
+            if result.gaps.is_empty() && !(result.projects.is_empty() && left_out.is_empty()) {
+                result.missing = left_out.missing();
+            }
+            result.left_out = left_out.finish();
             result.containers = visited_folders.into_iter().collect();
             result.projects.sort_by(|a, b| a.id.cmp(&b.id));
             result.projects.dedup_by(|a, b| a.id == b.id);
@@ -301,6 +362,9 @@ pub struct Snapshot {
     /// The hierarchical firewall policies of the folders and the organization above the project;
     /// None when the organization walk did not find them.
     pub(crate) hierarchical_firewall_policies: Option<Listing>,
+    /// Why folders of the organization may be missing from the run's walk, and with them the
+    /// firewall policies they own.
+    pub(crate) folder_gaps: Vec<SourceError>,
     pub(crate) sql_instances: Listing,
     // Essential Eight shared project resources.
     pub(crate) backup_vaults: Listing,
@@ -374,6 +438,7 @@ impl Snapshot {
             firewalls: Listing::default(),
             network_firewall_policies: Listing::default(),
             hierarchical_firewall_policies: None,
+            folder_gaps: Vec::new(),
             sql_instances: Listing::default(),
             backup_vaults: Listing::default(),
             backup_plans: Listing::default(),
@@ -452,6 +517,8 @@ pub struct AncestorPolicies {
     /// Every container of the organization walk: any of them can own a firewall policy that
     /// is attached above another one's projects.
     containers: Vec<String>,
+    /// Why a container may be missing from them.
+    folder_gaps: Vec<SourceError>,
 }
 
 impl AncestorPolicies {
@@ -464,10 +531,11 @@ impl AncestorPolicies {
         read
     }
 
-    /// Remembers where the run's walk went, before its projects are read. A walk that stopped
-    /// short is reported by the run itself, which then counts no test as covered.
+    /// Remembers where the run's walk went, before its projects are read, and which folders it may
+    /// have missed: a firewall policy one of them owns goes unseen.
     pub(crate) fn walked(&mut self, listed: &Projects) {
         self.containers.clone_from(&listed.containers);
+        self.folder_gaps.clone_from(&listed.folder_gaps);
     }
 
     /// The hierarchical firewall policies attached to any of `ancestors`, wherever in the
@@ -518,13 +586,18 @@ impl AncestorPolicies {
     }
 }
 
-fn extend_listing(target: &mut Listing, page: Listing) {
-    target.items.extend(page.items);
-    for gap in page.gaps {
-        if !target.gaps.contains(&gap) {
-            target.gaps.push(gap);
+/// Adds each of `gaps` that `target` does not name yet.
+fn add_gaps(target: &mut Vec<SourceError>, gaps: Vec<SourceError>) {
+    for gap in gaps {
+        if !target.contains(&gap) {
+            target.push(gap);
         }
     }
+}
+
+fn extend_listing(target: &mut Listing, page: Listing) {
+    target.items.extend(page.items);
+    add_gaps(&mut target.gaps, page.gaps);
     for entry in page.unreachable {
         if !target.unreachable.contains(&entry) {
             target.unreachable.push(entry);
@@ -1837,6 +1910,7 @@ pub async fn snapshot(
         firewalls,
         network_firewall_policies,
         hierarchical_firewall_policies,
+        folder_gaps: ancestors_read.folder_gaps.clone(),
         sql_instances,
         backup_vaults,
         backup_plans,

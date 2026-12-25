@@ -29,6 +29,7 @@ export function TestOwnerFact({
   access,
   ruleId,
   owner,
+  hasControls = false,
   onChanged,
   onReload,
   onAccessChange,
@@ -36,6 +37,8 @@ export function TestOwnerFact({
   access: WorkspaceAccess;
   ruleId: string;
   owner: TestOwner | null;
+  /** The page lists controls the test checks, though none of them gives it an owner. */
+  hasControls?: boolean;
   onChanged: (owner: TestOwner | null) => void;
   onReload: () => void;
   onAccessChange: (error?: ApiError) => void;
@@ -67,7 +70,7 @@ export function TestOwnerFact({
     </Text>
   ) : owner?.source === "chosen" && owner.chosenBy ? (
     <Text type="supporting" color="secondary">{t("tests.chosenBy", { name: personName(owner.chosenBy) })}</Text>
-  ) : !owner ? (
+  ) : !owner && !hasControls ? (
     <Text type="supporting" color="secondary">{t("tests.noControls")}</Text>
   ) : null;
 

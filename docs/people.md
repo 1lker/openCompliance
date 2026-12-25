@@ -14,6 +14,17 @@ You can also use **Add person**, or **Import from CSV** in the page's menu on a 
 
 A person's side panel has **Open full record**: what they still owe, and the accounts the newest access review of each system lists for them, also after they left.
 
+## See every account in one list
+
+**People > Accounts** lists the accounts people hold in your connected systems: whose each one is, its role, whether two-factor sign-in (MFA) is on, and when its access ended. It covers the systems an access review can read ([Access reviews](access-reviews.md)). Open Compliance reads them once a day; when a read fails, the page says which system it was and it is tried again within the hour.
+
+- **Whose it is.** An account belongs to a person by the workspace member it is linked to or by its email. When it matches nobody, or more than one person, the page says so and does not guess.
+- **What a system does not say.** A second factor or a role that a system does not report shows as unknown. **High access** appears only for roles whose reach the system itself documents, never because of a name such as "admin".
+- **Person left** marks an account that is still open for someone who left.
+- **Access ended** lists accounts the system reports as blocked, and accounts a complete read no longer finds. The date is that of the first read that saw it, so access may have ended up to a day earlier. A failed read never closes an account.
+
+An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person.
+
 ## Follow new hires
 
 **New hires** gives everyone who starts one checklist. People who already worked for you when the source was first read are not listed. Use **Add new hire** for someone your source does not list.
@@ -35,7 +46,7 @@ A departure comes from your source of people, or from **Mark left** in the menu 
 
 **Confirm removals** in the leaver's side panel confirms several systems at once, with one day and one reference. Choose the systems in the form; none is chosen for you. Each keeps its own confirmation, so a wrong one is withdrawn alone. To attach a file as proof, confirm that system from its own menu.
 
-**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing to check**, never as removed on time.
+**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. When a system's leaver test runs for the first time, after a new connection or an update that adds the test, the system appears on every departure recorded before, also a finished one or one that read **Nothing to check**. It counts as late when that first run comes after the deadline, and as overdue until a complete run finds no active account or you confirm the removal. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing to check**, never as removed on time.
 
 If the departure was a mistake, use **Undo departure** on the person's page or in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.
 
