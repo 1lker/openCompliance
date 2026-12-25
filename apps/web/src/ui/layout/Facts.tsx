@@ -54,6 +54,8 @@ export type FactsProps = {
    * A fact whose value is empty (`null`, `undefined`, `false` or blank text) is not rendered and the facts close up.
    */
   placement?: "page" | "pane" | "strip" | "peek" | "stack";
+  /** Every value is a short figure: a `"peek"` list keeps its labels beside the values below 640 px, however long a label is. */
+  hasFigures?: boolean;
   "aria-label"?: string;
   items?: readonly FactItem[];
   children?: ReactNode;
@@ -257,6 +259,7 @@ function pairWordDoesNotFit(root: Element): boolean {
  */
 export function Facts({
   placement: requestedPlacement = "page",
+  hasFigures = false,
   "aria-label": ariaLabel,
   items,
   children,
@@ -332,7 +335,7 @@ export function Facts({
       if (root.getBoundingClientRect().width <= 0) return;
       const shown = root.getAttribute(LABELS_TOP_ATTRIBUTE);
       root.removeAttribute(LABELS_TOP_ATTRIBUTE);
-      const misfit = pairWordDoesNotFit(root) || (narrow && (asPanelCard ? identifierWraps(root) : labelColumnTooWide(root)));
+      const misfit = pairWordDoesNotFit(root) || (narrow && !hasFigures && (asPanelCard ? identifierWraps(root) : labelColumnTooWide(root)));
       if (shown !== null) root.setAttribute(LABELS_TOP_ATTRIBUTE, shown);
       setPairsMisfit(misfit);
     };
@@ -347,7 +350,7 @@ export function Facts({
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [pairs, hasFacts, narrow, asPanelCard]);
+  }, [pairs, hasFacts, narrow, asPanelCard, hasFigures]);
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
   // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a

@@ -535,7 +535,6 @@ function IncidentFormDrawerBody({
       />
       <TextArea
         label={t("description")}
-        labelTooltip={t("initialIndicatorsScopeAndSummaryOfWhat")}
         value={draft.description}
         onChange={(value) => { setDraft((current) => ({ ...current, description: value })); clearField("description"); }}
         onBlur={() => blurText("description")}
@@ -628,7 +627,6 @@ function IncidentFormDrawerBody({
       </FieldPair>
       <DateTimeField
         label={t("detected")}
-        description={t("whenTheIncidentWasFirstDetectedUTC")}
         value={draft.detectedAt}
         onChange={(value) => { setDraft((current) => ({ ...current, detectedAt: value })); clearField("detectedAt"); }}
         onBlur={() => blurDateTime("detectedAt", t("detectedTime"), true)}
@@ -637,7 +635,6 @@ function IncidentFormDrawerBody({
       />
       <DateTimeField
         label={t("reported")}
-        description={t("whenTheIncidentWasReportedInternallyUTC")}
         value={draft.reportedAt}
         onChange={(value) => { setDraft((current) => ({ ...current, reportedAt: value })); clearField("reportedAt"); }}
         onBlur={() => blurDateTime("reportedAt", t("reportedTime"), true)}

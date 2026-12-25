@@ -374,7 +374,6 @@ export default function StatementControlCatalog({
             }}
             selectAllLabel={tc("selectAll")}
             compactFilters
-            liveSearch
             search={catalog.search}
             onSearch={catalog.setSearch}
             searchLabel={t("searchControls")}

@@ -291,6 +291,7 @@
     "tailscale": "サインインしてTailscaleを表示",
     "auth0": "サインインしてAuth0を表示",
     "personio": "サインインしてPersonioを表示",
+    "hibob": "サインインしてHiBobを表示",
     "oci": "サインインしてOCIを表示",
     "anthropic": "サインインしてAnthropicを表示",
     "openai": "サインインしてOpenAIを表示",

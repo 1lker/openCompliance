@@ -240,7 +240,6 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
         <EmptyState
           variant="first-use"
           headingLevel={2}
-          hint={t("policies.emptyHint")}
           action={<ActionLink href={workspaceHref("policies")} label={t("policies.open")} />}
         >
           {t("policies.empty")}

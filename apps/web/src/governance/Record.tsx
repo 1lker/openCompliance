@@ -14,6 +14,7 @@ import { riskRecordHref } from "../risk-register/route";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, Page, PageFailure, TextLink, TightStack } from "../ui/layout";
+import { RecordText, RecordTexts } from "../ui/layout/RecordTexts";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -109,20 +110,18 @@ function Contents({ record, full, shared, access }: { access: WorkspaceAccess; r
   const expected: readonly LinkGroup[] = process ? ["assets"] : ["controls", "risks"];
   const linkTitle = (key: LinkGroup) => key === "assets" ? g("process.systems") : key === "controls" || key === "risks" ? t(key) : g(key);
   const block = (key: string, label: string, children: ReactNode) => full
-    ? <Region key={key} title={label}>{children}</Region>
+    ? <RecordText key={key} label={label}>{children}</RecordText>
     : <PeekBlock key={key} title={label}>{children}</PeekBlock>;
   const text = (key: string, value?: string | null) => value && block(key, g(key), <WrittenText>{value}</WrittenText>);
-  return <>
+  const words = <>
     {record.kind === "obligation" && <>
       {block("requirement", t("requirement"), <WrittenText>{record.requirement ?? ""}</WrittenText>)}
       {text("exclusionReason", d?.exclusionReason)}
     </>}
     {process && <>
-      {full && block("targets", g("process.targets"), <TargetTiles record={record} />)}
       {block("impact", g("process.impact"), <WrittenText>{d?.impact ?? ""}</WrittenText>)}
       {d?.workaround && block("workaround", g("process.workaround"), <WrittenText>{d.workaround}</WrittenText>)}
-      {/* With none, the panel at the top of the page already says so. */}
-      {!shared && (!full || Boolean(record.exercises?.length)) && block("exercises", g("process.exercises"), <ProcessExercises record={record} />)}
+      {!shared && !full && block("exercises", g("process.exercises"), <ProcessExercises record={record} />)}
     </>}
     {record.kind === "ai_system" && <>
       {text("purpose", record.purpose)}
@@ -134,9 +133,19 @@ function Contents({ record, full, shared, access }: { access: WorkspaceAccess; r
       </TightStack>)}
       {text("oversight", d?.oversight)}
     </>}
+  </>;
+  const linked = <>
     {full && !shared && !process && <FrameworkRequirements access={access} controls={links.controls} />}
     {!shared && linkGroups.map(key => (expected.includes(key) || links[key].length > 0)
       && block(key, linkTitle(key), <Links links={links[key]} type={key} />))}
+  </>;
+  if (!full) return <>{words}{linked}</>;
+  return <>
+    {process && <Region title={g("process.targets")}><TargetTiles record={record} /></Region>}
+    <RecordTexts>{words}</RecordTexts>
+    {/* With none, the panel at the top of the page already says so. */}
+    {process && !shared && Boolean(record.exercises?.length) && <Region title={g("process.exercises")}><ProcessExercises record={record} /></Region>}
+    {!shared && <Region title={g("linkedRecords")}><RecordTexts>{linked}</RecordTexts></Region>}
   </>;
 }
 

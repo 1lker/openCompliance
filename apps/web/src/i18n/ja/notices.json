@@ -38,8 +38,8 @@
     "retest_ready": "修正が検証されました。再テストできます: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "その後、Trust Center にはフレームワークの名前だけが表示されます。",
-    "trust_center_proof_expired": "現在、Trust Center にはフレームワークの名前だけが表示されます。",
+    "trust_center_proof_expiring": "その後、Trust Center ではこのフレームワークは名前だけが表示され、ステータスは表示されません。",
+    "trust_center_proof_expired": "現在、Trust Center ではこのフレームワークは名前だけが表示され、ステータスは表示されません。",
     "backup_overdue": "理由はサーバーで「docker compose logs backup」を実行すると確認できます。"
   },
   "mention": {

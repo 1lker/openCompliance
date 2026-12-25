@@ -163,7 +163,7 @@ export default function ExceptionForm({
           )}
         </FormSection>
       )}
-      <FormSection title={t("risks.basics")} description={renewsExceptionId ? t("exceptions.renewHint") : t("exceptions.acceptHint")}>
+      <FormSection title={t("risks.basics")}>
       <PersonPicker access={access} role="operator" label={t("exceptions.exceptionOwner")} value={ownerMemberId}
         onChange={(value) => { setOwner(value); clear("owner"); }}
         onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isDisabled={busy}

@@ -6,7 +6,10 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { LastLoaded, RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
+import { useEvidenceExport } from "../evidence-archive/useEvidenceExport";
+import { packListName } from "../framework-packs/frameworkFamilies";
 import { FrameworkOutcome } from "../framework-packs/FrameworkOutcome";
+import type { PackSummary } from "../framework-packs/transport";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
@@ -224,10 +227,13 @@ function RoleFacts({ profile, reviews }: { profile: GdprProfile | null; reviews:
 export default function GdprOverview({
   access,
   framework,
+  pack,
   notMetHref,
 }: {
   access: WorkspaceAccess;
   framework: GdprFramework;
+  /** The framework as its page names it, for the evidence export. */
+  pack: PackSummary;
   notMetHref: string;
 }) {
   const { t } = useTranslation("privacy");
@@ -236,6 +242,7 @@ export default function GdprOverview({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [editing, setEditing] = useState(false);
+  const evidenceExport = useEvidenceExport(access, { kind: "framework", pack, name: packListName(pack) });
   const canEdit = access.workspaceId !== "demo" && meets(access, "program_management:workspace");
   const save = useMutation({
     mutationFn: (input: GdprProfileInput) => updateGdprProfile(access, input),
@@ -257,29 +264,37 @@ export default function GdprOverview({
   return (
     <Page
       type="register"
-      secondaryActions={canEdit && data ? (
-        <Button
-          label={data.profile ? t("gdpr.edit") : t("gdpr.record")}
-          variant="secondary"
-          onClick={() => {
-            save.reset();
-            setEditing(true);
-          }}
-        />
-      ) : undefined}
-      facts={data ? <RoleFacts profile={data.profile} reviews={data.reviews} /> : undefined}
-      overlays={(
-        <OverlayPresence value={editing && data ? data : null}>
-          {(opened) => (
-            <GdprRoleDrawer
-              profile={opened.profile}
-              busy={save.isPending}
-              error={saveError}
-              onSave={(input) => save.mutate(input)}
-              onClose={() => setEditing(false)}
+      secondaryActions={(
+        <>
+          {evidenceExport.button}
+          {canEdit && data && (
+            <Button
+              label={data.profile ? t("gdpr.edit") : t("gdpr.record")}
+              variant="secondary"
+              onClick={() => {
+                save.reset();
+                setEditing(true);
+              }}
             />
           )}
-        </OverlayPresence>
+        </>
+      )}
+      facts={data ? <RoleFacts profile={data.profile} reviews={data.reviews} /> : undefined}
+      overlays={(
+        <>
+          {evidenceExport.dialog}
+          <OverlayPresence value={editing && data ? data : null}>
+            {(opened) => (
+              <GdprRoleDrawer
+                profile={opened.profile}
+                busy={save.isPending}
+                error={saveError}
+                onSave={(input) => save.mutate(input)}
+                onClose={() => setEditing(false)}
+              />
+            )}
+          </OverlayPresence>
+        </>
       )}
       notice={data && query.isError ? (
         <PageFailure

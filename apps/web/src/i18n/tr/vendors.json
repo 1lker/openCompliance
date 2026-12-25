@@ -333,12 +333,9 @@
   "signalsLoadFailed": "Herkese açık sinyaller yüklenemedi.",
   "addDomain": "Alan adı ekle",
   "readAgain": "Yeniden oku",
-  "signalsHint": "Tedarikçiye sormadan herkesin dışarıdan edinebileceği bilgiler. Okunma zamanlarıyla birlikte gösterilen bu bilgiler bir güvenlik puanı oluşturmaz.",
+  "signalsHint": "Herkese açık bilgiler, güvenlik puanı değil",
   "noDomainsListed": "Listelenen alan adı yok",
   "endedWithoutDomain": "Bu tedarikçiyle ilişki sona ermeden önce alan adı eklenmemiş.",
-  "addDomainHint": "E-posta korumasını, web sitesinin sunduğu TLS bilgilerini ve security.txt dosyasını okumak için tedarikçinin alan adını ekleyin.",
-  "openTheVendorSTrustPage": "Tedarikçinin güven sayfasını aç",
-  "trustPageHint": "Kayıt yok. Güven veya güvenlik sayfasını eklemek için tedarikçi ayrıntılarını düzenleyin.",
   "addDomainFailed": "Alan adı eklenemedi. Tekrar deneyin.",
   "addAndRead": "Ekle ve oku",
   "enterADomain": "Alan adı girin.",
@@ -484,7 +481,6 @@
   "unknown": "Bilinmiyor",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Tedarikçi inceleme anketi",
   "printAnswer": "Yanıt türü: {{type}}",
   "printChoices": "Yanıt türü: {{type}} · Seçenekler: {{choices}}",
@@ -696,10 +692,9 @@
     "showAll": "Tümünü göster ({{value}})",
     "noneSince": "Doğrulanmış değişiklik yok. Karşılaştırmanın başlangıcı:",
     "lastRead": "Son okuma:",
-    "someUnread": "Bazı sinyaller okunmadı.",
     "securityTxtNotCompared": "{{domain}} için security.txt karşılaştırılmadı.",
     "pageUnread": "Okunamayan güvenlik sayfası:",
-    "notCompared": "Henüz her sinyalin karşılaştırılacak daha önceki bir okuması yok.",
+    "notCompared": "Bazı sinyallerin karşılaştırılacak önceki okuması yok.",
     "breachOn": "İhlal tarihi",
     "expiredOn": "Bitiş tarihi",
     "found": "Bulunma tarihi",
@@ -751,5 +746,9 @@
       "failed": "{{provider}} uygulamaları son çalıştırmada okunamadı. Sonraki çalıştırma yeniden dener.",
       "not_read_yet": "Sonraki {{provider}} çalıştırması uygulama listesini okur."
     }
-  }
+  },
+  "signalsMetLead": "{{total}} sinyalden {{met}} tanesi karşılanıyor.",
+  "signalsNotMet": "Karşılanmayan: {{names}}.",
+  "signalsPartlyUnread": "Bazı sinyaller okunmadı",
+  "signalNotRead": "Okunmadı"
 }

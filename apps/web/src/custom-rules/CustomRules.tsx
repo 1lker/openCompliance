@@ -260,9 +260,9 @@ export default function CustomRules({
           : <RegionSkeleton label={t("rules.loading")} rows={3} />
       ) : page.rules.length === 0 && catalog.page === 1 ? (
         catalog.searched
-          ? <OcEmptyState variant="no-results" hint={t("rules.noMatchesHint")}>{t("rules.noMatches")}</OcEmptyState>
+          ? <OcEmptyState variant="no-results">{t("rules.noMatches")}</OcEmptyState>
           : archived
-            ? <EmptyState isCompact headingLevel={3} title={t("rules.noRetired")} description={t("rules.retiredHint")} />
+            ? <EmptyState isCompact headingLevel={3} title={t("rules.noRetired")} />
             : (
             <EmptyState
               isCompact

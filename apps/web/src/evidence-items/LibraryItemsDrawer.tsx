@@ -56,7 +56,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
       onMissing={showMissing}
     >
       {hasOffers ? (
-        <FormSection title={t("evidence.evidenceItems")} description={t("evidence.chooseTheItemsThisControlShouldList")}>
+        <FormSection title={t("evidence.evidenceItems")}>
         {hasUpdates && (
           <Text as="p" color="secondary">
             {t("evidence.applyingAnUpdatedItemRecordsItsNewText")}
@@ -85,11 +85,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
         </CheckboxList>
         </FormSection>
       ) : (
-        <EmptyState
-          variant="first-use"
-          placement="region"
-          hint={t("evidence.allOfferedItemsHaveAlreadyBeenApplied")}
-        >
+        <EmptyState variant="first-use" placement="region">
           {t("evidence.noLibraryItemsLeftToReview")}
         </EmptyState>
       )}
