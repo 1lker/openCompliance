@@ -1119,7 +1119,6 @@
     "couldNotLoadThisConnector": "このコネクタを読み込めませんでした",
     "schedule": "スケジュール",
     "onRequest": "リクエスト時",
-    "latestRun": "直近の実行",
     "testsDetail": "テスト",
     "openOnTests": "「テスト」で開く",
     "enterAWholeNumberFrom1To": "1～{{limit}}の整数を入力してください。",

@@ -1119,7 +1119,6 @@
     "couldNotLoadThisConnector": "Could not load this connector",
     "schedule": "Schedule",
     "onRequest": "On request",
-    "latestRun": "Latest run",
     "testsDetail": "Tests",
     "openOnTests": "Open on Tests",
     "enterAWholeNumberFrom1To": "Enter a whole number from 1 to {{limit}}.",

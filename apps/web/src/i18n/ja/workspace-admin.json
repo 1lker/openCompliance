@@ -690,7 +690,6 @@
     "connection": "接続",
     "schedule": "スケジュール",
     "off": "オフ",
-    "latest": "直近の実行",
     "noRun": "未実行",
     "next": "次回の実行",
     "stopped": "停止",

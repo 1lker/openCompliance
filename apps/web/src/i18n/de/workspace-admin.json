@@ -690,7 +690,6 @@
     "connection": "Verbindung",
     "schedule": "Zeitplan",
     "off": "Aus",
-    "latest": "Letzter Lauf",
     "noRun": "Noch kein Lauf",
     "next": "Nächster Lauf",
     "stopped": "Angehalten",

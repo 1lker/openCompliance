@@ -12,7 +12,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-1-5);
+  gap: var(--spacing-2) var(--spacing-1-5);
   min-inline-size: 0;
 }
 /* The control after the pills wraps with them, as one more pill of the same line. */
@@ -64,7 +64,7 @@
   padding-inline: 0;
   background: none;
 }
-/* A menu or a person picker in a pill is the pill: it adds no edge or height, and its touch target reaches past it. */
+/* A menu, a link or a person picker in a pill adds no edge or height to it; its touch target reaches past it. */
 .oc-lead-facts .astryx-button,
 .oc-lead-facts .oc-owner-field {
   position: relative;
@@ -77,9 +77,16 @@
   box-shadow: none;
   font-weight: var(--font-weight-normal);
 }
-.oc-lead-facts .oc-owner-field > button {
+.oc-lead-facts :is(button, a[href]) {
+  position: relative;
+  min-inline-size: 0;
   min-block-size: 0;
+}
+.oc-lead-facts .oc-owner-field > button {
   padding: 0;
+}
+.oc-lead-facts .oc-owner-field .oc-person {
+  padding-block: calc(var(--spacing-0-5) / 2);
 }
 .oc-fact-pills-more {
   position: relative;
@@ -103,11 +110,21 @@
 }
 @media (pointer: coarse), (width < 40rem) {
   .oc-fact-pills-more::after,
-  .oc-lead-facts .astryx-button::after {
+  .oc-lead-facts :is(button, a[href])::after {
     content: "";
     position: absolute;
     inset-inline: calc(-1 * var(--spacing-1));
-    inset-block: min(0px, calc((100% - var(--spacing-11)) / 2));
+    /* Past the pill's own padding, to halfway between two rows: the areas of two rows meet and never overlap. */
+    inset-block: calc(-1 * var(--spacing-2));
+  }
+  .oc-fact-pills-more::after {
+    inset-block: calc(-1 * var(--spacing-1));
+  }
+  /* An arrow alone is narrow: it takes a finger's width, on the height of the pill's one line. */
+  .oc-lead-facts .oc-inline-row > .astryx-button[aria-label] {
+    min-inline-size: var(--spacing-11);
+    block-size: var(--spacing-6);
+    min-block-size: 0;
   }
 }
 /* On a phone the main action takes the width its menu and Copy link leave. */

@@ -690,7 +690,6 @@
     "connection": "Connection",
     "schedule": "Schedule",
     "off": "Off",
-    "latest": "Latest run",
     "noRun": "No run yet",
     "next": "Next run",
     "stopped": "Stopped",

@@ -690,7 +690,6 @@
     "connection": "Verbinding",
     "schedule": "Planning",
     "off": "Uit",
-    "latest": "Laatste uitvoering",
     "noRun": "Nog geen uitvoering",
     "next": "Volgende uitvoering",
     "stopped": "Gestopt",

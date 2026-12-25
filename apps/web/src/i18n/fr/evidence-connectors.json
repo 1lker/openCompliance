@@ -1134,7 +1134,6 @@
     "couldNotLoadThisConnector": "Impossible de charger ce connecteur",
     "schedule": "Planification",
     "onRequest": "Sur demande",
-    "latestRun": "Dernière exécution",
     "testsDetail": "Tests",
     "openOnTests": "Ouvrir dans Tests",
     "enterAWholeNumberFrom1To": "Saisissez un entier compris entre 1 et {{limit}}.",

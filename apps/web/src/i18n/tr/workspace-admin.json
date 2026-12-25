@@ -690,7 +690,6 @@
     "connection": "Bağlantı",
     "schedule": "Zamanlama",
     "off": "Kapalı",
-    "latest": "Son çalıştırma",
     "noRun": "Henüz çalıştırılmadı",
     "next": "Sonraki çalıştırma",
     "stopped": "Durduruldu",

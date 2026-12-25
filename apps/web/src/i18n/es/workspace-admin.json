@@ -700,7 +700,6 @@
     "connection": "Conexión",
     "schedule": "Programación",
     "off": "Desactivado",
-    "latest": "Última ejecución",
     "noRun": "Aún no hay ejecuciones",
     "next": "Próxima ejecución",
     "stopped": "Detenido",
