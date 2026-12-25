@@ -23,8 +23,10 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import ImportDetailsDrawer from "./ImportDetailsDrawer";
 import LibraryAnswerDrawer from "./LibraryAnswerDrawer";
 import { OriginName } from "./AnswerSource";
+import UndoImportDialog from "./UndoImportDialog";
 import { questionnaireKeys, refreshAnswers } from "./queries";
 import { questionnairesHref, questionnairesSearch, type QuestionnaireRoute } from "./route";
 import { archiveAnswer, listAnswers, type QuestionnaireAnswer } from "./transport";
@@ -39,7 +41,8 @@ function AnswerAge({ entry }: { entry: QuestionnaireAnswer }) {
 /**
  * DESIGN.md pattern 1 (register list) with pattern 11 (confirm): the answer library, one row per approved answer
  * (the question, the answer as the muted line, who an imported one was given to, when it was given or last changed), searched by words in either. A row opens the
- * answer to edit; its menu also archives it, after a confirmation.
+ * answer to edit; its menu also archives it, after a confirmation. On an imported answer the menu corrects the import's
+ * customer and date, and undoes the whole import.
  */
 export default function AnswerLibrary({
   access,
@@ -56,6 +59,8 @@ export default function AnswerLibrary({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [editing, setEditing] = useState<QuestionnaireAnswer | null>(null);
+  const [correcting, setCorrecting] = useState<QuestionnaireAnswer | null>(null);
+  const [undoing, setUndoing] = useState<QuestionnaireAnswer | null>(null);
   const [archiving, setArchiving] = useState<QuestionnaireAnswer | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
@@ -136,7 +141,10 @@ export default function AnswerLibrary({
             label={t("questionnaires.actions")}
             items={[
               { label: t("questionnaires.edit"), onClick: () => setEditing(entry) },
+              ...(entry.origin?.importId ? [{ label: t("questionnaires.import.editDetails"), onClick: () => setCorrecting(entry) }] : []),
               { label: t("questionnaires.archive"), variant: "destructive", onClick: () => { setArchiveError(""); setArchiving(entry); } },
+              ...(entry.origin?.importId
+                ? [{ label: t("questionnaires.import.undo"), variant: "destructive" as const, onClick: () => setUndoing(entry) }] : []),
             ]}
           />
         )}
@@ -194,6 +202,13 @@ export default function AnswerLibrary({
           />
         )}
       </OverlayPresence>
+      <OverlayPresence value={correcting}>
+        {({ origin }) => origin?.importId && (
+          <ImportDetailsDrawer access={access} importId={origin.importId} origin={origin} onClose={() => setCorrecting(null)}
+            onAuthFailure={onAccessChange} />
+        )}
+      </OverlayPresence>
+      <UndoImportDialog access={access} entry={undoing} onClose={() => setUndoing(null)} onAuthFailure={onAccessChange} />
       <ConfirmDialog
         isOpen={archiving !== null}
         title={t("questionnaires.archiveConfirm")}

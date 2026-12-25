@@ -2094,9 +2094,10 @@ ol.oc-rows {
   --oc-row-column-size: 7.5rem;
 }
 
-/* A person who can be changed in the row: the name and the selector's chevron. The place keeps room for a long surname. */
+/* A person who can be changed in the row: the name and the selector's chevron. The place keeps room for a surname
+   of about 14 letters on one line (Karaosmanoğlu, Schwarzenberger). */
 .oc-list-row-column[data-size="owner"] {
-  --oc-row-column-size: 10.5rem;
+  --oc-row-column-size: 15rem;
 
   min-inline-size: 8.75rem;
 }

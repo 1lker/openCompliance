@@ -1,13 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
-import { ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { personInSentence, ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { awaitsSubmission, coveredBeforeAnswer, type EvidenceRequest, type RequestAttempt } from "./evidenceRequestTransport";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
-import { ContentStack, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineRow, Region, TightStack, Timeline, TimelineEntry } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
@@ -60,10 +59,10 @@ export function EvidenceRequestStatus({ request }: { request: EvidenceRequest })
 }
 
 /** A review decision in the status kit: an acceptance or follow-up is a disposition; a return or rejection ends that submission. */
-function ReviewDecision({ decision, reviewer }: { decision: Review["decision"]; reviewer?: string }) {
-  if (decision === "returned") return <LifecycleText kind="evidence_request" state="returned" detail={reviewer} />;
-  if (decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" detail={reviewer} />;
-  return <DispositionText disposition={decision} reviewer={reviewer} />;
+function ReviewDecision({ decision }: { decision: Review["decision"] }) {
+  if (decision === "returned") return <LifecycleText kind="evidence_request" state="returned" />;
+  if (decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" />;
+  return <DispositionText disposition={decision} />;
 }
 
 export function ReviewFacts({ review }: { review: Review }) {
@@ -71,7 +70,7 @@ export function ReviewFacts({ review }: { review: Review }) {
   return (
     <TightStack>
       <InlineRow>
-        <ReviewDecision decision={review.decision} reviewer={review.reviewedBy?.displayName} />
+        <ReviewDecision decision={review.decision} />
         {review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
       </InlineRow>
       <RecordedBy label={t("reviewed")} person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />
@@ -115,38 +114,37 @@ export function RequestHistory({ request, canDownload, level, bare = false }: {
   const changes = changesOf(request);
   if (!history.length && !changes.length) return null;
   const list = (
-    <Rows kind="log" aria-label={t("requestHistory")}>
+    <Timeline aria-label={t("requestHistory")}>
       {history.map(({ submission, review }) => (
-        <ListItem key={`attempt-${submission.attempt}`}
-          label={<Text dir="auto">{submission.evidence.title}</Text>}
-          description={(
-            <TightStack>
-              <SubmittedBy submission={submission} />
-              <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} hideControlRevision />
-              <ReviewFacts review={review} />
-            </TightStack>
-          )} />
+        <TimelineEntry key={`attempt-${submission.attempt}`} title={<bdi>{submission.evidence.title}</bdi>}
+          icon="oc:evidence"
+          status={<Text type="supporting" color="secondary">{t("submitted")}</Text>}
+          at={<DateText value={submission.submittedAt} withTime />}
+          by={[submission.submittedBy
+            ? <Person key="by" person={submission.submittedBy} inline />
+            : <bdi key="by">{personInSentence(submission.submittedByMemberId)}</bdi>]}>
+          <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} hideControlRevision />
+          <ReviewFacts review={review} />
+        </TimelineEntry>
       ))}
       {changes.map((entry, index) => entry.kind === "reassigned" ? (
-        <ListItem key={`reassigned-${index}`}
-          label={<Text dir="auto">{t("reassignedFrom1To2", { value: entry.change.from.displayName, second: entry.change.to.displayName })}</Text>}
-          description={(
-            <TightStack>
-              <Person person={entry.change.reassignedBy} secondary={t("reassigned1", { value: formatDateTime(entry.change.reassignedAt) })} inline />
-              <WrittenText as="p">{entry.change.reason}</WrittenText>
-            </TightStack>
-          )} />
+        <TimelineEntry key={`reassigned-${index}`}
+          title={<bdi>{t("reassignedFrom1To2", { value: entry.change.from.displayName, second: entry.change.to.displayName })}</bdi>}
+          icon="oc:factOwner"
+          at={<DateText value={entry.change.reassignedAt} withTime />}
+          by={[<Person key="by" person={entry.change.reassignedBy} inline />]}>
+          <WrittenText as="p">{entry.change.reason}</WrittenText>
+        </TimelineEntry>
       ) : (
-        <ListItem key={`due-${index}`}
-          label={<>{t("dueDateChangedFrom")} <DateText value={entry.change.fromDueOn} /> {t("to")} <DateText value={entry.change.toDueOn} /></>}
-          description={(
-            <TightStack>
-              <Person person={entry.change.changedBy} secondary={t("changed1", { value: formatDateTime(entry.change.changedAt) })} inline />
-              <WrittenText as="p">{entry.change.reason}</WrittenText>
-            </TightStack>
-          )} />
+        <TimelineEntry key={`due-${index}`}
+          title={<>{t("dueDateChangedFrom")} <DateText value={entry.change.fromDueOn} /> {t("to")} <DateText value={entry.change.toDueOn} /></>}
+          icon="oc:factDate"
+          at={<DateText value={entry.change.changedAt} withTime />}
+          by={[<Person key="by" person={entry.change.changedBy} inline />]}>
+          <WrittenText as="p">{entry.change.reason}</WrittenText>
+        </TimelineEntry>
       ))}
-    </Rows>
+    </Timeline>
   );
   if (bare) return list;
   const effectiveLevel = level ?? subsectionLevel;

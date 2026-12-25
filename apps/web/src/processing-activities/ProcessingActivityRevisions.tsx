@@ -151,7 +151,7 @@ function RevisionEntry({
 
   return (
     <TimelineEntry
-      icon={revision.revision === 1 ? "oc:add" : "oc:draft"}
+      icon={revision.revision === 1 ? "oc:add" : revision.change === "reviewed" ? "oc:inReview" : "oc:draft"}
       title={t("processing.revisionEvent", {
         number: formatInlineCount(revision.revision),
         change: processingActivityChangeLabel(revision.change),
