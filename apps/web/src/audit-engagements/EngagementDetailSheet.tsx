@@ -1587,6 +1587,7 @@ export function EngagementDetailSheet({
             selectionLabel={currentFeedback.label}
             activeDrawer={currentFeedback.mode}
             onClose={() => setActiveFeedback(null)}
+            onAskFollowUp={() => setActiveFeedback({ ...currentFeedback, mode: "follow_up" })}
             onCommitted={(kind, recordedDisposition) => {
               refreshLedger();
               refreshDetail();

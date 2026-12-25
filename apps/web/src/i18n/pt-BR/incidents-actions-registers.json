@@ -1426,7 +1426,7 @@
   "treatmentPlanItems": "Itens do plano de tratamento",
   "riskAcceptance": "Aceitação do risco",
   "withdrawnBy": "Retirado por",
-  "riskOwnerAcceptance": "Aceitação pelo responsável pelo risco",
+  "riskOwnerAcceptance": "Assinatura do responsável pelo risco",
   "iso27001RiskAssessmentSnapshot": "Captura da avaliação de riscos da ISO 27001 ({{value}})",
   "couldNotFreezeTheRiskAssessmentSnapshot": "Não foi possível congelar a captura de avaliação de risco. Tente novamente.",
   "freezeRiskAssessmentSnapshot": "Congelar a captura de avaliação de risco",
