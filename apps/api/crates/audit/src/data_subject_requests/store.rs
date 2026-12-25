@@ -3383,24 +3383,25 @@ pub async fn remove_kept_account(
         .map_err(errors::database_unavailable)?;
     } else {
         for statement in [
-            format!("UPDATE system_account_history entry
-             SET erased_person_id = run.person_id
-             FROM system_account_history kept,
-                  ({SHARED_ACCOUNTS}) AS run
-             WHERE entry.workspace_id = $1 AND kept.workspace_id = $1
-               AND (kept.provider, kept.account_key) = (entry.provider, entry.account_key)
-               AND run.accounts->'past' @> to_jsonb(kept.id)
-               AND entry.account IS NOT NULL AND entry.erased_person_id IS NULL
-               AND (entry.provider, entry.account_key) IN (
-                   SELECT provider, account_key FROM system_accounts
-                   WHERE workspace_id = $1 AND 'listed:' || id = $3
-                   UNION ALL
-                   SELECT provider, account_key FROM system_account_history
-                   WHERE workspace_id = $1 AND 'past:' || id = $3)
-               AND (run.accounts->'past' @> to_jsonb(entry.id)
-                    -- A change of roles since the erasure began another entry of the same login.
-                    OR (entry.first_read_at > run.recorded_at
-                        AND (entry.account, entry.email) IS NOT DISTINCT FROM (kept.account, kept.email)))"),
+            format!(
+                "WITH known AS (
+                     SELECT 'listed' AS list, id, provider, account_key, account, email, linked_members
+                     FROM system_accounts WHERE workspace_id = $1 AND 'listed:' || id = $3
+                     UNION ALL
+                     SELECT 'past', id, provider, account_key, account, email, linked_members
+                     FROM system_account_history WHERE workspace_id = $1 AND 'past:' || id = $3)
+                 UPDATE system_account_history entry SET erased_person_id = run.person_id
+                 FROM known, ({SHARED_ACCOUNTS}) AS run
+                 WHERE entry.workspace_id = $1
+                   AND (entry.provider, entry.account_key) = (known.provider, known.account_key)
+                   AND run.accounts->known.list @> to_jsonb(known.id)
+                   AND entry.account IS NOT NULL AND entry.erased_person_id IS NULL
+                   AND (run.accounts->'past' @> to_jsonb(entry.id)
+                        -- An erasure from before there was a history names none, and a change of roles
+                        -- since began another entry of the same login.
+                        OR (entry.account, entry.email, entry.linked_members)
+                           IS NOT DISTINCT FROM (known.account, known.email, known.linked_members))"
+            ),
             "DELETE FROM system_accounts account
              WHERE workspace_id = $1 AND (closed_at IS NOT NULL OR superseded_at IS NOT NULL)
                AND $2::bigint IS NOT NULL
