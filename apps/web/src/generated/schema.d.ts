@@ -30001,6 +30001,16 @@ export interface components {
             testerMemberId: string;
             title: string;
         };
+        /** @description Which list of known exploited vulnerabilities the register is compared with. */
+        ExploitedList: {
+            /** @description CISA was not asked for two weeks, so later additions can be missing. */
+            isOld: boolean;
+            /**
+             * Format: date-time
+             * @description When CISA released it; null when this server has no list, and nothing was compared.
+             */
+            releasedAt: string | null;
+        };
         ExportAccessReview: {
             memberId: string;
             workspaceId: string;
@@ -35361,6 +35371,15 @@ export interface components {
             status: string | null;
             /** Format: int64 */
             userId: number;
+        };
+        /** @description A CVE that the CISA catalogue lists as exploited in attacks. */
+        KnownExploited: {
+            /**
+             * Format: date
+             * @description The day CISA added it to the catalogue.
+             */
+            addedOn: string;
+            cveId: string;
         };
         KubernetesAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -54453,6 +54472,8 @@ export interface components {
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
+            /** @description The CVEs that the title, the external key and the references name. */
+            cveIds: string[];
             /** Format: double */
             cvssScore: number | null;
             cvssVector: string | null;
@@ -54466,6 +54487,8 @@ export interface components {
             foundAt: string;
             id: string;
             importBatchId: string | null;
+            /** @description Those of them that the CISA catalogue lists as exploited in attacks, the earliest first. */
+            knownExploited: components["schemas"]["KnownExploited"][];
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner is still an active operator in this workspace. Sent to operators only. */
             ownerActive?: boolean;
@@ -54508,6 +54531,7 @@ export interface components {
         VulnerabilityDetail: {
             acceptances: components["schemas"]["VulnerabilityAcceptance"][];
             access: components["schemas"]["Member"];
+            exploitedList: components["schemas"]["ExploitedList"];
             falsePositiveProposals: components["schemas"]["FalsePositiveProposal"][];
             /** @description Up to 30 history entries, newest first. */
             history: components["schemas"]["VulnerabilityHistoryEntry"][];
@@ -54625,6 +54649,7 @@ export interface components {
         VulnerabilityImportSource: "scanner_import" | "penetration_test";
         VulnerabilityPage: {
             access: components["schemas"]["Member"];
+            exploitedList: components["schemas"]["ExploitedList"];
             /** @description Whether another page follows under the active search, filters and sort. */
             hasMore: boolean;
             nextBefore: string | null;
@@ -54707,6 +54732,11 @@ export interface components {
             inProgress: number;
             /** Format: int64 */
             open: number;
+            /**
+             * Format: int64
+             * @description Open or in progress, and known to be exploited in attacks.
+             */
+            openExploited: number;
             /** Format: int64 */
             openPastDue: number;
             /** Format: int64 */
@@ -140839,8 +140869,16 @@ export interface operations {
                 ownerMemberId?: string;
                 foundFrom?: string;
                 foundTo?: string;
-                /** @description Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency. */
-                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency";
+                /**
+                 * @description Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.
+                 *     A vulnerability without a CVE is in neither answer, and without a list none is.
+                 */
+                exploited?: boolean;
+                /**
+                 * @description Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency
+                 *     or exploited_first.
+                 */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first";
                 /** @description 1-based page number; cannot be combined with before. */
                 page?: string;
             };
@@ -141092,8 +141130,10 @@ export interface operations {
                 foundFrom?: string;
                 /** @description As on the list */
                 foundTo?: string;
+                /** @description As on the list */
+                exploited?: boolean;
                 /** @description Order of the rows, as on the list */
-                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency";
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first";
                 /** @description What stands between the cells: comma (default) or semicolon */
                 separator?: "comma" | "semicolon";
             };
