@@ -1017,7 +1017,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       overlays={overlays}
     >
       <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
-        periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
+        periodUnavailable={periodUnavailable} failed={readinessFailed}
         onRetry={() => void readiness.refetch()} onReadOn={readOn} />
       {reading?.period?.startsOn && (
         <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} canOpenControls={canOpenControls} />

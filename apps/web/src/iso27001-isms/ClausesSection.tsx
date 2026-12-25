@@ -1,6 +1,5 @@
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -8,8 +7,11 @@ import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
-import { TightStack, Facts, FoldedRows, InlineFacts, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { Facts, InlineFacts, ListRow, RowGoEnd, Rows, TightStack } from "../ui/layout";
+import { AsideSection, AsideSections } from "../ui/layout/AsideSection";
 import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
+import { TextLink } from "../ui/layout/TextLink";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import Objectives, { OBJECTIVES_HEADING_ID } from "./Objectives";
@@ -97,6 +99,11 @@ function viewRoute(register: string | null) {
   return { section: "clauses" as const, register, page: 0, peek: null, q: null, state: null };
 }
 
+/** A register's size; an empty one says so in words, so a bare zero never reads as an all-clear. */
+function recordCount(count: number | undefined): number | string | undefined {
+  return count === 0 ? translate("clauseNoneYet") : count;
+}
+
 function rowId(clause: string, view: string) {
   return `isms-clause-${clause}-${view}`;
 }
@@ -119,6 +126,7 @@ export default function ClausesSection({
   const { t } = useTranslation("incidents-actions-registers");
   const register = canManageObjectives && isOneOf(kinds, route.register) ? route.register : null;
   const view = register ?? (route.register === OBJECTIVES_VIEW ? OBJECTIVES_VIEW : null);
+  const isNarrow = useIsNarrow();
   const objectivesQuery = useQuery(ismsObjectivesQuery(access, true));
 
   // A view opened from a row, or left through its way back, replaces what the tab shows: focus follows to the new
@@ -171,7 +179,7 @@ export default function ClausesSection({
         title={registers[kind].label}
         href={iso27001Href(viewRoute(kind))}
         onActivate={() => open(kind, id)}
-        status={<RowGoEnd count={links.find(link => link.view === "iso27001-register" && link.section === kind)?.count} />}
+        status={<RowGoEnd count={recordCount(links.find(link => link.view === "iso27001-register" && link.section === kind)?.count)} />}
       />
     );
   }
@@ -185,7 +193,7 @@ export default function ClausesSection({
           title={t(`link_${link.label}`, { defaultValue: link.label })}
           href={clauseLinkHref(clause.clause, link)}
           onActivate={section ? () => onNavigate({ section }) : undefined}
-          status={<RowGoEnd count={link.count} />}
+          status={<RowGoEnd count={recordCount(link.count)} />}
         />
       );
     });
@@ -201,7 +209,7 @@ export default function ClausesSection({
           title={t("informationSecurityObjectives62")}
           href={iso27001Href(viewRoute(OBJECTIVES_VIEW))}
           onActivate={() => open(OBJECTIVES_VIEW, id)}
-          status={<RowGoEnd count={objectivesQuery.data?.length} />}
+          status={<RowGoEnd count={recordCount(objectivesQuery.data?.length)} />}
         />,
       );
     }
@@ -209,48 +217,43 @@ export default function ClausesSection({
   }
 
   return (
-    <>
+    <AsideSections>
       {clauses.map((clause) => {
         const title = t("clause", { clause: clause.clause, title: t(`clause${clause.clause}`, { defaultValue: clause.title }) });
         const rows = clauseRows(clause);
         const pending = clauseMetricFacts(clause.metrics.filter(needsAction));
         const facts = clauseMetricFacts(clause.metrics.filter(metric => !needsAction(metric)));
         return (
-          <Region
+          <AsideSection
             key={clause.clause}
             title={title}
-            meta={clause.readinessState ? (
-              <InlineRow as="span">
-                <ReadinessText state={clause.readinessState} size="supporting" />
+            state={clause.readinessState ? (
+              <>
+                <ReadinessText state={clause.readinessState} />
                 {clause.readinessState === "not_met" && (
-                  <Link
+                  <TextLink
                     href={packHref(ISO27001_PACK_KEY, clause.clause)}
-                    type="inherit"
-                    color="inherit"
                     label={t("viewRequirementOfClause", { clause: clause.clause })}
                   >
-                    {t("viewRequirement")}</Link>
+                    {t("viewRequirement")}</TextLink>
                 )}
-              </InlineRow>
+              </>
             ) : undefined}
-            description={pending.length > 0 ? (
-              <InlineFacts items={pending.map(fact => `${fact.label}: ${fact.value}`)} />
+            facts={pending.length + facts.length > 0 ? (
+              isNarrow
+                ? <InlineFacts items={[...pending, ...facts].map((fact) => `${fact.label}: ${fact.value}`)} />
+                : <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={[...pending, ...facts]} />
             ) : undefined}
           >
-            {facts.length > 0 && (
-              <FoldedRows label={t("liveMetrics")}>
-                <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={facts} />
-              </FoldedRows>
-            )}
             {rows.length > 0 && <Rows kind="links" aria-label={t("clauseRecords", { clause: clause.clause })}>{rows}</Rows>}
-          </Region>
+          </AsideSection>
         );
       })}
       {canManageObjectives && otherRegisters.length > 0 && (
-        <Region title={t("annexARegisters")}>
+        <AsideSection title={t("annexARegisters")}>
           <Rows kind="links" aria-label={t("annexARegisters")}>{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
-        </Region>
+        </AsideSection>
       )}
-    </>
+    </AsideSections>
   );
 }

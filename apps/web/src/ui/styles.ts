@@ -28,6 +28,7 @@ import "./overlay/panel.css";
 import "./layout/outcome-panel.css";
 import "./layout/decision-rows.css";
 import "./layout/proof-rows.css";
+import "./layout/aside-section.css";
 import "./settings-dialog.css";
 import "./person-avatar.css";
 import "./layout/row-facts.css";

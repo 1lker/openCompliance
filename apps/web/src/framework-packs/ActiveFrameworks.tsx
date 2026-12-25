@@ -1,3 +1,4 @@
+import { readinessSegments } from "./FrameworkOutcome";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Link } from "@astryxdesign/core/Link";
@@ -85,15 +86,6 @@ function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): Readin
   };
 }
 
-function segments(figure?: ReadinessFigure | null) {
-  if (!figure) return [];
-  return [
-    { label: translate("met"), count: figure.met - figure.dueSoon, variant: "success" as const },
-    { label: translate("dueSoon"), count: figure.dueSoon, variant: "warning" as const },
-    { label: translate("notMet"), count: figure.notMet, variant: "error" as const },
-  ];
-}
-
 /** The figure in words for a screen reader: `19%, 9 of 47 requirements met`. */
 function figureLabel(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
@@ -122,7 +114,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
     name: nameLink(entry, props),
     meta: entryRequirementCount(entry) === 0 ? <>{entryMeta(entry)} · {translate("noRequirements")}</> : entryMeta(entry),
     total: figure?.applicable ?? 0,
-    segments: segments(figure),
+    segments: readinessSegments(figure),
     figure: figureText(figure),
     figureLabel: figureLabel(figure),
     evidence: entry.kind === "family" && entry.active.length > 1 ? undefined : currentEvidence(pack),
@@ -140,7 +132,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
         label: member.label,
         name: <Link href={packHref(part)} color="inherit">{member.label}</Link>,
         total: part.readiness?.applicable ?? 0,
-        segments: segments(part.readiness),
+        segments: readinessSegments(part.readiness),
         figure: figureText(part.readiness),
         figureLabel: figureLabel(part.readiness),
         evidence: currentEvidence(part),
