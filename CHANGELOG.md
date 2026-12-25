@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The evidence ZIP of a framework or a control names the approved exceptions to each policy it holds: who or what is
+  exempt, why, until when and who approved it. `evidence.csv` says how many there are
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)).
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
