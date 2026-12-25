@@ -20,6 +20,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("google_cloud", "Google Cloud"),
     ("slack", "Slack"),
     ("email_domain", "Email domains"),
+    ("websites", "Websites"),
     ("azure", "Azure"),
     ("aws", "AWS"),
     ("entra", "Microsoft Entra ID"),

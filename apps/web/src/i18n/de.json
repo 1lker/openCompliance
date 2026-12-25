@@ -257,6 +257,7 @@
     "google-cloud": "Anmelden, um Google Cloud anzuzeigen",
     "slack": "Anmelden, um Slack anzuzeigen",
     "email-domains": "Anmelden, um E-Mail-Domains anzuzeigen",
+    "websites": "Anmelden, um Websites anzuzeigen",
     "azure": "Anmelden, um die Verbindung zu Azure anzuzeigen",
     "aws": "Anmelden, um das AWS-Konto anzuzeigen",
     "entra": "Anmelden, um Microsoft Entra ID anzuzeigen",

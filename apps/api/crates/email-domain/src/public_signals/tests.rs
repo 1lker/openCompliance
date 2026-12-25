@@ -73,10 +73,9 @@ async fn a_domain_that_resolves_to_a_private_address_is_never_contacted() {
     // The breach catalogue was never looked up, so the internal name did not leave for it.
     let asked = asked.lock().unwrap();
     assert!(!asked.is_empty() && asked.iter().all(|host| host == "internal.example"));
-}
+    drop(asked);
 
-#[tokio::test]
-async fn a_loopback_answer_is_refused_like_a_private_one() {
+    // A loopback answer is refused like a private one.
     let reader = SystemSignalReader::with_lookup(
         Arc::new(Recorded::new(&[])),
         answering(IpAddr::V4(Ipv4Addr::LOCALHOST), Arc::default()),

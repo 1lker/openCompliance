@@ -392,6 +392,7 @@ define_error_codes! {
     InvalidGitlabProjectDecision => "invalid_gitlab_project_decision",
     InvalidGitlabSchedule => "invalid_gitlab_schedule",
     InvalidGoogleConsent => "invalid_google_consent",
+    InvalidHostName => "invalid_host_name",
     InvalidInitialBackupGraceHours => "invalid_initial_backup_grace_hours",
     InvalidJumpcloudConnection => "invalid_jumpcloud_connection",
     InvalidLeaverGraceDays => "invalid_leaver_grace_days",
@@ -545,6 +546,7 @@ define_error_codes! {
     NoAccessWindow => "no_access_window",
     NoDomainListed => "no_domain_listed",
     NoLibraryUpdate => "no_library_update",
+    NoWebsiteListed => "no_website_listed",
     NonconformityAlreadyClosed => "nonconformity_already_closed",
     NonconformityAlreadyExists => "nonconformity_already_exists",
     NotAnExercise => "not_an_exercise",
@@ -835,6 +837,9 @@ define_error_codes! {
     VercelRunInProgress => "vercel_run_in_progress",
     VulnerabilityAlreadyOpen => "vulnerability_already_open",
     VulnerabilityNotOpen => "vulnerability_not_open",
+    WebsiteAlreadyListed => "website_already_listed",
+    WebsiteLimitReached => "website_limit_reached",
+    WebsiteReaderUnavailable => "website_reader_unavailable",
     ZendeskRunInProgress => "zendesk_run_in_progress",
 }
 

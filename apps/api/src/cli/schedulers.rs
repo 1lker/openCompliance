@@ -25,7 +25,7 @@ use crate::{
     offboarding, okta_connector, onepassword, ops_metrics, pagerduty_connector, people_source,
     personio, platform_migration, qualys_vmdr, render_connector, rippling, sentinelone,
     signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale,
-    tenable_vm, test_owners, vercel, vulnerabilities,
+    tenable_vm, test_owners, vercel, vulnerabilities, websites,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
@@ -272,6 +272,13 @@ pub(super) async fn start_and_layer(
         tokio::spawn(email_domain::run_scheduled(
             state.pool.clone(),
             Arc::clone(&dns),
+        ))
+    });
+    let website_reader = websites::public_reader();
+    let website_runs = background.then(|| {
+        tokio::spawn(websites::run_scheduled(
+            state.pool.clone(),
+            Arc::clone(&website_reader),
         ))
     });
     let google = enabled_or_off(
@@ -718,6 +725,7 @@ pub(super) async fn start_and_layer(
     router = router
         .layer(Extension(public_signals))
         .layer(Extension(dns))
+        .layer(Extension(website_reader))
         .layer(Extension(scm_scope))
         .layer(Extension(notifier_config));
     if let Some(public_metrics) = startup.metrics_settings.public_metrics() {
@@ -973,6 +981,7 @@ pub(super) async fn start_and_layer(
         evidence_retention_job,
         evidence_prechecks,
         email_domains,
+        website_runs,
         google_scheduler,
         google_cloud_schedule,
         slack_schedule,

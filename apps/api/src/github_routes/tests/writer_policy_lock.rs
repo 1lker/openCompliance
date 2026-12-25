@@ -73,8 +73,22 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 317] {
+fn writers() -> [Writer; 319] {
     [
+        Writer {
+            name: "list a website",
+            method: Method::POST,
+            path: "/api/websites",
+            body: |_, _| json!({"name":"www.example.com"}),
+            event: Some("website_added"),
+        },
+        Writer {
+            name: "schedule the website tests",
+            method: Method::PUT,
+            path: "/api/websites/schedule",
+            body: |_, _| json!({"intervalHours":24}),
+            event: Some("website_schedule_changed"),
+        },
         Writer {
             name: "remove the ticket connection",
             method: Method::DELETE,

@@ -1722,6 +1722,7 @@
   "googleCloudProject": "Projeto do Google Cloud",
   "slackWorkspace": "Espaço de trabalho do Slack",
   "emailDomain": "Domínio de e-mail",
+  "website": "Site",
   "azureSubscription": "Assinatura do Azure",
   "microsoftEntraTenant": "Locatário do Microsoft Entra",
   "oktaOrg": "Organização do Okta",

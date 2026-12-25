@@ -109,6 +109,7 @@ open-compliance-google = { path = "apps/api/crates/google" }
 open-compliance-azure = { path = "apps/api/crates/azure" }
 open-compliance-google-cloud = { path = "apps/api/crates/google-cloud" }
 open-compliance-email-domain = { path = "apps/api/crates/email-domain" }
+open-compliance-websites = { path = "apps/api/crates/websites" }
 open-compliance-slack = { path = "apps/api/crates/slack" }
 open-compliance-identity = { path = "apps/api/crates/identity" }
 open-compliance-controls = { path = "apps/api/crates/controls" }

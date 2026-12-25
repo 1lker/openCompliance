@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A **Websites** connector tests the encryption of your own public websites, wherever they are hosted: a trusted
+  certificate, its renewal at least 14 days before it ends, no TLS 1.0 or 1.1, and a redirect from HTTP to HTTPS. An
+  administrator lists the host names and saves a schedule; no credentials are needed. A name that leads to an address
+  inside your network is never contacted ([Website setup](docs/connectors/website-setup.md)). Migration
+  `1200_websites_connector`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

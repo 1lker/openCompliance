@@ -21,6 +21,7 @@ pub mod oauth_return_page;
 pub mod past_targets;
 pub mod people_list;
 pub mod people_source;
+pub mod public_tls;
 pub mod repeated_completion;
 pub mod repository_scope;
 pub mod roster_age;

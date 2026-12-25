@@ -513,6 +513,12 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
                 .await
                 .unwrap()
         );
+        let websites = crate::websites::public_reader();
+        assert!(
+            !crate::websites::schedule::run_once(&pool, websites.as_ref())
+                .await
+                .unwrap()
+        );
         assert_eq!(
             crate::control_register::evidence_schedule::job::run_for(&pool, None, Some(&workspace))
                 .await

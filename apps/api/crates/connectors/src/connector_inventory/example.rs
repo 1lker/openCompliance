@@ -20,12 +20,13 @@ pub const GITHUB_INSTALLATION: u64 = 4_242_001;
 const CREDENTIAL: &str = "example data, no credentials";
 
 /// Every provider, in the order the inventory lists them.
-pub const PROVIDERS: [Provider; 59] = [
+pub const PROVIDERS: [Provider; 60] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
     Provider::Slack,
     Provider::EmailDomain,
+    Provider::Websites,
     Provider::Azure,
     Provider::Aws,
     Provider::Entra,
@@ -82,12 +83,12 @@ pub const PROVIDERS: [Provider; 59] = [
     Provider::Zendesk,
 ];
 
-/// Whether the inventory reports on the provider. Slack, email domains and people joins report on
-/// their own screens, and the inventory never lists them.
+/// Whether the inventory reports on the provider. Slack, email domains, websites and people
+/// joins report on their own screens, and the inventory never lists them.
 pub fn in_inventory(provider: Provider) -> bool {
     !matches!(
         provider,
-        Provider::Slack | Provider::EmailDomain | Provider::PeopleJoins
+        Provider::Slack | Provider::EmailDomain | Provider::Websites | Provider::PeopleJoins
     )
 }
 
@@ -100,6 +101,7 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::GoogleCloud => &["opencompliance-example"],
         Provider::Slack => &["Open Compliance"],
         Provider::EmailDomain => &["example.com"],
+        Provider::Websites => &["www.example.com"],
         Provider::Azure => &["Open Compliance production"],
         Provider::Aws => &["210987654321", "eu-central-1"],
         Provider::Entra => &["example.onmicrosoft.com"],

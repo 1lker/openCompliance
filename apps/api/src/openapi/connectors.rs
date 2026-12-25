@@ -12,7 +12,7 @@ use crate::{
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     pagerduty_connector, people_joins, personio, qualys_vmdr, render_connector, rippling,
     sentinelone, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
-    vercel,
+    vercel, websites,
 };
 
 define_openapi! {
@@ -63,6 +63,12 @@ define_openapi! {
         email_domain::routes::set_schedule,
         email_domain::routes::clear_schedule,
         email_domain::routes::run_now,
+        websites::routes::list,
+        websites::routes::add_website,
+        websites::routes::remove_website,
+        websites::routes::set_schedule,
+        websites::routes::clear_schedule,
+        websites::routes::run_now,
         google_cloud::routes::read,
         google_cloud::routes::verify,
         google_cloud::routes::run_now,
