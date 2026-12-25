@@ -4376,6 +4376,8 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
         .contains(&Some(SourceError::PaymentRequired));
     let mut protections: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
     let mut earlier: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
+    // What JumpCloud stated while the operator has not set the window yet.
+    let mut waiting: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
     for row in &inputs.protections {
         // A value collected before the operator's window is no longer current, however recently the
         // computer itself was in contact.
@@ -4388,6 +4390,8 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
             &mut protections
         } else if device_roster::reported_before(collected, inputs.observed_at, days) {
             &mut earlier
+        } else if days.is_none() {
+            &mut waiting
         } else {
             continue;
         };
@@ -4412,6 +4416,7 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
                 } else {
                     (None, None)
                 };
+            let waiting = waiting.get(system.id.as_str()).copied().unwrap_or_default();
             device_roster::DevicePosture {
                 device_id: system.id.clone(),
                 disk_encrypted: match verdicts.get(&system.id) {
@@ -4439,11 +4444,17 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
                 .into_iter()
                 .flatten()
                 .collect(),
+                needs_setup: [
+                    waiting.0.map(|_| device_roster::Setting::Firewall),
+                    waiting.1.map(|_| device_roster::Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 os_version: system.os_version.clone(),
                 last_seen_at: system.last_contact,
                 ..Default::default()
             }
-            .awaiting_window(days)
         })
         .collect()
 }

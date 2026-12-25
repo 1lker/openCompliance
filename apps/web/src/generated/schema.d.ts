@@ -41797,6 +41797,8 @@ export interface components {
             firewall: boolean | null;
             /** Format: date-time */
             lastSeenAt: string | null;
+            /** @description The settings that are null because the settings of the connector's tests leave the device out. */
+            leftOut: components["schemas"]["DeviceSetting"][];
             name: string | null;
             /** @description The settings that are null because the connector's tests miss a setting an operator fills in. */
             needsSetup: components["schemas"]["DeviceSetting"][];

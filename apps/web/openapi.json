@@ -196059,6 +196059,7 @@
           "antivirus",
           "outdated",
           "needsSetup",
+          "leftOut",
           "reportable",
           "standing",
           "sourceComplete"
@@ -196094,6 +196095,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the settings of the connector's tests leave the device out."
           },
           "name": {
             "type": [

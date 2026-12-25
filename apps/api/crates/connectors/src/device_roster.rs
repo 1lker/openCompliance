@@ -472,35 +472,15 @@ pub struct DevicePosture {
     pub reportable: Vec<Setting>,
     /// The settings left `None` because the device reported them before the operator's window.
     pub outdated: Vec<Setting>,
-    /// The settings left `None` because the connector's tests miss a setting an operator has to fill
-    /// in, such as how recent a report must be.
+    /// The settings left `None` only because the connector's tests miss a setting an operator has to
+    /// fill in, such as how recent a report must be.
     pub needs_setup: Vec<Setting>,
+    /// The settings left `None` because the settings of the connector's tests leave this device out,
+    /// such as an excluded computer group.
+    pub left_out: Vec<Setting>,
     pub os_version: Option<String>,
     /// When the device last checked in with the device manager.
     pub last_seen_at: Option<DateTime<Utc>>,
-}
-
-impl DevicePosture {
-    /// Marks every setting the manager is able to state, but that has no value, as waiting for the
-    /// operator when `days`, the window a report must lie in, is not set.
-    pub fn awaiting_window(mut self, days: Option<u32>) -> Self {
-        if days.is_none() {
-            self.needs_setup = self
-                .reportable
-                .iter()
-                .copied()
-                .filter(|setting| {
-                    match setting {
-                        Setting::ScreenLock => self.screen_lock,
-                        Setting::Firewall => self.firewall,
-                        Setting::Antivirus => self.antivirus,
-                    }
-                    .is_none()
-                })
-                .collect();
-        }
-        self
-    }
 }
 
 /// One device's posture as `device_rosters.postures` stores it: the assigned user's email only as
@@ -528,6 +508,9 @@ pub struct StoredPosture {
     /// [`DevicePosture::needs_setup`].
     #[serde(default)]
     pub needs_setup: Vec<Setting>,
+    /// [`DevicePosture::left_out`].
+    #[serde(default)]
+    pub left_out: Vec<Setting>,
     pub os_version: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -565,6 +548,7 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
                     reportable: posture.reportable.clone(),
                     outdated: posture.outdated.clone(),
                     needs_setup: posture.needs_setup.clone(),
+                    left_out: posture.left_out.clone(),
                     os_version: posture
                         .os_version
                         .as_deref()

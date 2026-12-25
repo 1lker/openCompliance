@@ -130,13 +130,27 @@ async fn all_managed_macs_encrypted_and_with_approved_app_pass() {
             .all(|posture| posture.firewall.is_none())
     );
     // Without a list of approved applications the antivirus waits for the operator, not for Jamf Pro.
+    // A Mac in an excluded group waits for nothing: the settings leave it out, with or without a list.
     let mut unset = receipt.inputs.clone();
     unset.antimalware_parameters.approved_applications = None;
-    assert!(super::rules::device_postures(&unset).iter().all(|posture| {
-        posture.antivirus.is_none()
-            && posture.needs_setup
-                == [open_compliance_connectors::device_roster::Setting::Antivirus]
-    }));
+    let reasons = |inputs, id| {
+        let posture = super::rules::device_postures(inputs)
+            .into_iter()
+            .find(|posture| posture.device_id == id)
+            .unwrap();
+        (posture.antivirus, posture.needs_setup, posture.left_out)
+    };
+    let antivirus = vec![open_compliance_connectors::device_roster::Setting::Antivirus];
+    assert_eq!(
+        reasons(&unset, MAC_ENCRYPTED),
+        (None, antivirus.clone(), Vec::new())
+    );
+    for inputs in [&receipt.inputs, &unset] {
+        assert_eq!(
+            reasons(inputs, MAC_EXCLUDED_GROUP),
+            (None, Vec::new(), antivirus.clone())
+        );
+    }
 
     let mut inputs = receipt.inputs.clone();
     let mac = inputs

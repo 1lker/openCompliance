@@ -309,6 +309,7 @@ function EncryptionValue({ device }: { device: PostureDevice }) {
 
 /** Why a setting has no value: it waits for the tests' settings, its report is too old, or the device manager left it out. */
 function missingReason(device: PostureDevice, setting: DeviceSetting) {
+  if (device.leftOut.includes(setting)) return "deviceList.leftOut";
   if (device.needsSetup.includes(setting)) return "deviceList.needsSetup";
   if (device.outdated.includes(setting)) return "deviceList.reportTooOld";
   return device.standing === "partly_reported" && device.reportable.includes(setting) ? "deviceList.reportMissing" : "deviceList.noReport";

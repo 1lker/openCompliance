@@ -121,6 +121,8 @@ pub struct PostureDevice {
     pub outdated: Vec<Setting>,
     /// The settings that are null because the connector's tests miss a setting an operator fills in.
     pub needs_setup: Vec<Setting>,
+    /// The settings that are null because the settings of the connector's tests leave the device out.
+    pub left_out: Vec<Setting>,
     /// The settings this device manager is able to report for the device, whether or not it did.
     pub reportable: Vec<Setting>,
     pub standing: DeviceStanding,
@@ -288,6 +290,7 @@ pub(crate) async fn read_devices(
                 antivirus: posture.and_then(|posture| posture.antivirus),
                 outdated: posture.map_or_else(Vec::new, |posture| posture.outdated.clone()),
                 needs_setup: posture.map_or_else(Vec::new, |posture| posture.needs_setup.clone()),
+                left_out: posture.map_or_else(Vec::new, |posture| posture.left_out.clone()),
                 reportable: posture.map_or_else(Vec::new, |posture| posture.reportable.clone()),
                 standing: DeviceStanding::NotReported,
                 source_complete: row.complete,

@@ -21,6 +21,7 @@ fn device(encrypted: Option<bool>, complete: bool) -> PostureDevice {
         antivirus: Some(true),
         outdated: Vec::new(),
         needs_setup: Vec::new(),
+        left_out: Vec::new(),
         reportable: Vec::new(),
         standing: DeviceStanding::NotReported,
         source_complete: complete,
