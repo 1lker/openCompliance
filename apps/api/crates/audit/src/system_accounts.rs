@@ -203,16 +203,16 @@ pub(crate) const PERSON_ACCOUNT: &str = "(person.member_id = ANY(account.linked_
          (lower(account.email), lower(COALESCE(account.user_name, account.account))))";
 
 /// SQL: whether a `system_accounts` row (`account`) that matches `person`, whose details are erased,
-/// is not to go with them because it is `other`'s.
+/// may be `other`'s and so stays. One linked to `other` does, and one that is not known to have ended.
 pub(crate) fn of_other() -> String {
     let others = PERSON_ACCOUNT.replace("person.", "other.");
     let before_other_came = before_other_came_sql(
         "(account.first_listed_at AT TIME ZONE 'UTC')::date",
-        "(account.last_listed_at AT TIME ZONE 'UTC')::date",
+        "(COALESCE(account.closed_at, account.superseded_at) AT TIME ZONE 'UTC')::date",
     );
     format!(
         "(other.active OR other.details_erased_at IS NULL) AND {others}
-         AND NOT ({PERSON_ACCOUNT} AND {before_other_came})"
+         AND ((other.member_id = ANY(account.linked_members)) IS TRUE OR NOT {before_other_came})"
     )
 }
 

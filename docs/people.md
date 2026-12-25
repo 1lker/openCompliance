@@ -32,7 +32,7 @@ A person's side panel has **Open full record**: what they still owe, and their a
 
 Service accounts and app registrations are not listed. When nobody else holds a role, the list of that system is empty, and an access review of that system alone does not start.
 
-An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person. When somebody else has the same email address by now, what was last used before their first day still goes.
+An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person. When somebody else has the same email address, only accounts known to have closed before that person's first day go. The others stay, and the privacy request lists them under **Accounts kept** so that you can decide.
 
 ## Follow new hires
 

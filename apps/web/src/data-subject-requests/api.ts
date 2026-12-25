@@ -38,6 +38,7 @@ import type {
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
   DsrAffectedSystem,
+  DsrKeptAccount,
   DsrAuditEvent,
   DsrClockPause,
   DsrCounts,
@@ -574,6 +575,17 @@ function decodeBlockedItem(value: unknown): DsrErasureBlockedItem | null {
   }
 }
 
+function decodeKeptAccount(value: unknown): DsrKeptAccount {
+  const row = requireRecord(value, "DSR kept account");
+  if (typeof row.isListed !== "boolean") throw new Error("Invalid DSR kept account");
+  return {
+    id: requireString(row.id, "keptAccount.id"),
+    provider: requireString(row.provider, "keptAccount.provider"),
+    account: requireString(row.account, "keptAccount.account"),
+    isListed: row.isListed,
+  };
+}
+
 function decodeErasureResultResponse(value: unknown): DsrErasureResultResponse {
   const row = requireRecord(value, "DSR erasure result");
   if (!Array.isArray(row.tombstones) || !Array.isArray(row.retainedItems)) {
@@ -614,6 +626,8 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
   const erasureRetainedItems = Array.isArray(row.erasureRetainedItems)
     ? row.erasureRetainedItems.map(decodeErasureRetainedItem)
     : [];
+  if (!Array.isArray(row.erasureKeptAccounts)) throw new Error("Invalid DSR kept accounts");
+  const erasureKeptAccounts = row.erasureKeptAccounts.map(decodeKeptAccount);
   const hasRequesterDetails = Object.hasOwn(row, "requesterDetails") && row.requesterDetails !== undefined;
   return {
     ...summary,
@@ -647,6 +661,7 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
     eventsNextBefore,
     erasureTombstones,
     erasureRetainedItems,
+    erasureKeptAccounts,
     ...(hasRequesterDetails ? { requesterDetails: decodeRequesterDetails(row.requesterDetails) } : {}),
   };
 }

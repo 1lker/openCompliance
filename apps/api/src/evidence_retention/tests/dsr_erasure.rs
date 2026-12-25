@@ -815,15 +815,19 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id)
              VALUES ('{workspace}', 'okta', 'operator');
          INSERT INTO people_source_accounts
-             (workspace_id, provider, account_id, email, display_name, state, source_status)
-             VALUES ('{workspace}', 'okta', 'gone', 'secret.hire@example.test', 'Secret Hire', 'deleted', 'DELETED'),
-                    ('{workspace}', 'okta', 'listed', 'secret.hire@example.test', 'Secret Hire', 'suspended', 'SUSPENDED');
+             (workspace_id, provider, account_id, email, display_name, state, source_status, created_on, state_since)
+             VALUES ('{workspace}', 'okta', 'gone', 'secret.hire@example.test', 'Secret Hire', 'deleted', 'DELETED', current_date - 9, current_date),
+                    ('{workspace}', 'okta', 'listed', 'secret.hire@example.test', 'Secret Hire', 'suspended', 'SUSPENDED', current_date - 9, current_date),
+                    ('{workspace}', 'okta', 'early', 'secret.hire@example.test', 'New Holder', 'deleted', 'DELETED', current_date + 1, current_date + 2),
+                    ('{workspace}', 'okta', 'undated', 'secret.hire@example.test', NULL, 'deleted', 'DELETED', NULL, NULL);
          INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at)
              VALUES ('{workspace}', 'slack', repeat('0', 64), now());
          INSERT INTO system_accounts (workspace_id, provider, account_key, account, email, reach,
                  first_listed_at, last_listed_at, closed_at)
              VALUES ('{workspace}', 'slack', 'closed', 'hire', 'secret.hire@example.test', 'usual', now() - interval '2 days', now() - interval '2 days', now()),
-                    ('{workspace}', 'slack', 'open', 'hire', 'secret.hire@example.test', 'usual', now(), now(), NULL);
+                    ('{workspace}', 'slack', 'open', 'hire', 'secret.hire@example.test', 'usual', now(), now(), NULL),
+                    ('{workspace}', 'slack', 'early', 'hire.new', 'secret.hire@example.test', 'usual',
+                     now() + interval '1 day', now() + interval '1 day', now() + interval '2 days');
          INSERT INTO okta_admin_accounts (workspace_id, user_id, login)
              VALUES ('{workspace}', 'o1', 'secret.admin@example.test');
          INSERT INTO entra_admin_accounts (workspace_id, object_id, display_name)
@@ -861,11 +865,12 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    // Their address goes to somebody who starts tomorrow, whose accounts these cannot have been.
+    // Their address goes to somebody who starts in five days. What was over before is not theirs; an account
+    // that still works, one made for them in advance and one without dates may be, and stay.
     sqlx::query(
         "INSERT INTO policy_directory_people
              (workspace_id, display_name, email, active, joined_on, joined_on_known)
-         VALUES ($1, 'New Holder', 'secret.hire@example.test', true, current_date + 1, true)",
+         VALUES ($1, 'New Holder', 'secret.hire@example.test', true, current_date + 5, true)",
     )
     .bind(&workspace)
     .execute(&pool)
@@ -950,7 +955,33 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(left, 0);
+    assert_eq!(left, 4);
+    let (status, request) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/data-subject-requests/{dsr_id}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{request}");
+    let kept: Vec<_> = request["request"]["erasureKeptAccounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|account| {
+            (
+                account["provider"].as_str().unwrap(),
+                account["isListed"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    // The one made after the last day is known to be somebody else's, so nobody has to decide about it.
+    assert_eq!(
+        kept,
+        [("okta", false), ("slack", true), ("slack", false)],
+        "{request}"
+    );
     // The notices stay under the entry's number, and the namesake's are untouched.
     let named: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT count(*) FILTER (WHERE stored LIKE '%Secret Hire%'),

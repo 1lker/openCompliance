@@ -139860,7 +139860,8 @@
               "eventsTotal",
               "eventsNextBefore",
               "erasureTombstones",
-              "erasureRetainedItems"
+              "erasureRetainedItems",
+              "erasureKeptAccounts"
             ],
             "properties": {
               "acceptedAt": {
@@ -139941,6 +139942,13 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "erasureKeptAccounts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrKeptAccount"
+                },
+                "description": "Accounts an erasure under this request kept, because they may be somebody else's who has the\nsame email address. Empty for a member who may not read people records."
               },
               "erasureRetainedItems": {
                 "type": "array",
@@ -147638,6 +147646,31 @@
           "verbal",
           "other"
         ]
+      },
+      "DsrKeptAccount": {
+        "type": "object",
+        "description": "An account of a connected system or of the people source that an erasure kept.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "isListed"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isListed": {
+            "type": "boolean",
+            "description": "Whether the system or the people source still listed it at its last read."
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
       },
       "DsrOutcome": {
         "type": "string",

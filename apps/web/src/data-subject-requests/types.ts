@@ -28,6 +28,7 @@ export type DsrExportRow = Schemas["DsrExportRow"];
 export type DsrEvidenceClass = Schemas["EvidenceRetentionClass"];
 export type DsrRetentionBlocker = Schemas["RetentionBlocker"];
 export type DsrErasureBlockedItem = Schemas["DsrErasureBlockedItem"];
+export type DsrKeptAccount = Schemas["DsrKeptAccount"];
 export type DsrErasureTombstone = Omit<Schemas["RetentionTombstone"], "deletedBy"> & {
   deletedBy: PersonRecord | null;
 };
@@ -84,6 +85,7 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   | "requesterDetails"
   | "erasureTombstones"
   | "erasureRetainedItems"
+  | "erasureKeptAccounts"
 > & {
   activePause: DsrClockPause | null;
   pauses: DsrClockPause[];
@@ -99,6 +101,8 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   requesterDetails?: DsrRequesterDetails | null;
   erasureTombstones?: DsrErasureTombstone[];
   erasureRetainedItems?: DsrErasureRetainedItem[];
+  /** Accounts an erasure kept because somebody else has the same email address. */
+  erasureKeptAccounts: DsrKeptAccount[];
 };
 
 export type DataSubjectRequestPage = Omit<Schemas["DataSubjectRequestPage"], "access" | "requests"> & {

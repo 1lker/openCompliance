@@ -213,7 +213,7 @@ impl From<TombstoneRow> for RetentionTombstone {
 }
 
 use super::types::RetentionBlocker;
-use crate::new_hires::before_other_came_sql;
+use crate::new_hires::{NOT_HELD_OTHER, before_other_came_sql};
 use crate::system_accounts::{PERSON_ACCOUNT as SYSTEM_ACCOUNT, of_other};
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
@@ -1785,13 +1785,10 @@ struct MemberRequestRow {
 
 /// SQL: whether `account`, a row of `people_source_accounts`, is an account of `person`, a row of
 /// `policy_directory_people`: the entry names it, or has its email while neither the entry names another
-/// account of the provider nor anybody else in People has the account or, by the time it was in use, the email.
+/// account of the provider nor anybody else in People has the account or may have used it under the email.
 fn person_account() -> String {
-    // An account that still works may have been taken over, whenever it was made.
-    let before_other_came = before_other_came_sql(
-        "account.created_on",
-        "COALESCE(account.state_since, (statement_timestamp() AT TIME ZONE 'UTC')::date)",
-    );
+    // An account made after an earlier holder of the address left was never theirs.
+    let before_other_came = before_other_came_sql("account.created_on", "account.state_since");
     format!(
         "account.workspace_id = person.workspace_id
     AND (person.external_ref = account.provider || ':' || account.account_id
@@ -1802,9 +1799,54 @@ fn person_account() -> String {
                  WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                    AND (other.external_ref = account.provider || ':' || account.account_id
                         OR (lower(btrim(other.email)) = lower(btrim(account.email))
-                            AND split_part(COALESCE(other.external_ref, ''), ':', 1) <> account.provider
-                            AND NOT (account.state IN ('deleted', 'suspended') AND {before_other_came}))))))"
+                            AND NOT (account.state IN ('deleted', 'suspended') AND {before_other_came})
+                            AND NOT COALESCE(NOT other.active AND other.left_on < account.created_on
+                                             AND {NOT_HELD_OTHER}, false))))))"
     )
+}
+
+/// The accounts that share the address of a person about to be erased with somebody else and are not
+/// known to be only one of theirs, by number in `system_accounts` and by provider and ID in the people
+/// source. Those the erasure takes are still in it; what is left of them afterwards was kept.
+pub(crate) async fn shared_accounts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    record_id: &str,
+) -> Result<Value, sqlx::Error> {
+    let others = SYSTEM_ACCOUNT.replace("person.", "other.");
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH person AS (
+             SELECT * FROM policy_directory_people
+             WHERE workspace_id = $1 AND $2 IN ('person:' || id, 'member:' || member_id))
+         SELECT jsonb_build_object(
+             'listed', COALESCE((
+                 SELECT jsonb_agg(DISTINCT account.id)
+                 FROM person
+                 JOIN system_accounts account ON account.workspace_id = person.workspace_id AND {SYSTEM_ACCOUNT}
+                 JOIN policy_directory_people other
+                   ON other.workspace_id = person.workspace_id AND other.id <> person.id AND {others}
+                 WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE
+                   AND NOT (account.closed_at IS NULL
+                            AND (account.first_listed_at AT TIME ZONE 'UTC')::date > person.left_on)), '[]'),
+             'source', COALESCE((
+                 SELECT jsonb_agg(DISTINCT jsonb_build_array(account.provider, account.account_id))
+                 FROM person
+                 JOIN people_source_accounts account
+                   ON account.workspace_id = person.workspace_id
+                  AND lower(btrim(account.email)) = lower(btrim(person.email))
+                 JOIN policy_directory_people other
+                   ON other.workspace_id = person.workspace_id AND other.id <> person.id
+                  AND lower(btrim(other.email)) = lower(btrim(account.email))
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM policy_directory_people named
+                     WHERE named.workspace_id = person.workspace_id
+                       AND named.external_ref = account.provider || ':' || account.account_id)
+                   AND (account.created_on > person.left_on) IS NOT TRUE), '[]'))"
+    )))
+    .bind(workspace_id)
+    .bind(record_id)
+    .fetch_one(connection)
+    .await
 }
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of

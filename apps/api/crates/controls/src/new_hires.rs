@@ -751,17 +751,23 @@ pub fn first_day_sql(person: &str) -> String {
     )
 }
 
-/// SQL: whether an account of an address that `person`, who left, and `other` share was used from
-/// `first` to `last` (dates; `first` may be null) before `other` came, and so is not theirs. Where
-/// nobody recorded their first day, it was when `person` still worked here at its start and `other`
-/// was added to the directory after its end.
-pub fn before_other_came_sql(first: &str, last: &str) -> String {
+/// SQL: whether an account of an address that `person`, who left, shares with `other` is known to have
+/// been over before `other` came: it `began` by the last day of `person` and `ended` before the first
+/// day of `other` (dates). Whatever is not known leaves it in doubt, and so does a legal hold on `other`.
+pub fn before_other_came_sql(began: &str, ended: &str) -> String {
     let first_day = first_day_sql("other");
     format!(
-        "COALESCE({first_day} > {last},
-                  other.joined_on > {last} AND COALESCE({first} <= person.left_on, true))"
+        "(COALESCE({began} <= person.left_on AND {ended} < {first_day}, false) AND {NOT_HELD_OTHER})"
     )
 }
+
+/// SQL: whether no open legal hold covers `other`.
+pub const NOT_HELD_OTHER: &str = "NOT EXISTS (
+         SELECT 1 FROM evidence_legal_holds hold
+         WHERE hold.workspace_id = other.workspace_id AND hold.evidence_class = 'people_records'
+           AND hold.released_at IS NULL
+           AND (hold.record_id IS NULL
+                OR hold.record_id IN ('person:' || other.id, 'member:' || other.member_id)))";
 
 /// SQL: new hires of workspace `$1`, dismissed ones too.
 fn hire_select() -> String {
