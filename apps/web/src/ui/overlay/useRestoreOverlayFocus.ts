@@ -243,7 +243,13 @@ export function useRestoreOverlayFocus(
       return;
     }
     const fallback = [fallbackRefLatest.current?.current, pageOpenerRef.current].find(isOpenerReachable);
-    if (fallback) focusRestoredTarget(fallback);
+    if (fallback) {
+      focusRestoredTarget(fallback);
+      return;
+    }
+    // The save removed its own opener (an approved change has no Approve button): go on from the page's title.
+    const heading = findMainContainer()?.querySelector<HTMLElement>("h1") ?? null;
+    if (isUsableFallbackTarget(heading)) focusFallbackTarget(heading);
   }, []);
 
   useEffect(() => {

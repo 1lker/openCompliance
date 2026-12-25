@@ -19,6 +19,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { WorkGlyph, WorkList, WorkListRow } from "../ui/MyWorkLayout";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import {
+  FINDING_PARENT,
   isBulkSelectable,
   isGroupedRow,
   workItemKey,
@@ -91,7 +92,7 @@ export function rowTitle(item: WorkItem): string {
 /** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
 function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
   if (item.checkId) return "evidence";
-  if (!item.parentId) return "findings";
+  if (!item.parentId || item.parentId.startsWith(FINDING_PARENT)) return "findings";
   if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
   return item.revision !== null ? "controls" : "vendors";
 }

@@ -663,6 +663,9 @@ function mentionHref(parentId: string | null): string {
   }
 }
 
+/** How the API names the external finding a remediation task belongs to: `finding:<finding ID>`. */
+export const FINDING_PARENT = "finding:";
+
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
@@ -686,10 +689,13 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
     case "remediation_task":
       // A control review's item names its control, with the revision to open; a DSR item names
-      // its request as `dsr:<id>`; a vendor finding's names its vendor; a task with neither check
-      // nor parent belongs to an external finding.
+      // its request as `dsr:<id>`; an external finding's names it as `finding:<id>`; a vendor
+      // finding's names its vendor.
       if (item.checkId) return evidenceHref(item.checkId);
       if (item.parentId?.startsWith("dsr:")) return dsrDetailHref(item.parentId.slice(4));
+      if (item.parentId?.startsWith(FINDING_PARENT)) {
+        return hrefForViewSearch(buildFindingsSearch(item.parentId.slice(FINDING_PARENT.length), "remediation"));
+      }
       if (item.parentId && item.revision !== null) return scopedControlHref(item.parentId, item.revision);
       return item.parentId ? vendorHref(item.parentId, item.id) : views.findings.href;
     case "exception_decision":

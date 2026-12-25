@@ -318,8 +318,14 @@ async fn main() -> ExitCode {
                 ["list", kind, ..] => table::list(kind, &value, &messages),
                 _ => table::detail(&value, &messages),
             };
-            println!("{}", text.replace(&token, "[REDACTED]"));
-            ExitCode::SUCCESS
+            match writeln!(io::stdout(), "{}", text.replace(&token, "[REDACTED]")) {
+                // A reader such as `head` that has enough closes the pipe: nothing failed.
+                Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+                _ => ExitCode::SUCCESS,
+            }
         }
         Err(key) => {
             if key == "usage" {
