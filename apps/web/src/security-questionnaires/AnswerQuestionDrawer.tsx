@@ -339,7 +339,7 @@ export default function AnswerQuestionDrawer({
             description={t("questionnaires.otherLanguageHint", { language: languageName(question.answerLanguage) })} />
         )}
         {fromLibrary && picked ? (
-          <LibrarySource title={picked.question} />
+          <LibrarySource title={picked.question} origin={picked.origin} />
         ) : typed !== "" && !ownText && <AnswerSource question={question} />}
         <CheckboxInput
           label={t("questionnaires.approval")}

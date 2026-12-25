@@ -593,6 +593,15 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
     .await;
     assert_eq!(probes.len(), 1);
 
+    let probes =
+        database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::ProwlerWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+
     let report = run(&target(&existing), Some(&pool), Scope::Workspace(&existing)).await;
     // The test's database role decides whether the report warns about its rights.
     let role_is_broad: bool = sqlx::query_scalar(
