@@ -24,7 +24,7 @@ Connected looks like this: the **Netlify** row on **Connectors** reads **Connect
 3. Open **User settings > Applications > Personal access tokens > New access token**, give it a clear description (for example `open-compliance-evidence-reader`), set an explicit **Expiration** date, select **Generate token**, and copy the `nfp_...` token once.
 4. Save only the raw token value to a server-only file readable by the Open Compliance process (for example `/secure/open-compliance/netlify-token`, mode `0400`). Find the team's `account_slug` under **Team settings > General > Team details > Team information** (or in the dashboard URL).
 
-[Netlify API guide](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/) · [Netlify roles and permissions](https://docs.netlify.com/manage/accounts-and-billing/team-management/roles-and-permissions/) · [Team SAML SSO](https://docs.netlify.com/manage/security/secure-netlify-access/configure-team-saml-sso/)
+[Netlify API guide](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/) · [Netlify roles and permissions](https://docs.netlify.com/manage/workspaces-and-account/members/roles-and-permissions/) · [Team SAML SSO](https://docs.netlify.com/manage/workspaces-and-account/access-and-authentication/configure-team-saml-sso/)
 
 ## Netlify settings
 
