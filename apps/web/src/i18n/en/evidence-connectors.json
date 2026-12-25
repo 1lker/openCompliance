@@ -1056,8 +1056,6 @@
     "permissionsItNeeds": "Permissions it needs",
     "adminConnect": "An administrator connects it here. Its keys are encrypted on the server and never shown again.",
     "setItUpOnTheServerInstead": "Set it up on the server instead",
-    "degradedRateLimitedOrPartial": "Degraded: rate limited or partial",
-    "failingAccessRefusedOrUnreachable": "Failing: access refused or unreachable",
     "noRepositorySelected": "No repository selected",
     "validatedOnly": "{{repositories}}, validated only",
     "collectedValidatedOnly": "{{repository}} collected, {{others}} validated only",
