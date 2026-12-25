@@ -12,6 +12,7 @@ export type ImportPreview = components["schemas"]["ImportPreview"];
 export type PackProblem = components["schemas"]["PackProblem"];
 export type RequirementControlTest = components["schemas"]["RequirementControlTest"];
 export type RequirementCrosswalks = components["schemas"]["RequirementCrosswalks"];
+export type ControlSuggestion = components["schemas"]["ControlSuggestion"];
 export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
 export type MappedControl = components["schemas"]["MappedControl"];
@@ -240,6 +241,36 @@ export async function readReadiness(
     throw new ControlScopeError();
   }
   return payload as unknown as ReadinessReading;
+}
+
+const SUGGESTION_BASES: readonly unknown[] = ["starter_control", "crosswalk", "shared_starter_controls"];
+
+function isSuggestion(value: unknown): value is ControlSuggestion {
+  return isRecord(value) && isText(value.requirementIdentifier) && isText(value.requirementTitle)
+    && isText(value.controlId) && isText(value.controlTitle) && isRecord(value.reason)
+    && SUGGESTION_BASES.includes(value.reason.basis)
+    && (value.reason.identifiers === undefined || isStringArray(value.reason.identifiers));
+}
+
+/** The workspace's own controls that shipped mappings link to requirements without a control. None of them counts yet. */
+export async function readSuggestions(access: WorkspaceAccess, pack: PackKey, signal: AbortSignal) {
+  const { payload, status } = await requestControlResponse(packPath(pack, "control-suggestions"), access, { signal });
+  const { suggestions, withoutSuggestion, compared } = payload;
+  if (status !== 200 || !Array.isArray(suggestions) || !suggestions.every(isSuggestion) || !isCount(withoutSuggestion)
+    || typeof compared !== "boolean") throw new Error("Invalid control suggestions");
+  return { suggestions, withoutSuggestion, compared };
+}
+
+/** Accepts suggestions, which maps their controls, or dismisses them: all of them or none. */
+export async function decideSuggestions(
+  access: WorkspaceAccess, pack: PackKey, accept: boolean, chosen: readonly ControlSuggestion[], requestId: string, signal: AbortSignal,
+) {
+  const suggestions = chosen.map(({ requirementIdentifier, controlId }) => ({ requirementIdentifier, controlId }));
+  const { payload } = await requestControlResponse(packPath(pack, "control-suggestions"), access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, accept, suggestions }),
+  });
+  if (payload.decided !== chosen.length) throw new Error("Invalid control suggestion decision");
 }
 
 export async function mapControl(

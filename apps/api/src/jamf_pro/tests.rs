@@ -833,9 +833,9 @@ async fn jamf_pro_disconnect_serializes_and_fences_in_flight_runs() {
     let fake = FakeJamfPro::start().await;
     fake.all_passing();
     let (_dir, secret_path) = secret_file();
-    crate::test_support::assert_mdm_disconnect_serializes_and_fences_runs(
+    crate::mdm_races::assert_mdm_disconnect_serializes_and_fences_runs(
         pool,
-        crate::test_support::MdmRaceTarget::JamfPro(fake.origin.clone(), secret_path),
+        crate::mdm_races::MdmRaceTarget::JamfPro(fake.origin.clone(), secret_path),
         |pool, workspace| async move {
             seed_settings(
                 &pool,

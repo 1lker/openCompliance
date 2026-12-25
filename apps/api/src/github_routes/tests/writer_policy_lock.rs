@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 316] {
+fn writers() -> [Writer; 317] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -480,6 +480,19 @@ fn writers() -> [Writer; 316] {
                 })
             },
             event: Some("framework_draft_saved"),
+        },
+        Writer {
+            name: "decide suggested controls",
+            method: Method::POST,
+            path: "/api/framework-packs/shipped/iso-iec-27001/2022/control-suggestions",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "decide-suggestion",
+                    "accept": true,
+                    "suggestions": [{"requirementIdentifier": "A.5.18", "controlId": "1"}]
+                })
+            },
+            event: Some("framework_requirement_mapped"),
         },
         Writer {
             name: "drafting settings",

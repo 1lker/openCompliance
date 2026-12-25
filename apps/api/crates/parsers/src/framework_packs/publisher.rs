@@ -1,15 +1,15 @@
 //! Publisher files are parsed at import time. Licensed content stays in the importing workspace.
 //! Ship only readers and synthetic examples because the publishers restrict redistribution.
 
-pub(crate) mod archive;
+pub mod archive;
 mod bsi_c5;
 mod cis_controls;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod iso_42001;
 mod vda_isa;
-pub(crate) mod xlsx;
-pub(crate) mod xml;
+pub mod xlsx;
+pub mod xml;
 mod yaml;
 
 use serde::Deserialize;
@@ -35,7 +35,7 @@ pub enum Publisher {
 
 /// Reads `bytes` as `publisher`'s file. A problem names, in `field`, the part of the file that
 /// could not be read.
-pub(crate) fn parse(publisher: Publisher, bytes: Vec<u8>) -> Result<ValidPack, Vec<PackProblem>> {
+pub fn parse(publisher: Publisher, bytes: Vec<u8>) -> Result<ValidPack, Vec<PackProblem>> {
     let file = match publisher {
         Publisher::BsiC5 => bsi_c5::read(bytes),
         Publisher::CisControls => cis_controls::read(bytes),

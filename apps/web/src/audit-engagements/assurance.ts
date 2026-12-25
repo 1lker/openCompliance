@@ -12,6 +12,7 @@ export type PolicyRosterRow = components["schemas"]["PolicyRosterRow"];
 export type PolicyTimelineResponse = components["schemas"]["PolicyTimelineResponse"];
 export type PolicyTimelineVersion = components["schemas"]["PolicyTimelineVersion"];
 export type PolicyRosterResponse = components["schemas"]["PolicyRosterResponse"];
+export type AuditedPolicyException = components["schemas"]["AuditedPolicyException"];
 export type SelectedPolicyDetail = components["schemas"]["SelectedPolicyDetail"];
 export type SelectedPolicyRosterSummary = components["schemas"]["SelectedPolicyRosterSummary"];
 export type SelectedPolicyRosterDetail = components["schemas"]["SelectedPolicyRosterDetail"];
@@ -23,8 +24,8 @@ type SchemaSelectedPolicy = components["schemas"]["SelectedPolicy"];
  * older responses that send only identity and effective date.
  */
 export type SelectedPolicy =
-  Omit<SchemaSelectedPolicy, "approval" | "frozen" | "revisionDigest" | "supersededOn">
-  & Partial<Pick<SchemaSelectedPolicy, "approval" | "frozen" | "revisionDigest" | "supersededOn">>;
+  Omit<SchemaSelectedPolicy, "approval" | "exceptionCount" | "frozen" | "revisionDigest" | "supersededOn">
+  & Partial<Pick<SchemaSelectedPolicy, "approval" | "exceptionCount" | "frozen" | "revisionDigest" | "supersededOn">>;
 /** A scope entry the engagement names, with the days the scope register holds it in scope. */
 export type EngagementScopeEntry = components["schemas"]["ScopeEntryRef"];
 export type AssuranceChange = components["schemas"]["AssuranceChange"];
