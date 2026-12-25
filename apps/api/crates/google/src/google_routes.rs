@@ -1130,10 +1130,10 @@ async fn granted_accounts(
         users
             .into_iter()
             .map(|u| open_compliance_connectors::ReviewIdentity {
-                subject: None,
                 roles: vec![u.role().to_owned()],
                 blocked: !u.active(),
-                account: u.user_id,
+                account: u.primary_email.clone().unwrap_or_else(|| u.user_id.clone()),
+                subject: Some(u.user_id),
                 user_name: None,
                 display_name: u.name.and_then(|n| n.full_name),
                 email: u.primary_email,
