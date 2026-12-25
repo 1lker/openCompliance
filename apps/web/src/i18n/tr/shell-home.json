@@ -792,6 +792,7 @@
     "resizePane": "Bildirim bölmesinin boyutunu değiştir",
     "openRecord": "Kaydı aç",
     "openBackupGuide": "Yedek kılavuzunu aç",
+    "backupReason": "Nedenini sunucuda bu komut gösterir:",
     "viewFailedChecks": "Başarısız doğrulamaları görüntüle",
     "viewChecks": "Doğrulamaları görüntüle",
     "searchLoaded": "Yüklenen bildirimlerde ara",

@@ -812,6 +812,7 @@
     "resizePane": "Ridimensiona il riquadro delle notifiche",
     "openRecord": "Apri record",
     "openBackupGuide": "Apri la guida ai backup",
+    "backupReason": "Sul server, questo comando mostra il motivo:",
     "viewFailedChecks": "Visualizza le verifiche non superate",
     "viewChecks": "Vedi verifiche",
     "searchLoaded": "Cerca nelle notifiche caricate",

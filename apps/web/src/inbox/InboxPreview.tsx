@@ -1,3 +1,5 @@
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
@@ -9,11 +11,11 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { InboxMessage, InboxMessages } from "../ui/InboxLayout";
-import { Facts, PageFailure, PaneProperties } from "../ui/layout";
+import { Facts, PageFailure, PaneProperties, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { inboxConnector } from "./inboxTitle";
+import { inboxConnector, inboxConsequence } from "./inboxTitle";
 import type { InboxItem } from "./transport";
 
 /** The events whose notification is about one follow-up of an audit. */
@@ -89,9 +91,24 @@ function FollowUpPreview({ access, engagement, followUp }: { access: WorkspaceAc
   );
 }
 
+/** Shows on the server why the nightly backup does not finish. */
+const BACKUP_LOG_COMMAND = "docker compose logs backup";
+
+function BackupPreview() {
+  const { t } = useTranslation("shell-home");
+  return (
+    <TightStack>
+      <Text>{t("inbox.backupReason")}</Text>
+      <CodeBlock code={BACKUP_LOG_COMMAND} isWrapped />
+    </TightStack>
+  );
+}
+
 /** What the notification is about, read from its record, so the pane answers more than the row did. */
 export function InboxPreview({ access, item }: { access: WorkspaceAccess; item: InboxItem }) {
   if (item.accessEnded) return null;
+  const consequence = inboxConsequence(item);
+  if (consequence) return item.event === "backup_overdue" ? <BackupPreview /> : <Text>{consequence}</Text>;
   const provider = INVENTORY_PROVIDERS.find((known) => known === inboxConnector(item));
   if (provider && !lacksViewCapability(access, "connectors")) return <ConnectorPreview access={access} provider={provider} />;
   const thread = followUpOf(item);

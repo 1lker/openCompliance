@@ -792,6 +792,7 @@
     "resizePane": "通知パネルのサイズを変更",
     "openRecord": "記録を開く",
     "openBackupGuide": "バックアップのガイドを開く",
+    "backupReason": "理由はサーバーで次のコマンドを実行すると確認できます。",
     "viewFailedChecks": "不合格のチェックを表示",
     "viewChecks": "チェックを表示",
     "searchLoaded": "読み込んだ通知を検索",

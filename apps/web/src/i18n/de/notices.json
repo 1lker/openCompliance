@@ -27,10 +27,15 @@
     "audit_request_returned": "Ein Auditor hat die Antwort zu {{title}} zurückgegeben",
     "audit_request_message": "Neue Nachricht zur Prüfungsanfrage {{title}}",
     "audit_completed": "Die Prüfung {{title}} wurde vom Prüfer abgeschlossen",
-    "trust_center_proof_expiring": "{{title}} ist gültig bis {{date}}. Danach zeigt Ihr Trust Center nur den Namen des Regelwerks, ohne „Konform“.",
-    "backup_overdue": "Seit dem {{date}} ist keine nächtliche Sicherung fertig geworden. Den Grund zeigt auf dem Server „docker compose logs backup“.",
-    "trust_center_proof_expired": "{{title}} war gültig bis {{date}}. Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks, ohne „Konform“.",
+    "trust_center_proof_expiring": "{{title}} ist gültig bis {{date}}",
+    "backup_overdue": "Seit dem {{date}} ist keine nächtliche Sicherung fertig geworden",
+    "trust_center_proof_expired": "{{title}} war gültig bis {{date}}",
     "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}"
+  },
+  "consequence": {
+    "trust_center_proof_expiring": "Danach zeigt Ihr Trust Center nur den Namen des Regelwerks, ohne „Konform“.",
+    "trust_center_proof_expired": "Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks, ohne „Konform“.",
+    "backup_overdue": "Den Grund zeigt auf dem Server „docker compose logs backup“."
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

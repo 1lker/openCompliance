@@ -533,6 +533,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let github_app = |report: &SetupCheck| {
@@ -810,6 +811,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -874,6 +876,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let serve = |target| {
@@ -1233,6 +1236,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -1297,6 +1301,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let serve = |target| {
@@ -1511,6 +1516,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -1575,6 +1581,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let serve = |target| {
@@ -1748,6 +1755,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -1812,6 +1820,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let serve = |target| {
@@ -1983,6 +1992,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -2047,6 +2057,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let serve = |target| {
@@ -2214,6 +2225,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -2278,6 +2290,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let serve = |target| {
@@ -2460,6 +2473,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -2524,6 +2538,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
     let serve = |target| {
@@ -2688,6 +2703,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -2877,6 +2893,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -3049,6 +3066,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };
@@ -3264,6 +3282,7 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             tenable_vm,
             qualys_vmdr,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds::from_environment(),
         }
     };

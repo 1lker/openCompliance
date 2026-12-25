@@ -55,3 +55,17 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+
+  # The nightly backup's PostgreSQL client. Its digest must be the one of the database in compose.yaml: move
+  # every pin that apps/api/tests/cli/ops_pins.rs names in the same pull request. A newer major version could
+  # make backups the database cannot take back, so it is not proposed here.
+  - package-ecosystem: docker
+    directory: /deploy/backup
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

@@ -213,7 +213,16 @@ impl Said {
     /// The text in `language`, or `None` when this version has no words for it: a stored message may be older or
     /// newer than the words.
     pub(super) fn text(&self, language: &str) -> Option<String> {
-        self.fill(self.template(language)?, language)
+        let text = self.fill(self.template(language)?, language)?;
+        let consequence = self
+            .key
+            .strip_prefix("headline.")
+            .and_then(|kind| NOTICES.get(language)?.get("consequence")?.get(kind));
+        Some(match consequence {
+            Some(consequence) if language == "ja" => format!("{text}。{consequence}"),
+            Some(consequence) => format!("{text}. {consequence}"),
+            None => text,
+        })
     }
 
     /// The text for a subject line, which is shorter for some events.

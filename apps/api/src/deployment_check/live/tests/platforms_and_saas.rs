@@ -1249,6 +1249,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
 
@@ -1653,6 +1654,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
 

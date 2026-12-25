@@ -642,6 +642,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
 
@@ -1368,6 +1369,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
 
@@ -1602,6 +1604,7 @@ async fn kandji_workspace_probe_checks_existence_and_scope() {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
 

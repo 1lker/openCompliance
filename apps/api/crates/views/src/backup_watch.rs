@@ -52,9 +52,31 @@ struct Status {
     last_success: Option<DateTime<Utc>>,
 }
 
+/// How the nightly backup goes.
+pub struct State {
+    /// When the newest finished backup was started.
+    pub last_success: Option<DateTime<Utc>>,
+    /// Whether the next one should have finished by now.
+    pub is_late: bool,
+}
+
+/// Reads how the backup goes, by the rule the administrators are told by.
+///
+/// # Errors
+///
+/// When neither the file nor its folder can be read.
+pub fn state(file: &Path, now: DateTime<Utc>) -> io::Result<State> {
+    let waiting = Waiting::read(file, now)?;
+    Ok(State {
+        last_success: waiting.last_success,
+        is_late: now >= waiting.late_at,
+    })
+}
+
 /// Since when there is no newer backup, and when that became late.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Waiting {
+    last_success: Option<DateTime<Utc>>,
     since: DateTime<Utc>,
     late_at: DateTime<Utc>,
 }
@@ -81,6 +103,7 @@ impl Waiting {
             }
         };
         Ok(Self {
+            last_success: last,
             since,
             late_at: since + allowed,
         })

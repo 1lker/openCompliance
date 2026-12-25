@@ -11,6 +11,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::secret_file;
+use open_compliance_views::backup_watch;
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -30,6 +31,7 @@ pub(crate) mod auth0;
 mod aws;
 pub(crate) mod azure;
 pub(crate) mod azure_devops;
+mod backup;
 pub(crate) mod bamboohr;
 pub(crate) mod bitbucket;
 pub(crate) mod clerk;
@@ -217,6 +219,7 @@ pub(crate) enum ProbeId {
     QualysVmdrWorkspace,
     TlsCertificate,
     EvidenceDirectory,
+    NightlyBackup,
     ClockSkew,
     ActiveOperator,
 }
@@ -234,6 +237,9 @@ pub(crate) struct Probe {
     /// When the served certificate stops being valid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) expires_at: Option<DateTime<Utc>>,
+    /// When the newest finished nightly backup was started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) last_backup_at: Option<DateTime<Utc>>,
     // Only the installation report exposes the TLS negotiation, not the setup API.
     #[serde(skip)]
     key_exchange: Option<rustls::NamedGroup>,
@@ -253,6 +259,7 @@ impl Probe {
             code,
             hint,
             expires_at: None,
+            last_backup_at: None,
             key_exchange: None,
             clock_skew_seconds: None,
             free_mebibytes: None,
@@ -467,6 +474,9 @@ pub(crate) struct Target {
     pub(crate) tenable_vm: ConnectorSetup<Arc<crate::tenable_vm::Config>, tenable_vm::Issue>,
     pub(crate) qualys_vmdr: ConnectorSetup<Arc<crate::qualys_vmdr::Config>, qualys_vmdr::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
+    /// Where the nightly backup says how it goes, when it is turned on. Not on a server many organizations
+    /// share: their administrators cannot reach the backup.
+    pub(crate) backup_status: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
 
@@ -541,6 +551,7 @@ impl Target {
             tenable_vm: tenable_vm::load(policy),
             qualys_vmdr: qualys_vmdr::load(policy),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
+            backup_status: backup_watch::configured().filter(|_| !policy.multi_workspace),
             thresholds: Thresholds::from_environment(),
         }
     }
@@ -801,17 +812,19 @@ async fn host_and_database_probes(
     scope: Scope<'_>,
     issuer: Option<&str>,
 ) -> Vec<Probe> {
-    let (workspaces, evidence, clock, operator) = tokio::join!(
+    let (workspaces, evidence, backup, clock, operator) = tokio::join!(
         database::connector_workspaces(pool, target, scope),
         evidence::directory(
             target.evidence_directory.as_deref(),
             target.thresholds.min_free_mebibytes,
         ),
+        backup::nightly(target.backup_status.as_deref()),
         database::clock_skew(pool, target.thresholds.clock_skew_seconds),
         database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
     );
     let mut probes = workspaces;
     probes.push(evidence);
+    probes.extend(backup);
     probes.push(clock);
     probes.push(operator);
     probes

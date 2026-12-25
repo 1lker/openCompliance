@@ -792,6 +792,7 @@
     "resizePane": "Grootte van het meldingenpaneel wijzigen",
     "openRecord": "Record openen",
     "openBackupGuide": "Back-uphandleiding openen",
+    "backupReason": "Op de server laat deze opdracht zien waarom:",
     "viewFailedChecks": "Mislukte controles bekijken",
     "viewChecks": "Controles bekijken",
     "searchLoaded": "Geladen meldingen zoeken",
