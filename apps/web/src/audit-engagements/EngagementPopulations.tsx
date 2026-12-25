@@ -114,7 +114,7 @@ function sourceDescription(source: PopulationSource) {
   if (source.kind !== "administrator_accounts") return undefined;
   return source.readAt
     ? translate("administratorsReadInFull", { date: formatDateTime(source.readAt) })
-    : translate("administratorsNotReadInFull");
+    : translate(source.needsRun ? "administratorsNeedRun" : "administratorsNotReadInFull");
 }
 
 /** The connection that says why its administrators were not read in full; undefined when they were. */

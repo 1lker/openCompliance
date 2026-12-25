@@ -1554,8 +1554,9 @@
   "administratorAccountsInLabel": "Administratorkonten in {{label}}",
   "administratorsReadInFull": "Vollständig gelesen am {{date}}",
   "administratorsNotReadInFull": "Nicht vollständig gelesen. Die Verbindung zeigt, was fehlt.",
+  "administratorsNeedRun": "Seit Beginn des Zeitraums nicht vollständig gelesen. Verbindung erneut ausführen.",
   "openDirectoryConnection": "{{name}} öffnen",
-  "noCompleteListOfAdministrators": "Keine vollständige Administratorliste. Die Verbindung zeigt, was fehlt.",
+  "noCompleteListOfAdministrators": "Keine vollständige Administratorliste. Verbindung prüfen, dann erneut ausführen.",
   "requestNumber": "Anfrage R-{{number}}",
   "opensOffboardingRecord": "öffnet den Offboarding-Datensatz",
   "plan": {

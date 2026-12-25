@@ -7,7 +7,10 @@ ALTER TABLE okta_runs ADD COLUMN administrators_read_at timestamptz;
 ALTER TABLE entra_runs ADD COLUMN administrators_read_at timestamptz;
 
 -- Okta receipts already say whether both parts were read. Entra evidence of earlier runs does not
--- say whether every role listing was, so an Entra list starts with the next run.
+-- say whether every role listing was, so an Entra list starts with the next run. They keep false
+-- here, which tells such a run from a later one that missed a part.
+ALTER TABLE entra_runs ADD COLUMN administrators_recorded boolean NOT NULL DEFAULT false;
+ALTER TABLE entra_runs ALTER COLUMN administrators_recorded SET DEFAULT true;
 UPDATE okta_runs SET administrators_read_at = finished_at
 WHERE jsonb_typeof(receipt #> '{inputs,administrators}') = 'array'
   AND COALESCE(jsonb_typeof(receipt #> '{inputs,accountsError}'), 'null') = 'null';

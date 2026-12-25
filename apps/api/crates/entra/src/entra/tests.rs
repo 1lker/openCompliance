@@ -284,13 +284,17 @@ async fn a_tenant_without_the_licence_gets_insufficient_evidence_that_names_it_n
         Ok(json!({ "value": [assignment(GROUP, "group", "Admins", GLOBAL_ADMIN)] })),
     );
     unlicensed.set(collect::members_url(GROUP), Ok(json!({ "value": [] })));
+    // A group that names someone who can activate its role contradicts the missing licence.
+    let eligible_member = json!({ "value": [{ "accessId": "member", "principal": {
+        "@odata.type": "#microsoft.graph.user", "id": LENA, "displayName": "Lena Vogel" } }] });
     for (answer, whole) in [
-        (SourceError::NoPrivilegedIdentityManagement, true),
-        (SourceError::Refused, false),
+        (Err(SourceError::NoPrivilegedIdentityManagement), true),
+        (Err(SourceError::Refused), false),
+        (Ok(eligible_member), false),
     ] {
         // A listing asks with the quotes of its filter encoded.
         let url = collect::eligible_members_url(GROUP).replace('\'', "%27");
-        unlicensed.set(url, Err(answer));
+        unlicensed.set(url, answer);
         let (evidence, _) = evaluated(&unlicensed, roster).await;
         assert_eq!(evidence.administrators_read_at.is_some(), whole);
     }

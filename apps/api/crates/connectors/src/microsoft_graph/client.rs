@@ -34,7 +34,7 @@ pub enum SourceError {
     /// the answer alone.
     Refused,
     /// Microsoft Entra ID has no licence for Privileged Identity Management: Graph answered 400
-    /// with `AadPremiumLicenseRequired` to one of its lists. Such a tenant has no eligible
+    /// or 403 with `AadPremiumLicenseRequired` to one of its lists. Such a tenant has no eligible
     /// assignment (<https://learn.microsoft.com/en-us/entra/id-governance/licensing-fundamentals>).
     /// Every other list answers [`SourceError::Refused`] to that code.
     NoPrivilegedIdentityManagement,
@@ -329,7 +329,7 @@ pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
 }
 
 /// Whether an error answer to `url` says that the tenant has no Privileged Identity Management:
-/// HTTP 400 with the premium licence code, and no code for a missing permission, on one of the
+/// HTTP 400 or 403 (users report both) with the premium licence code, and no code for a missing permission, on one of the
 /// lists of who can activate a role or a group membership.
 pub(super) fn says_no_privileged_identity_management(
     url: &str,
@@ -344,7 +344,7 @@ pub(super) fn says_no_privileged_identity_management(
         .iter()
         .any(|path| url.path().eq_ignore_ascii_case(path))
     });
-    if !eligibility_list || status != StatusCode::BAD_REQUEST {
+    if !eligibility_list || !matches!(status, StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN) {
         return false;
     }
     let body = serde_json::from_slice::<Value>(bytes).ok();

@@ -377,7 +377,14 @@ pub(crate) fn limit_fields(
             if let Some(sources) = data.get_mut("sources") {
                 *sources = summaries(
                     sources,
-                    &["kind", "repositoryId", "rosterId", "directory", "readAt"],
+                    &[
+                        "kind",
+                        "repositoryId",
+                        "rosterId",
+                        "directory",
+                        "readAt",
+                        "needsRun",
+                    ],
                 );
             }
             data

@@ -121,6 +121,8 @@ async fn administrators_are_listed_only_from_a_full_read(
     };
     let (_, listed) = call(app, populations, operator, None).await;
     assert_eq!(source(&listed).get("readAt"), None, "{listed}");
+    // The last run missed a part, so another run alone is no help.
+    assert_eq!(source(&listed).get("needsRun"), None, "{listed}");
     assert_eq!(
         call(app, populations, operator, Some(generate.clone())).await,
         (
@@ -196,6 +198,26 @@ async fn administrators_are_listed_only_from_a_full_read(
         "otherHolders":[holder(&id(2), "Sam Okafor", "guest", role("active", false)),
             holder(&id(3), "Northwind deploy", "service_principal", role("active", false)),
             holder(&id(4), "No role", "excluded", json!([]))]});
+    // A run from before the update does not say whether it read everyone: another run is enough.
+    sqlx::query(
+        "INSERT INTO entra_runs (workspace_id, tenant_id, started_at, finished_at, complete,
+             lease_expires_at, administrators_recorded)
+         VALUES ($1, $2, '2026-01-04', '2026-01-04', true, '2026-01-04', false)",
+    )
+    .bind(workspace)
+    .bind(id(9))
+    .execute(pool)
+    .await
+    .unwrap();
+    let (_, listed) = call(app, populations, operator, None).await;
+    assert!(
+        listed["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|source| source["directory"] == "entra" && source["needsRun"] == true),
+        "{listed}"
+    );
     sqlx::query(
         "INSERT INTO entra_runs (workspace_id, tenant_id, started_at, finished_at, complete,
              evidence, check_id, lease_expires_at, administrators_read_at)

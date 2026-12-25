@@ -53,8 +53,11 @@ struct FullRead {
 enum Runs {
     /// The connector never ran in this workspace.
     None,
-    /// No run since the period started read every administrator.
-    Unread,
+    /// No run since the period started read every administrator. `needs_run` when the last run
+    /// missed nothing: it is older than the period, or than the version that marks a full read.
+    Unread {
+        needs_run: bool,
+    },
     Read(FullRead),
 }
 
@@ -68,10 +71,10 @@ async fn runs(
     from: DateTime<Utc>,
     until: DateTime<Utc>,
 ) -> Result<Runs, AppError> {
-    let (table, organization) = match directory {
+    let (table, organization, recorded) = match directory {
         AdministratorDirectory::GoogleWorkspace => return Ok(Runs::None),
-        AdministratorDirectory::Okta => ("okta_runs", "org"),
-        AdministratorDirectory::Entra => ("entra_runs", "tenant_id"),
+        AdministratorDirectory::Okta => ("okta_runs", "org", "true"),
+        AdministratorDirectory::Entra => ("entra_runs", "tenant_id", "administrators_recorded"),
     };
     let Some(current) = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
         "SELECT {organization} FROM {table} WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1"
@@ -99,16 +102,29 @@ async fn runs(
     .bind(&current)
     .bind(from)
     .bind(until)
-    .fetch_optional(connection)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(read.map_or(Runs::Unread, |(run, read_at)| {
-        Runs::Read(FullRead {
+    if let Some((run, read_at)) = read {
+        return Ok(Runs::Read(FullRead {
             run,
             organization: current,
             read_at,
-        })
-    }))
+        }));
+    }
+    let needs_run = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
+        "SELECT administrators_read_at IS NOT NULL OR NOT {recorded} FROM {table}
+         WHERE workspace_id = $1 AND {organization} = $2 AND finished_at IS NOT NULL
+         ORDER BY id DESC LIMIT 1"
+    )))
+    .bind(workspace)
+    .bind(&current)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(Runs::Unread {
+        needs_run: needs_run.unwrap_or(true),
+    })
 }
 
 /// When Google Workspace last listed its administrators in full, if it did so at or after
@@ -129,18 +145,30 @@ async fn google_read_at(
     .map_err(errors::database_unavailable)
 }
 
-/// The directories the operator can generate from, each with the time of the read the population
-/// would hold. A connected Okta or Entra ID with no full read since the period started is listed
-/// with none, so the operator sees that the list is missing.
+/// A directory the operator can generate from.
+pub(super) struct Source {
+    pub(super) directory: AdministratorDirectory,
+    /// When the list the population would hold was read; `None` when there is no such list.
+    pub(super) read_at: Option<DateTime<Utc>>,
+    /// There is no list, and another run is all it takes.
+    pub(super) needs_run: bool,
+}
+
+/// The directories the operator can generate from. A connected Okta or Entra ID with no full read
+/// since the period started is listed without one, so the operator sees that the list is missing.
 pub(super) async fn sources(
     connection: &mut PgConnection,
     workspace: &str,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
-) -> Result<Vec<(AdministratorDirectory, Option<DateTime<Utc>>)>, AppError> {
+) -> Result<Vec<Source>, AppError> {
     let mut sources = Vec::new();
     if let Some(read_at) = google_read_at(connection, workspace, from).await? {
-        sources.push((AdministratorDirectory::GoogleWorkspace, Some(read_at)));
+        sources.push(Source {
+            directory: AdministratorDirectory::GoogleWorkspace,
+            read_at: Some(read_at),
+            needs_run: false,
+        });
     }
     for (directory, provider) in [
         (AdministratorDirectory::Okta, Provider::Okta),
@@ -148,14 +176,22 @@ pub(super) async fn sources(
     ] {
         match runs(connection, workspace, directory, from, until).await? {
             Runs::None => {}
-            Runs::Read(read) => sources.push((directory, Some(read.read_at))),
-            Runs::Unread => {
+            Runs::Read(read) => sources.push(Source {
+                directory,
+                read_at: Some(read.read_at),
+                needs_run: false,
+            }),
+            Runs::Unread { needs_run } => {
                 let state =
                     connector_inventory::collection_state(connection, workspace, provider, true)
                         .await
                         .map_err(errors::database_unavailable)?;
                 if state == connector_inventory::CollectionState::Connected {
-                    sources.push((directory, None));
+                    sources.push(Source {
+                        directory,
+                        read_at: None,
+                        needs_run,
+                    });
                 }
             }
         }
@@ -192,7 +228,7 @@ pub(super) async fn build(
     }
     let read = match runs(connection, workspace, directory, from, until).await? {
         Runs::None => return Err(not_found()),
-        Runs::Unread => return Err(conflict(ErrorCode::AdministratorsNotReadInFull)),
+        Runs::Unread { .. } => return Err(conflict(ErrorCode::AdministratorsNotReadInFull)),
         Runs::Read(read) => read,
     };
     let organization = &read.organization;

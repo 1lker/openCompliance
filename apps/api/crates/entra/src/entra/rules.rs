@@ -831,13 +831,14 @@ fn administrators_read_at(snapshot: &Snapshot, holdings: &[&Holding]) -> Option<
     ];
     let unlicensed =
         |read: &Read<Vec<Holding>>| read.value == Err(SourceError::NoPrivilegedIdentityManagement);
-    // The licence covers both lists, so one that was read contradicts the other's answer.
+    // The licence covers both lists, so a holder who can activate a role contradicts the answer.
     let none_eligible = unlicensed(&snapshot.eligible);
     if snapshot.active.value.is_err()
         || snapshot.via_groups.value.is_err()
         || (snapshot.eligible.value.is_err() && !none_eligible)
         || (snapshot.eligible_via_groups.value.is_err()
             && !(none_eligible && unlicensed(&snapshot.eligible_via_groups)))
+        || (none_eligible && holdings.iter().any(|holding| !holding.active))
         || snapshot.roles.value.is_err()
         || holdings
             .iter()

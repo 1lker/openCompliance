@@ -67,7 +67,8 @@ function isSource(value: unknown): value is PopulationSource {
     && (value.kind === "policy_acknowledgements") === (value.rosterId !== undefined)
     && (value.directory === undefined || isOneOf(DIRECTORIES, value.directory))
     && (value.kind === "administrator_accounts") === (value.directory !== undefined)
-    && (value.readAt === undefined || isTimestamp(value.readAt));
+    && (value.readAt === undefined || isTimestamp(value.readAt))
+    && (value.needsRun === undefined || value.needsRun === true);
 }
 
 function isRow(value: unknown): value is PopulationRow {

@@ -344,6 +344,11 @@ pub struct PopulationSource {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     read_at: Option<DateTime<Utc>>,
+    /// Sent with true when `readAt` is left out although the last run missed nothing: running the
+    /// connection again is all it takes. Otherwise the connection shows what could not be read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    needs_run: bool,
     label: String,
 }
 
@@ -646,6 +651,7 @@ pub async fn list(
                 roster_id: None,
                 directory: None,
                 read_at: None,
+                needs_run: false,
                 label,
             });
         }
@@ -662,20 +668,20 @@ pub async fn list(
                 roster_id: None,
                 directory: None,
                 read_at: None,
+                needs_run: false,
                 label: label.to_owned(),
             });
         }
         let (from, until) = period(&engagement);
-        for (directory, read_at) in
-            administrators::sources(&mut tx, &member.workspace_id, from, until).await?
-        {
+        for source in administrators::sources(&mut tx, &member.workspace_id, from, until).await? {
             sources.push(PopulationSource {
                 kind: PopulationKind::AdministratorAccounts,
                 repository_id: None,
                 roster_id: None,
-                directory: Some(directory),
-                read_at,
-                label: directory.label().to_owned(),
+                directory: Some(source.directory),
+                read_at: source.read_at,
+                needs_run: source.needs_run,
+                label: source.directory.label().to_owned(),
             });
         }
         for (roster_id, label) in
@@ -687,6 +693,7 @@ pub async fn list(
                 roster_id: Some(roster_id),
                 directory: None,
                 read_at: None,
+                needs_run: false,
                 label,
             });
         }

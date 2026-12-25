@@ -1600,8 +1600,9 @@
   "administratorAccountsInLabel": "Cuentas de administrador en {{label}}",
   "administratorsReadInFull": "Leída por completo el {{date}}",
   "administratorsNotReadInFull": "Sin lectura completa. La conexión muestra qué falta.",
+  "administratorsNeedRun": "Sin lectura completa desde el inicio del periodo. Vuelva a ejecutar la conexión.",
   "openDirectoryConnection": "Abrir {{name}}",
-  "noCompleteListOfAdministrators": "No hay lista completa de administradores. La conexión muestra qué falta.",
+  "noCompleteListOfAdministrators": "No hay lista completa de administradores. Revise la conexión y vuelva a ejecutarla.",
   "requestNumber": "Solicitud R-{{number}}",
   "opensOffboardingRecord": "abre el registro de baja",
   "plan": {
