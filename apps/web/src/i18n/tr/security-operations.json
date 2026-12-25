@@ -89,6 +89,8 @@
     "effectivenessClosure": "Görev, bağımsız bir etkinlik incelemesi düzeltici faaliyeti doğruladığında kapanır.",
     "decisionClosure": "Görev bir karar ve notla kapanır.",
     "passingClosure": "Görev, doğrulama sonraki bir çalıştırmada başarılı olduğunda kapanır.",
+    "leftOutClosure": "Görev, kararla veya kaynağı dışarıda bırakmayan sonraki bir çalıştırma başarılı olduğunda kapanır.",
+    "disconnectedClosure": "Görev, kararla veya doğrulama sonraki bir çalıştırmada başarılı olduğunda kapanır.",
     "openCheck": "Doğrulamayı aç",
     "observations": "Gözlemler",
     "externalFinding": "Dış denetim bulgusu",

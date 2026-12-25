@@ -89,6 +89,8 @@
     "effectivenessClosure": "Abschluss, wenn eine unabhängige Wirksamkeitsprüfung die Korrekturmaßnahme bestätigt.",
     "decisionClosure": "Abschluss mit einer Entscheidung und einer Notiz.",
     "passingClosure": "Abschluss, wenn die Prüfung in einem späteren Lauf bestanden wird.",
+    "leftOutClosure": "Abschluss per Entscheidung oder wenn ein späterer Lauf bestanden wird, ohne die Ressource auszulassen.",
+    "disconnectedClosure": "Abschluss per Entscheidung oder wenn die Prüfung in einem späteren Lauf bestanden wird.",
     "openCheck": "Prüfung öffnen",
     "observations": "Beobachtungen",
     "externalFinding": "Externe Feststellung",

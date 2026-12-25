@@ -3781,7 +3781,7 @@ mod lease {
         let left_out = left_out::read(&mut connection, workspace).await.unwrap();
         assert_eq!(left_out.len(), 1);
 
-        fake.left_out = Arc::new(LeftOut::new(left_out));
+        fake.left_out = Arc::new(LeftOut::new(left_out.clone()));
         let public = evaluated_in(&fake, rules::RDS_NOT_PUBLIC, &regions()[..1]).await;
         assert_eq!(public.outcome, Outcome::NotApplicable);
         assert!(details(&public).contains("RDS trial-db"));
@@ -3822,7 +3822,8 @@ mod lease {
 
         // Another database that fails while the first is left out is a new failure, which the
         // exception accepted for the first does not cover and which is told although the task on
-        // the first is still open. Once the first is tested again, its own failure was never over.
+        // the first is still open. That holds too once the first is deleted, unless its listing
+        // was not read. Once the first is tested again, its own failure was never over.
         fake.db_instances.insert(
             (region.clone(), None),
             page(vec![
@@ -3830,7 +3831,29 @@ mod lease {
                 db_instance("orders-db", Some(false), stored(None, Some(false))),
             ]),
         );
-        for (minutes, over) in [(4, true), (5, false)] {
+        let orders = page(vec![db_instance(
+            "orders-db",
+            Some(false),
+            stored(None, Some(false)),
+        )]);
+        let both = fake
+            .db_instances
+            .insert((region.clone(), None), orders)
+            .unwrap();
+        let left_out = || Arc::new(LeftOut::new(left_out.clone()));
+        for (minutes, listing, now_left_out, over) in [
+            (4, Some(true), left_out(), true),
+            (5, Some(false), left_out(), false),
+            (6, None, left_out(), true),
+            (7, None, Arc::default(), false),
+        ] {
+            fake.left_out = now_left_out;
+            if let Some(complete) = listing {
+                note_listing(pool, workspace, &region, minutes, complete).await;
+            } else {
+                fake.db_instances
+                    .insert((region.clone(), None), both.clone());
+            }
             let failed = record_encryption(pool, config, &fake, minutes).await;
             assert_eq!(failed.1, "failed");
             let (was_over, covered, told): (bool, bool, bool) = sqlx::query_as(
@@ -3849,18 +3872,44 @@ mod lease {
             .fetch_one(pool)
             .await
             .unwrap();
-            assert_eq!((was_over, covered, told), (over, !over, over));
+            // Only the first of these failures follows a pass, so only it is told.
+            assert_eq!((was_over, covered, told), (over, !over, minutes == 4));
             // The task on the first can be closed without proof as long as its failure is over.
             let (_, closable, _) = proof_of(pool, workspace, &failure.0, &failed.0).await;
             assert_eq!(closable, over);
-            fake.left_out = Arc::default();
         }
 
-        let proof = record_encryption(pool, config, &healthy(), 6).await;
+        let proof = record_encryption(pool, config, &healthy(), 8).await;
         assert_eq!(
             proof_of(pool, workspace, &failure.0, &proof.0).await,
             (Some(proof.0), false, 0)
         );
+    }
+
+    /// Stands for the inventory's listing of the Region's databases in the run that begins `minutes`
+    /// from now: read in full it holds none the workspace knew, otherwise it was not read.
+    async fn note_listing(
+        pool: &PgPool,
+        workspace: &str,
+        region: &str,
+        minutes: i64,
+        complete: bool,
+    ) {
+        sqlx::query(
+            "INSERT INTO asset_syncs
+                 (workspace_id, provider, source, kind, attempted_at, complete, completed_at)
+             VALUES ($1, 'aws', $2 || '/' || $3 || '/RDS', 'system', $4, $5, $4)
+             ON CONFLICT (workspace_id, provider, source, kind) DO UPDATE
+             SET attempted_at = $4, complete = $5",
+        )
+        .bind(workspace)
+        .bind(ACCOUNT)
+        .bind(region)
+        .bind(Utc::now() + chrono::Duration::minutes(minutes))
+        .bind(complete)
+        .execute(pool)
+        .await
+        .unwrap();
     }
 
     /// The proof of a failure, whether its task may be closed without one, and how many resources

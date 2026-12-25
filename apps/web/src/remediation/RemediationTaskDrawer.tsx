@@ -213,6 +213,8 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
     return translate("remediation.effectivenessClosure");
   }
   if (task.sourceKind === "control_review") return translate("remediation.decisionClosure");
+  if (task.resourcesLeftOutAt) return translate("remediation.leftOutClosure");
+  if (task.connectorDisconnected) return translate("remediation.disconnectedClosure");
   return translate("remediation.passingClosure");
 }
 
