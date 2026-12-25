@@ -793,11 +793,11 @@ async fn detail(
                                       WHERE (belongs.workspace_id, belongs.member_id)
                                           = (event.workspace_id, event.member_id))) END AS member,
                 CASE WHEN $4 AND event.event IN ('risk_linked', 'risk_unlinked') THEN jsonb_build_object(
-                    'id', COALESCE(event.after, event.before)->>'riskId',
+                    'id', COALESCE(event.after->>'riskId', event.before->>'riskId'),
                     'title', ",
         risks::risk_title!(
             "event.workspace_id",
-            "(COALESCE(event.after, event.before)->>'riskId')::bigint"
+            "COALESCE(event.after->>'riskId', event.before->>'riskId')::bigint"
         ),
         ") END AS risk
          FROM asset_events event
