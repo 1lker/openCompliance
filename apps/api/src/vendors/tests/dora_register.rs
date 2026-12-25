@@ -25,7 +25,7 @@ async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode
 
 /// A contract reaches the register and its export with every fact it lacks named, a wrong LEI and
 /// a person's number are refused, a function a contract names stays, and another workspace neither
-/// writes nor reads any of it.
+/// writes nor reads any of it. Contracts whose lists multiply into too many rows get no download.
 pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str, vendor: &Value) {
     let id = vendor["id"].as_str().unwrap();
     let contracts = format!("{VENDORS}/{id}/ict-contracts");
@@ -183,4 +183,23 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     assert!(own.contains(",US,EUR,48005,5493001KJTIIGC8Y1R12,LEI"));
     assert!(own.contains("'=MSA-1,B_02.02.0170,Sensitiveness of the data"));
     assert!(!archive(foreign.to_owned()).await.contains("MSA-1"));
+
+    // Each takes 19 services times every country, over 4,000 rows: together more than one download.
+    let services: Vec<_> = (1..=19).map(|kind| format!("S{kind:02}")).collect();
+    let large: Vec<_> = (0..12)
+        .map(|index| {
+            let mut large = contract(&format!("L-{index}"), "standalone", Value::Null, json!(5));
+            large["services"] = json!(services);
+            large["functions"] = json!([1]);
+            large["serviceCountries"] = register["countries"].clone();
+            large
+        })
+        .collect();
+    let body = at(1, &fx.workspace, "dora-large", json!({"items":large}));
+    let (status, saved) = put(&fx.app, &contracts, &fx.operator, body).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let path = format!("{REGISTER}/export");
+    let (status, refused) = call(&fx.app, &path, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused["error"], "export_too_large", "{refused}");
 }

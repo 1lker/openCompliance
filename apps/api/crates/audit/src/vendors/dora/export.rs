@@ -9,7 +9,10 @@ use axum::{
     response::Response,
 };
 use chrono::Utc;
-use open_compliance_core::register_csv_export::{CsvSeparator, ExportQuery, RegisterCsv};
+use open_compliance_core::{
+    limits::EXPORT_ROWS_MAX,
+    register_csv_export::{self, CsvSeparator, ExportQuery, RegisterCsv},
+};
 
 use super::{
     gaps::{self, DoraGap},
@@ -45,6 +48,8 @@ them against those rules.
   another provider. Only a contract that lacks its cost is counted as missing.
 - The register does not know where a parent company is. One outside the Union needs an LEI.
 - B_06.01.0020 holds the licensed activity as it was typed, not checked against Annex II.
+- B_02.02 names every function of a contract beside each of its types of service. The register does
+  not know which service supports which function.
 - B_07.01 has contracts that support a critical or important function. A contract is assessed as a
   whole, so each of its types of service repeats the same assessment.
 - B_05.02 holds direct providers only, no subcontractors.
@@ -62,6 +67,7 @@ them against those rules.
         (status = 400, description = "Unknown separator", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
+        (status = 422, description = "The files together hold more than 50,000 rows (`export_too_large`)", body = ApiError),
         (status = 500, description = "Database unavailable", body = ApiError)
     )
 )]
@@ -76,8 +82,7 @@ pub async fn download(
         .unwrap_or_default();
     let register = Register::load(&mut tx, &access.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let archive = archive(&register, separator)
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let archive = archive(&register, separator)?;
     Ok(attachment::response(
         "application/zip",
         &format!("dora-register-{}.zip", Utc::now().date_naive()),
@@ -85,16 +90,24 @@ pub async fn download(
     ))
 }
 
-pub(super) fn archive(
-    register: &Register,
-    separator: CsvSeparator,
-) -> Result<Vec<u8>, zip::TooLarge> {
+/// The whole archive in memory, so its files together hold at most [`EXPORT_ROWS_MAX`] rows.
+fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppError> {
     let mut writer = zip::Writer::new(Utc::now());
     let mut archive = Vec::new();
     let mut add = |name: &str, content: Vec<u8>| {
-        archive.extend(writer.entry(name, &content)?);
+        let header = writer
+            .entry(name, &content)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        archive.extend(header);
         archive.extend(content);
-        Ok(())
+        Ok::<_, AppError>(())
+    };
+    let mut rows = 0;
+    let mut write = |file: &mut RegisterCsv, row: &[&str]| {
+        rows += 1;
+        register_csv_export::refuse_more(rows > EXPORT_ROWS_MAX)?;
+        file.row(row);
+        Ok::<_, AppError>(())
     };
     let mut note = NOTE.to_owned();
     note.push_str("\nTemplates with a header and no rows, because the application does not hold their facts:\n");
@@ -108,46 +121,40 @@ pub(super) fn archive(
         let mut file = RegisterCsv::new(separator, &header);
         if let Some(fill) = template.fill {
             for row in fill(register) {
-                file.row(&row);
+                let row: Vec<_> = row.iter().map(String::as_str).collect();
+                write(&mut file, &row)?;
             }
         } else {
             let _ = writeln!(note, "- {} {}", template.code, template.name);
         }
         add(&format!("{}.csv", template.code), file.into_bytes())?;
     }
-    add(
-        "missing-facts.csv",
-        missing(register, separator).into_bytes(),
-    )?;
-    add("README.txt", note.into_bytes())?;
-    archive.extend(writer.finish());
-    Ok(archive)
-}
-
-fn missing(register: &Register, separator: CsvSeparator) -> RegisterCsv {
     let mut file = RegisterCsv::new(
         separator,
         &["Vendor", "Contract or function", "Column", "Missing"],
     );
-    let mut name = |vendor: &str, contract: &str, gaps: Vec<DoraGap>| {
-        for gap in gaps {
+    let mut name = |vendor: &str, subject: &str, gaps: Vec<DoraGap>| {
+        gaps.into_iter().try_for_each(|gap| {
             let (column, words) = gap.column();
-            file.row(&[vendor, contract, column, words]);
-        }
+            write(&mut file, &[vendor, subject, column, words])
+        })
     };
-    name("", "", register.entity_gaps());
+    name("", "", register.entity_gaps())?;
     for function in &register.functions.items {
-        name("", &function.name, gaps::of_function(function));
+        name("", &function.name, gaps::of_function(function))?;
     }
     for vendor in register.providers() {
-        name(&vendor.name, "", vendor.gaps());
+        name(&vendor.name, "", vendor.gaps())?;
         for contract in &vendor.contracts {
             name(
                 &vendor.name,
                 &contract.reference,
                 register.contract_gaps(contract),
-            );
+            )?;
         }
     }
-    file
+    add("missing-facts.csv", file.into_bytes())?;
+    add("README.txt", note.into_bytes())?;
+    archive.extend(writer.finish());
+    Ok(archive)
 }

@@ -17,7 +17,7 @@ import type { IctSectionName, Item, Section } from "../sections";
 import type { Vendor } from "../transport";
 import { countryName, countryNames } from "./choices";
 import { ContractFields } from "./ContractFields";
-import { contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, isCriticalContract, isLei, isPersonalNumber, providerToSave } from "./facts";
+import { contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, functionLabel, isCriticalContract, isLei, isPersonalNumber, providerToSave } from "./facts";
 import { ProviderFields } from "./ProviderFields";
 import { doraRegisterQuery } from "./queries";
 import type { IctContract, IctProvider } from "./transport";
@@ -98,7 +98,7 @@ function ContractDrawer(props: Props) {
   const register = useQuery(doraRegisterQuery(props.access)).data;
   const functions = register?.functions.map((entry) => entry.function) ?? [];
   const functionNames = (numbers: number[]) =>
-    functions.filter(({ number }) => number != null && numbers.includes(number)).map(({ name }) => name).join(", ") || none;
+    functions.filter(({ number }) => number != null && numbers.includes(number)).map(functionLabel).join(", ") || none;
   const { current, row, change, submit, isDirty, changes } = useDraft<IctContract>(props, EMPTY_CONTRACT, [
     { key: "reference", label: t("reference"), show: (row) => <bdi>{row.reference}</bdi> },
     { key: "arrangement", label: t("arrangement"), show: (row) => t(`arrangements.${row.arrangement}`) },

@@ -248,13 +248,16 @@ pub(super) fn is_priced_elsewhere<'a>(
     }
 }
 
-/// `is_critical` says that it supports a critical or important function.
+/// `is_critical` says whether it supports a critical or important function, where that is known.
 pub(super) fn of_contract(
     contract: &VendorIctContract,
     today: NaiveDate,
-    is_critical: bool,
+    is_critical: Option<bool>,
     links: &Links,
 ) -> Vec<DoraGap> {
+    // Nobody knows then which of the facts below it needs.
+    let is_undecided = is_critical.is_none() && !contract.functions.is_empty();
+    let is_critical = is_critical == Some(true);
     let stores = contract.stores_data == Some(true);
     missing(&[
         (links.is_shared, DoraGap::UniqueReference),
@@ -277,6 +280,7 @@ pub(super) fn of_contract(
             DoraGap::AnnualCost,
         ),
         (contract.functions.is_empty(), DoraGap::Functions),
+        (is_undecided, DoraGap::FunctionCriticality),
         (
             is_critical && contract.notice_days.is_none(),
             DoraGap::NoticePeriod,

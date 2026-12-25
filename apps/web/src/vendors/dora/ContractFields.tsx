@@ -12,7 +12,7 @@ import type { MissingStatus } from "../../ui/forms/useMissingInput";
 import { OpenChoice, OpenFacts, YesNoChoice } from "./Choice";
 import { countryChoices, currencyChoices } from "./choices";
 import {
-  arrangements, assessments, barriers, COST_MAX, endReasons, impacts, isCriticalContract, isHardToSubstitute, NOTICE_DAYS_MAX, reintegrations,
+  arrangements, assessments, barriers, COST_MAX, endReasons, functionLabel, impacts, isCriticalContract, isHardToSubstitute, NOTICE_DAYS_MAX, reintegrations,
   reliances, sensitivities, services, substitutabilities,
 } from "./facts";
 import type { DoraFunction, IctContract } from "./transport";
@@ -91,7 +91,7 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
         <FormSection title={t("function")} description={functions.length === 0 ? t("functionsElsewhere") : undefined} isDescriptionShown>
           {functions.length > 0 && (
             <MultiSelector label={t("fact.functions")} value={row.functions.map(String)} triggerDisplay="labels" hasSearch hasClear
-              isDisabled={isDisabled} options={functions.map(({ number, name }) => ({ value: String(number), label: name }))}
+              isDisabled={isDisabled} options={functions.map((entry) => ({ value: String(entry.number), label: functionLabel(entry) }))}
               onChange={(numbers) => change({ functions: numbers.map(Number) })} />
           )}
           {row.functions.length === 0 && (

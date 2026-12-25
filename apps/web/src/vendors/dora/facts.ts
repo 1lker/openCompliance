@@ -82,6 +82,9 @@ export function isLatin(name: string): boolean {
   return [...name].every((character) => !/\p{L}/u.test(character) || /\p{Script=Latin}/u.test(character));
 }
 
+/** A function as the register's tables number it. Two may have the same name. */
+export const functionLabel = ({ number, name }: DoraFunction) => `F${number} · ${name}`;
+
 /** Whether somebody assessed if the function is critical: only then is there a date and a reason. */
 export const isAssessed = ({ criticality }: DoraFunction) => criticality === "yes" || criticality === "no";
 

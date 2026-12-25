@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
-import { isAuthError, type ApiError } from "../../shared/apiError";
+import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { saveOverRead } from "../../shared/savedChanges";
 import { withRequestTimeout } from "../../shared/timeouts";
@@ -82,9 +82,11 @@ export function RemoveFunction({ access, register, row, onAccessChange, onClose 
     },
     onSettled: () => void client.invalidateQueries({ queryKey: doraRegisterKey(access), exact: true }),
   });
+  const error = !remove.isError ? undefined
+    : remove.error instanceof ApiError && remove.error.code === "dora_function_in_use" ? t("functionInUse") : tVendor("writeFailed");
   return (
     <ConfirmDialog title={tVendor("records.confirm", { name: row.name })} description={t("removeFunction", { id: `F${row.number}` })}
       actionLabel={tVendor("remove")} actionVariant="destructive" cancelLabel={tVendor("cancel")} isBusy={remove.isPending}
-      error={remove.isError ? tVendor("writeFailed") : undefined} onClose={onClose} onConfirm={() => remove.mutate()} />
+      error={error} onClose={onClose} onConfirm={() => remove.mutate()} />
   );
 }

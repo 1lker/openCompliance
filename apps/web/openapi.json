@@ -103843,6 +103843,16 @@
               }
             }
           },
+          "422": {
+            "description": "The files together hold more than 50,000 rows (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Database unavailable",
             "content": {

@@ -164,7 +164,7 @@ impl Register {
         gaps::of_contract(
             contract,
             self.today,
-            self.is_critical(contract) == Some(true),
+            self.is_critical(contract),
             &Links {
                 is_shared: self.shared.contains(&contract.reference),
                 has_overarching: contract

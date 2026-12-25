@@ -144,7 +144,7 @@ A fact counts as missing when the official instructions make it mandatory for wh
 - A company outside the EU needs an LEI. A EUID or another code is named as missing.
 - The app keeps no passport or national identity number, because every saved version of a vendor's facts stays. Choose the type of number, and add the number to the downloaded files yourself.
 
-**Download register** gives a ZIP with one CSV file for each official table, `missing-facts.csv` and a `README.txt`. The columns carry their official codes, as corrected on 19 September 2025.
+**Download register** gives a ZIP with one CSV file for each official table, `missing-facts.csv` and a `README.txt`. The columns carry their official codes, as corrected on 19 September 2025. The files together hold at most 50,000 rows: a contract takes one for each combination of its functions, types of service and countries. A larger register is refused, never cut.
 
 | Tables | In the download |
 |---|---|
