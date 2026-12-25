@@ -23,7 +23,7 @@
     "settingsNotMet_one": "{{value}} réglage non respecté",
     "settingsNotMet_other": "{{value}} réglages non respectés",
     "settingsNotMet_many": "{{value}} réglages non respectés",
-    "settingNotReported": "Non signalé : {{setting}}",
+    "settingNotReported": "Non signalé : {{setting}}",
     "settingsNotReported_one": "{{value}} non signalé",
     "settingsNotReported_other": "{{value}} non signalés",
     "settingsNotReported_many": "{{value}} non signalés",
@@ -122,7 +122,7 @@
     "confirmRemovals": "Confirmer {{value}} retraits",
     "removalsConfirmed_one": "{{value}} retrait confirmé.",
     "removalsConfirmed_other": "{{value}} retraits confirmés.",
-    "removalRefused": "{{name}} : {{reason}}",
+    "removalRefused": "{{name}} : {{reason}}",
     "removalsConfirmed_many": "{{value}} retraits confirmés.",
     "allSystems": "Les {{value}} systèmes",
     "chooseSystems": "Choisissez au moins un système.",
@@ -138,9 +138,9 @@
     "stillActive": "Toujours actif",
     "awaitingCompletion": "En attente d’achèvement",
     "unverifiedRemoval": "Non vérifié : aucune exécution complète ne recense encore cette personne",
-    "unverifiedSystems_one": "{{value}} système connecté n'est pas encore vérifié : aucune exécution complète ne recense cette personne",
-    "unverifiedSystems_many": "{{value}} systèmes connectés ne sont pas encore vérifiés : aucune exécution complète ne recense cette personne",
-    "unverifiedSystems_other": "{{value}} systèmes connectés ne sont pas encore vérifiés : aucune exécution complète ne recense cette personne",
+    "unverifiedSystems_one": "{{value}} système connecté n'est pas encore vérifié : aucune exécution complète ne recense cette personne",
+    "unverifiedSystems_many": "{{value}} systèmes connectés ne sont pas encore vérifiés : aucune exécution complète ne recense cette personne",
+    "unverifiedSystems_other": "{{value}} systèmes connectés ne sont pas encore vérifiés : aucune exécution complète ne recense cette personne",
     "credentialsNotConfirmedRotated": "Renouvellement des identifiants non confirmé",
     "removalNotConfirmed": "Retrait non confirmé",
     "checklistItem": "Élément de liste de contrôle",
@@ -151,7 +151,7 @@
     "revoked": "Révoqué",
     "tokenExpired": "Jeton expiré",
     "handedTo": "Transféré à {{person}}",
-    "responsible": "Responsable : {{person}}",
+    "responsible": "Responsable : {{person}}",
     "handOverOrRevoke": "Transférer ou révoquer",
     "invalidDate": "Entrez un jour de 2000 à aujourd’hui.",
     "beforeStart": "L’accès ne peut pas prendre fin avant le premier jour de la personne. Vérifiez la date.",
@@ -291,12 +291,12 @@
     "ownStep": "Une nouvelle recrue ne peut pas marquer ses propres étapes comme faites. Demandez à une autre personne.",
     "dismissed": "Retiré des nouvelles recrues.",
     "couldNotDismiss": "Impossible de retirer cette personne des nouvelles recrues. Réessayez.",
-    "dismissQuestion": "{{name}} : pas une nouvelle recrue ?",
+    "dismissQuestion": "{{name}} : pas une nouvelle recrue ?",
     "dismissHint": "Sa liste quitte cet écran et reste en l’état. Un audit qui sélectionne cette personne la montre toujours, avec votre motif. La personne reste dans Personnes.",
     "withdrawHint": "La confirmation pour {{name}} reste enregistrée mais ne compte plus. L’étape est rouverte.",
     "referenceHint": "Le ticket, le rapport ou le lien qui le montre, pour qu’un auditeur puisse le retrouver.",
     "proofHint": "Un rapport, une capture d’écran ou un formulaire signé, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
-    "proofTitle": "Preuve d’intégration : {{person}}, {{item}}",
+    "proofTitle": "Preuve d’intégration : {{person}}, {{item}}",
     "acknowledgedCount": "{{done}} sur {{total}} confirmées",
     "completedCount": "{{done}} sur {{total}} terminées",
     "fromImport": "D’après l’import des vérifications",
@@ -380,7 +380,7 @@
     "markedDone": "Marquée comme faite",
     "changes": "Modifications",
     "startChanged": "Date d’arrivée modifiée",
-    "dueChanged": "Échéance modifiée : {{item}}",
+    "dueChanged": "Échéance modifiée : {{item}}",
     "fromTo": "Du {{from}} au {{to}}",
     "bySource": "Corrigée par votre source de personnes",
     "startedBefore": "La date de début corrigée est antérieure à la connexion de votre source de personnes",
@@ -678,33 +678,33 @@
     "lesson": "Leçon",
     "hint": "Vous pouvez adapter le texte avant de l’attribuer.",
     "text": "Texte",
-    "textHint": "Les personnes lisent la leçon directement dans « Mon travail ».",
+    "textHint": "Les personnes lisent la leçon directement dans « Mon travail ».",
     "complete": "Lisez la leçon et réfléchissez à l’exemple avant de marquer la formation comme terminée."
   },
   "trainingLessons": {
     "phishing": {
       "title": "Hameçonnage et ingénierie sociale",
-      "body": "Un collègue vous écrit depuis un nouveau numéro. Il a besoin du fichier de paie avant une réunion et vous demande d’utiliser un lien qu’il a envoyé. Son nom et sa photo semblent corrects. Que vérifieriez-vous ?\n\nFaites une pause avant d’ouvrir le lien. Un nom familier, une voix convaincante ou des détails sur votre équipe peuvent tous être copiés. L’urgence et la demande de contourner la procédure habituelle sont des raisons de ralentir.\n\nAppelez le collègue via l’annuaire de l’entreprise ou ouvrez une nouvelle conversation dans votre messagerie professionnelle. Demandez-lui ce dont il a besoin et pourquoi. Même si la demande est authentique, ne partagez le fichier que par un service approuvé, avec des destinataires autorisés.\n\nSi le collègue n’est pas au courant de la demande, signalez le message via votre canal de sécurité. Si vous avez déjà saisi des informations, dites à l’équipe ce que vous avez partagé et quand."
+      "body": "Un collègue vous écrit depuis un nouveau numéro. Il a besoin du fichier de paie avant une réunion et vous demande d’utiliser un lien qu’il a envoyé. Son nom et sa photo semblent corrects. Que vérifieriez-vous ?\n\nFaites une pause avant d’ouvrir le lien. Un nom familier, une voix convaincante ou des détails sur votre équipe peuvent tous être copiés. L’urgence et la demande de contourner la procédure habituelle sont des raisons de ralentir.\n\nAppelez le collègue via l’annuaire de l’entreprise ou ouvrez une nouvelle conversation dans votre messagerie professionnelle. Demandez-lui ce dont il a besoin et pourquoi. Même si la demande est authentique, ne partagez le fichier que par un service approuvé, avec des destinataires autorisés.\n\nSi le collègue n’est pas au courant de la demande, signalez le message via votre canal de sécurité. Si vous avez déjà saisi des informations, dites à l’équipe ce que vous avez partagé et quand."
     },
     "passwords": {
       "title": "Mots de passe et connexion multifacteur",
-      "body": "Votre téléphone vous demande d’approuver une connexion pendant votre déjeuner. Vous n’avez pas essayé de vous connecter. Faut-il approuver pour faire cesser les alertes répétées ?\n\nRefusez la demande. Signalez ces invites inattendues à votre équipe de sécurité et suivez sa procédure de récupération de compte. Ouvrez le service depuis un favori de confiance. Ne donnez jamais un code à usage unique à un interlocuteur et n’approuvez jamais une invite à sa place.\n\nUtilisez un mot de passe long et différent pour chaque compte. Laissez un gestionnaire de mots de passe approuvé le générer et le stocker. Réutiliser un mot de passe permet à une fuite dans un service de mettre un autre compte en danger.\n\nConfigurez une clé d’accès ou une clé de sécurité lorsque c’est possible. Gardez vos codes de récupération confidentiels et séparés de l’appareil que vous pourriez devoir remplacer."
+      "body": "Votre téléphone vous demande d’approuver une connexion pendant votre déjeuner. Vous n’avez pas essayé de vous connecter. Faut-il approuver pour faire cesser les alertes répétées ?\n\nRefusez la demande. Signalez ces invites inattendues à votre équipe de sécurité et suivez sa procédure de récupération de compte. Ouvrez le service depuis un favori de confiance. Ne donnez jamais un code à usage unique à un interlocuteur et n’approuvez jamais une invite à sa place.\n\nUtilisez un mot de passe long et différent pour chaque compte. Laissez un gestionnaire de mots de passe approuvé le générer et le stocker. Réutiliser un mot de passe permet à une fuite dans un service de mettre un autre compte en danger.\n\nConfigurez une clé d’accès ou une clé de sécurité lorsque c’est possible. Gardez vos codes de récupération confidentiels et séparés de l’appareil que vous pourriez devoir remplacer."
     },
     "devices": {
       "title": "Sécurité des appareils et travail à distance",
-      "body": "Vous allez rejoindre un appel client depuis un espace de travail partagé. Regardez d’abord autour de vous. Qui pourrait lire votre écran ou entendre la discussion ?\n\nDéplacez les conversations sensibles dans une salle fermée. Utilisez un casque, vérifiez l’arrière-plan de la caméra et ne partagez que la fenêtre nécessaire. Fermez les fichiers sans rapport et masquez les notifications avant de partager.\n\nTravaillez sur un appareil géré. Installez les mises à jour lorsque le système le demande et utilisez la connexion exigée par votre organisation pour l’accès à distance. Évitez les réseaux inconnus et les invites d’installation de logiciels inattendues.\n\nVerrouillez l’écran chaque fois que vous vous éloignez. Emportez l’appareil avec vous. Si vous l’égarez, signalez immédiatement la perte avec le dernier lieu et l’heure connus, même si l’écran était verrouillé."
+      "body": "Vous allez rejoindre un appel client depuis un espace de travail partagé. Regardez d’abord autour de vous. Qui pourrait lire votre écran ou entendre la discussion ?\n\nDéplacez les conversations sensibles dans une salle fermée. Utilisez un casque, vérifiez l’arrière-plan de la caméra et ne partagez que la fenêtre nécessaire. Fermez les fichiers sans rapport et masquez les notifications avant de partager.\n\nTravaillez sur un appareil géré. Installez les mises à jour lorsque le système le demande et utilisez la connexion exigée par votre organisation pour l’accès à distance. Évitez les réseaux inconnus et les invites d’installation de logiciels inattendues.\n\nVerrouillez l’écran chaque fois que vous vous éloignez. Emportez l’appareil avec vous. Si vous l’égarez, signalez immédiatement la perte avec le dernier lieu et l’heure connus, même si l’écran était verrouillé."
     },
     "data": {
       "title": "Classer et partager les données",
-      "body": "Un partenaire demande le nombre de demandes d’assistance. Votre tableur contient aussi des noms, des adresses e-mail et des notes privées. Qu’est-ce qui peut quitter votre espace de travail ?\n\nVérifiez la classification et les règles de partage des données sources. Si le libellé manque ou n’est pas clair, demandez au responsable des données avant d’envoyer quoi que ce soit.\n\nCréez un nouveau récapitulatif ne contenant que les totaux approuvés. Les colonnes masquées, les commentaires et les versions antérieures peuvent exposer des informations dans un classeur partagé. Vérifiez que de petits groupes ne permettent pas d’identifier une personne.\n\nConfirmez le destinataire et son besoin d’accès. Utilisez un stockage approuvé, limitez l’accès aux destinataires nommés et définissez une date d’expiration si nécessaire. Vérifiez les autorisations après le partage et retirez l’accès à la fin du travail."
+      "body": "Un partenaire demande le nombre de demandes d’assistance. Votre tableur contient aussi des noms, des adresses e-mail et des notes privées. Qu’est-ce qui peut quitter votre espace de travail ?\n\nVérifiez la classification et les règles de partage des données sources. Si le libellé manque ou n’est pas clair, demandez au responsable des données avant d’envoyer quoi que ce soit.\n\nCréez un nouveau récapitulatif ne contenant que les totaux approuvés. Les colonnes masquées, les commentaires et les versions antérieures peuvent exposer des informations dans un classeur partagé. Vérifiez que de petits groupes ne permettent pas d’identifier une personne.\n\nConfirmez le destinataire et son besoin d’accès. Utilisez un stockage approuvé, limitez l’accès aux destinataires nommés et définissez une date d’expiration si nécessaire. Vérifiez les autorisations après le partage et retirez l’accès à la fin du travail."
     },
     "incident": {
       "title": "Signaler un incident de sécurité",
-      "body": "Vous avez envoyé une pièce jointe confidentielle à la mauvaise adresse. Le destinataire n’a pas répondu. Faut-il attendre de savoir s’il l’a ouverte ?\n\nSignalez l’erreur maintenant via le canal d’incident fourni par votre organisation. Si le canal habituel risque d’être compromis, utilisez l’alternative prévue. Un signalement précoce donne à l’équipe de réponse le temps de limiter l’impact.\n\nIndiquez l’heure, le compte concerné, le destinataire et le type d’informations en cause. Distinguez ce que vous avez vu de ce que vous soupçonnez. Donnez une référence au message d’origine sans transférer d’éléments sensibles à un groupe plus large.\n\nSuivez la procédure de réponse pour restreindre l’accès si possible. Conservez le message d’origine et les éventuelles alertes. Dites à l’équipe ce que vous avez déjà fait et restez disponible pour les questions de suivi."
+      "body": "Vous avez envoyé une pièce jointe confidentielle à la mauvaise adresse. Le destinataire n’a pas répondu. Faut-il attendre de savoir s’il l’a ouverte ?\n\nSignalez l’erreur maintenant via le canal d’incident fourni par votre organisation. Si le canal habituel risque d’être compromis, utilisez l’alternative prévue. Un signalement précoce donne à l’équipe de réponse le temps de limiter l’impact.\n\nIndiquez l’heure, le compte concerné, le destinataire et le type d’informations en cause. Distinguez ce que vous avez vu de ce que vous soupçonnez. Donnez une référence au message d’origine sans transférer d’éléments sensibles à un groupe plus large.\n\nSuivez la procédure de réponse pour restreindre l’accès si possible. Conservez le message d’origine et les éventuelles alertes. Dites à l’équipe ce que vous avez déjà fait et restez disponible pour les questions de suivi."
     },
     "use": {
       "title": "Usage acceptable des outils de travail",
-      "body": "Un service en ligne gratuit propose de résumer des notes de réunion. Les notes contiennent un plan produit non publié. Est-il sûr de les coller dans ce service depuis un ordinateur professionnel ?\n\nVérifiez si l’outil est approuvé pour ce type d’informations. Utiliser un appareil professionnel ne contrôle pas ce qu’un service externe stocke ou partage. Si l’approbation n’est pas claire, gardez les notes dans l’espace de travail et demandez au responsable de l’outil une solution approuvée.\n\nUtilisez votre propre compte professionnel. Examinez attentivement les demandes d’autorisation. Un outil qui a besoin d’un document ne devrait pas accéder à tout votre espace de stockage sans raison claire ni approbation.\n\nGardez les fichiers professionnels hors de votre messagerie et de votre stockage personnels. Lorsqu’un outil n’est plus nécessaire, suivez la procédure de suppression et révoquez son accès."
+      "body": "Un service en ligne gratuit propose de résumer des notes de réunion. Les notes contiennent un plan produit non publié. Est-il sûr de les coller dans ce service depuis un ordinateur professionnel ?\n\nVérifiez si l’outil est approuvé pour ce type d’informations. Utiliser un appareil professionnel ne contrôle pas ce qu’un service externe stocke ou partage. Si l’approbation n’est pas claire, gardez les notes dans l’espace de travail et demandez au responsable de l’outil une solution approuvée.\n\nUtilisez votre propre compte professionnel. Examinez attentivement les demandes d’autorisation. Un outil qui a besoin d’un document ne devrait pas accéder à tout votre espace de stockage sans raison claire ni approbation.\n\nGardez les fichiers professionnels hors de votre messagerie et de votre stockage personnels. Lorsqu’un outil n’est plus nécessaire, suivez la procédure de suppression et révoquez son accès."
     }
   },
   "trainingDrawer": {
@@ -784,7 +784,7 @@
     "couldNotLoadTrainings": "Impossible de charger les formations.",
     "newTraining": "Nouvelle formation",
     "emptyTitle": "Aucune formation pour le moment",
-    "emptyTrainings": "Choisissez une formation intégrée ou ajoutez un texte, un lien, une vidéo ou un fichier, puis attribuez-la à des personnes, à des groupes ou à tous. Elle se suit dans « Mon travail ».",
+    "emptyTrainings": "Choisissez une formation intégrée ou ajoutez un texte, un lien, une vidéo ou un fichier, puis attribuez-la à des personnes, à des groupes ou à tous. Elle se suit dans « Mon travail ».",
     "couldNotRefreshTrainings": "Impossible de rafraîchir les formations.",
     "trainings": "Formations",
     "peopleCount_many": "{{value}} personnes"
@@ -1287,15 +1287,15 @@
     "noHrSystem": "Aucun système RH n'est connecté",
     "permission": "Utilise l'autorisation de lecture {{permission}}, que la connexion possède déjà.",
     "optionNotConnected": "Non connecté",
-    "whatChanges": "Les personnes déjà dans la liste y restent. Désormais, seule cette source ajoute des personnes ; les autres systèmes ne sont plus lus pour cela.",
+    "whatChanges": "Les personnes déjà dans la liste y restent. Désormais, seule cette source ajoute des personnes ; les autres systèmes ne sont plus lus pour cela.",
     "openConnectors": "Ouvrir les connecteurs",
     "couldNotChange": "Impossible de changer la source des personnes. Réessayez.",
     "save": "Enregistrer",
     "saved": "Réponse enregistrée.",
     "couldNotSave": "Impossible d'enregistrer la réponse. Réessayez.",
     "accountChanged": "Le compte a changé depuis le chargement de cette liste. Fermez cette fenêtre et répondez à nouveau.",
-    "whoIsThis": "Est-ce que {{name}} travaille encore ici ?",
-    "whoAreThese": "Ces {{value}} personnes travaillent-elles encore ici ?",
+    "whoIsThis": "Est-ce que {{name}} travaille encore ici ?",
+    "whoAreThese": "Ces {{value}} personnes travaillent-elles encore ici ?",
     "hasLeft": "A quitté l'entreprise",
     "hasLeftHint": "Les tests vérifient ensuite que ses autres comptes sont fermés.",
     "worksHere": "Travaille toujours ici",
@@ -1312,7 +1312,7 @@
     "mayHaveLeft_one": "{{value}} personne est peut-être partie",
     "mayHaveLeft_other": "{{value}} personnes sont peut-être parties",
     "mayHaveLeft_many": "{{value}} personnes sont peut-être parties",
-    "addressLeaver": "{{name}} avait l’adresse {{email}} et a quitté l’entreprise. Est-ce la même personne ?",
+    "addressLeaver": "{{name}} avait l’adresse {{email}} et a quitté l’entreprise. Est-ce la même personne ?",
     "addressesOfLeavers": "Certaines de ces adresses appartenaient à une personne partie. Répondez-y une par une pour indiquer que la personne travaille ici.",
     "samePerson": "La même personne, de retour",
     "samePersonHint": "La fiche de {{name}} redevient active et passe à ce compte.",
@@ -1320,7 +1320,7 @@
     "someoneNewHint": "Elle reçoit sa propre fiche. Celle de {{name}} reste inchangée.",
     "hasLeftHolderHint": "La personne qui avait ce compte est partie. La fiche de {{name}} reste inchangée.",
     "addressOf": "Même adresse que {{name}}, qui a quitté l’entreprise",
-    "whoUsesThis": "Qui utilise le compte {{name}} ?"
+    "whoUsesThis": "Qui utilise le compte {{name}} ?"
   },
   "detailsDialog": {
     "editDetails": "Modifier les informations",
@@ -1338,13 +1338,13 @@
     "invalid": "Vérifiez le nom et l’adresse e-mail. Le nom et le service peuvent compter 160 caractères chacun au maximum.",
     "couldNotSave": "Impossible d’enregistrer les informations. Réessayez.",
     "fromAccount": "Provient de son compte de l’espace de travail.",
-    "fromSource": "Source : {{source}}. Corrigez-la à cet endroit."
+    "fromSource": "Source : {{source}}. Corrigez-la à cet endroit."
   },
   "undoDeparture": {
     "undoDeparture": "Annuler le départ",
-    "question": "Annuler le départ de {{name}} ?",
+    "question": "Annuler le départ de {{name}} ?",
     "consequence": "À utiliser si le départ de {{name}} a été enregistré par erreur. Cette personne compte de nouveau parmi l’effectif et les politiques qui l’attendaient sont rouvertes.",
-    "consequenceWithMembership": "À utiliser si le départ de {{name}} a été enregistré par erreur. Cette personne compte de nouveau parmi l’effectif et les politiques qui l’attendaient sont rouvertes. Son accès à l’application est rouvert avec ce rôle : {{role}}, et cette personne redevient responsable des mêmes risques et tâches de remédiation, sauf ceux repris par quelqu’un d’autre. Les jetons d’API, les connexions d’assistant, les places dans les audits, les revues attribuées et les choix de notification ne sont pas rétablis. Envoyez-lui un nouveau lien de connexion dans Membres.",
+    "consequenceWithMembership": "À utiliser si le départ de {{name}} a été enregistré par erreur. Cette personne compte de nouveau parmi l’effectif et les politiques qui l’attendaient sont rouvertes. Son accès à l’application est rouvert avec ce rôle : {{role}}, et cette personne redevient responsable des mêmes risques et tâches de remédiation, sauf ceux repris par quelqu’un d’autre. Les jetons d’API, les connexions d’assistant, les places dans les audits, les revues attribuées et les choix de notification ne sont pas rétablis. Envoyez-lui un nouveau lien de connexion dans Membres.",
     "consequenceMembershipStays": "À utiliser si le départ de {{name}} a été enregistré par erreur. Cette personne compte de nouveau parmi l’effectif et les politiques qui l’attendaient sont rouvertes. Son accès à l’application reste fermé. Ajoutez cette personne dans Membres si elle en a besoin.",
     "emailTaken": "Une autre personne utilise maintenant cette adresse e-mail dans Personnes. Corrigez d’abord l’une des deux.",
     "memberExists": "Un autre membre utilise maintenant cette adresse e-mail. Modifiez-la d’abord dans Membres.",
@@ -1370,7 +1370,7 @@
     "accounts": "Comptes et accès",
     "noReviews": "Aucune revue des accès n'a encore été faite, les comptes de cette personne ne sont donc pas connus.",
     "noAccounts": "Les dernières revues des accès ne listent aucun compte pour cette personne.",
-    "accountsNoEmail": "Cette personne n'a pas d'e-mail professionnel : un compte listé uniquement par e-mail n'est pas affiché.",
+    "accountsNoEmail": "Cette personne n'a pas d'e-mail professionnel : un compte listé uniquement par e-mail n'est pas affiché.",
     "accountsSharedEmail": "Un compte qui correspond aussi à une autre personne peut manquer ici.",
     "roleUnknown": "Rôle inconnu",
     "reviewedAsOf": "Revue en date du",
@@ -1386,7 +1386,7 @@
     "denied": "Vous ne pouvez pas ouvrir cette personne.",
     "couldNotLoad": "Impossible de charger cette personne.",
     "couldNotRefresh": "Impossible d'actualiser cette personne.",
-    "excludedBecause": "Exclue des politiques et formations : {{reason}}",
+    "excludedBecause": "Exclue des politiques et formations : {{reason}}",
     "leftOn": "Départ le {{date}}.",
     "left": "Ne travaille plus ici.",
     "excluded": "Exclusion des politiques et formations.",
@@ -1415,7 +1415,7 @@
     "reviewedOnly_many": "Les dernières revues des accès listent {{value}} autres comptes.",
     "reviewedOnly_other": "Les dernières revues des accès listent {{value}} autres comptes.",
     "removalStillListed": "Supprimé le {{removed}} selon la revue, encore listé à la dernière lecture du {{read}}",
-    "inReview": "Dans la revue : {{value}}",
+    "inReview": "Dans la revue : {{value}}",
     "accountsNone": "Aucun système lu jusqu'ici ni aucune revue des accès ne liste de compte pour cette personne.",
     "overdue_one": "{{value}} politique ou formation est en retard.",
     "overdue_many": "{{value}} politiques et formations sont en retard.",
@@ -1435,8 +1435,8 @@
   },
   "handList": {
     "title": "Liste des personnes tenue à la main",
-    "worksHere": "Travaillent ici : {{value}}",
-    "left": "Partis : {{value}}",
+    "worksHere": "Travaillent ici : {{value}}",
+    "left": "Partis : {{value}}",
     "hint": "Sans système RH ni annuaire, les tests sur les personnes peuvent utiliser cette liste dès que quelqu'un confirme qu'elle est complète.",
     "confirm": "Confirmer cette liste",
     "confirmAgain": "Confirmer à nouveau",
@@ -1450,7 +1450,7 @@
     "until": "Valable jusqu'au <date/>",
     "ended": "Terminée le <date/>",
     "withdrawnBy": "Retirée par {{name}} le <date/>",
-    "withdrawTitle": "Retirer la confirmation ?",
+    "withdrawTitle": "Retirer la confirmation ?",
     "withdrawBody": "Les tests sur les personnes n'auront plus de liste dès leur prochaine exécution. La confirmation reste dans l'historique.",
     "saved": "Liste des personnes confirmée.",
     "withdrawn": "Confirmation retirée.",
@@ -1497,7 +1497,7 @@
     "emptyHint": "Connectez sous <connection>Connecteurs</connection> un système qui liste ses utilisateurs, comme GitHub, Google Workspace ou AWS, pour afficher ici ses comptes.",
     "waitingTitle": "Lecture des comptes en cours",
     "waitingHint": "Ils apparaîtront ici après la première lecture de {{systems}}.",
-    "notReadYet": "Pas encore lus : {{systems}}.",
+    "notReadYet": "Pas encore lus : {{systems}}.",
     "readFailed": "Impossible de lire les comptes de {{systems}}.",
     "readFailedKept": "La dernière liste complète est affichée. Nouvel essai dans l’heure.",
     "readFailedNone": "Ces comptes manquent ici. Nouvel essai dans l’heure.",
