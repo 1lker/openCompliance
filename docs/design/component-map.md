@@ -55,7 +55,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | An action succeeded or failed | `useActionToast` (`ui/feedback.ts`) | A success `Banner`, `useToast` |
 | A part-to-whole picture | `SegmentedBar` (≤ 4 parts) | A pie, a ring on new screens |
 | Results or progress over time | `ResultColumns`, `ProgressTrend` with a `ChartTable` of the same figures | A chart library, a floating tooltip, a gap drawn as zero |
-| A single ratio | `ProgressBar` with `max`, or `StatTile progress` | `RingStatCard` in a screen |
+| A single ratio | `ProgressBar` with `max`, or `StatTile progress` | A ring or donut |
 | History | `TimelineEntry` in `DividerRows` | A table of revisions |
 | A date / age | `DateText`; `RelativeTime` only in lists read by recency | Raw ISO, a relative phrase standing alone |
 | A person | `Person`, `PersonFact` | A member ID |
@@ -112,7 +112,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `Card`, `ClickableCard` (A) | `@astryxdesign/core/Card` | Imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx`, `RingStatCard.tsx` (the layout lint refuses `Card` in screens). | 4 / 2 · ui | Record and connection sections and `HomeCard` are `src/ui` CSS. |
+| `Card`, `ClickableCard` (A) | `@astryxdesign/core/Card` | Imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx` (the layout lint refuses `Card` in screens). | 4 / 2 · ui | Record and connection sections and `HomeCard` are `src/ui` CSS. |
 | `ResultActions`, `ResultCard` | `ui/overlay/ResultCard.tsx` | `ResultActions` lays out the buttons of a result, inside its panel or card. `ResultCard` composes the result and its actions for peeks. Use a neutral surface for mixed outcomes. | `test-catalog/LatestFinding.tsx`, `ResultPeek.tsx` | No local colour or button layout. |
 | `PeekBand`, `PeekDetails`, `PeekProperties` | `ui/overlay/ResultCard.tsx` | Separate guidance, longer copy and labelled values below the result. | `test-catalog/TestPeek.tsx` | No nested cards. |
 | `TileGrid`, `Tile`, `StatTile`, `WideTile` | `ui/layout/Grids.tsx` | `Grid columns={{ minWidth: 240, max: 4 }} gap={4}`, two per row below 40rem. Stat tile order: plain label, figure + unit, at most a bar of a real max, at most two non-zero problem facts. Whole tile is the link (chevron) or nothing is. Figures through `formatCount` / `formatFigure`. | 8 / — / 26 / — · WorkspaceOverview, gdpr, iso27001-isms, my-work | No styled `Text` as label or value, no `0 …` facts, no percentage without its count. |
@@ -123,7 +123,6 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `SecretCard` | `ui/layout/Grids.tsx` | The one frame allowed inside an overlay: around a one-time secret. | 6 · ai-assistants, api-tokens, members | — |
 | `SecretField` | `ui/forms/SecretField.tsx` | Every form field for a password, key, token or secret address. `isSaved` shows a fixed `••••••••••••` in the field and `Saved. Type a new one to replace it.` under its label; `savedAs` replaces the mask where the public part of the value stays readable, such as `hooks.slack.com/••••••`; `note` says why it has to be entered again. | connectors, email, webhooks, tickets, sign-in providers, AI drafting | A `TextInput` with `type="password"` for a stored secret, an empty box for a saved one, or a mask as long as the value. |
 | `QrCode` | `ui/QrCode.tsx` | A QR code from rows of `1` and `0` the server sends, dark on white in both themes, with a label that says what it is for. | settings (authenticator setup) | An image built in the browser from a secret, or a third-party QR service. |
-| `RingStatCard`, `ProgressRing` | `ui/layout/RingStatCard.tsx` | Legacy; lint refuses `RingStatCard` in screens. | gallery | `StatTile progress`. |
 | `StartCard` | `ui/layout/HomeCards.tsx`, `home-cards.css` | The one record an outside auditor or tester starts with, at the top of their My work: title link, facts, one primary button (`HomeLeadAction`), rows of what waits, then progress; `headline` (`HomeHeadline`) opens the page when it is all there is. Never on an operator screen. | my-work | — |
 | `HomeBoard`, `HomeHeadline`, `HomeTabs`, `HomeLeadAction`, `HomeAuditPanel`, `HomeCard` | `ui/layout/HomeCards.tsx`, `home-cards.css` | Home only: the opening sentence, the work behind pill tabs with its first row as the page's one lead, the next audit beside it, and the program's cards under both, on the page with no frame. One fact per line. | home | — |
 | `PhaseList` | `ui/layout/HomeCards.tsx`, `home-cards.css` | A process in time as a vertical list in a narrow column: a mark, a name and one date per phase. The full plan with ranges and what each phase waits for is `PhasePlan`. | home | `Stepper` for time |
@@ -254,7 +253,7 @@ DESIGN.md §0:
 | No `text-decoration: underline` in a stylesheet outside `@media (forced-colors: active)` | `src/**/*.css` and CSS in `.ts`/`.tsx` (`scripts/no-underline-check.mjs`, run by `pnpm lint`) | the hover fill (`ui/ui.css`) |
 | No `hasDivider` (except `={false}`) on `DialogHeader`, `DrawerHeader`, `LayoutHeader`, `LayoutFooter` | `src/ui/overlay` | DESIGN 1.6 Chrome |
 | No `Button variant="destructive"`; no ghost `Button` with `href`; no `Text as="h1"`–`"h3"`; no `weight` / `size` / `type` on `Heading`; no `variant` on `PageHeaderMenu`, `SortMenu`, `ActionLink`; no ghost `Button` in `cancelAction`; no `Token` without `onRemove` | screens | `ConfirmDialog`, `ActionLink`, `Region` / `PageHeader`, a status family |
-| No Astryx `Table`, `Pagination`, `Skeleton`, `MetadataList`, `ResizeHandle` / `useResizable`; no `RingStatCard` | screens | `RegisterTable`, `Pager`, `PageSkeleton`, `Facts`, `SplitView`, `StatTile` |
+| No Astryx `Table`, `Pagination`, `Skeleton`, `MetadataList`, `ResizeHandle` / `useResizable` | screens | `RegisterTable`, `Pager`, `PageSkeleton`, `Facts`, `SplitView`, `StatTile` |
 | No `Breadcrumbs separator`, `weight="bold"`, colour literal on `color`, raw `role="tablist"`, icon-only `Button` without `label`, `hasUnderline` (but `false`) on any element, an underline in a style object, `weight` on `TextLink`, vertical `Stepper`, `ProgressBar` without `max`, `SeverityGrid` without `columnAxis`, `SegmentedBar` with more than four parts | everywhere | DESIGN 4.2, 4.4, 4.9 |
 
 ## Follow-ups (rules not yet linted because screens still break them)

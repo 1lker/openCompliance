@@ -20,7 +20,6 @@ import { StatTile, TileGrid, WideTile } from "../layout/Grids";
 import { InlineFacts } from "../layout/InlineFacts";
 import { ItemLines } from "../layout/ItemLines";
 import { RegisterTable } from "../layout/RegisterTable";
-import { RingStatCard } from "../layout/RingStatCard";
 import { SeverityGrid, SeverityLegend } from "../layout/SeverityGrid";
 import type { Severity } from "../layout/SeverityCell";
 import { SegmentedBar } from "../SegmentedBar";
@@ -233,15 +232,6 @@ export function PageLayoutGroups() {
               linkLabel="Data subject requests, 2 open, 1 past deadline"
             />
             <StatTile label="Personal data breaches" value={<Text color="secondary">Nothing recorded</Text>} />
-          </TileGrid>
-        </WideSpecimen>
-        <WideSpecimen id="tiles-ring" label="Ring card (kept for existing screens; prefer a stat tile with a bar)">
-          <TileGrid maxColumns={3} aria-label="Checks">
-            <RingStatCard
-              label="Checks passing"
-              ring={{ value: 41, max: 48, centre: 41, caption: "of 48", label: "Checks passing: 41 of 48" }}
-              context={["5 failed", "2 insufficient evidence"].map((fact) => <Text key={fact} type="supporting" color="secondary">{fact}</Text>)}
-            />
           </TileGrid>
         </WideSpecimen>
         <WideSpecimen id="tiles-wide" label="Wide tile: one fact across the row">
