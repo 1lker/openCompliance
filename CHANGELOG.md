@@ -25,6 +25,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a Bitbucket workspace, an Azure DevOps organization or a MongoDB Atlas organization is an invalid answer, not a pass.
   A PagerDuty service or incident, or a CrowdStrike Falcon host or alert, that was read and fails still fails the test when
   the rest of the list could not be read.
+- Notices say more clearly what happened: one about several failed checks names each test once in the email's plain text,
+  Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
+  emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
+  reader's language too.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
