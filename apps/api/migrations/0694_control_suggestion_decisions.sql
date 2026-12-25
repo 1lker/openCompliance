@@ -1,5 +1,6 @@
 -- What a person decided about a control suggested for a requirement of a framework: accepted, which
--- also maps it, or dismissed, so it is not suggested again. The reason is the one they were shown.
+-- also maps it, or dismissed, so it is not suggested again. The reason
+-- is worked out at the decision.
 CREATE TABLE control_suggestion_decisions (
     workspace_id text NOT NULL,
     id bigint GENERATED ALWAYS AS IDENTITY,
