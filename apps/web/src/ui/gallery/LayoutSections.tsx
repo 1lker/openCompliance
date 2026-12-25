@@ -24,10 +24,10 @@ import { RegisterTable } from "../layout/RegisterTable";
 import { SeverityGrid, SeverityLegend } from "../layout/SeverityGrid";
 import type { Severity } from "../layout/SeverityCell";
 import { SegmentedBar } from "../SegmentedBar";
-import { DividerRows, FoldedRows, ListRow, RowSection, RowSections, RowGoEnd, RowSummary, Rows } from "../layout/Rows";
+import { FoldedRows, ListRow, RowSection, RowSections, RowGoEnd, RowSummary, Rows } from "../layout/Rows";
 import { SettingRow, SettingRows } from "../layout/SettingRow";
 import { SettingsGroup } from "../layout/SettingsGroup";
-import { TimelineEntry } from "../layout/TimelineEntry";
+import { Timeline, TimelineEntry } from "../layout/TimelineEntry";
 import { ViewTabs } from "../layout/ViewTabs";
 import { CheckResultBadge, type CheckResult } from "../status/CheckResultBadge";
 import { DueText } from "../status/DueText";
@@ -454,11 +454,14 @@ export function ListGroups() {
 
       <Group id="gallery-timeline" title="Timeline">
         <WideSpecimen id="timeline-entry" label="A history: entries on one rail, newest first">
-          <DividerRows aria-label="Revisions">
+          <Timeline aria-label="Revisions">
             <TimelineEntry
+              icon="oc:statusOn"
+              tone="success"
               title="Revision 3"
               status={<LifecycleText kind="record" state="active" />}
-              meta={[personFact(priya), <DateText key="d" value="2026-12-03T09:00:00Z" withTime />]}
+              at={<DateText value="2026-12-03T09:00:00Z" withTime />}
+              by={[personFact(priya)]}
               changes={[
                 { key: "owner", label: "Owner", before: <Person person={daniel} />, after: <Person person={priya} /> },
                 { key: "due", label: "Due", before: <DateText value="2026-12-01" />, after: <DateText value="2026-12-22" /> },
@@ -467,9 +470,9 @@ export function ListGroups() {
             >
               <Text>Owner changed after the team reorganisation.</Text>
             </TimelineEntry>
-            <TimelineEntry title="Revision 2" meta={[personFact(daniel), <DateText key="d" value="2026-11-20" />]} changes={[]} noChanges="Nothing shown here changed." />
-            <TimelineEntry title="Revision 1" meta={["Created", personFact(daniel), <DateText key="d" value="2026-11-02" />]} />
-          </DividerRows>
+            <TimelineEntry icon="oc:draft" title="Revision 2" at={<DateText value="2026-11-20" />} by={[personFact(daniel)]} changes={[]} noChanges="Nothing shown here changed." />
+            <TimelineEntry icon="oc:add" title="Revision 1" at={<DateText value="2026-11-02" />} by={["Created", personFact(daniel)]} />
+          </Timeline>
         </WideSpecimen>
       </Group>
     </>

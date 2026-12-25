@@ -1,11 +1,15 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import type { OcIconName } from "../icons";
+import "../icons";
 import { Facts } from "./Facts";
 import { InlineFacts, InlineRow } from "./InlineFacts";
-import { ContentStack, TightStack } from "./TextHelpers";
+import { TightStack } from "./TextHelpers";
 import { translate as commonText } from "../../i18n/common";
+import "./timeline.css";
 
 /** One changed field of a revision, with its old and new value. */
 export type TimelineChange = {
@@ -18,25 +22,28 @@ export type TimelineChange = {
   isProse?: boolean;
 };
 
+/** What an event means for the record: it settled something, asks for care, or went against it. Most say nothing. */
+export type TimelineTone = "success" | "warning" | "error";
+
 export type TimelineEntryProps = {
-  /** The entry's title: `Revision 3`, `Revision 3 · Reopened`, or an outcome. */
+  /** The sign of what happened, in the entry's round mark: a pencil for a change, a clock for a date. */
+  icon: OcIconName;
+  tone?: TimelineTone;
+  /** What happened: `Revision 3`, `Approved`, `Reopened`. */
   title: ReactNode;
   /**
    * Makes the title a heading at this outline level, for a history whose entries are the page's sections, such as a
    * vendor's. It keeps the entry's look; left out, the title is plain text.
    */
   headingLevel?: 2 | 3;
-  /** A status mark beside the title (the outcome's state). */
-  /** One quiet action at the end of the title row, such as `Inspect snapshot`. */
-  actions?: ReactNode;
+  /** A status mark beside the title (the state after the event). */
   status?: ReactNode;
-  /** One supporting line: who, then when, then at most one more fact. Empty items are left out. */
-  meta: readonly ReactNode[];
-  /**
-   * The supporting line follows the title on its line, as in an activity feed (`Approved  ilker · 19 Dec`), for a
-   * short step title; it wraps under the title when the line is too narrow.
-   */
-  isMetaInline?: boolean;
+  /** When it happened. */
+  at: ReactNode;
+  /** Who did it, then at most one more fact. Empty items are left out, so an automatic event names nobody. */
+  by?: readonly ReactNode[];
+  /** One quiet action under the entry's text, such as `Inspect snapshot`. */
+  actions?: ReactNode;
   /** Only the fields this revision changed. */
   changes?: readonly TimelineChange[];
   /** Said when the entry compared its revision with the one before and nothing it shows changed. */
@@ -49,51 +56,48 @@ export type TimelineEntryProps = {
   fullLabel?: string;
 };
 
+/** A record's history, newest first: one `TimelineEntry` per event, on one rail. */
+export function Timeline({ "aria-label": ariaLabel, "aria-labelledby": ariaLabelledby, children }: {
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  children?: ReactNode;
+}) {
+  return <ol className="oc-timeline" aria-label={ariaLabel} aria-labelledby={ariaLabelledby}>{children}</ol>;
+}
+
 /**
- * DESIGN.md 5.1 `layout/TimelineEntry` and pattern 1 History: one entry of a record's history. The title (with its
- * status mark), one supporting line, the fields that changed with their old and new values, the entry's body, and
- * the rest of the revision behind a closed `Show full revision`. Every revision history draws its entries with it,
- * so the same kind of entry reads the same on every record. A node marks each entry on the history's rail: in a
- * `DividerRows` the entries hang on one vertical line instead of being split by rules (`ui.css`, "Timeline").
+ * One event of a `Timeline` (DESIGN.md, Histories and texts): its sign on the rail, its name with the state after it,
+ * who did it and when at the end of that line, then the fields that changed, its text, and the rest of the revision
+ * behind a closed `Show full revision`. Every history draws its events with it, so they read the same on every record.
  */
 export function TimelineEntry({
+  icon,
+  tone,
   title,
   headingLevel,
   status,
+  at,
+  by = [],
   actions,
-  meta,
-  isMetaInline = false,
   changes,
   noChanges,
   children,
   full,
   fullLabel = commonText("timeline.showFull"),
 }: TimelineEntryProps) {
-  const heading = headingLevel
-    ? <Text as="h3" aria-level={headingLevel} weight="semibold">{title}</Text>
-    : <Text weight="semibold">{title}</Text>;
-  if (isMetaInline) {
-    return (
-      <div className="oc-timeline-entry" data-meta-inline="">
-        <ContentStack>
-          <InlineRow vAlign="center">{heading}<InlineFacts items={meta} /></InlineRow>
-          {children}
-        </ContentStack>
-      </div>
-    );
-  }
   return (
-    <div className="oc-timeline-entry">
-      <ContentStack>
-        <TightStack>
-          {actions ? (
-            <InlineRow justify="between" vAlign="start">
-              {status ? <InlineRow>{heading}{status}</InlineRow> : heading}
-              {actions}
-            </InlineRow>
-          ) : status ? <InlineRow>{heading}{status}</InlineRow> : heading}
-          <InlineFacts items={meta} />
-        </TightStack>
+    <li>
+      <span className="oc-timeline-mark" data-tone={tone}><Icon icon={icon} size="sm" color="inherit" /></span>
+      <div className="oc-timeline-entry">
+        <div className="oc-timeline-head">
+          <span className="oc-timeline-name">
+            {headingLevel
+              ? <Text as="h3" aria-level={headingLevel} weight="semibold">{title}</Text>
+              : <Text weight="semibold">{title}</Text>}
+            {status}
+          </span>
+          <InlineFacts items={[...by, <span key="at" className="oc-timeline-time">{at}</span>]} />
+        </div>
         {changes && changes.length > 0 ? (
           <Facts placement="peek" aria-label={commonText("timeline.changedFields")}>
             {changes.map((change) => (
@@ -106,13 +110,14 @@ export function TimelineEntry({
           <Text as="p" color="secondary">{noChanges}</Text>
         ) : null}
         {children}
+        {actions && <div className="oc-timeline-actions">{actions}</div>}
         {full && (
           <Collapsible defaultIsOpen={false} trigger={<Text as="span">{fullLabel}</Text>}>
             {full}
           </Collapsible>
         )}
-      </ContentStack>
-    </div>
+      </div>
+    </li>
   );
 }
 

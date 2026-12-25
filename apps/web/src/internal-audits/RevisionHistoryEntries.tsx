@@ -338,6 +338,12 @@ function diffAuditRevisions(
   return changes;
 }
 
+/** The sign of a revision: the record was finished in it, it is the first one, or it changed something. */
+function revisionSign(revision: number, isFinished: boolean) {
+  if (isFinished) return { icon: "oc:statusOn", tone: "success" } as const;
+  return { icon: revision === 1 ? "oc:add" : "oc:draft" } as const;
+}
+
 export function InternalAuditRevisionItem({
   rev,
   previous,
@@ -396,12 +402,13 @@ export function InternalAuditRevisionItem({
 
   return (
     <TimelineEntry
+      {...revisionSign(rev.revision, rev.status === "completed" && previous?.status !== "completed")}
       title={auditT("revisionNumber", { revision: formatCount(rev.revision) })}
       status={<AuditStatusText status={rev.status} />}
-      meta={[
+      at={<DateText value={rev.revisedAt} withTime />}
+      by={[
         rev.revision === 1 && auditT("created"),
         rev.revisedBy ? personName(rev.revisedBy) : auditT("recorded"),
-        <DateText key="at" value={rev.revisedAt} withTime />,
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, hasUnseenFields) : undefined}
@@ -612,12 +619,13 @@ export function ManagementReviewRevisionItem({
 
   return (
     <TimelineEntry
+      {...revisionSign(rev.revision, rev.status === "completed" && previous?.status !== "completed")}
       title={auditT("revisionNumber", { revision: formatCount(rev.revision) })}
       status={<ReviewStatusText status={rev.status} />}
-      meta={[
+      at={<DateText value={rev.revisedAt} withTime />}
+      by={[
         rev.revision === 1 && auditT("created"),
         rev.revisedBy ? personName(rev.revisedBy) : auditT("recorded"),
-        <DateText key="at" value={rev.revisedAt} withTime />,
         auditT("topicsCoveredCount", { covered: formatCount(coveredCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) }),
       ]}
       changes={rev.revision > 1 ? changes : undefined}
@@ -784,13 +792,14 @@ export function NonconformityRevisionItem({
 
   return (
     <TimelineEntry
+      {...revisionSign(rev.revision, rev.status === "closed" && previous?.status !== "closed")}
       title={t("revisionNumberLabel", { revision: formatCount(rev.revision) })}
       status={<NonconformityStatusText status={rev.status} />}
-      meta={[
+      at={<DateText value={rev.revisedAt} withTime />}
+      by={[
         rev.revision === 1 && t("created"),
         rev.handover && t("handedOver"),
         rev.revisedBy ? personName(rev.revisedBy) : t("recorded"),
-        <DateText key="at" value={rev.revisedAt} withTime />,
         <Fragment key="due"><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={rev.dueOn} /> }} /></Fragment>,
       ]}
       changes={rev.revision > 1 ? changes : undefined}

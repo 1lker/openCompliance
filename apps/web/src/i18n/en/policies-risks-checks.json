@@ -785,7 +785,7 @@
     "effectiveOn": "Effective <date/>",
     "supersededOn": "Superseded <date/>",
     "approvalBy": "Approved by <person/>",
-    "draftDetails": "Drafted by <person/> · <date/>",
+    "draftedBy": "Drafted by <person/>",
     "effectiveFromDate": "Effective from <date/>",
     "nextReviewDate": "Next review <date/>",
     "acknowledgedAt": "Acknowledged <date/>",

@@ -20,7 +20,6 @@ import { DateText } from "../ui/DateText";
 import {
   Actions,
   ContentStack,
-  DividerRows,
   EmptyState,
   Facts,
   InlineFacts,
@@ -29,6 +28,7 @@ import {
   Region,
   Rows,
   TightStack,
+  Timeline,
   TimelineEntry,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
@@ -415,11 +415,10 @@ function RetirementEntry({ retirement }: { retirement: ControlRetirement }) {
   const { t } = useTranslation("controls-frameworks");
   return (
     <TimelineEntry
+      icon="oc:retired"
       title={t("retired")}
-      meta={[
-        <MemberPerson key="by" person={retirement.retiredBy} inline />,
-        <DateText key="at" value={retirement.retiredAt} withTime />,
-      ]}
+      at={<DateText value={retirement.retiredAt} withTime />}
+      by={[<MemberPerson key="by" person={retirement.retiredBy} inline />]}
     >
       {retirement.reason && <WrittenText as="p">{retirement.reason}</WrittenText>}
     </TimelineEntry>
@@ -440,12 +439,13 @@ function RevisionEntry({
   const compared = revision.changes !== undefined || previous !== undefined;
   return (
     <TimelineEntry
+      icon={revision.handover ? "oc:factOwner" : revision.revision === 1 ? "oc:add" : "oc:draft"}
       title={t("revisionNumber", { value: revision.revision })}
-      meta={[
+      at={<DateText value={revision.revisedAt} withTime />}
+      by={[
         revision.revision === 1 && t("created"),
         revision.handover && t("handedOver"),
         <MemberPerson key="by" person={revision.revisedBy} inline />,
-        <DateText key="at" value={revision.revisedAt} withTime />,
       ]}
       changes={changes.map((change) => ({ ...change, isProse: PROSE_FIELD_KEYS.has(change.key) }))}
       noChanges={revision.revision > 1 && compared ? t("noDefinitionFieldsChanged") : undefined}
@@ -516,7 +516,7 @@ export default function ControlHistory({
                 {t("noRevisionsRecorded")}
               </EmptyState>
             ) : (
-              <DividerRows aria-label={t("controlRevisions")}>
+              <Timeline aria-label={t("controlRevisions")}>
                 {retirement && <RetirementEntry key="retired" retirement={retirement} />}
                 {state.revisions.map((revision) => (
                   <RevisionEntry
@@ -526,7 +526,7 @@ export default function ControlHistory({
                     entries={catalogEntries}
                   />
                 ))}
-              </DividerRows>
+              </Timeline>
             )}
             {paging === "error" && (
               <PageFailure

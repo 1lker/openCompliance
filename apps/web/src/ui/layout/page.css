@@ -770,6 +770,13 @@
  *   apart, the same section a record page draws (`record-page.css`). It takes no `--spacing-2` before it: the gap
  *   between sections already sets it apart.
  */
+.oc-region-title h2 {
+  font-size: var(--oc-text-section-size);
+  line-height: var(--oc-text-section-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
 /* A bare count closes the title's last line instead of taking a line of its own on a phone. */
 .oc-region-title > .oc-region-title-group[data-count] {
   flex-direction: row;
@@ -780,13 +787,6 @@
 .oc-region-title h3 {
   font-size: var(--oc-text-row-size);
   line-height: var(--oc-text-row-leading);
-}
-
-.oc-region-title h2 {
-  font-size: var(--oc-text-section-size);
-  line-height: var(--oc-text-section-leading);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.01em;
 }
 
 .oc-page-type-connection .oc-page-regions {

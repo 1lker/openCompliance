@@ -822,7 +822,7 @@
     "effectiveOn": "In vigore il <date/>",
     "supersededOn": "Sostituita il <date/>",
     "approvalBy": "Approvata da <person/>",
-    "draftDetails": "Redatta da <person/> · <date/>",
+    "draftedBy": "Redatta da <person/>",
     "effectiveFromDate": "In vigore dal <date/>",
     "nextReviewDate": "Prossimo riesame il <date/>",
     "acknowledgedAt": "Presa visione il <date/>",
