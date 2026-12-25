@@ -63,6 +63,7 @@
     "passwordFailed": "Impossibile salvare. Riprovare.",
     "passwordTooShort_one": "Usare almeno {{count}} carattere.",
     "passwordTooShort_other": "Usare almeno {{count}} caratteri.",
+    "passwordGuessable": "Questa password è troppo facile da indovinare. Aggiungere cifre o segni a una password comune non serve. Usare più parole.",
     "passwordState_one": "Modificata <date/> · {{count}} codice di recupero rimanente",
     "passwordState_other": "Modificata <date/> · {{count}} codici di recupero rimanenti",
     "passwordLoadError": "Impossibile caricare i metodi di accesso.",

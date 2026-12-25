@@ -19,6 +19,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0687_policy_exceptions`.
+- The auditor sees a policy's approved exceptions that were in force during the audit's period, in the audit and in its
+  package. An audit that shares redacted copies only leaves out who is exempt and why.
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
   tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
@@ -70,6 +72,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in the evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
   link to the comment or ticket where the approval was given. No result changes
   ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
+- The same holds for Bitbucket Cloud and Azure DevOps, whose pages now name who recorded the approval
+  ([Bitbucket Cloud](docs/connectors/bitbucket-cloud-setup.md),
+  [Azure DevOps](docs/connectors/azure-devops-services-setup.md)).
+- An approval of a GitLab emergency change no longer keeps the email of the member who recorded it, and erasing a member
+  removes it from older approvals; a legal hold on one of these blocks the erasure. Azure DevOps evidence names an approver
+  recorded by address by their Azure DevOps ID ([Privacy](docs/privacy.md)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
@@ -98,6 +106,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the approved exception that is still in force.
 - An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
   after it was refused. The page of the check showed only the renewal.
+- Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
+  before ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -156,9 +166,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
+- **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
+  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
+  state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
+  before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
+  remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
+  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
+  for security log groups names prefixes that match no log group in an account; its result stays the same.
+- A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
+  or signs at its end, one short piece typed over and over, or little more than the member's own email, the
+  workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
+  Passwords members already have keep working.
 
 ## 0.4.0 (2026-12-25)
 
@@ -281,6 +303,10 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
   for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
+- When two people had the same email address one after the other, an erasure for the first one tells their accounts
+  apart by the first and last day of each. An account that may belong to the other person stays, and the privacy
+  request lists it under **Accounts kept** ([People](docs/people.md#see-every-account-in-one-list)). In the API, a
+  privacy request has `erasureKeptAccounts`.
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
   it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,

@@ -644,6 +644,14 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
     let app = router(&pool, false, Some(config.clone()));
     let op = sign_in(&pool, &app, &workspace, "op-run", Role::Operator).await;
     configure_merged_pr_settings(&pool, &workspace, "op-run").await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'op-run', 'Robin Recorder')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let fake = FakeBitbucket::start().await;
     let now = Utc::now();
@@ -974,6 +982,37 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
         .find(|c| c["ruleId"] == "bitbucket-merged-pr-approved" && c["targetId"] == REPO_CORE_UUID)
         .unwrap();
     assert_eq!(pr_check["outcome"], "passed");
+    // The page names who recorded the approval. The evidence holds their member ID alone, and it
+    // replays, also with the text that earlier runs stored.
+    assert_eq!(
+        run2["retrospectiveApprovals"][0]["recordedByName"],
+        "Robin Recorder"
+    );
+    let receipt_json: Value = sqlx::query_scalar(
+        "SELECT receipt FROM bitbucket_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let recorded = format!(
+        "approval by {}, recorded by member op-run",
+        USER_BOT_UUID.to_lowercase()
+    );
+    assert!(receipt_json.to_string().contains(&recorded), "{recorded}");
+    assert!(!receipt_json.to_string().contains("Robin Recorder"));
+    let before = receipt_json
+        .to_string()
+        .replace(
+            "was approved after the merge, before deadline ",
+            "received independent retrospective approval in Open Compliance by op-run before deadline ",
+        )
+        .replace(&format!(": {recorded}"), "");
+    assert_ne!(before, receipt_json.to_string());
+    for stored in [receipt_json, serde_json::from_str(&before).unwrap()] {
+        let receipt: RunReceipt = serde_json::from_value(stored).unwrap();
+        receipt.replay().unwrap();
+    }
 
     let open_em_after: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM bitbucket_open_emergency_prs WHERE workspace_id = $1",

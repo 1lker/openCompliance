@@ -372,9 +372,14 @@ export function BitbucketRetrospectiveApprovalsSection({
   };
 
   const approverCell = (row: RetrospectiveApprovalRow) => (
-    row.approverBitbucketUuid
-      ? <MachineText>{truncateMiddle(row.approverBitbucketUuid)}</MachineText>
-      : <Text color="secondary">{t("providers.bitbucket.notRecorded")}</Text>
+    <TightStack>
+      {row.approverBitbucketUuid
+        ? <MachineText>{truncateMiddle(row.approverBitbucketUuid)}</MachineText>
+        : <Text color="secondary">{t("providers.bitbucket.notRecorded")}</Text>}
+      {row.recordedByName && (
+        <Text type="supporting" color="secondary">{t("providers.github.recordedBy")} {row.recordedByName}</Text>
+      )}
+    </TightStack>
   );
 
   const narrowColumns: TableColumn<RetrospectiveApprovalRow>[] = [

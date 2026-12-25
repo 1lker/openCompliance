@@ -170,8 +170,10 @@ function isVisiblePopupElement(element: Element): boolean {
 export function hasOpenMenuOrListbox(): boolean {
   if (typeof document === "undefined") return false;
   // A trigger can still say `aria-expanded="true"` after a click elsewhere dismissed its popup;
-  // when the popup it controls is in the page, whether that popup is on screen decides.
+  // when the popup it controls is in the page, whether that popup is on screen decides. The still copy of the page
+  // behind Settings keeps the open trigger it was opened from, but it is inert and controls nothing.
   for (const trigger of document.querySelectorAll(EXPANDED_POPUP_TRIGGER_SELECTOR)) {
+    if (trigger.closest("[inert]")) continue;
     const popupId = trigger.getAttribute("aria-controls");
     const popup = popupId ? document.getElementById(popupId) : null;
     if (popup === null || isVisiblePopupElement(popup)) return true;
