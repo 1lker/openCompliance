@@ -202,8 +202,10 @@ export const recordKinds: readonly Kind[] = [
     read: async (access, id, signal) => {
       // As for vendors: a reviewer's read of one incident is recorded.
       if (access.role !== "reviewer") return incidentCommand((await loadIncidentDetail(access, id, signal)).incident);
-      const page = await listIncidents(access, { search: "", exercises: "include" }, signal);
-      const incident = page.incidents.find((found) => found.id === id);
+      // Incidents and exercises are read apart, so neither fills the other's newest page.
+      const pages = await Promise.all((["exclude", "only"] as const).map((exercises) =>
+        listIncidents(access, { search: "", exercises }, signal)));
+      const incident = pages.flatMap((page) => page.incidents).find((found) => found.id === id);
       return incident && incidentCommand(incident);
     },
   },

@@ -49339,6 +49339,11 @@ export interface components {
             connectorHealth: components["schemas"]["ConnectorHealth"];
             /** @description What the version this release runs checks and how its outcomes are decided. */
             current: components["schemas"]["TestRuleVersion"];
+            /**
+             * @description Present and true when runs are recorded although the state is `never_run`: none of them gives the
+             *     test a result now, as when the only account it read was removed.
+             */
+            hasPastRuns?: boolean;
             howToFix: string;
             /**
              * @description Whether the workspace follows the test's results: false when the workspace (or the test's
