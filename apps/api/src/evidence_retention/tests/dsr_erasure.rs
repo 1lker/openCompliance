@@ -135,6 +135,7 @@ async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempot
         missing_basis["blockedItems"][0]["recordId"],
         format!("{held_doc}:v1")
     );
+    assert_eq!(missing_basis["blockedItems"][0]["documentTitle"], "DsrHeld");
     // Atomic rollback: eligible doc was NOT deleted and blob still exists!
     assert!(store.read(&sha256_hex_bytes(&elig_bytes)).await.is_ok());
 
@@ -1089,6 +1090,45 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             ],
             "{step}"
         );
+    }
+
+    // An HR run that read before its roster was erased is refused, or it would bring the erased
+    // people back; one that reads afterwards is recorded.
+    use open_compliance_connectors::{connector_contract::Provider, hr_roster};
+    let read_before = Utc::now();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "erase-roster",
+            "targets": [{ "evidenceClass": "people_records", "recordId": "hr_roster:bamboohr" }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    for (started_at, recorded) in [(read_before, false), (Utc::now(), true)] {
+        let mut tx = pool.begin().await.unwrap();
+        let roster = hr_roster::Roster {
+            as_of: Utc::now(),
+            complete: true,
+            people: Vec::new(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        };
+        let answer = hr_roster::record_unless_erased(
+            &mut tx,
+            &workspace,
+            Provider::Bamboohr,
+            &roster,
+            started_at,
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer, recorded);
     }
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.

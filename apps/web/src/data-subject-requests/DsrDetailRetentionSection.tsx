@@ -322,7 +322,7 @@ function DsrErasureDrawer({
           title={t("dsr.heldRecord")}
           description={blockedItems
             .map((item) => t("dsr.heldItem", {
-              label: t(EVIDENCE_CLASS_KEYS[item.evidenceClass]),
+              label: item.documentTitle ?? t(EVIDENCE_CLASS_KEYS[item.evidenceClass]),
               id: truncateMiddle(item.recordId),
               holders: formatHolders(item.blockers),
             }))

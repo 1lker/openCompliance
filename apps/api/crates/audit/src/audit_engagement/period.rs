@@ -287,6 +287,10 @@ pub(crate) struct RecordPeriod {
     governing_date: Option<NaiveDate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     governing_date_kind: Option<GoverningDateKind>,
+    /// Revisions of a policy in force in the window, first one first; these are the ones the
+    /// engagement takes. Only the period preview names them, and only for a policy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    policy_revisions: Option<Vec<i32>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -362,12 +366,14 @@ fn answer(record: PeriodRecord, evaluated: Option<(Governing, bool)>) -> RecordP
             record,
             governing_date: Some(governing.date),
             governing_date_kind: Some(governing.kind),
+            policy_revisions: None,
         },
         None => RecordPeriod {
             record,
             status: PeriodStatus::Unavailable,
             governing_date: None,
             governing_date_kind: None,
+            policy_revisions: None,
         },
     }
 }
@@ -627,6 +633,33 @@ pub(super) async fn refusals(
     }
 }
 
+/// Adds to every policy that is in the period the revisions the engagement would take.
+async fn name_policy_revisions(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    records: &mut [RecordPeriod],
+    window: EvidenceWindow,
+) -> Result<(), AppError> {
+    let policy_of = |answer: &RecordPeriod| match (&answer.record, answer.status) {
+        (PeriodRecord::Policy { policy_id }, PeriodStatus::InPeriod) => positive_id(policy_id).ok(),
+        _ => None,
+    };
+    let policy_ids: Vec<i64> = records.iter().filter_map(policy_of).collect();
+    let in_force = policies::in_force(connection, workspace_id, &policy_ids, window).await?;
+    for answer in records {
+        if let Some(policy_id) = policy_of(answer) {
+            answer.policy_revisions = Some(
+                in_force
+                    .iter()
+                    .filter(|(id, _, _)| *id == policy_id)
+                    .map(|(_, revision, _)| *revision)
+                    .collect(),
+            );
+        }
+    }
+    Ok(())
+}
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/period-preview", operation_id = "previewAuditPeriod",
     request_body = PeriodPreviewRequest,
@@ -668,6 +701,7 @@ pub async fn preview(
     for record in input.records {
         records.push(assess(&state, &mut tx, &member, record, window).await?);
     }
+    name_policy_revisions(&mut tx, &member.workspace_id, &mut records, window).await?;
     // Nothing is committed: resolving a revision may stage a receipt that only creation keeps.
     drop(tx);
     Ok(Json(PeriodPreview {

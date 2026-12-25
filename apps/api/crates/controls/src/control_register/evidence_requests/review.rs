@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 
 use super::{
     EvidenceRequest, EvidenceRequestResponse, NewEvidenceRequest, assignee_eligibility, bind_actor,
-    by_id, insert_request, queries::tell_submitter, roles,
+    by_id, insert_request, queries::tell_reviewed, roles,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -282,14 +282,16 @@ pub async fn record(
     .await?;
     // A follow-up to the same person already tells them, about the same control.
     if !asked_again {
-        tell_submitter(
-            &mut tx,
-            &member,
-            control_id,
-            request_id,
-            attempt,
-            decision,
-            &submission.submitted_by_member_id,
+        // An API token's upload counts as its creator's, also for a request that is somebody else's by now:
+        // what comes back is for the member the request asks.
+        let told = match decision {
+            ReviewDecision::Returned => &request.assignee_member_id,
+            ReviewDecision::Accepted
+            | ReviewDecision::FollowUpRequested
+            | ReviewDecision::Rejected => &submission.submitted_by_member_id,
+        };
+        tell_reviewed(
+            &mut tx, &member, control_id, request_id, attempt, decision, told,
         )
         .await?;
     }
