@@ -17,6 +17,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already could: the list as it is filtered, every page of it, and only what the person can see. The files open as columns
   in Excel in Turkish and German too, and all but the incidents can be imported into another workspace
   ([Download a list as a CSV file](docs/migrations.md#download-a-list-as-a-csv-file)).
+- The readable summary of an audit package names the exception approved for a failed check and its last day, and the
+  HIPAA risk assessment CSV says on every row which version it holds and whether that version was completed.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
