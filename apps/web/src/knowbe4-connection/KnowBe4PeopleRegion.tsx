@@ -265,10 +265,8 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
  */
 export default function KnowBe4PeopleRegion({
   connection,
-  runLabel,
 }: {
   connection: Knowbe4Connection;
-  runLabel: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
@@ -306,7 +304,7 @@ export default function KnowBe4PeopleRegion({
       </Facts>
 
       {!completedAssessment ? (
-        <Text color="secondary">{notEvaluatedReason(connection, runLabel)}</Text>
+        <Text color="secondary">{notEvaluatedReason(connection)}</Text>
       ) : people.length > 0 ? (
         <PeopleTable people={people} />
       ) : (
@@ -318,7 +316,6 @@ export default function KnowBe4PeopleRegion({
           level={3}
           title={t("providers.knowbe4.unmatchedHRRosterPeople")}
           meta={t("providers.common.people2", { count: unmatchedRosterPeople.length, amount: connectorCount(unmatchedRosterPeople.length) })}
-          description={t("providers.knowbe4.activeNonExcludedHRRosterPeopleWhoDid")}
         >
           <UnmatchedRosterPeopleTable people={unmatchedRosterPeople} />
         </Region>
@@ -329,7 +326,6 @@ export default function KnowBe4PeopleRegion({
           level={3}
           title={t("providers.knowbe4.unmatchedKnowBe4Users")}
           meta={t("providers.knowbe4.users", { count: unmatchedKnowbe4Users.length, amount: connectorCount(unmatchedKnowbe4Users.length) })}
-          description={t("providers.knowbe4.activeKnowBe4UsersWhoseEmailAddressesAndAliases")}
         >
           <UnmatchedKnowBe4UsersTable users={unmatchedKnowbe4Users} />
         </Region>

@@ -28,7 +28,7 @@ export function onePasswordRegionLabel(baseUrl: string | null): string {
  */
 export default function OnePasswordAccessRegion({ scopes, description, configured }: {
   scopes: readonly OnepasswordScope[];
-  description: string;
+  description?: string;
   configured: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");

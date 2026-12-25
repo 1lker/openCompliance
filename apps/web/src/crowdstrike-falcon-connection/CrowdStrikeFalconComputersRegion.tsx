@@ -54,9 +54,7 @@ function rosterFactText(run: CrowdstrikeFalconRun | null): string {
 function notEvaluatedReason(connection: CrowdstrikeFalconConnection): string {
   const run = connection.latestRun;
   if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.crowdstrikeFalcon.noRunYetReconnectCrowdStrikeFalconToCompare")
-      : connectorText("providers.crowdstrikeFalcon.noRunYetChooseRunNowToRead");
+    return connectorText("providers.common.notRunYet");
   }
   if (run.failure !== null) {
     return connectorText("providers.crowdstrikeFalcon.theLatestRunCouldNotReadHostsFrom");
@@ -307,7 +305,6 @@ export default function CrowdStrikeFalconComputersRegion({
           level={3}
           title={t("providers.crowdstrikeFalcon.unmatchedFalconHosts")}
           meta={t("providers.crowdstrikeFalcon.hostsCount", { count: unmatchedHosts.length, amount: connectorCount(unmatchedHosts.length) })}
-          description={t("providers.crowdstrikeFalcon.crowdstrikeFalconHostsThatDidNotMatchAn")}
         >
           <UnmatchedHostsTable hosts={unmatchedHosts} />
         </Region>
