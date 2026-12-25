@@ -8,7 +8,7 @@ use super::library;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::tests::{ORIGIN, call, export_csv, sign_in},
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -129,7 +129,7 @@ async fn identical_concurrent_imports_create_once_and_replay() {
     let workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let rows: String = (1..=50)
-        .map(|row| format!("Control {row},Objective {row},Production,quarterly\n"))
+        .map(|row| format!("=Control {row},Objective {row},Production,quarterly\n"))
         .collect();
     let request = json!({"workspaceId":workspace,"memberId":"operator","requestId":"same",
         "ownerMemberId":"operator","format":"csv","content":rows});
@@ -149,6 +149,32 @@ async fn identical_concurrent_imports_create_once_and_replay() {
     assert_eq!(first.1["adoption"], second.1["adoption"]);
     assert_eq!(count(&pool, "program_controls", &workspace).await, 50);
     assert_eq!(count(&pool, "control_adoptions", &workspace).await, 1);
+
+    // The register's download is a control list another workspace can import, with the same names.
+    let exported = "/api/controls/export?separator=semicolon";
+    let some = export_csv(&app, &format!("{exported}&q=control%2050"), &operator).await;
+    assert_eq!(some.lines().count(), 2, "{some}");
+    let none = export_csv(&app, &format!("{exported}&health=current"), &operator).await;
+    assert_eq!(none.lines().count(), 1, "{none}");
+    let all = export_csv(&app, exported, &operator).await;
+    assert!(all.contains("\r\n'=Control 50;Objective 50;"), "{all}");
+    let elsewhere = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &elsewhere, "operator", Role::Operator).await;
+    let none = export_csv(&app, exported, &operator).await;
+    assert_eq!(none.lines().count(), 1, "{none}");
+    let mut request = request;
+    request["workspaceId"] = json!(elsewhere);
+    request["content"] = json!(all);
+    let (status, copied) = call(&app, IMPORTS, Some(&operator), Some(request)).await;
+    assert_eq!(status, StatusCode::CREATED, "{copied}");
+    let named: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM program_controls WHERE workspace_id=$1 AND title LIKE '=Control %'",
+    )
+    .bind(&elsewhere)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(named, 50);
 }
 
 #[tokio::test]

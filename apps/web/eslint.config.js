@@ -184,10 +184,6 @@ const designScreens = [
     selector: "ImportDeclaration[source.value=/^@astryxdesign\\/core(\\/ResizeHandle|\\/useResizable)?$/] > ImportSpecifier[imported.name=/^(ResizeHandle|useResizable)$/]",
     message: screenPrimitiveMessage("A resizable split", "Use SplitView"),
   },
-  {
-    selector: "ImportDeclaration[source.value=/\\/RingStatCard$/]",
-    message: screenPrimitiveMessage("RingStatCard (legacy)", "A single ratio is a StatTile with progress"),
-  },
 ];
 
 // LAYOUT-SPEC §7: oc-layout/screen-owns-no-layout

@@ -49,6 +49,17 @@ An import only adds records and never changes one that exists. Records are match
 
 Controls have an import of their own under [starter controls](self-hosting.md#starter-controls), and [vulnerabilities](vulnerabilities.md#bring-findings-in) and [changes](changes.md#bring-changes-in-from-another-tool) on their pages.
 
+## Download a list as a CSV file
+
+**Risks**, **Controls**, **Vendors**, **Incidents**, **Vulnerabilities** and **Assets** have **Download CSV** in the page's menu, for everyone who can read the list. The file holds the list as it is filtered and sorted, with every page of it, and only the records you can see in the app. It holds up to 50,000 records; filter a longer list first.
+
+- The cells are separated the way your browser's region expects: a semicolon and a decimal comma where numbers are written 7,5, otherwise a comma. Names in any script open correctly in Excel.
+- Text that a spreadsheet would run as a formula has an apostrophe before it, also after a comma, a semicolon, a tab or a line break inside a cell. An import takes the apostrophe off again.
+- A person who has set no name is written as "Name not set".
+- States and choices are written by their API names, such as `in_use`, and times are in UTC. An empty cell means nobody has filled the value in. A risk with **Draft** `yes` still has the ratings suggested by the risk library.
+- The files for risks, controls and vendors can be imported into another workspace. An import leaves out the columns it does not know, such as a vendor's status, and names each row it cannot add. Split a file with more than 1,000 risks or vendors before you import it.
+- The file for vulnerabilities can be imported too, with two limits. The import does not read the status, so findings that were fixed or accepted come in as open. And it takes the file whole or not at all: an affected scope or an owner that the other workspace does not have stops it until you correct or clear that cell. Filter the list to the open findings first.
+
 ## Fetching a read-only Drata API v2 snapshot
 
 Drata does not offer a single bulk UI export with stable internal IDs, control-policy links, and backdated `filedAt` timestamps. Open Compliance includes a read-only CLI helper that reads a Drata workspace through the documented Drata Public API v2 `GET` endpoints (never mutating Drata state) and packages a self-contained `.tar.gz` snapshot bundle ready for upload under **Settings → Import**:
