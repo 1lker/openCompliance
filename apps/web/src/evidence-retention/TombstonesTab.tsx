@@ -318,7 +318,6 @@ export function TombstonesTab({
           isCompact
           headingLevel={2}
           title={t("retention.deletions.emptyPage")}
-          description={t("retention.deletions.return")}
           actions={<Button label={t("retention.firstPage")} variant="secondary" onClick={() => handlePageChange(1)} />}
         />
       ) : tombstones.length === 0 ? (

@@ -591,7 +591,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("owner"), t("scopeEntry"), ...(leftOut ? [t("assetTests.title")] : [])]}
+      leadFacts={[t("owner"), t("nextReview"), t("scopeEntry"), ...(leftOut ? [t("assetTests.title")] : [])]}
       notice={notice}
       isBusy={detail.isFetching}
       overlays={overlay}
