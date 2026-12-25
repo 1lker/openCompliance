@@ -51,6 +51,7 @@ use crate::{
     },
     control_register::{
         CONTROL_OWNERS, current_control_definitions, date_overdue,
+        program_risks::SUGGESTED_SQL,
         responsibilities::{self, ResponsibilityKey},
         reviews::review_due_on,
     },
@@ -763,17 +764,21 @@ pub(crate) async fn count_records(
     .await?;
     let (assessed, risks) = pair(
         connection,
-        "SELECT count(*) FILTER (WHERE latest.likelihood IS NOT NULL AND latest.impact IS NOT NULL
-                                   AND latest.treatment_strategy IS NOT NULL),
-                count(*)
-         FROM program_risks risk
-         CROSS JOIN LATERAL (
-             SELECT snapshot.likelihood, snapshot.impact, snapshot.treatment_strategy
-             FROM program_risk_snapshots snapshot
-             WHERE (snapshot.workspace_id, snapshot.risk_id) = (risk.workspace_id, risk.id)
-             ORDER BY snapshot.revision DESC LIMIT 1
-         ) latest
-         WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL",
+        // Suggested ratings and treatments count once someone has reassessed the risk.
+        &format!(
+            "SELECT count(*) FILTER (WHERE snapshot.likelihood IS NOT NULL AND snapshot.impact IS NOT NULL
+                                       AND snapshot.treatment_strategy IS NOT NULL
+                                       AND NOT {SUGGESTED_SQL}),
+                    count(*)
+             FROM program_risks risk
+             CROSS JOIN LATERAL (
+                 SELECT revision, likelihood, impact, treatment_strategy
+                 FROM program_risk_snapshots
+                 WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
+                 ORDER BY revision DESC LIMIT 1
+             ) snapshot
+             WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL"
+        ),
         workspace,
     )
     .await?;

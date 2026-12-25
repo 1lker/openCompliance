@@ -56,7 +56,6 @@
     "sectionDecision": "Entscheidung"
   },
   "automation": {
-    "scopes": "Wählen Sie nur die für dieses Skript erforderlichen Zugriffsrechte. Bis zu {{count}} Anfragen pro Minute. Das Token wird nur einmal angezeigt.",
     "read_records": {
       "label": "Datensätze lesen",
       "description": "Zugängliche Datensätze auflisten und öffnen, einschließlich der Nachweise in Prüfergebnissen."
@@ -291,6 +290,7 @@
     "tailscale": "Anmelden, um Tailscale anzuzeigen",
     "auth0": "Anmelden, um Auth0 anzuzeigen",
     "personio": "Anmelden, um Personio anzuzeigen",
+    "hibob": "Anmelden, um HiBob anzuzeigen",
     "oci": "Anmelden, um OCI anzuzeigen",
     "anthropic": "Anmelden, um Anthropic anzuzeigen",
     "openai": "Anmelden, um OpenAI anzuzeigen",

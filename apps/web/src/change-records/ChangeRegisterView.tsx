@@ -685,7 +685,6 @@ export default function ChangeRegisterView({
         ) : filtered ? (
           <OcEmptyState variant="no-results"
             headingLevel={2}
-            hint={t("changes.noMatchesHelp")}
             action={<Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />}>
             {t("changes.noMatches")}
           </OcEmptyState>

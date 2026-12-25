@@ -1080,8 +1080,10 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
             let waits = |stated: Option<bool>| days.is_none() && stated.is_some();
             let defender_waits =
                 defender.is_some_and(|check| check.standing == DefenderStanding::NotDecided);
-            let defender_leaves_out = defender
-                .is_some_and(|check| check.standing == DefenderStanding::OutOfScope)
+            let reportable = reportable_settings(device.operating_system.as_deref());
+            // Intune reports no antivirus of a Mac or a phone, whatever the settings leave out.
+            let defender_leaves_out = reportable.contains(&Setting::Antivirus)
+                && defender.is_some_and(|check| check.standing == DefenderStanding::OutOfScope)
                 && defender::left_out_by_settings(
                     device,
                     &receipt.parameters.defender_protection_state,
@@ -1097,7 +1099,7 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                 screen_lock: current.screen_lock,
                 firewall: current.firewall,
                 antivirus,
-                reportable: reportable_settings(device.operating_system.as_deref()),
+                reportable,
                 outdated: [
                     (policies_outdated && stated.screen_lock.is_some())
                         .then_some(Setting::ScreenLock),

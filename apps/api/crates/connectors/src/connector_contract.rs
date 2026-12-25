@@ -87,6 +87,7 @@ pub enum Provider {
     QualysVmdr,
     Fleet,
     Personio,
+    Hibob,
     Auth0,
     Tailscale,
     Sentinelone,
@@ -142,6 +143,7 @@ impl Provider {
                 | Self::QualysVmdr
                 | Self::Fleet
                 | Self::Personio
+                | Self::Hibob
                 | Self::Auth0
                 | Self::Tailscale
                 | Self::Sentinelone
@@ -205,6 +207,7 @@ impl Provider {
             Self::QualysVmdr => "qualys_vmdr",
             Self::Fleet => "fleet",
             Self::Personio => "personio",
+            Self::Hibob => "hibob",
             Self::Auth0 => "auth0",
             Self::Tailscale => "tailscale",
             Self::Sentinelone => "sentinelone",

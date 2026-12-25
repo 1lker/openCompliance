@@ -145,7 +145,7 @@ export default function RiskSnapshotDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title={t("frozenRiskCount", { length: formatCount(snapshot.risks.length) })}>
+          <PeekBlock title={t("frozenRiskCount")} count={snapshot.risks.length}>
             {snapshot.risks.length === 0 ? (
               <Text color="secondary">{t("noRisksWereRecordedWhenThisSnapshot")}</Text>
             ) : (

@@ -1,6 +1,6 @@
 import { formatInlineDate } from "../i18n/policiesRisksChecks";
 import { formatInlineCount, translate } from "./labels";
-import { dispositionLabels, type Vendor, type VendorDetail, type VendorFinding } from "./transport";
+import { dispositionLabels, lacksDetails, type Vendor, type VendorDetail, type VendorFinding } from "./transport";
 
 /** The calm half says what waits; more than two reads as a list, which the page below already is. */
 const WAITING_MAX = 2;
@@ -82,6 +82,9 @@ export function vendorOpening(detail: Pick<VendorDetail, "vendor" | "reviews">):
     };
   }
   const calm = waiting(detail).slice(0, WAITING_MAX);
+  if (lacksDetails(vendor)) {
+    return { strong: translate("opening.noDetails"), calm: [translate("opening.detailsWhy"), ...calm].slice(0, WAITING_MAX) };
+  }
   if (!vendor.tier) {
     return { strong: translate("opening.noTier"), calm: [translate("opening.tierWhy"), ...calm].slice(0, WAITING_MAX) };
   }

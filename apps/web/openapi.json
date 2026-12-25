@@ -3691,7 +3691,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -23706,7 +23706,7 @@
             }
           },
           "400": {
-            "description": "Invalid pull request, reason or approver, an approver without access to the repository, or the pull request's own author",
+            "description": "Invalid pull request, reason, link or approver, an approver without access to the repository, or the pull request's own author",
             "content": {
               "application/json": {
                 "schema": {
@@ -24648,7 +24648,7 @@
             }
           },
           "400": {
-            "description": "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
+            "description": "Invalid project ID, merge request IID, reason, link, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
             "content": {
               "application/json": {
                 "schema": {
@@ -26158,6 +26158,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/hibob": {
+      "get": {
+        "tags": [
+          "hibob::routes"
+        ],
+        "operationId": "readHibobConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's HiBob connection, required permissions, current check parameters, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HibobConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/hibob/runs": {
+      "post": {
+        "tags": [
+          "hibob::routes"
+        ],
+        "operationId": "runHibobCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HibobOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HibobConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No HiBob account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (hibob_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/hibob/schedule": {
+      "post": {
+        "tags": [
+          "hibob::routes"
+        ],
+        "operationId": "scheduleHibobCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HibobScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HibobConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No HiBob account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/intune": {
       "get": {
         "tags": [
@@ -26452,7 +26685,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -26524,7 +26757,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -26596,7 +26829,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -26688,7 +26921,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -36357,7 +36590,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -36942,6 +37175,223 @@
           },
           "500": {
             "description": "The confirmation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/evidence-archive": {
+      "get": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "readControlEvidenceArchive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period. Requires `to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period, included. Requires `from`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a ZIP of the control's evidence would hold for this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceArchiveSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "downloadControlEvidenceArchive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadEvidenceArchive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP archive with the same files as a framework's, for one control",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control, period or actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence or a stored file unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -49550,6 +50000,279 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/evidence-archive": {
+      "get": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "readFrameworkEvidenceArchive",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period. Requires `to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period, included. Requires `from`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a ZIP of the framework's evidence would hold for this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceArchiveSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "downloadFrameworkEvidenceArchive",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadEvidenceArchive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results, the policies in force and the approved Statement of Applicability. It is not signed and holds only what the member may open.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period or actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence or a stored file unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & contribution:own_controls"
+      }
+    },
     "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
       "post": {
         "tags": [
@@ -52059,6 +52782,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -52557,7 +53294,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -66273,6 +67010,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -68588,6 +69339,20 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -69524,6 +70289,20 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
             }
           }
         ],
@@ -71858,7 +72637,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for different content",
+            "description": "Request ID already used for different content, or onlyIfNew is set and the library holds a policy from the template (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73310,6 +74089,20 @@
                 "json"
               ]
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -73809,6 +74602,429 @@
           },
           "500": {
             "description": "Distribution settings could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions": {
+      "get": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "listPolicyExceptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 exceptions to the policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member who neither manages the program nor approves; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exceptions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "proposePolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposePolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original proposal for an identical request by this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Exception proposed; an approver decides it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC, or not after the last day of the exception it renews) or a last day beyond the maximum length (expiry_beyond_maximum)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or renewed exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, policy_revision_not_in_force (no version is in force), exempt_person_unavailable (nobody current in People has this ID), exception_already_renewed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The exception could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions/{exception_id}/decision": {
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "decidePolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecidePolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded decision, or the original one for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member without approval, or an approver who proposed the exception or is exempt by it: independent_approver_required, also with the single-operator mark while another approver is left; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, exception_already_decided, exception_withdrawn, exception_expired or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions/{exception_id}/end": {
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "endPolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndPolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A pending exception withdrawn by its proposer or an administrator, or an approved one ended today, or the original answer for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed, for a member who is no administrator (not_exception_proposer); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, exception_already_decided (it was rejected), exception_withdrawn (it was withdrawn or ended), exception_expired or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The end could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -75500,6 +76716,20 @@
               "enum": [
                 "csv",
                 "json"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
               ]
             }
           }
@@ -77651,7 +78881,7 @@
           {
             "name": "treatment",
             "in": "query",
-            "description": "Only risks with this treatment strategy; not_set for risks without a strategy",
+            "description": "Only risks with this treatment strategy; not_set for risks without a strategy or with one that is only suggested",
             "required": false,
             "schema": {
               "type": "string",
@@ -77687,7 +78917,7 @@
           {
             "name": "rating",
             "in": "query",
-            "description": "Only risks with this peak inherent rating",
+            "description": "Only risks with this peak inherent rating. A suggested rating counts as not_assessed",
             "required": false,
             "schema": {
               "type": "string",
@@ -78012,7 +79242,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -84256,7 +85486,7 @@
         },
         "responses": {
           "202": {
-            "description": "Request received. A repeated request from an address that already waits adds the documents to it",
+            "description": "Request received. With outgoing email, the visitor first confirms their address from the email they get. A repeated request from an address that already waits adds the documents to it",
             "content": {
               "application/json": {
                 "schema": {
@@ -84287,6 +85517,133 @@
           },
           "429": {
             "description": "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access-requests/confirm": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "confirmTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Address confirmed; the team can now decide on the request"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link, or none of the documents is still shared on request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests are waiting; the link still works later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access-requests/unconfirmed": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "readUnconfirmedTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the visitor is about to confirm; nothing changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnconfirmedRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link, or none of the documents is still shared on request",
             "content": {
               "application/json": {
                 "schema": {
@@ -89425,6 +90782,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -92975,7 +94346,7 @@
             }
           },
           "201": {
-            "description": "Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names",
+            "description": "Risks created at revision 1, active or as drafts, with the suggested assessment and treatment, each linked to the adopted controls its entry names",
             "content": {
               "application/json": {
                 "schema": {
@@ -95029,6 +96400,77 @@
           },
           "500": {
             "description": "Access requests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/decline-waiting": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "declineWaitingTrustCenterAccessRequests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineWaitingRequests"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The named requests that still waited are declined, each recorded in Activity. Others, and IDs this workspace does not have, are left out of the count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclinedWaitingRequests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decisions could not be stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -101869,7 +103311,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for a different vendor",
+            "description": "Request ID already used for a different vendor, or onlyIfNew is set and a vendor on the register is linked to the catalog vendor (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -102038,7 +103480,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -103104,7 +104546,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason",
+            "description": "Invalid fields, the data shared, role or country is not stated (vendor_details_required), or personal data shared without a data processing agreement reference, link or recorded reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -104595,7 +106037,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
+            "description": "Invalid fields, the data shared, processing role or country left out although the vendor has it (vendor_details_required), or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -105644,7 +107086,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "description": "Expected revision is stale, the vendor has ended, nobody has said which data it receives (vendor_details_required), or the request ID belongs to a different change",
             "content": {
               "application/json": {
                 "schema": {
@@ -106498,7 +107940,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -109088,6 +110530,20 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
             }
           }
         ],
@@ -112400,11 +113856,16 @@
       },
       "AccessRequestReceived": {
         "type": "object",
-        "description": "Response to a visitor's request. The same answer is given whether the address already had a\nwaiting request or not.",
+        "description": "Response to a visitor's request. The same answer is given whether the address already had a\nwaiting request, was blocked or neither.",
         "required": [
-          "received"
+          "received",
+          "confirmByEmail"
         ],
         "properties": {
+          "confirmByEmail": {
+            "type": "boolean",
+            "description": "Whether the visitor must confirm their address, from the email they get, before the team\nsees the request. False on a server that sends no email."
+          },
           "received": {
             "type": "boolean"
           }
@@ -115553,6 +117014,10 @@
               "ownerMemberId"
             ],
             "properties": {
+              "asDrafts": {
+                "type": "boolean",
+                "description": "Whether the risks stay drafts until someone reassesses them, for a caller that adopts them before anyone has\nlooked at the suggested ratings. Without it they start active."
+              },
               "entryIds": {
                 "type": "array",
                 "items": {
@@ -130882,6 +132347,19 @@
           }
         ]
       },
+      "ConfirmAccessRequest": {
+        "type": "object",
+        "description": "The token from the email that asks a visitor to confirm their request.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConfirmDocumentPin": {
         "type": "object",
         "required": [
@@ -132180,6 +133658,7 @@
           "qualys_vmdr",
           "fleet",
           "personio",
+          "hibob",
           "auth0",
           "tailscale",
           "sentinelone",
@@ -136621,6 +138100,10 @@
           "memberId": {
             "type": "string"
           },
+          "onlyIfNew": {
+            "type": "boolean",
+            "description": "Refuse the draft when the library already holds a policy from this template that is not retired."
+          },
           "requestId": {
             "type": "string"
           },
@@ -137619,6 +139102,10 @@
                   "null"
                 ],
                 "description": "The starter catalog vendor ID this record was created from, if any."
+              },
+              "onlyIfNew": {
+                "type": "boolean",
+                "description": "Refuse the vendor when one on the register is already linked to `catalogVendorId`."
               },
               "suggestionKey": {
                 "type": [
@@ -141198,6 +142685,39 @@
         },
         "additionalProperties": false
       },
+      "DecidePolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/PolicyExceptionDecisionKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve as the proposer or the exempt person because no other approver is left. The decision keeps\nthis mark."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideProwlerFrameworkSuggestionRequest": {
         "type": "object",
         "description": "Request body for `POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision`.",
@@ -141537,6 +143057,49 @@
           }
         },
         "additionalProperties": false
+      },
+      "DeclineWaitingRequests": {
+        "type": "object",
+        "description": "Request body to decline many waiting access requests at once.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestIds"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The requests the member saw, 1 to 200. One that was decided since stays as it is."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeclinedWaitingRequests": {
+        "type": "object",
+        "description": "Response after declining many waiting requests.",
+        "required": [
+          "access",
+          "declined"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "declined": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many requests this call declined."
+          }
+        }
       },
       "DeelAssessment": {
         "type": "object",
@@ -146446,6 +148009,32 @@
           }
         }
       },
+      "DownloadEvidenceArchive": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the period. Requires `to`; without both, the evidence in use now."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of the period, included."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DownloadVariant": {
         "type": "string",
         "description": "Optional download/read variant for engagement documents and checks.",
@@ -148914,6 +150503,26 @@
         },
         "additionalProperties": false
       },
+      "EndPolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EngagementActor": {
         "type": "object",
         "required": [
@@ -150536,6 +152145,7 @@
           "ai_assistant_token_limit",
           "already_accepted",
           "already_anonymised",
+          "already_on_register",
           "answer_sender_is_preparer",
           "api_token_expired",
           "api_token_invalid",
@@ -150740,6 +152350,7 @@
           "exception_not_eligible",
           "exception_pending",
           "exception_withdrawn",
+          "exempt_person_unavailable",
           "exclusion_rationale_required",
           "exercise_already_approved",
           "exercise_approver_is_owner",
@@ -150779,6 +152390,7 @@
           "person_email_taken",
           "person_managed_elsewhere",
           "personio_run_in_progress",
+          "hibob_run_in_progress",
           "auth0_run_in_progress",
           "tailscale_run_in_progress",
           "sentinelone_run_in_progress",
@@ -150928,6 +152540,7 @@
           "invalid_resume_date",
           "invalid_retest_proof",
           "invalid_retrospective_approval",
+          "invalid_retrospective_approval_link",
           "invalid_retrospective_approval_reason",
           "invalid_retrospective_approver",
           "invalid_review_date",
@@ -151300,6 +152913,7 @@
           "use_close_endpoint",
           "vendor_catalog_unavailable",
           "vendor_domain_limit",
+          "vendor_details_required",
           "vendor_ended",
           "vendor_not_ended",
           "vendor_not_proposed",
@@ -151334,6 +152948,72 @@
           "reviewedBy": {
             "$ref": "#/components/schemas/PersonRef",
             "description": "The reviewer by display name."
+          }
+        }
+      },
+      "EvidenceArchiveSummary": {
+        "type": "object",
+        "description": "What the archive would hold for this member now.",
+        "required": [
+          "access",
+          "controls",
+          "documents",
+          "documentBytes",
+          "checks",
+          "policies",
+          "statements",
+          "records",
+          "tests",
+          "leftOut"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checks": {
+            "type": "integer",
+            "description": "Attached check results with their stored facts.",
+            "minimum": 0
+          },
+          "controls": {
+            "type": "integer",
+            "description": "Controls the archive lists, with or without evidence.",
+            "minimum": 0
+          },
+          "documentBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "description": "Stored files, each version once.",
+            "minimum": 0
+          },
+          "leftOut": {
+            "type": "integer",
+            "description": "Files, policies, pictures of policies and the statement the archive names as left out: deleted,\nwithout a version in force, not open to this member or too large.",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "integer",
+            "description": "Policy revisions in force.",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "description": "Evidence recorded without a stored file; the archive lists it.",
+            "minimum": 0
+          },
+          "statements": {
+            "type": "integer",
+            "description": "Approved Statements of Applicability: one when an evidence item is linked to it, or none.",
+            "minimum": 0
+          },
+          "tests": {
+            "type": "integer",
+            "description": "Automated test results; the archive lists them.",
+            "minimum": 0
           }
         }
       },
@@ -157289,6 +158969,7 @@
         "description": "Vendors that receive personal data, and transfers recorded on processing activities.",
         "required": [
           "personalDataVendors",
+          "dataNotRecorded",
           "withoutAgreement",
           "reviewOverdue",
           "subprocessorsInUse",
@@ -157300,6 +158981,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Active processing activities that record a transfer outside the EEA or UK."
+          },
+          "dataNotRecorded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors not ended for which nobody has recorded what data they receive. They are in no other count here."
           },
           "personalDataVendors": {
             "type": "integer",
@@ -158250,9 +159936,17 @@
           "approverLogin",
           "recordedBy",
           "approvedAt",
-          "reason"
+          "reason",
+          "approvalUrl"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -158290,6 +159984,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverLogin": {
             "type": "string",
             "description": "The GitHub login of the person who approved the change after the merge."
@@ -158915,6 +160616,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -158936,6 +160644,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only in the answer to them.\nEvidence keeps the member ID alone."
           }
         },
         "additionalProperties": false
@@ -158950,6 +160665,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverGitlabUsername": {
             "type": "string"
           },
@@ -162749,6 +164471,430 @@
           "invalid_response",
           "response_too_large"
         ]
+      },
+      "HibobConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "scopeId",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a HiBob account configured in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/HibobRosterParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HibobPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The service user's ID."
+          }
+        }
+      },
+      "HibobField": {
+        "type": "string",
+        "description": "A field of a person this connector reads besides the person's ID. HiBob grants each one\nseparately and leaves a field the service user may not see out of its answer without an error.",
+        "enum": [
+          "email",
+          "lifecycle_status",
+          "start_date",
+          "termination_date"
+        ]
+      },
+      "HibobOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "HibobPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run could view the field; null before the first run, or when nobody\nthe field is needed for was read."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "HibobPersonResult": {
+        "type": "object",
+        "description": "Per-person receipt record.",
+        "required": [
+          "personId",
+          "email",
+          "lifecycleStatus",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lifecycleStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/HibobRosterStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobRosterAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "hiddenFields",
+          "leaversUnconfirmed",
+          "noLongerShown",
+          "inScope",
+          "complete",
+          "missingEmail",
+          "undecided",
+          "notStarted",
+          "left",
+          "people"
+        ],
+        "properties": {
+          "complete": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "hiddenFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HibobField"
+            },
+            "description": "The fields HiBob left out for people the roster needs them for."
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Active people and people whose status is unknown.",
+            "minimum": 0
+          },
+          "leaversUnconfirmed": {
+            "type": "boolean",
+            "description": "Whether every person was read and none of them had left, and no confirmation that this is\nright counts. No people roster was published then."
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People who left.",
+            "minimum": 0
+          },
+          "missingEmail": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "noLongerShown": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many people an earlier run read no longer come back and may have left. The check does not\npass then. While nobody who left is read, no people roster is published either. Otherwise the\nroster lists them with an unknown status.",
+            "minimum": 0
+          },
+          "notStarted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People who have not started yet.",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/HibobOutcome"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HibobPersonResult"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobRosterParameters": {
+        "type": "object",
+        "description": "What the operator set for the check.",
+        "required": [
+          "noOneLeft"
+        ],
+        "properties": {
+          "noOneLeft": {
+            "type": "boolean",
+            "description": "Whether an operator confirmed that no one has left the company yet."
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobRosterStanding": {
+        "type": "string",
+        "description": "What `hibob.roster-complete` established for one person.",
+        "enum": [
+          "complete",
+          "missing_email",
+          "email_hidden",
+          "status_unknown",
+          "not_started",
+          "left"
+        ]
+      },
+      "HibobRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment",
+          "directoryPeople"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/HibobRosterAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "directoryPeople": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Workspace directory names for roster differences, keyed by the HiBob person ID."
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobRunFailure",
+                "description": "Why the run failed before reading people; null when the service user was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/HibobOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/HibobRunTrigger"
+          }
+        }
+      },
+      "HibobRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach HiBob.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "HibobRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "HibobSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "HibobScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "HipaaSraAssessmentList": {
         "type": "object",
@@ -175062,7 +177208,11 @@
         ],
         "properties": {
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null while nobody has stated where a proposed vendor processes data."
           },
           "id": {
             "type": "string"
@@ -194371,6 +196521,258 @@
         },
         "additionalProperties": false
       },
+      "PolicyException": {
+        "type": "object",
+        "required": [
+          "id",
+          "policyId",
+          "policyRevision",
+          "subject",
+          "reason",
+          "expiresOn",
+          "state",
+          "proposedAt",
+          "proposedBy",
+          "renewsExceptionId",
+          "renewed",
+          "decision",
+          "end",
+          "decidableAs"
+        ],
+        "properties": {
+          "decidableAs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionDecider",
+                "description": "How the caller may decide it; null when it is not pending or they are no approver."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force."
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version in force when it was proposed."
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "renewed": {
+            "type": "boolean",
+            "description": "Whether a renewal of it waits for a decision or was approved."
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyExceptionState"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/PolicyExceptionSubject"
+          }
+        }
+      },
+      "PolicyExceptionDecider": {
+        "type": "string",
+        "description": "How the caller may decide a pending exception.",
+        "enum": [
+          "independent",
+          "single_operator",
+          "involved"
+        ]
+      },
+      "PolicyExceptionDecision": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "decidedAt",
+          "decidedBy",
+          "singleOperator"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PolicyExceptionDecisionKind"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or the exempt person approved it because no other approver was left."
+          }
+        }
+      },
+      "PolicyExceptionDecisionKind": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "rejected"
+        ]
+      },
+      "PolicyExceptionEnd": {
+        "type": "object",
+        "description": "Its withdrawal before a decision, or its early end after the approval.",
+        "required": [
+          "endedAt",
+          "endedBy"
+        ],
+        "properties": {
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "PolicyExceptionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "policyId",
+          "exceptions",
+          "nextBefore",
+          "latestExpiresOn",
+          "maximumMonths"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyException"
+            },
+            "description": "Those the caller may decide first, then the other pending ones, the approved ones and the rest, each\npart with the newest first."
+          },
+          "latestExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The latest last day an exception proposed today may have."
+          },
+          "maximumMonths": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest an exception may run, in months."
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policyId": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyExceptionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "exception"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exception": {
+            "$ref": "#/components/schemas/PolicyException"
+          }
+        }
+      },
+      "PolicyExceptionState": {
+        "type": "string",
+        "description": "Where an exception stands today, in UTC.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "expired",
+          "lapsed",
+          "withdrawn",
+          "ended"
+        ]
+      },
+      "PolicyExceptionSubject": {
+        "type": "object",
+        "description": "Who or what is exempt.",
+        "required": [
+          "personId",
+          "name",
+          "personLeft"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The person's name as People says it now, or the words the proposer wrote."
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person in People, or null for a team, system or device."
+          },
+          "personLeft": {
+            "type": "boolean",
+            "description": "Whether the exempt person has left, so that the exception cannot be renewed."
+          }
+        }
+      },
       "PolicyFeedbackTarget": {
         "oneOf": [
           {
@@ -197126,6 +199528,14 @@
           "id": {
             "$ref": "#/components/schemas/ProbeId"
           },
+          "lastBackupAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest finished nightly backup was started."
+          },
           "status": {
             "$ref": "#/components/schemas/Status"
           }
@@ -197177,6 +199587,8 @@
           "fleet_workspace",
           "personio_connection",
           "personio_workspace",
+          "hibob_connection",
+          "hibob_workspace",
           "auth0_connection",
           "auth0_workspace",
           "tailscale_connection",
@@ -197247,6 +199659,7 @@
           "qualys_vmdr_workspace",
           "tls_certificate",
           "evidence_directory",
+          "nightly_backup",
           "clock_skew",
           "database_role",
           "active_operator"
@@ -198274,7 +200687,7 @@
           },
           "draft": {
             "type": "boolean",
-            "description": "Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
+            "description": "Adopted from the starter risk library as a draft and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
           },
           "exceptions": {
             "type": "array",
@@ -198419,6 +200832,10 @@
             "items": {
               "$ref": "#/components/schemas/RiskScopeEntry"
             }
+          },
+          "suggested": {
+            "type": "boolean",
+            "description": "A draft the first setup added: its likelihood, impact and treatment count as not assessed and not set."
           },
           "title": {
             "type": "string"
@@ -198648,6 +201065,59 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProposePolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force: after today and at most 12 months away."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exempt person's ID in People. Give either this or `subject`."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved or expired exception of the same person or subject that this one follows."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exempt team, system or device. Give either this or `personId`.",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -205917,6 +208387,13 @@
               "string",
               "null"
             ]
+          },
+          "takesTask": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the check named by `checkId` can take a new task now: it failed, no later run\nproved it fixed and no closed task settled it. Null without `checkId`, and for a member who\ndoes not manage the program and so opens no task."
           },
           "tasks": {
             "type": "array",
@@ -231116,6 +233593,7 @@
           "purpose",
           "status",
           "requestedAt",
+          "emailConfirmedAt",
           "decidedAt",
           "decidedBy",
           "autoApprovedDomain",
@@ -231173,6 +233651,14 @@
           "downloadCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "emailConfirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the requester confirmed that the address is theirs; null when they did not, because\nthe server could not send them the email that asks."
           },
           "expiresAt": {
             "type": [
@@ -231844,6 +234330,7 @@
           "links",
           "autoApproveDomains",
           "ndaExempt",
+          "blockedSenders",
           "hiddenSections",
           "brandAccent",
           "design",
@@ -231866,6 +234353,13 @@
               "type": "string"
             },
             "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
+          },
+          "blockedSenders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses and domains whose access requests, questionnaires and subscriptions are dropped."
           },
           "brandAccent": {
             "oneOf": [
@@ -232154,6 +234648,43 @@
           "title": {
             "type": "string",
             "description": "The policy's name in the pack list."
+          }
+        }
+      },
+      "UnconfirmedRequest": {
+        "type": "object",
+        "description": "What a visitor is about to confirm.",
+        "required": [
+          "email",
+          "name",
+          "organisation",
+          "purpose",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Public titles of the requested documents that are still shared on request."
+          },
+          "email": {
+            "type": "string",
+            "description": "The address that receives the access link."
+          },
+          "name": {
+            "type": "string",
+            "description": "What was typed with the request, which the team reads once it is confirmed."
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -233783,6 +236314,16 @@
             },
             "description": "The full list of work domains approved on arrival; omitted preserves it."
           },
+          "blockedSenders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of addresses and domains whose requests are dropped; omitted preserves it."
+          },
           "brandAccent": {
             "oneOf": [
               {
@@ -234691,7 +237232,10 @@
             "format": "date"
           },
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -234711,7 +237255,15 @@
             ]
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Null, like `processingRole` and `country`, until someone states it. A vendor needs all three before approval."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dispositionConfirmation": {
             "type": [
@@ -234788,7 +237340,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "publicSignals": {
             "oneOf": [
@@ -235146,10 +237705,7 @@
         "required": [
           "name",
           "service",
-          "ownerMemberId",
-          "dataShared",
-          "processingRole",
-          "country"
+          "ownerMemberId"
         ],
         "properties": {
           "contacts": {
@@ -235177,11 +237733,22 @@
             "format": "date"
           },
           "country": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Country where the vendor processes data, up to 160 characters."
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Leave out, like `processingRole` and `country`, while it is not known. An approved vendor needs all three."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dpaReference": {
             "type": [
@@ -235219,7 +237786,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "risk": {
             "oneOf": [
@@ -238555,6 +241129,8 @@
           "open_risk_treatment",
           "review_risk",
           "record_policy_review",
+          "decide_policy_exception",
+          "renew_policy_exception",
           "revise_policy",
           "sign_document",
           "review_governance_record",
@@ -238884,6 +241460,8 @@
           "policy_review",
           "policy_publication",
           "policy_changes",
+          "policy_exception_decision",
+          "policy_exception_ending",
           "document_signature",
           "privacy_approval",
           "ai_system_review",

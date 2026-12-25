@@ -400,7 +400,6 @@ export default function KandjiConnection({ access }: {
           provider="kandji"
           labelledBy={headingId}
           access={access}
-          consequence={t("providers.kandji.filevaultDiskEncryptionChecksAndTheSharedKandji")}
           permissions={connection.permissions.length > 0 && (
             <AccessRegion
               permissions={connection.permissions}
@@ -493,7 +492,6 @@ export default function KandjiConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.kandji.scheduledRunsReadTheKandjiIruTenantAt")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />

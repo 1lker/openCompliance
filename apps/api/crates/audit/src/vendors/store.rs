@@ -287,15 +287,14 @@ pub(super) struct Change<'a> {
     pub(super) catalog_vendor_id: Option<&'a str>,
 }
 
-/// Links a vendor added by hand to a starter catalog vendor. A vendor already linked keeps its
-/// link, and a catalog vendor another vendor still on the register is linked to is refused.
-async fn link_catalog_vendor(
+/// Whether another vendor still on the register is linked to the catalog vendor.
+pub(super) async fn catalog_vendor_taken(
     tx: &mut Transaction<'static, Postgres>,
     member: &Member,
     id: i64,
     catalog_vendor_id: &str,
-) -> Result<(), AppError> {
-    let taken = sqlx::query_scalar::<_, bool>(
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(
         "SELECT EXISTS (
              SELECT 1 FROM vendors other
              WHERE other.workspace_id = $1 AND other.id <> $2 AND other.catalog_vendor_id = $3
@@ -308,8 +307,18 @@ async fn link_catalog_vendor(
     .bind(catalog_vendor_id)
     .fetch_one(&mut **tx)
     .await
-    .map_err(errors::database_unavailable)?;
-    if taken {
+    .map_err(errors::database_unavailable)
+}
+
+/// Links a vendor added by hand to a starter catalog vendor. A vendor already linked keeps its
+/// link, and a catalog vendor another vendor still on the register is linked to is refused.
+async fn link_catalog_vendor(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    id: i64,
+    catalog_vendor_id: &str,
+) -> Result<(), AppError> {
+    if catalog_vendor_taken(tx, member, id, catalog_vendor_id).await? {
         return Err(conflict(ErrorCode::Conflict));
     }
     sqlx::query(
@@ -374,7 +383,7 @@ pub(super) async fn revise(
                 if let Some(catalog_vendor_id) = change.catalog_vendor_id {
                     link_catalog_vendor(&mut tx, &member, id, catalog_vendor_id).await?;
                 }
-                if let Some(tier) = next.tier
+                if let (Some(tier), Some(data_shared)) = (next.tier, next.data_shared)
                     && (next.data_shared != before.data_shared
                         || next.tier != before.tier
                         || next.tier_answers != before.tier_answers)
@@ -384,7 +393,7 @@ pub(super) async fn revise(
                         &member.workspace_id,
                         id,
                         tier,
-                        next.data_shared,
+                        data_shared,
                         next.tier_answers.as_ref(),
                     )
                     .await?;

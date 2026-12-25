@@ -34,8 +34,8 @@
     "requests_other": "{{total}} verzoeken",
     "answered_one": "{{total}} beantwoorde vervolgvraag",
     "answered_other": "{{total}} beantwoorde vervolgvragen",
-    "waiting_one": "{{total}} vervolgvraag wacht op een operator",
-    "waiting_other": "{{total}} vervolgvragen wachten op een operator",
+    "waiting_one": "{{total}} vervolgvraag wacht op het bedrijf",
+    "waiting_other": "{{total}} vervolgvragen wachten op het bedrijf",
     "showing_one": "{{total}} controle, per resultaat de nieuwste eerst",
     "showing_other": "{{total}} controles, per resultaat de nieuwste eerst",
     "unloaded_one": "Kan één auditopdracht niet laden",
@@ -52,7 +52,7 @@
     "newDeadline": "Nieuwe uiterste datum voor {{requests}}",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Nog geen controles",
-    "checkResultsSelectedForYourAuditEngagements": "Hier zie je de controleresultaten die voor je auditopdrachten zijn geselecteerd. Een operator van deze werkruimte deelt ze binnen een auditopdracht.",
+    "checkResultsSelectedForYourAuditEngagements": "Het team van het bedrijf deelt ze binnen een auditopdracht.",
     "checksComeFromAConnectedSourceSuch": "Controles komen van een verbonden bron, zoals GitHub of een cloudaccount. Na de eerste uitvoering zie je hier de resultaten.",
     "setUpAConnector": "Connector instellen",
     "accessToThisRecordHasBeenWithdrawn": "De toegang tot dit record is ingetrokken.",
@@ -82,24 +82,22 @@
     "enterTheRoleThatProvidesIt": "Voer de rol in die het bewijs aanlevert.",
     "editEvidenceItem": "Bewijsstuk bewerken",
     "addEvidenceItem": "Bewijsstuk toevoegen",
-    "savingRecordsANewRevisionEarlierRevisions": "Bij het opslaan wordt een nieuwe versie vastgelegd. Eerdere versies blijven in de geschiedenis van het bewijsstuk staan.",
     "saveItem": "Item opslaan",
     "addItem": "Item toevoegen",
     "name": "Naam",
-    "oneLineOnWhatTheEvidenceShows": "Beschrijf in één regel wat het bewijs aantoont.",
     "type": "Type",
     "howOften": "Frequentie",
     "collectionInterval": "Verzamelinterval",
-    "evidenceOlderThanOneIntervalIsStale": "Bewijs dat ouder is dan één interval geldt als verouderd. Laat dit leeg tot je een keuze hebt gemaakt.",
+    "evidenceOlderThanOneIntervalIsStale": "Bewijs dat ouder is dan dit, geldt als verouderd.",
     "providedBy": "Aangeleverd door",
-    "theRoleThatUsuallyProvidesItSuch": "De rol die dit doorgaans aanlevert, zoals HR of Engineering.",
+    "theRoleThatUsuallyProvidesItSuch": "Een rol, zoals HR of Engineering.",
     "need": "Noodzaak",
     "requiredWhen": "Vereist als",
     "leaveEmptyWhenItIsAlwaysRequired": "Laat dit leeg als het altijd vereist is.",
     "markNotApplicable": "Markeren als niet van toepassing",
     "enterTheReason": "Voer de reden in.",
     "reason": "Reden",
-    "whyItDoesNotApplyToThe": "Waarom dit niet van toepassing is op de maatregel. Auditors lezen je toelichting.",
+    "whyItDoesNotApplyToThe": "Auditors lezen dit.",
     "observation": "Waarneming",
     "redactedCopyDownloaded": "Afgeschermde kopie gedownload",
     "thisRedactedCopyWasDeletedUnderRetention": "Deze afgeschermde kopie is op grond van de bewaartermijn gewist.",
@@ -159,7 +157,7 @@
     "internal": "Intern",
     "confidential": "Vertrouwelijk",
     "restricted": "Beperkt toegankelijk",
-    "restrictedHelp": "Wordt nooit naar een AI-model gestuurd. Iedereen die Documenten kan openen, kan het nog steeds openen.",
+    "restrictedHelp": "Gaat nooit naar AI. Wie Documenten kan openen, ziet het nog steeds.",
     "document": "Document",
     "recordKeptAsWorkHappens": "Werkregistratie",
     "recurringEvidence": "Terugkerend bewijs",
@@ -248,9 +246,9 @@
     "redactedCopyCreated": "Afgeschermde kopie aangemaakt",
     "theRedactedCopyCouldNotBeCreated": "Kan de afgeschermde kopie niet maken. Probeer het opnieuw.",
     "fieldsToHide": "Te verbergen velden",
-    "replacedWithREDACTEDInTheCopyThe": "In de kopie vervangen door [REDACTED]. Het oorspronkelijke bewijs blijft ongewijzigd. Redenen en notities van je team bij het resultaat, en de namen van wie heeft beslist, blijven zichtbaar voor auditors.",
+    "replacedWithREDACTEDInTheCopyThe": "Vervangen door [REDACTED]; het origineel blijft. Auditors zien nog steeds redenen, notities en namen.",
     "otherFieldsToHide": "Andere te verbergen velden",
-    "fieldNamesFromTheDownloadedEvidenceSeparated": "Veldnamen uit het gedownloade bewijs, gescheiden door komma’s. Verbind bij een genest veld de twee namen met een punt, zoals in observations.actor.",
+    "fieldNamesFromTheDownloadedEvidenceSeparated": "Veldnamen, gescheiden door komma’s. Verbind geneste namen met een punt: observations.actor.",
     "textValuesCanBeHiddenOnThe": "De server kan tekstwaarden alleen verbergen in plattetekstbestanden en CSV-documenten.",
     "theRedactedCopyMatchesTheOriginalVersion": "De afgeschermde kopie is gelijk aan de oorspronkelijke versie. Verwijder of maskeer ten minste één veld voordat je opslaat.",
     "thisDocumentVersionWasDeletedUnderRetention": "Deze documentversie is op grond van de bewaartermijn gewist en kan niet worden afgeschermd.",
@@ -265,10 +263,10 @@
     "uploadAPreparedRedactedFile": "Vooraf afgeschermd bestand uploaden",
     "redactedFile": "Afgeschermd bestand",
     "valuesToRedact": "Af te schermen waarden",
-    "enterOneLiteralStringPerLineOr": "Voer één letterlijke tekenreeks per regel in of scheid ze met komma’s. Elke overeenkomst wordt vervangen door [REDACTED], ongeacht hoofdletters of kleine letters.",
+    "enterOneLiteralStringPerLineOr": "Eén per regel of gescheiden door komma’s, ongeacht hoofdletters of kleine letters.",
     "aliceExampleCom": "alice@example.com",
     "redactedFieldsLabel": "Afgeschermde velden",
-    "theLabelsOfTheFieldsThisCopy": "De labels van de velden die deze kopie verbergt, gescheiden door komma’s.",
+    "theLabelsOfTheFieldsThisCopy": "Gescheiden door komma’s.",
     "emailPhoneNumber": "email, phone_number",
     "uploadedLabel": "· Geüpload",
     "downloadVersionLabel": "{{fileName}}, versie {{version}} downloaden",
@@ -363,7 +361,6 @@
     "loadingDocuments": "Documenten laden",
     "couldNotLoadDocuments": "Kan de documenten niet laden",
     "theDocumentsCouldNotBeRetrievedTry": "Kan de documenten niet ophalen. Probeer het opnieuw.",
-    "uploadAPolicyReportOrOtherEvidence": "Upload een beleidsdocument, rapport of ander bewijsbestand.",
     "noDocumentsYet": "Nog geen documenten",
     "noDocumentsMatch": "Geen overeenkomende documenten",
     "documentPages": "Pagina’s met documenten",
@@ -458,26 +455,24 @@
     "evidenceFormSavedAndLinkedToThe": "Bewijsformulier opgeslagen en gekoppeld aan de geselecteerde maatregelen.",
     "newEvidenceForm": "Nieuw bewijsformulier",
     "saveEvidence": "Bewijs opslaan",
-    "saveARestrictedDocumentAndPinIt": "Sla een beperkt toegankelijk document op en zet het vast bij de geselecteerde maatregelen. Laat wachtwoorden en andere geheimen weg.",
+    "saveARestrictedDocumentAndPinIt": "Wordt opgeslagen als beperkt document. Laat wachtwoorden en andere geheimen weg.",
     "form": "Formulier",
-    "theReasonStaysOnFileAndDoes": "De reden blijft bewaard en telt niet mee voor de bewijsdekking.",
+    "theReasonStaysOnFileAndDoes": "Telt niet mee als bewijs.",
     "throughTheAPIToken": "via het API-token",
     "controlsCannotBeRead": "Kan maatregelen niet lezen",
     "yourRoleCannotListControlsToPin": "Je rol staat niet toe de lijst met maatregelen op te vragen om dit document vast te zetten.",
     "evidenceDate": "Bewijsdatum",
-    "theDateOrPeriodEndThisDocument": "De datum of het einde van de periode waarvoor dit document als bewijs dient.",
+    "theDateOrPeriodEndThisDocument": "De datum of het einde van de periode die het dekt.",
     "couldNotLoadChecks": "Kan de controles niet laden.",
     "couldNotLoadThatCheckSelectIt": "Kan die controle niet laden. Selecteer deze opnieuw om het nog eens te proberen.",
     "starterLibraryItems": "Items uit de basisbibliotheek",
-    "chooseTheItemsThisControlShouldList": "Kies de items die je bij deze maatregel wilt vermelden. De overige items blijven hier beschikbaar.",
     "addChosenItems": "Gekozen items toevoegen",
     "applyChosenItems": "Gekozen items toepassen",
     "cancel": "Annuleren",
     "close": "Sluiten",
     "chooseAtLeastOneItem": "Kies ten minste één item.",
-    "applyingAnUpdatedItemRecordsItsNewText": "Als u een bijgewerkt item toepast, wordt de nieuwe tekst als nieuwe versie vastgelegd.",
+    "applyingAnUpdatedItemRecordsItsNewText": "Een bijgewerkt item wordt als nieuwe versie opgeslagen. De oude tekst blijft in de geschiedenis.",
     "updated": "Bijgewerkt",
-    "allOfferedItemsHaveAlreadyBeenApplied": "Alle aangeboden items zijn al toegepast of teruggetrokken. Sluit dit paneel om de huidige items van de maatregel te bekijken.",
     "noLibraryItemsLeftToReview": "Geen bibliotheekitems meer om te beoordelen",
     "useAtMost200Characters": "Gebruik maximaal 200 tekens.",
     "enterAValue": "Voer een waarde in.",
@@ -547,7 +542,7 @@
     "downloadConnectorRecord": "Connectorrecord downloaden",
     "connectorRecordDownloaded": "Connectorrecord gedownload",
     "couldNotDownloadThisConnectorRecord": "Kan dit connectorrecord niet downloaden.",
-    "replayTheRecordOfflineWithThisCommand": "Speel het record offline opnieuw af met deze opdracht. De opdracht mislukt als het bestand niet overeenkomt met de vingerafdruk.",
+    "replayTheRecordOfflineWithThisCommand": "Controleer het bestand offline met deze opdracht.",
     "verifyCommand": "verificatieopdracht",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "Deze controle heeft geen connectorrecord.",
@@ -558,7 +553,6 @@
     "answers": "Antwoorden",
     "revisions": "Versies",
     "documentVersionReference": "{{documentTitle}} · Versie {{version}}",
-    "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd.",
     "partPassed": "Geslaagd",
     "partDidNotPass": "Niet geslaagd",
     "observationsDidNotPass_one": "{{observations}}: niet geslaagd.",
@@ -596,7 +590,6 @@
       "retired": "Bewijsitem buiten gebruik",
       "olderVersion": "Versie {{version}}, nieuwste is {{newest}}",
       "noUses": "Geen enkele maatregel gebruikt dit document nu.",
-      "noUsesHint": "Zet het vast bij een maatregel om het als bewijs te gebruiken.",
       "couldNotLoadUses": "Kan de maatregelen die dit document gebruiken niet laden",
       "loadingUses": "Maatregelen die dit document gebruiken laden",
       "countsUntil": "Telt tot {{date}}",
@@ -618,7 +611,7 @@
     },
     "precheck": {
       "title": "AI-notitie",
-      "canBeWrong": "Een AI-model schreef deze notitie op basis van het bestand. De notitie kan fout zijn en beslist niets.",
+      "canBeWrong": "Geschreven door AI. Kan fout zijn en beslist niets.",
       "notAsked": "Er is geen AI-model over dit bestand geraadpleegd.",
       "readBy": "{{model}} las het bestand op <date/>.",
       "forControl": "Voor <control>{{control}}</control>",
@@ -741,7 +734,7 @@
     "rosterNotConfirmed": "Personeelslijst niet bevestigd",
     "aTestSettingIsNotSet": "Er ontbreekt een testinstelling",
     "testSettingsOverlap": "Testinstellingen overlappen",
-    "rosterConsequence": "Controles op uitdiensttredingen registreren onvoldoende bewijs totdat een bron van personen is gekozen.",
+    "rosterConsequence": "Tot die tijd blijven controles op uitdiensttredingen onbeslist.",
     "settingsCount_one": "{{count}} instelling",
     "settingsCount_other": "{{count}} instellingen",
     "unsetNames": "Niet ingesteld: {{names}}",
@@ -871,6 +864,7 @@
     "openTailscale": "Tailscale openen",
     "openAuth0": "Auth0 openen",
     "openPersonio": "Personio openen",
+    "openHibob": "HiBob openen",
     "openOci": "OCI openen",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API-sleutels, opslag, Audit en Cloud Guard",
@@ -908,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHog openen",
     "posthogResources": "Organisatie- en projectinstellingen",
@@ -986,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "Een van deze instellingen beheer je op de server. Wijzig die instelling daar.",
     "triedAfterSave": "Opslaan vervangt de verbinding die nu in gebruik is. De volgende run laat zien of de nieuwe werkt.",
     "enterTheSecretAgainForTheNewAddress": "Het adres is gewijzigd. Voer het token of de sleutel voor het nieuwe adres opnieuw in.",
+    "hibobNeedsToken": "Elke servicegebruiker heeft een eigen token. Voer ook het token van de nieuwe servicegebruiker in.",
     "enterTheSecretAgainForTheNewCertificate": "De certificeringsinstantie is gewijzigd. Voer het token of de sleutel opnieuw in.",
     "theServerHasNoEncryptionSecretSo": "De server heeft geen versleutelingsgeheim en kan daardoor geen sleutels bewaren. Stel eerst een geheim in op de server.",
     "thisServerDoesNotConnectRealAccounts": "Deze server maakt geen verbinding met echte accounts.",
@@ -1054,7 +1050,6 @@
     "clearSearch": "Zoekopdracht wissen",
     "noConnectorsMatch": "Geen overeenkomende connectors",
     "permissionsItNeeds": "Benodigde machtigingen",
-    "adminConnect": "Een beheerder maakt hier verbinding. De server versleutelt de sleutels en toont ze daarna nooit meer.",
     "setItUpOnTheServerInstead": "Op de server instellen",
     "noRepositorySelected": "Geen repository geselecteerd",
     "validatedOnly": "{{repositories}}, alleen gevalideerd",
@@ -1259,7 +1254,7 @@
     "taskClosedByDecision": "Taak bij besluit gesloten",
     "nothingLeftToAssign": "Dit is opgelost of gesloten terwijl je aan het kiezen was. Sluit dit formulier om de huidige stand te zien.",
     "takesNoTask": "Hier valt niets meer toe te wijzen",
-    "takesNoTaskReason": "Mogelijk heeft een nieuwer resultaat dit vervangen of is de oplossing al gesloten.",
+    "takesNoTaskReason": "Mogelijk heeft een nieuwer resultaat dit vervangen, is de oplossing al gesloten of wordt de bron niet meer gelezen.",
     "openedMeanwhile": "Iemand heeft deze taak geopend terwijl je aan het kiezen was. Als je opslaat, gaat de taak naar de persoon die je hebt gekozen.",
     "openedForSameOwner": "Iemand heeft deze taak voor dezelfde persoon geopend terwijl je aan het kiezen was. Er valt niets meer op te slaan.",
     "theDueDateWasFixedWhenThe": "De uiterste datum is bij het vastleggen van de taak bepaald en kan niet worden gewijzigd.",
@@ -1374,19 +1369,19 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Open onder Integrations Directory als dat wordt getoond, en daarna OAuth Application > Client credentials"
+        "hint": "OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Getoond bij het maken van de app; geef alleen users.view en audit-events.view"
+        "hint": "Alleen users.view, audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "12 cijfers, uit het accountmenu rechtsboven in de AWS-console"
+        "hint": "12 cijfers, uit het accountmenu"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "ID van toegangssleutel",
-        "hint": "Sleutel van een IAM-gebruiker, bijvoorbeeld AKIA... Laat leeg om de eigen AWS-identiteit van de server te gebruiken"
+        "hint": "Leeg gebruikt de AWS-identiteit van de server"
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Geheime toegangssleutel",
@@ -1394,7 +1389,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN van rol met alleen leesrechten",
-        "hint": "Een aan te nemen rol met SecurityAudit. Laat leeg om met de sleutel zelf te lezen"
+        "hint": "Met SecurityAudit; leeg leest met de sleutel zelf"
       },
       "AWS_EXTERNAL_ID": {
         "label": "Externe ID",
@@ -1402,27 +1397,27 @@
       },
       "AWS_REGIONS": {
         "label": "Regio’s",
-        "hint": "Gescheiden door komma’s, bijvoorbeeld eu-west-1,us-east-1. De server logt in bij de eerste regio"
+        "hint": "Aanmeldregio eerst: eu-west-1,us-east-1"
       },
       "AZURE_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "Directory (tenant) ID, op de pagina Overview van de app-registratie"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnementen",
-        "hint": "Abonnements-ID’s met komma’s, uit az account list -o table"
+        "hint": "Abonnements-ID's, gescheiden door komma's"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Application (client) ID, op de pagina Overview van de app-registratie"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van een clientgeheim, uit Certificates & secrets. Of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
-        "hint": "PEM met de privésleutel in plaats van een geheim"
+        "hint": "PEM met de sleutel, in plaats van een geheim"
       },
       "AZURE_DEVOPS_CLIENT_ID": {
         "label": "Client-ID",
@@ -1430,7 +1425,7 @@
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Van de pagina Certificaten en geheimen van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Certificates & secrets"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1438,7 +1433,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Persoonlijk toegangstoken",
-        "hint": "Uit User settings > Personal access tokens; alleen-lezen, één organisatie; in plaats van een app"
+        "hint": "Alleen-lezen, in plaats van een app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Subdomein van bedrijf",
@@ -1446,23 +1441,23 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API-sleutel",
-        "hint": "Uit accountmenu > API Keys van een gebruiker met alleen leesrechten; of hieronder een toegangstoken"
+        "hint": "Van een alleen-lezengebruiker, of hieronder een token"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth-toegangstoken",
-        "hint": "Een Bearer-token van je BambooHR-OAuth-app, in plaats van een API-sleutel"
+        "hint": "In plaats van een API-sleutel"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "API-token met beperkt bereik",
-        "hint": "Een Bitbucket-token met scopes uit id.atlassian.com > Security > API tokens, alleen lees-scopes"
+        "hint": "Alleen-lezen, uit Security > API tokens"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "32 tekens: druk in het Cloudflare-dashboard op Ctrl+K en kies Copy account ID"
+        "hint": "Ctrl+K > Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-token voor account",
-        "hint": "Alleen-lezen, uit Manage account > Settings > Account settings > Access management > Account API tokens"
+        "hint": "Alleen-lezen, uit Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-adres",
@@ -1470,11 +1465,11 @@
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Via Support and resources > API clients and keys in de Falcon-console"
+        "hint": "Support and resources > API clients and keys"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Eenmaal getoond bij het maken van die API-client, met alleen-lezen-scopes"
+        "hint": "Met alleen leestoegang"
       },
       "DATADOG_SITE": {
         "label": "Site",
@@ -1486,15 +1481,15 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Toepassingssleutel",
-        "hint": "Application Key van het serviceaccount met de vier leesmachtigingen. Dit veld accepteert geen service access tokens"
+        "hint": "Geen service access token"
       },
       "DEEL_TOKEN_FILE": {
         "label": "API-token voor organisatie",
-        "hint": "Een Organization-token met de voorinstelling Read-only, uit het Developer Center van Deel"
+        "hint": "Met de voorinstelling Read-only"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token met alleen leesrechten",
-        "hint": "Begint met dop_v1_, uit API > Tokens met eigen leesscopes"
+        "hint": "Begint met dop_v1_"
       },
       "FLEET_URL": {
         "label": "Serveradres",
@@ -1502,7 +1497,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Teamnummer in Fleet 4. Laat bij Fleet 5 leeg en beperk de toegang van de gebruiker tot de gewenste vloot."
+        "hint": "Alleen Fleet 4; leeg leest alles wat de gebruiker ziet"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1518,35 +1513,35 @@
       },
       "TAILSCALE_TAILNET": {
         "label": "Tailnet-ID",
-        "hint": "Kopieer de Tailnet-ID uit Settings > General in Tailscale"
+        "hint": "Settings > General > Tailnet ID"
       },
       "SENTRY_URL": {
         "label": "Sentry-adres",
-        "hint": "Laat leeg voor sentry.io; een zelf gehoste Sentry zoals https://sentry.example.com"
+        "hint": "Leeg voor sentry.io, anders je eigen server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organisatie-slug",
-        "hint": "De naam in je Sentry-adres, zoals example in example.sentry.io"
+        "hint": "Bijvoorbeeld example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth-token",
-        "hint": "Uit Settings > Custom Integrations: een interne integratie met Member op Read"
+        "hint": "Alleen Member: Read"
       },
       "TERRAFORM_URL": {
         "label": "Terraform-adres",
-        "hint": "Laat leeg voor app.terraform.io; https://app.eu.terraform.io voor Europa, of je eigen Terraform Enterprise-adres"
+        "hint": "Leeg voor app.terraform.io, anders het https-adres"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Naam van de organisatie",
-        "hint": "Het deel na /app/ in je Terraform-adres, zoals example in app.terraform.io/app/example"
+        "hint": "Bijvoorbeeld example in app.terraform.io/app/example"
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "API-token van het team",
-        "hint": "Van een team dat alleen mag lezen: runs op Read, variables en state op No access"
+        "hint": "Van een team dat alleen mag lezen"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Privécertificaatautoriteit",
-        "hint": "PEM-certificaat, alleen voor een Terraform Enterprise-server zonder certificaat van een openbare autoriteit"
+        "hint": "PEM, alleen voor een eigen certificeringsinstantie"
       },
       "NOTION_NAME": {
         "label": "Naam van de Notion-workspace",
@@ -1554,23 +1549,23 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integratietoken",
-        "hint": "Selecteer User information with email addresses en kopieer daarna het API-token uit Configuration."
+        "hint": "Alleen User information with email addresses"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "Het eerste deel van je Confluence-adres, zoals example voor example.atlassian.net. Een geplakt adres werkt ook."
+        "hint": "Bijvoorbeeld example in example.atlassian.net"
       },
       "CONFLUENCE_EMAIL": {
         "label": "E-mailadres van het account",
-        "hint": "Van het Atlassian-account waartoe het API-token behoort"
+        "hint": "Van de eigenaar van het token"
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Een klassiek token uit id.atlassian.com > Security > API tokens, van een account dat elke ruimte kan zien"
+        "hint": "Klassiek token van een account dat elke ruimte ziet"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomein",
-        "hint": "Het eerste deel van je zendesk.com-adres, zoals example"
+        "hint": "Bijvoorbeeld example in example.zendesk.com"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "OAuth-client-ID",
@@ -1582,7 +1577,7 @@
       },
       "ZENDESK_EMAIL": {
         "label": "E-mailadres van de beheerder",
-        "hint": "E-mailadres van de beheerder van wie het bestaande token is"
+        "hint": "Van de eigenaar van het token"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1590,11 +1585,11 @@
       },
       "GITHUB_APP_ID": {
         "label": "App-ID",
-        "hint": "Op de instellingenpagina van de App op GitHub, onder About"
+        "hint": "App settings > About > App ID"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Installatie-ID",
-        "hint": "Het getal aan het eind van het adres van de installatiepagina van de App"
+        "hint": "Bijvoorbeeld 12345678 in /installations/12345678"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
@@ -1602,39 +1597,39 @@
       },
       "GITHUB_URL": {
         "label": "GitHub-adres",
-        "hint": "Laat leeg voor github.com; je GitHub Enterprise zoals https://github.example.com of https://example.ghe.com"
+        "hint": "Leeg voor github.com, anders https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Certificeringsinstantie",
-        "hint": "Alleen als de eigen instantie van je bedrijf het certificaat van je GitHub heeft ondertekend: het PEM-certificaat van die instantie"
+        "hint": "PEM, alleen voor een eigen certificeringsinstantie"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Toegangstoken",
-        "hint": "Gebruik alleen read_api. Ga voor een groep of project naar Settings > Access tokens. Kies voor een persoonlijk token Legacy token onder Generate token"
+        "hint": "Alleen read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisatie-ID",
-        "hint": "Numeriek, uit gcloud organizations list. Vul dit of Projecten in, niet allebei"
+        "hint": "Numeriek; dit of Projecten, niet allebei"
       },
       "GCP_PROJECTS": {
         "label": "Projecten",
-        "hint": "Project-ID’s (geen namen), gescheiden door komma’s, uit gcloud projects list. Vul dit of de organisatie-ID in, niet allebei"
+        "hint": "ID's met komma's; dit of Organisatie-ID, niet allebei"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Sleutel voor serviceaccount",
-        "hint": "Kies key.json, dat de opdrachten hierboven downloadden, of plak het helemaal"
+        "hint": "Kies de gedownloade key.json of plak de inhoud"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
-        "hint": "Google Admin Console > Account > Account settings > Profile. Zoals C01234567, niet my_customer"
+        "hint": "Bijvoorbeeld C01234567, niet my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Google Auth Platform > Clients: een client van het type Web application met het omleidingsadres hierboven"
+        "hint": "Google Auth Platform > Clients"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
-        "hint": "Wordt samen met de client-ID getoond wanneer de OAuth-client wordt aangemaakt"
+        "hint": "Wordt maar één keer getoond, bij het maken"
       },
       "JAMF_PRO_URL": {
         "label": "Serveradres",
@@ -1642,11 +1637,11 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API-client-ID",
-        "hint": "Open in Jamf Pro Settings > System > API Roles and Clients > API Clients"
+        "hint": "System > API Roles and Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API-clientgeheim",
-        "hint": "Getoond bij het genereren van het clientgeheim; geef de rol alleen leesrechten"
+        "hint": "Met alleen leestoegang"
       },
       "JIRA_CLOUD_ID": {
         "label": "Cloud-ID",
@@ -1654,19 +1649,19 @@
       },
       "JIRA_TOKEN_FILE": {
         "label": "API-token of OAuth-toegangstoken",
-        "hint": "Een Atlassian-API-token met scopes of een OAuth 2.0-toegangstoken (3LO)"
+        "hint": "Een token met scopes, of OAuth 2.0 (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-mailadres van account",
-        "hint": "Verplicht voor een API-token met scopes. Vul het e-mailadres van de tokeneigenaar in. Laat leeg voor OAuth 2.0"
+        "hint": "Van de tokeneigenaar; leeg voor OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Siteadres",
-        "hint": "Alleen voor weergave, bijvoorbeeld https://example.atlassian.net zonder pad, query of fragment"
+        "hint": "Alleen voor weergave: https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "API-sleutel voor beheerders",
-        "hint": "Via je accountmenu > My API Key in de JumpCloud Admin Portal"
+        "hint": "Account menu > My API Key"
       },
       "JUMPCLOUD_REGION": {
         "label": "Regio",
@@ -1674,11 +1669,11 @@
       },
       "KANDJI_URL": {
         "label": "API-adres",
-        "hint": "De API URL van je organisatie, onder Settings > Access, zoals https://example.api.kandji.io"
+        "hint": "Bijvoorbeeld https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information, FileVault en optioneel Application firewall"
+        "hint": "Alleen-lezen, uit Settings > Access > API Token"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adres van de Reporting API",
@@ -1686,7 +1681,7 @@
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "API-sleutel voor rapportage",
-        "hint": "Via Account Settings > Account Integrations > API > Reporting API in KnowBe4"
+        "hint": "Account Integrations > API > Reporting API"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organisatie",
@@ -1694,27 +1689,27 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Alleen voor een Linear-OAuth-app, met het client-secret; laat leeg als je een API-sleutel gebruikt"
+        "hint": "Laat leeg als je een API-sleutel gebruikt"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
-        "hint": "Van een Linear-OAuth-app met Client credentials aan en alleen de scope read"
+        "hint": "Met Client credentials aan, alleen scope read"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "API-sleutel",
-        "hint": "Uit Settings > Account > Security & Access in Linear, gemaakt met alleen Read; of een OAuth-toegangstoken met het bereik read"
+        "hint": "Met Read only, of een OAuth-toegangstoken"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De map-ID (tenant) op de overzichtspagina van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client) op dezelfde overzichtspagina"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1722,15 +1717,15 @@
       },
       "ENTRA_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De map-ID (tenant) op de overzichtspagina van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "ENTRA_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client) op dezelfde overzichtspagina"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1738,15 +1733,15 @@
       },
       "INTUNE_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De map-ID (tenant) op de overzichtspagina van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "INTUNE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client) op dezelfde overzichtspagina"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1758,19 +1753,19 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Client-ID van serviceaccount",
-        "hint": "Van een serviceaccount, uit Identity & Access > Applications in Atlas"
+        "hint": "Identity & Access > Applications"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Geheim voor serviceaccount",
-        "hint": "Eenmaal getoond bij het maken van het serviceaccount; geef het Organization Read Only"
+        "hint": "Alleen Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Teamslug",
-        "hint": "De naam na /teams/ in het app.netlify.com-adres van je team"
+        "hint": "Bijvoorbeeld example in app.netlify.com/teams/example"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "Persoonlijk toegangstoken",
-        "hint": "Via User settings > Applications > Personal access tokens in Netlify"
+        "hint": "Applications > Personal access tokens"
       },
       "OKTA_ORG_URL": {
         "label": "Organisatieadres",
@@ -1778,23 +1773,23 @@
       },
       "OKTA_CLIENT_ID": {
         "label": "Client-ID van service-app",
-        "hint": "Op het tabblad General van de API Services-app in de Okta Admin Console"
+        "hint": "General > Client Credentials > Client ID"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "PEM-privésleutel: de sleutel die Okta maakt (één keer getoond) of je eigen RSA- of P-256-sleutel"
+        "hint": "PEM: van Okta, of je eigen RSA of P-256"
       },
       "OKTA_KEY_ID": {
         "label": "Sleutel-ID",
-        "hint": "Vereist als de app meer dan één sleutel heeft"
+        "hint": "Alleen als de app meerdere sleutels heeft"
       },
       "PAGERDUTY_REGION": {
         "label": "Regio",
-        "hint": "us, of eu als je PagerDuty-adres eindigt op .eu.pagerduty.com"
+        "hint": "us, of eu voor adressen op .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "API-sleutel met alleen leesrechten",
-        "hint": "Een alleen-lezensleutel uit Integrations > Developer Tools > API Access Keys of de OAuth-app hieronder"
+        "hint": "Alleen-lezen, of de OAuth-app hieronder"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomein",
@@ -1802,7 +1797,7 @@
       },
       "PAGERDUTY_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Van een privé-OAuth-app, via Integrations > App Registration in PagerDuty"
+        "hint": "Integrations > App Registration"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
@@ -1810,11 +1805,11 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Zie de platform-URL in je registratie-e-mail: US1 voor qualysguard.qualys.com, EU1 voor qualysguard.qualys.eu."
+        "hint": "Bijvoorbeeld US1, EU1 of je platform-URL"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Gebruikersnaam",
-        "hint": "Van een aparte Qualys-gebruiker met de rol Reader en API-toegang"
+        "hint": "Met de rol Reader en API-toegang"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
         "label": "Wachtwoord",
@@ -1822,27 +1817,27 @@
       },
       "RENDER_TOKEN_FILE": {
         "label": "API-sleutel",
-        "hint": "Via Account Settings > API Keys in het Render Dashboard"
+        "hint": "Account Settings > API Keys"
       },
       "RENDER_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "De ID van je Render-organisatie, alleen met een auditlogsleutel"
+        "hint": "Alleen met een auditlogsleutel"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "API-sleutel voor auditlogboek",
-        "hint": "Uit Organization Settings > Audit Logs > Audit Log API Keys, op Scale- of Enterprise-abonnementen"
+        "hint": "Audit Logs > Audit Log API Keys"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Via Developer > API credentials > New API token in Rippling, eigendom van een account dat blijft"
+        "hint": "Eigendom van een account dat blijft"
       },
       "SLACK_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Het deel van app.slack.com/client/… dat met T begint, of E bij een Enterprise-organisatie"
+        "hint": "Begint met T, of E voor Enterprise"
       },
       "SLACK_CLIENT_ID": {
         "label": "Client-ID van app",
-        "hint": "Uit Basic Information > App Credentials van de app, met een client-secret; of hieronder een token"
+        "hint": "Met een client-secret, of hieronder een token"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim voor app",
@@ -1850,15 +1845,15 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "OAuth-token van gebruiker",
-        "hint": "OAuth & Permissions > OAuth Tokens. Gebruik het gebruikerstoken dat begint met xoxp-"
+        "hint": "Begint met xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account-ID",
-        "hint": "Kies in de accountkiezer van Snowsight View account details en kopieer de ID, bijvoorbeeld myorg-myaccount"
+        "hint": "Bijvoorbeeld myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "Gebruiker",
-        "hint": "Een servicegebruiker met aanmelding via sleutelpaar, zoals OPEN_COMPLIANCE_SVC"
+        "hint": "Bijvoorbeeld OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rol",
@@ -1866,7 +1861,7 @@
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Warehouse",
-        "hint": "Een warehouse dat die rol mag gebruiken, zoals COMPUTE_WH"
+        "hint": "Bijvoorbeeld COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
@@ -1878,31 +1873,31 @@
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Token voor serviceaccount",
-        "hint": "Van een serviceaccount met een alleen-lezenrol, uit de groeps- of organisatie-instellingen in Snyk"
+        "hint": "Met alleen leestoegang"
       },
       "SNYK_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "Uit Settings > General van de organisatie. Leeg leest elke organisatie die het token bereikt"
+        "hint": "Leeg leest elke organisatie die het token bereikt"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API-client-ID",
-        "hint": "Open in Sophos Fusion Admin Global Settings > Access Control > API Credentials"
+        "hint": "Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API-clientgeheim",
-        "hint": "Getoond bij het toevoegen van die referentie met de rol Service Principal Read-Only"
+        "hint": "Alleen Service Principal Read-Only"
       },
       "SUPABASE_ORG_SLUG": {
         "label": "Organisatieslug",
-        "hint": "De naam na /org/ in het Supabase-dashboardadres van je organisatie"
+        "hint": "Bijvoorbeeld example in /org/example"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Toegangstoken met beperkt bereik",
-        "hint": "Alleen-lezen, begint met sbp_fc, uit Account Settings > Access Tokens"
+        "hint": "Begint met sbp_fc"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Toegangssleutel",
-        "hint": "Open in Tenable VM het gebruikersmenu > My Profile > API Keys"
+        "hint": "My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Geheime sleutel",
@@ -1914,19 +1909,19 @@
       },
       "VERCEL_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Begint met team_, via Team Settings > General in Vercel"
+        "hint": "Begint met team_"
       },
       "VERCEL_TOKEN_FILE": {
         "label": "Toegangstoken voor team",
-        "hint": "Via Account Settings > Tokens in Vercel, beperkt tot dat team"
+        "hint": "Account Settings > Tokens"
       },
       "AUTH0_DOMAIN": {
         "label": "Tenantdomein",
-        "hint": "Domain op het tabblad Settings van de app, zoals example.eu.auth0.com. Geen aangepast domein"
+        "hint": "Zoals example.eu.auth0.com, geen eigen domein"
       },
       "AUTH0_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Op hetzelfde tabblad Settings van de Machine to Machine-app"
+        "hint": "Applications > Settings > Client ID"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
@@ -1934,15 +1929,23 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Uit de eigen integratie onder Marketplace > Connected Integrations"
+        "hint": "Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "API-geheim van de eigen integratie met leestoegang tot Employees"
+        "hint": "Alleen Employees: Read"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID van servicegebruiker",
+        "hint": "In HiBob onder Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token van servicegebruiker",
+        "hint": "HiBob toont het één keer, bij het maken van de servicegebruiker"
       },
       "POSTHOG_URL": {
         "label": "PostHog-adres",
-        "hint": "Laat leeg voor US Cloud. Gebruik https://eu.posthog.com voor EU Cloud of je openbare HTTPS-origin. Voer de sleutel opnieuw in als je het adres wijzigt."
+        "hint": "Leeg voor US Cloud, anders https://eu.posthog.com of je server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Organisatie-UUID",
@@ -1954,7 +1957,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Persoonlijke API-sleutel",
-        "hint": "Alleen leestoegang tot organisatie, organisatieleden, project en toegangsbeheer"
+        "hint": "Met alleen leestoegang"
       },
       "OCI_TENANCY": {
         "label": "Tenancy-OCID",
@@ -1982,7 +1985,7 @@
       },
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Admin API-sleutel",
-        "hint": "Een Admin API-sleutel van Claude Console kan wijzigingen in de hele organisatie aanbrengen. Deze connector verstuurt alleen GET-verzoeken."
+        "hint": "Kan ook schrijven; Open Compliance leest alleen"
       },
       "OPENAI_ORGANIZATION": {
         "label": "Organisatie-ID",
@@ -1990,15 +1993,15 @@
       },
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "Beheersleutel",
-        "hint": "Een organisatiebeheersleutel van API Platform met alleen leestoegang"
+        "hint": "Met alleen leestoegang"
       },
       "CLERK_INSTANCE_ID": {
         "label": "Instantie-ID",
-        "hint": "De ID die begint met ins_ en door GET /v1/instance wordt teruggegeven."
+        "hint": "Begint met ins_"
       },
       "CLERK_SECRET_KEY_FILE": {
         "label": "Geheime sleutel",
-        "hint": "Clerk heeft geen alleen-lezen instantiesleutel. De geheime sleutel staat ook schrijven toe. Open Compliance verstuurt alleen GET-verzoeken."
+        "hint": "Kan ook schrijven; Open Compliance leest alleen"
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "Workplace-ID",
@@ -2006,19 +2009,19 @@
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Audittoken",
-        "hint": "Begint met dp.audit. Alleen-lezen: het ziet geen secrets en wijzigt niets."
+        "hint": "Begint met dp.audit"
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Serviceaccounttoken",
-        "hint": "Begint met dp.sa. Alleen voor de tokentest; de rol heeft alleen View Service Accounts en View Service Account API Tokens nodig."
+        "hint": "Begint met dp.sa; alleen voor de tokentest"
       },
       "HETZNER_PROJECT": {
         "label": "Projectnaam",
-        "hint": "De naam die je in Hetzner Console ziet. Hetzner stuurt die niet mee, dus de resultaten gebruiken de naam die je hier invoert."
+        "hint": "Resultaten gebruiken de naam die je hier invoert"
       },
       "HETZNER_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "In dit project gemaakt onder Security, API tokens, met het recht Read."
+        "hint": "Alleen-lezen, uit Security > API tokens"
       },
       "HETZNER_PROJECT_2": {
         "label": "Naam van project 2"
@@ -2050,7 +2053,7 @@
       },
       "KUBERNETES_URL": {
         "label": "API-server",
-        "hint": "HTTPS-adres met DNS-naam en optionele poort"
+        "hint": "HTTPS met een DNS-naam, poort optioneel"
       },
       "KUBERNETES_CA_FILE": {
         "label": "Cluster-CA",
@@ -2058,15 +2061,15 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-token",
-        "hint": "Gekoppeld aan een ClusterRole die alleen namespaces, pods, NetworkPolicies en ClusterRoleBindings opvraagt"
+        "hint": "Met alleen leestoegang"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Uit Settings > Trust credentials > Credential > OAuth"
+        "hint": "Settings > Trust credentials > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
-        "hint": "Eén keer getoond; geef alleen Devices: Core met Read"
+        "hint": "Alleen Devices: Core, Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -2127,7 +2130,6 @@
       "closeBackfill": "Aanvullen sluiten",
       "history": "Uitvoeringsgeschiedenis",
       "noRuns": "Geplande uitvoeringen verschijnen hier.",
-      "scheduleHint": "Geplande uitvoeringen verzamelen gegevens vanaf het laatste volledige hervatpunt (UTC).",
       "unavailable": "Verbinding met GitHub niet beschikbaar",
       "configure": "Stel een verbinding met een GitHub App in om controles te plannen.",
       "changed": "Verbinding voor GitHub-planning gewijzigd",
@@ -2213,7 +2215,9 @@
       "sentence": "{{text}}."
     },
     "showOnly": "Slechts één status tonen",
-    "working": "Werkt"
+    "working": "Werkt",
+    "inBothLists": "In beide lijsten: {{names}}",
+    "nothingIsReadUntilConnected": "Er wordt niets uit {{name}} gelezen totdat een beheerder het verbindt."
   },
   "providers": {
     "aws": {
@@ -2308,7 +2312,6 @@
       "awsIsDisconnected": "AWS is niet verbonden",
       "awsIsDisconnected2": "AWS is niet verbonden.",
       "awsPermissions": "AWS-machtigingen",
-      "awsTestsCannotRunUntilAnAccountIs": "De AWS-tests kunnen pas starten als er een account is verbonden via een rol met alleen leestoegang.",
       "checkTheTrustedPrincipalTheExternalIDAnd": "Controleer de vertrouwde identiteit en de externe ID. Ga na of de toegangsgegevens van de bron nog geldig zijn en verifieer opnieuw. Je vindt de reden in de werkruimte-instellingen.",
       "connectTheAWSOrganizationsManagementAccountOrA": "Verbind het beheeraccount van AWS Organizations of een gemachtigd beheerdersaccount om Identity Center in de geselecteerde regio’s uit te lezen.",
       "couldNotLoadTheAWSAccount": "Kan het AWS-account niet laden",
@@ -2342,7 +2345,6 @@
       "prowlerAWSReportImport": "AWS-rapport van Prowler importeren",
       "regionPlaceholder": "<region>",
       "regions": "Regio’s",
-      "scheduledRunsReadTheAccountAtThisInterval": "Bij geplande uitvoeringen wordt het account met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "setAWSREGIONARegionInTheAWS": "Stel AWS_REGION, een regio in het AWS-profiel of OPEN_COMPLIANCE_AWS_REGIONS in.",
       "theAWSTestsCouldNotRun": "Kan de AWS-tests niet uitvoeren.",
       "theAccountSRegionsCouldNotBeListed": "Kan de regio’s van het account niet opvragen",
@@ -2383,7 +2385,6 @@
       "notReadableByThisIdentity": "Niet leesbaar voor deze identiteit",
       "readable": "Leesbaar",
       "runStartedResultsAppearHereWhenItFinishes": "Uitvoering gestart. De resultaten verschijnen hier na afloop.",
-      "scheduledRunsReadEveryConfiguredSubscriptionAtThis": "Bij geplande uitvoeringen wordt elk ingesteld abonnement met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "subscriptions": "Abonnementen",
       "subscriptions2Count_one": "{{amount}} abonnement",
       "subscriptions2Count_other": "{{amount}} abonnementen",
@@ -2391,7 +2392,6 @@
       "testsIn": "Tests in {{v0}}",
       "testsThatRunOnceAzureIsConnected": "Tests die starten zodra Azure is verbonden",
       "theAzureConnectionCouldNotBeVerified": "Kan de Azure-verbinding niet verifiëren",
-      "theAzureSecurityTestsDoNotRunUntil": "De Azure-beveiligingstests starten pas als een beheerder Azure koppelt.",
       "theCredentialCannotBeReadOnTheServer": "Kan de toegangsgegevens op de server niet lezen",
       "withCredential": "met",
       "find": {
@@ -2435,7 +2435,6 @@
       "azureDevOpsAccess": "Toegang tot Azure DevOps",
       "azureDevOpsCannotBeConnectedInThisWorkspace": "Kan Azure DevOps niet verbinden in deze werkruimte.",
       "azureDevOpsCannotDistinguishDisabledAuditingFromAn": "Azure DevOps kan geen onderscheid maken tussen uitgeschakelde auditregistratie en een leeg auditlogboek. Bevestig dit alleen als auditregistratie voor de organisatie uitstaat.",
-      "azureDevOpsChecksCannotRunUntilAnAdministrator": "De Azure DevOps-controles kunnen pas starten als een beheerder Azure DevOps koppelt.",
       "azureDevOpsConnected": "Azure DevOps verbonden",
       "azureDevOpsConnectionActions": "Acties voor de Azure DevOps-verbinding",
       "azureDevOpsCouldNotBeConnectedTryAgain": "Kan Azure DevOps niet verbinden. Probeer het opnieuw.",
@@ -2551,7 +2550,6 @@
       "runAzureDevOpsToDiscoverProjectsAndRepositories": "Voer Azure DevOps uit om projecten en repository’s in deze organisatie te vinden.",
       "runChecksAutomaticallyAtAFixedUTCInterval": "Voer na het verbinden automatisch controles uit met een vast interval (UTC).",
       "saveConfirmation": "Bevestiging opslaan",
-      "scheduledRunsReadTheAzureDevOpsOrganisationAt": "Bij geplande uitvoeringen wordt de Azure DevOps-organisatie met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "serverConfigured": "Ingesteld op de server",
       "stampsAnIndependentRetrospectiveApprovalServerSideIn": "Voorziet een onafhankelijke goedkeuring achteraf op de server van een UTC-tijdstempel en legt deze vast in het activiteitenlogboek.",
       "tenantGUIDOrVerifiedDomainNameForExample": "Tenant-GUID of geverifieerde domeinnaam (bijvoorbeeld contoso.onmicrosoft.com).",
@@ -2626,12 +2624,10 @@
       "oneOrMoreRequiredFieldsStatusHireDate": "De machtigingen in BambooHR blokkeerden een of meer verplichte velden (status, datum van in- of uitdiensttreding, zakelijk e-mailadres, afdeling, functietitel of leidinggevende). Geef met View-only leestoegang tot die velden en voer opnieuw uit.",
       "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Let op bij het verifiëren van alleen-lezenrechten. De API-documentatie van BambooHR vermeldt de gewone scope employee ook bij schrijfeindpunten (Update Employee). Een API-sleutel neemt het toegangsniveau van de BambooHR-gebruiker over. Maak een aparte BambooHR-gebruiker met een aangepast toegangsniveau View-only en zonder Edit-rechten voor personeelsvelden. Controleer vóór gebruik in productie of schrijfacties worden geweigerd.",
       "runsOnBambooHR": "Wordt uitgevoerd in BambooHR",
-      "scheduledRunsReadBambooHRAtThisIntervalIn": "Bij geplande uitvoeringen wordt BambooHR met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "theBambooHRCheckCouldNotRun": "Kan de BambooHR-controle niet uitvoeren.",
       "theBambooHRCheckCouldNotStartRightNow": "Kan de BambooHR-controle nu niet starten.",
       "theBambooHRCredentialFileCouldNotBeRead": "Kan het bestand met BambooHR-toegangsgegevens niet lezen",
       "theBambooHREmployeeListingEndedEarly": "De personeelslijst van BambooHR eindigde voortijdig",
-      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "De controle van de BambooHR-personeelslijst en de daaropvolgende controles bij uitdiensttreding kunnen pas medewerkers uit BambooHR lezen als een beheerder een BambooHR-bedrijf verbindt met een API-sleutel of OAuth-toegangstoken.",
       "theBambooHRPeopleRosterIsIncomplete": "De personeelslijst van BambooHR is onvolledig",
       "theBambooHRScopesDocumentedForThisConnectorShowing": "De gedocumenteerde BambooHR-scopes voor deze connector, met de huidige vereisten en de opties voor toekomstige controles.",
       "theRunStoppedBeforeEveryEmployeeCouldBe": "De uitvoering stopte voordat alle medewerkers waren opgevraagd en registreerde onvoldoende bewijs. Voer later opnieuw uit.",
@@ -2648,7 +2644,6 @@
       "bitbucketAccountsLinkedToCurrentPeople": "Bitbucket-accounts zijn gekoppeld aan huidige medewerkers",
       "bitbucketApprovalsRequiredToMerge": "Bitbucket vereist goedkeuringen voor samenvoegen",
       "bitbucketCloudAccess": "Toegang tot Bitbucket Cloud",
-      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "De Bitbucket Cloud-controles kunnen pas starten als een beheerder een Bitbucket Cloud-werkruimte verbindt met een beperkt API-token.",
       "bitbucketCloudCollectionRunCompleted": "Gegevensverzameling voor Bitbucket Cloud voltooid",
       "bitbucketCloudConnectionActions": "Acties voor de Bitbucket Cloud-verbinding",
       "bitbucketCloudCouldNotBeConnectedBecauseThe": "Kan Bitbucket Cloud niet verbinden omdat de verbindingsstatus is gewijzigd. Vernieuw de pagina en probeer het opnieuw.",
@@ -2782,7 +2777,6 @@
       "repositoriesDiscoveredInThisBitbucketCloudWorkspaceSelect": "Repository’s die in deze Bitbucket Cloud-werkruimte zijn gevonden. Selecteer elke repository binnen het bereik met de bevestigde productiebranch of markeer deze als buiten bereik en geef een reden op.",
       "repositoryProductionBranchSetting": "Instelling voor de productiebranch van de repository",
       "saveConnection": "Verbinding opslaan",
-      "scheduledRunsCollectBitbucketCloudWorkspaceAndRepository": "Geplande uitvoeringen verzamelen met dit interval (UTC) bewijs uit de Bitbucket Cloud-werkruimte en de repository’s totdat je de planning uitschakelt.",
       "selectRepositoryInScope": "Repository selecteren (binnen bereik)",
       "selected": "{{v0}} geselecteerd",
       "setByOperator": "Ingesteld door operator ·",
@@ -2833,7 +2827,6 @@
       "cloudflareAccountEnforcesTwoFactorAuthentication": "Het Cloudflare-account dwingt tweefactorauthenticatie af",
       "cloudflareAdministratorsHaveTwoFactorAuthenticationEnabled": "Cloudflare-beheerders hebben tweefactorauthenticatie ingeschakeld",
       "cloudflareRefusedTheAccountAPIToken": "Cloudflare heeft het Account API Token geweigerd",
-      "cloudflareSecurityChecksCannotRunUntilAnAdministrator": "De Cloudflare-beveiligingscontroles kunnen pas starten als een beheerder een Cloudflare-account verbindt met een Account API Token met alleen leestoegang.",
       "cloudflareSuperAdministratorCountWithinAllowedRange": "Aantal Cloudflare Super Administrators binnen de toegestane grenzen",
       "cloudflareWAFManagedRulesetsAreDeployedAndEnforcing": "Cloudflare WAF Managed Rulesets zijn geïmplementeerd en worden afgedwongen",
       "departedPersonnelAreRemovedFromTheCloudflareAccount": "Oud-medewerkers zijn uit het Cloudflare-account verwijderd",
@@ -2849,7 +2842,6 @@
       "aWholeNumberOfDaysFrom0To": "Een geheel aantal dagen van 0 tot en met {{v0}}.",
       "access": "Toegang",
       "accessRequestApprovalCheckParameters": "Parameters voor de controle op goedkeuring van toegangsverzoeken",
-      "accessRequestSettings": "Instellingen voor toegangsverzoeken",
       "accessRequestTestSettings": "testinstellingen voor toegangsverzoeken",
       "accessRequests": "Toegangsverzoeken",
       "account": "Account",
@@ -2875,16 +2867,17 @@
       "application": "Toepassing",
       "applicationClientID": "client-ID van de toepassing",
       "approval": "Goedkeuring",
+      "approvalLink": "Link naar de goedkeuring",
+      "approvalLinkHint": "Waar de wijziging is goedgekeurd, zoals een opmerking of een ticket.",
+      "approvalLinkInvalid": "Voer een volledig https-adres in.",
       "approved": "Goedgekeurd",
       "approvedBy": "Goedgekeurd door",
       "approvedBy2": "Goedgekeurd door {{v0}}",
       "approver": "Goedkeurder",
       "auditPeriod": "Auditperiode",
       "auditPeriodInDays": "Auditperiode in dagen",
-      "bothChecksRecordInsufficientEvidenceUntilAnOperator": "Beide controles registreren onvoldoende bewijs totdat een operator",
       "change": "{{v0}} wijzigen",
       "changeApprovalCheckParameters": "Parameters voor de controle op goedkeuring van wijzigingen",
-      "changeApprovalSettings": "Instellingen voor goedkeuring van wijzigingen",
       "changeDecision": "Beslissing wijzigen",
       "changeTickets": "Wijzigingstickets",
       "check": "Controle",
@@ -2938,10 +2931,10 @@
       "editSchedule": "Planning bewerken",
       "emergency": "Spoed: {{v0}}",
       "emergencyChangeLabel": "Label voor spoedwijzigingen",
-      "emergencyChangeLabelIsSetSetARetrospective": "Het label {{v0}} voor spoedwijzigingen is ingesteld. Stel een termijn voor goedkeuring achteraf in om goedkeuring na implementatie toe te staan.",
+      "emergencyChangeLabelIsSetSetARetrospective": "Spoedlabel {{v0}} heeft geen goedkeuringstermijn.",
       "emergencyChangeSettings2": "Instellingen voor spoedwijzigingen",
       "emergencyChangeSettingsCouldNotBeLoaded": "Kan de instellingen voor spoedwijzigingen niet laden",
-      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Spoedwijzigingen met het label {{v0}} mogen binnen {{v1}} na implementatie worden goedgekeurd.",
+      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Spoedlabel {{v0}}: goedkeuring binnen {{v1}} na implementatie",
       "enableSchedule": "Planning inschakelen",
       "enableScheduledCollection": "Geplande gegevensverzameling inschakelen",
       "encrypted": "Versleuteld",
@@ -2995,8 +2988,8 @@
       "neverSynced": "Nooit gesynchroniseerd",
       "nextRun": "Volgende uitvoering",
       "noManagedMacsInScopeInTheLatest": "Bij de laatste uitvoering vielen er geen beheerde Macs binnen het bereik.",
-      "noNewRunStartsIncludingScheduledRunsEvery": "Er starten geen nieuwe uitvoeringen, ook geen geplande. Je kunt alle eerdere uitvoeringen, controles en ontvangstbewijzen blijven bekijken en exporteren. Je kunt later opnieuw verbinding maken.",
-      "noNewRunStartsIncludingScheduledRunsEvery2": "Er starten geen nieuwe uitvoeringen, ook geen geplande. Je kunt alle eerdere uitvoeringen, controles en ontvangstbewijzen blijven bekijken en exporteren. Je kunt later opnieuw verbinding maken.",
+      "noNewRunStartsIncludingScheduledRunsEvery": "Uitvoeringen stoppen. Eerdere resultaten blijven en je kunt later opnieuw verbinden.",
+      "noNewRunStartsIncludingScheduledRunsEvery2": "Uitvoeringen stoppen. Eerdere resultaten blijven en je kunt later opnieuw verbinden.",
       "noProductionBranch": "Geen productiebranch",
       "noRunYet": "Nog geen uitvoering",
       "none": "Geen",
@@ -3032,6 +3025,7 @@
       "on": "via",
       "onTheServerThenRunAgain": "op de server en voer opnieuw uit.",
       "open": "{{v0}} open",
+      "openApproval": "Goedkeuring openen",
       "openCheck": "Controle openen",
       "openConnectors": "Connectors openen",
       "or": "of",
@@ -3084,7 +3078,7 @@
       "retrospectiveApproval": "Goedkeuring achteraf",
       "retrospectiveApprovalRecorded": "Goedkeuring achteraf vastgelegd",
       "retrospectiveApprovalWindow": "Termijn voor goedkeuring achteraf",
-      "retrospectiveApprovalWindowIsSetAnEmergencyChange": "De termijn voor goedkeuring achteraf is {{v0}}. Stel een label in om spoedwijzigingen te herkennen.",
+      "retrospectiveApprovalWindowIsSetAnEmergencyChange": "De spoedtermijn van {{v0}} heeft geen label.",
       "retrospectiveApprovals": "Goedkeuringen achteraf",
       "role": "Rol",
       "runAgain": "Opnieuw uitvoeren",
@@ -3099,8 +3093,6 @@
       "schedule": "Planning",
       "scheduleSaved": "Planning opgeslagen",
       "scheduleTurnedOff": "Planning uitgeschakeld",
-      "scheduledRunsReadTheOrganizationAtThisInterval": "Bij geplande uitvoeringen wordt de organisatie met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
-      "scheduledRunsReadTheTenantAtThisInterval": "Bij geplande uitvoeringen wordt de tenant met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "scope": "Bereik",
       "scopes_one": "{{amount}} scope",
       "scopes_other": "{{amount}} scopes",
@@ -3110,9 +3102,7 @@
       "selectThisRepository": "Deze repository selecteren",
       "selectedAccounts": "Geselecteerde accounts",
       "setBeforeDecidingAccessRequestApprovals": "Stel {{v0}} in voordat je de goedkeuringen van toegangsverzoeken beoordeelt",
-      "setBothTheEmergencyChangeLabelAndRetrospective": "Stel zowel het label voor spoedwijzigingen als de termijn voor goedkeuring achteraf in (of wis beide) op",
-      "setBothTheEmergencyChangeLabelAndRetrospective2": "Stel op de instellingenpagina van de test zowel het label voor spoedwijzigingen als de termijn voor goedkeuring achteraf in (of wis beide) en voer opnieuw uit.",
-      "setsTheRequiredParameters": "de vereiste parameters instelt",
+      "setBothTheEmergencyChangeLabelAndRetrospective": "Stel beide spoedinstellingen in, of wis ze allebei.",
       "setting": "Instelling",
       "showingConnectionResultsLoadedAt": "Verbindingsresultaten geladen op",
       "showingConnectionResultsLoadedAt2": "Verbindingsresultaten geladen op",
@@ -3137,15 +3127,14 @@
       "tests2": "{{v0}} tests",
       "tests22": "{{v0}} tests",
       "theAPITokenCouldNotBeRead": "Kan het API-token niet lezen",
-      "theAccessRequestTestAposSSettingsPage": "de instellingenpagina van de test voor toegangsverzoeken",
       "theCertificateSPrivateKeyIsNotAn": "De privésleutel van het certificaat is geen RSA-sleutel",
       "theConnectionAndTheLatestResultCouldNot": "Kan de verbinding en het laatste resultaat niet uitlezen. Probeer het opnieuw.",
       "theConnectionAndTheLatestResultCouldNot2": "Kan de verbinding en het laatste resultaat niet uitlezen. Probeer het opnieuw.",
       "theConnectionAndTheLatestResultsCouldNot": "Kan de verbinding en de laatste resultaten niet uitlezen. Probeer het opnieuw.",
       "theConnectionAndTheLatestResultsCouldNot2": "Kan de verbinding en de laatste resultaten niet uitlezen. Probeer het opnieuw.",
-      "theLatestAttemptDidNotCompleteCleanlyRun": "De laatste poging is niet volledig geslaagd. Voer opnieuw uit of bekijk de laatste controle voor meer informatie.",
-      "theLatestAttemptDidNotCompleteCleanlyRun2": "De laatste poging is niet volledig geslaagd. Voer opnieuw uit of bekijk de laatste controle voor meer informatie.",
-      "theLatestRunPredatesSeparateAccessRequestChecks": "Bij de laatste uitvoering waren er nog geen aparte controles voor toegangsverzoeken. Configureer de testinstellingen voor toegangsverzoeken en kies ‘Opnieuw uitvoeren’ om deze verzoeken te beoordelen.",
+      "theLatestAttemptDidNotCompleteCleanlyRun": "De laatste uitvoering is niet goed afgerond. Voer opnieuw uit.",
+      "theLatestAttemptDidNotCompleteCleanlyRun2": "De laatste uitvoering is niet goed afgerond. Voer opnieuw uit.",
+      "theLatestRunPredatesSeparateAccessRequestChecks": "De laatste uitvoering was vóór deze test. Voer opnieuw uit.",
       "theRepositoryDecisionCouldNotBeSavedTry": "Kan de beslissing over de repository niet opslaan. Probeer het opnieuw.",
       "theResponseWasLargerThanTheDeploymentAllows": "Het antwoord was groter dan deze installatie toestaat.",
       "theRetrospectiveApprovalCouldNotBeRecordedTry": "Kan de goedkeuring achteraf niet vastleggen. Probeer het opnieuw.",
@@ -3159,7 +3148,6 @@
       "theTestsCatalogCouldNotBeLoaded": "Kan de testcatalogus niet laden",
       "theTestsCatalogCouldNotBeRefreshed": "Kan de testcatalogus niet vernieuwen",
       "thenRunAgain": " en voer de controle opnieuw uit.",
-      "thenRunsAgain": " en de controles opnieuw uitvoert.",
       "thisValueDoesNotFitTheSetting": "Deze waarde past niet bij de instelling.",
       "tryAgain": "Probeer het opnieuw.",
       "undecided": "{{v0}} nog niet ingedeeld",
@@ -3180,7 +3168,13 @@
       "exclusion": "Uitsluiting",
       "mergeRequest": "Merge request",
       "requirements": "Eisen",
-      "source": "Bron"
+      "source": "Bron",
+      "noRunYetSetTheTestUp": "Nog geen uitvoering. Stel eerst de test in.",
+      "theLatestRunReadNothing": "De laatste uitvoering heeft niets gelezen.",
+      "someTestSettingsAreNotSet": "Sommige testinstellingen zijn niet ingesteld.",
+      "notEverythingWasRead": "De laatste uitvoering heeft niet alles gelezen.",
+      "notEverythingWasReadRunAgain": "Niet alles is gelezen. Voer opnieuw uit.",
+      "notEverythingWasReadRunAgainLater": "Niet alles is gelezen. Voer later opnieuw uit."
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Er loopt al een uitvoering van CrowdStrike Falcon.",
@@ -3194,7 +3188,6 @@
       "covered": "Gedekt",
       "crowdStrikeThresholds": "CrowdStrike geeft geen standaarddrempelwaarden op. Stel deze parameters in op <part0/> en voer opnieuw uit.",
       "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Meldingen van CrowdStrike Falcon worden binnen de SLA van de operator beoordeeld",
-      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "De CrowdStrike Falcon-controles kunnen pas starten als een beheerder een tenant verbindt met een API-client met alleen leesrechten.",
       "crowdstrikeFalconConnectionActions": "Acties voor de CrowdStrike Falcon-verbinding",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "Hieronder staan de verbindingsgegevens van CrowdStrike Falcon. Kan de koppelingen naar de testcatalogus niet lezen. Probeer het opnieuw.",
       "crowdstrikeFalconCouldNotBeDisconnectedTryAgain": "Kan de verbinding met CrowdStrike Falcon niet verbreken. Probeer het opnieuw.",
@@ -3262,7 +3255,6 @@
       "readOnNextRun": "Bij volgende uitvoering uitlezen",
       "readOnlyScopesForTheFalconAPIClient": "Leesscopes voor de Falcon-API-client. Het geheim blijft op de server en wordt daarna nooit meer getoond.",
       "readOnlyScopesGrantedToTheFalconAPI": "Leesscopes die aan de Falcon-API-client zijn verleend.",
-      "scheduledRunsReadCrowdStrikeFalconAtThisInterval": "Bij geplande uitvoeringen wordt CrowdStrike Falcon met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "seen": "Gezien",
       "sensor": "Sensor {{v0}}",
       "sensor2": "Sensor",
@@ -3370,7 +3362,6 @@
       "logIndexes": "Logindexen",
       "logIndexesCouldNotBeReadInThe": "Bij de laatste uitvoering konden de logindexen niet worden uitgelezen.",
       "logManagementIndexesOrArchivesAreNotEnabled": "Indexen of archieven voor Log Management zijn niet ingeschakeld voor deze organisatie. Daardoor kon de logregistratie niet volledig worden beoordeeld.",
-      "logRetentionArchiveAndDetectionRuleChecksCannot": "Controles op de bewaartermijn van logs, archieven en detectieregels kunnen pas starten als een beheerder een Datadog-site verbindt met een API-sleutel en een toepassingssleutel.",
       "monitor": "Monitor",
       "noDatadogLogArchivesAreConfigured": "Geen Datadog-logarchieven ingesteld.",
       "noDatadogLogIndexesWereReturnedByThe": "De laatste uitvoering heeft geen Datadog-logindexen teruggegeven.",
@@ -3399,7 +3390,6 @@
       "requiredLogRetentionPeriod": "Vereiste bewaartermijn voor logs",
       "requiredRetention": "Vereiste bewaartermijn",
       "rule": "Regel",
-      "scheduledRunsReadDatadogAtThisIntervalIn": "Bij geplande uitvoeringen wordt Datadog met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "setToEvaluateLogRetention": "Stel {{v0}} in om de bewaartermijn voor logs te beoordelen",
       "severities": "Ernstniveaus",
       "source": "Bron",
@@ -3466,13 +3456,11 @@
       "organizationAPITokenFileOnTheServer": "Bestand met Organization API-token op de server",
       "privacyAndExpiryEnableHideCompensationDataWhen": "Schakel bij het aanmaken van het token Hide compensation data in en laat Hide personally identifiable information uitgeschakeld. Zonder zakelijke e-mailadressen is de personeelslijst onvolledig. Organization-tokens verlopen standaard na 90 dagen. Vervang het tokenbestand op de server vóór de vervaldatum. In één werkruimte kunnen meerdere HR-connectoren actief zijn (Rippling, BambooHR en Deel). Open Compliance voegt hun personeelslijsten samen en markeert tegenstrijdige records.",
       "runsOnDeel": "Wordt uitgevoerd in Deel",
-      "scheduledRunsReadDeelAtThisIntervalIn": "Bij geplande uitvoeringen wordt Deel met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "theDeelAPITokenFileCouldNotBe": "Kan het bestand met het Deel-API-token niet lezen",
       "theDeelCheckCouldNotRun": "Kan de Deel-controle niet uitvoeren.",
       "theDeelCheckCouldNotStartRightNow": "Kan de Deel-controle nu niet starten.",
       "theDeelOrganizationAPITokenReadOnlyPreset": "De scopes van de voorinstelling Read-only voor het Deel Organization API-token, met de huidige vereisten en de scopes die al voor toekomstige controles zijn opgenomen.",
       "theDeelPeopleListingEndedEarly": "De personeelslijst van Deel eindigde voortijdig",
-      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "De controle van de Deel-personeelslijst en de daaropvolgende controles bij uitdiensttreding kunnen pas personen uit Deel lezen als een beheerder een Deel-organisatie verbindt met een Organization API-token.",
       "theDeelPeopleRosterIsIncomplete": "De personeelslijst van Deel is onvolledig",
       "theRunStoppedBeforeEveryPersonCouldBe": "De uitvoering stopte voordat alle personen waren opgevraagd en registreerde onvoldoende bewijs. Voer later opnieuw uit.",
       "tokenPreset": "Voorinstelling van token",
@@ -3511,8 +3499,6 @@
       "digitaloceanIsNotConfiguredForThisWorkspaceOn": "DigitalOcean is nog niet ingesteld voor deze werkruimte.",
       "digitaloceanIsNotConnected": "DigitalOcean is niet verbonden",
       "digitaloceanIsNotConnected2": "DigitalOcean is niet verbonden.",
-      "digitaloceanPostureTestsAreUnavailableInThisWorkspace": "De tests van de DigitalOcean-beveiligingsstatus zijn niet beschikbaar in deze werkruimte.",
-      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "De tests van de DigitalOcean-beveiligingsstatus kunnen pas starten als een beheerder DigitalOcean koppelt met een Personal Access Token met uitsluitend aangepaste leesrechten.",
       "digitaloceanReconnected": "DigitalOcean opnieuw verbonden",
       "digitaloceanRefusedIdentityVerificationBecauseAccountReadIs": "DigitalOcean heeft de identiteitsverificatie geweigerd omdat account:read ontbreekt. Maak een token met account:read en verbind opnieuw.",
       "digitaloceanRefusedThePersonalAccessToken": "DigitalOcean heeft het Personal Access Token geweigerd",
@@ -3563,7 +3549,6 @@
       "resourcesTotal_one": "{{amount}} resource",
       "resourcesTotal_other": "{{amount}} resources",
       "savePlan": "Abonnement opslaan",
-      "scheduledRunsReadTheConnectedDigitalOceanTeamAt": "Bij geplande uitvoeringen wordt het verbonden DigitalOcean-team met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "selectCSPMBasicIfThisTeamSubscribesTo": "Kies CSPM Basic als dit team een abonnement heeft op DigitalOcean CSPM Basic voor workloaddekking. Voor betaalde uitbreidingen die niet zijn ingeschakeld, is er onvoldoende bewijs.",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "Gevoelige omgevingsvariabelen van App Platform worden opgeslagen als versleutelde SECRET-variabelen",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Spaces-toegangssleutels worden binnen de door de operator ingestelde maximale geldigheidsduur vervangen",
@@ -3596,7 +3581,7 @@
       "addADomainFirst": "Voeg eerst een domein toe.",
       "addADomainToCheckItsPublicDNS": "Voeg een domein toe om de openbare DNS-records te controleren. Je hebt geen toegangsgegevens nodig.",
       "addDomain": "Domein toevoegen",
-      "checksThatAnUnusedParkedDomainAllowsNo": "Controleert of een ongebruikt (geparkeerd) domein geen afzenders toestaat (SPF) en e-mail met een vervalste afzender weigert (DMARC).",
+      "checksThatAnUnusedParkedDomainAllowsNo": "Controleert of het geen afzenders toestaat en vervalste e-mail weigert.",
       "chooseRunNowToReadEachListedDomain": "Kies ‘Nu uitvoeren’ om elk domein op de lijst uit te lezen.",
       "dkimSelectorsYourDomainSignsMailWithSuch": "DKIM-selectors waarmee je domein e-mail ondertekent, zoals google of selector1 (één per regel of gescheiden door komma’s).",
       "dnssec": "DNSSEC: {{v0}}",
@@ -3614,7 +3599,6 @@
       "enterAValidDomain": "Voer een geldig domein in.",
       "enterTheDomainNameOnlySuchAsExample": "Voer alleen de domeinnaam in, bijvoorbeeld example.com.",
       "enterValidSigningKeyNamesDKIMSelectors": "Voer geldige namen van ondertekeningssleutels (DKIM-selectors) in.",
-      "everyListedDomainIsReadAgainAfterThis": "Na dit aantal uren wordt elk domein op de lijst opnieuw uitgelezen.",
       "howToFix": "Oplossing",
       "internationalNamesGoInTheirXnForm": "Gebruik voor internationale namen de xn--vorm.",
       "internationalNamesGoInTheirXnFormEnter": "Gebruik voor internationale namen de xn--vorm. Voer {{v0}} in.",
@@ -3639,7 +3623,7 @@
       "sendsMail": "Verstuurt e-mail",
       "signingKeyNames": "Namen van ondertekeningssleutels",
       "signingKeysDKIM": "Ondertekeningssleutels (DKIM): {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Bij de laatste uitvoering zijn enkele opvragingen mislukt of verlopen. De betrokken controles melden onvoldoende bewijs totdat alle records bij een latere uitvoering zijn uitgelezen.",
+      "someLookupsOfTheLastRunFailedOr": "Sommige opzoekingen zijn mislukt. Betrokken controles houden onvoldoende bewijs tot een volledige uitvoering.",
       "theChangeWasNotSavedTryAgain": "De wijziging is niet opgeslagen. Probeer het opnieuw.",
       "theDomainIsNoLongerCheckedResultsAlready": "Het domein wordt niet meer gecontroleerd. Eerder vastgelegde resultaten blijven als bewijs bewaard.",
       "theLatestResultsCouldNotBeLoaded": "Kan de laatste resultaten niet laden.",
@@ -3718,7 +3702,6 @@
       "microsoftEntraIDIsDisconnectedReconnectItOn2": "Microsoft Entra ID is niet verbonden. Maak opnieuw verbinding via Connectors om uitvoeringen te plannen.",
       "microsoftEntraIDPermissions": "Microsoft Entra ID-machtigingen",
       "microsoftEntraIDRefusedTheAppSCredential": "Microsoft Entra ID heeft de toegangsgegevens van de app geweigerd",
-      "microsoftEntraIDTestsDoNotRunUntil": "De Microsoft Entra ID-tests starten pas als een beheerder Microsoft Entra ID koppelt.",
       "microsoftGraphDidNotAnswerInFull": "Microsoft Graph heeft geen volledig antwoord gegeven",
       "microsoftRefused": "Microsoft heeft {{v0}} geweigerd.",
       "microsoftRefusedTheReadThePermissionOrThe": "Microsoft heeft leestoegang geweigerd omdat de machtiging of licentie ontbreekt",
@@ -3758,7 +3741,6 @@
       "rosterDifferences": "Verschillen met de lijst",
       "runStartedTheResultAppearsHereWhenIt": "Uitvoering gestart. Het resultaat verschijnt hier na afloop.",
       "runTheCheckToListDirectoryRoleHolders": "Voer de controle uit om de houders van directoryrollen op te vragen. Voeg daarna elke beheerder toe of sluit deze uit.",
-      "scheduledRunsReadTheTenantAtThisInterval": "Bij geplande uitvoeringen wordt de tenant met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "scopedToAnAdministrativeUnit": "Beperkt tot een beheereenheid",
       "scopedToOneDirectoryObject": "Beperkt tot één directoryobject",
       "scopedToPartOfTheDirectory": "Beperkt tot een deel van de directory",
@@ -3942,7 +3924,6 @@
       "privateKey": "Privésleutel",
       "programScopeEntriesCouldNotBeRead": "Kan de onderdelen van het toepassingsgebied van het programma niet lezen.",
       "programScopeEntry": "Onderdeel van het toepassingsgebied van het programma",
-      "pullRequestApprovalsAndRepositorySettingsCannotBe": "Goedkeuringen van pull requests en repository-instellingen kunnen pas worden getest als er een GitHub App is verbonden.",
       "pullRequests": "Pull requests",
       "read": "{{v0}} (lezen)",
       "recordPullRequest": "Pull request vastleggen",
@@ -4017,6 +3998,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Er worden al gegevens uit GitLab verzameld.",
+      "approverNotNamed": "Goedkeurder niet genoemd",
       "aPrivateCABundleIsCurrentlyStoredOn": "Op de server staat een privé-CA-bundel. Plak de PEM-certificaatbundel opnieuw als je een zelfbeheerde instantie die deze bundel gebruikt, verifieert of opnieuw verbindt.",
       "aSelectedGitLabProjectCouldNotBeReached": "Een geselecteerd GitLab-project is onbereikbaar",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "Al verbonden met {{v0}}. Verbreek de verbinding voordat je verbinding maakt met {{v1}}.",
@@ -4099,7 +4081,6 @@
       "gitlabIsDisconnectedReconnectBeforeStartingARun": "De verbinding met GitLab is verbroken. Maak opnieuw verbinding voordat je een uitvoering start.",
       "gitlabIsNotConnected": "GitLab is niet verbonden.",
       "gitlabIsNotSetUpOnTheServer": "GitLab is nog niet ingesteld voor deze werkruimte.",
-      "gitlabMergeRequestAndApprovalTestsCannotRun": "De tests voor merge requests en goedkeuringen in GitLab kunnen pas worden uitgevoerd als een beheerder GitLab koppelt met een toegangstoken met alleen leesrechten.",
       "gitlabMergedMergeRequestsApproved": "Samengevoegde merge requests in GitLab goedgekeurd",
       "gitlabPaginatedListingDidNotFinish": "Niet alle pagina’s van de GitLab-lijst zijn opgehaald",
       "gitlabProject": "GitLab-project",
@@ -4161,7 +4142,6 @@
       "reviewerHandle": "reviewer-handle",
       "saveThreshold": "Drempelwaarde opslaan",
       "scheduleIntervalMustBeAWholeNumberFrom": "Voer voor het interval een geheel aantal uren van 1 tot en met 168 in.",
-      "scheduledRunsCollectGitLabMergeRequestsAndProject": "Geplande uitvoeringen verzamelen met dit interval (UTC) merge requests en goedkeuringsinstellingen voor GitLab-projecten totdat je de planning uitschakelt.",
       "scope": "Bereik",
       "scopeReportedOnTheGitLabToken": "Scope die het GitLab-token vermeldt.",
       "selectProject": "Project selecteren",
@@ -4208,7 +4188,6 @@
       "unnamedToken": "Naamloos token",
       "unsetOnGitLab": "Niet ingesteld in GitLab",
       "useCharactersOrFewer": "Gebruik maximaal {{v0}} tekens.",
-      "verifiedApprover": "Geverifieerde goedkeurder",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Controleert direct de toegang met het token en slaat je beslissing over {{v0}} op.",
       "verifiesTheServerManagedReadApiTokenAnd": "Verifieert het read_api-token op de server en zoekt toegankelijke projecten. Dit formulier vraagt geen token.",
       "verifyGitLabConnection": "GitLab-verbinding verifiëren",
@@ -4225,12 +4204,10 @@
       "connectionVerified2": "Verbinding geverifieerd",
       "couldNotLoadGoogleCloud": "Kan Google Cloud niet laden",
       "credential": "Toegangsgegevens",
-      "eachScheduledRunReadsEveryProjectWithThe": "Bij elke geplande uitvoering leest het serviceaccount met alleen leesrechten alle projecten uit.",
       "everyProjectGrantsEachPermissionTheTestsNeed": "Elk project verleent alle vereiste testmachtigingen.",
       "everyProjectInTheOrganization": "Alle projecten in de organisatie",
       "googleCloudActions": "Acties voor Google Cloud",
       "googleCloudCouldNotBeRefreshed": "Kan Google Cloud niet vernieuwen",
-      "googleCloudTestsCannotRunUntilAnAdministrator": "Google Cloud-tests kunnen pas worden uitgevoerd als een beheerder voor deze werkruimte een serviceaccount met alleen leesrechten verbindt.",
       "googleCloudTestsFor": "Google Cloud-tests voor {{v0}}",
       "googleCouldNotBeReached": "Google is onbereikbaar",
       "googleDidNotAnswerThePermissionCheckFor": "Google heeft niet gereageerd op de controle van de machtigingen voor dit project.",
@@ -4289,7 +4266,6 @@
         "scope_other": "Alle projecten in de organisatie, met {{amount}} weggelaten",
         "scopeRest": "Alle projecten in de organisatie die niet zijn weggelaten",
         "notFound": "Niet meer in de organisatie",
-        "scheduleHint": "Bij elke geplande uitvoering leest het serviceaccount met alleen leesrechten alle projecten uit die niet zijn weggelaten.",
         "permissionsGranted": "Elk project dat niet is weggelaten, verleent alle vereiste testmachtigingen."
       }
     },
@@ -4362,13 +4338,11 @@
       "googleUser": "Google-gebruiker",
       "googleWorkspaceApprovalCancelled": "Goedkeuring voor Google Workspace geannuleerd",
       "googleWorkspaceApprovalExpiredConnectAgain": "Goedkeuring voor Google Workspace verlopen. Maak opnieuw verbinding",
-      "googleWorkspaceCollectionsAndScheduledCollectionAreNot": "Handmatig en gepland gegevens verzamelen uit Google Workspace is niet beschikbaar in de voorbeeldwerkruimte. Dit kan alleen in privéwerkruimten met gedeelde aanmelding en multifactorauthenticatie.",
       "googleWorkspaceCouldNotBeConnectedFromThat": "Kan Google Workspace niet verbinden via die pagina. Maak via dit scherm opnieuw verbinding",
       "googleWorkspaceDataCouldNotBeRefreshed": "Kan Google Workspace-gegevens niet vernieuwen",
       "googleWorkspaceDisconnected": "Verbinding met Google Workspace verbroken.",
       "googleWorkspaceNotConnectedConnectAgain": "Google Workspace is niet verbonden. Maak opnieuw verbinding",
       "googleWorkspacePermissions": "Google Workspace-machtigingen",
-      "googleWorkspaceTestsCannotRunUntilTheServer": "Google Workspace-tests kunnen pas worden uitgevoerd als Google Workspace op de server is ingesteld voor deze werkruimte.",
       "googleWorkspaceWasDisconnectedBeforeApprovalFinished": "De verbinding met Google Workspace is verbroken voordat de goedkeuring was voltooid",
       "holdsARoleItDidNotHoldWhen": "Heeft een rol die het account bij uitsluiting nog niet had.",
       "inTheRosterButNoLongerHoldsAn": "Staat op de beheerderslijst maar heeft geen beheerdersrol meer.",
@@ -4432,7 +4406,6 @@
       "scheduledCollection": "Geplande gegevensverzameling",
       "scheduledCollectionIsNotSetUpOnThis": "Geplande gegevensverzameling is niet ingesteld op deze server. Deze goedkeuring geldt daarom alleen voor deze verzameling. Open Compliance bewaart geen token.",
       "scheduledCollectionsWithoutABrowserCannotRunYet": "Geplande gegevensverzameling zonder browser is nog niet mogelijk.",
-      "scheduledRunsCollectWithTheStoredRefreshToken": "Geplande uitvoeringen verzamelen gegevens met het opgeslagen vernieuwingstoken, zonder browser.",
       "seededAtUpgrade": "Bij upgrade aangemaakt ·",
       "signInWithAGoogleWorkspaceAdministratorAccount": "Meld je aan met een beheerdersaccount voor Google Workspace. Google toont deze machtigingen voor alleen lezen:",
       "sourceCoverage": "Brondekking",
@@ -4502,7 +4475,6 @@
       "defenderTamperProtectionSettings": "Instellingen voor Defender Tamper Protection",
       "devicesStayUndecidedAndAffectedChecksStayInsufficient": "De beoordeling van apparaten blijft open en de betrokken controles blijven onvoldoende bewijs melden totdat een operator alle parameters instelt onder",
       "disconnectMicrosoftIntune": "Verbinding met Microsoft Intune verbreken?",
-      "diskEncryptionAntiMalwareCompliancePolicyAndMicrosoft": "Controles op schijfversleuteling, nalevingsbeleid voor antimalware en Microsoft Defender-beveiliging kunnen pas worden uitgevoerd als een beheerder een Microsoft Intune-tenant verbindt.",
       "diskEncryptionDevices": "Apparaten met schijfversleuteling",
       "diskEncryptionOnIntuneManagedDevices": "Schijfversleuteling op apparaten die Intune beheert",
       "diskEncryptionSettings": "Instellingen voor schijfversleuteling",
@@ -4611,11 +4583,9 @@
       "ofInstalled": "{{v0}} van {{v1}} geïnstalleerd",
       "privileges_one": "{{amount}} recht",
       "privileges_other": "{{amount}} rechten",
-      "scheduledRunsReadTheJamfProServerAt": "Bij geplande uitvoeringen wordt de Jamf Pro-server met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "server": "Server",
       "theAntiMalwareTestAposSSettingsPage": "de instellingenpagina van de antimalwaretest",
       "theClientSecretCouldNotBeRead": "Kan het clientgeheim niet lezen",
-      "theFileVaultAndAntiMalwareChecksCannotRun": "De FileVault- en antimalwarecontroles kunnen pas worden uitgevoerd als een beheerder een Jamf Pro-server met versie 11.30.0 of hoger verbindt via een API-client met alleen leesrechten.",
       "theFileVaultTestAposSSettingsPage": "de instellingenpagina van de FileVault-test",
       "theJamfProChecksCouldNotRun": "Kan de Jamf Pro-controles niet uitvoeren.",
       "theReadOnlyAPIRolePrivilegeTheAPI": "Het leesrecht in de API-rol dat de API-client nodig heeft. Verleen dit recht bij het instellen van de verbinding.",
@@ -4623,47 +4593,27 @@
     },
     "jira": {
       "aJiraCloudRunIsAlreadyInProgress": "Er loopt al een Jira Cloud-uitvoering.",
-      "aPaginationGapPreventedReadingEveryTicketOr": "Door een ontbrekende pagina konden niet alle tickets of geschiedenispagina’s worden gelezen. De controle registreerde daarom onvoldoende bewijs. Voer de controle opnieuw uit om de hele steekproef te verifiëren.",
       "accessGrantedStatuses": "Statussen voor verleende toegang",
       "accessRequestIssueTypes": "Issuetypen voor toegangsverzoeken",
       "allIssueTypes": "Alle issuetypen",
-      "andFromAccessGrantedStatusesOn": "en van de statussen voor verleende toegang onder",
-      "andMakeApprovedAndAccessGrantedStatusesDisjoint": ", en scheid de statussen voor goedkeuring en verleende toegang",
-      "andMakeApprovedAndImplementedStatusesDisjoint": ", en scheid de statussen voor goedkeuring en implementatie",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Voor goedkeuringsrecords is Jira Service Management vereist (JSM Premium of Enterprise voor Change Management). Controleer het projecttype en het abonnement en voer de controles opnieuw uit.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Goedkeuringen vereisen Jira Service Management; wijzigingsgoedkeuringen ook Premium of Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Statussen voor goedkeuring en verleende toegang overlappen",
-      "approvedAndAccessGrantedStatusesOverlapMakeThem": "Statussen voor goedkeuring en verleende toegang overlappen ({{v0}}). Scheid ze op de instellingenpagina van de test voor toegangsverzoeken en voer de controle opnieuw uit.",
-      "approvedAndAccessGrantedStatusesOverlappedDuringThe": "Bij de laatste uitvoering overlapten de statussen voor goedkeuring en verleende toegang. Controleer of ze nu gescheiden zijn op",
-      "approvedAndAccessGrantedStatusesOverlappedDuringThe2": "Bij de laatste uitvoering overlapten de statussen voor goedkeuring en verleende toegang. Controleer op de instellingenpagina van de test voor toegangsverzoeken of ze nu gescheiden zijn en voer de controle opnieuw uit.",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Statussen voor goedkeuring en verleende toegang overlapten bij de laatste uitvoering",
       "approvedAndImplementedStatusesOverlap": "Statussen voor goedkeuring en implementatie overlappen",
-      "approvedAndImplementedStatusesOverlapMakeThemDisjoint": "Statussen voor goedkeuring en implementatie overlappen ({{v0}}). Scheid ze op de instellingenpagina van de test en voer de controle opnieuw uit.",
-      "approvedAndImplementedStatusesOverlappedDuringTheLatest": "Bij de laatste uitvoering overlapten de statussen voor goedkeuring en implementatie. Controleer of ze nu gescheiden zijn op",
-      "approvedAndImplementedStatusesOverlappedDuringTheLatest2": "Bij de laatste uitvoering overlapten de statussen voor goedkeuring en implementatie. Controleer op de instellingenpagina van de test of ze nu gescheiden zijn en voer de controle opnieuw uit.",
       "approvedAndImplementedStatusesOverlappedInTheLatest": "Statussen voor goedkeuring en implementatie overlapten bij de laatste uitvoering",
       "approvedStatuses": "Goedkeuringsstatussen",
       "approvedStatusesOverlapOnBothJiraCloudChecks": "Goedkeuringsstatussen overlappen bij beide Jira Cloud-controles",
       "askTheServerAdministratorToUpdateTheJira": "Vraag de serverbeheerder om de toegangsgegevens voor Jira Cloud bij te werken en voer de controles opnieuw uit.",
       "atlassianAPIToken": "Atlassian API-token",
       "atlassianScopedAPIToken": "Atlassian Scoped API Token",
-      "changeAndAccessApprovalChecksCannotRunUntil": "De goedkeuringen van wijzigingen en toegangsverzoeken kunnen pas worden gecontroleerd als een Jira Cloud-site is verbonden.",
       "changeIssueTypes": "Issuetypen voor wijzigingen",
       "cloudID": "Cloud-ID",
       "cloudID2": "cloud-ID",
-      "configureTheJiraAccessRequestProjectsIssueTypes": "Configureer de Jira-projecten voor toegangsverzoeken, de issuetypen, de goedkeuringsstatussen voor projecten buiten Service Management, de statussen voor verleende toegang en de auditperiode",
-      "configureTheJiraProjectsIssueTypesApprovedStatuses": "Configureer de Jira-projecten, de issuetypen, de goedkeuringsstatussen voor projecten buiten Service Management, de implementatiestatussen en de auditperiode",
-      "configuresMissingSettingsAndMakesApprovedStatusesDisjoint": "de ontbrekende instellingen invult en de goedkeuringsstatussen scheidt",
       "couldNotLoadTheJiraCloudConnection": "Kan de Jira Cloud-verbinding niet laden",
       "disconnectJiraCloud": "Verbinding met Jira Cloud verbreken?",
-      "grantToTheReadOnlyAtlassianTokenNo": "Verleen {{v0}} aan het Atlassian-token met alleen leesrechten (geen schrijfscope nodig) en voer de controles opnieuw uit.",
-      "grantedAccessRequestsFromConfiguredJiraProjects": "Ingewilligde toegangsverzoeken uit de ingestelde Jira-projecten.",
+      "grantToTheReadOnlyAtlassianTokenNo": "Geef het Atlassian-token {{v0}}. Schrijfrechten zijn niet nodig.",
       "grantedStatuses": "Statussen voor verleende toegang",
-      "implementedChangeTicketsFromConfiguredJiraProjects": "Tickets voor geïmplementeerde wijzigingen uit de ingestelde Jira-projecten.",
       "implementedStatuses": "Implementatiestatussen",
-      "inBothApprovedAndAccessGrantedStatusesMake_one": "staat zowel bij goedkeuring als bij verleende toegang. Scheid de statussen op",
-      "inBothApprovedAndAccessGrantedStatusesMake_other": "staan zowel bij goedkeuring als bij verleende toegang. Scheid de statussen op",
-      "inBothApprovedAndImplementedStatusesMakeThem_one": "staat zowel bij goedkeuring als bij implementatie. Scheid de statussen op",
-      "inBothApprovedAndImplementedStatusesMakeThem_other": "staan zowel bij goedkeuring als bij implementatie. Scheid de statussen op",
       "issueTypes": "{{v0}} issuetypen",
       "issueTypes2": "Issuetypen",
       "jiraAccessRequestProjectKeys": "Jira-projectsleutels voor toegangsverzoeken",
@@ -4680,20 +4630,14 @@
       "jiraCloudDataAndTheTestsCatalogCould": "Kan Jira Cloud-gegevens en de testcatalogus niet vernieuwen",
       "jiraCloudDataCouldNotBeRefreshed": "Kan Jira Cloud-gegevens niet vernieuwen",
       "jiraCloudDataCouldNotBeRefreshedAnd": "Kan Jira Cloud-gegevens niet vernieuwen en de testcatalogus niet laden",
-      "jiraCloudDidNotReturnACompleteTicket": "Bij de laatste uitvoering gaf Jira Cloud onvolledige gegevens over tickets, geschiedenis of goedkeuringen. De controle registreerde daarom onvoldoende bewijs. Voer de controle opnieuw uit.",
       "jiraCloudIsConnectedAgain": "Jira Cloud is opnieuw verbonden.",
       "jiraCloudIsDisconnected": "De verbinding met Jira Cloud is verbroken.",
       "jiraCloudIsNotConfiguredForThisWorkspace": "Jira Cloud is niet ingesteld voor deze werkruimte.",
       "jiraCloudNeedsAttention": "Jira Cloud vereist aandacht",
       "jiraCloudRateLimitedRequests": "Jira Cloud heeft het aantal verzoeken beperkt",
-      "jiraCloudRateLimitedTheTicketListingBefore": "Jira Cloud heeft het ophalen van de ticketlijst beperkt voordat de tickets konden worden beoordeeld. Voer de controle later opnieuw uit.",
-      "jiraCloudRateLimitedTheTicketListingBefore2": "Jira Cloud heeft het ophalen van de ticketlijst beperkt voordat de toegangsverzoeken konden worden beoordeeld. Voer de controle later opnieuw uit.",
       "jiraCloudRateLimitedTicketCollection": "Jira Cloud heeft het verzamelen van tickets beperkt",
       "jiraCloudRefusedARequiredReadScope": "Jira Cloud heeft een vereiste leesscope geweigerd",
-      "jiraCloudRefusedARequiredReadScopeSo": "Jira Cloud heeft een vereiste leesscope geweigerd. Daardoor zijn geen tickets beoordeeld. Verleen de ontbrekende scope en voer de controle opnieuw uit.",
-      "jiraCloudRefusedARequiredReadScopeSo2": "Jira Cloud heeft een vereiste leesscope geweigerd. Daardoor zijn geen tickets voor toegangsverzoeken beoordeeld. Verleen de ontbrekende scope en voer de controle opnieuw uit.",
       "jiraCloudRefusedTheCredentials": "Jira Cloud heeft de toegangsgegevens geweigerd",
-      "jiraCloudRefusedTheCredentialsAskTheServer": "Jira Cloud heeft de toegangsgegevens geweigerd. Vraag de serverbeheerder om deze bij te werken en voer de controles opnieuw uit.",
       "jiraCloudSampledAccessRequests": "Steekproef van toegangsverzoeken in Jira Cloud",
       "jiraCloudSampledChangeTickets": "Steekproef van wijzigingstickets in Jira Cloud",
       "jiraCloudScopes": "Jira Cloud-scopes",
@@ -4703,58 +4647,38 @@
       "jiraServiceManagementApprovalRecordsAreUnavailableOn": "Goedkeuringsrecords van Jira Service Management zijn niet beschikbaar met dit abonnement",
       "jiraServiceManagementApprovalRecordsCouldNotBe": "Geen goedkeuringsrecords van Jira Service Management gevonden",
       "jsmApproval": "JSM-goedkeuring",
-      "makeApprovedStatusesDisjointFromImplementedStatusesOn": "Scheid goedkeuringsstatussen van implementatiestatussen onder",
-      "noGrantedAccessRequestTicketsMatchedTheConfigured": "Bij de laatste uitvoering voldeed geen ingewilligd toegangsverzoek aan de ingestelde projecten, issuetypen, statussen en auditperiode. Controleer de machtiging Browse projects, de beveiligingsniveaus van issues en de testinstellingen. Voer de controle daarna opnieuw uit.",
-      "noImplementedChangeTicketsMatchedTheConfiguredProjects": "Bij de laatste uitvoering voldeed geen ticket voor een geïmplementeerde wijziging aan de ingestelde projecten, issuetypen, statussen en auditperiode. Controleer de machtiging Browse projects, de beveiligingsniveaus van issues en de testinstellingen. Voer de controle daarna opnieuw uit.",
-      "noRunYetConfigureSettingsOnTestsThen": "Nog geen uitvoering. Configureer de instellingen onder Tests en kies ‘Nu uitvoeren’ om een steekproef van wijzigingstickets uit Jira Cloud te lezen.",
-      "noRunYetConfigureSettingsOnTestsThen2": "Nog geen uitvoering. Configureer de instellingen onder Tests en kies ‘Nu uitvoeren’ om een steekproef van toegangsverzoeken uit Jira Cloud te lezen.",
-      "noRunYetReconnectJiraCloudToSample": "Nog geen uitvoering. Verbind Jira Cloud opnieuw om een steekproef van wijzigingstickets te nemen.",
-      "noRunYetReconnectJiraCloudToSample2": "Nog geen uitvoering. Verbind Jira Cloud opnieuw om een steekproef van toegangsverzoeken te nemen.",
+      "noGrantedAccessRequestTicketsMatchedTheConfigured": "Geen ingewilligde toegangsverzoeken gevonden. Verborgen projecten worden niet gelezen.",
+      "noImplementedChangeTicketsMatchedTheConfiguredProjects": "Geen geïmplementeerde wijzigingen gevonden. Verborgen projecten worden niet gelezen.",
       "nothingWasReadFromJiraCloudAskThe": "Er zijn geen gegevens uit Jira Cloud gelezen. Vraag de serverbeheerder om de toegangsgegevens voor Jira Cloud in de werkruimte-instellingen te controleren en voer de controles opnieuw uit.",
       "nothingWasReadFromJiraCloudTheCredentials": "Er zijn geen gegevens uit Jira Cloud gelezen. De toegangsgegevens zijn mogelijk verlopen of ingetrokken. Vraag de serverbeheerder om ze bij te werken en voer de controles opnieuw uit.",
       "nothingWasReadFromTheAtlassianCloudAPI": "Er zijn geen gegevens uit de Atlassian Cloud API-gateway gelezen. Controleer de netwerkverbinding en voer de controles opnieuw uit.",
-      "oneOrMoreSampledJiraServiceManagementTickets": "Voor een of meer Jira Service Management-tickets in de steekproef was op deze site of met dit abonnement geen goedkeuringsrecord beschikbaar. De controle registreerde daarom onvoldoende bewijs.",
+      "oneOrMoreSampledJiraServiceManagementTickets": "Minstens één ticket in de steekproef heeft geen goedkeuringsrecord.",
       "projects": "Projecten",
-      "readJiraServiceManagementApprovalRecordsForService": "Lees goedkeuringsrecords van Jira Service Management voor service_desk-projecten. Voor andere Jira-projecttypen worden ze niet opgevraagd.",
-      "readOnlyAtlassianCloudAPIScopesRequiredTo": "Vereiste leesscopes van de Atlassian Cloud API voor Jira-projecten, wijzigingslogboeken en goedkeuringen.",
-      "readOnlyAtlassianCloudAPIScopesUsedOn": "Leesscopes van de Atlassian Cloud API die bij elke uitvoering worden gebruikt.",
+      "readJiraServiceManagementApprovalRecordsForService": "Leest goedkeuringsrecords, alleen in projecten van Jira Service Management.",
       "requester": "Aanvrager {{v0}}",
       "requester2": "Aanvrager",
       "requesterMissing": "Aanvrager ontbreekt",
-      "scheduledRunsReadJiraCloudAtThisInterval": "Bij geplande uitvoeringen wordt Jira Cloud met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
-      "searchIssuesInConfiguredProjectsReadStatusTransition": "Zoek issues in de ingestelde projecten en lees de geschiedenis van statuswijzigingen en links naar externe pull requests.",
+      "searchIssuesInConfiguredProjectsReadStatusTransition": "Leest issues, hun statusgeschiedenis en links naar pull requests.",
       "setBeforeDecidingTicketApprovals": "Stel {{v0}} in voordat je ticketgoedkeuringen beoordeelt",
-      "setJiraAccessRequestProjectKeysIssueTypes": "Configureer op de instellingenpagina van de test voor toegangsverzoeken de Jira-projectsleutels voor toegangsverzoeken, de issuetypen, de goedkeuringsstatussen voor projecten buiten Service Management, de statussen voor verleende toegang en de auditperiode. Voer de controle daarna opnieuw uit.",
       "setJiraCloudChangeAndAccessRequestTest": "Jira Cloud-tests voor wijzigingen en toegangsverzoeken instellen",
-      "setJiraProjectKeysIssueTypesApprovedStatuses": "Configureer op de instellingenpagina van de test de Jira-projectsleutels, de issuetypen, de goedkeuringsstatussen voor projecten buiten Service Management, de implementatiestatussen en de auditperiode. Voer de controle daarna opnieuw uit.",
-      "setTheMissingJiraAccessRequestTestSettings": "Vul op de instellingenpagina van de Jira-test voor toegangsverzoeken de ontbrekende instellingen in en scheid de statussen voor goedkeuring en verleende toegang ({{v0}}). Voer de controle daarna opnieuw uit.",
-      "setTheMissingJiraAccessRequestTestSettings2": "Vul op de instellingenpagina van de Jira-test voor toegangsverzoeken de ontbrekende instellingen in en controleer of de statussen voor goedkeuring en verleende toegang gescheiden zijn. Voer de controle daarna opnieuw uit.",
-      "setTheMissingJiraTestSettingsAndConfirm": "Vul op de instellingenpagina van de Jira-test de ontbrekende instellingen in en controleer of de statussen voor goedkeuring en implementatie gescheiden zijn. Voer de controle daarna opnieuw uit.",
-      "setTheMissingJiraTestSettingsAndMake": "Vul op de instellingenpagina van de Jira-test de ontbrekende instellingen in en scheid de statussen voor goedkeuring en implementatie ({{v0}}). Voer de controle daarna opnieuw uit.",
       "site": "Site",
-      "theAtlassianAccountNeedsBrowseProjectsAccessAnd": "Het Atlassian-account heeft de machtiging Browse projects en toegang tot de relevante beveiligingsniveaus van issues nodig. Voor goedkeuringen in Jira Service Management zijn ook toegang tot klantverzoeken en een JSM-abonnement met goedkeuringen vereist.",
+      "theAtlassianAccountNeedsBrowseProjectsAccessAnd": "Vereist ook Browse projects, beveiligingsniveaus van issues en een abonnement met goedkeuringen.",
       "theJiraCloudCheckCouldNotRun": "Kan de Jira Cloud-controle niet uitvoeren.",
       "theJiraCloudCheckCouldNotStartRight": "Kan de Jira Cloud-controle nu niet starten.",
       "theJiraCloudTicketListingEndedEarly": "Het ophalen van de Jira Cloud-ticketlijst is voortijdig gestopt",
-      "theJiraCloudTicketListingEndedEarlyDue": "Door een ontbrekende pagina is het ophalen van de Jira Cloud-ticketlijst voortijdig gestopt. Voer de controle opnieuw uit om de hele steekproef te verifiëren.",
-      "theLatestRunCouldNotReadAccessRequest": "Bij de laatste uitvoering konden de toegangsverzoeken uit Jira Cloud niet worden gelezen. Er zijn geen tickets beoordeeld. Los het bovenstaande verbindingsprobleem op en voer de controle opnieuw uit.",
-      "theLatestRunCouldNotReadChangeTickets": "Bij de laatste uitvoering konden de wijzigingstickets uit Jira Cloud niet worden gelezen. Er zijn geen tickets beoordeeld. Los het bovenstaande verbindingsprobleem op en voer de controle opnieuw uit.",
-      "theLatestRunDidNotReadJiraCloud": "Bij de laatste uitvoering zijn de Jira Cloud-tickets niet volledig uitgelezen. Voer de controle opnieuw uit of bekijk de laatste controle voor meer informatie.",
-      "theLatestRunDidNotReadJiraCloud2": "Bij de laatste uitvoering zijn de toegangsverzoeken uit Jira Cloud niet volledig uitgelezen. Voer de controle opnieuw uit of bekijk de laatste controle voor meer informatie.",
       "theRunStoppedBecauseJiraCloudThrottledRequests": "De uitvoering is gestopt omdat Jira Cloud het aantal verzoeken bleef beperken tot alle pogingen waren verbruikt. Voer de controle later opnieuw uit.",
-      "theRunStoppedBeforeEveryTicketChangelogAnd": "De uitvoering is gestopt voordat alle tickets, wijzigingslogboeken en goedkeuringsrecords konden worden gelezen. Er is onvoldoende bewijs geregistreerd. Voer de controle later opnieuw uit.",
       "ticket": "Ticket",
       "updateJiraCloudChangeAndAccessRequestTest": "Jira Cloud-testinstellingen voor wijzigingen en toegangsverzoeken bijwerken",
       "workflowTransition": "Workflowovergang",
       "jiraCloudSiteDidNotAnswer": "Jira Cloud gaf geen antwoord",
-      "jiraCloudSiteDidNotAnswerDescription": "De verbindingscontrole kon niets van deze site lezen. Opent Jira met \"Product has been deactivated\", activeer het dan opnieuw in Atlassian Administration > Apps en voer opnieuw uit."
+      "jiraCloudSiteDidNotAnswerDescription": "Meldt Jira ‘Product has been deactivated’, activeer het dan opnieuw in Atlassian Administration."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "MFA is ingesteld voor actieve gebruikers",
       "checkTheOrganizationIDAndProviderIDAnd": "Controleer de organisatie-ID en de provider-ID en probeer het opnieuw.",
       "collectionIsPausedForThisWorkspace": "Het verzamelen van gegevens is gepauzeerd voor deze werkruimte.",
       "connectJumpCloud": "Verbinding maken met JumpCloud",
-      "connectReadsTheAdministratorAPIKeyFromThe": "Bij het verbinden wordt de API-sleutel van de beheerder uit het ingestelde serverbestand gelezen, je JumpCloud-organisatie geverifieerd en de sleutel versleuteld opgeslagen.",
+      "connectReadsTheAdministratorAPIKeyFromThe": "Gebruikt het API-sleutelbestand op deze server.",
       "couldNotLoadTheJumpCloudConnection": "Kan de JumpCloud-verbinding niet laden",
       "directoryInsightsAndSystemInsightsAreNotEnabled": "Directory Insights en System Insights zijn niet ingeschakeld voor dit JumpCloud-abonnement",
       "directoryInsightsIsEnabled": "Directory Insights is ingeschakeld",
@@ -4789,24 +4713,21 @@
       "jumpcloudIsDisconnectedReconnectItBeforeConnectingAgain": "De verbinding met JumpCloud is verbroken. Kies eerst ‘Opnieuw verbinden’ en daarna ‘Verbinding maken’.",
       "jumpcloudIsNotConnected": "JumpCloud is niet verbonden.",
       "jumpcloudManagedComputers": "Computers die JumpCloud beheert",
-      "jumpcloudOpenAPIReadOnlyScopesCheckedByThe": "JumpCloud OpenAPI-leesscopes die de API controleert, waaronder systems.readonly en systeminsights.readonly voor beheerde computers en schijfversleuteling. Geef de beheerder van de API-sleutel de ingebouwde rol Read Only of een Custom Admin Role met alleen leesrechten. Verleen nooit toegang tot herstelsleutels voor volledige schijfversleuteling.",
-      "jumpcloudOpenAPIReadOnlyScopesCheckedByThe2": "JumpCloud OpenAPI-leesscopes die de API controleert, waaronder systems.readonly en systeminsights.readonly voor beheerde computers en schijfversleuteling. Je ziet per scope of de laatste uitvoering is geslaagd. Geef de beheerder van de API-sleutel de ingebouwde rol Read Only of een Custom Admin Role met alleen leesrechten. Verleen nooit toegang tot herstelsleutels voor volledige schijfversleuteling.",
+      "jumpcloudOpenAPIReadOnlyScopesCheckedByThe": "De rol Read Only is genoeg. Geef nooit toegang tot herstelsleutels.",
       "jumpcloudReconnectedConnectAgainToSealTheAPI": "JumpCloud opnieuw verbonden. Kies nogmaals ‘Verbinding maken’ om de API-sleutel te versleutelen.",
       "jumpcloudRefusedTheAPIKey": "JumpCloud heeft de API-sleutel geweigerd",
       "jumpcloudRefusedTheAPIKey2": "JumpCloud heeft de API-sleutel geweigerd.",
       "jumpcloudRefusedTheAPIKeyCheckTheKey": "JumpCloud heeft de API-sleutel geweigerd. Controleer het sleutelbestand op de server.",
-      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "JumpCloud-tests kunnen pas worden uitgevoerd als een beheerder JumpCloud koppelt met een API-sleutel.",
       "jumpcloudTestsCouldNotRun": "Kan de JumpCloud-tests niet uitvoeren.",
       "jumpcloudTestsRan": "JumpCloud-tests uitgevoerd",
       "jumpcloudWasUpdatedAfterTheLatestFailedRun": "JumpCloud is na de laatste mislukte uitvoering bijgewerkt",
       "lastContact": "Laatste contact",
-      "macosAndWindowsComputersAreJudgedFromJumpCloud": "macOS- en Windows-computers worden beoordeeld aan de hand van de systeeminventaris van JumpCloud. De beoordeling van Linux-computers en computers zonder gemelde versleutelingsstatus blijft open totdat de add-on System Insights is ingeschakeld. Dit komt door een licentievereiste. Er is geen API-sleutel ingetrokken en er ontbreekt geen machtiging.",
-      "macosAndWindowsComputersWereJudgedFromJumpCloud": "macOS- en Windows-computers zijn beoordeeld aan de hand van de systeeminventaris van JumpCloud. Schakel de add-on System Insights in voor details per volume of om Linux-computers te controleren.",
+      "macosAndWindowsComputersAreJudgedFromJumpCloud": "Linux en computers zonder versleutelingsstatus blijven onbeslist.",
+      "macosAndWindowsComputersWereJudgedFromJumpCloud": "macOS en Windows zijn gecontroleerd zonder details per volume.",
       "managedComputersCouldNotBeReadInThe": "Bij de laatste uitvoering konden beheerde computers niet worden uitgelezen.",
-      "managedComputersStayUndecidedAndTheDiskEncryption": "De beoordeling van beheerde computers blijft open en de test voor schijfversleuteling registreert onvoldoende bewijs totdat een operator de vereiste parameter instelt onder",
-      "managedMacOSWindowsAndLinuxComputersEvaluatedFor": "Beheerde macOS-, Windows- en Linux-computers die op volledige schijfversleuteling zijn gecontroleerd. Ook laptops in de slaapstand tellen mee. De aanmeldtermijn en uitgesloten systemen vind je onder Instellingen voor schijfversleuteling.",
+      "managedMacOSWindowsAndLinuxComputersEvaluatedFor": "Laptops in slaapstand tellen ook mee.",
       "mfa": "MFA",
-      "multiTenantMSPAccountsOnlyLeaveEmptyFor": "Alleen voor accounts met meerdere tenants (MSP). Laat dit veld leeg voor een account met één organisatie.",
+      "multiTenantMSPAccountsOnlyLeaveEmptyFor": "Alleen voor multi-tenantaccounts (MSP).",
       "neverContacted": "Nooit contact gehad",
       "noActiveJumpCloudConnection": "Geen actieve JumpCloud-verbinding",
       "noManagedComputersInScopeInTheLatest": "Bij de laatste uitvoering vielen er geen beheerde computers binnen het bereik.",
@@ -4820,26 +4741,25 @@
       "offline": "Offline",
       "peopleWhoLeftAreSuspendedOrRemoved": "Accounts van vertrokken medewerkers zijn opgeschort of verwijderd",
       "platform": "Platform",
-      "providerAdministratorsReadFromJumpCloudForTheAdministrator": "Providerbeheerders uit JumpCloud voor de test op multifactorauthenticatie voor beheerders.",
       "providerID": "Provider-ID",
-      "providerMSPTenantsOnlySoTheAdministratorMFA": "Alleen voor providertenants (MSP), zodat de MFA-controle voor beheerders alle providerbeheerders kan opvragen.",
-      "reconnectJumpCloudFirstThenConnectAgainToRead": "Kies eerst ‘Opnieuw verbinden’ voor JumpCloud en daarna ‘Verbinding maken’ om de API-sleutel uit het serverbestand te lezen en de tests te hervatten.",
+      "providerMSPTenantsOnlySoTheAdministratorMFA": "Alleen MSP-tenants. Toont elke beheerder van de provider.",
+      "reconnectJumpCloudFirstThenConnectAgainToRead": "Herstel de verbinding en maak daarna opnieuw verbinding om de API-sleutel te lezen.",
       "replaceTheAdministratorAPIKeyInTheServer": "Vervang de API-sleutel van de beheerder in het serverbestand en werk de verbinding bij voordat je de tests opnieuw uitvoert.",
-      "scheduledRunsReadJumpCloudAtThisIntervalIn": "Bij geplande uitvoeringen wordt JumpCloud met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "systemInsightsIsNotEnabledOnThisJumpCloud": "System Insights is niet ingeschakeld voor dit JumpCloud-abonnement",
       "theConnectedJumpCloudOrganizationWasNotFound": "De verbonden JumpCloud-organisatie is niet gevonden.",
-      "theConnectionWasVerifiedWhenSavedRunAgain": "De verbinding is bij het opslaan geverifieerd. Voer de tests opnieuw uit om nieuwe resultaten vast te leggen.",
-      "theDirectoryInsightsTestRecordsInsufficientEvidenceUntil": "De test voor Directory Insights registreert onvoldoende bewijs totdat Directory Insights is ingeschakeld bij een geschikt JumpCloud-abonnement voor de organisatie. Dit komt door een licentievereiste. Er is geen API-sleutel ingetrokken en er ontbreekt geen machtiging.",
-      "theDirectoryInsightsTestStaysUndecidedUntilDirectory": "De beoordeling van de test voor Directory Insights blijft open totdat Directory Insights is ingeschakeld bij een geschikt JumpCloud-abonnement. macOS- en Windows-computers worden nog steeds beoordeeld aan de hand van de systeeminventaris van JumpCloud. De beoordeling van Linux-computers en computers zonder gemelde versleutelingsstatus blijft open totdat de add-on System Insights is ingeschakeld. Dit komt door een licentievereiste. Er is geen API-sleutel ingetrokken en er ontbreekt geen machtiging.",
+      "theConnectionWasVerifiedWhenSavedRunAgain": "Voer opnieuw uit om nieuwe resultaten vast te leggen.",
+      "theDirectoryInsightsTestRecordsInsufficientEvidenceUntil": "De test blijft onbeslist tot het abonnement dit bevat.",
+      "theDirectoryInsightsTestStaysUndecidedUntilDirectory": "De Directory Insights-test, Linux en computers zonder status blijven onbeslist.",
       "theSealedAPIKeyCouldNotBeOpened": "Kan de versleutelde API-sleutel niet openen",
       "theSealedAPIKeyCouldNotBeOpened2": "Kan de versleutelde API-sleutel niet openen. Werk de verbinding bij met het sleutelbestand op de server.",
-      "theSealedAPIKeyIsDeletedAndScheduled": "De versleutelde API-sleutel wordt gewist en geplande uitvoeringen stoppen. Alle eerdere uitvoeringen, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar. Je kunt later opnieuw verbinding maken.",
+      "theSealedAPIKeyIsDeletedAndScheduled": "De API-sleutel wordt verwijderd en uitvoeringen stoppen. Eerdere resultaten blijven.",
       "theServerCouldNotReadTheJumpCloudAPI": "De server kon het bestand met de JumpCloud API-sleutel niet lezen. Vraag de serverbeheerder om dit te controleren.",
-      "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Dit zijn de JumpCloud OpenAPI-scopes die de API controleert. Tests die ze nodig hebben registreren onvoldoende bewijs totdat de beheerder van de API-sleutel de ingebouwde rol Read Only of een Custom Admin Role met de vereiste leesrechten heeft.",
+      "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Geef de beheerder van de API-sleutel de rol Read Only.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Deze API-sleutel heeft toegang tot meerdere organisaties. Voer een organisatie-ID in.",
       "undecided2": "Nog niet beslist",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Gebruik maximaal 128 tekens. Alleen letters, cijfers, koppeltekens en liggende streepjes zijn toegestaan.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Gebruikt de JumpCloud API-sleutel die op deze server is ingesteld. Beheerders van één organisatie kunnen beide ID’s leeg laten."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Gebruikt het API-sleutelbestand op deze server.",
+      "managedComputersStayUndecided": "Beheerde computers blijven onbeslist."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Kan controlelinks en catalogusresultaten voor Kandji (Iru)-tests niet laden. Probeer het opnieuw.",
@@ -4849,7 +4769,6 @@
       "disconnectKandjiIru": "Verbinding met Kandji (Iru) verbreken?",
       "escrowed2": "In bewaring ({{v0}})",
       "excludedBlueprints": "Uitgesloten blauwdrukken",
-      "filevaultDiskEncryptionChecksAndTheSharedKandji": "Voor FileVault-controles op schijfversleuteling en het uitlezen van de gedeelde apparatenlijst van Kandji (Iru) moet een beheerder eerst een Kandji (Iru)-tenant verbinden met een Bearer API-token met alleen leesrechten.",
       "filevaultDiskEncryptionEnabledOnManagedMacs": "FileVault-schijfversleuteling ingeschakeld op beheerde Macs",
       "kandjiIruAPITokenWasRefused": "API-token van Kandji (Iru) geweigerd",
       "kandjiIruConnectionActions": "Acties voor de verbinding met Kandji (Iru)",
@@ -4880,7 +4799,6 @@
       "nothingWasReadConfirmTheTenantAPIOrigin": "Er zijn geen gegevens gelezen. Controleer of de API-oorsprong van je tenant bereikbaar is en of toegang tot de API en Prism is ingeschakeld. Vraag je Customer Success Manager om hulp als de Prism-eindpunten ontbreken. Voer de controle daarna opnieuw uit.",
       "nothingWasReadTheBearerAPITokenMay": "Er zijn geen gegevens gelezen. Het Bearer API-token is mogelijk ingetrokken of het account van de maker is gewist. Maak een token met alleen leesrechten aan met een speciaal beheerdersaccount voor deze service. Actualiseer",
       "os": "Besturingssysteem",
-      "scheduledRunsReadTheKandjiIruTenantAt": "Bij geplande uitvoeringen wordt de Kandji (Iru)-tenant met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
       "theAPITokenFileCouldNotBeRead": "Kan het API-tokenbestand niet lezen",
       "theFileVaultCheckRecordsInsufficientEvidenceUntilThe": "De FileVault-controle registreert onvoldoende bewijs totdat het API-token GET-leesmachtigingen heeft voor Device information en FileVault (Prism). Verleen nooit toegang tot Device FileVault recovery key.",
       "theKandjiIruCheckCouldNotRun": "Kan de Kandji (Iru)-controle niet uitvoeren.",
@@ -4966,8 +4884,6 @@
       "readOnlyGETEndpointsCalledOnTheRegional": "GET-eindpunten met alleen leestoegang die worden aangeroepen via de regionale KnowBe4 Reporting API. De User Event API met schrijfrechten wordt nooit aangeroepen.",
       "replaceTheReadOnlyReportingAPIBearerToken": "Vervang het Bearer-token met alleen leesrechten voor de Reporting API in",
       "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Voor toegang tot de Reporting API heb je KnowBe4 Platinum, Diamond, SAT Foundations of SAT Advanced nodig. Totdat de toegang tot de Reporting API is ingeschakeld, blijft er onvoldoende bewijs voor de afronding van de training.",
-      "scheduledRunsReadKnowBe4AtThisIntervalIn": "Bij geplande uitvoeringen wordt KnowBe4 met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Om te controleren of de training beveiligingsbewustzijn is afgerond, moet een beheerder eerst een KnowBe4-account (Platinum, Diamond, SAT Foundations of SAT Advanced) verbinden met een Bearer-token voor de Reporting API met alleen leesrechten.",
       "setBeforeDecidingTrainingCompletion": "Stel {{v0}} in voordat je de afronding van de training beoordeelt",
       "startDateNotReported": "Startdatum niet gemeld",
       "started": "Gestart",
@@ -5000,37 +4916,21 @@
     },
     "linear": {
       "aLinearRunIsAlreadyInProgress": "Er loopt al een Linear-uitvoering.",
-      "aPaginationGapPreventedReadingEveryTeamIssue": "Door een ontbrekende pagina konden niet alle teams, issues of geschiedenispagina’s worden gelezen. De controle registreerde daarom onvoldoende bewijs. Voer de controle opnieuw uit om de hele steekproef te verifiëren.",
       "accessGrantedWorkflowStates": "Workflowstatussen voor verleende toegang",
       "accessRequestIssueLabels": "Issuelabels voor toegangsverzoeken",
       "allIssues": "Alle issues",
-      "andFromAccessGrantedWorkflowStatesOn": "en van de workflowstatussen voor verleende toegang onder",
-      "andMakeApprovedAndAccessGrantedWorkflowStates": ", en scheid de workflowstatussen voor goedkeuring en verleende toegang",
-      "andMakeApprovedAndImplementedWorkflowStatesDisjoint": ", en scheid de workflowstatussen voor goedkeuring en implementatie",
       "approvedAndAccessGrantedWorkflowStatesOverlap": "Workflowstatussen voor goedkeuring en verleende toegang overlappen",
-      "approvedAndAccessGrantedWorkflowStatesOverlapMake": "Workflowstatussen voor goedkeuring en verleende toegang overlappen ({{v0}}). Scheid ze op de instellingenpagina van de test voor toegangsverzoeken en voer de controle opnieuw uit.",
-      "approvedAndAccessGrantedWorkflowStatesOverlappedDuring": "Bij de laatste uitvoering overlapten de workflowstatussen voor goedkeuring en verleende toegang. Controleer of ze nu gescheiden zijn op",
-      "approvedAndAccessGrantedWorkflowStatesOverlappedDuring2": "Bij de laatste uitvoering overlapten de workflowstatussen voor goedkeuring en verleende toegang. Controleer op de instellingenpagina van de test voor toegangsverzoeken of ze nu gescheiden zijn en voer de controle opnieuw uit.",
       "approvedAndAccessGrantedWorkflowStatesOverlappedIn": "Workflowstatussen voor goedkeuring en verleende toegang overlapten bij de laatste uitvoering",
       "approvedAndImplementedWorkflowStatesOverlap": "Workflowstatussen voor goedkeuring en implementatie overlappen",
-      "approvedAndImplementedWorkflowStatesOverlapMakeThem": "Workflowstatussen voor goedkeuring en implementatie overlappen ({{v0}}). Scheid ze op de instellingenpagina van de test en voer de controle opnieuw uit.",
-      "approvedAndImplementedWorkflowStatesOverlappedDuringThe": "Bij de laatste uitvoering overlapten de workflowstatussen voor goedkeuring en implementatie. Controleer of ze nu gescheiden zijn op",
-      "approvedAndImplementedWorkflowStatesOverlappedDuringThe2": "Bij de laatste uitvoering overlapten de workflowstatussen voor goedkeuring en implementatie. Controleer op de instellingenpagina van de test of ze nu gescheiden zijn en voer de controle opnieuw uit.",
       "approvedAndImplementedWorkflowStatesOverlappedInThe": "Workflowstatussen voor goedkeuring en implementatie overlapten bij de laatste uitvoering",
       "approvedStates": "Goedkeuringsstatussen",
       "approvedWorkflowStates": "Workflowstatussen voor goedkeuring",
       "approvedWorkflowStatesOverlapOnBothLinearChecks": "Workflowstatussen voor goedkeuring overlappen bij beide Linear-controles",
       "askTheServerAdministratorToUpdateTheLinear": "Vraag de serverbeheerder om de toegangsgegevens van de Linear OAuth-app bij te werken en voer de controles opnieuw uit.",
       "askTheServerAdministratorToUpdateTheLinear2": "Vraag de serverbeheerder om de OAuth-toegangsgegevens voor Linear bij te werken en voer de controles opnieuw uit.",
-      "changeAndAccessApprovalChecksCannotRunUntil2": "De goedkeuringen van wijzigingen en toegangsverzoeken kunnen pas worden gecontroleerd als een Linear-werkruimte is verbonden.",
       "changeIssueLabels": "Issuelabels voor wijzigingen",
-      "configureTheLinearAccessRequestTeamsIssueLabels": "Configureer de Linear-teams voor toegangsverzoeken, de issuelabels, de workflowstatussen voor goedkeuring en voor verleende toegang en de auditperiode",
-      "configureTheLinearTeamsIssueLabelsApprovedWorkflow": "Configureer de Linear-teams, de issuelabels, de workflowstatussen voor goedkeuring en voor implementatie en de auditperiode",
-      "configuresMissingSettingsAndMakesApprovedWorkflowStates": "de ontbrekende instellingen invult en de workflowstatussen voor goedkeuring scheidt",
-      "confirmTheLinearOAuthAppCarriesNoWrite": "Controleer of de Linear OAuth-app {{v0}} heeft (geen schrijfscope nodig) en via de app-instellingen in Linear toegang heeft gekregen tot elk ingesteld privéteam. Voer de controles daarna opnieuw uit.",
-      "confirmTheLinearOAuthAppHasTheRead": "Controleer of de Linear OAuth-app de scope read heeft en via de app-instellingen in Linear toegang heeft gekregen tot elk ingesteld privéteam. Voer de controles daarna opnieuw uit.",
-      "confirmTheOAuthTokenCarriesNoWriteScope": "Controleer of het OAuth-token {{v0}} heeft (geen schrijfscope nodig) en of de gebruiker lid is van elk ingesteld privéteam. Voer de controles daarna opnieuw uit.",
-      "confirmTheOAuthTokenHasTheReadScope": "Controleer of het OAuth-token de scope read heeft en of de gebruiker lid is van elk ingesteld privéteam. Voer de controles daarna opnieuw uit.",
+      "confirmTheLinearOAuthAppHasTheRead": "De OAuth-app heeft {{v0}} en toegang tot elk privéteam nodig.",
+      "confirmTheOAuthTokenHasTheReadScope": "Controleer de scope {{v0}} van het token en de privéteams van de gebruiker.",
       "couldNotLoadTheLinearConnection": "Kan de Linear-verbinding niet laden",
       "creator": "Maker {{v0}}",
       "creator2": "Maker",
@@ -5045,17 +4945,9 @@
       "assigneeNamed": "Toegewezen aan {{v0}}",
       "disconnectLinear": "Verbinding met Linear verbreken?",
       "everyLinearPlanIncludingFree": "Alle Linear-abonnementen, inclusief Free",
-      "grantTheOAuthAppAccessToEachConfigured": "Geef de OAuth-app via de app-instellingen in Linear toegang tot elk ingesteld privéteam.",
-      "grantTheTokenAccessToEachConfiguredPrivate": "Geef het token toegang tot elk ingesteld privéteam. Stap over op een app met OAuth-clientreferenties om het token automatisch te vernieuwen.",
-      "grantedAccessRequestsFromConfiguredLinearTeams": "Ingewilligde toegangsverzoeken van de ingestelde Linear-teams.",
       "grantedStates": "Statussen voor verleende toegang",
-      "implementedChangeIssuesFromConfiguredLinearTeams": "Geïmplementeerde wijzigingen in issues van de ingestelde Linear-teams.",
       "implementedStates": "Implementatiestatussen",
       "implementedWorkflowStates": "Workflowstatussen voor implementatie",
-      "inBothApprovedAndAccessGrantedWorkflowStates_one": "staat zowel bij de workflowstatussen voor goedkeuring als bij die voor verleende toegang. Scheid de statussen op",
-      "inBothApprovedAndAccessGrantedWorkflowStates_other": "staan zowel bij de workflowstatussen voor goedkeuring als bij die voor verleende toegang. Scheid de statussen op",
-      "inBothApprovedAndImplementedWorkflowStatesMake_one": "staat zowel bij de workflowstatussen voor goedkeuring als bij die voor implementatie. Scheid de statussen op",
-      "inBothApprovedAndImplementedWorkflowStatesMake_other": "staan zowel bij de workflowstatussen voor goedkeuring als bij die voor implementatie. Scheid de statussen op",
       "issue": "Issue",
       "issueLabels": "Issuelabels",
       "labels": "{{v0}} labels",
@@ -5074,7 +4966,6 @@
       "linearDataAndTheTestsCatalogCouldNot": "Kan Linear-gegevens en de testcatalogus niet vernieuwen",
       "linearDataCouldNotBeRefreshed": "Kan Linear-gegevens niet vernieuwen",
       "linearDataCouldNotBeRefreshedAndThe": "Kan Linear-gegevens niet vernieuwen en de testcatalogus niet laden",
-      "linearDidNotReturnACompleteIssueOr": "Bij de laatste uitvoering gaf Linear onvolledige gegevens over issues of statusgeschiedenis. De controle registreerde daarom onvoldoende bewijs. Voer de controle opnieuw uit.",
       "linearIsConnectedAgain": "Linear is opnieuw verbonden.",
       "linearIsDisconnected": "De verbinding met Linear is verbroken.",
       "linearIsNotConfiguredForThisWorkspace": "Linear is niet ingesteld voor deze werkruimte.",
@@ -5083,30 +4974,15 @@
       "linearOAuthAppCredentialsCouldNotBeRead": "Kan de toegangsgegevens van de Linear OAuth-app niet lezen",
       "linearRateLimitedIssueCollection": "Linear heeft het verzamelen van issues beperkt",
       "linearRateLimitedRequests": "Linear heeft het aantal verzoeken beperkt",
-      "linearRateLimitedTheIssueListingBeforeAccess": "Linear heeft het ophalen van de issuelijst beperkt voordat de toegangsverzoeken konden worden beoordeeld. Voer de controle later opnieuw uit.",
-      "linearRateLimitedTheIssueListingBeforeIssues": "Linear heeft het ophalen van de issuelijst beperkt voordat de issues konden worden beoordeeld. Voer de controle later opnieuw uit.",
-      "linearRefusedReadAccessOrHidAConfigured": "Linear heeft leestoegang geweigerd of een ingesteld privéteam verborgen. Er zijn geen issues beoordeeld. Controleer in de app-instellingen in Linear of de OAuth-app de scope read en toegang tot privéteams heeft. Voer de controle daarna opnieuw uit.",
-      "linearRefusedReadAccessOrHidAConfigured2": "Linear heeft leestoegang geweigerd of een ingesteld privéteam verborgen. Er zijn geen issues beoordeeld. Controleer de scope van het token en het teamlidmaatschap en voer de controle opnieuw uit.",
-      "linearRefusedReadAccessOrHidAConfigured3": "Linear heeft leestoegang geweigerd of een ingesteld privéteam verborgen. Er zijn geen toegangsverzoeken beoordeeld. Controleer in de app-instellingen in Linear of de OAuth-app de scope read en toegang tot privéteams heeft. Voer de controle daarna opnieuw uit.",
-      "linearRefusedReadAccessOrHidAConfigured4": "Linear heeft leestoegang geweigerd of een ingesteld privéteam verborgen. Er zijn geen toegangsverzoeken beoordeeld. Controleer de scope van het token en het teamlidmaatschap en voer de controle opnieuw uit.",
       "linearRefusedRequiredReadAccess": "Linear heeft de vereiste leestoegang geweigerd",
       "linearRefusedTheOAuthAppCredentials": "Linear heeft de toegangsgegevens van de OAuth-app geweigerd",
-      "linearRefusedTheOAuthAppCredentialsAskThe": "Linear heeft de toegangsgegevens van de OAuth-app geweigerd. Vraag de serverbeheerder om deze bij te werken en voer de controles opnieuw uit.",
-      "linearRefusedTheOAuthCredentialsAskTheServer": "Linear heeft de OAuth-toegangsgegevens geweigerd. Vraag de serverbeheerder om deze bij te werken en voer de controles opnieuw uit.",
       "linearRefusedTheOAuthToken": "Linear heeft het OAuth-token geweigerd",
       "linearSampledAccessRequests": "Steekproef van toegangsverzoeken in Linear",
       "linearSampledChangeIssues": "Steekproef van wijzigingsissues in Linear",
       "linearScopes": "Linear-scopes",
       "linearTeamKeys": "Linear-teamsleutels",
-      "makeApprovedWorkflowStatesDisjointFromImplementedWorkflow": "Scheid de workflowstatussen voor goedkeuring van die voor implementatie onder",
-      "noGrantedAccessRequestIssuesMatchedTheConfigured": "Bij de laatste uitvoering voldeed geen ingewilligd toegangsverzoek aan de ingestelde teams, labels, workflowstatussen en auditperiode. Controleer de toegang van de OAuth-app tot privéteams en de testinstellingen. Voer de controle daarna opnieuw uit.",
-      "noGrantedAccessRequestIssuesMatchedTheConfigured2": "Bij de laatste uitvoering voldeed geen ingewilligd toegangsverzoek aan de ingestelde teams, labels, workflowstatussen en auditperiode. Controleer het lidmaatschap van privéteams en de testinstellingen. Voer de controle daarna opnieuw uit.",
-      "noImplementedChangeIssuesMatchedTheConfiguredTeams": "Bij de laatste uitvoering voldeed geen issue met een geïmplementeerde wijziging aan de ingestelde teams, labels, workflowstatussen en auditperiode. Controleer de toegang van de OAuth-app tot privéteams en de testinstellingen. Voer de controle daarna opnieuw uit.",
-      "noImplementedChangeIssuesMatchedTheConfiguredTeams2": "Bij de laatste uitvoering voldeed geen issue met een geïmplementeerde wijziging aan de ingestelde teams, labels, workflowstatussen en auditperiode. Controleer het lidmaatschap van privéteams en de testinstellingen. Voer de controle daarna opnieuw uit.",
-      "noRunYetConfigureSettingsOnTestsThen3": "Nog geen uitvoering. Configureer de instellingen onder Tests en kies ‘Nu uitvoeren’ om een steekproef van wijzigingsissues uit Linear te lezen.",
-      "noRunYetConfigureSettingsOnTestsThen4": "Nog geen uitvoering. Configureer de instellingen onder Tests en kies ‘Nu uitvoeren’ om een steekproef van toegangsverzoeken uit Linear te lezen.",
-      "noRunYetReconnectLinearToSampleAccess": "Nog geen uitvoering. Verbind Linear opnieuw om een steekproef van toegangsverzoeken te nemen.",
-      "noRunYetReconnectLinearToSampleChange": "Nog geen uitvoering. Verbind Linear opnieuw om een steekproef van wijzigingsissues te nemen.",
+      "noGrantedAccessRequestIssuesMatchedTheConfigured": "Geen ingewilligde toegangsverzoeken gevonden. Privéteams vereisen toegang.",
+      "noImplementedChangeIssuesMatchedTheConfiguredTeams": "Geen geïmplementeerde wijzigingen gevonden. Privéteams vereisen toegang.",
       "nothingWasReadFromLinearAskTheServer": "Er zijn geen gegevens uit Linear gelezen. Vraag de serverbeheerder om de toegangsgegevens van de Linear OAuth-app in de werkruimte-instellingen te controleren en voer de controles opnieuw uit.",
       "nothingWasReadFromLinearAskTheServer2": "Er zijn geen gegevens uit Linear gelezen. Vraag de serverbeheerder om de OAuth-toegangsgegevens voor Linear in de werkruimte-instellingen te controleren en voer de controles opnieuw uit.",
       "nothingWasReadFromLinearConfirmClientCredentials": "Er zijn geen gegevens uit Linear gelezen. Controleer of clientreferenties zijn ingeschakeld voor de Linear OAuth-app en vraag de serverbeheerder om de appgegevens voor deze organisatie te verifiëren. Voer de controles daarna opnieuw uit.",
@@ -5116,31 +4992,16 @@
       "apiKeyOrOAuthAccessToken": "API-sleutel of OAuth-toegangstoken",
       "oauth20ClientCredentials": "OAuth 2.0-clientreferenties",
       "planSupport": "Ondersteunde abonnementen",
-      "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "GraphQL-leestoegang tot de identiteit van de werkruimte, toegankelijke teams, actieve en gearchiveerde issues in ingestelde teams, wijzigingen van workflowstatussen en bijlagen van pull requests.",
-      "readOnlyGraphQLScopeRequiredToReadLinear": "Vereiste GraphQL-leesscope voor Linear-teams, issues en workflowgeschiedenis.",
-      "readOnlyGraphQLScopeUsedOnEachRun": "GraphQL-leesscope die bij elke uitvoering wordt gebruikt.",
-      "scheduledRunsReadLinearAtThisIntervalIn": "Bij geplande uitvoeringen wordt Linear met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
+      "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Leest werkruimte, teams, issues, hun geschiedenis en links naar pull requests.",
       "setBeforeDecidingIssueApprovals": "Stel {{v0}} in voordat je de goedkeuringen van issues beoordeelt",
-      "setLinearAccessRequestTeamKeysIssueLabels": "Configureer op de instellingenpagina van de test voor toegangsverzoeken de Linear-teamsleutels voor toegangsverzoeken, de issuelabels, de workflowstatussen voor goedkeuring en voor verleende toegang en de auditperiode. Voer de controle daarna opnieuw uit.",
       "setLinearChangeAndAccessRequestTestSettings": "Linear-tests voor wijzigingen en toegangsverzoeken instellen",
-      "setLinearTeamKeysIssueLabelsApprovedWorkflow": "Configureer op de instellingenpagina van de test de Linear-teamsleutels, de issuelabels, de workflowstatussen voor goedkeuring en voor implementatie en de auditperiode. Voer de controle daarna opnieuw uit.",
-      "setTheMissingLinearAccessRequestTestSettings": "Vul op de instellingenpagina van de Linear-test voor toegangsverzoeken de ontbrekende instellingen in en scheid de workflowstatussen voor goedkeuring en verleende toegang ({{v0}}). Voer de controle daarna opnieuw uit.",
-      "setTheMissingLinearAccessRequestTestSettings2": "Vul op de instellingenpagina van de Linear-test voor toegangsverzoeken de ontbrekende instellingen in en controleer of de workflowstatussen voor goedkeuring en verleende toegang gescheiden zijn. Voer de controle daarna opnieuw uit.",
-      "setTheMissingLinearTestSettingsAndConfirm": "Vul op de instellingenpagina van de Linear-test de ontbrekende instellingen in en controleer of de workflowstatussen voor goedkeuring en implementatie gescheiden zijn. Voer de controle daarna opnieuw uit.",
-      "setTheMissingLinearTestSettingsAndMake": "Vul op de instellingenpagina van de Linear-test de ontbrekende instellingen in en scheid de workflowstatussen voor goedkeuring en implementatie ({{v0}}). Voer de controle daarna opnieuw uit.",
-      "theLatestRunCouldNotReadAccessRequest2": "Bij de laatste uitvoering konden de toegangsverzoeken uit Linear niet worden gelezen. Er zijn geen issues beoordeeld. Los het bovenstaande verbindingsprobleem op en voer de controle opnieuw uit.",
-      "theLatestRunCouldNotReadChangeIssues": "Bij de laatste uitvoering konden de wijzigingsissues uit Linear niet worden gelezen. Er zijn geen issues beoordeeld. Los het bovenstaande verbindingsprobleem op en voer de controle opnieuw uit.",
-      "theLatestRunDidNotReadLinearAccess": "Bij de laatste uitvoering zijn de toegangsverzoeken uit Linear niet volledig uitgelezen. Voer de controle opnieuw uit of bekijk de laatste controle voor meer informatie.",
-      "theLatestRunDidNotReadLinearIssues": "Bij de laatste uitvoering zijn de Linear-issues niet volledig uitgelezen. Voer de controle opnieuw uit of bekijk de laatste controle voor meer informatie.",
       "theLinearCheckCouldNotRun": "Kan de Linear-controle niet uitvoeren.",
       "theLinearCheckCouldNotStartRightNow": "Kan de Linear-controle nu niet starten.",
       "theLinearIssueListingEndedEarly": "Het ophalen van de Linear-issuelijst is voortijdig gestopt",
-      "theLinearIssueListingEndedEarlyDueTo": "Door een ontbrekende pagina is het ophalen van de Linear-issuelijst voortijdig gestopt. Voer de controle opnieuw uit om de hele steekproef te verifiëren.",
       "theRunStoppedBecauseLinearThrottledGraphQLRequests": "De uitvoering is gestopt omdat Linear het aantal GraphQL-verzoeken bleef beperken tot alle pogingen waren verbruikt. Voer de controle later opnieuw uit.",
       "theRunStoppedBecauseLinearThrottledOAuthToken": "De uitvoering is gestopt omdat Linear het aantal verzoeken om OAuth-tokens of GraphQL-verzoeken bleef beperken tot alle pogingen waren verbruikt. Voer de controle later opnieuw uit.",
-      "theRunStoppedBeforeEveryTeamIssueAnd": "De uitvoering is gestopt voordat alle teams, issues en pagina’s met statusgeschiedenis konden worden gelezen. Er is onvoldoende bewijs geregistreerd. Voer de controle later opnieuw uit.",
       "updateLinearChangeAndAccessRequestTestSettings": "Linear-testinstellingen voor wijzigingen en toegangsverzoeken bijwerken",
-      "worksOnEveryLinearPlanIncludingFreePrivate": "Werkt met elk Linear-abonnement, inclusief Free. De OAuth-app of het token moet toegang krijgen tot privéteams."
+      "worksOnEveryLinearPlanIncludingFreePrivate": "Geef de OAuth-app of het token toegang tot elk privéteam."
     },
     "microsoftDefenderEndpoint": {
       "aDefenderOrMicrosoftGraphEndpointRejectedThe": "Een eindpunt van Defender of Microsoft Graph heeft het Bearer-token geweigerd",
@@ -5155,7 +5016,6 @@
       "checkThat": ". Controleer of",
       "checkThatDevicesAreOnboardedAndReportingTo": "Controleer of de apparaten zijn aangemeld bij Defender en gegevens rapporteren. Voer de controles daarna opnieuw uit.",
       "couldNotLoadTheMicrosoftDefenderForEndpoint": "Kan de verbinding met Microsoft Defender for Endpoint niet laden",
-      "defenderChecksCannotRunUntilAnAdministratorConfigures": "Defender-controles kunnen pas worden uitgevoerd als een beheerder de tenant koppelt.",
       "defenderMachine": "Defender-computer",
       "deviceRoster": "Apparatenlijst",
       "disconnectMicrosoftDefenderForEndpoint": "Verbinding met Microsoft Defender for Endpoint verbreken?",
@@ -5329,7 +5189,6 @@
       "mongodbAtlasRefusedTheServiceAccountCredentialsCheck": "MongoDB Atlas heeft de toegangsgegevens van het serviceaccount geweigerd. Controleer de client-ID en het bestand met het geheim.",
       "mongodbAtlasRefusedTheServiceAccountPermissions": "MongoDB Atlas heeft de machtigingen van het serviceaccount geweigerd",
       "mongodbAtlasReportedThatTheTargetOrganizationPlan": "Volgens MongoDB Atlas staat het abonnement van de doelorganisatie deze aanvraag niet toe.",
-      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "De tests voor MongoDB Atlas kunnen pas starten als een beheerder MongoDB Atlas koppelt met een OAuth 2.0-serviceaccount met alleen leesrechten.",
       "mongodbAtlasTestsRan": "Tests voor MongoDB Atlas uitgevoerd",
       "noActiveAtlasUserIsDormantPastThe": "Geen enkele actieve Atlas-gebruiker overschrijdt de inactiviteitslimiet en geen enkele openstaande uitnodiging van de organisatie is verouderd",
       "noMongoDBAtlasProjectIPAccessListAllows": "Geen enkele IP-toegangslijst van een MongoDB Atlas-project staat onbeperkte toegang vanaf internet toe",
@@ -5377,7 +5236,6 @@
       "netlifyBuildTimeSecretScanningIsNotDisabled": "Het scannen op geheimen tijdens het bouwen in Netlify is niet uitgeschakeld",
       "netlifyDatabaseBackupsAreCurrent": "De back-ups van Netlify Database zijn actueel",
       "netlifyRefusedTheAPIToken": "Netlify heeft het API-token geweigerd",
-      "netlifySecurityChecksCannotRunUntilAnAdministrator": "De beveiligingscontroles voor Netlify kunnen pas starten als een beheerder een Netlify-team koppelt met een Personal Access Token.",
       "netlifyTeamAuditLogIsActive": "Het auditlogboek van het Netlify-team is actief",
       "netlifyTeamOwnerCountWithinAllowedRange": "Het aantal teamleden met de rol Owner in Netlify valt binnen de toegestane grenzen",
       "netlifyTokensAreNotReadOnly": "Netlify-tokens hebben meer dan alleen leesrechten",
@@ -5459,7 +5317,6 @@
       "rosterActionsFor": "Lijstacties voor {{v0}}",
       "rsaOrSymantecToken": "RSA- of Symantec-token",
       "rule": "Regel {{v0}}",
-      "scheduledRunsReadTheOrgAtThisInterval": "Geplande uitvoeringen lezen de organisatie met dit interval uit (UTC) totdat je de planning uitschakelt.",
       "scopeEnforced": "{{satisfied}} van {{total}} afgedwongen",
       "scopeEnrolled": "{{satisfied}} van {{total}} geregistreerd",
       "securityKey": "Beveiligingssleutel",
@@ -5470,7 +5327,6 @@
       "smsOrVoiceOnly": "Alleen sms of spraak",
       "superAdministrator": "Hoofdbeheerder",
       "theAccountIsListedWithYourReasonIn": "Het account staat met je reden in elke uitvoering tot het einde van de laatste dag (UTC) en wordt tot dan niet beoordeeld.",
-      "theAdministratorMultiFactorCheckCannotRunUntil": "De controle op meervoudige authenticatie voor beheerders kan pas starten als een beheerder een Okta-organisatie koppelt via een API-service-app met alleen leesrechten.",
       "theExclusionCouldNotBeSavedTryAgain": "Kan de uitsluiting niet opslaan. Probeer het opnieuw.",
       "theOktaCheckCouldNotRun": "Kan de controle voor Okta niet uitvoeren.",
       "thePartsOfTheCheckThatNeedIt": "Voor de onderdelen van de controle die deze machtiging vereisen, is er onvoldoende bewijs totdat een hoofdbeheerder de machtiging aan de service-app toekent.",
@@ -5612,7 +5468,6 @@
       "replaceTheOAuthClientSecretIn": "Vervang het OAuth-clientgeheim in",
       "requiresA1PasswordBusinessOrEnterpriseAccountNot": "Vereist een 1Password Business- of Enterprise-account. Teams wordt niet ondersteund. Bij automatische accountinrichting via een identiteitsprovider (SCIM) kan 1Password geen accounts weergeven. Uitvoeringen registreren dan onvoldoende bewijs. De inhoud van kluisitems en geheimen wordt nooit gelezen of opgeslagen.",
       "runAgainToEvaluateActiveAccountsAgainst120": "Voer de controle opnieuw uit om te beoordelen of MFA in de afgelopen 120 dagen voor actieve accounts is uitgeschakeld.",
-      "scheduledRunsRead1PasswordAtThisIntervalIn": "Geplande uitvoeringen lezen 1Password met dit interval uit (UTC) totdat je de planning uitschakelt.",
       "setBeforeDecidingMFADisableEvents": "Stel {{v0}} in voordat je de uitschakeling van MFA beoordeelt",
       "setBeforeDecidingWorkforceEnrollmentAndLeavers": "Stel {{v0}} in voordat je de registratie en uitdiensttreding van medewerkers beoordeelt",
       "signIns_one": "{{amount}} aanmelding",
@@ -5644,8 +5499,7 @@
       "usCAEUEnterprise": "VS, CA, EU, Enterprise",
       "vaultStateUnknown": "Kluisstatus onbekend",
       "workforceEnrollmentAndLeaverSuspensionStayUndecidedUntil": "De registratie van medewerkers en opschorting bij vertrek blijven onbeslist totdat er een volledige HR-personeelslijst is vastgelegd. Controleer",
-      "workforceEnrollmentAndLeavers": "Registratie en uitdiensttreding van medewerkers",
-      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "De controles op registratie van medewerkers, opschorting bij vertrek en uitschakeling van MFA kunnen pas starten als een beheerder een Business- of Enterprise-account koppelt met een OAuth-app met alleen leesrechten. Teams wordt niet ondersteund."
+      "workforceEnrollmentAndLeavers": "Registratie en uitdiensttreding van medewerkers"
     },
     "pagerduty": {
       "aPagerDutyListingEndedBeforeAllPagesWere": "Het ophalen van een PagerDuty-lijst stopte voordat alle pagina’s waren gelezen",
@@ -5712,7 +5566,6 @@
       "nothingWasReadFromPagerDutyTheCredentialMay": "Er is niets uit PagerDuty gelezen. De toegangsgegevens zijn mogelijk geroteerd of ingetrokken. Vervang het bestand met het geheim op de server via",
       "oauthClientSecret": "het OAuth-clientgeheim",
       "ofCovered": "{{v0}} van {{v1}} gedekt",
-      "onCallCoverageIncidentLifecyclePostIncidentReview": "Controles op bereikbaarheidsdekking, incidentverloop, beoordelingen achteraf en het auditspoor kunnen pas starten als een beheerder een PagerDuty-account koppelt met een API-sleutel met alleen leesrechten of een OAuth-app.",
       "oneOrMorePagerDutyEndpointsReturnedAnError": "Een of meer PagerDuty-eindpunten gaven bij de laatste uitvoering een fout of onvolledige gegevens terug. Er is onvoldoende bewijs geregistreerd. Voer de controle opnieuw uit.",
       "oneOrMorePagerDutyListingsStoppedAfterHitting": "Het ophalen van een of meer PagerDuty-lijsten stopte door de aanvraaglimiet. Er is onvoldoende bewijs geregistreerd. Probeer het later opnieuw.",
       "pagerduty": "PagerDuty ({{v0}})",
@@ -5758,7 +5611,6 @@
       "resolved": "Opgelost",
       "reviewLookback": "Terugkijkperiode voor beoordelingen",
       "reviewSettings": "Beoordelingsinstellingen",
-      "scheduledRunsReadPagerDutyAtThisIntervalIn": "Geplande uitvoeringen lezen PagerDuty met dit interval uit (UTC) totdat je de planning uitschakelt.",
       "scopedOAuthApp": "OAuth-app met beperkt bereik",
       "serverSecretFile": "Bestand met geheim op de server",
       "service": "Dienst",
@@ -5862,7 +5714,6 @@
       "renderRefusedTheStoredAPIKey": "Render heeft de opgeslagen API-sleutel geweigerd",
       "renderRefusedTheWorkspaceAPIKeyFromThe": "Render heeft de API-sleutel voor de werkruimte uit het sleutelbestand op de server geweigerd.",
       "renderSAPIDoesNotReportBillingTiers": "De API van Render vermeldt geen abonnementsniveaus. Geef je abonnement op voor een juiste beoordeling van tests die daarvan afhangen.",
-      "renderSecurityTestsCannotRunUntilAnAdministrator": "De beveiligingstests voor Render kunnen pas starten als een beheerder een Render-API-sleutel met alleen leesrechten voor deze werkruimte instelt.",
       "renderStaticSitesSetAStrictTransportSecurity": "Statische Render-sites gebruiken de responsheader Strict-Transport-Security (HSTS)",
       "renderTestsCouldNotRun": "Kan de tests voor Render niet uitvoeren.",
       "renderTestsRan": "Tests voor Render uitgevoerd",
@@ -5870,7 +5721,6 @@
       "renderWorkspaceID": "Werkruimte-ID van Render",
       "scale": "Scale",
       "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "Organisatie-ID van Scale of Enterprise voor auditlogboeken van de organisatie. Hiervoor is een API-sleutel voor het auditlogboek van de organisatie nodig.",
-      "scheduledRunsReadTheRenderWorkspaceAtThis": "Geplande uitvoeringen lezen de Render-werkruimte met dit interval uit (UTC) totdat je de planning uitschakelt.",
       "statefulRenderKeyValueInstancesEnableDiskBacked": "Stateful Render Key Value-instanties slaan gegevens permanent op schijf op",
       "testsThatNeedRecordInsufficientEvidenceUntilThose": "Tests die {{v0}} nodig hebben, registreren onvoldoende bewijs totdat die leesmachtigingen zijn toegekend.",
       "theAPIKeyMayHaveBeenRevokedOr": "De API-sleutel is mogelijk ingetrokken of geroteerd. Werk het sleutelbestand op de server bij en maak opnieuw verbinding.",
@@ -5940,7 +5790,6 @@
       "ripplingRefusedTheAPIToken": "Rippling heeft het API-token geweigerd",
       "role": "Rol",
       "runsOnRippling": "Wordt uitgevoerd in Rippling",
-      "scheduledRunsReadTheCompanyAtThisInterval": "Geplande uitvoeringen lezen de bedrijfsgegevens met dit interval uit (UTC) totdat je de planning uitschakelt.",
       "show": "Tonen",
       "slackAccountsOfPeopleWhoLeftAreDeactivated": "Slack-accounts van vertrokken medewerkers zijn gedeactiveerd",
       "syncWindow": "Synchronisatieperiode",
@@ -5948,7 +5797,6 @@
       "theLastDayMustBeOnOrAfter": "De laatste dag moet op of na de eerste dag vallen.",
       "theLatestRosterWasNotReadInFull": "De laatste personeelslijst is niet volledig gelezen. Daarom wordt niemand getoond.",
       "theLatestRunDidNotReadTheRoster": "De laatste uitvoering heeft de personeelslijst niet volledig gelezen. Daarom wordt niemand getoond.",
-      "thePeopleRosterAndTheDeviceDiskEncryption": "De controles van de personeelslijst en schijfversleuteling van apparaten kunnen pas starten als een beheerder een bedrijf in Rippling koppelt met een API-token.",
       "thePeopleWhoseStartOrEndDateFalls": "Personen op de laatste personeelslijst met een start- of einddatum binnen de periode, inclusief de eerste en laatste dag.",
       "theReadOnlyScopesTheAPITokenNeeds": "De leesmachtigingen die het API-token nodig heeft en of ze bij de laatste uitvoering waren toegekend.",
       "theRipplingCheckCouldNotRun": "Kan de controle voor Rippling niet uitvoeren.",
@@ -6004,7 +5852,6 @@
       "slackRefusedTheInstallConnectAgain": "Slack heeft de installatie geweigerd. Maak opnieuw verbinding",
       "slackRefusedTheToken": "Slack heeft het token geweigerd",
       "slackShowsSSOSignInOnlyToAn": "Slack toont aanmeldingen via SSO alleen bij installatie voor een hele Enterprise-organisatie. De tweefactortests kunnen hier daarom slagen of onvoldoende bewijs registreren, maar niet mislukken.",
-      "slackTestsCannotRunUntilTheServerHas": "De tests voor Slack kunnen pas starten als een beheerder Slack koppelt.",
       "slackTestsDidNotRunTryAgain": "Tests voor Slack niet uitgevoerd. Probeer het opnieuw",
       "slackTestsRan": "Tests voor Slack uitgevoerd",
       "testsRead": "Leesbereik van tests",
@@ -6106,7 +5953,6 @@
       "repositoriesFoundInSnyk": "In Snyk gevonden repository’s",
       "repository": "Repository",
       "repositoryMonitoringSettings": "Instellingen voor repositorymonitoring",
-      "repositoryScanCoverageAndCriticalOrHighRemediation": "Stel Snyk in om de scandekking van repository’s en de hersteltermijnen voor bevindingen met kritieke of hoge ernst te controleren.",
       "repositoryScope": "Bereik van repository’s",
       "scanCoverageIncomplete": "Scandekking onvolledig",
       "scanFreshnessWindow": "Geldigheidsduur van scans",
@@ -6115,7 +5961,6 @@
       "scanWindowNotSet": "Geen scanperiode ingesteld",
       "scanned": "Gescand",
       "scannedRepositories": "Gescande repository’s",
-      "scheduledRunsReadSnykAtThisIntervalIn": "Geplande uitvoeringen lezen Snyk met dit interval uit (UTC) totdat je de planning uitschakelt.",
       "selectedInTestSettings": "Geselecteerd in de testinstellingen",
       "severity": "Ernst",
       "snykAPITokenWasRefused": "API-token voor Snyk geweigerd",
@@ -6172,7 +6017,6 @@
       "rowLevelSecurityAndDataAPIExposureChecks": "Controles op Row Level Security en blootstelling via de Data API hebben geen bevindingen met niveau ERROR",
       "supabaseOrganizationOwnersAndAdministratorsHaveMFAEnabled": "Leden van de Supabase-organisatie met de rol Owner of Administrator hebben MFA ingeschakeld",
       "supabaseRefusedTheScopedPersonalAccessToken": "Supabase heeft het Scoped Personal Access Token geweigerd",
-      "supabaseSecurityChecksCannotRunUntilAnAdministrator": "De beveiligingscontroles voor Supabase kunnen pas starten als een beheerder een Supabase-organisatie koppelt met een Scoped Personal Access Token met alleen leesrechten.",
       "theReadOnlyScopedPersonalAccessTokenPermissions": "De leesmachtigingen die de Supabase-controles op het Scoped Personal Access Token nodig hebben en of ze bij de laatste uitvoering waren toegekend.",
       "theScopedPersonalAccessTokenCouldNotBe": "Kan het Scoped Personal Access Token niet lezen"
     },
@@ -6191,7 +6035,6 @@
       "theReadOnlyPermissionsTheTeamScopedAccess": "De leesmachtigingen die het Team-scoped Access Token nodig heeft en of ze bij de laatste uitvoering waren toegekend.",
       "theTokenMayHaveExpiredOrBeenRevoked": "Het token is mogelijk verlopen of ingetrokken. Vervang het volgens de installatiehandleiding door een nieuw Team-scoped Access Token voor het Viewer-serviceaccount en voer de controles opnieuw uit.",
       "vercelRefusedTheAPIToken": "Vercel heeft het API-token geweigerd",
-      "vercelSecurityChecksCannotRunUntilAnAdministrator": "De beveiligingscontroles voor Vercel kunnen pas starten als een beheerder een Vercel-team koppelt met een Team-scoped Access Token met alleen leesrechten.",
       "vercelTeamOwnerCountWithinAllowedRange": "Het aantal leden van het Vercel-team met de rol Owner valt binnen de toegestane grenzen",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall is voor elk project ingeschakeld"
     }
@@ -6314,7 +6157,6 @@
     "rowWritesOnly": "Schrijft alleen eigenaar en afronding"
   },
   "setupSteps": {
-    "intro": "Koppel {{name}} om bewijsmateriaal te verzamelen en tests uit te voeren.",
     "title": "Zo koppel je",
     "openSetupGuide": "Installatiehandleiding openen"
   },
@@ -6364,10 +6206,10 @@
     "connectionSaved": "Ticketverbinding opgeslagen",
     "disconnected": "Ticketverbinding verwijderd",
     "disconnectTitle": "Verbinding met {{name}} verbreken voor tickets?",
-    "disconnectConsequence": "Er kunnen geen nieuwe tickets worden geopend vanuit mislukte tests en de sleutel wordt verwijderd.",
-    "disconnectWithOpen_one": "Er kunnen geen nieuwe tickets worden geopend vanuit mislukte tests en de sleutel wordt verwijderd. {{amount}} open ticket blijft in de tracker en de status wordt hier niet meer gelezen.",
-    "disconnectWithOpen_other": "Er kunnen geen nieuwe tickets worden geopend vanuit mislukte tests en de sleutel wordt verwijderd. {{amount}} open tickets blijven in de tracker en hun status wordt hier niet meer gelezen.",
-    "what": "Een lid opent een ticket vanuit een mislukte test na het lezen van de tekst. Open Compliance bewaart de link en toont de status. Het ticket sluiten verandert de test nooit.",
+    "disconnectConsequence": "De sleutel wordt verwijderd.",
+    "disconnectWithOpen_one": "De sleutel wordt verwijderd. {{amount}} open ticket blijft in de tracker, maar wordt niet meer gelezen.",
+    "disconnectWithOpen_other": "De sleutel wordt verwijderd. {{amount}} open tickets blijven in de tracker, maar worden niet meer gelezen.",
+    "what": "Leden openen tickets vanuit mislukte tests. Een ticket sluiten verandert de test nooit.",
     "howItWorks": "Zo werkt het",
     "notConnected": "Er is geen tracker verbonden voor tickets",
     "enterTheKeyAgain": "Het versleutelingsgeheim van de server is gewijzigd. Bewerk de verbinding en voer de sleutel opnieuw in.",
@@ -6380,10 +6222,9 @@
     "team": "Team",
     "issueType": "Issuetype",
     "email": "E-mail van het Atlassian-account",
-    "emailHint": "Het account waarvan het API-token is. Gebruik een serviceaccount dat alleen bij het gekozen project kan.",
+    "emailHint": "Het account van het API-token. Gebruik er een dat alleen bij dit project kan.",
     "openTickets": "Open tickets",
     "couldNotBeLoaded": "De ticketverbinding kon niet worden geladen",
-    "placeHint": "Elk ticket wordt alleen hier gemaakt.",
     "chooseProject": "Kies een project",
     "chooseTeam": "Kies een team",
     "chooseIssueType": "Kies een issuetype",
@@ -6399,7 +6240,7 @@
       "jira": "Maak een token met alleen de scopes read:jira-work en write:jira-work."
     },
     "names": "Namen en details opnemen die personen herkenbaar kunnen maken",
-    "namesHint": "Iedereen die het ticket in {{name}} kan openen, ziet ze. Anders vermeldt het ticket alleen hoeveel er zijn getroffen.",
+    "namesHint": "Iedereen die het ticket in {{name}} kan openen, ziet ze. Zonder vinkje staat er alleen het aantal.",
     "namesEdited": "Je hebt dit deel van de tekst gewijzigd. Bewerk de namen daar.",
     "statusLastRead": "Status laatst gelezen",
     "another": "Toch nog een ticket openen",
@@ -6410,7 +6251,7 @@
     "keyRefusedHint": "Deze is mogelijk verlopen of heeft geen toegang meer tot {{place}}. Totdat je de verbinding bewerkt en een nieuwe sleutel invoert, kan er geen ticket worden geopend en wordt er geen status gelezen.",
     "moved": "Open tickets blijven in {{place}} en hun status wordt hier niet meer gelezen.",
     "findProject": "Projectnaam of -sleutel",
-    "findProjectHint": "Dit account heeft toegang tot meer projecten dan de lijst hieronder toont.",
+    "findProjectHint": "Niet elk project staat in de lijst hieronder.",
     "find": "Projecten zoeken",
     "noneFound": "Geen project gevonden. Controleer de naam of sleutel."
   },

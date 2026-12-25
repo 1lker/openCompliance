@@ -27,14 +27,20 @@
     "audit_request_returned": "Ein Auditor hat die Antwort zu {{title}} zurückgegeben",
     "audit_request_message": "Neue Nachricht zur Prüfungsanfrage {{title}}",
     "audit_completed": "Die Prüfung {{title}} wurde vom Prüfer abgeschlossen",
-    "trust_center_proof_expiring": "{{title}} ist gültig bis {{date}}. Danach zeigt Ihr Trust Center nur den Namen des Regelwerks, ohne „Konform“.",
+    "trust_center_proof_expiring": "{{title}} ist gültig bis {{date}}",
     "backup_overdue": "Seit dem {{date}} ist keine nächtliche Sicherung fertig geworden",
-    "trust_center_proof_expired": "{{title}} war gültig bis {{date}}. Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks, ohne „Konform“.",
+    "policy_exception_ending": "Eine Ausnahme von {{title}} endet nach dem {{date}}",
+    "policy_exception_asked": "Ihre Genehmigung für eine Ausnahme von {{title}} wird erbeten",
+    "policy_exception_decided": "Eine Entscheidung über eine Ausnahme von {{title}} wurde erfasst",
+    "trust_center_proof_expired": "{{title}} war gültig bis {{date}}",
     "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}",
     "returned_for_changes": "{{title}} wurde zur Überarbeitung an Sie zurückgegeben",
+    "returned_unassigned": "{{title}} wurde zurückgegeben und muss neu zugewiesen werden",
     "retest_ready": "Die Behebung ist verifiziert, der Wiederholungstest kann beginnen: {{title}}"
   },
   "consequence": {
+    "trust_center_proof_expiring": "Danach zeigt Ihr Trust Center dieses Regelwerk nur mit Namen, ohne Status.",
+    "trust_center_proof_expired": "Ihr Trust Center zeigt dieses Regelwerk jetzt nur mit Namen, ohne Status.",
     "backup_overdue": "Den Grund zeigt auf dem Server „docker compose logs backup“."
   },
   "mention": {

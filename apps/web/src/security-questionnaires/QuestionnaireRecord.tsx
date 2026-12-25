@@ -42,7 +42,7 @@ import { questionnairesHref } from "./route";
 import {
   completeQuestionnaire, exportQuestionnaire, hasCommentPlace, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
-import { saveBlob } from "../shared/download";
+import { csvSeparator, saveBlob } from "../shared/download";
 import { useBulkDraft } from "./useBulkDraft";
 
 type QuestionTab = "to_review" | "unanswered" | "approved";
@@ -288,7 +288,8 @@ export default function QuestionnaireRecord({
     setExporting(format);
     try {
       // Writing the answers into a file takes longer than a read, and each file has its own time.
-      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS));
+      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS),
+        reply ? undefined : csvSeparator());
       const { blob, filename, sent } = await exported(format).then(
         (file) => ({ ...file, sent: format }),
         // An email can always go with the answers as rows.
