@@ -1090,7 +1090,8 @@ async fn set_membership_actor(
     Ok(())
 }
 
-/// Shared revoke step for the CLI recovery path and deactivation. The CLI path is the
+/// Shared revoke step for the CLI recovery path and deactivation: the membership and the member's
+/// own API tokens and assistant connections end for good. The CLI path is the
 /// recovery tool, so it is not limited by the last-operator rule.
 pub async fn end_access(
     connection: &mut PgConnection,
@@ -1116,6 +1117,19 @@ pub async fn end_access(
              deactivated_by_member_id = EXCLUDED.deactivated_by_member_id,
              deactivated_at = EXCLUDED.deactivated_at,
              tombstoned_at = NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(actor)
+    .execute(&mut *connection)
+    .await?;
+    // A membership opened again must not bring back the tokens and connected assistants it had.
+    // A service account outlives the person who made it.
+    sqlx::query(
+        "UPDATE api_tokens
+         SET revoked_at = statement_timestamp(), revoked_by_member_id = COALESCE($3, $2)
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND service_account_id IS NULL
+           AND revoked_at IS NULL",
     )
     .bind(workspace)
     .bind(member)

@@ -805,6 +805,30 @@ async fn a_token_stops_working_like_an_unknown_token_when_its_creator_is_deactiv
     .await;
     assert_same_as_unknown(&upload_deactivated, &unknown_upload, "deactivated (upload)");
 
+    // Adding Alice again does not bring her tokens back.
+    let (status, added) = call(
+        &fixture.app,
+        "/api/members",
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "return-alice",
+            "newMemberId": "alice", "displayName": "Alice", "role": "operator",
+            "presets": ["administrator", "compliance_manager"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let returned = send(
+        &fixture.app,
+        Method::GET,
+        "/api/v1/status",
+        Credentials::Token(&alice_status),
+        None,
+    )
+    .await;
+    assert_eq!(returned.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(returned.error(), "api_token_revoked");
+
     // Nothing was uploaded by any refused attempt.
     assert_eq!(fixture.count("evidence_documents").await, 0);
     assert_eq!(fixture.object_count(), 0);
