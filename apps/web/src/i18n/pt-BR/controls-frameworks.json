@@ -2115,5 +2115,21 @@
   "theItemNoLongerCountsItAsEvidence": "O item deixa de contá-la como evidência. O registro não muda e o vínculo permanece no histórico.",
   "alreadyOnThisControl": "Já está neste controle",
   "chooseAnAttachedDocument": "Escolha um documento",
-  "documentOnThisControl": "Documento deste controle"
+  "documentOnThisControl": "Documento deste controle",
+  "requestSaysWaits": "{{person}} tem até {{date}} para enviar a evidência.",
+  "requestSaysWaitsUnnamed": "A evidência vence em {{date}}.",
+  "requestSaysLate": "A evidência venceu em {{date}} e não foi enviada.",
+  "requestSaysInactive": "A pessoa responsável não pode mais responder, então é preciso atribuir outra.",
+  "requestSaysReturned": "O último envio foi devolvido para ajustes.",
+  "requestSaysCovered": "Outra evidência cobre o período, então não é preciso responder.",
+  "requestSaysToReview": "A evidência foi enviada e aguarda uma revisão.",
+  "requestSaysAccepted": "A evidência enviada foi aceita.",
+  "requestSaysFollowUp": "A evidência foi revisada e mais foi pedido em uma solicitação de acompanhamento.",
+  "requestSaysRejected": "A evidência enviada foi rejeitada.",
+  "requestSaysNotIndependent": "Nenhuma pessoa independente a revisou.",
+  "requestSteps": "Etapas da solicitação",
+  "requestSaysLateAgain": "A evidência voltou para ajustes e venceu em {{date}}, mas nada novo foi enviado.",
+  "requestSaysRetired": "O controle está desativado, então esta solicitação não pode mais ser respondida.",
+  "requestSaysRetiredReview": "O controle está desativado, então a evidência enviada não pode mais ser revisada.",
+  "requestNewSubmission": "Novo envio"
 }
