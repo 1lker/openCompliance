@@ -21,7 +21,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
-  verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
+  verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
+  sent it in. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
@@ -52,6 +53,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
   a certificate authority asks for the private key again, and for the token again with Terraform and Kubernetes.
   Migration `0685_organization_results_wait_for_no_repository`.
+- Clerk, Datadog monitors, Doppler, Netlify and PostHog no longer take a list that got shorter while it was read for a
+  complete one. When GitHub's settings and alert lists get shorter, the test is left at insufficient evidence, also when
+  a record already read would fail it. Lists that state no total are read a second time. A Doppler token that fails, and
+  a PagerDuty incident whose own log could be read, count when another part could not be read. PagerDuty priorities named
+  in a test's settings are compared with the priorities of the account: a name the account does not have, or that could
+  not be looked up, leaves the test undecided, or its coverage partial when an incident fails it.
 
 ## 0.4.0 (2026-12-25)
 
