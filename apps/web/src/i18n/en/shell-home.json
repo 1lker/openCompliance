@@ -743,6 +743,8 @@
       "sendsWhat": "Direct messages, as the app",
       "never": "Never reads",
       "neverWhat": "Messages, channels or files",
+      "startsFor": "Turned on for",
+      "startsForWho": "Members who get email as it happens",
       "createApp": "Create the Slack app",
       "token": "Bot token",
       "tokenHint": "Install the app in Slack, then copy its Bot User OAuth Token.",

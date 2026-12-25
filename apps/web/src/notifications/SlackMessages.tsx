@@ -169,6 +169,9 @@ function SlackMessagesForm({ access, settings, close, onSaved }: {
         <MetadataListItem label={t("notifications.slackMessages.reads")}>{t("notifications.slackMessages.readsWhat")}</MetadataListItem>
         <MetadataListItem label={t("notifications.slackMessages.sends")}>{t("notifications.slackMessages.sendsWhat")}</MetadataListItem>
         <MetadataListItem label={t("notifications.slackMessages.never")}>{t("notifications.slackMessages.neverWhat")}</MetadataListItem>
+        {!settings.connection && (
+          <MetadataListItem label={t("notifications.slackMessages.startsFor")}>{t("notifications.slackMessages.startsForWho")}</MetadataListItem>
+        )}
       </Facts>
       <ActionLink href={settings.createAppUrl} isExternal isFlush label={t("notifications.slackMessages.createApp")} />
       <SecretField

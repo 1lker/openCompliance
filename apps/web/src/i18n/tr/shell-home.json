@@ -743,6 +743,8 @@
       "sendsWhat": "Uygulama adına doğrudan mesaj",
       "never": "Asla okumaz",
       "neverWhat": "Mesajlar, kanallar veya dosyalar",
+      "startsFor": "Kimlere açılır",
+      "startsForWho": "E-postayı anında alan üyelere",
       "createApp": "Slack uygulamasını oluştur",
       "token": "Bot anahtarı",
       "tokenHint": "Uygulamayı Slack’e kurun, sonra Bot User OAuth Token değerini kopyalayın.",

@@ -324,9 +324,21 @@ const DIGEST_UPDATES_LISTED: usize = 20;
 pub(crate) struct BeforeSetup {
     email: bool,
     webhook: bool,
+    slack: bool,
 }
 
 impl BeforeSetup {
+    /// For an event on a workspace that set up direct Slack messages at `slack_connected_at`.
+    pub(crate) fn slack(
+        slack_connected_at: Option<DateTime<Utc>>,
+        occurred_at: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            slack: slack_connected_at.is_some_and(|at| occurred_at < at),
+            ..Self::default()
+        }
+    }
+
     fn at(set_up: &[(String, DateTime<Utc>)], raised_at: DateTime<Utc>) -> Self {
         let before = |channel: &str| {
             set_up
@@ -336,6 +348,7 @@ impl BeforeSetup {
         Self {
             email: before(EMAIL),
             webhook: before(WEBHOOK),
+            slack: false,
         }
     }
 }
@@ -406,7 +419,16 @@ async fn queue_on(
     };
     let slack = match applied {
         Some(applied) if applied.slack => {
-            queue_by_slack(connection, workspace, member, key, message, applied).await?
+            queue_by_slack(
+                connection,
+                workspace,
+                member,
+                key,
+                message,
+                applied,
+                before_setup.slack,
+            )
+            .await?
         }
         _ => false,
     };
@@ -441,11 +463,12 @@ async fn queue_by_slack(
     key: &str,
     message: &Message,
     applied: choices::Applied,
+    before_setup: bool,
 ) -> Result<bool, sqlx::Error> {
     let suppressed = match store::contact(connection, workspace, member).await? {
         None => Some(Failure::MemberInactive),
         Some(None) => Some(Failure::NoContactAddress),
-        Some(Some(_)) => None,
+        Some(Some(_)) => before_setup.then_some(Failure::BeforeSetup),
     };
     let inserted = store::enqueue(
         connection,
@@ -727,12 +750,15 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
                 raised_at: alert.raised_at,
             };
             let key = format!("collection_incomplete:{}", alert.id);
-            let before_setup = BeforeSetup::at(&set_up, alert.raised_at);
+            let slack_connected_at =
+                slack_direct::connected_at(&mut tx, &alert.workspace_id).await?;
+            let before_setup = BeforeSetup {
+                slack: BeforeSetup::slack(slack_connected_at, alert.raised_at).slack,
+                ..BeforeSetup::at(&set_up, alert.raised_at)
+            };
 
             // Email and direct Slack messages go to each active administrator individually.
-            if config.smtp.is_some()
-                || slack_direct::connected(&mut tx, &alert.workspace_id).await?
-            {
+            if config.smtp.is_some() || slack_connected_at.is_some() {
                 for operator in store::administrators(&mut tx, &alert.workspace_id).await? {
                     let _ = queue_personal_for(
                         &mut tx,
@@ -1075,6 +1101,19 @@ async fn attempt(
             else {
                 return AttemptOutcome::err(Failure::NoContactAddress, None);
             };
+            // A member who turned Slack off while the message waited gets no more of them there.
+            if let Some(category) = message.category() {
+                let applied = async {
+                    let mut connection = pool.acquire().await?;
+                    choices::applied(&mut connection, &claimed.workspace_id, member, category).await
+                };
+                match applied.await {
+                    Ok(Some(applied)) if applied.slack => {}
+                    Ok(Some(_)) => return AttemptOutcome::err(Failure::OptedOut, None),
+                    Ok(None) => return AttemptOutcome::err(Failure::MemberInactive, None),
+                    Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+                }
+            }
             slack_direct::send(
                 pool,
                 seal,

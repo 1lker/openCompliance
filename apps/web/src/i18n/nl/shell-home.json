@@ -738,6 +738,8 @@
       "sendsWhat": "Directe berichten, als de app",
       "never": "Leest nooit",
       "neverWhat": "Berichten, kanalen of bestanden",
+      "startsFor": "Aangezet voor",
+      "startsForWho": "Leden die e-mail direct ontvangen",
       "createApp": "De Slack-app maken",
       "token": "Bottoken",
       "tokenHint": "Installeer de app in Slack en kopieer het Bot User OAuth Token.",

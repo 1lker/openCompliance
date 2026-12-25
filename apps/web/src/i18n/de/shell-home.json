@@ -738,6 +738,8 @@
       "sendsWhat": "Direktnachrichten, als App",
       "never": "Liest nie",
       "neverWhat": "Nachrichten, Kanäle oder Dateien",
+      "startsFor": "Aktiviert für",
+      "startsForWho": "Mitglieder, die sofort E-Mails erhalten",
       "createApp": "Slack-App erstellen",
       "token": "Bot-Token",
       "tokenHint": "Installieren Sie die App in Slack und kopieren Sie ihr Bot User OAuth Token.",

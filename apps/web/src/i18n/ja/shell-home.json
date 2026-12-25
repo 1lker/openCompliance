@@ -738,6 +738,8 @@
       "sendsWhat": "アプリとしてのダイレクトメッセージ",
       "never": "読み取らないもの",
       "neverWhat": "メッセージ、チャンネル、ファイル",
+      "startsFor": "有効になる対象",
+      "startsForWho": "メールをすぐに受け取るメンバー",
       "createApp": "Slackアプリを作成",
       "token": "ボットトークン",
       "tokenHint": "Slackにアプリをインストールし、Bot User OAuth Tokenをコピーします。",

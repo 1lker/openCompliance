@@ -343,12 +343,19 @@ pub(super) async fn connected(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM workspace_slack_messages WHERE workspace_id = $1)",
-    )
-    .bind(workspace)
-    .fetch_one(connection)
-    .await
+    Ok(connected_at(connection, workspace).await?.is_some())
+}
+
+/// Since when the workspace sends members direct Slack messages. A new token
+/// for the same Slack workspace keeps the time.
+pub(super) async fn connected_at(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar("SELECT connected_at FROM workspace_slack_messages WHERE workspace_id = $1")
+        .bind(workspace)
+        .fetch_optional(connection)
+        .await
 }
 
 /// Whether another active member has the same contact address: one Slack account then stands for
@@ -373,7 +380,8 @@ async fn address_is_shared(
     .await
 }
 
-/// Why the newest direct message to a member found nobody in Slack.
+/// Why the newest direct message to a member found nobody in Slack. A message that was never tried,
+/// such as one from before the setup, says nothing about that.
 pub(super) async fn match_problem(
     connection: &mut PgConnection,
     workspace: &str,
@@ -382,7 +390,7 @@ pub(super) async fn match_problem(
     let newest: Option<Option<String>> = sqlx::query_scalar(
         "SELECT failure FROM notification_deliveries
          WHERE workspace_id = $1 AND recipient_member_id = $2 AND channel = 'slack_direct'
-           AND (attempts > 0 OR status = 'suppressed')
+           AND attempts > 0
          ORDER BY id DESC LIMIT 1",
     )
     .bind(workspace)
@@ -534,7 +542,11 @@ fn create_app_url() -> String {
             ("manifest_json", manifest.to_string().as_str()),
         ],
     )
-    .map_or_else(|_| CREATE_APP_URL.to_owned(), String::from)
+    // Form encoding writes a space as "+", which Slack would show in the app's name.
+    .map_or_else(
+        |_| CREATE_APP_URL.to_owned(),
+        |url| String::from(url).replace('+', "%20"),
+    )
 }
 
 fn can_change(state: &AppState) -> bool {
@@ -692,7 +704,8 @@ pub async fn save(
              SET team_id = EXCLUDED.team_id, team_name = EXCLUDED.team_name,
                  granted_scopes = EXCLUDED.granted_scopes, sealed_token = EXCLUDED.sealed_token,
                  connected_by_member_id = EXCLUDED.connected_by_member_id,
-                 connected_at = statement_timestamp()",
+                 connected_at = CASE WHEN workspace_slack_messages.team_id = EXCLUDED.team_id
+                     THEN workspace_slack_messages.connected_at ELSE statement_timestamp() END",
     )
     .bind(&member.workspace_id)
     .bind(&identity.team_id)

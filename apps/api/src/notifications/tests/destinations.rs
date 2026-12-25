@@ -286,6 +286,7 @@ async fn direct_slack_messages_reach_only_a_certain_match(pool: &PgPool) {
         call_method(&app, Method::PUT, SLACK_MESSAGES, Some(&ada), token.clone()).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["connection"]["teamName"], "Northwind");
+    assert!(!saved["createAppUrl"].as_str().unwrap().contains('+'));
     assert_eq!(
         saved["connection"]["extraPermissions"],
         json!(["files:read"])
@@ -371,6 +372,54 @@ async fn direct_slack_messages_reach_only_a_certain_match(pool: &PgPool) {
     assert_eq!(sent[0]["channel"], "D1");
     // A record's title cannot call a whole channel.
     assert!(!sent[0]["text"].as_str().unwrap().contains("<!channel>"));
+
+    // A message already waiting for "quiet", who has Slack off, is not sent either.
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, recipient_member_id, dedupe_key, message)
+         SELECT workspace_id, event, channel, 'quiet', 'waiting', message
+         FROM notification_deliveries
+         WHERE workspace_id = $1 AND channel = 'slack_direct' AND status = 'sent'",
+    )
+    .bind(&workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    // An alert from before the setup is not a backlog for Slack.
+    sqlx::query(
+        "INSERT INTO collection_alerts
+             (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
+         VALUES ($1, 'github', 'consecutive_incomplete_runs', 1, 2, 'source_timeout',
+                 statement_timestamp() - interval '1 hour')",
+    )
+    .bind(&workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    let (port, _) = fake_smtp().await;
+    worker::prepare_collection_alerts(pool, &config(Some(port), None))
+        .await
+        .unwrap();
+    worker::deliver_due_with_hooks(pool, &cfg(), Some(&seal), Some(&workspace), Some(&hooks))
+        .await
+        .unwrap();
+    for (member, event, reason) in [
+        ("quiet", "assignment", "opted_out"),
+        ("found", "collection_incomplete", "before_setup"),
+    ] {
+        let failure: Option<String> = sqlx::query_scalar(
+            "SELECT failure FROM notification_deliveries
+             WHERE workspace_id = $1 AND recipient_member_id = $2 AND channel = 'slack_direct'
+               AND status = 'suppressed' AND (message->>'event' = $3 OR event = $3)",
+        )
+        .bind(&workspace)
+        .bind(member)
+        .bind(event)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(failure.as_deref(), Some(reason));
+    }
 
     let missing = sign_in(pool, &app, &workspace, "missing", Role::Operator).await;
     let (_, told) = call(&app, mine, Some(&missing), None).await;
