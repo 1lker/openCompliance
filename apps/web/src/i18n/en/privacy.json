@@ -746,7 +746,6 @@
     "revisionTitle": "{{name}} · Revision {{number}}",
     "revisionNumber": "Revision {{number}}",
     "revisionEvent": "Revision {{number}} · {{change}}",
-    "fullRevisionHint": "Show full revision {{number}}",
     "versionNumber": "Version {{number}}",
     "screeningEvent": "DPIA screening · {{outcome}}",
     "dpiaEvent": "DPIA version {{number}} · {{decision}}",

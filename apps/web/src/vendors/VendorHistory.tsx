@@ -5,7 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, DividerRows, Facts, PageFailure, TimelineEntry, type TimelineChange } from "../ui/layout";
+import { Actions, ContentStack, Facts, PageFailure, Timeline, TimelineEntry, type TimelineChange, type TimelineTone } from "../ui/layout";
+import type { OcIconName } from "../ui/icons";
 import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -19,6 +20,18 @@ import {
   type Vendor,
 } from "./transport";
 import { VendorStatusText } from "./VendorFacts";
+
+/** The timeline mark of each kind of change. */
+const changeSigns: Record<Vendor["change"], { icon: OcIconName; tone?: TimelineTone }> = {
+  created: { icon: "oc:add" },
+  edited: { icon: "oc:draft" },
+  tiered: { icon: "oc:draft" },
+  approved: { icon: "oc:approved", tone: "success" },
+  in_use: { icon: "oc:statusOn", tone: "success" },
+  reviewed: { icon: "oc:inReview" },
+  ended: { icon: "oc:retired" },
+  reopened: { icon: "oc:withdrawn", tone: "warning" },
+};
 
 /** One recorded fact of a vendor. `read` is the plain value revisions are compared by; `show` is how it reads. */
 type FieldRow = {
@@ -176,10 +189,13 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   ];
   return (
     <TimelineEntry
+      {...changeSigns[revision.change]}
       headingLevel={2}
       title={tVendor("revision", { number: formatInlineCount(revision.revision), change: changeLabels[revision.change] })}
-      meta={[<Person key="by" person={revision.revisedBy} inline />, <DateText key="at" value={revision.revisedAt} withTime />]}
+      at={<DateText value={revision.revisedAt} withTime />}
+      by={[<Person key="by" person={revision.revisedBy} inline />]}
       changes={changes}
+      revision={revision.revision}
       full={unchanged.length > 0 ? <RevisionFacts vendor={revision} rows={unchanged} /> : undefined}
     />
   );
@@ -202,12 +218,12 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   ].sort((a, b) => b.revision - a.revision), [revisions, older.revisions]);
   return (
     <ContentStack>
-      <DividerRows aria-label={tVendor("revisions")}>
+      <Timeline aria-label={tVendor("revisions")}>
         {all.map((revision) => (
           <Revision key={revision.revision} revision={revision} rows={rows}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
-      </DividerRows>
+      </Timeline>
       {older.failed && (
         <PageFailure
           kind="load"

@@ -11,7 +11,10 @@ use super::{
     engine::{ExecuteRunParams, execute_retention_step},
     types::{DeletionTrigger, RETENTION_INTERVAL, SYSTEM_RETENTION_ACTOR},
 };
-use crate::{ErrorCode, evidence_store::EvidenceStore};
+use crate::{
+    ErrorCode,
+    evidence_store::{EvidenceStore, remove_queued_blobs},
+};
 
 /// Runs the periodic evidence retention scheduler until the runtime shuts down.
 pub async fn run(pool: PgPool, store: Option<EvidenceStore>) {
@@ -26,7 +29,8 @@ pub async fn run(pool: PgPool, store: Option<EvidenceStore>) {
 }
 
 /// Executes one scheduled retention pass across all workspaces that have at least one configured
-/// non-null retention rule, and removes the cookie choices a workspace no longer keeps. Returns the
+/// non-null retention rule, removes the cookie choices a workspace no longer keeps, and first finishes
+/// the file removals an earlier pass, erasure or deletion left behind. Returns the
 /// total number of records deleted to tombstones.
 pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u64, sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused(pool).await? {
@@ -35,6 +39,12 @@ pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u6
 
     if let Err(error) = super::kept_records::prune_cookie_consents(pool).await {
         tracing::warn!(%error, "Scheduled clean-up of cookie choices failed");
+    }
+
+    if let Some(store) = store
+        && let Err(error) = remove_queued_blobs(pool, store).await
+    {
+        tracing::warn!(%error, "The list of evidence files to remove could not be read");
     }
 
     let workspaces: Vec<String> = sqlx::query_scalar(

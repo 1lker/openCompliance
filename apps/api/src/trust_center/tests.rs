@@ -1168,6 +1168,23 @@ async fn public_policies_follow_the_revision_in_force(
     .await
     .unwrap();
     assert_eq!(shown().await, [i64::from(fourth)]);
+
+    // One address has its share of the files, and leaves the rest to others.
+    let from = async |address: [u8; 4]| {
+        let peer = std::net::SocketAddr::from((address, 443));
+        let app = fx
+            .app
+            .clone()
+            .layer(axum::Extension(axum::extract::ConnectInfo(peer)));
+        send_raw(&app, Method::GET, file, None, None).await.0
+    };
+    for _ in 0..60 {
+        assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
+    }
+    assert_eq!(from([8, 8, 8, 8]).await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(from([9, 9, 9, 9]).await, StatusCode::OK);
+
+    assert_eq!(told().await, "automatic");
     sqlx::query("UPDATE trust_center_settings SET public_visible = false WHERE workspace_id = $1")
         .bind(workspace)
         .execute(&fx.pool)
@@ -1175,6 +1192,7 @@ async fn public_policies_follow_the_revision_in_force(
         .unwrap();
     gone(&page).await;
     gone(file).await;
+    assert_eq!(told().await, "hidden_automatic");
 }
 
 #[tokio::test]

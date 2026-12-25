@@ -822,7 +822,7 @@
     "effectiveOn": "In vigore il <date/>",
     "supersededOn": "Sostituita il <date/>",
     "approvalBy": "Approvata da <person/>",
-    "draftDetails": "Redatta da <person/> · <date/>",
+    "draftedBy": "Redatta da <person/>",
     "effectiveFromDate": "In vigore dal <date/>",
     "nextReviewDate": "Prossimo riesame il <date/>",
     "acknowledgedAt": "Presa visione il <date/>",
@@ -944,7 +944,10 @@
       "waiting": "Ora non è sulla pagina: la revisione {{value}} attende la pubblicazione",
       "approveWaiting": "Il Trust Center ora non mostra questa politica. Anche questa revisione attende che qualcuno la pubblichi.",
       "batchWaiting": "Non sul Trust Center finché qualcuno non pubblica la revisione in vigore: {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Pubblicata, ma il Trust Center è nascosto",
+      "approveHidden": "Il Trust Center ora è nascosto. I visitatori vedranno questo testo quando sarà in vigore e il Trust Center sarà visibile.",
+      "batchHidden": "Diventa pubblico quando il Trust Center è visibile: {{titles}}."
     }
   },
   "ack": {

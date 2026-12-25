@@ -31,6 +31,8 @@ import "./layout/aside-section.css";
 import "./settings-dialog.css";
 import "./person-avatar.css";
 import "./layout/row-facts.css";
+import "./layout/timeline.css";
+import "./layout/record-texts.css";
 import "./forms/markdown.css";
 import "./displayOptions.css";
 import "./people/owner-field.css";

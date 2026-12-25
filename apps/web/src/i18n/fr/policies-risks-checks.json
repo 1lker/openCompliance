@@ -787,7 +787,7 @@
     "effectiveOn": "En vigueur le <date/>",
     "supersededOn": "Remplacée le <date/>",
     "approvalBy": "Approuvée par <person/>",
-    "draftDetails": "Rédigée par <person/> · <date/>",
+    "draftedBy": "Rédigée par <person/>",
     "effectiveFromDate": "En vigueur à partir du <date/>",
     "nextReviewDate": "Prochain examen le <date/>",
     "acknowledgedAt": "Lecture confirmée le <date/>",
@@ -944,7 +944,10 @@
       "waiting": "Absente de la page pour le moment : la révision {{value}} attend d’être publiée",
       "approveWaiting": "Le Trust Center n’affiche pas cette politique pour le moment. Cette révision attendra aussi que quelqu’un la publie.",
       "batchWaiting": "Absentes du Trust Center jusqu’à ce que quelqu’un publie la révision en vigueur : {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Publiée, mais le Trust Center est masqué",
+      "approveHidden": "Le Trust Center est actuellement masqué. Les visiteurs verront ce texte dès qu’il sera en vigueur et que le Trust Center sera visible.",
+      "batchHidden": "Devient public dès que le Trust Center est visible : {{titles}}."
     }
   },
   "ack": {
