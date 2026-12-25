@@ -31,7 +31,7 @@ use crate::{
     attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
     connector_contract::CoverageReason,
-    csv_export::{CRLF, write_row},
+    csv_export::{CRLF, CsvSeparator, write_row},
     errors::{self, conflict, invalid, not_found},
     evidence_documents::names_as_seen_by,
     new_hires::{self, NewHireGap, NewHireRecord},
@@ -1331,6 +1331,7 @@ fn rows_csv(rows: &[PopulationRow]) -> Result<Vec<u8>, AppError> {
             "sampled_by_draw",
             "facts",
         ],
+        CsvSeparator::Comma,
         CRLF,
     )
     .map_err(fail)?;
@@ -1345,6 +1346,7 @@ fn rows_csv(rows: &[PopulationRow]) -> Result<Vec<u8>, AppError> {
                 row.draw_id.as_deref().unwrap_or_default(),
                 &row.facts.to_string(),
             ],
+            CsvSeparator::Comma,
             CRLF,
         )
         .map_err(fail)?;

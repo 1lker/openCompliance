@@ -54,10 +54,7 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
 use open_compliance_connectors::hr_roster;
-use open_compliance_core::{
-    attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
-};
+use open_compliance_core::register_csv_export::{CsvSeparator, RegisterCsv};
 use open_compliance_hr::people_joins::{
     parser::{ScreeningRecord, ScreeningStatus},
     rules::{
@@ -602,6 +599,10 @@ pub struct NewHireExportQuery {
     pub from: Option<NaiveDate>,
     /// People who started on or before this day.
     pub to: Option<NaiveDate>,
+    /// What stands between the cells: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -3884,12 +3885,10 @@ fn evidence_text(step: &NewHireStep) -> String {
 
 /// The new hires of a period as CSV, one row per person and step (one row with no step for a
 /// person without any).
-fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
-    let mut out = CSV_BOM.as_bytes().to_vec();
-    let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    write_row(
-        &mut out,
-        [
+fn render_csv(records: &[NewHireRecord], separator: CsvSeparator) -> Vec<u8> {
+    let mut file = RegisterCsv::new(
+        separator,
+        &[
             "New hire",
             "Email",
             "Department",
@@ -3903,9 +3902,7 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
             "Evidence",
             "Owner",
         ],
-        CRLF,
-    )
-    .map_err(fail)?;
+    );
     for record in records {
         let person = [
             record.person.display_name.clone(),
@@ -3921,7 +3918,7 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
         if record.steps.is_empty() {
             let mut row = person.to_vec();
             row.extend(["No step applies", "", "", "", "", ""].map(str::to_owned));
-            write_row(&mut out, &row, CRLF).map_err(fail)?;
+            file.row(&row);
         }
         for step in &record.steps {
             let mut row = person.to_vec();
@@ -3935,13 +3932,13 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
                 evidence_text(step),
                 step.owner
                     .as_ref()
-                    .map(|owner| owner.display_name.clone())
+                    .map(|owner| owner.name_or_not_set().to_owned())
                     .unwrap_or_default(),
             ]);
-            write_row(&mut out, &row, CRLF).map_err(fail)?;
+            file.row(&row);
         }
     }
-    Ok(out)
+    file.into_bytes()
 }
 
 #[utoipa::path(
@@ -3976,6 +3973,6 @@ pub async fn export(
     Ok(open_compliance_core::attachment::response(
         "text/csv; charset=utf-8",
         &name,
-        render_csv(&records)?,
+        render_csv(&records, query.separator),
     ))
 }

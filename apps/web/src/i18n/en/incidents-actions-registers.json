@@ -375,7 +375,6 @@
   "timelinePages": "Timeline pages",
   "breachAssessment": "Breach assessment",
   "noBreachAssessmentRecordedYet": "No breach assessment recorded yet",
-  "recordAwarenessTimeAffectedDataAndNotification": "Record awareness time, affected data, and notification decisions (GDPR Art. 33–34).",
   "updateAssessment": "Update assessment",
   "approx": "approx. {{approximateDataSubjects}}",
   "approxRecords": "approx. {{approximateRecords}}",
@@ -387,7 +386,6 @@
   "controllerInformed": "Controller informed",
   "notNotifiedYet": "Not notified yet",
   "decision": "Decision",
-  "decider": "Decider",
   "notifiedAt": "Notified at",
   "notificationReference": "Notification reference",
   "phasedUpdateReferences": "Phased update references",
@@ -407,7 +405,6 @@
   "gdprArt34": "GDPR Art. 34",
   "restrictedDecisionReasoningIsRedactedForAudit": "Restricted decision reasoning is redacted for audit review.",
   "affectedPeopleAndData": "Affected people and data",
-  "noAffectedPeopleDataCategoriesConsequencesOr": "No affected people, data categories, consequences, or measures recorded.",
   "likelyConsequences": "Likely consequences",
   "measuresTaken": "Measures taken",
   "authorityNotificationChecklist": "Authority notification checklist",
@@ -2353,5 +2350,7 @@
     "stepReport": "Latest report",
     "stepFix": "Fix recorded",
     "stepVerified": "Fix verified"
-  }
+  },
+  "notifications": "Notifications",
+  "notRecorded": "Not recorded"
 }

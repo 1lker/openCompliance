@@ -640,6 +640,7 @@ pub async fn direct_export(
         query.processing_role,
         query.format,
         cutoff.as_ref(),
+        query.separator,
     )
     .await?;
     store::record_direct_export_event(&mut tx, &member).await?;

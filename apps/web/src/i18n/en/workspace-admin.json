@@ -1713,6 +1713,8 @@
       "remediation_task": "Remediation",
       "exception_decision": "Exception decision",
       "expired_exception": "Expired exception",
+      "policy_exception_decision": "Policy exception decision",
+      "policy_exception_ending": "Policy exception ends soon",
       "policy_acknowledgement": "Policy acknowledgement",
       "finding": "External finding",
       "engagement": "Audit engagement",

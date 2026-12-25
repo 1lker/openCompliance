@@ -7,11 +7,8 @@ use super::{
     Assessment, SafeguardStatus, VersionSummary,
     catalogue::{HipaaSraCatalogue, Safeguard, Threat},
 };
-use crate::{AppError, ErrorCode, control_register::program_risks::RiskLevel};
-use open_compliance_core::{
-    attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
-};
+use crate::control_register::program_risks::RiskLevel;
+use open_compliance_core::register_csv_export::{CsvSeparator, RegisterCsv};
 
 /// The columns of a row.
 const COLUMNS: usize = 15;
@@ -149,10 +146,9 @@ fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; COLUMNS] {
 pub(super) fn render(
     catalogue: &HipaaSraCatalogue,
     assessment: &Assessment,
-) -> Result<Vec<u8>, AppError> {
-    let mut out = CSV_BOM.as_bytes().to_vec();
-    let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    write_row(&mut out, HEADER, CRLF).map_err(fail)?;
+    separator: CsvSeparator,
+) -> Vec<u8> {
+    let mut file = RegisterCsv::new(separator, &HEADER);
     let rows = catalogue
         .safeguards
         .iter()
@@ -164,7 +160,7 @@ pub(super) fn render(
                 .map(|threat| threat_row(threat, assessment)),
         );
     for row in rows {
-        write_row(&mut out, &row, CRLF).map_err(fail)?;
+        file.row(&row);
     }
-    Ok(out)
+    file.into_bytes()
 }

@@ -17,7 +17,7 @@ use crate::{
     AppError, ErrorCode,
     attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
-    csv_export::{LF, write_row},
+    csv_export::{CsvSeparator, LF, write_row},
     errors::{invalid, unprocessable},
     evidence_store::MAX_OBJECT_BYTES,
 };
@@ -210,6 +210,7 @@ pub fn render_export(
     format: ProcessingExportFormat,
     as_of: Option<&str>,
     rows: Vec<ExportActivityRow>,
+    separator: CsvSeparator,
 ) -> Result<RenderedExport, AppError> {
     let mut matching: Vec<ExportActivityRow> = rows
         .into_iter()
@@ -256,10 +257,10 @@ pub fn render_export(
             serde_json::to_vec_pretty(&doc).map_err(|_| export_unavailable())?
         }
         (ProcessingActivityRole::Controller, ProcessingExportFormat::Csv) => {
-            render_controller_csv(&matching).map_err(|_| export_unavailable())?
+            render_controller_csv(&matching, separator).map_err(|_| export_unavailable())?
         }
         (ProcessingActivityRole::Processor, ProcessingExportFormat::Csv) => {
-            render_processor_csv(&matching).map_err(|_| export_unavailable())?
+            render_processor_csv(&matching, separator).map_err(|_| export_unavailable())?
         }
     };
 
@@ -325,7 +326,10 @@ fn into_processor_row(row: ExportActivityRow) -> ProcessorExportRow {
     }
 }
 
-fn render_controller_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
+fn render_controller_csv(
+    rows: &[ExportActivityRow],
+    separator: CsvSeparator,
+) -> io::Result<Vec<u8>> {
     let mut out = CSV_BOM.as_bytes().to_vec();
     write_row(
         &mut out,
@@ -353,6 +357,7 @@ fn render_controller_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
             "dpia_status",
             "revised_at",
         ],
+        separator,
         LF,
     )?;
     for row in rows {
@@ -404,13 +409,17 @@ fn render_controller_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
                 row.dpia_status.as_str(),
                 &revised_at,
             ],
+            separator,
             LF,
         )?;
     }
     Ok(out)
 }
 
-fn render_processor_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
+fn render_processor_csv(
+    rows: &[ExportActivityRow],
+    separator: CsvSeparator,
+) -> io::Result<Vec<u8>> {
     let mut out = CSV_BOM.as_bytes().to_vec();
     write_row(
         &mut out,
@@ -430,6 +439,7 @@ fn render_processor_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
             "last_reviewed_on",
             "revised_at",
         ],
+        separator,
         LF,
     )?;
     for row in rows {
@@ -464,6 +474,7 @@ fn render_processor_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
                 &reviewed,
                 &revised_at,
             ],
+            separator,
             LF,
         )?;
     }
@@ -477,7 +488,10 @@ fn bool_str(value: bool) -> &'static str {
 fn join_vendors(vendors: &[LinkedVendorRef]) -> String {
     vendors
         .iter()
-        .map(|v| format!("{} ({})", v.name, v.country))
+        .map(|v| match &v.country {
+            Some(country) => format!("{} ({country})", v.name),
+            None => v.name.clone(),
+        })
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -535,7 +549,7 @@ mod tests {
             processors: vec![LinkedVendorRef {
                 id: "2".to_owned(),
                 name: "Stripe".to_owned(),
-                country: "Ireland".to_owned(),
+                country: Some("Ireland".to_owned()),
             }],
             third_country_transfers: Some("United States".to_owned()),
             transfer_safeguard: Some("EU Standard Contractual Clauses".to_owned()),
@@ -572,6 +586,7 @@ mod tests {
             ProcessingExportFormat::Json,
             Some("2026-06-15"),
             rows.clone(),
+            CsvSeparator::Comma,
         )
         .unwrap();
         let ctrl_val: serde_json::Value = serde_json::from_slice(&ctrl.bytes).unwrap();
@@ -586,6 +601,7 @@ mod tests {
             ProcessingExportFormat::Json,
             Some("2026-06-15"),
             rows.clone(),
+            CsvSeparator::Comma,
         )
         .unwrap();
         let proc_val: serde_json::Value = serde_json::from_slice(&proc_json.bytes).unwrap();
@@ -605,6 +621,7 @@ mod tests {
             ProcessingExportFormat::Csv,
             Some("2026-06-15"),
             rows,
+            CsvSeparator::Comma,
         )
         .unwrap();
         let csv_text = std::str::from_utf8(&proc_csv.bytes).unwrap();
@@ -624,6 +641,7 @@ mod tests {
             ProcessingExportFormat::Csv,
             None,
             vec![formula],
+            CsvSeparator::Comma,
         )
         .unwrap();
         let csv_text = std::str::from_utf8(&ctrl_csv.bytes).unwrap();

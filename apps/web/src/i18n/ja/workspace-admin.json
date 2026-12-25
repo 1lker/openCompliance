@@ -1713,6 +1713,8 @@
       "remediation_task": "改善対応",
       "exception_decision": "例外の判断",
       "expired_exception": "期限切れの例外",
+      "policy_exception_decision": "方針の例外の判断",
+      "policy_exception_ending": "方針の例外がまもなく終了",
       "policy_acknowledgement": "方針の確認",
       "finding": "外部の指摘事項",
       "engagement": "監査案件",
