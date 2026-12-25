@@ -2,14 +2,13 @@
 //! text as Markdown, titled by its first heading or else by its file name. The pictures of a Word file
 //! are kept with it.
 
-mod docx;
-
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
 use base64::Engine;
+use open_compliance_parsers::control_register::policies::docx;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

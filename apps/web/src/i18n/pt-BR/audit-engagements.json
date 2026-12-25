@@ -1598,6 +1598,11 @@
   "administratorAccounts": "Contas de administrador",
   "acknowledgementRosterOfLabel": "Lista de ciência de {{label}}",
   "administratorAccountsInLabel": "Contas de administrador em {{label}}",
+  "administratorsReadInFull": "Lida por completo em {{date}}",
+  "administratorsNotReadInFull": "Sem leitura completa. A conexão mostra o que falta.",
+  "administratorsNeedRun": "Sem leitura completa desde o início do período. Execute a conexão novamente.",
+  "openDirectoryConnection": "Abrir {{name}}",
+  "noCompleteListOfAdministrators": "Não há lista completa de administradores. Verifique a conexão e execute-a novamente.",
   "requestNumber": "Solicitação R-{{number}}",
   "opensOffboardingRecord": "abre o registro de desligamento",
   "plan": {
@@ -1788,5 +1793,20 @@
   "chooseWhoLeadsTheAuditTeam": "Escolha quem lidera a equipe de auditoria.",
   "theEarlierLeadIsNotTakenOver": "O revisor líder anterior não é trazido. Escolha quem lidera a equipe de auditoria.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "A nova equipe de auditoria lê os textos como estão. Deixe de fora o que ela não deve ver.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Um revisor, um registro selecionado ou uma solicitação da auditoria anterior não está mais disponível. Escolha a auditoria anterior novamente."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Um revisor, um registro selecionado ou uma solicitação da auditoria anterior não está mais disponível. Escolha a auditoria anterior novamente.",
+  "policyExceptions": {
+    "title": "Exceções",
+    "none": "Nenhuma exceção a esta política esteve em vigor durante o período da auditoria.",
+    "person": "Uma pessoa",
+    "thing": "Uma equipe, sistema ou dispositivo",
+    "withheld": "O nome e os motivos não são exibidos porque esta auditoria compartilha apenas cópias com ocultações.",
+    "until": "Até <date/>",
+    "policyRetired": "Política desativada",
+    "ended": "Encerrada antes do prazo",
+    "proposed": "Proposta",
+    "approved": "Aprovada",
+    "count_one": "{{value}} exceção",
+    "count_other": "{{value}} exceções",
+    "count_many": "{{value}} exceções"
+  }
 }

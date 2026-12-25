@@ -1140,14 +1140,14 @@
       "late": "Removed late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "offboarding_checklist": {
       "on_time": "On time",
       "late": "Late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "new_hire": {
       "in_progress": "In progress",

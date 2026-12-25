@@ -1135,6 +1135,7 @@
     "noMatchingGroups": "Nessun gruppo corrispondente",
     "loadMoreGroups": "Carica altri gruppi",
     "selectAllActive": "Seleziona tutte le persone attive",
+    "selectAllLeavesOut": "Esclude auditor e addetti ai test esterni.",
     "selectedAudience": "Destinatari selezionati",
     "initialDistribution": "Distribuzione iniziale",
     "materialRevision": "Revisione sostanziale",

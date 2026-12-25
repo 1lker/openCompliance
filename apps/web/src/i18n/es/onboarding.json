@@ -125,6 +125,7 @@
     "role": "Rol al incorporarse",
     "contributor": "Colaborador",
     "administrator": "Administrador",
+    "administratorAlone": "Para abrir controles y políticas, añada también Responsable de cumplimiento en Miembros.",
     "emailed": "Al terminar, cada persona recibirá por correo un enlace para iniciar sesión.",
     "links": "Al terminar, recibirá un enlace de inicio de sesión para enviárselo a cada persona.",
     "localLinks": "Al terminar, obtendrá un enlace de inicio de sesión para cada persona. Los enlaces solo se abren en este equipo hasta que el servidor tenga una dirección accesible para los demás.",

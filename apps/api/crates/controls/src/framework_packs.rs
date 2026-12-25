@@ -11,7 +11,7 @@ use crate::{
     valid_id,
 };
 
-pub use open_compliance_parsers::framework_packs::{catalogue, format};
+pub use open_compliance_parsers::framework_packs::{catalogue, format, publisher};
 
 pub mod control_tests;
 pub mod crosswalks;
@@ -19,8 +19,8 @@ pub mod editor;
 pub mod families;
 pub mod gaps;
 pub mod packs;
-pub mod publisher;
 pub mod readiness;
+pub mod suggestions;
 
 /// SQL: the requirement aliased `r` is a section, a heading over child requirements that
 /// controls cannot be mapped to: the pack marked it so, or left it unmarked and it is the parent

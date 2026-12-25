@@ -1598,6 +1598,11 @@
   "administratorAccounts": "Comptes administrateurs",
   "acknowledgementRosterOfLabel": "Liste des accusés de lecture de {{label}}",
   "administratorAccountsInLabel": "Comptes administrateurs dans {{label}}",
+  "administratorsReadInFull": "Lecture complète le {{date}}",
+  "administratorsNotReadInFull": "Pas lue en entier. La connexion indique ce qui manque.",
+  "administratorsNeedRun": "Pas de lecture complète depuis le début de la période. Relancez la connexion.",
+  "openDirectoryConnection": "Ouvrir {{name}}",
+  "noCompleteListOfAdministrators": "Liste des administrateurs incomplète. Vérifiez la connexion, puis relancez-la.",
   "requestNumber": "Demande R-{{number}}",
   "opensOffboardingRecord": "ouvre la fiche de départ",
   "plan": {
@@ -1788,5 +1793,20 @@
   "chooseWhoLeadsTheAuditTeam": "Choisissez qui dirige l’équipe d’audit.",
   "theEarlierLeadIsNotTakenOver": "L’examinateur principal précédent n’est pas repris. Choisissez qui dirige l’équipe d’audit.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "La nouvelle équipe d’audit lit les textes tels quels. Écartez ce qu’elle ne doit pas voir.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un examinateur, un enregistrement sélectionné ou une demande de l’audit antérieur n’est plus disponible. Choisissez à nouveau l’audit antérieur."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un examinateur, un enregistrement sélectionné ou une demande de l’audit antérieur n’est plus disponible. Choisissez à nouveau l’audit antérieur.",
+  "policyExceptions": {
+    "title": "Dérogations",
+    "none": "Aucune dérogation à cette politique n’était en vigueur pendant la période d’audit.",
+    "person": "Une personne",
+    "thing": "Une équipe, un système ou un appareil",
+    "withheld": "Le nom et les motifs ne sont pas communiqués, car cette mission ne partage que des copies expurgées.",
+    "until": "Jusqu’au <date/>",
+    "policyRetired": "Politique retirée",
+    "ended": "Interrompue avant terme",
+    "proposed": "Proposée",
+    "approved": "Approuvée",
+    "count_one": "{{value}} dérogation",
+    "count_other": "{{value}} dérogations",
+    "count_many": "{{value}} dérogations"
+  }
 }
