@@ -716,7 +716,6 @@
     "vendorAgreementRenewal": "Renouvellement du contrat fournisseur"
   },
   "automation": {
-    "scopes": "Sélectionnez uniquement les accès nécessaires au script. Jusqu’à {{count}} requêtes par minute. Le jeton ne s’affiche qu’une fois.",
     "read_records": {
       "label": "Lire les fiches",
       "description": "Lister et ouvrir les fiches accessibles, y compris les preuves des résultats de vérification."

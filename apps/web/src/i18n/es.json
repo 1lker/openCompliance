@@ -56,7 +56,6 @@
     "sectionDecision": "Decisión"
   },
   "automation": {
-    "scopes": "Seleccione solo los permisos que necesita este script. Hasta {{count}} solicitudes por minuto. El token se muestra una sola vez.",
     "read_records": {
       "label": "Leer registros",
       "description": "Consultar y abrir los registros a los que tiene acceso, incluidas las evidencias de los resultados de las comprobaciones."

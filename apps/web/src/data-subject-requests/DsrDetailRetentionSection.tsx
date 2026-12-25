@@ -166,6 +166,11 @@ function DsrErasureDrawer({
   const [recordId, setRecordId] = useState("");
   const [legalBasis, setLegalBasis] = useState("");
   const [blockedItems, setBlockedItems] = useState<readonly DsrErasureBlockedItem[]>([]);
+  const heldNotice = useRef<HTMLDivElement>(null);
+  // The answer comes after the button at the end of a long list, so what holds the record is brought into view.
+  useEffect(() => {
+    if (blockedItems.length > 0) heldNotice.current?.scrollIntoView({ block: "start" });
+  }, [blockedItems]);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [waitingForTarget, setWaitingForTarget] = useState(false);
@@ -316,25 +321,6 @@ function DsrErasureDrawer({
       disabledReason={waitingForTarget ? t("dsr.loadingVersions") : undefined}
       error={errorKey ? t(errorKey) : undefined}
     >
-      {blockedItems.length > 0 && (
-        <Banner
-          status="warning"
-          role="status"
-          title={t("dsr.heldRecord")}
-          description={(
-            <Rows aria-label={t("dsr.heldRecord")}>
-              {blockedItems.flatMap((item) => item.blockers.map((held) => ({ ...held, reason: held.reason ?? "" })).map((blocker) => (
-                <ListRow
-                  key={`${item.recordId}:${blocker.kind}:${blocker.id}`}
-                  title={blockerLabel(blocker)}
-                  meta={<Text type="supporting" color="secondary">{blockerReason(blocker)}</Text>}
-                />
-              )))}
-            </Rows>
-          )}
-        />
-      )}
-
       <Selector
         label={t("dsr.evidenceClass")}
         labelTooltip={t("dsr.eraseDescription")}
@@ -361,6 +347,26 @@ function DsrErasureDrawer({
         isDisabled={busy}
         onAccessChange={onAccessChange}
       />
+
+      {blockedItems.length > 0 && (
+        <Banner
+          ref={heldNotice}
+          status="warning"
+          role="status"
+          title={t("dsr.heldRecord")}
+          description={(
+            <Rows aria-label={t("dsr.heldRecord")}>
+              {blockedItems.flatMap((item) => item.blockers.map((held) => ({ ...held, reason: held.reason ?? "" })).map((blocker) => (
+                <ListRow
+                  key={`${item.recordId}:${blocker.kind}:${blocker.id}`}
+                  title={blockerLabel(blocker)}
+                  meta={<Text type="supporting" color="secondary">{blockerReason(blocker)}</Text>}
+                />
+              )))}
+            </Rows>
+          )}
+        />
+      )}
 
       {requiresLegalBasis && (
         <TextArea
