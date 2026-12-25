@@ -56,7 +56,8 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | A part-to-whole picture | `SegmentedBar` (≤ 4 parts) | A pie, a ring on new screens |
 | Results or progress over time | `ResultColumns`, `ProgressTrend` with a `ChartTable` of the same figures | A chart library, a floating tooltip, a gap drawn as zero |
 | A single ratio | `ProgressBar` with `max`, or `StatTile progress` | A ring or donut |
-| History | `TimelineEntry` in `DividerRows` | A table of revisions |
+| History | `TimelineEntry` in `Timeline` | A table of revisions, `DividerRows` |
+| What a record says in words, several parts | `RecordTexts` | Labels stacked over paragraphs |
 | A date / age | `DateText`; `RelativeTime` only in lists read by recency | Raw ISO, a relative phrase standing alone |
 | A person | `Person`, `PersonFact` | A member ID |
 | A value people copy | `Identifier` (Details tabs, receipts), `MachineText` in rows | A `Code` chip in a list row |
@@ -116,7 +117,6 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `ResultActions`, `ResultCard` | `ui/overlay/ResultCard.tsx` | `ResultActions` lays out the buttons of a result, inside its panel or card. `ResultCard` composes the result and its actions for peeks. Use a neutral surface for mixed outcomes. | `test-catalog/LatestFinding.tsx`, `ResultPeek.tsx` | No local colour or button layout. |
 | `PeekBand`, `PeekDetails`, `PeekProperties` | `ui/overlay/ResultCard.tsx` | Separate guidance, longer copy and labelled values below the result. | `test-catalog/TestPeek.tsx` | No nested cards. |
 | `TileGrid`, `Tile`, `StatTile`, `WideTile` | `ui/layout/Grids.tsx` | `Grid columns={{ minWidth: 240, max: 4 }} gap={4}`, two per row below 40rem. Stat tile order: plain label, figure + unit, at most a bar of a real max, at most two non-zero problem facts. Whole tile is the link (chevron) or nothing is. Figures through `formatCount` / `formatFigure`. | 8 / — / 26 / — · WorkspaceOverview, gdpr, iso27001-isms, my-work | No styled `Text` as label or value, no `0 …` facts, no percentage without its count. |
-| `BreakdownTile` | `ui/layout/Grids.tsx` | One share with its parts in one wide tile: the share large, a full-width bar, each part a small meter under a hairline (side by side from 40rem, stacked on a phone) | Three bar-only tiles for one measure |
 | `StackedBar` with `StatLegend` | `ui/layout/HomeCards.tsx` | Counts of one whole inside a card: one bar and, under it, swatch, count and label in equal columns (one column on a phone); every count stays, zero included | A table of labels and numbers in a card |
 | `ProgressFigure` | `ui/layout/Grids.tsx` | A bar with `77% · 24 of 31` under it, in list rows and peeks. | frameworks, peeks | — |
 | `CatalogueCard` | `ui/layout/CatalogueCard.tsx` | One anatomy (DESIGN 4.10): mark, title (one line, medium), meta, badge only if it differs, `⋯`; one action at the bottom right. With `onOpen` the whole card opens the preview (the name is the button, never underlined) and the action stays on top. | framework catalogue | — |
@@ -130,6 +130,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `InlineFacts`, `InlineFact`, `PersonFact` | `ui/layout/InlineFacts.tsx`, `ui/Person.tsx` | Facts on one line, `·` between, wrapping without a leading `·`. | 428 / 172 / 6 · 73 | No hand-built meta lines. |
 | `TitleFacts` | `ui/layout/TitleFacts.tsx` | The two or three facts of a working screen on one line under its title. | access reviews | A strip of labelled columns over a list to work through. |
 | `Region` | `ui/Region.tsx` | A titled part: 18 / 26 semibold title, `gap={3}` to content, on the page itself on every page type, 32 px apart (22 Dec 2026). Keep a visible history heading after intervening content. Use `notice` for a short warning in the heading row and `banner` for a full-width element such as `PageFailure` outside the row inset. | 446 · 89 | Never `Card` + `Heading`. |
+| `AsideSection`, `AsideSections` | `ui/layout/AsideSection.tsx` | A page that repeats the same kind of part several times (the clauses of ISO 27001): heading, state and `Facts` on the left, its rows on a soft surface on the right; one column below 1024 px. | 1 · iso27001-isms | One part on a page: use `Region`. Loose text on the soft surface. |
 | `DetailRegion` | `ui/layout/RecordDetails.tsx` | A record's detail block inside a tab. | 17 · 6 | — |
 | `PendingBox` | `ui/states/PageSkeleton.tsx` | A placeholder for a value that is still being computed. | 6 · 5 | — |
 
@@ -221,7 +222,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `ResultColumns`, `ResultSpark`, `ProgressTrend`, `ProgressTrendGrid`, `ChartTable` | `ui/charts` | Recorded history by day, week or month: result columns, one progress line per framework on its own soft tile, a small picture for a row, and the figures as a table. The plot is a slider whose value is the step read above it. | trends | Empty slot for a gap. No chart library. |
 | `SeverityGrid`, `SeverityCell`, `SeverityLegend` | `ui/layout/SeverityGrid.tsx`, `ui/layout/SeverityCell.tsx` | The only severity tint: empty faintest, low gray, medium warning, high error; dark: empty outlined, medium/high at 40%; both axes named (`columnAxis`, lint); legend in words. | 1 · risk-register | No other severity colour. |
 | `RegisterOverview` | `ui/layout/RegisterOverview.tsx`, `register-overview.css` | What a register adds up to, above its rows: one or two `SegmentedBar` figures on one soft surface, and one button that unfolds the detail behind them. | risk register | One per page; the detail is folded until asked for, and the choice is remembered. |
-| `TimelineEntry` | `ui/layout/TimelineEntry.tsx` | In `DividerRows`, one rail with a node per entry; changes as label beside value, `old → new`. | 15 · 9 | No revision tables. |
+| `TimelineEntry` | `ui/layout/TimelineEntry.tsx` | In `Timeline`, one rail with a round mark per entry; changes as label beside value, `old → new`. | 15 · 9 | No revision tables. |
 | `Stepper`, `Step` (A) | `@astryxdesign/core/Stepper` | 3–6 steps of one or two words; horizontal only (lint); below 40rem `Step 2 of 4 · <name>`; two steps use a subtitle instead. | 6 · 5 | Never `SegmentedControl` for steps. |
 | `PhasePlan` | `ui/layout/PhasePlan.tsx` | A dated plan in phases: one row of bars over name, dates, `PhaseStatusText` and one waiting line from 46rem of its container, a list on one rail below; a phase in progress is filled as far as the server's day, a late one in the danger fill. | 1 · audit engagement | Never a `Stepper` for a dated plan; no tick box for done. |
 | `RelativeTime` | `ui/DateText.tsx` | Only in lists read by recency (Inbox, latest check, latest run): `8 min ago`, `3 h ago`, `2 d ago`, then the date; exact time as title. | 4 · home, inbox, test-catalog | `DateText` everywhere else. |

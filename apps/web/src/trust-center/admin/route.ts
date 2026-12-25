@@ -4,6 +4,7 @@ import type { TrustCenterDocumentFilter } from "../types";
 export const sections = [
   { id: "overview", label: "tabs.overview" },
   { id: "documents", label: "tabs.documents" },
+  { id: "policies", label: "tabs.policies" },
   { id: "subprocessors", label: "vendors.title" },
   { id: "access", label: "requests.title" },
   { id: "branding", label: "tabs.branding" },

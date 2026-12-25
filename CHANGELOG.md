@@ -7,10 +7,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
+  **Export CSV** before.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
   script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- **Trust Center** has a **Policies** tab: publish a policy in force and visitors read it there as a PDF. For each policy
+  you choose whether a new revision goes public when it takes effect, or the policy leaves the page until someone
+  publishes that revision. No policy is public until you publish it. Pages on other sites that already list your
+  published documents list these policies too. Migration `0674_trust_center_policies`
+  ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
@@ -25,6 +32,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a Bitbucket workspace, an Azure DevOps organization or a MongoDB Atlas organization is an invalid answer, not a pass.
   A PagerDuty service or incident, or a CrowdStrike Falcon host or alert, that was read and fails still fails the test when
   the rest of the list could not be read.
+- Notices say more clearly what happened: one about several failed checks names each test once in the email's plain text,
+  Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
+  emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
+  reader's language too.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
@@ -120,6 +131,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
   works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
   ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
+- `scripts/setup.sh` stops a new install on Docker Engine older than 28, the version the guides ask for. An install you
+  have already keeps working and gets a warning.
+- A server installed with a cloud template keeps `/var/lib/opencompliance/settings.env` readable by administrators only,
+  also after an edit.
 - KVKK lists the four principle decisions the Personal Data Protection Board published in 2026: loyalty cards
   (2026/266, to be met by 28 February 2027), biometric time tracking (2026/921), personal data that public bodies
   publish online (2026/1301) and monitoring work email and other work channels (2026/2035). In a workspace that already

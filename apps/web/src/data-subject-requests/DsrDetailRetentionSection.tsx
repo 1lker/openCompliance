@@ -569,7 +569,7 @@ export function DsrDetailRetentionSection({
                   <StatusMark form="progress" label={t("dsr.retainedUntilAnonymized")} />
                 )
               ) : (
-                <StatusMark form="plain" label={t("dsr.activeRequest")} />
+                <StatusMark form="progress" label={t("dsr.activeRequest")} />
               )}
             </MetadataListItem>
             <MetadataListItem label={request.anonymisedAt ? t("dsr.anonymizedBy") : t("dsr.loggedBy")}>

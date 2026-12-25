@@ -14,6 +14,7 @@ import {
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
+import { formatCount } from "../ui/format";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { progressFacts, VersionStateText, versionText } from "./labels";
@@ -47,7 +48,7 @@ function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
         status={<VersionStateText state={assessment.currentVersion.state} />}
         meta={<InlineFacts items={[versionText(assessment.currentVersion.version), ...progressFacts(assessment.currentVersion)]} />}
         columns={[
-          { key: "version", size: "short", content: versionText(assessment.currentVersion.version) },
+          { key: "version", size: "short", content: formatCount(assessment.currentVersion.version) },
           { key: "progress", size: "time", content: <InlineFacts items={progressFacts(assessment.currentVersion)} /> },
         ]}
       />
@@ -93,6 +94,11 @@ function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
             data={assessments}
             idKey="id"
             columns={columns}
+            factHeaders={[
+              { key: "version", label: t("hipaa.version") },
+              { key: "progress", label: t("questionnaires.progress") },
+              { key: "status", label: t("processing.statusLabel") },
+            ]}
             isOneColumnList
           />
         ) : list.data && (

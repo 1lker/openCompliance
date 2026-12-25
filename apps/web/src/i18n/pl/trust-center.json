@@ -102,7 +102,11 @@
     "standards": "Standardy, według których ta organizacja prowadzi swoje kontrole.",
     "unavailable": "Wybrany dokument nie jest już udostępniany na prośbę. Odśwież stronę i spróbuj ponownie.",
     "updated": "Ostatnia aktualizacja",
-    "vendors": "Dostawcy przetwarzający dane w imieniu tej organizacji."
+    "policies": "Polityki",
+    "revision": "Wersja {{value}}",
+    "effective": "Obowiązuje od",
+    "vendors": "Dostawcy przetwarzający dane w imieniu tej organizacji.",
+    "pdf": "PDF"
   },
   "document": {
     "column": {

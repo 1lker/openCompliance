@@ -818,7 +818,7 @@
     "changeStatus": "Status ändern",
     "add": "Schwachstelle hinzufügen",
     "moreActions": "Weitere Aktionen für das Schwachstellenregister",
-    "importCsv": "CSV importieren",
+    "importCsv": "Aus CSV importieren",
     "deadlinePolicy": "Fristenregelung",
     "refreshFailed": "Schwachstellen konnten nicht aktualisiert werden",
     "lastList": "Die zuletzt geladene Liste wird angezeigt.",
@@ -1631,7 +1631,7 @@
     "searchPlaceholder": "Titel, Ticket oder System",
     "period": "Zeitraum",
     "newChange": "Neue Änderung",
-    "importCsv": "CSV importieren",
+    "importCsv": "Aus CSV importieren",
     "registerActions": "Weitere Aktionen für das Änderungsregister",
     "clearFilters": "Filter zurücksetzen",
     "filterChanges": "Änderungen filtern",
@@ -2314,7 +2314,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "{{value}} unzureichend",
     "excepted": "Ausgenommen",
-    "active": "Aktiv"
+    "active": "Aktiv",
+    "say": {
+      "failed_one": "Nicht bestanden: {{value}} von {{total}} Feststellung.",
+      "failed_other": "Nicht bestanden: {{value}} von {{total}} Feststellungen.",
+      "insufficient_one": "Unzureichende Nachweise bei {{value}} von {{total}} Feststellung.",
+      "insufficient_other": "Unzureichende Nachweise bei {{value}} von {{total}} Feststellungen.",
+      "passed_one": "Bestanden: {{value}} von {{total}} Feststellung.",
+      "passed_other": "Bestanden: {{value}} von {{total}} Feststellungen.",
+      "suppressed_one": "Der Bericht unterdrückt {{value}} Feststellung.",
+      "suppressed_other": "Der Bericht unterdrückt {{value}} Feststellungen.",
+      "noFindings": "Der Scan enthält keine Feststellungen.",
+      "noScope": "Was er abdecken sollte, ist nicht festgelegt.",
+      "scopeAssessed": "Er deckt alles ab, was erwartet wurde.",
+      "scopeMissing_one": "Nicht beurteilt: {{value}} von {{total}} erwarteten Eintrag.",
+      "scopeMissing_other": "Nicht beurteilt: {{value}} von {{total}} erwarteten Einträgen."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Auto Scaling-Startkonfigurationen auslesen",

@@ -818,7 +818,7 @@
     "changeStatus": "状態を変更",
     "add": "脆弱性を追加",
     "moreActions": "脆弱性台帳のその他の操作",
-    "importCsv": "CSV をインポート",
+    "importCsv": "CSV からインポート",
     "deadlinePolicy": "期限ポリシー",
     "refreshFailed": "脆弱性を更新できませんでした",
     "lastList": "前回読み込んだ一覧を表示しています。",
@@ -1631,7 +1631,7 @@
     "searchPlaceholder": "タイトル、チケット、システム",
     "period": "期間",
     "newChange": "新しい変更",
-    "importCsv": "CSV をインポート",
+    "importCsv": "CSV からインポート",
     "registerActions": "変更台帳のその他の操作",
     "clearFilters": "フィルターをクリア",
     "filterChanges": "変更を絞り込む",
@@ -2314,7 +2314,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "証拠不足{{value}}件",
     "excepted": "例外扱い",
-    "active": "有効"
+    "active": "有効",
+    "say": {
+      "failed_one": "指摘事項{{total}}件中{{value}}件が不合格です。",
+      "failed_other": "指摘事項{{total}}件中{{value}}件が不合格です。",
+      "insufficient_one": "指摘事項{{total}}件中{{value}}件は証拠が不十分です。",
+      "insufficient_other": "指摘事項{{total}}件中{{value}}件は証拠が不十分です。",
+      "passed_one": "指摘事項{{total}}件中{{value}}件が合格です。",
+      "passed_other": "指摘事項{{total}}件中{{value}}件が合格です。",
+      "suppressed_one": "レポートで{{value}}件が抑制されています。",
+      "suppressed_other": "レポートで{{value}}件が抑制されています。",
+      "noFindings": "このスキャンに指摘事項はありません。",
+      "noScope": "対象とすべき範囲は設定されていません。",
+      "scopeAssessed": "想定した範囲はすべて評価済みです。",
+      "scopeMissing_one": "想定した{{total}}項目のうち{{value}}項目が未評価です。",
+      "scopeMissing_other": "想定した{{total}}項目のうち{{value}}項目が未評価です。"
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Auto Scaling の起動設定を取得",

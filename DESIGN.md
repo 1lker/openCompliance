@@ -50,6 +50,20 @@ Anything else that leaves a screen needs its own question with before and after 
 - **The sections** follow the decision: `Needs work`, then `In place`; or `What changed`, then `Kept with high access`. A row has a mark, a title with one quiet line under it, and at its end the result with its date and at most one button.
 - On the pages that follow, the first section is: a risk's missing treatments, a vendor's overdue review and missing documents, a policy's people who have not acknowledged it, an incident's timeline. Each is designed with its own data before it is built.
 
+## Histories and texts
+
+A page never stacks bare lines of text. What happened goes on a timeline; what the record says goes beside its question.
+
+- **History** is a `Timeline` of `TimelineEntry`, newest first. Each event has a round mark with the sign of what
+  happened, its name in semibold with the state after it, and who and when at the end of that line (under the name on a
+  phone). Its text, or only the fields that changed, stands below. 28 px between two events, 12 inside one.
+- The mark is grey. Green, amber and red are for an event that settled something, asks for care or went against the
+  record: approved, reopened, rejected.
+- At most two facts beside the time. A file, a next date or a third fact is a line under the text.
+- **Texts of a record** (scope, criteria, cause, decision) are `RecordTexts`: the question on the left, the answer beside
+  it at reading size, at most 42rem wide. On a phone the question stands over its answer. A single text needs no label;
+  its section title says what it is.
+
 ## The list
 
 - One proportion bar over the list, with its legend. Pressing a name in the legend filters the list to it, so the bar is both the summary and the filter.
@@ -76,6 +90,7 @@ Pixels, as size / line height. They reach screens through tokens and shared comp
 | Page title, semibold | 28 / 36 | 24 / 32 |
 | Opening sentence, semibold | 24 / 32, in a short panel 22 / 30 | 21 / 28 |
 | Section title, semibold | 17 / 24 | 17 / 24 |
+| Title of a part inside a section, semibold | 15 / 22 | 15 / 22 |
 | Row title, medium | 15 / 22 | 15 / 22 |
 | Second line and facts | 14 and 13 | 14 and 13 |
 | Space between sections | 48 | 40 |
@@ -90,7 +105,8 @@ Text and rows start on the page title's edge; a row's fill reaches 12 past it. P
 ## Colour
 
 - Colour is for a state, the main button and whatever is on. An on state (current tab, applied filter, chosen option, selected row) shows the accent, never grey. The one exception is where you are: the current page in the sidebar and in Settings is a neutral fill.
-- Failed is red, attention orange, passed and connected green, insufficient evidence blue, not started a grey dashed ring. The same result has the same colour on every screen.
+- Failed is red, attention orange, passed and connected green, insufficient evidence blue, not started a grey dashed ring, does not apply a grey slashed ring. The same result has the same colour on every screen.
+- Late reads the same everywhere: while it is open, `Overdue` in red with its due date; once it is over, a quiet chip with a clock and the word, such as `Closed late` ([forms](docs/design/reference/status.md)).
 - Colour is never the only sign: a mark has its own shape and its word.
 - Every colour is a step of a scale in `appearance.tsx`. No hex value in a screen, and no gradient or glow.
 
@@ -110,6 +126,7 @@ These stand until the product owner changes them. The dates are the days of the 
 - **Tabs have one style**: pills, the current one in the accent's tint (18 Dec).
 - **The way back stands in the top row**, before the workspace's name, never above the title (18 Dec).
 - **One thing scrolls** on a page (16 Dec).
+- **Histories are a timeline with a sign per event, and a record's texts stand beside their questions**, on every page (25 Dec).
 - **Evidence > Requests** has no words beside its select-all box (18 Dec).
 - **A window that is no side panel stands in the middle**, both ways, over a dim: dialogs, Settings and the search window. Side panels stay at the side (24 Dec). On a touch screen the search window stands at the top, clear of the keyboard.
 - **A key is flat**: a hairline and no fill, the same everywhere (24 Dec).

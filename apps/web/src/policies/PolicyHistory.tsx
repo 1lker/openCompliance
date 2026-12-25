@@ -3,7 +3,6 @@ import { formatInlineCount, formatInlineDate } from "../i18n/policiesRisksChecks
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +15,6 @@ import { DateText } from "../ui/DateText";
 import {
   Actions,
   ContentStack,
-  DividerRows,
   EmptyState,
   FilterBar,
   FilterFooter,
@@ -27,7 +25,8 @@ import {
   PageFailure,
   Region,
   Rows,
-  TightStack,
+  Timeline,
+  TimelineEntry,
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { truncateMiddle } from "../ui/truncate";
@@ -249,57 +248,48 @@ export default function PolicyHistory({
         {mode === "all" ? (
           <>
             {records.page?.items.length ? (
-              <DividerRows aria-label={t("policies.policyRevisions")}>
+              <Timeline aria-label={t("policies.policyRevisions")}>
                 {records.page.items.map((revision) => (
-                  <Collapsible
+                  <TimelineEntry
                     key={revision.id}
-                    defaultIsOpen={false}
-                    trigger={
-                      <TightStack as="span">
-                        <InlineFacts
-                          tone="body"
-                          items={[
-                            <Text key="rev" as="span" weight="semibold" hasTabularNumbers>
-                              {t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
-                            </Text>,
-                            <PolicyStatus key="status" state={revision.state} />,
-                            revision.publication?.effectiveFrom ? (
-                              <Text key="eff" as="span" type="supporting" color="secondary">
-                                <Trans ns="policies-risks-checks" i18nKey="policies.effectiveOn" components={{ date: <DateText value={revision.publication.effectiveFrom} /> }} />
-                              </Text>
-                            ) : false,
-                          ]}
+                    icon={revision.revision === 1 ? "oc:add" : "oc:draft"}
+                    title={t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
+                    status={<PolicyStatus state={revision.state} />}
+                    at={<DateText value={revision.createdAt} withTime />}
+                    by={[
+                      <Trans key="by" ns="policies-risks-checks" i18nKey="policies.draftedBy" components={{
+                        person: <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi>,
+                      }} />,
+                    ]}
+                    full={(
+                      <ContentStack as="section" aria-label={t("policies.policyRevision", { value: formatInlineCount(revision.revision) })}>
+                        <PolicyRevisionView
+                          revision={revision}
+                          policy={policy}
+                          headingLevel={3}
+                          headingText={revision.title}
+                          showHeading={revision.title !== policy.title}
                         />
-                        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                          <Trans ns="policies-risks-checks" i18nKey="policies.draftDetails" components={{
-                            person: <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi>,
-                            date: <DateText value={revision.createdAt} withTime />,
-                          }} />
-                        </Text>
-                      </TightStack>
-                    }
+                        {revision.publication && onOpenRoster && (
+                          <InlineRow>
+                            <Button
+                              label={t("policies.viewPointInTimeRoster")}
+                              variant="ghost"
+                              onClick={() => onOpenRoster(revision.revision, revision.publication!.effectiveFrom)}
+                            />
+                          </InlineRow>
+                        )}
+                      </ContentStack>
+                    )}
                   >
-                    <ContentStack as="section" aria-label={t("policies.policyRevision", { value: formatInlineCount(revision.revision) })}>
-                      <PolicyRevisionView
-                        revision={revision}
-                        policy={policy}
-                        headingLevel={3}
-                        headingText={revision.title}
-                        showHeading={revision.title !== policy.title}
-                      />
-                      {revision.publication && onOpenRoster && (
-                        <InlineRow>
-                          <Button
-                            label={t("policies.viewPointInTimeRoster")}
-                            variant="ghost"
-                            onClick={() => onOpenRoster(revision.revision, revision.publication!.effectiveFrom)}
-                          />
-                        </InlineRow>
-                      )}
-                    </ContentStack>
-                  </Collapsible>
+                    {revision.publication?.effectiveFrom && (
+                      <Text as="p" color="secondary">
+                        <Trans ns="policies-risks-checks" i18nKey="policies.effectiveOn" components={{ date: <DateText value={revision.publication.effectiveFrom} /> }} />
+                      </Text>
+                    )}
+                  </TimelineEntry>
                 ))}
-              </DividerRows>
+              </Timeline>
             ) : (
               records.page && (
                 <EmptyState
@@ -320,34 +310,26 @@ export default function PolicyHistory({
             {(ownerChanges.page?.items.length || ownerChangeCursor !== null || ownerChanges.status === "error") ? (
               <Region title={t("policies.ownerChanges")} headingId="policy-owner-changes-heading" level={3}>
                 {ownerChanges.page?.items.length ? (
-                  <Rows aria-label={t("policies.policyOwnerChanges")}>
+                  <Timeline aria-label={t("policies.policyOwnerChanges")}>
                     {ownerChanges.page.items.map((change) => (
-                      <ListRow
+                      <TimelineEntry
                         key={change.id}
+                        icon="oc:factOwner"
                         title={t("policies.ownerChanged")}
-                        meta={(
-                          <InlineFacts
-                            items={[
-                              <bdi key="by">{personInSentence(change.changedBy)}</bdi>,
-                              <DateText key="at" value={change.changedAt} withTime />,
-                            ]}
-                          />
-                        )}
-                        body={(
-                          <TightStack>
-                            <Text type="supporting" color="secondary">
-                              <Trans ns="policies-risks-checks" i18nKey={change.handover ? "policies.handedOver" : "policies.ownerChange"}
-                                components={{
-                                  previous: <bdi>{personInSentence(change.previousOwner)}</bdi>,
-                                  next: <bdi>{personInSentence(change.owner)}</bdi>,
-                                }} />
-                            </Text>
-                            {change.handover && <WrittenText>{change.handover.reason}</WrittenText>}
-                          </TightStack>
-                        )}
-                      />
+                        at={<DateText value={change.changedAt} withTime />}
+                        by={[<bdi key="by">{personInSentence(change.changedBy)}</bdi>]}
+                      >
+                        <Text as="p" color="secondary">
+                          <Trans ns="policies-risks-checks" i18nKey={change.handover ? "policies.handedOver" : "policies.ownerChange"}
+                            components={{
+                              previous: <bdi>{personInSentence(change.previousOwner)}</bdi>,
+                              next: <bdi>{personInSentence(change.owner)}</bdi>,
+                            }} />
+                        </Text>
+                        {change.handover && <WrittenText as="p">{change.handover.reason}</WrittenText>}
+                      </TimelineEntry>
                     ))}
-                  </Rows>
+                  </Timeline>
                 ) : null}
                 <HistoryPages
                   kind="owners"

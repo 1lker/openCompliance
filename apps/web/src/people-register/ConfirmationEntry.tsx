@@ -19,10 +19,11 @@ function ConfirmationEnd({ confirmation: { withdrawnAt, withdrawnBy, endsAt } }:
 export function ConfirmationEntry({ confirmation, title }: { confirmation: ListConfirmation; title: string }) {
   return (
     <TimelineEntry
+      icon="oc:evidenceCurrent"
       title={title}
-      meta={[
+      at={<DateText value={confirmation.confirmedAt} />}
+      by={[
         personName(confirmation.confirmedBy),
-        <DateText key="at" value={confirmation.confirmedAt} />,
         <ConfirmationEnd key="end" confirmation={confirmation} />,
       ]}
     >

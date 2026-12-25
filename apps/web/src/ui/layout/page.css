@@ -777,6 +777,18 @@
   letter-spacing: -0.01em;
 }
 
+/* A bare count closes the title's last line instead of taking a line of its own on a phone. */
+.oc-region-title > .oc-region-title-group[data-count] {
+  flex-direction: row;
+  align-items: last baseline;
+  column-gap: var(--spacing-2);
+}
+
+.oc-region-title h3 {
+  font-size: var(--oc-text-row-size);
+  line-height: var(--oc-text-row-leading);
+}
+
 .oc-page-type-connection .oc-page-regions {
   row-gap: var(--spacing-8);
 }
