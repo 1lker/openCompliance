@@ -142,6 +142,17 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
 }
 
 /**
+ * A framework's list of what is missing is left when one of its requirements opens (`missing` leaves the address), so
+ * the requirement's own list search is that list without `missing`. Any other search comes back as it is.
+ */
+export function withoutMissingList(canonicalSearch: string): string {
+  const params = new URLSearchParams(canonicalSearch);
+  if (parseView(canonicalSearch) !== "frameworks" || !params.has("missing") || params.has("requirement")) return canonicalSearch;
+  params.delete("missing");
+  return canonicalViewSearch(`?${params.toString()}`);
+}
+
+/**
  * Produces a deterministic comparison key for a list search string: strips default-equivalent
  * query parameters (`show=active` on `program-scope`, `page=1` on paginated registers,
  * `status=all` on `trust-center`, `status=active` on `processing-activities`,
@@ -164,8 +175,8 @@ export function normalizedSearchKey(search: string): string {
   if (view === "iso27001-isms") deleteDefaultParam(params, "section", "overview");
   if (view === "frameworks") {
     deleteDefaultParam(params, "tab", "requirements");
-    if (params.get("pack") === ISO27001_PACK_ID && !hasFrameworkRequirementTreeParam(params)) {
-      deleteDefaultParam(params, "section", "overview");
+    if (params.get("pack") === ISO27001_PACK_ID) {
+      deleteDefaultParam(params, "section", hasFrameworkRequirementTreeParam(params) ? "requirements" : "overview");
     }
   }
   if (view === "vendors") deleteDefaultParam(params, "list", "all");

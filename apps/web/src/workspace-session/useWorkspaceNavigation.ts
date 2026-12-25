@@ -47,6 +47,7 @@ import {
   normalizedSearchKey,
   readPeekOrigin,
   samePathname,
+  withoutMissingList,
   writePeekOrigin,
 } from "./peekHistory";
 import {
@@ -601,7 +602,7 @@ export function useWorkspaceNavigation(
         !replace
         // A mapped control opens over a requirement. Closing it must return to that exact requirement.
         && (!prevInfo.hasPeek || (parseView(prevSearch) === "frameworks" && new URLSearchParams(prevSearch).has("requirement")))
-        && normalizedSearchKey(prevSearch) === normalizedSearchKey(targetInfo.listSearch)
+        && normalizedSearchKey(withoutMissingList(prevSearch)) === normalizedSearchKey(targetInfo.listSearch)
       ) {
         // Store the exact prior list search so unwind settles cleanly on popstate.
         pendingPeekOriginRef.current = { pathname: targetUrl.pathname, key: targetKey, origin: prevSearch };
