@@ -622,8 +622,6 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                     ));
                                     continue;
                                 }
-                                // It is judged also when EC2 doesn't list it as running.
-                                judged = judged.saturating_add(1);
                                 ec2_coverage_by_id.entry(norm_id).or_default().push(res);
                             }
                             Some("eks") => {
@@ -783,6 +781,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 == CoverageHealth::Unhealthy
                             {
                                 let meta = format_coverage_metadata(entry);
+                                judged = judged.saturating_add(1);
                                 failures.push(Failure::regional("ec2-instance", region, &entry.resource_id, format!(
                                     "EC2 instance {} (exposure unclassified) reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
                                     entry.resource_id
@@ -800,6 +799,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                             if classify_coverage_health(entry.coverage_status.as_deref())
                                 == CoverageHealth::Unhealthy
                             {
+                                judged = judged.saturating_add(1);
                                 failures.push(Failure::regional("ec2-instance", region, &entry.resource_id, format!(
                                     "EC2 instance {} (exposure unread) reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
                                     entry.resource_id

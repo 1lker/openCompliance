@@ -82,7 +82,8 @@ pub struct LeftOutAsset {
     pub event_id: i64,
     /// What the test left out along with it and would otherwise fail on, such as a server's volume.
     pub parts: Vec<String>,
-    /// Whether the test judged no single resource in this run, so what it failed on is the service.
+    /// Whether the test judged no single resource in this run while this one was in use, so that what
+    /// it found is about the service this one uses.
     pub alone: bool,
 }
 

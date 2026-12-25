@@ -2526,6 +2526,23 @@ async fn a_server_a_function_and_a_cluster_left_out() {
             server.running = false;
         }
     }
+    // GuardDuty may still list a stopped server, which leaves nothing to judge: neither a pass nor
+    // a run that judged the services a left-out one needs.
+    let mut stopped = fake.ec2_instances[&key()].as_ref().unwrap().items[0].clone();
+    stopped.id = "i-0ccc3333dddd4444e".to_owned();
+    add(&mut fake.ec2_instances, key(), stopped);
+    for page in fake.guardduty_coverage.values_mut().flatten() {
+        page.items.retain(|row| row.resource_id == TRIAL);
+        if let Some(mut row) = page.items.first().cloned() {
+            row.resource_id = "i-0ccc3333dddd4444e".to_owned();
+            page.items.push(row);
+        }
+    }
+    fake.left_out = Arc::new(LeftOut::new(decisions[..1].to_vec()));
+    let rule = rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE;
+    let idle = evaluated_in(&fake, rule, &here).await;
+    assert_eq!(idle.outcome, Outcome::NotApplicable, "{}", details(&idle));
+    assert!(!fake.left_out.recorded(rule.id)[0].alone);
     let trial = fake.left_out.of(rules::SSM_OS_VERSION_AND_EOL.id)[0].clone();
     fake.managed_instances.clear();
     fake.managed_instances.insert(key(), page(Vec::new()));
@@ -4258,8 +4275,12 @@ mod lease {
             assert!(over, "{status}");
             if status == "not_applicable" {
                 // One that left out no more than the failed run ends a failure of the service only,
-                // where that run judged no single resource.
-                for alone in [false, true] {
+                // where that run judged no single resource and this one judged the service again.
+                for (alone, judged, over) in [
+                    (false, true, false),
+                    (true, false, false),
+                    (true, true, true),
+                ] {
                     let mut same = pool.begin().await.unwrap();
                     sqlx::query(
                         "INSERT INTO connector_check_left_out
@@ -4274,6 +4295,16 @@ mod lease {
                     .execute(&mut *same)
                     .await
                     .unwrap();
+                    sqlx::query(
+                        "UPDATE connector_check_left_out SET alone = $3
+                         WHERE (workspace_id, check_id) = ($1, $2)",
+                    )
+                    .bind(workspace)
+                    .bind(&run.0)
+                    .bind(judged)
+                    .execute(&mut *same)
+                    .await
+                    .unwrap();
                     let ended: (bool, bool) = sqlx::query_as(
                         "SELECT connector_check_over($1, $2),
                                 connector_check_fixed_by($1, $2) IS NULL",
@@ -4283,7 +4314,7 @@ mod lease {
                     .fetch_one(&mut *same)
                     .await
                     .unwrap();
-                    assert_eq!(ended, (alone, true));
+                    assert_eq!(ended, (over, true));
                 }
             }
         }

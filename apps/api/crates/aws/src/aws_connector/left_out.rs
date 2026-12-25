@@ -86,6 +86,8 @@ pub(crate) struct LeftOut {
     met: Mutex<BTreeMap<(&'static str, usize), BTreeSet<String>>>,
     /// Rule IDs of the tests that judged no single resource.
     alone: Mutex<BTreeSet<&'static str>>,
+    /// The positions of the servers that are stopped: a test does not judge the services they need.
+    stopped: Mutex<BTreeSet<usize>>,
 }
 
 /// A run in which nothing is left out.
@@ -93,6 +95,7 @@ pub(crate) static NOTHING: LeftOut = LeftOut {
     resources: Vec::new(),
     met: Mutex::new(BTreeMap::new()),
     alone: Mutex::new(BTreeSet::new()),
+    stopped: Mutex::new(BTreeSet::new()),
 };
 
 impl LeftOut {
@@ -101,6 +104,7 @@ impl LeftOut {
             resources,
             met: Mutex::default(),
             alone: Mutex::default(),
+            stopped: Mutex::default(),
         }
     }
 
@@ -190,7 +194,8 @@ impl LeftOut {
 
     /// Whether the test `rule` left something out and `judged`, the number of single resources it
     /// judged in the whole run, is none: then it has nothing to pass on, and what it fails on is a
-    /// service. Its record keeps that. `judged` counts every resource a failure can name.
+    /// service. Its record keeps that. `judged` counts every resource a failure can name, but not
+    /// a part of a service, such as a detector or an association.
     pub(crate) fn nothing_left(&self, rule: RuleIdentity, judged: usize) -> bool {
         let alone = judged == 0 && !self.of(rule.id).is_empty();
         if alone {
@@ -200,6 +205,18 @@ impl LeftOut {
                 .insert(rule.id);
         }
         alone
+    }
+
+    /// Notes that a left-out server is stopped.
+    pub(crate) fn stopped(&self, region: &str, id: &str) {
+        self.stopped
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(
+                self.resources
+                    .iter()
+                    .position(|resource| resource.is(SERVERS, region, id)),
+            );
     }
 
     /// Every resource the run leaves out wherever it meets it.
@@ -222,6 +239,7 @@ impl LeftOut {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(rule);
+        let stopped = self.stopped.lock().unwrap_or_else(PoisonError::into_inner);
         self.met
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -231,7 +249,7 @@ impl LeftOut {
                 asset_id: self.resources[*position].asset_id,
                 event_id: self.resources[*position].event_id,
                 parts: parts.iter().cloned().collect(),
-                alone,
+                alone: alone && !stopped.contains(position),
             })
             .collect()
     }

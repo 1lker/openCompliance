@@ -4,8 +4,9 @@
 ALTER TABLE connector_check_left_out ADD COLUMN parts jsonb NOT NULL DEFAULT '[]'
     CHECK (jsonb_typeof(parts) = 'array');
 
--- Whether the run tested no single resource because of what it left out. What it failed on is then
--- the service itself, such as monitoring that is off while only left-out servers run.
+-- Whether the run tested no single resource because of what it left out, while this one was in use. A
+-- run in which it was judged the service the resource uses. What it failed on is then the service,
+-- such as monitoring that is off while only left-out servers run. A stopped server is not in use.
 ALTER TABLE connector_check_left_out ADD COLUMN alone boolean NOT NULL DEFAULT false;
 
 -- As in 0669, and a run that left out a part which the run `earlier` did not leave out left out more.
@@ -23,15 +24,19 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
 $$;
 
 -- Whether a run that is not applicable ends an earlier failure: it left out more than the failed run
--- did, or the failure was about a service, which is in order now, and only left-out resources use it.
--- A failure of a single resource stays open, since the run may only have missed that resource.
+-- did, or the failure was about a service that only left-out resources used, and the run judged the
+-- service again for each of them that AWS still lists. A failure of a single resource stays open,
+-- since the run may only have missed that resource, and so does one of a service not judged again.
 CREATE FUNCTION connector_check_ended_without_test(p_workspace text, p_run text, p_failure text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT connector_check_leaves_out_more(p_workspace, p_run, p_failure)
-        OR (EXISTS (SELECT 1 FROM connector_check_left_out
-                    WHERE (workspace_id, check_id) = (p_workspace, p_failure) AND alone AND NOT gone)
-            AND EXISTS (SELECT 1 FROM connector_check_left_out
-                        WHERE (workspace_id, check_id) = (p_workspace, p_run) AND NOT gone))
+        OR (SELECT COALESCE(bool_and(COALESCE(later.alone OR later.gone, false))
+                            AND bool_or(later.alone), false)
+            FROM connector_check_left_out failed
+            LEFT JOIN connector_check_left_out later
+              ON (later.workspace_id, later.check_id, later.asset_id)
+               = (p_workspace, p_run, failed.asset_id)
+            WHERE (failed.workspace_id, failed.check_id) = (p_workspace, p_failure) AND failed.alone)
 $$;
 
 -- As in 0666, but with `connector_check_ended_without_test`. Such a run is still no proof

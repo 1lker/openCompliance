@@ -137,6 +137,9 @@ pub(crate) async fn read_ec2_instances<S: Source>(
                     source
                         .left_out()
                         .meet(rules, (left_out::SERVERS, region), &server.id, None);
+                if server.left_out && !server.running {
+                    source.left_out().stopped(region, &server.id);
+                }
             }
             listed
         });
