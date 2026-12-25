@@ -205,8 +205,9 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
           {fact(
             "outcome",
             f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"),
-            // Until the version is approved, the sentence above calls it proposed, and so does its label.
-            f.outcome && (row.awaitingApproval || f.status !== "approved") ? t("assessment.opening.proposedDecision") : undefined,
+            // Until the version is approved, the sentence above calls it proposed, and so does its label. A record from
+            // before the full form holds a decision that was made.
+            f.outcome && !row.legacy && (row.awaitingApproval || f.status !== "approved") ? t("assessment.opening.proposedDecision") : undefined,
           )}
           {fact("conclusion")}
           {fact("residualRisk")}
