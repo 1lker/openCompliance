@@ -76,6 +76,7 @@ Pixels, as size / line height. They reach screens through tokens and shared comp
 | Page title, semibold | 28 / 36 | 24 / 32 |
 | Opening sentence, semibold | 24 / 32, in a short panel 22 / 30 | 21 / 28 |
 | Section title, semibold | 17 / 24 | 17 / 24 |
+| Title of a part inside a section, semibold | 15 / 22 | 15 / 22 |
 | Row title, medium | 15 / 22 | 15 / 22 |
 | Second line and facts | 14 and 13 | 14 and 13 |
 | Space between sections | 48 | 40 |
@@ -90,7 +91,8 @@ Text and rows start on the page title's edge; a row's fill reaches 12 past it. P
 ## Colour
 
 - Colour is for a state, the main button and whatever is on. An on state (current tab, applied filter, chosen option, selected row) shows the accent, never grey. The one exception is where you are: the current page in the sidebar and in Settings is a neutral fill.
-- Failed is red, attention orange, passed and connected green, insufficient evidence blue, not started a grey dashed ring. The same result has the same colour on every screen.
+- Failed is red, attention orange, passed and connected green, insufficient evidence blue, not started a grey dashed ring, does not apply a grey slashed ring. The same result has the same colour on every screen.
+- Late reads the same everywhere: while it is open, `Overdue` in red with its due date; once it is over, a quiet chip with a clock and the word, such as `Closed late` ([forms](docs/design/reference/status.md)).
 - Colour is never the only sign: a mark has its own shape and its word.
 - Every colour is a step of a scale in `appearance.tsx`. No hex value in a screen, and no gradient or glow.
 

@@ -68276,7 +68276,7 @@
           {
             "name": "standing",
             "in": "query",
-            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "description": "`all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -68284,6 +68284,7 @@
               "enum": [
                 "all",
                 "attention",
+                "partly_reported",
                 "not_reported",
                 "meets",
                 "unassigned"
@@ -115588,7 +115589,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an Anthropic organization configured."
+            "description": "Whether this workspace has an Anthropic organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and Admin API key\nit saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -128840,7 +128841,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Clerk instance configured."
+            "description": "Whether this workspace has a Clerk instance configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the instance ID and secret key it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -141563,6 +141564,15 @@
           "other"
         ]
       },
+      "DeviceSetting": {
+        "type": "string",
+        "description": "A security setting beside disk encryption that some device managers state about a device.",
+        "enum": [
+          "screen_lock",
+          "firewall",
+          "antivirus"
+        ]
+      },
       "DeviceSource": {
         "type": "object",
         "description": "A connected device manager and when it last read its devices.",
@@ -141594,6 +141604,7 @@
         "enum": [
           "meets",
           "attention",
+          "partly_reported",
           "not_reported"
         ]
       },
@@ -141604,6 +141615,7 @@
           "total",
           "meets",
           "attention",
+          "partlyReported",
           "notReported",
           "unassigned"
         ],
@@ -141617,6 +141629,10 @@
             "format": "int64"
           },
           "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partlyReported": {
             "type": "integer",
             "format": "int64"
           },
@@ -145414,7 +145430,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Doppler workplace configured."
+            "description": "Whether this workspace has a Doppler workplace configured: in the deployment settings or,\non a server that hosts several workspaces, with the workplace ID and tokens it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -170267,6 +170283,13 @@
               }
             ]
           },
+          "protections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemProtection"
+            },
+            "description": "Firewall and antivirus of each computer. No test judges them; the device register shows\nthem. Empty when System Insights is not readable and in receipts recorded before they were read."
+          },
           "providerId": {
             "type": [
               "string",
@@ -170613,6 +170636,41 @@
               "boolean",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudSystemProtection": {
+        "type": "object",
+        "description": "What System Insights reports of one computer's firewall and antivirus: on a Mac the application\nfirewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says\n(`GET /api/v2/systeminsights/windows_security_center`).",
+        "required": [
+          "systemId",
+          "firewall",
+          "antivirus",
+          "collectionTime"
+        ],
+        "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the JumpCloud agent collected these values, as JumpCloud wrote it."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "systemId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -185994,7 +186052,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an OpenAI organization configured."
+            "description": "Whether this workspace has an OpenAI organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and admin key it\nsaved."
           },
           "disconnected": {
             "type": "boolean",
@@ -195545,10 +195603,21 @@
           "owner",
           "userNamed",
           "diskEncrypted",
+          "screenLock",
+          "firewall",
+          "antivirus",
+          "outdated",
           "standing",
           "sourceComplete"
         ],
         "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether an antivirus is in place as required; false also when it is out of date."
+          },
           "deviceId": {
             "type": "string",
             "description": "The device manager's own ID for the device."
@@ -195559,6 +195628,12 @@
               "null"
             ],
             "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "lastSeenAt": {
             "type": [
@@ -195579,6 +195654,13 @@
               "null"
             ]
           },
+          "outdated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the device reported them before the operator's window."
+          },
           "owner": {
             "oneOf": [
               {
@@ -195595,6 +195677,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "screenLock": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the device locks itself after inactivity as its device manager requires; false also\nwhen it locks later than required. Null when the manager does not state it or has not seen the\ndevice within the operator's window. The same holds for the next two."
           },
           "serialNumber": {
             "type": [
@@ -204419,6 +204508,17 @@
           "failedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "findingDetail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskFinding",
+                "description": "What the external finding is about, read through the task by the member who owns it while the\ntask is open; absent for everyone else, in lists and on other sources."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fixDocument": {
             "oneOf": [
@@ -223177,6 +223277,35 @@
           "insufficient_evidence",
           "not_applicable"
         ]
+      },
+      "TaskFinding": {
+        "type": "object",
+        "description": "The external finding a task names, as its assignee reads it on the task. It holds no report\nfile and no reference to one: those stay on the finding.",
+        "required": [
+          "scope",
+          "reportSummary",
+          "assessedOn"
+        ],
+        "properties": {
+          "assessedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the assessment the newest report describes; absent before the first one."
+          },
+          "reportSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The summary of the newest report; absent before the first one."
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
       },
       "TaskObservation": {
         "type": "object",

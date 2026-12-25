@@ -47,7 +47,9 @@ impl Inventory for Configs {
                 }};
             }
             Ok(match provider {
+                Provider::Anthropic => account!(anthropic),
                 Provider::Cloudflare => account!(cloudflare),
+                Provider::Doppler => account!(doppler),
                 Provider::Netlify => account!(netlify),
                 Provider::Supabase => account!(supabase),
                 Provider::Vercel => account!(vercel),
@@ -116,8 +118,6 @@ impl Configs {
             Provider::Sentry => bound!(sentry).target().to_owned(),
             Provider::Notion => bound!(notion).target().to_owned(),
             Provider::Zendesk => bound!(zendesk).target().to_owned(),
-            Provider::Anthropic => bound!(anthropic).target().to_owned(),
-            Provider::Doppler => bound!(doppler).target().to_owned(),
             Provider::Knowbe4 => bound!(knowbe4).base_url().to_owned(),
             Provider::Onepassword => bound!(onepassword).account_id().to_owned(),
             Provider::Snowflake => bound!(snowflake).account().to_owned(),

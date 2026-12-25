@@ -18354,7 +18354,11 @@ export interface components {
         };
         AnthropicConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has an Anthropic organization configured. */
+            /**
+             * @description Whether this workspace has an Anthropic organization configured: in the deployment settings
+             *     or, on a server that hosts several workspaces, with the organization ID and Admin API key
+             *     it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -22265,7 +22269,10 @@ export interface components {
         };
         ClerkConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Clerk instance configured. */
+            /**
+             * @description Whether this workspace has a Clerk instance configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the instance ID and secret key it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -26245,6 +26252,11 @@ export interface components {
          * @enum {string}
          */
         DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
+        /**
+         * @description A security setting beside disk encryption that some device managers state about a device.
+         * @enum {string}
+         */
+        DeviceSetting: "screen_lock" | "firewall" | "antivirus";
         /** @description A connected device manager and when it last read its devices. */
         DeviceSource: {
             /** Format: date-time */
@@ -26257,7 +26269,7 @@ export interface components {
          * @description Where a device stands on the security settings its device manager reports.
          * @enum {string}
          */
-        DeviceStanding: "meets" | "attention" | "not_reported";
+        DeviceStanding: "meets" | "attention" | "partly_reported" | "not_reported";
         /** @description Counts over every device of the register, before any filter. */
         DeviceSummary: {
             /** Format: int64 */
@@ -26266,6 +26278,8 @@ export interface components {
             meets: number;
             /** Format: int64 */
             notReported: number;
+            /** Format: int64 */
+            partlyReported: number;
             /** Format: int64 */
             total: number;
             /** Format: int64 */
@@ -27199,7 +27213,10 @@ export interface components {
         };
         DopplerConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Doppler workplace configured. */
+            /**
+             * @description Whether this workspace has a Doppler workplace configured: in the deployment settings or,
+             *     on a server that hosts several workspaces, with the workplace ID and tokens it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -34231,6 +34248,11 @@ export interface components {
             orgName: string;
             organization: components["schemas"]["JumpcloudOrganization"] | null;
             organizationError: components["schemas"]["JumpcloudSourceError"] | null;
+            /**
+             * @description Firewall and antivirus of each computer. No test judges them; the device register shows
+             *     them. Empty when System Insights is not readable and in receipts recorded before they were read.
+             */
+            protections?: components["schemas"]["JumpcloudSystemProtection"][];
             providerId: string | null;
             /** Format: date-time */
             startedAt: string;
@@ -34342,6 +34364,18 @@ export interface components {
         JumpcloudSystemFde: {
             active: boolean | null;
             keyPresent: boolean | null;
+        };
+        /**
+         * @description What System Insights reports of one computer's firewall and antivirus: on a Mac the application
+         *     firewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says
+         *     (`GET /api/v2/systeminsights/windows_security_center`).
+         */
+        JumpcloudSystemProtection: {
+            antivirus: boolean | null;
+            /** @description When the JumpCloud agent collected these values, as JumpCloud wrote it. */
+            collectionTime: string | null;
+            firewall: boolean | null;
+            systemId: string;
         };
         /** @description One system user returned by `GET /api/systemusers` (no secret or credential fields). */
         JumpcloudSystemUser: {
@@ -38726,7 +38760,11 @@ export interface components {
         };
         OpenaiConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has an OpenAI organization configured. */
+            /**
+             * @description Whether this workspace has an OpenAI organization configured: in the deployment settings
+             *     or, on a server that hosts several workspaces, with the organization ID and admin key it
+             *     saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -41631,6 +41669,8 @@ export interface components {
         };
         /** @description One managed device with what its device manager reports. */
         PostureDevice: {
+            /** @description Whether an antivirus is in place as required; false also when it is out of date. */
+            antivirus: boolean | null;
             /** @description The device manager's own ID for the device. */
             deviceId: string;
             /**
@@ -41638,13 +41678,22 @@ export interface components {
              *     the device (not seen within the operator's window, out of scope, or not reported).
              */
             diskEncrypted: boolean | null;
+            firewall: boolean | null;
             /** Format: date-time */
             lastSeenAt: string | null;
             name: string | null;
             osVersion: string | null;
+            /** @description The settings that are null because the device reported them before the operator's window. */
+            outdated: components["schemas"]["DeviceSetting"][];
             owner: components["schemas"]["DeviceOwner"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];
+            /**
+             * @description Whether the device locks itself after inactivity as its device manager requires; false also
+             *     when it locks later than required. Null when the manager does not state it or has not seen the
+             *     device within the operator's window. The same holds for the next two.
+             */
+            screenLock: boolean | null;
             serialNumber: string | null;
             /** @description The device manager, as operators name it. */
             source: string;
@@ -44258,6 +44307,7 @@ export interface components {
             dueReason?: string | null;
             /** Format: date-time */
             failedAt: string;
+            findingDetail?: components["schemas"]["TaskFinding"] | null;
             fixDocument?: components["schemas"]["FixDocument"] | null;
             /**
              * Format: date-time
@@ -49785,6 +49835,20 @@ export interface components {
          * @enum {string}
          */
         TaskCheckResult: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /**
+         * @description The external finding a task names, as its assignee reads it on the task. It holds no report
+         *     file and no reference to one: those stay on the finding.
+         */
+        TaskFinding: {
+            /**
+             * Format: date
+             * @description The day of the assessment the newest report describes; absent before the first one.
+             */
+            assessedOn: string | null;
+            /** @description The summary of the newest report; absent before the first one. */
+            reportSummary: string | null;
+            scope: string;
+        };
         TaskObservation: {
             detail: string;
             label: string;
@@ -109107,8 +109171,8 @@ export interface operations {
             query?: {
                 /** @description Search a device name, serial number, OS version, or its person's name or email. */
                 q?: string;
-                /** @description `all` (default), `attention`, `not_reported`, `meets` or `unassigned`. */
-                standing?: "all" | "attention" | "not_reported" | "meets" | "unassigned";
+                /** @description `all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`. */
+                standing?: "all" | "attention" | "partly_reported" | "not_reported" | "meets" | "unassigned";
                 /** @description Only the devices of this directory person. */
                 person?: string;
                 /** @description 1-based page of up to 50 devices. */
