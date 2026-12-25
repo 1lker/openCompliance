@@ -17590,6 +17590,8 @@ export interface components {
              *     again.
              */
             needsOtherDecision: boolean;
+            /** @description The members who may sign the open review off. Empty for a viewer who reads only a part of the review. */
+            nextSigners: components["schemas"]["PersonRef"][];
             /**
              * @description Whether everybody who may sign the open review off took part in it, so that the signed-off
              *     review will say so. The same for every viewer.

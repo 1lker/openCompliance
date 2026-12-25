@@ -54,6 +54,11 @@ export function systemName(provider: string): string {
 }
 
 /** Names as the reader's language lists them ("GitHub, Slack, and AWS"). */
+/** `Ada, Can or Deniz`. */
+export function orText(items: string[]): string {
+  return new Intl.ListFormat(i18n.language, { type: "disjunction" }).format(items);
+}
+
 export function listText(items: string[]): string {
   return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);
 }

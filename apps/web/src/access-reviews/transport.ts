@@ -39,6 +39,8 @@ export type AccessReviewDetail = {
   /** Everybody who may still sign the open review off took part in it. */
   participantSigns: boolean;
   /** Program managers who could have signed instead of somebody who took part, but lost the role while it was open. */
+  /** The members who may sign the open review off; empty for a reader of only a part of it. */
+  nextSigners: components["schemas"]["PersonRef"][];
   formerManagers: AccessReviewFormerManager[];
   /** Where program management added the signed-off review as evidence, and the control to offer first. */
   evidence: AccessReviewEvidence | null;
@@ -58,7 +60,7 @@ function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
 }
 
-function isPerson(value: unknown) {
+function isPerson(value: unknown): value is components["schemas"]["PersonRef"] {
   return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
 }
 
@@ -154,17 +156,18 @@ function isEvidence(value: unknown): value is AccessReviewEvidence {
 
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
   const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, needsOtherDecision,
-    participantSigns, formerManagers, evidence, suggestedControl } = payload;
+    participantSigns, nextSigners, formerManagers, evidence, suggestedControl } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
     || !(latestDecisionAt === null || isTimestamp(latestDecisionAt))
     || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof signsAsParticipant !== "boolean"
     || typeof lacksSigner !== "boolean" || typeof needsOtherDecision !== "boolean" || typeof participantSigns !== "boolean"
+    || !Array.isArray(nextSigners) || !nextSigners.every(isPerson)
     || !Array.isArray(formerManagers) || !formerManagers.every(isFormerManager)
     || (evidence !== null && !isEvidence(evidence)) || (suggestedControl !== null && !isControl(suggestedControl))) {
     throw new Error("Invalid access review");
   }
   return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, needsOtherDecision,
-    participantSigns, formerManagers, evidence, suggestedControl };
+    participantSigns, nextSigners, formerManagers, evidence, suggestedControl };
 }
 
 type System = components["schemas"]["AccountSource"];
