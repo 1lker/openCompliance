@@ -2050,7 +2050,7 @@
     "loadRuleFailed": "No se pudo cargar esta regla.",
     "loadingRule": "Cargando regla personalizada",
     "retireTitle": "¿Retirar {{title}}?",
-    "retireHint": "Los scripts ya no podrán comunicar resultados. Los anteriores se conservan.",
+    "retireHint": "Los scripts ya no podrán comunicar resultados ni se esperarán. Los anteriores se conservan.",
     "retire": "Retirar regla",
     "result": "Resultado",
     "subject": "Objetivo",

@@ -6529,7 +6529,7 @@
       "jira": "Crie um token apenas com os escopos read:jira-work e write:jira-work."
     },
     "names": "Incluir nomes e detalhes que podem identificar pessoas",
-    "namesHint": "Qualquer pessoa que possa abrir o ticket no {{name}} verá esses dados.",
+    "namesHint": "Qualquer pessoa que possa abrir o ticket no {{name}} verá esses dados. Sem marcar, ele informa só a quantidade.",
     "namesEdited": "Você alterou esta parte do texto; edite os nomes nela.",
     "statusLastRead": "Última leitura do status",
     "another": "Abrir outro ticket mesmo assim",

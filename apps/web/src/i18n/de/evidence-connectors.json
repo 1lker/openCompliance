@@ -6398,7 +6398,7 @@
       "jira": "Erstellen Sie ein Token nur mit den Berechtigungen read:jira-work und write:jira-work."
     },
     "names": "Namen und Angaben aufnehmen, die Personen erkennbar machen können",
-    "namesHint": "Alle, die das Ticket in {{name}} öffnen können, sehen sie.",
+    "namesHint": "Alle, die das Ticket in {{name}} öffnen können, sehen sie. Ohne Häkchen steht dort nur die Anzahl.",
     "namesEdited": "Sie haben diesen Teil des Textes geändert. Bearbeiten Sie die Namen dort.",
     "statusLastRead": "Status zuletzt gelesen",
     "another": "Trotzdem ein weiteres Ticket öffnen",

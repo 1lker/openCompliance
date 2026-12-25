@@ -2047,7 +2047,7 @@
     "loadRuleFailed": "Impossible de charger cette règle.",
     "loadingRule": "Chargement de la règle personnalisée",
     "retireTitle": "Retirer {{title}} ?",
-    "retireHint": "Les scripts ne pourront plus transmettre de résultats. Les anciens sont conservés.",
+    "retireHint": "Les scripts ne pourront plus transmettre de résultats et aucun ne sera attendu. Les anciens sont conservés.",
     "retire": "Retirer la règle",
     "result": "Résultat",
     "subject": "Objet",

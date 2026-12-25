@@ -1968,7 +1968,7 @@
     "loadRuleFailed": "Kan deze regel niet laden.",
     "loadingRule": "Eigen regel laden",
     "retireTitle": "{{title}} uitfaseren?",
-    "retireHint": "Scripts kunnen geen resultaten meer melden. Eerdere resultaten blijven.",
+    "retireHint": "Scripts kunnen geen resultaten meer melden en er worden er geen verwacht. Eerdere resultaten blijven.",
     "retire": "Regel uitfaseren",
     "result": "Resultaat",
     "subject": "Onderwerp",

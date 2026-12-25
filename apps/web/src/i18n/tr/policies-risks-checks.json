@@ -1968,7 +1968,7 @@
     "loadRuleFailed": "Bu kural yüklenemedi.",
     "loadingRule": "Özel kural yükleniyor",
     "retireTitle": "{{title}} kullanımdan kaldırılsın mı?",
-    "retireHint": "Betikler artık bu kural için sonuç bildiremez. Geçmiş sonuçlar korunur.",
+    "retireHint": "Betikler artık sonuç bildiremez ve yeni sonuç beklenmez. Geçmiş sonuçlar korunur.",
     "retire": "Kuralı kullanımdan kaldır",
     "result": "Sonuç",
     "subject": "Hedef",

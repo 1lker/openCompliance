@@ -1968,7 +1968,7 @@
     "loadRuleFailed": "Could not load this rule.",
     "loadingRule": "Loading custom rule",
     "retireTitle": "Retire {{title}}?",
-    "retireHint": "Scripts can no longer report results for it. Past results stay.",
+    "retireHint": "Scripts can no longer report results, and none are expected. Past results stay.",
     "retire": "Retire rule",
     "result": "Result",
     "subject": "Subject",

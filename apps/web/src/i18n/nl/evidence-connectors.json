@@ -6398,7 +6398,7 @@
       "jira": "Maak een token met alleen de scopes read:jira-work en write:jira-work."
     },
     "names": "Namen en details opnemen die personen herkenbaar kunnen maken",
-    "namesHint": "Iedereen die het ticket in {{name}} kan openen, ziet ze.",
+    "namesHint": "Iedereen die het ticket in {{name}} kan openen, ziet ze. Zonder vinkje staat er alleen het aantal.",
     "namesEdited": "Je hebt dit deel van de tekst gewijzigd. Bewerk de namen daar.",
     "statusLastRead": "Status laatst gelezen",
     "another": "Toch nog een ticket openen",

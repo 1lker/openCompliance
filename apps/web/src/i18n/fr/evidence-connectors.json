@@ -6529,7 +6529,7 @@
       "jira": "Créez un jeton avec les seules portées read:jira-work et write:jira-work."
     },
     "names": "Inclure les noms et les détails pouvant identifier des personnes",
-    "namesHint": "Toute personne pouvant ouvrir le ticket dans {{name}} les verra.",
+    "namesHint": "Toute personne pouvant ouvrir le ticket dans {{name}} les verra. Sans cette option, seul leur nombre y figure.",
     "namesEdited": "Vous avez modifié cette partie du texte : modifiez les noms à cet endroit.",
     "statusLastRead": "Statut lu pour la dernière fois",
     "another": "Ouvrir quand même un autre ticket",

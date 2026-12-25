@@ -6398,7 +6398,7 @@
       "jira": "Create a token with only the scopes read:jira-work and write:jira-work."
     },
     "names": "Include names and details that may identify people",
-    "namesHint": "Everyone who can open the ticket in {{name}} sees them.",
+    "namesHint": "Everyone who can open the ticket in {{name}} sees them. Unticked, it gives only their number.",
     "namesEdited": "You changed this part of the text, so edit the names there.",
     "statusLastRead": "Status last read",
     "another": "Open another ticket",

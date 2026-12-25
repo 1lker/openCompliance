@@ -6398,7 +6398,7 @@
       "jira": "Yalnızca read:jira-work ve write:jira-work kapsamlarına sahip bir jeton oluşturun."
     },
     "names": "Kişileri belli edebilecek adları ve ayrıntıları ekle",
-    "namesHint": "{{name}} içinde bu kaydı açabilen herkes bunları görür.",
+    "namesHint": "{{name}} içinde bu kaydı açabilen herkes bunları görür. İşaretlenmezse yalnızca sayıları yazılır.",
     "namesEdited": "Metnin bu bölümünü değiştirdiniz; adları orada düzenleyin.",
     "statusLastRead": "Durumun son okunması",
     "another": "Yine de yeni bir iş kaydı aç",

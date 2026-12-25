@@ -2050,7 +2050,7 @@
     "loadRuleFailed": "Não foi possível carregar esta regra.",
     "loadingRule": "Carregando a regra personalizada",
     "retireTitle": "Desativar {{title}}?",
-    "retireHint": "Os scripts não poderão mais enviar resultados. Os anteriores permanecem.",
+    "retireHint": "Os scripts não poderão mais enviar resultados, e nenhum será esperado. Os anteriores permanecem.",
     "retire": "Desativar regra",
     "result": "Resultado",
     "subject": "Alvo",

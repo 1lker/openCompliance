@@ -2050,7 +2050,7 @@
     "loadRuleFailed": "Impossibile caricare la regola.",
     "loadingRule": "Caricamento regola personalizzata",
     "retireTitle": "Ritirare {{title}}?",
-    "retireHint": "Gli script non potranno più comunicare esiti. Quelli precedenti restano.",
+    "retireHint": "Gli script non potranno più comunicare esiti e non ne saranno attesi. Quelli precedenti restano.",
     "retire": "Ritira regola",
     "result": "Esito",
     "subject": "Soggetto",
