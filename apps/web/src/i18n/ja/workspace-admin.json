@@ -751,7 +751,7 @@
     "sentineloneProtectedSummary": "{{total}} 人中 {{number}} 人が保護済み",
     "sentineloneRule": "SentinelOneエージェントが保護を行い、無効化されていない",
     "sentineloneConsole": "コンソール",
-    "sentineloneSetup": "Viewerロールを持つサービスユーザー。ポリシーの変更やエンドポイントでの操作が可能なロールは付与しないでください。",
+    "sentineloneSetup": "アカウントまたは1サイトのViewerロールを持つサービスユーザー。ポリシーの変更やエンドポイントでの操作が可能なロールは付与しないでください。",
     "sentineloneRefused": "この接続で読み取るエージェントに対してサービスユーザーにViewerロールが付与されるまで、エージェント保護テストで証拠不足と記録されます。",
     "sentineloneTokenHint": "読み取れませんでした。サーバー上のトークンファイルが、サービスユーザーのAPIトークンを含む読み取り可能な通常ファイルであることを確認して再実行してください。",
     "sentineloneDenied": "SentinelOneがAPIトークンを拒否しました",

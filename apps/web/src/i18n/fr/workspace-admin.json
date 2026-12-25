@@ -761,7 +761,7 @@
     "sentineloneProtectedSummary": "{{number}} sur {{total}} protégés",
     "sentineloneRule": "Les agents SentinelOne protègent et ne sont pas désactivés",
     "sentineloneConsole": "Console",
-    "sentineloneSetup": "Un utilisateur de service avec le rôle Viewer. N’accordez jamais de rôle permettant de modifier des politiques ou d’exécuter des actions sur les points de terminaison.",
+    "sentineloneSetup": "Un utilisateur de service avec le rôle Viewer sur le compte ou un seul site. N’accordez jamais de rôle permettant de modifier des politiques ou d’exécuter des actions sur les points de terminaison.",
     "sentineloneRefused": "Le test de protection des agents indique des preuves insuffisantes tant que l’utilisateur de service n’a pas le rôle Viewer sur les agents lus par cette connexion.",
     "sentineloneTokenHint": "Aucune donnée lue. Vérifiez que le fichier du jeton sur le serveur est un fichier ordinaire lisible contenant le jeton API de l’utilisateur de service, puis relancez l’exécution.",
     "sentineloneDenied": "SentinelOne a refusé le jeton API",

@@ -751,7 +751,7 @@
     "sentineloneProtectedSummary": "{{number}} van {{total}} beschermd",
     "sentineloneRule": "SentinelOne-agents beschermen en zijn niet uitgeschakeld",
     "sentineloneConsole": "Console",
-    "sentineloneSetup": "Een servicegebruiker met de rol Viewer. Geef nooit een rol die beleid kan wijzigen of acties op endpoints kan uitvoeren.",
+    "sentineloneSetup": "Een servicegebruiker met de rol Viewer op het account of één site. Geef nooit een rol die beleid kan wijzigen of acties op endpoints kan uitvoeren.",
     "sentineloneRefused": "De agentbeschermingstest meldt onvoldoende bewijs totdat de servicegebruiker de rol Viewer heeft voor de agents die deze verbinding uitleest.",
     "sentineloneTokenHint": "Er is niets uitgelezen. Controleer of het tokenbestand op de server een leesbaar gewoon bestand is met het API-token van de servicegebruiker en voer opnieuw uit.",
     "sentineloneDenied": "SentinelOne heeft het API-token geweigerd",

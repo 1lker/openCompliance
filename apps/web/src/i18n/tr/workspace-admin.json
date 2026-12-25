@@ -751,7 +751,7 @@
     "sentineloneProtectedSummary": "{{total}} uç noktadan {{number}} tanesi korunuyor",
     "sentineloneRule": "SentinelOne ajanları koruma modunda ve devre dışı değil",
     "sentineloneConsole": "Konsol",
-    "sentineloneSetup": "Viewer rolünde bir hizmet kullanıcısı. İlkeleri değiştirebilen veya uç noktalarda işlem çalıştırabilen bir rol asla vermeyin.",
+    "sentineloneSetup": "Hesapta veya tek bir sitede Viewer rolünde bir hizmet kullanıcısı. İlkeleri değiştirebilen veya uç noktalarda işlem çalıştırabilen bir rol asla vermeyin.",
     "sentineloneRefused": "Hizmet kullanıcısı bu bağlantının okuduğu ajanlarda Viewer rolünü alana kadar ajan koruması testi yetersiz kanıt kaydeder.",
     "sentineloneTokenHint": "Hiçbir veri okunamadı. Sunucudaki belirteç dosyasının, hizmet kullanıcısının API belirtecini içeren okunabilir normal bir dosya olduğunu doğrulayıp tekrar çalıştırın.",
     "sentineloneDenied": "SentinelOne API belirtecini reddetti",

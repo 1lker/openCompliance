@@ -1537,7 +1537,7 @@
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "チームAPIトークン",
-        "hint": "読み取り専用のチームのもの"
+        "hint": "runsがRead、variablesとstateがNo accessのチームのもの"
       },
       "TERRAFORM_CA_FILE": {
         "label": "プライベート認証局",
@@ -1641,7 +1641,7 @@
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "APIクライアントシークレット",
-        "hint": "読み取りアクセスのみ"
+        "hint": "ロールに必要なのはRead Computersのみ"
       },
       "JIRA_CLOUD_ID": {
         "label": "クラウドID",
@@ -1673,7 +1673,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "APIトークン",
-        "hint": "読み取り専用。Settings > Access > API Tokenから"
+        "hint": "Device information、FileVault、必要に応じてApplication firewallの読み取りのみ"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting APIのアドレス",
@@ -1957,7 +1957,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "個人APIキー",
-        "hint": "読み取りアクセスのみ"
+        "hint": "組織、メンバー、プロジェクト、アクセス制御の読み取りのみ"
       },
       "OCI_TENANCY": {
         "label": "テナンシーのOCID",
@@ -2013,7 +2013,7 @@
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "サービスアカウントトークン",
-        "hint": "dp.saで始まります。トークンのテスト専用"
+        "hint": "dp.saで始まります。トークンのテスト専用。必要なのはView Service AccountsとView Service Account API Tokensのみです。"
       },
       "HETZNER_PROJECT": {
         "label": "プロジェクト名",
@@ -2061,7 +2061,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccountのトークン",
-        "hint": "読み取りアクセスのみ"
+        "hint": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingの一覧表示のみ"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuthクライアントID",
@@ -2613,7 +2613,7 @@
       "noNewRunStartsIncludingScheduledRunsAnd": "実行は停止し、BambooHRは名簿を提供しなくなります。過去の結果は残り、後で再接続できます。",
       "oauthAccessTokenFileOnTheServer": "サーバー上のOAuthアクセストークンファイル",
       "oneOrMoreRequiredFieldsStatusHireDate": "BambooHRのアクセス権限により、必須項目（在籍状況、入社日、退職日、勤務先メールアドレス、部署、役職、上司）の一部が非表示です。該当項目に閲覧専用の読み取り権限を付与し、もう一度実行してください。",
-      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "APIキーはBambooHRユーザーのすべてのアクセス権を持ち、employeeスコープには書き込みエンドポイントも含まれます。すべての従業員フィールドがView-onlyの専用ユーザーを使用し、本番利用の前に書き込みが拒否されることを確認してください。",
+      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "APIキーはBambooHRユーザーのすべてのアクセス権を持ち、employeeスコープには書き込みエンドポイントも含まれます。名簿に必要なフィールドの表示だけができ、編集はできない専用ユーザーを使用し、本番利用の前に書き込みが拒否されることを確認してください。",
       "runsOnBambooHR": "BambooHRで実行",
       "theBambooHRCheckCouldNotRun": "BambooHRのチェックを実行できませんでした。",
       "theBambooHRCheckCouldNotStartRightNow": "現在、BambooHRのチェックを開始できません。",

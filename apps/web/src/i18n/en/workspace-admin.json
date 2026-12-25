@@ -751,7 +751,7 @@
     "sentineloneProtectedSummary": "{{number}} of {{total}} protected",
     "sentineloneRule": "SentinelOne agents protect and are not disabled",
     "sentineloneConsole": "Console",
-    "sentineloneSetup": "A service user with the Viewer role. Never grant a role that can change policies or run actions on endpoints.",
+    "sentineloneSetup": "A service user with the Viewer role on the account or one site. Never grant a role that can change policies or run actions on endpoints.",
     "sentineloneRefused": "The agent protection test records insufficient evidence until the service user holds the Viewer role on the agents this connection reads.",
     "sentineloneTokenHint": "Nothing was read. Check that the token file on the server is a readable regular file holding the service user's API token, then run again.",
     "sentineloneDenied": "SentinelOne refused the API token",

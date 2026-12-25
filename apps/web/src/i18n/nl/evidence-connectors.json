@@ -1537,7 +1537,7 @@
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "API-token van het team",
-        "hint": "Van een team dat alleen mag lezen"
+        "hint": "Van een team met runs op Read, variables en state op No access"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Privécertificaatautoriteit",
@@ -1641,7 +1641,7 @@
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API-clientgeheim",
-        "hint": "Met alleen leestoegang"
+        "hint": "De rol heeft alleen Read Computers nodig"
       },
       "JIRA_CLOUD_ID": {
         "label": "Cloud-ID",
@@ -1673,7 +1673,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Alleen-lezen, uit Settings > Access > API Token"
+        "hint": "Alleen leesrechten voor Device information, FileVault en optioneel Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adres van de Reporting API",
@@ -1957,7 +1957,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Persoonlijke API-sleutel",
-        "hint": "Met alleen leestoegang"
+        "hint": "Alleen leestoegang tot organisatie, leden, project en toegangsbeheer"
       },
       "OCI_TENANCY": {
         "label": "Tenancy-OCID",
@@ -2013,7 +2013,7 @@
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Serviceaccounttoken",
-        "hint": "Begint met dp.sa; alleen voor de tokentest"
+        "hint": "Begint met dp.sa; alleen voor de tokentest. Heeft alleen View Service Accounts en View Service Account API Tokens nodig."
       },
       "HETZNER_PROJECT": {
         "label": "Projectnaam",
@@ -2061,7 +2061,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-token",
-        "hint": "Met alleen leestoegang"
+        "hint": "Mag alleen namespaces, pods, NetworkPolicies en ClusterRoleBindings opvragen"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-client-ID",
@@ -2613,7 +2613,7 @@
       "noNewRunStartsIncludingScheduledRunsAnd": "Uitvoeringen stoppen en BambooHR levert de personeelslijst niet meer. Eerdere resultaten blijven, en je kunt later opnieuw verbinden.",
       "oauthAccessTokenFileOnTheServer": "Bestand met OAuth-toegangstoken op de server",
       "oneOrMoreRequiredFieldsStatusHireDate": "De machtigingen in BambooHR blokkeerden een of meer verplichte velden (status, datum van in- of uitdiensttreding, zakelijk e-mailadres, afdeling, functietitel of leidinggevende). Geef met View-only leestoegang tot die velden en voer opnieuw uit.",
-      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Een API-sleutel heeft alle toegang van de bijbehorende BambooHR-gebruiker, en het bereik employee omvat ook schrijf-endpoints. Gebruik een aparte gebruiker met View-only-toegang tot alle medewerkersvelden en controleer voor productiegebruik dat schrijven wordt geweigerd.",
+      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Een API-sleutel heeft alle toegang van de bijbehorende BambooHR-gebruiker, en het bereik employee omvat ook schrijf-endpoints. Gebruik een aparte gebruiker die alleen de velden van de personeelslijst kan bekijken en niets kan bewerken, en controleer voor productiegebruik dat schrijven wordt geweigerd.",
       "runsOnBambooHR": "Wordt uitgevoerd in BambooHR",
       "theBambooHRCheckCouldNotRun": "Kan de BambooHR-controle niet uitvoeren.",
       "theBambooHRCheckCouldNotStartRightNow": "Kan de BambooHR-controle nu niet starten.",

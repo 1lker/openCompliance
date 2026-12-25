@@ -751,7 +751,7 @@
     "sentineloneProtectedSummary": "{{number}} von {{total}} geschützt",
     "sentineloneRule": "SentinelOne-Agenten schützen und sind nicht deaktiviert",
     "sentineloneConsole": "Konsole",
-    "sentineloneSetup": "Ein Dienstbenutzer mit der Rolle Viewer. Vergeben Sie niemals eine Rolle, die Richtlinien ändern oder Aktionen auf Endpunkten ausführen kann.",
+    "sentineloneSetup": "Ein Dienstbenutzer mit der Rolle Viewer für das Konto oder eine Site. Vergeben Sie niemals eine Rolle, die Richtlinien ändern oder Aktionen auf Endpunkten ausführen kann.",
     "sentineloneRefused": "Der Test des Agentenschutzes meldet unzureichende Nachweise, bis der Dienstbenutzer für die ausgelesenen Agenten die Rolle Viewer hat.",
     "sentineloneTokenHint": "Keine Daten gelesen. Prüfen Sie, ob die Tokendatei auf dem Server eine lesbare reguläre Datei mit dem API-Token des Dienstbenutzers ist, und starten Sie den Lauf erneut.",
     "sentineloneDenied": "SentinelOne hat das API-Token abgelehnt",

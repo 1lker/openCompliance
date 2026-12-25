@@ -761,7 +761,7 @@
     "sentineloneProtectedSummary": "{{number}} de {{total}} protegidos",
     "sentineloneRule": "Los agentes de SentinelOne protegen y no están desactivados",
     "sentineloneConsole": "Consola",
-    "sentineloneSetup": "Un usuario de servicio con el rol Viewer. Nunca conceda un rol que pueda cambiar políticas o ejecutar acciones en los endpoints.",
+    "sentineloneSetup": "Un usuario de servicio con el rol Viewer en la cuenta o en un solo sitio. Nunca conceda un rol que pueda cambiar políticas o ejecutar acciones en los endpoints.",
     "sentineloneRefused": "La prueba de protección de agentes registra evidencia insuficiente hasta que el usuario de servicio tenga el rol Viewer en los agentes que lee esta conexión.",
     "sentineloneTokenHint": "No se leyó nada. Compruebe que el archivo del token en el servidor sea un archivo normal legible con el token de API del usuario de servicio y repita la ejecución.",
     "sentineloneDenied": "SentinelOne rechazó el token de API",

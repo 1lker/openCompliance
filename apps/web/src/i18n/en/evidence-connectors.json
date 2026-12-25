@@ -1565,7 +1565,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Personal API key",
-        "hint": "With read access only"
+        "hint": "Only read access to organization, members, project and access control"
       },
       "OCI_TENANCY": {
         "label": "Tenancy OCID",
@@ -1621,7 +1621,7 @@
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Service account token",
-        "hint": "Starts with dp.sa; only for the token test"
+        "hint": "Starts with dp.sa; only for the token test. Needs only View Service Accounts and View Service Account API Tokens."
       },
       "HETZNER_PROJECT": {
         "label": "Project name",
@@ -1669,7 +1669,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount token",
-        "hint": "With read access only"
+        "hint": "May only list namespaces, pods, NetworkPolicies and ClusterRoleBindings"
       },
       "SENTRY_URL": {
         "label": "Sentry address",
@@ -1693,7 +1693,7 @@
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Team API token",
-        "hint": "Of a team that can only read"
+        "hint": "Of a team with runs Read, variables and state No access"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Private certificate authority",
@@ -1797,7 +1797,7 @@
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API client secret",
-        "hint": "With read access only"
+        "hint": "Its role needs only Read Computers"
       },
       "JIRA_CLOUD_ID": {
         "label": "Cloud ID",
@@ -1829,7 +1829,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "Read-only, from Settings > Access > API Token"
+        "hint": "Only reads Device information, FileVault and, optionally, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting API address",
@@ -2613,7 +2613,7 @@
       "noNewRunStartsIncludingScheduledRunsAnd": "Runs stop, and BambooHR no longer supplies the people roster. Earlier results stay, and you can reconnect later.",
       "oauthAccessTokenFileOnTheServer": "OAuth access token file on the server",
       "oneOrMoreRequiredFieldsStatusHireDate": "One or more required fields (status, hire date, termination date, work email, department, job title, or manager) were hidden by BambooHR access permissions. Grant View-only read access to those fields, then run again.",
-      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "An API key has all the access of its BambooHR user, and the employee scope also covers write endpoints. Use a dedicated user with View-only access to every employee field, and verify that writes are refused before production use.",
+      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "An API key has all the access of its BambooHR user, and the employee scope also covers write endpoints. Use a dedicated user that can only view the roster fields and edit nothing, and verify that writes are refused before production use.",
       "runsOnBambooHR": "Runs on BambooHR",
       "theBambooHRCheckCouldNotRun": "The BambooHR check could not run.",
       "theBambooHRCheckCouldNotStartRightNow": "The BambooHR check could not start right now.",

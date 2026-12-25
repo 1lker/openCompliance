@@ -1571,7 +1571,7 @@
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Token de API da equipe",
-        "hint": "De uma equipe que só pode ler"
+        "hint": "De uma equipe com runs em Read, variables e state em No access"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Autoridade certificadora privada",
@@ -1675,7 +1675,7 @@
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente da API",
-        "hint": "Apenas com acesso de leitura"
+        "hint": "A função dele precisa apenas de Read Computers"
       },
       "JIRA_CLOUD_ID": {
         "label": "ID da nuvem",
@@ -1707,7 +1707,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "Somente leitura, de Settings > Access > API Token"
+        "hint": "Somente leitura de Device information, FileVault e, opcionalmente, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Endereço da API de relatórios",
@@ -1991,7 +1991,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Chave de API pessoal",
-        "hint": "Apenas com acesso de leitura"
+        "hint": "Somente leitura da organização, dos membros, do projeto e do controle de acesso"
       },
       "OCI_TENANCY": {
         "label": "OCID da tenancy",
@@ -2047,7 +2047,7 @@
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Token de conta de serviço",
-        "hint": "Começa com dp.sa; só para o teste de tokens"
+        "hint": "Começa com dp.sa; só para o teste de tokens. Precisa apenas de View Service Accounts e View Service Account API Tokens."
       },
       "HETZNER_PROJECT": {
         "label": "Nome do projeto",
@@ -2095,7 +2095,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "Token da ServiceAccount",
-        "hint": "Apenas com acesso de leitura"
+        "hint": "Só pode listar namespaces, pods, NetworkPolicies e ClusterRoleBindings"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "ID do cliente OAuth",
@@ -2671,7 +2671,7 @@
       "noNewRunStartsIncludingScheduledRunsAnd": "As execuções param e o BambooHR deixa de fornecer a lista de pessoas. Os resultados anteriores permanecem, e você pode reconectar depois.",
       "oauthAccessTokenFileOnTheServer": "Arquivo de token de acesso OAuth no servidor",
       "oneOrMoreRequiredFieldsStatusHireDate": "As permissões de acesso do BambooHR ocultaram um ou mais campos obrigatórios (status, data de admissão, data de desligamento, e-mail corporativo, departamento, cargo ou gestor). Conceda acesso View-only a esses campos e execute novamente.",
-      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Uma chave de API tem todo o acesso do seu usuário do BambooHR, e o escopo employee também cobre endpoints de gravação. Use um usuário dedicado com acesso View-only a todos os campos de funcionários e verifique se as gravações são recusadas antes do uso em produção.",
+      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Uma chave de API tem todo o acesso do seu usuário do BambooHR, e o escopo employee também cobre endpoints de gravação. Use um usuário dedicado que só possa ver os campos da lista de pessoal e não editar nada, e verifique se as gravações são recusadas antes do uso em produção.",
       "runsOnBambooHR": "Executado no BambooHR",
       "theBambooHRCheckCouldNotRun": "Não foi possível executar a verificação do BambooHR.",
       "theBambooHRCheckCouldNotStartRightNow": "Não foi possível iniciar a verificação do BambooHR agora.",

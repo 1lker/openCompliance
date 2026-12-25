@@ -1565,7 +1565,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Kişisel API anahtarı",
-        "hint": "Yalnızca okuma erişimiyle"
+        "hint": "Yalnızca kuruluş, üyeler, proje ve erişim denetimi için okuma izni"
       },
       "OCI_TENANCY": {
         "label": "Kiracılık OCID’si",
@@ -1621,7 +1621,7 @@
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Hizmet hesabı token'ı",
-        "hint": "dp.sa ile başlar; yalnızca belirteç testi için"
+        "hint": "dp.sa ile başlar; yalnızca belirteç testi için. Yalnızca View Service Accounts ve View Service Account API Tokens gerekir."
       },
       "HETZNER_PROJECT": {
         "label": "Proje adı",
@@ -1669,7 +1669,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount belirteci",
-        "hint": "Yalnızca okuma erişimiyle"
+        "hint": "Yalnızca ad alanı, pod, NetworkPolicy ve ClusterRoleBinding listeleyebilen"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",
@@ -1693,7 +1693,7 @@
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Takım API token'ı",
-        "hint": "Yalnızca okuyabilen bir takımın"
+        "hint": "Runs için Read, variables ve state için No access olan takımın"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Özel sertifika yetkilisi",
@@ -1797,7 +1797,7 @@
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API istemci gizli anahtarı",
-        "hint": "Yalnızca okuma erişimiyle"
+        "hint": "Rolüne yalnızca Read Computers yetkisi gerekir"
       },
       "JIRA_CLOUD_ID": {
         "label": "Bulut kimliği",
@@ -1829,7 +1829,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Salt okunur: Settings > Access > API Token"
+        "hint": "Yalnızca Device information, FileVault ve isteğe bağlı Application firewall okuma izni"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Raporlama API adresi",
@@ -2613,7 +2613,7 @@
       "noNewRunStartsIncludingScheduledRunsAnd": "Çalıştırmalar durur ve BambooHR artık kişi listesini sağlamaz. Önceki sonuçlar kalır, daha sonra yeniden bağlanabilirsiniz.",
       "oauthAccessTokenFileOnTheServer": "Sunucudaki OAuth erişim belirteci dosyası",
       "oneOrMoreRequiredFieldsStatusHireDate": "BambooHR erişim izinleri bazı zorunlu alanları (durum, işe giriş tarihi, işten ayrılma tarihi, iş e-postası, departman, unvan veya yönetici) gizledi. Bu alanlar için yalnızca görüntüleme izni verip yeniden çalıştırın.",
-      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "API anahtarı, BambooHR kullanıcısının tüm erişimine sahiptir; employee kapsamı yazma uç noktalarını da içerir. Tüm çalışan alanlarına yalnızca View-only erişimi olan ayrı bir kullanıcı açın ve üretimden önce yazmanın reddedildiğini doğrulayın.",
+      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "API anahtarı, BambooHR kullanıcısının tüm erişimine sahiptir; employee kapsamı yazma uç noktalarını da içerir. Yalnızca personel listesinin alanlarını görebilen, hiçbir şeyi düzenleyemeyen ayrı bir kullanıcı açın ve üretimden önce yazmanın reddedildiğini doğrulayın.",
       "runsOnBambooHR": "BambooHR üzerinde çalışır",
       "theBambooHRCheckCouldNotRun": "BambooHR doğrulaması çalıştırılamadı.",
       "theBambooHRCheckCouldNotStartRightNow": "BambooHR doğrulaması şu anda başlatılamadı.",

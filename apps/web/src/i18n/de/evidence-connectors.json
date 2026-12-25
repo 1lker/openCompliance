@@ -1537,7 +1537,7 @@
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Team-API-Token",
-        "hint": "Eines Teams, das nur lesen darf"
+        "hint": "Eines Teams mit runs auf Read, variables und state auf No access"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Private Zertifizierungsstelle",
@@ -1641,7 +1641,7 @@
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API-Clientgeheimnis",
-        "hint": "Nur mit Lesezugriff"
+        "hint": "Die Rolle braucht nur Read Computers"
       },
       "JIRA_CLOUD_ID": {
         "label": "Cloud-ID",
@@ -1673,7 +1673,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "Nur lesend, aus Settings > Access > API Token"
+        "hint": "Nur Leserechte für Device information, FileVault und optional Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse der Reporting API",
@@ -1957,7 +1957,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Persönlicher API-Schlüssel",
-        "hint": "Nur mit Lesezugriff"
+        "hint": "Nur Lesezugriff auf Organisation, Mitglieder, Projekt und Zugriffskontrolle"
       },
       "OCI_TENANCY": {
         "label": "Tenancy-OCID",
@@ -2013,7 +2013,7 @@
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Service-Account-Token",
-        "hint": "Beginnt mit dp.sa; nur für den Token-Test"
+        "hint": "Beginnt mit dp.sa; nur für den Token-Test. Braucht nur View Service Accounts und View Service Account API Tokens."
       },
       "HETZNER_PROJECT": {
         "label": "Projektname",
@@ -2061,7 +2061,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-Token",
-        "hint": "Nur mit Lesezugriff"
+        "hint": "Darf nur Namespaces, Pods, NetworkPolicies und ClusterRoleBindings auflisten"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-Client-ID",
@@ -2613,7 +2613,7 @@
       "noNewRunStartsIncludingScheduledRunsAnd": "Läufe werden beendet, und BambooHR liefert die Personalliste nicht mehr. Frühere Ergebnisse bleiben, und Sie können später erneut verbinden.",
       "oauthAccessTokenFileOnTheServer": "Datei mit OAuth-Zugriffstoken auf dem Server",
       "oneOrMoreRequiredFieldsStatusHireDate": "Die Zugriffsrechte in BambooHR haben mindestens ein Pflichtfeld ausgeblendet (Status, Eintrittsdatum, Austrittsdatum, geschäftliche E-Mail-Adresse, Abteilung, Stellenbezeichnung oder Führungskraft). Gewähren Sie für diese Felder Lesezugriff mit View-only und starten Sie den Lauf erneut.",
-      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Ein API-Schlüssel hat alle Rechte seines BambooHR-Benutzers, und der Bereich employee umfasst auch Schreib-Endpunkte. Verwenden Sie einen eigenen Benutzer mit View-only-Zugriff auf alle Personalfelder und prüfen Sie vor dem Produktiveinsatz, dass Schreibzugriffe abgelehnt werden.",
+      "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Ein API-Schlüssel hat alle Rechte seines BambooHR-Benutzers, und der Bereich employee umfasst auch Schreib-Endpunkte. Verwenden Sie einen eigenen Benutzer, der nur die Felder der Personalliste sehen und nichts bearbeiten kann, und prüfen Sie vor dem Produktiveinsatz, dass Schreibzugriffe abgelehnt werden.",
       "runsOnBambooHR": "Läuft auf BambooHR",
       "theBambooHRCheckCouldNotRun": "Die BambooHR-Prüfung konnte nicht ausgeführt werden.",
       "theBambooHRCheckCouldNotStartRightNow": "Die BambooHR-Prüfung konnte gerade nicht gestartet werden.",
