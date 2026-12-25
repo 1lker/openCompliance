@@ -103,7 +103,7 @@ export function RecordNavigation({ sections, current, label, source }: {
   const select = (id: string) => sections.find((section) => section.id === id)?.onSelect();
   return (
     <>
-      <HStack gap={2} align="center">
+      <HStack gap={2} align="center" className="oc-record-navigation">
         <AreaNav label={label} items={sections} currentId={current} onSelect={select} />
         <Button label={source.switchLabel} tooltip={source.switchLabel} variant="ghost" isIconOnly
           icon={<Icon icon="arrowsUpDown" size="sm" />} onClick={() => setOpen(true)} />
