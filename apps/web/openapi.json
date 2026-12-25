@@ -18594,7 +18594,7 @@
         "operationId": "disconnectAzureDevops",
         "responses": {
           "200": {
-            "description": "Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped",
+            "description": "Azure DevOps disconnected; sealed credential and the settings saved in the app wiped, inventory disconnected, and schedule stopped",
             "content": {
               "application/json": {
                 "schema": {
@@ -19793,7 +19793,7 @@
         "operationId": "disconnectBitbucket",
         "responses": {
           "200": {
-            "description": "Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection",
+            "description": "Disconnected Bitbucket Cloud, wiped sealed token and the settings saved in the app, updated connector inventory, and stopped scheduled collection",
             "content": {
               "application/json": {
                 "schema": {
@@ -21832,7 +21832,7 @@
             }
           },
           "409": {
-            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read, or the connector was disconnected while DigitalOcean was being read (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -21873,7 +21873,7 @@
         "operationId": "disconnectDigitalocean",
         "responses": {
           "200": {
-            "description": "DigitalOcean connection deleted and marked disconnected in inventory",
+            "description": "DigitalOcean connection and the settings saved in the app deleted, and marked disconnected in inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -24484,7 +24484,7 @@
         "operationId": "disconnectGitlab",
         "responses": {
           "200": {
-            "description": "GitLab disconnected, sealed token wiped, and collection stopped",
+            "description": "GitLab disconnected, sealed token and the settings saved in the app wiped, and collection stopped",
             "content": {
               "application/json": {
                 "schema": {
@@ -26694,7 +26694,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential and the settings saved in the app are deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -27649,7 +27649,7 @@
         "operationId": "disconnectJumpcloud",
         "responses": {
           "200": {
-            "description": "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable",
+            "description": "JumpCloud disconnected in the connector inventory, sealed API key and the settings saved in the app deleted and collection stopped; earlier runs and receipts remain readable",
             "content": {
               "application/json": {
                 "schema": {
@@ -29249,7 +29249,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Atlas was being read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -29290,7 +29290,7 @@
         "operationId": "disconnectMongodbAtlas",
         "responses": {
           "200": {
-            "description": "MongoDB Atlas connection removed and inventory marked disconnected",
+            "description": "MongoDB Atlas connection and the settings saved in the app deleted, and inventory marked disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -32147,7 +32147,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the API key or required scope, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Render was being read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -32198,7 +32198,7 @@
         "operationId": "disconnectRender",
         "responses": {
           "200": {
-            "description": "Render connection removed and marked disconnected",
+            "description": "Render connection and the settings saved in the app deleted, and marked disconnected",
             "content": {
               "application/json": {
                 "schema": {

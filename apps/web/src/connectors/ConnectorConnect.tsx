@@ -305,7 +305,11 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
   function setIsOpen(next: boolean) {
     openNow.current = next;
     setIsOpenState(next);
-    if (!next) onEditClose?.();
+    if (next) return;
+    // The closed drawer stays in the page, and a key typed into it must not.
+    const secrets = new Set(settings.data?.fields.filter((field) => field.secret).map((field) => field.key));
+    setDraft((entered) => Object.fromEntries(Object.entries(entered).filter(([key]) => !secrets.has(key))));
+    onEditClose?.();
   }
 
   /** A refusal may be about a field inside the fold, so a filled one is shown under it. */

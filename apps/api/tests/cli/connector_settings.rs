@@ -719,6 +719,25 @@ async fn workspaces_connect_their_own_accounts(pool: &sqlx::PgPool) {
     assert!(of("north").await[0].is_null() && of("north").await[1].is_null());
     assert_eq!(north.connect().await, missing);
 
+    // Disconnect deletes the saved token with the connection, on either screen, and no other's.
+    let other = of("south").await;
+    for on_list in [false, true] {
+        assert_eq!(
+            north.save(&[(KEY, Some(&north_next))], false).await.0,
+            StatusCode::OK
+        );
+        assert_eq!(north.connect().await.0, StatusCode::OK);
+        let (status, body) = if on_list {
+            north.on_inventory("disconnect").await
+        } else {
+            north.on_connector("POST", "disconnect", json!({})).await
+        };
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(of("north").await[0].is_null() && of("north").await[1].is_null());
+        assert_eq!(north.connect().await, missing);
+    }
+    assert!(of("south").await == other);
+
     // A connection left without a saved token, as after a change from a server of one workspace,
     // is used by nobody until its administrator saves one that opens the same account.
     sqlx::query("DELETE FROM connector_settings WHERE workspace_id = 'south'")
@@ -953,6 +972,17 @@ async fn workspaces_connect_jumpcloud_in_their_own_region(pool: &sqlx::PgPool) {
     assert_eq!(status, StatusCode::OK, "{removed}");
     assert!(of("south").await == json!([null, null]) && of("north").await == other);
     assert_eq!(south.read().await["configured"], false);
+
+    // So does Disconnect. A key saved after it connects again, with no Reconnect before.
+    let own = [(KEY, Some(south_key.as_str())), (REGION, Some("eu"))];
+    for _ in 0..2 {
+        assert_eq!(south.save(&own, false).await.0, StatusCode::OK);
+        let (status, connected) = south.connect().await;
+        assert_eq!(status, StatusCode::OK, "{connected}");
+        let (status, body) = south.on_connector("POST", "disconnect", json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(of("south").await == json!([null, null]) && of("north").await == other);
+    }
 
     // A connection left without a saved key, as after a change from a server of one workspace, is
     // used by nobody until its administrator saves one that opens the same organisation.
@@ -1823,6 +1853,12 @@ async fn a_gitlab_token_saved_in_the_app_stays_with_its_address(pool: &sqlx::PgP
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = admin.on_connector("POST", "disconnect", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let saved: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM connector_settings WHERE provider = 'gitlab'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(saved, 0, "Disconnect left the saved token");
 
     fs::write(file.path(), &kept).unwrap();
     let (status, body) = connect(&second).await;
@@ -2566,6 +2602,66 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             )
             .await;
             assert!(run.failure.is_some());
+            // Disconnect deletes the token before the server has loaded its settings again. A connect
+            // right after it must not read the old file, and one under way must not keep the token.
+            let key = ocean::TOKEN_FILE_SETTING;
+            let ocean_app = app
+                .clone()
+                .layer(axum::Extension(ocean::Config::fixture(
+                    "acme",
+                    ocean_api.origin.clone(),
+                    runtime.join(key),
+                )))
+                .layer(axum::Extension(secret.clone()));
+            let ask = |method: &str, action: &str, body: Value| {
+                ocean_app.clone().oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(format!("/api/connectors/{action}"))
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+            };
+            let typed = format!(
+                "{}-{}",
+                ocean::test_support::TOKEN,
+                access::random_token().unwrap()
+            );
+            ocean_api.accept_only(&typed);
+            for under_way in [false, true] {
+                let change = json!({"changes":[{"key":key,"value":typed}]});
+                let saved = ask("PUT", "digitalocean/settings", change).await.unwrap();
+                assert_eq!(saved.status(), StatusCode::OK);
+                fs::write(runtime.join(key), &typed).unwrap();
+                let connect = || ask("POST", "digitalocean/connect", json!({}));
+                let disconnect = || ask("POST", "inventory/digitalocean/disconnect", json!({}));
+                let refused = if under_way {
+                    let (arrived, release) = ocean_api.pause_on("/v2/account");
+                    let connecting = tokio::spawn(connect());
+                    arrived.notified().await;
+                    assert_eq!(disconnect().await.unwrap().status(), StatusCode::OK);
+                    release.notify_one();
+                    connecting.await.unwrap().unwrap()
+                } else {
+                    assert_eq!(connect().await.unwrap().status(), StatusCode::OK);
+                    assert_eq!(disconnect().await.unwrap().status(), StatusCode::OK);
+                    ocean_api.take_tokens();
+                    let refused = connect().await.unwrap();
+                    assert!(ocean_api.take_tokens().is_empty());
+                    refused
+                };
+                assert_eq!(refused.status(), StatusCode::CONFLICT);
+                let kept: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM digitalocean_connections WHERE workspace_id='acme'",
+                )
+                .fetch_one(pool)
+                .await
+                .unwrap();
+                assert_eq!(kept, 0);
+            }
             // The active reader must see the new Fleet token without waiting for a restart.
             use open_compliance_fleet::fleet::{self, test_support as fleet_test};
             let fake = fleet_test::FakeFleet::start().await;

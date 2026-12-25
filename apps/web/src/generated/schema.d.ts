@@ -69874,7 +69874,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped */
+            /** @description Azure DevOps disconnected; sealed credential and the settings saved in the app wiped, inventory disconnected, and schedule stopped */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -70909,7 +70909,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection */
+            /** @description Disconnected Bitbucket Cloud, wiped sealed token and the settings saved in the app, updated connector inventory, and stopped scheduled collection */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -72666,7 +72666,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Token file unreadable, DigitalOcean refused the token, or lacks account:read; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Token file unreadable, DigitalOcean refused the token, or lacks account:read, or the connector was disconnected while DigitalOcean was being read (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -72704,7 +72704,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description DigitalOcean connection deleted and marked disconnected in inventory */
+            /** @description DigitalOcean connection and the settings saved in the app deleted, and marked disconnected in inventory */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -74990,7 +74990,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description GitLab disconnected, sealed token wiped, and collection stopped */
+            /** @description GitLab disconnected, sealed token and the settings saved in the app wiped, and collection stopped */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -76961,7 +76961,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable */
+            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential and the settings saved in the app are deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -77778,7 +77778,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable */
+            /** @description JumpCloud disconnected in the connector inventory, sealed API key and the settings saved in the app deleted and collection stopped; earlier runs and receipts remain readable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79180,7 +79180,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Atlas was being read; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79218,7 +79218,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description MongoDB Atlas connection removed and inventory marked disconnected */
+            /** @description MongoDB Atlas connection and the settings saved in the app deleted, and inventory marked disconnected */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -81707,7 +81707,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Render refused the API key or required scope, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Render was being read; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -81754,7 +81754,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Render connection removed and marked disconnected */
+            /** @description Render connection and the settings saved in the app deleted, and marked disconnected */
             200: {
                 headers: {
                     [name: string]: unknown;
