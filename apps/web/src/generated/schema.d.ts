@@ -17467,7 +17467,7 @@ export interface components {
             /** @description Whether the review that was due did not start. The server tries again every hour. */
             failed: boolean;
             /**
-             * @description The systems whose accounts could not be read when the review was due to start; empty when
+             * @description The systems whose accounts could not be read when the review was due to start, or in which nobody holds a role; empty when
              *     nothing is wrong, or when it failed for another reason.
              */
             failedProviders: string[];
@@ -27709,6 +27709,11 @@ export interface components {
         /** @description Blocked target missing a legal basis when executing DSR erasure. */
         DsrErasureBlockedItem: {
             blockers: components["schemas"]["RetentionBlocker"][];
+            /**
+             * @description Current title of the held document, or `null` when the record is no document or the member
+             *     may not open it.
+             */
+            documentTitle: string | null;
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
             recordId: string;
         };
@@ -35099,6 +35104,11 @@ export interface components {
         };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
+            /**
+             * @description Current title of the held document, or `null` when the record is no document, its version
+             *     is deleted or the reader may not open it.
+             */
+            documentTitle: string | null;
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
             id: string;
             /** Format: date-time */
@@ -41914,13 +41924,19 @@ export interface components {
             firewall: boolean | null;
             /** Format: date-time */
             lastSeenAt: string | null;
+            /** @description The settings that are null because the settings of the connector's tests leave the device out. */
+            leftOut: components["schemas"]["DeviceSetting"][];
             name: string | null;
+            /** @description The settings that are null because the connector's tests miss a setting an operator fills in. */
+            needsSetup: components["schemas"]["DeviceSetting"][];
             osVersion: string | null;
             /** @description The settings that are null because the device reported them before the operator's window. */
             outdated: components["schemas"]["DeviceSetting"][];
             owner: components["schemas"]["DeviceOwner"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];
+            /** @description The settings this device manager is able to report for the device, whether or not it did. */
+            reportable: components["schemas"]["DeviceSetting"][];
             /**
              * @description Whether the device locks itself after inactivity as its device manager requires; false also
              *     when it locks later than required. Null when the manager does not state it or has not seen the
@@ -42077,10 +42093,15 @@ export interface components {
             /** @description The next step to fix or understand the result. */
             hint?: string | null;
             id: components["schemas"]["ProbeId"];
+            /**
+             * Format: date-time
+             * @description When the newest finished nightly backup was started.
+             */
+            lastBackupAt?: string | null;
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "fleet_connection" | "fleet_workspace" | "personio_connection" | "personio_workspace" | "auth0_connection" | "auth0_workspace" | "tailscale_connection" | "tailscale_workspace" | "sentinelone_connection" | "sentinelone_workspace" | "oci_connection" | "oci_workspace" | "anthropic_connection" | "anthropic_workspace" | "openai_connection" | "clerk_connection" | "doppler_connection" | "hetzner_connection" | "terraform_connection" | "clerk_workspace" | "doppler_workspace" | "hetzner_workspace" | "terraform_workspace" | "kubernetes_connection" | "sentry_connection" | "posthog_connection" | "openai_workspace" | "kubernetes_workspace" | "sentry_workspace" | "posthog_workspace" | "notion_connection" | "notion_workspace" | "confluence_connection" | "confluence_workspace" | "zendesk_connection" | "zendesk_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tenable_vm_connection" | "tenable_vm_workspace" | "qualys_vmdr_connection" | "qualys_vmdr_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "database_role" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "fleet_connection" | "fleet_workspace" | "personio_connection" | "personio_workspace" | "auth0_connection" | "auth0_workspace" | "tailscale_connection" | "tailscale_workspace" | "sentinelone_connection" | "sentinelone_workspace" | "oci_connection" | "oci_workspace" | "anthropic_connection" | "anthropic_workspace" | "openai_connection" | "clerk_connection" | "doppler_connection" | "hetzner_connection" | "terraform_connection" | "clerk_workspace" | "doppler_workspace" | "hetzner_workspace" | "terraform_workspace" | "kubernetes_connection" | "sentry_connection" | "posthog_connection" | "openai_workspace" | "kubernetes_workspace" | "sentry_workspace" | "posthog_workspace" | "notion_connection" | "notion_workspace" | "confluence_connection" | "confluence_workspace" | "zendesk_connection" | "zendesk_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tenable_vm_connection" | "tenable_vm_workspace" | "qualys_vmdr_connection" | "qualys_vmdr_workspace" | "tls_certificate" | "evidence_directory" | "nightly_backup" | "clock_skew" | "database_role" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement" | "unreadable_publisher_file";
         /** @description An incident response or recovery exercise that rehearsed a process, with what it measured. */
@@ -49993,6 +50014,8 @@ export interface components {
         SystemAccountSource: {
             /** @description Whether the latest attempt read nothing. The accounts shown are then those of `readAt`. */
             failed: boolean;
+            /** @description Whether the shown accounts include a group or domain whose members the system does not name. */
+            membersUnnamed: boolean;
             provider: string;
             /**
              * Format: date-time
@@ -50004,7 +50027,7 @@ export interface components {
          * @description Whether an account still works.
          * @enum {string}
          */
-        SystemAccountState: "open" | "blocked" | "closed";
+        SystemAccountState: "open" | "blocked" | "unlisted" | "closed";
         /**
          * @description Counts over every account of the list, before any filter. All but `ended` leave out accounts
          *     whose access ended.
@@ -54926,7 +54949,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No review started. failedSources lists the systems to retry or omit. */
+            /** @description No review started. failedSources lists the systems to retry or omit, or, with the error access_review_no_accounts, the systems in which nobody holds a role. */
             424: {
                 headers: {
                     [name: string]: unknown;

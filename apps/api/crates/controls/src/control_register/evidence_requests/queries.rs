@@ -381,16 +381,16 @@ pub async fn tell_assignee(
     .await
 }
 
-/// Tells the member who submitted attempt `attempt` that their evidence was reviewed, or that it came
-/// back to them for another try.
-pub(super) async fn tell_submitter(
+/// Tells `told` that the evidence of attempt `attempt` was reviewed, or that the request came back to
+/// them for another try.
+pub(super) async fn tell_reviewed(
     connection: &mut PgConnection,
     member: &Member,
     control: i64,
     request: i64,
     attempt: i32,
     decision: ReviewDecision,
-    submitter: &str,
+    told: &str,
 ) -> Result<(), AppError> {
     let title = notice_title(connection, &member.workspace_id, control, request)
         .await
@@ -407,11 +407,9 @@ pub(super) async fn tell_submitter(
     };
     let occurrence = attempt.to_string();
     match decision {
-        ReviewDecision::Returned => {
-            notices::returned(connection, change, &occurrence, submitter).await
-        }
+        ReviewDecision::Returned => notices::returned(connection, change, &occurrence, told).await,
         ReviewDecision::Accepted | ReviewDecision::FollowUpRequested | ReviewDecision::Rejected => {
-            notices::decided(connection, change, &occurrence, submitter).await
+            notices::decided(connection, change, &occurrence, told).await
         }
     }
     .map_err(errors::database_unavailable)

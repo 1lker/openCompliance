@@ -12,6 +12,8 @@ const GITHUB_COM_API: &str = "https://api.github.com/";
 /// with its API at `api.SUBDOMAIN.ghe.com`:
 /// https://docs.github.com/en/enterprise-cloud@latest/admin/data-residency/about-github-enterprise-cloud-with-data-residency
 const DATA_RESIDENCY_DOMAIN: &str = "ghe.com";
+/// The longest host name DNS can resolve.
+const MAX_HOST_LENGTH: usize = 253;
 /// GitHub's GraphQL endpoint, the same for every query, relative to the API root:
 /// https://docs.github.com/en/graphql/guides/forming-calls-with-graphql#the-graphql-endpoint
 const GRAPHQL_PATH: &str = "graphql";
@@ -57,7 +59,7 @@ impl GitHubServer {
     }
 
     /// Reads the address people open their GitHub at: https, a host and at most a port. `None` for
-    /// anything else, for github.com's and ghe.com's other hosts, and for an IP address no GitHub is
+    /// anything else, for a host name longer than DNS allows, for github.com's and ghe.com's other hosts, and for an IP address no GitHub is
     /// read at.
     pub fn parse(raw: &str) -> Option<Self> {
         let url = Url::parse(raw.trim()).ok()?;
@@ -74,7 +76,7 @@ impl GitHubServer {
         }
         let host = url.host_str()?;
         // A name with a trailing dot is the same host under another spelling.
-        if host.ends_with('.') {
+        if host.ends_with('.') || host.len() > MAX_HOST_LENGTH {
             return None;
         }
         let web = url.origin().ascii_serialization();

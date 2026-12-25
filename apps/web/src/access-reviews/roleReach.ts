@@ -17,6 +17,10 @@ export type RoleReach = "high" | "usual" | "unknown";
  * - Zendesk also reports "agent" for the custom roles of its Enterprise plans, which can hold admin permissions.
  * - Anthropic: platform.claude.com/docs/en/manage-claude/admin-api. Only an admin manages users.
  * - Doppler: docs.doppler.com/docs/workplace-team. Owners and admins have every project and environment.
+ * - Google Cloud: the basic roles, and the Resource Manager and Security Admin roles that set allow policies, in
+ *   docs.cloud.google.com/iam/docs/roles-overview and /iam/docs/roles-permissions/resourcemanager.
+ * - Azure: the built-in roles Microsoft lists as privileged, in
+ *   learn.microsoft.com/azure/role-based-access-control/built-in-roles/privileged.
  */
 const KNOWN_ROLES: Readonly<Record<string, { high: readonly string[]; usual: readonly string[] }>> = knownRoles;
 

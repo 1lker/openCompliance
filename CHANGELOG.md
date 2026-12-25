@@ -14,6 +14,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after the first complete run that follows the update. Migration `1060_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
+- **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
+  projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
+  listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
+  ([People](docs/people.md#see-every-account-in-one-list)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
@@ -24,7 +28,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
-  verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
+  verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
+  sent it in. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
@@ -50,6 +55,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
   which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
   in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
+  form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
+  address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
+  a certificate authority asks for the private key again, and for the token again with Terraform and Kubernetes.
+  Migration `0685_organization_results_wait_for_no_repository`.
+- Clerk, Datadog monitors, Doppler, Netlify and PostHog no longer take a list that got shorter while it was read for a
+  complete one. When GitHub's settings and alert lists get shorter, the test is left at insufficient evidence, also when
+  a record already read would fail it. Lists that state no total are read a second time. A Doppler token that fails, and
+  a PagerDuty incident whose own log could be read, count when another part could not be read. PagerDuty priorities named
+  in a test's settings are compared with the priorities of the account: a name the account does not have, or that could
+  not be looked up, leaves the test undecided, or its coverage partial when an incident fails it.
+- **Setup check** shows the nightly backup: when the last one was made, and a failed try. An overdue backup also makes
+  `check-deployment --live` exit 1, so a scheduled probe reports it. The notice about a missing backup comes sooner when
+  the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
+- In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
+  is beside it when you open the notice, and on small screens below the title in the list.
 
 ## 0.4.0 (2026-12-25)
 
@@ -156,6 +177,8 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
 **Everything that changed**
 
+- **Legal holds** and the erasure of a data subject request name the document beside its number, for whoever may open
+  that document.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library

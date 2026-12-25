@@ -10,6 +10,10 @@ use open_compliance_connectors::{
 use sqlx::{PgConnection, PgPool};
 use std::sync::Arc;
 
+use crate::{
+    azure, azure::groups::GroupDirectory, azure_entra_groups::EntraGroupDirectory, google_cloud,
+};
+
 struct Configs(Extensions);
 
 pub(crate) fn registry(extensions: &Extensions) -> Box<dyn Inventory> {
@@ -52,6 +56,11 @@ impl Inventory for Configs {
                 Provider::Jumpcloud => set_up!(jumpcloud_connector),
                 Provider::MongodbAtlas => set_up!(mongodb_atlas_connector),
                 Provider::Render => set_up!(render_connector),
+                Provider::GoogleCloud => match self.google_cloud(workspace) {
+                    Some(config) => Some(google_cloud::accounts::scope(db, config).await?),
+                    None => None,
+                },
+                Provider::Azure => self.azure(workspace).map(azure::accounts::scope),
                 _ => self.bound_target(workspace, provider),
             })
         })
@@ -63,6 +72,22 @@ impl Inventory for Configs {
 }
 
 impl Configs {
+    fn google_cloud(&self, workspace: &str) -> Option<&google_cloud::Config> {
+        let config = self.0.get::<Arc<google_cloud::Config>>()?;
+        (config.workspace == workspace).then_some(config)
+    }
+
+    fn azure(&self, workspace: &str) -> Option<&azure::Config> {
+        let config = self.0.get::<Arc<azure::Config>>()?;
+        (config.workspace == workspace).then_some(config)
+    }
+
+    /// The Entra ID connection, through which Azure's groups are opened.
+    fn entra_groups(&self) -> Option<EntraGroupDirectory> {
+        let config = self.0.get::<Arc<crate::entra::Config>>()?;
+        Some(EntraGroupDirectory::new(Arc::clone(config)))
+    }
+
     /// The target of a provider whose settings name one workspace of this server.
     fn bound_target(&self, workspace: &str, provider: Provider) -> Option<String> {
         macro_rules! bound {
@@ -111,6 +136,23 @@ impl Configs {
                     None => Ok(None),
                 }
             };
+        }
+        match provider {
+            Provider::GoogleCloud => {
+                return match self.google_cloud(workspace) {
+                    Some(config) => google_cloud::accounts::review_accounts(config, pool).await,
+                    None => Ok(None),
+                };
+            }
+            Provider::Azure => {
+                let groups = self.entra_groups();
+                let groups = groups.as_ref().map(|groups| groups as &dyn GroupDirectory);
+                return match self.azure(workspace) {
+                    Some(config) => azure::accounts::review_accounts(config, pool, groups).await,
+                    None => Ok(None),
+                };
+            }
+            _ => {}
         }
         if self.bound_target(workspace, provider).is_none() {
             return Ok(None);
