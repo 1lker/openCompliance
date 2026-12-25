@@ -14,13 +14,13 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_core::workspace_logo;
+use open_compliance_core::{signin_throttle::FormShare, workspace_logo};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
-use super::{PUBLICATION_ID_LEN, bind_actor, is_public_sql};
+use super::{PUBLICATION_ID_LEN, Visitor, bind_actor, is_public_sql};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -46,6 +46,17 @@ const PUBLIC_PDFS: usize = 2;
 static PDF_TURNS: Semaphore = Semaphore::const_new(PUBLIC_PDFS);
 /// How long a visitor's download waits for its turn before it is told to try again.
 const PDF_TURN_WAIT: Duration = Duration::from_secs(10);
+/// The name a visitor's downloads are counted under.
+const DOWNLOAD: &str = "policy_download";
+/// The turns serve the whole server, so a visitor's downloads count together across workspaces.
+/// No workspace can have this ID.
+const EVERY_WORKSPACE: &str = "";
+/// Policy files one address may ask for: every policy of a company several times over, also for
+/// the people behind one office address.
+const DOWNLOAD_SHARE: FormShare = FormShare {
+    per_hour: 60,
+    per_day: 200,
+};
 
 /// SQL: the policy publications `p` that visitors see now, each with its revision in force as
 /// `schedule`. Every public read selects from this, so none can show what another hides.
@@ -559,13 +570,14 @@ struct StoredPublicText {
     responses(
         (status = 200, description = "The policy text in force as a PDF attachment, without the names of its owner and approvers", content_type = "application/pdf", body = Vec<u8>),
         (status = 404, description = "Published policy not found", body = ApiError),
-        (status = 429, description = "Too many policy files are being written; try again shortly", body = ApiError),
+        (status = 429, description = "This address asked for too many policy files, or too many are being written; try again later", body = ApiError),
         (status = 500, description = "Policy could not be read or written as PDF", body = ApiError)
     )
 )]
 pub async fn public_download(
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
@@ -601,6 +613,9 @@ pub async fn public_download(
     // Neither waiting for a turn nor writing the file holds a database connection.
     drop(connection);
 
+    if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
+        throttle.admit_public_form(source, EVERY_WORKSPACE, DOWNLOAD, DOWNLOAD_SHARE)?;
+    }
     let turn = tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
         .await
         .ok()

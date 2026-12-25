@@ -906,7 +906,10 @@
       "waiting": "Nu niet op de pagina: versie {{value}} wacht op publicatie",
       "approveWaiting": "Het Trust Center toont dit beleidsdocument nu niet. Ook deze versie wacht tot iemand die publiceert.",
       "batchWaiting": "Niet in het Trust Center totdat iemand de versie die van kracht is publiceert: {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Gepubliceerd, maar het Trust Center is verborgen",
+      "approveHidden": "Het Trust Center is nu verborgen. Bezoekers zien deze tekst zodra die van kracht is en het Trust Center zichtbaar is.",
+      "batchHidden": "Wordt openbaar zodra het Trust Center zichtbaar is: {{titles}}."
     }
   },
   "ack": {

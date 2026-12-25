@@ -296,6 +296,9 @@ pub async fn delete(
     {
         return Err(errors::conflict(ErrorCode::Conflict));
     }
+    open_compliance_core::evidence_store::queue_removals(&mut tx, &candidates)
+        .await
+        .map_err(db)?;
     // It has no foreign key the deletion above could follow: the server writes it before the workspace exists.
     sqlx::query("DELETE FROM github_installation_servers WHERE workspace_id=$1")
         .bind(&id)

@@ -946,7 +946,10 @@
       "waiting": "Ahora no está en la página: la revisión {{value}} espera a que se publique",
       "approveWaiting": "El Centro de confianza no muestra ahora esta política. Esta revisión también esperará hasta que alguien la publique.",
       "batchWaiting": "No aparece en el Centro de confianza hasta que alguien publique la revisión en vigor: {{titles}}.",
-      "name": "Centro de confianza"
+      "name": "Centro de confianza",
+      "hidden": "Publicada, pero el Centro de confianza está oculto",
+      "approveHidden": "El Centro de confianza está oculto ahora. Los visitantes verán este texto cuando esté en vigor y el Centro de confianza sea visible.",
+      "batchHidden": "Será público cuando el Centro de confianza sea visible: {{titles}}."
     }
   },
   "ack": {

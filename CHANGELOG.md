@@ -13,12 +13,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   answers behind them are. An uploaded questionnaire may also be a CSV file separated by semicolons. Migration
   `0679_questionnaire_answer_imports`
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- **Setup check**, `check-deployment` and the end of `sudo opencompliance update` say when the app signs in to the
+  bundled database as its superuser, as installs from 0.3.1 and earlier do, and name the step that changes it. The
+  update itself changes nothing. The guide also says how to go back
+  ([Rights of the app](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
 - The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
   **Export CSV** before.
 - The gaps of ISO/IEC 27001 say why something is a gap in the reader's language. The activity log names the asset that was
   added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
   for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
+- The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
+  it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
+  also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,
+  workspaces and GitHub captures deleted before the update cannot be found. Migration `0680_evidence_object_removals`
+  ([Privacy](docs/privacy.md)).
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new

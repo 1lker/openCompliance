@@ -25,14 +25,14 @@ Check the published entry from a signed-out browser. Verify the download behavio
 
 ## Publish policies
 
-The **Policies** tab lists every policy in force. None is public until you choose **Publish** for it. Visitors then see its title, revision and effective date, your optional summary, and a PDF of the text. The file does not name the policy's owner or approvers, but it shows everything the text itself says, so read it as a visitor would first. A link shows its text, not the address behind it. Subscribers get no email when a policy is published or changes; post an update to tell them. A policy in two languages is published with both texts, under the title of the prevailing one.
+The **Policies** tab lists every policy in force. None is public until you choose **Publish** for it. Visitors then see its title, revision and effective date, your optional summary, and a PDF of the text. The file does not name the policy's owner or approvers, but it shows everything the text itself says, so read it as a visitor would first. A link shows its text, not the address behind it. One internet address can download 60 policy files an hour and 200 a day from a server; after that it is asked to wait. Subscribers get no email when a policy is published or changes; post an update to tell them. A policy in two languages is published with both texts, under the title of the prevailing one.
 
 When you publish, you choose what happens when a new revision takes effect:
 
 - **Publish it automatically** shows visitors the new text from that day on. Nobody uploads or confirms anything. If a revision is already approved for a later day, the dialog names that day.
 - **Take the policy off the page** hides the policy until someone publishes the new revision. The tab then marks it **Update waiting**.
 
-Whoever approves a revision or puts it in force reads there which of the two will happen. A draft, a revision that waits for approval and one with a later effective date are never public. A policy leaves the page when it is retired or when you choose **Withdraw policy**. Activity records each publication, change and withdrawal; a revision that goes public automatically has no entry of its own beside the one that put it in force.
+Whoever approves a revision or puts it in force reads there which of the two will happen. While the whole Trust Center is hidden, visitors see no policy, and the tab and the policy say so. A draft, a revision that waits for approval and one with a later effective date are never public. A policy leaves the page when it is retired or when you choose **Withdraw policy**. Activity records each publication, change and withdrawal; a revision that goes public automatically has no entry of its own beside the one that put it in force.
 
 The app refuses to publish a text with [characters a PDF cannot show](policies.md#characters-a-pdf-cannot-show). If a later revision that goes public automatically has one, the PDF prints a mark in its place.
 
