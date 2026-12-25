@@ -303,9 +303,6 @@ export default function StartAccessReviewDrawer({
         <SegmentedControlItem value="workspace_members" label={t("members")} />
         <SegmentedControlItem value="csv" label={t("import")} />
       </SegmentedControl>
-      {source === "workspace_members" && (
-        <Text color="secondary">{t("memberHint")}</Text>
-      )}
       {source === "connected" && searchable && !retryInventory && (
         <FilterBar label={t("searchSystems")} count={providers.length ? t("selectedSystems", {
           count: providers.length, formattedCount: formatCount(providers.length),
