@@ -35,7 +35,6 @@ export const posthogScreen: ConnectorScreenDefinition<Connection> = {
     })),
     noun: "permission",
     get setupDescription() { return translate("connections.posthogSetup"); },
-    get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.posthogRefused"); },
   },
   runResult: (run, ruleId) => {

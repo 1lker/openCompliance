@@ -89,7 +89,6 @@ export const auth0Screen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.auth0Setup"); },
-    get connectedDescription() { return translate("connections.auth0Access"); },
     get refusedAdvice() { return translate("connections.auth0Refused"); },
   },
   runResult: (run, ruleId) => {

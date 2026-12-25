@@ -723,7 +723,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         <>
           <Region
             title={t("providers.gitlab.instance")}
-            description={t("providers.gitlab.connectAGitLabInstanceToDiscoverGroupsAnd")}
           >
             <EmptyState
               variant="first-use"

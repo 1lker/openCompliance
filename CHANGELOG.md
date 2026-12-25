@@ -134,9 +134,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
-- Connector pages explain less: the pages of Linear, Jira Cloud, JumpCloud and the cloud services say what is missing
-  in a few words and link to the test it concerns. The setup page of every connector starts with its steps, and the
-  schedule form is one field.
+- Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
+  page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.
