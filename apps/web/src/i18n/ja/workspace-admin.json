@@ -244,6 +244,13 @@
     "settings": "通知設定"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}}件の項目が未解決です。",
+    "openUnresolved_other": "{{number}}件の項目が未解決です。",
+    "openMigrated_one": "{{number}}件の記録を移行しました。",
+    "openMigrated_other": "{{number}}件の記録を移行しました。",
+    "openNone": "未解決の項目はありません。",
+    "openNoRecords": "移行した記録はありません。",
+    "barMigrated": "移行済み",
     "upload": "エクスポートをアップロード",
     "previewFindings": "指摘事項をプレビュー",
     "report": "インポートレポート",
@@ -1544,6 +1551,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "外部指摘事項の修正タスクの責任者は、タスクが終了するまで、そのタスクで指摘事項の適用範囲、重大度、最新の報告書の概要を読めます。",
     "task": {
       "repeat": {
         "none": "繰り返しなし",
@@ -1716,7 +1724,6 @@
       "devices": "自分のデバイス",
       "unnamed": "名前のないデバイス",
       "encrypted": "暗号化済み",
-      "notEncrypted": "未暗号化",
       "notReported": "未報告",
       "completed": "{{done}} / {{total}}",
       "incomplete": "{{source}} · 前回の同期が未完了"

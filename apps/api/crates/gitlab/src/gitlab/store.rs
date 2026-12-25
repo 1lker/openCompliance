@@ -964,16 +964,15 @@ pub(crate) async fn record_retrospective_approval(
 ) -> Result<RetrospectiveApprovalReceipt, sqlx::Error> {
     let normalized_username = approver_gitlab_username.trim().to_owned();
     let trimmed_reason = reason.trim();
-    let (approver_email, recorded_by_name): (Option<String>, Option<String>) =
-        sqlx::query_as(
-            "SELECT contact_email, display_name FROM workspace_member_profiles
+    let (approver_email, recorded_by_name): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT contact_email, display_name FROM workspace_member_profiles
              WHERE workspace_id = $1 AND member_id = $2",
-        )
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .fetch_optional(&mut *conn)
-        .await?
-        .unwrap_or_default();
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or_default();
 
     let approved_at: DateTime<Utc> = sqlx::query_scalar(
         "INSERT INTO gitlab_retrospective_approvals

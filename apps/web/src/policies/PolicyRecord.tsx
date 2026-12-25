@@ -33,7 +33,8 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
+import { trustCenterHref } from "../trust-center/admin/route";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
@@ -62,6 +63,7 @@ import { AwaitingAcknowledgements } from "./AwaitingAcknowledgements";
 import { inForceAcknowledgements, PolicyOutcome } from "./PolicyOutcome";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
+import { TRUST_CENTER_FACT } from "./trustCenterEffect";
 import {
   downloadPolicyRevision,
   hasNewerTemplate,
@@ -375,6 +377,12 @@ export default function PolicyRecord({
       });
     }
   }
+  if (inForceRevision !== null && !retired && meets(access, "program_management:workspace")) {
+    items.push({
+      label: t(policy.trustCenter ? "policies.trustCenter.change" : "policies.trustCenter.open"),
+      href: trustCenterHref({ section: "policies", q: inForceRevision.title }),
+    });
+  }
   if (approved) {
     items.push(
       ...(items.length > 0 ? [{ type: "divider" as const }] : []),
@@ -472,6 +480,10 @@ export default function PolicyRecord({
               value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery]} />,
             }]
             : reviewEvery ? [{ label: t("policies.reviewInterval"), value: reviewEvery }] : []),
+          ...(policy.trustCenter && policy.inForceRevision !== null && !retired ? [{
+            label: t("policies.trustCenter.name"),
+            value: t(TRUST_CENTER_FACT[policy.trustCenter], { value: formatInlineCount(policy.inForceRevision) }),
+          }] : []),
           // The Revision tab's section title names the latest revision while it is open, so the fact would say it twice.
           ...(tab === "revision" && !historical ? [] : [
             { label: t("policies.latestRevision"), value: <Text as="span" hasTabularNumbers>{t("policies.numberedRevision", { value: formatInlineCount(currentRevision.revision) })}</Text> },
@@ -870,6 +882,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         if (activeAction === "review") {
           return (
             <PolicyReviewForm
+              policy={policy}
               revision={currentRevision}
               busy={writing}
               error={error}
@@ -883,6 +896,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         }
         return (
           <PolicyPublishConfirmation
+            policy={policy}
             revision={currentRevision}
             busy={writing}
             error={error}

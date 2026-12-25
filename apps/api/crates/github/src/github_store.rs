@@ -1250,12 +1250,19 @@ mod tests {
         assert_eq!(check_count(&mut connection, "capture-a").await, 0);
         assert_eq!(check_count(&mut connection, "capture-b").await, 0);
 
+        // These writes are committed, so they get a workspace of their own on a database that is kept.
+        let own: String = sqlx::query_scalar(
+            "INSERT INTO workspaces (id) VALUES ('capture-' || gen_random_uuid()) RETURNING id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         let create = || async {
             let mut parallel = pool.begin().await.unwrap();
             let stored = store_capture(
                 &mut parallel,
                 None,
-                "default",
+                &own,
                 &repository,
                 id(80),
                 capture(false),
@@ -1267,6 +1274,6 @@ mod tests {
         };
         let (first, retry) = tokio::join!(create(), create());
         assert_eq!(first, retry);
-        assert_eq!(check_count(&mut connection, "default").await, 1);
+        assert_eq!(check_count(&mut connection, &own).await, 1);
     }
 }

@@ -84,7 +84,7 @@ pub struct RetrospectiveApproval {
 
 /// How evidence names the member who recorded an approval: the member ID stays when an erasure
 /// removes the name from the profile.
-pub fn recorder_label(name: Option<&str>, member_id: &str) -> String {
+fn recorder_label(name: Option<&str>, member_id: &str) -> String {
     match name {
         Some(name) => format!("{name} (member {member_id})"),
         None => format!("member {member_id}"),
@@ -94,8 +94,10 @@ pub fn recorder_label(name: Option<&str>, member_id: &str) -> String {
 impl RetrospectiveApproval {
     /// Who gave the approval, who recorded it, and what that rests on.
     fn explain(&self) -> String {
-        let recorder =
-            recorder_label(self.recorded_by_name.as_deref(), &self.recorded_by_member_id);
+        let recorder = recorder_label(
+            self.recorded_by_name.as_deref(),
+            &self.recorded_by_member_id,
+        );
         let author = if self.recorded_by_author {
             ", whose linked GitHub account opened the pull request"
         } else {

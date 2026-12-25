@@ -624,6 +624,27 @@ mod tests {
             ),
             "{explained}"
         );
+        // A name given to the recorder afterwards does not make a new check of the same change.
+        let checks = async |tx: &mut Transaction<'_, Postgres>| -> i64 {
+            sqlx::query_scalar("SELECT count(*) FROM checks WHERE workspace_id = $1")
+                .bind(workspace)
+                .fetch_one(&mut **tx)
+                .await
+                .unwrap()
+        };
+        let before = checks(tx).await;
+        sqlx::query(
+            "INSERT INTO workspace_member_profiles
+                 (workspace_id, member_id, display_name, contact_email, created_at)
+             VALUES ($1, 'operator', 'Operator Example', 'operator@example.com', now())
+             ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+        )
+        .bind(workspace)
+        .execute(&mut **tx)
+        .await
+        .unwrap();
+        assert_eq!(judged(tx, 1, merged(1, marked)).await, Outcome::Passed);
+        assert_eq!(checks(tx).await, before);
         for link in [
             "javascript:alert(1)",
             "http://tracker.example/1",

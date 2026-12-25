@@ -9,12 +9,144 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - An approval of a GitHub or GitLab emergency change after its merge now reads "approval by X, recorded by Y" in the
   evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
-  link to the comment or ticket where the approval was given. No result changes. ([GitHub](docs/connectors/github-app-setup.md),
-  [GitLab](docs/connectors/gitlab-setup.md)).
+  link to the comment or ticket where the approval was given. No result changes
+  ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
+
+## 0.4.0 (2026-12-25)
+
+Open Compliance is still in **alpha**: keep backups, and read "In short" and "Before you update" first.
+
+This release fixes security problems. Everyone should update soon. You can go straight to it from any earlier version;
+coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
+
+**New in this release**
+
+- **Import policies from PDF files**, keep a policy in two languages, and publish policies on the **Trust Center**.
+- **Import answers** from questionnaires you answered before.
+- **Hetzner Cloud**, **HCP Terraform** and your own **GitHub Enterprise** can be connected.
+- **Incidents** count the reports that NIS2 and DORA ask for, and **Governance** has a business impact analysis.
+- **Every account in one list** under **People > Accounts**, with accounts of people who left first.
+- **Start an audit from an earlier one**, and download risks, controls, vendors, incidents and vulnerabilities as CSV.
+- **Easier to run:** HTTPS with an automatic certificate and a nightly backup, each with one command.
+
+**In short: what may look different after the update**
+
+- **More tests count** where a workspace uses HIPAA, NIST CSF, SP 800-53, SP 800-171, PCI DSS, CMMC, FedRAMP, NYDFS Part
+  500 or the FTC Safeguards Rule, and for controls added from the starter library. Failures that already exist can appear
+  on Home and in My work, and the readiness of a framework can go up or down.
+- **ISO/IEC 27001 has 118 requirements instead of 100**, because clauses 4 to 10 now list their sub-clauses. A control
+  mapped to a whole clause counts again once you press **Choose sub-clauses** on it. KVKK has four new requirements.
+- **Fewer passed tests.** A test reads "Not applicable" when the account has none of what it checks, and no longer passes
+  when a record was missed while a list was read.
+- **Some items turn from Missing to Current**, because an approved policy or Statement of Applicability now counts as
+  evidence by itself.
+- **Devices** are judged by screen lock, firewall and antivirus too, and can read **Partly reported**.
+- **Due soon** follows the days chosen under **Settings > Notifications** on every page.
+- **New systems without an owner** in **Assets**, from the cloud connections you already have.
+- **Notices and cookie consent records are kept** until you choose a period under **Settings > Evidence retention**.
+- Audits whose period has ended keep their figures.
+
+**Before you update**
+
+- **Back up first**, as before every update ([Before an update](docs/updates.md#before-an-update)). 0.3.1 refuses a
+  database that 0.4.0 has migrated.
+- **Some access ends with the update, and that cannot be undone.**
+  - API tokens and AI assistant connections of people whose membership ended, also of those who were added again since. An
+    administrator who came back needs new tokens, the one for SCIM included.
+  - Unused sign-in links of internal members that no administrator made. Make new ones for people who have not used
+    theirs. Whoever has a password or another way to sign in keeps it. If the only administrator was still waiting to
+    use such a link, `open-compliance-api sign-in-code` on the server makes a new one
+    ([Sign-in and access](docs/sign-in-and-access.md)).
+  - An auditor's tokens and assistant connections, once their access to an audit has ended.
+- **User provisioning (SCIM).** A new email address from your identity provider now ends the member's sessions, unused
+  sign-in links and provider link, as a change under **Settings > Members** does. For a member who signs in with a
+  password, an address that another member on the server already has is refused (`uniqueness`).
+- **Task sync** can ask for its signing secret again where somebody other than a holder of the Administrator role saved
+  connection settings. The page says when.
+- **With Docker Compose, take the files of 0.4.0 too**, not only the image
+  ([steps](docs/updates.md#docker-compose-by-hand)). If you run `scripts/workspace-recovery.sh` yourself, use the one of
+  0.4.0 from then on: it also restores backups that the earlier one could not.
+- **Reload pages that were open** before the update. Until then some of them cannot save.
+- A server that follows the image tag `0.3` stays on 0.3.x: move to `0.4` or `latest`.
+- **Behind a CDN or a public load balancer**, set your proxy up so that it passes on each visitor's own address
+  ([Throttling settings](docs/operations.md#throttling-settings-and-defaults)). Otherwise all visitors of the Trust
+  Center share one limit, also for downloads of published policies.
+- **On Kubernetes** give `helm upgrade` a `--timeout` of 35 minutes.
+- **Scripts that use the API**, and AI assistants. Without the new field the answer is a `400` that names it, and a record
+  that changed since it was read is not overwritten.
+
+  | What the script does | Field to send |
+  | --- | --- |
+  | Saves a policy draft again with `inPlace`, or submits one | `expectedDraftEdits` |
+  | Submits a change record | `expectedUpdatedAt` |
+  | Reopens a closed incident | `expectedState` |
+
+  - AI assistants need the values they read in `update_trust_center_document`, `update_audit`, `assign_audit_request`,
+    `update_audit_phases`, `update_finding`, `assign_remediation`, `update_evidence_request`, `change_test_owner`,
+    `set_person_manager` and the change of an incident's state. An assistant is shown about 30 everyday tools and finds
+    the others itself; add `?tools=all` to the server address to list them all.
+  - `maxOwnersAndAdmins` is gone from the Slack connection: set `max_owners_and_admins` in the settings of
+    `slack.owner-admin-count`.
+  - `source` of `GET /api/assets` takes the name of a connector or `manual`, no longer `other`.
+  - A gap of ISO/IEC 27001 has `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`.
+
+**After the update**
+
+- Look once through **Settings > API tokens**. Revoke tokens that belong to people who left, and those of an auditor that
+  are older than the audit they work on now.
+- Look through the open sessions of members who were promoted recently.
+- **Setup check** says when the app still signs in to the bundled database as its superuser, and how to change that. It is
+  optional and works later too.
+
+**Migrations** the update applies (47):
+`0633_program_risk_reviews`, `0634_trust_update_languages`, `0635_company_signup_language`,
+`0636_policy_template_language`, `0637_control_review_schedule`, `0638_framework_pack_additions`,
+`0639_digest_item_words`, `0640_duplicate_indexes`, `0641_iso_27001_sub_clauses`, `0642_erase_people_without_account`,
+`0643_erase_trust_center_requester`, `0644_access_review_earlier_decisions`, `0645_incident_reporting_deadlines`,
+`0646_vendor_suggestions`, `0647_control_evidence_removal`, `0648_workspace_periods`, `0649_business_impact_analysis`,
+`0650_slack_owner_admin_limit_setting`, `0651_policy_second_language`, `0652_evidence_item_records`,
+`0653_member_email_changed`, `0654_cookie_consent_retention`, `0655_trust_center_request_language`,
+`0656_reasoned_ways_out`, `0657_asset_batches`, `0658_cloud_systems`, `0659_google_vendor_apps`,
+`0660_control_document_confirmation`, `0661_hetzner_connector`, `0662_shipped_starter_control_tests`,
+`0663_starter_control_tests_removed`, `0664_system_accounts`, `0665_google_cloud_exclusions`,
+`0666_resources_left_out_of_tests`, `0668_terraform_connector`, `0669_left_out_resources_gone`,
+`0670_github_emergency_changes`, `0671_end_api_tokens_of_removed_members`, `0672_github_installation_servers`,
+`0673_offboarding_vendor_systems`, `0674_trust_center_policies`, `0675_backup_overdue_notice`,
+`0676_asset_activity_names`, `0677_unused_sign_in_links`, `0678_task_sync_saved_by`,
+`0679_questionnaire_answer_imports`, `0680_evidence_object_removals`.
+
+**Everything that changed**
+
+- **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
+  workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
+  library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
+  answers behind them are. An uploaded questionnaire may also be a CSV file separated by semicolons. Migration
+  `0679_questionnaire_answer_imports`
+  ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- **Setup check**, `check-deployment` and the end of `sudo opencompliance update` say when the app signs in to the
+  bundled database as its superuser, as installs from 0.3.1 and earlier do, and name the step that changes it. The
+  update itself changes nothing. The guide also says how to go back
+  ([Rights of the app](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
+- The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
+  **Export CSV** before.
+- The gaps of ISO/IEC 27001 say why something is a gap in the reader's language. The activity log names the asset that was
+  added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
+  for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
+  `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
+- The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
+  it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
+  also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,
+  workspaces and GitHub captures deleted before the update cannot be found. Migration `0680_evidence_object_removals`
+  ([Privacy](docs/privacy.md)).
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
   script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- **Trust Center** has a **Policies** tab: publish a policy in force and visitors read it there as a PDF. For each policy
+  you choose whether a new revision goes public when it takes effect, or the policy leaves the page until someone
+  publishes that revision. No policy is public until you publish it. Pages on other sites that already list your
+  published documents list these policies too. Migration `0674_trust_center_policies`
+  ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
@@ -33,6 +165,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
   emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
   reader's language too.
+- Search in **Incidents** finds words of the description for auditors too, who already read it. The text beside the switch
+  that redacts a shared incident now says that they see the description.
+- **Create redacted copy** on a test result says that the reasons and notes your team wrote about it, and the names of
+  those who decided, stay visible to auditors.
+- Sign-in limits count failed attempts more exactly: valid codes apart from wrong ones, wrong passwords for an email
+  per address, and an IPv6 /64 as one address ([Sign-in throttling](docs/operations.md#sign-in-throttling)).
+- A change of a member's role, permissions or custom role ends their unused sign-in link, unless whoever made it may
+  still make one for the member. The unused links a member made for others end the same way when their role changes or
+  they leave. The update ends unused links of internal members that no administrator made; make new ones for people who
+  have not used theirs yet. Migration `0677_unused_sign_in_links`. See [Sign-in and access](docs/sign-in-and-access.md).
+- An administrator by custom role connects **Task sync** only for people who have no more permissions than they have. A
+  holder of the Administrator role still maps anyone. If only they have saved connection settings, nothing changes.
+  Otherwise an administrator may need to save the set-up again with its signing secret; the page says when. Migration
+  `0678_task_sync_saved_by`. See [Task sync](docs/task-sync.md).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
@@ -41,13 +187,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
 - Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
   The update does the same for memberships that ended before it, also of members who were added again since. An
-  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
-  applies migration `0671_end_api_tokens_of_removed_members`.
+  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Look
+  through the list of tokens once after the update: where the activity log no longer reaches back to a removal, older
+  tokens stay as they are. Undoing a departure does not bring tokens or connections back either. Upgrade applies
+  migration `0671_end_api_tokens_of_removed_members`.
 - `scripts/setup.sh --https compliance.example.com` serves a Docker Compose install over HTTPS with a free certificate
   from Let's Encrypt, which the bundled proxy gets and renews itself. It asks for no email address, and using it
   accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
   certificate of your own instead. Existing installs keep what they have
   ([Automatic certificate](docs/self-hosting.md#automatic-certificate)).
+- `scripts/setup.sh --nightly-backup /mnt/backups/open-compliance` backs up a Docker Compose install every night: the
+  database and every uploaded document, into a folder you choose. It keeps the newest 14, and administrators get a notice
+  when no backup finishes in time. The encryption secret is left out on purpose, so keep your own copy of it
+  ([Back up every night](docs/workspace-recovery.md#back-up-every-night)). Migration `0675_backup_overdue_notice`.
 - When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.
   Choose those where the person had an account; each joins that person's list only. Migration
   `0673_offboarding_vendor_systems` ([People](docs/people.md#record-that-someone-left)).
@@ -92,6 +244,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk
   is accepted, the review date of its acceptance counts. A new or reassessed risk is offered a review in a year; risks
   you already have keep no date until you set one. Upgrade applies migration `0633_program_risk_reviews`.
+- **People > Devices** shows and judges the screen lock, firewall and antivirus too, as far as the device manager
+  reports them (Intune, Jamf Pro, Kandji, JumpCloud), and not only disk encryption. The standing of a device can change
+  at the first run after the update: a setting that is not met needs attention, and a device whose manager can report a
+  setting but does not reads **Partly reported**, which is new. That also happens on Jamf Pro without a list of approved
+  antivirus applications and on Intune without a policy that asks for the setting. Kandji needs one more read
+  permission for the firewall, `Application firewall`; it is optional, and encrypted Macs read **Partly reported**
+  without it ([Kandji setup](docs/kandji-setup.md)). No test result changes, and the new hire step still looks at disk
+  encryption alone.
 - The frozen risk register (**ISO 27001**, **Risks**) downloads as a report to read or print, as PDF or Word, beside
   the JSON file. It lists the risks by rating before and after treatment, those past their review date, unfinished
   treatment work, and each risk in detail, in English.
@@ -157,6 +317,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
   leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
   The API description lists the two counts as optional now.
+- My work asks a tester for a retest once the fix of a finding is verified, no longer as soon as the finding is confirmed.
+  Until then the finding is with whoever assigns or makes the fix, and stands once under **Everyone**. A finding whose
+  owner left is there too.
+- The setup steps ask for a statement of applicability only when an active framework uses one, such as ISO/IEC 27001.
+- A notice that a connector needs attention opens that connector's own screen for every connector.
 - A server that gets its encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) only after members set up an
   authenticator app, or after a sign-in provider was connected, now encrypts those sign-in secrets when it starts.
   Nobody has to sign in or connect again. A server without an encryption secret says so to administrators in
@@ -209,6 +374,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
 - In dark mode the check beside a chosen option and the placeholder of a search field in a dialog are easier to see, and
   the header of a Settings section no longer stands on a darker band.
+- The owner of an open remediation task for an external finding reads on the task what the finding is about: its scope,
+  its severity, and the summary and assessment date of the latest report. They still cannot open the finding or a report
+  file. This applies after the update to tasks that are already open, so check who owns them if a finding is
+  confidential. The forms that choose an owner say so, and each reading is in the activity record.
 - The **Due soon** days chosen on **Settings > Notifications** now apply on every page, such as My work, vendors, data
   subject requests, obligations, AI systems, audit requests and incident exercises, and not only in the daily digest.
   `OPEN_COMPLIANCE_DUE_SOON_DAYS` stays the starting value of a workspace that has not saved these settings. A workspace
@@ -427,7 +596,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Workspace have **Change credentials** too, an added AWS account can be edited, Google Cloud can be disconnected on
   its page, and a turned-off connector's settings can be removed there.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
-  Supabase organization and Vercel team from Connectors.
+  Supabase organization, Vercel team, Clerk instance, Doppler workplace, OpenAI organization and Anthropic organization
+  from Connectors.
 - A saved key, token or password shows as saved in every form that has one: dots stand in its field, and the line under
   its name says that typing a new one replaces it.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
@@ -484,7 +654,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   they removed stays in your form and can be saved again as a new one.
 - The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
   Until now they offered only the newest 30.
-- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
+- An AI assistant is shown about 30 everyday tools instead of all of them, so clients that limit the number of tools can
   connect. It finds and runs the others itself, with the same permissions and Activity records
   ([AI assistants](docs/api.md#ai-assistants-mcp-server)). If a saved assistant setup names a tool that is no longer
   listed, add `?tools=all` to the server address.

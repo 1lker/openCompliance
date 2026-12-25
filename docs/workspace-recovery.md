@@ -25,6 +25,33 @@ project (without `-p` it is the checkout's folder name in lower case) and the fi
 every overlay the deployment uses, such as `compose.image.yaml`, `compose.evidence-store.yaml` and
 `compose.encryption-secret.yaml`; the helper refuses a backup that leaves out the evidence volume.
 
+### Back up every night
+
+For a Docker Compose install with the bundled database. A [cloud install](../deploy/cloud/README.md) backs up to its bucket every night already.
+
+Make an empty folder for the backups of this server alone, best on another disk or a mounted network share, and turn the backup on. It works for a new server and for one that runs already:
+
+```sh
+mkdir -p /mnt/backups/open-compliance
+scripts/setup.sh --nightly-backup /mnt/backups/open-compliance
+docker compose up -d --wait
+```
+
+The start builds a small image on your machine: the PostgreSQL image with Python added from Alpine Linux's package server, `dl-cdn.alpinelinux.org`, which the machine must reach for that. The first backup starts right away, then one every night at 02:30 UTC. A server that was off at that time makes it when it is back. `docker compose logs backup` shows each one.
+
+- **What is in it.** Each backup is a folder named after its time, such as `20261225T023000Z`, with every record (`database.dump`), every uploaded document (`evidence.tar`), the `manifest` and a note on how to restore. It belongs to the owner of the backup folder and is not encrypted.
+- **What is not in it.** The server's encryption secret, on purpose: whoever finds a backup should not find the secret beside it. Without the secret, saved connector credentials and signing keys cannot be opened after a restore. Keep a copy of `secrets/encryption-secret` and `.env` in your password manager. The other files `.env` names are not in it either, such as the key files of connectors, sign-in and email: keep copies of those too, or make new ones after a restore.
+- **Which are kept.** The newest 14. An older one is removed only after a new backup has finished, so failing backups never use up the good ones. Nothing else in the folder is touched.
+- **When it fails.** It tries again after 1, 5 and 15 minutes, then every hour. When no backup has finished for 28 hours, or for 4 hours after you turned it on, workspace administrators get a notice in the app, and by email if the server sends email. They get it again every week until a backup finishes. This also covers a backup container that does not run. On a [shared installation](self-hosting.md#deployment-mode) only the server's log says it.
+- **When the disk is not mounted.** `setup.sh` leaves a file named `.open-compliance-backups` in the folder. Without it the backup fails instead of filling the server's own disk. The container does not see a disk you mount after it started: run `docker compose restart backup` then.
+- **On a network share.** A Windows share or a USB disk without Linux rights decides itself who can read its files, and the log says so: let only the people who may see every record open it. An NFS server treats root as a stranger by default. Let its export map root to the owner of the folder (`root_squash,anonuid=…,anongid=…`), or the backup may not write there.
+
+A folder on the same disk does not survive that disk. Use another one, or copy the folder elsewhere with a tool such as [restic](https://restic.net/), which also encrypts it.
+
+To change the time or the number, add `OPEN_COMPLIANCE_BACKUP_TIME=04:00` (in UTC) or `OPEN_COMPLIANCE_BACKUP_KEEP=30` to `.env` and run `docker compose up -d --wait`. To move to another folder, move the old folder's contents there, also `.open-compliance-backups`, and change `OPEN_COMPLIANCE_BACKUP_DIRECTORY`. To stop, remove `:deploy/compose/nightly-backup.yaml` from `COMPOSE_FILE` and run `docker compose up -d --wait --remove-orphans`.
+
+[Restore a backup](#restore-a-backup) works the same for these backups. Try it once before you need it. On the restored server, turn the nightly backup on again with a new empty folder: two servers never share one.
+
 ### Bundled Compose PostgreSQL
 
 On a server set up with `scripts/setup.sh`, the settings are in `.env` and no options are needed:
@@ -127,7 +154,7 @@ Use a separate Compose project and a new empty database (and new evidence volume
 For a server installed with `scripts/setup.sh`, as the [quick start](install.md#start-a-local-server) does, clone the release that server ran, or a newer one, into a new folder. The folder's name becomes the project's name. `/secure/encryption-secret` stands for your copy of the original server's `secrets/encryption-secret`:
 
 ```sh
-git clone --depth 1 --branch v0.3.1 https://github.com/1lker/openCompliance.git open-compliance-recovered
+git clone --depth 1 --branch v0.4.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
 cd open-compliance-recovered
 scripts/setup.sh --new
 echo 'OPEN_COMPLIANCE_PORT=3001' >> .env
@@ -137,7 +164,7 @@ docker compose up -d --wait db
 scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07
 ```
 
-`--new` lets the script make one more server on a machine that already has one, and the port keeps the two apart. The restore reads the Compose files from `.env`, so it finds the evidence volume. Go on with [Verify an isolated restore](#verify-an-isolated-restore), then start the app with `docker compose up -d --wait`.
+`--new` lets the script make one more server on a machine that already has one, and the port keeps the two apart. The restore reads the Compose files from `.env`, so it finds the evidence volume. Go on with [Verify an isolated restore](#verify-an-isolated-restore), then start the app with `docker compose up -d --wait`. If this release is newer than the one that made the backup, start the app first and verify it afterwards, before anyone signs in.
 
 For any other install, name every Compose file the original server used, also `compose.evidence-store.yaml` when the backup has an `evidence.tar`. Restoring that file, and [Verify an isolated restore](#verify-an-isolated-restore), run the app's image and never download it. Get it first with `docker compose pull app`, or `docker compose build app` for a server built from source, with the same `-p` and `-f`:
 
@@ -212,7 +239,7 @@ Keep that version in `.env` until the problem is fixed: a later `docker compose 
 
 If a managed key cannot be unwrapped, the command stops before producing a report. Resolve access and configuration errors before proceeding.
 
-With the restored database, any private evidence volume, and the server encryption secret ready, run `verify-recovery` before opening traffic:
+With the restored database, any private evidence volume, and the server encryption secret ready, run `verify-recovery` before opening traffic. If you restored into a newer release than the one that made the backup, start the app first with `docker compose up -d --wait`: only its start brings the database up to date, and until then the command reports `database: pending` and exits 1. The copy stays paused. Let nobody sign in before the check has passed.
 
 ```sh
 docker compose run --rm --no-deps --pull never -T app verify-recovery

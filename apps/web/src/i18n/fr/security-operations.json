@@ -94,6 +94,9 @@
     "openCheck": "Ouvrir la vérification",
     "observations": "Observations",
     "externalFinding": "Constat externe",
+    "findingScope": "Périmètre",
+    "findingSeverity": "Gravité",
+    "latestReport": "Dernier rapport",
     "openFinding": "Ouvrir le constat",
     "vendorFinding": "Constat fournisseur",
     "openVendor": "Ouvrir le fournisseur",
@@ -749,7 +752,8 @@
       "prowler_workspace": "Espace de travail pour les imports Prowler",
       "tls_certificate": "Certificat HTTPS",
       "evidence_directory": "Stockage des documents",
-      "clock_skew": "Horloge de la base de données"
+      "clock_skew": "Horloge de la base de données",
+      "database_role": "Droits sur la base de données"
     },
     "connection": "Connexion {{provider}}",
     "connectorWorkspace": "Espace de travail du connecteur {{provider}}",
@@ -2786,6 +2790,8 @@
     "database_unavailable": "Impossible de lire la base de données. Rétablissez d’abord la connexion à la base.",
     "clock_skew_invalid_setting": "Définissez OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS sur un nombre entier de secondes.",
     "clock_skew_exceeded": "L’écart entre les horloges de la base de données et de cet hôte dépasse la limite configurée. Synchronisez-les avec un serveur de temps.",
+    "database_role_bundled_superuser": "L’application se connecte à la base PostgreSQL fournie en tant que superutilisateur, ce que les nouvelles installations ne font plus. Après une sauvegarde, arrêtez l’application, exécutez scripts/restrict-database-role.sh sur le serveur, puis redémarrez l’application. Les données et le mot de passe restent les mêmes. Le guide d’auto-hébergement décrit les étapes et le retour en arrière.",
+    "database_role_broad": "Le rôle de base de données de l’application est superutilisateur ou peut créer d’autres rôles, ce dont l’application n’a pas besoin. Faites-la se connecter avec un rôle propriétaire de sa base de données, sans autre droit que celui de créer des bases, pour la copie avant une mise à jour.",
     "clock_in_sync": "Aucune limite définie. L’écart mesuré est affiché à titre indicatif.",
     "public_demo": "La démo publique ne nécessite pas de connexion. Aucun opérateur à vérifier.",
     "no_active_operator": "Aucun opérateur. Personne ne peut ouvrir l’espace de travail. Accordez l’accès avec la commande : open-compliance-api issue-access <workspace> <member> operator",

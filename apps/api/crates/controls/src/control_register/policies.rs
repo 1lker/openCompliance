@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use open_compliance_core::trust_center_is_public_sql;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
@@ -151,7 +152,15 @@ const SUMMARY_SELECT: &str = concat!("SELECT policy.id::text AS id,head.title,he
     CASE WHEN policy.template_id IS NULL THEN NULL
          ELSE json_build_object('id',policy.template_id,'version',policy.template_version,'language',policy.template_language) END AS template,
     schedule.in_force_revision,schedule.effective_from,schedule.next_review_on,
-    COALESCE(schedule.review_due,false) AS review_due,policy.retired_at
+    COALESCE(schedule.review_due,false) AS review_due,policy.retired_at,
+    (SELECT CASE WHEN NOT chosen.automatic_updates
+                  AND chosen.revision IS DISTINCT FROM schedule.in_force_revision THEN 'waiting'
+                 WHEN ", trust_center_is_public_sql!("policy.workspace_id"), "
+                 THEN CASE WHEN chosen.automatic_updates THEN 'automatic' ELSE 'manual' END
+                 WHEN chosen.automatic_updates THEN 'hidden_automatic' ELSE 'hidden_manual' END
+       FROM trust_center_policies chosen
+      WHERE (chosen.workspace_id,chosen.policy_id)=(policy.workspace_id,policy.id)
+        AND chosen.withdrawn_at IS NULL) AS trust_center
     FROM program_policies policy
     JOIN LATERAL (
         SELECT revision,title FROM program_policy_revisions
@@ -489,6 +498,23 @@ struct PolicyRevision {
     publication: Option<PolicyPublication>,
 }
 
+/// How a published policy stands on the public Trust Center, and what a new revision does to it there.
+#[derive(Clone, Copy, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+enum TrustCenterPublication {
+    /// The page shows the revision in force, and a new one becomes public on its own.
+    Automatic,
+    /// The page shows it until a new revision takes effect; that one waits for a member to publish it.
+    Manual,
+    /// The page does not show it: the revision in force waits for a member to publish it.
+    Waiting,
+    /// Published as `automatic`, while visitors see nothing because the whole page is hidden.
+    HiddenAutomatic,
+    /// Published as `manual`, while visitors see nothing because the whole page is hidden.
+    HiddenManual,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct PolicySummary {
@@ -524,6 +550,9 @@ struct PolicySummary {
     review_due: bool,
     #[schema(required = true)]
     retired_at: Option<DateTime<Utc>>,
+    /// How the policy is published on the public Trust Center; null while it is not.
+    #[schema(required = true)]
+    trust_center: Option<TrustCenterPublication>,
 }
 
 #[derive(Serialize, ToSchema)]

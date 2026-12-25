@@ -18,6 +18,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -170,7 +171,12 @@ export default function OffboardingSetupDrawer({
               {connectors.map((connector) => (
                 <ListRow
                   key={connector.key}
-                  title={<Text><bdi>{connector.name} · {connector.targetName}</bdi></Text>}
+                  title={(
+                    <Mark kind="connector" id={connector.provider} inline lazy>
+                      <bdi>{connector.name}</bdi>
+                      <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{connector.targetName}</bdi></Text>
+                    </Mark>
+                  )}
                   meta={<InlineFacts items={[<Fragment key="run">{t("offboardingSetupDrawer.lastLeaverCheck")} <DateText value={connector.lastRunAt} withTime /></Fragment>]} />}
                 />
               ))}
