@@ -839,7 +839,6 @@ export default function ProcessingActivitiesPage({
         ) : hasLoaded && isFiltered ? (
           <OcEmptyState variant="no-results"
             headingLevel={2}
-            hint={t("processing.noMatchHint")}
             action={<Button label={t("processing.clearFilters")} variant="secondary" onClick={clearFilters} />}>
             {t("processing.noMatch")}
           </OcEmptyState>
@@ -847,7 +846,6 @@ export default function ProcessingActivitiesPage({
           <EmptyState
             headingLevel={2}
             title={t("processing.empty")}
-            description={t("processing.emptyHint")}
           />
         ) : hasLoaded ? (
           <EmptyState
