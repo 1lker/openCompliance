@@ -1,7 +1,9 @@
 import { i18n, type Language } from "../i18n";
 import { ANSWER_LISTS } from "../program-profile/options";
 import type { ProgramAnswers } from "../program-profile/transport";
-import type { PolicyTemplate } from "./templatesTransport";
+import { renderTemplateText } from "./templatePlaceholders";
+import { templateIn, type PolicyTemplate } from "./templatesTransport";
+import { normalizePolicyDraft, type PolicyDraft, type TemplateStart } from "./transport";
 
 /** The words the profile's facts are written with: the language of the policy text, not of the editor's interface. */
 function draftWords(language: Language) {
@@ -68,6 +70,23 @@ export function profileFill({ template, shipped, language, answers, workspaceNam
   const organization = lines.findIndex((line) => line.startsWith("- ") && line.endsWith(`: ${tokenIn(ORGANIZATION)}`));
   if (organization >= 0) lines.splice(organization + 1, 0, ...context);
   return { values, fields, content: lines.join("\n"), label };
+}
+
+/**
+ * The draft a template starts without anyone editing it: its text in `language` where it is translated, with the
+ * company's name and profile filled in. Placeholders the profile does not know stay in the text, and the server
+ * refuses to submit the draft until a person has filled them.
+ */
+export function startingDraft({ shipped, language, answers, workspaceName }: {
+  shipped: PolicyTemplate; language: Language; answers?: ProgramAnswers; workspaceName: string;
+}): { draft: PolicyDraft; template: TemplateStart } | undefined {
+  const { template, language: written } = templateIn(shipped, language);
+  const fill = profileFill({ template, shipped, language: written, answers, workspaceName });
+  const organization = template.placeholders[shipped.placeholders.indexOf(ORGANIZATION)];
+  const values = { ...(organization ? { [organization]: workspaceName } : {}), ...fill?.values };
+  const render = (text: string) => renderTemplateText(text, template.placeholders, values).text;
+  const draft = normalizePolicyDraft(render(template.title), render(fill?.content ?? template.content));
+  return draft && { draft, template: { id: shipped.id, version: shipped.version, language: written } };
 }
 
 // Restore profile facts locally before review. The provider never receives the profile answers.

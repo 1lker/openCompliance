@@ -7,8 +7,8 @@ use axum::{
 use super::{
     AnswerTierQuestions, ApproveVendor, Change, ChangeVendorOwner, CreateVendor, EditVendor,
     OffboardVendor, ReopenVendor, StartVendorUse, VendorChange, VendorResponse, VendorStatus,
-    at_revision, due_soon_days, insert_revision, optional_catalog_vendor_id, request_digest,
-    revise, suggestions, tiering, today, valid_date, vendor_member, writer,
+    at_revision, catalog_vendor_taken, due_soon_days, insert_revision, optional_catalog_vendor_id,
+    request_digest, revise, suggestions, tiering, today, valid_date, vendor_member, writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -29,7 +29,7 @@ use crate::{
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor register or owner unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Request ID already used for a different vendor", body = ApiError),
+        (status = 409, description = "Request ID already used for a different vendor, or onlyIfNew is set and a vendor on the register is linked to the catalog vendor (already_on_register)", body = ApiError),
         (status = 500, description = "The vendor could not be stored", body = ApiError)
     )
 )]
@@ -96,6 +96,19 @@ pub async fn create(
         Role::Operator,
     )
     .await?;
+    if let (true, Some(catalog_vendor_id)) = (input.only_if_new, &input.catalog_vendor_id) {
+        // Two people who finish the first setup at the same time take turns, so the second finds the first's vendor.
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('new-catalog-vendor:' || $1, 0))",
+        )
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if catalog_vendor_taken(&mut tx, &member, id, catalog_vendor_id).await? {
+            return Err(conflict(ErrorCode::AlreadyOnRegister));
+        }
+    }
     let draft = input
         .fields
         .proposed()
@@ -134,7 +147,7 @@ pub async fn create(
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Vendor details revised", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)", body = ApiError),
+        (status = 400, description = "Invalid fields, the data shared, processing role or country left out although the vendor has it (vendor_details_required), or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
@@ -180,6 +193,7 @@ pub async fn edit(
         },
         |mut draft, _, _| {
             draft.require_open()?;
+            fields.require_recorded_details(&draft)?;
             fields.apply(&mut draft);
             draft.dpa_exemption_reason.clone_from(reason);
             Ok(draft)
@@ -198,7 +212,7 @@ pub async fn edit(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, nobody has said which data it receives (vendor_details_required), or the request ID belongs to a different change", body = ApiError),
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
@@ -227,8 +241,11 @@ pub async fn answer_tier(
         },
         |mut draft, today, _| {
             draft.require_open()?;
+            let data_shared = draft
+                .data_shared
+                .ok_or_else(|| conflict(ErrorCode::VendorDetailsRequired))?;
             let tier = tiering::rule()?
-                .tier(draft.data_shared, answers)
+                .tier(data_shared, answers)
                 .ok_or_else(invalid)?;
             draft.tier = Some(tier);
             draft.tier_answers = Some(answers.clone());
@@ -245,7 +262,7 @@ pub async fn answer_tier(
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Approval recorded with the approver, date and conditions", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason", body = ApiError),
+        (status = 400, description = "Invalid fields, the data shared, role or country is not stated (vendor_details_required), or personal data shared without a data processing agreement reference, link or recorded reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),

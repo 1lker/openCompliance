@@ -43,6 +43,19 @@
     "done": "Votre désabonnement aux actualités est confirmé.",
     "invalid": "Si vous avez déjà utilisé ce lien, vous êtes désabonné. Sinon, utilisez le lien de désabonnement du dernier e-mail d’actualité reçu."
   },
+  "request": {
+    "sentTitle": "Consultez votre boîte de réception",
+    "sent": "Ouvrez le lien dans notre e-mail pour confirmer votre demande.",
+    "sentLimit": "Nous envoyons au plus trois e-mails par jour.",
+    "title": "Confirmer votre demande",
+    "description": "L’équipe voit votre demande de documents une fois que vous l’avez confirmée.",
+    "asked": "L’équipe verra ces informations une fois que vous aurez confirmé. Si vous ne les avez pas saisies, ne confirmez pas.",
+    "submit": "Confirmer la demande",
+    "done": "Demande envoyée. Vous recevrez un lien privé si elle est approuvée.",
+    "invalid": "Si vous avez déjà confirmé, votre demande a été envoyée. Sinon, demandez à nouveau les documents pour recevoir un nouveau lien.",
+    "failure": "Impossible de confirmer votre demande. Réessayez.",
+    "purpose": "Motif"
+  },
   "privacy": {
     "title": "Demande d’exercice des droits",
     "emailHint": "L’équipe chargée de la protection des données vous répondra à cette adresse et pourra vous demander de vérifier votre identité.",
