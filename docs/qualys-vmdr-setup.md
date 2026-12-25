@@ -71,7 +71,7 @@ Store the Qualys `Reader` API username and password in two separate regular serv
 ### Secret hygiene guarantee
 
 - Open Compliance reads both files fresh on every run via `secret_file::read` (`O_NOFOLLOW | O_NONBLOCK`, regular file `<= 64 KiB`), validates no `:` in username and no CR/LF/NUL in either credential, encodes `Authorization: Basic ...` into a sensitive `RedactedHeaderToken`, and immediately wipes intermediate strings and buffers with volatile writes.
-- Neither credential nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles.
+- Neither credential nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 ### Deployment settings
 
@@ -101,7 +101,7 @@ All routes require an authenticated workspace operator holding **Workspace admin
 
 - `GET /api/connectors/qualys-vmdr` — read connection state, permissions, parameters, and latest run assessments.
 - `POST /api/connectors/qualys-vmdr/runs` — start an asynchronous run (`202 Accepted`; returns `409 qualys_vmdr_run_in_progress` if a run holds the lease, `409 connector_disconnected` if disconnected, `409 collection_paused` if paused).
-- `POST /api/connectors/qualys-vmdr/schedule` — save a scheduled interval (`1` to `168` hours, UTC; disabled until explicitly enabled).
+- `POST /api/connectors/qualys-vmdr/schedule` — save a scheduled interval (`1` to `168` hours, UTC). Connected in the app, the server reads right after the save and then every 24 hours; connected with server settings, nothing runs on a schedule until an operator enables it.
 - `POST /api/connectors/inventory/qualys_vmdr/disconnect` / `reconnect` — stop or resume collection while keeping all historical `qualys_vmdr_runs`, checks, receipts, and register rows intact.
 
 ## Configure operator test settings

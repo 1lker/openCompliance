@@ -6,9 +6,10 @@ import { translate, inlineCount } from "../i18n/auditEngagements";
 import { ControlScopeError } from "../controls/transport";
 import { sameAccess } from "../shared/access";
 import { formatDate } from "../ui/format";
-import { ContentStack, InlineFacts, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, PageFailure, TightStack } from "../ui/layout";
 import { personName } from "../ui/personName";
 import { describedItem, SearchPicker } from "../ui/pickers/SearchPicker";
+import { Notice } from "../ui/states/Notice";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import type { CarriedField, EngagementCarryOver, takenCounts } from "./carryOver";
 import { dayBefore } from "./helpers";
@@ -89,7 +90,9 @@ export function EarlierEngagementPicker({ access, value, disabled, onChoose, onR
   const { t: auditT } = useTranslation("audit-engagements");
   const kept = value?.kept ?? [];
   const taken = value ? takenOver(value) : [];
-  const left = value?.source ? notTakenOver(value.source) : [];
+  const left = value?.source
+    ? [...(kept.length > 0 ? [keptFields(kept)] : []), ...notTakenOver(value.source), auditT("evidenceAnswersAndApprovalsStayBehind")]
+    : [];
   return (
     <ContentStack>
       <SearchPicker<AuditEngagement>
@@ -121,20 +124,13 @@ export function EarlierEngagementPicker({ access, value, disabled, onChoose, onR
         <PageFailure kind="load" title={auditT("theEarlierAuditCouldNotBeRead")} onRetry={onRetry} />
       )}
       {value?.source && (
-        <>
-          {taken.length > 0 && (
-            <TightStack>
-              <Text type="label">{auditT("takenOver")}</Text>
-              <InlineFacts tone="body" items={taken} />
-            </TightStack>
-          )}
+        <Notice status="info"
+          title={taken.length > 0 ? auditT("takenOverItems", { items: listed(taken) }) : auditT("takenOverWithoutRecords")}>
           <TightStack>
-            <Text type="label" role="status">{auditT("notTakenOver")}</Text>
-            {kept.length > 0 && <Text as="p">{keptFields(kept)}</Text>}
+            <Text type="label">{auditT("notTakenOver")}</Text>
             {left.map((line) => <Text key={line} as="p">{line}</Text>)}
-            <Text as="p" color="secondary">{auditT("evidenceAnswersAndApprovalsStayBehind")}</Text>
           </TightStack>
-        </>
+        </Notice>
       )}
     </ContentStack>
   );

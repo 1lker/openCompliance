@@ -7,10 +7,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
+  **Export CSV** before.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
   script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- **Trust Center** has a **Policies** tab: publish a policy in force and visitors read it there as a PDF. For each policy
+  you choose whether a new revision goes public when it takes effect, or the policy leaves the page until someone
+  publishes that revision. No policy is public until you publish it. Pages on other sites that already list your
+  published documents list these policies too. Migration `0674_trust_center_policies`
+  ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
@@ -47,7 +54,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - `scripts/setup.sh --nightly-backup /mnt/backups/open-compliance` backs up a Docker Compose install every night: the
   database and every uploaded document, into a folder you choose. It keeps the newest 14, administrators get a notice when
   no backup finishes in time, and **Setup check** shows the last one. The encryption secret is left out on purpose, so
-  keep your own copy of it ([Back up every night](docs/workspace-recovery.md#back-up-every-night)). Migration `0674_backup_overdue_notice`.
+  keep your own copy of it ([Back up every night](docs/workspace-recovery.md#back-up-every-night)). Migration
+  `0675_backup_overdue_notice`.
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it, when you open the notice.
 - When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.
@@ -94,6 +102,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk
   is accepted, the review date of its acceptance counts. A new or reassessed risk is offered a review in a year; risks
   you already have keep no date until you set one. Upgrade applies migration `0633_program_risk_reviews`.
+- **People > Devices** shows and judges the screen lock, firewall and antivirus too, as far as the device manager
+  reports them (Intune, Jamf Pro, Kandji, JumpCloud), and not only disk encryption. The standing of a device can change
+  at the first run after the update: a setting that is not met needs attention, and a device whose manager can report a
+  setting but does not reads **Partly reported**, which is new. That also happens on Jamf Pro without a list of approved
+  antivirus applications and on Intune without a policy that asks for the setting. Kandji needs one more read
+  permission for the firewall, `Application firewall`; it is optional, and encrypted Macs read **Partly reported**
+  without it ([Kandji setup](docs/kandji-setup.md)). No test result changes, and the new hire step still looks at disk
+  encryption alone.
 - The frozen risk register (**ISO 27001**, **Risks**) downloads as a report to read or print, as PDF or Word, beside
   the JSON file. It lists the risks by rating before and after treatment, those past their review date, unfinished
   treatment work, and each risk in detail, in English.

@@ -1824,7 +1824,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Settings > Access > API Token'dan, yalnızca Device information ve FileVault okuma izinleriyle"
+        "hint": "Settings > Access > API Token'dan, yalnızca Device information, FileVault ve isteğe bağlı Application firewall okuma izinleriyle"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Raporlama API adresi",

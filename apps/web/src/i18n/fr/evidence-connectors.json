@@ -1710,7 +1710,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Jeton d’API",
-        "hint": "Depuis Settings > Access > API Token, avec seulement les droits de lecture Device information et FileVault"
+        "hint": "Depuis Settings > Access > API Token, avec seulement les droits de lecture Device information, FileVault et, en option, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse de l’API de rapports",

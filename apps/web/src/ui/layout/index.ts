@@ -9,7 +9,7 @@ export { Facts, type FactItem, type FactsProps } from "./Facts";
 export { DateRangeFilter, type DateRangeFilterProps, type DateRangeValue } from "./DateRangeFilter";
 export { FilterBar, FilterFooter, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
-export { BreakdownTile, ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
+export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export {
   HomeAuditPanel, HomeBoard, HomeCard, HomeFigure, HomeFocus, HomeGroup, HomeHeadline, HomeLeadAction, HomeNote, HomePanel,
   HomePanelLink, HomeStack, HomeTabs, MeterLine, MeterList, PhaseList, StackedBar, StartCard, StatLegend, StatLines,
