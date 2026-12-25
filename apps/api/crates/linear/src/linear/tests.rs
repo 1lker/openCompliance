@@ -254,14 +254,27 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
 
     // A label or state Linear does not have leaves issues out without an error. The failure stays,
     // without a complete list; nothing passes.
-    for (labels, states) in [
-        (vec!["change", MISSING_NAME], vec!["Deployed"]),
-        (vec!["change"], vec!["Deployed", MISSING_NAME]),
+    for (labels, approved, states) in [
+        (
+            vec!["change", MISSING_NAME],
+            vec!["Approved"],
+            vec!["Deployed"],
+        ),
+        (
+            vec!["change"],
+            vec!["Approved"],
+            vec!["Deployed", MISSING_NAME],
+        ),
+        (
+            vec!["change"],
+            vec!["Approved", MISSING_NAME],
+            vec!["Deployed"],
+        ),
     ] {
         let misspelled = settings_with(
             Some(vec!["ENG"]),
             Some(labels),
-            Some(vec!["Approved"]),
+            Some(approved),
             Some(states),
             Some(30),
         );

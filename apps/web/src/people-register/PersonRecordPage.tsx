@@ -38,7 +38,7 @@ import { PeopleStatus } from "./PeopleStatus";
 import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
 import { roleLabels, sourceLabels } from "./personLabels";
 import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
-import { awaitsRemoval, isRemovedButListed, isOpenAccount, knownAccounts, personSentence, type KnownAccount } from "./personSentence";
+import { accountsToCheck, isRemovedButListed, knownAccounts, personSentence, removalsToRecord, type KnownAccount } from "./personSentence";
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
@@ -164,7 +164,7 @@ function listedFacts(listed: SystemAccount, reviewed?: PersonAccount): AccountFa
   };
 }
 
-function reviewedFacts(account: PersonAccount): AccountFacts {
+function reviewedFacts(account: PersonAccount, closed: boolean): AccountFacts {
   const system = accountSystem(account);
   return {
     system: (
@@ -178,7 +178,12 @@ function reviewedFacts(account: PersonAccount): AccountFacts {
     roles: heldRole(account) ?? translate("personRecord.roleUnknown"),
     mfa: unknownMfa(),
     review: [<>{translate("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>],
-    status: <AccountStatus account={account} />,
+    status: closed ? (
+      <TightStack>
+        <StatusMark form="plain" label={translate("undoDeparture.closedSince")} />
+        <AccountStatus account={account} />
+      </TightStack>
+    ) : <AccountStatus account={account} />,
   };
 }
 
@@ -187,8 +192,8 @@ type AccountRow = { key: string; facts: AccountFacts };
 /** The accounts as columns: the system, the login with what the review adds, how far it reaches, and where it stands. */
 function AccountTable({ accounts }: { accounts: readonly KnownAccount[] }) {
   const { t } = useTranslation("people");
-  const rows: AccountRow[] = accounts.flatMap(({ key, listed, reviewed }) => {
-    const facts = listed ? listedFacts(listed, reviewed) : reviewed && reviewedFacts(reviewed);
+  const rows: AccountRow[] = accounts.flatMap(({ key, listed, reviewed, closed }) => {
+    const facts = listed ? listedFacts(listed, reviewed) : reviewed && reviewedFacts(reviewed, Boolean(closed));
     return facts ? [{ key, facts }] : [];
   });
   const columns: TableColumn<AccountRow>[] = [
@@ -324,12 +329,11 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
       ? { label: policyText("ack.markLeft"), variant: "destructive" as const, onClick: () => setDeparture("mark") }
       : undoDepartureItem(access, directoryPerson.appMembership, () => setDeparture("undo")),
   ];
-  const known = knownAccounts(record);
-  const removals = known.filter(awaitsRemoval).length;
-  const toCheck = known.filter((account) => isOpenAccount(account) && !awaitsRemoval(account)).length;
+  const removals = removalsToRecord(record);
+  const toCheck = accountsToCheck(record);
   const open = [
     // Someone who left has nothing to finish: what is open is the access they may still have.
-    ...(!person.active && toCheck > 0
+    ...(toCheck > 0
       ? [{ key: "held", target: { sectionId: ACCOUNTS_SECTION }, label: t("personRecord.checkAccounts", { count: toCheck, value: inlineCount(toCheck) }) }]
       : []),
     ...(removals > 0

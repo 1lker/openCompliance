@@ -27,8 +27,8 @@
     "test:matrix": "playwright test"
   },
   "dependencies": {
-    "@astryxdesign/core": "0.7.25",
-    "@astryxdesign/theme-neutral": "0.7.25",
+    "@astryxdesign/core": "0.7.29",
+    "@astryxdesign/theme-neutral": "0.7.29",
     "@fontsource-variable/inter": "5.3.2",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@stylexjs/stylex": "0.19.2",
@@ -49,7 +49,7 @@
     "react-i18next": "18.0.3"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "0.7.25",
+    "@astryxdesign/cli": "0.7.29",
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",

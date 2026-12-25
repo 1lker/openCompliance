@@ -20,14 +20,14 @@ struct Recipient {
 }
 
 /// What the emails need, read in the transaction that changed the address.
-pub(super) struct EmailChanged {
+pub(crate) struct EmailChanged {
     previous: String,
     recipient: Recipient,
     logo: Option<StoredLogo>,
 }
 
 impl EmailChanged {
-    pub(super) async fn read(
+    pub(crate) async fn read(
         connection: &mut PgConnection,
         workspace: &str,
         member: &str,
@@ -57,7 +57,7 @@ impl EmailChanged {
 
     /// Hands both emails to the mail server. One that fails does not keep the other back, and
     /// neither is tried again.
-    pub(super) async fn send(self, mailer: &Mailer) {
+    pub(crate) async fn send(self, mailer: &Mailer) {
         let words = account_mail::words(&self.recipient.language);
         let logo = match self.logo {
             Some(stored) => stored.print().await,

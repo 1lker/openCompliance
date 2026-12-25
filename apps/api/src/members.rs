@@ -2,4 +2,4 @@
 
 pub use open_compliance_identity::members::*;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
