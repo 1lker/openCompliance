@@ -90,6 +90,8 @@ def write_status(**changes):
         status = json.loads(STATUS.read_text())
     except (OSError, ValueError):
         status = {}
+    if not isinstance(status, dict):
+        status = {}
     now = datetime.now(timezone.utc)
     for name in ("watchedSince", "lastSuccess"):
         if status.get(name, "") > iso(now + CLOCK_SLACK):

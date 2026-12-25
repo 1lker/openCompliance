@@ -2791,7 +2791,7 @@
     "backup_overdue": "Nenhum backup noturno foi concluído a tempo. Execute docker compose logs backup no servidor para ver o motivo.",
     "backup_failed": "A última tentativa do backup noturno falhou. Ela será repetida automaticamente. Execute docker compose logs backup no servidor para ver o motivo.",
     "backup_pending": "O primeiro backup noturno ainda não foi concluído.",
-    "backup_unreadable": "O servidor não consegue ler o estado do backup noturno. Execute docker compose up -d no servidor para reconectá-los.",
+    "backup_unreadable": "O servidor não consegue ler o estado do backup noturno. Execute docker compose up -d e depois docker compose restart backup no servidor para reconectá-los.",
     "directory_writable": "Não há mínimo definido. O espaço livre é apenas informativo.",
     "database_unavailable": "Não foi possível ler o banco de dados. Corrija primeiro a conexão com o banco de dados.",
     "clock_skew_invalid_setting": "Defina OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS como um número inteiro de segundos.",

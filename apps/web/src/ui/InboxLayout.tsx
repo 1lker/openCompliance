@@ -5,6 +5,7 @@ import {
   ListChecks,
   MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserPlus, UserRoundCheck, type LucideIcon,
 } from "lucide-react";
+import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
 import { Actions, ActionLink, ListRow, Rows, RowGoEnd } from "./layout";
 import { MarkEmblem } from "./marks/Mark";
@@ -86,16 +87,18 @@ export function InboxList({ children, ...label }: { "aria-label": string; childr
 
 /**
  * One notification: its kind as a tile, the event as the title, the time at the end of the title line, and the kind in
- * words under it. An unread row has an accent dot before the tile and a stronger title. A row that stands for several
+ * words under it. Where no pane reads the notification (`detail`), what follows from the event stands below. An unread row has an accent dot before the tile and a stronger title. A row that stands for several
  * events (`more`) carries the button that lists them; a row listed that way (`isNested`) is one line under its parent.
  */
-export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href, isCurrent, onActivate, more, isNested, linkRef }: {
+export function InboxRow({ tile, title, isUnread, unreadLabel, kind, detail, time, href, isCurrent, onActivate, more, isNested, linkRef }: {
   tile: InboxTileProps;
   title: string;
   isUnread: boolean;
   /** What a screen reader hears before an unread title ("New"). */
   unreadLabel: string;
   kind?: string;
+  /** What follows from the event, only on a list without a reading pane. */
+  detail?: string;
   time: ReactNode;
   href: string;
   isCurrent: boolean;
@@ -119,6 +122,7 @@ export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href,
       title={<UnreadTitle title={title} isUnread={isUnread} label={unreadLabel} />}
       status={<span className="inbox-time">{time}</span>}
       meta={kind}
+      body={detail && <Text type="supporting">{detail}</Text>}
       // The slot is there on every row of two lines, so each time stands on its title's line.
       date={(kind || more) && (
         <span className="inbox-more">
