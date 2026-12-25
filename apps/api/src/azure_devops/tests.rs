@@ -1098,6 +1098,76 @@ async fn azure_devops_mid_run_branch_change_refuses_mismatched_checks_and_checkp
     .await
     .unwrap();
     assert_eq!(saved_branch, "refs/heads/release");
+
+    // The branch is renamed. Azure DevOps answers the old name with an empty list, and an
+    // emergency change carried over from an earlier run must not make that a pass or move the
+    // checkpoint. A carried change that fails still fails.
+    fake.set_path(
+        &format!("/northwind/Core/_apis/git/repositories/{repo1}/pullrequests"),
+        ScriptedResponse::ok_json(json!({"value": []})),
+    );
+    fake.set_path(
+        &format!("/northwind/Core/_apis/git/repositories/{repo1}/refs"),
+        ScriptedResponse::ok_json(json!({"value": []})),
+    );
+    let checkpoint = async || -> chrono::DateTime<Utc> {
+        sqlx::query_scalar(
+            "SELECT checkpoint FROM azure_devops_pr_checkpoints WHERE workspace_id = $1",
+        )
+        .bind(&ws)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before = checkpoint().await;
+    for (reviewers, expected) in [
+        (
+            json!([{"id": CAROL_GUID, "vote": 10, "isContainer": false}]),
+            Outcome::InsufficientEvidence,
+        ),
+        (json!([]), Outcome::Failed),
+    ] {
+        sqlx::query(
+            "INSERT INTO azure_devops_open_emergency_prs
+                 (workspace_id, repository_id, pull_request_id, observed_pr, updated_at)
+             VALUES ($1, $2, 88, $3, statement_timestamp())
+             ON CONFLICT (workspace_id, repository_id, pull_request_id)
+             DO UPDATE SET observed_pr = EXCLUDED.observed_pr",
+        )
+        .bind(&ws)
+        .bind(repo1)
+        .bind(json!({
+            "pullRequest": {
+                "pullRequestId": 88,
+                "status": "completed",
+                "createdBy": {"id": ALICE_GUID, "uniqueName": "alice@northwind.example"},
+                "closedDate": (now - Duration::days(10)).to_rfc3339(),
+                "targetRefName": "refs/heads/release",
+                "completionOptions": {"bypassPolicy": false},
+                "reviewers": reviewers
+            },
+            "labels": ["emergency"],
+            "retrospectiveApproval": null
+        }))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let claim = store::claim_now(&mut conn, &ws).await.unwrap().unwrap();
+        super::run(&pool, &cfg, &claim, Trigger::Manual, Some("op-branch"))
+            .await
+            .unwrap();
+        let run = store::latest_run(&mut conn, &ws).await.unwrap().unwrap();
+        let entry = run
+            .receipt
+            .0
+            .entries
+            .iter()
+            .find(|e| e.rule_id == "ado-merged-pr-approved" && e.target_id == repo1)
+            .unwrap();
+        assert_eq!(entry.outcome, expected);
+        assert_eq!(checkpoint().await, before);
+    }
 }
 
 #[tokio::test]

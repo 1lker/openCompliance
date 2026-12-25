@@ -486,6 +486,9 @@ struct RepoObservation {
     observed_branch: Option<String>,
     window_from: DateTime<Utc>,
     prs: Result<Vec<ObservedPullRequest>, SourceError>,
+    /// Azure DevOps listed no pull request and the branch does not exist or could not be looked
+    /// up. `prs` then holds only the changes carried forward, which can fail but not pass.
+    branch_gap: Option<SourceError>,
     min_reviewer_policies: Result<Vec<PolicyConfiguration>, SourceError>,
     advsec_enablement: Result<AdvSecEnablement, SourceError>,
     advsec_dep_alerts: Option<Result<Vec<AdvSecAlert>, SourceError>>,
@@ -563,6 +566,7 @@ fn observed_for_response_too_large(
                 observed_branch: production_branch,
                 window_from,
                 prs: Err(SourceError::ResponseTooLarge),
+                branch_gap: None,
                 min_reviewer_policies: Err(SourceError::ResponseTooLarge),
                 advsec_enablement: Err(SourceError::ResponseTooLarge),
                 advsec_dep_alerts: None,
@@ -749,6 +753,7 @@ async fn observe(
             None => default_window_from,
         };
 
+        let mut branch_gap = None;
         let (prs, min_reviewer_policies) = match production_branch.as_deref() {
             Some(target_ref) => {
                 let raw_prs = client
@@ -763,6 +768,22 @@ async fn observe(
                     .await;
                 let prs = match raw_prs {
                     Ok(list) => {
+                        // An empty list is also the answer for a branch that does not exist.
+                        if list.is_empty()
+                            && let Err(err) = client
+                                .require_branch(
+                                    &project_name,
+                                    &repo.repository_id,
+                                    target_ref,
+                                    deadline,
+                                )
+                                .await
+                        {
+                            if let Some(sc) = short_circuit_for(&err) {
+                                return empty_observed_run(sc);
+                            }
+                            branch_gap = Some(err);
+                        }
                         let mut by_id: BTreeMap<i64, ObservedPullRequest> = BTreeMap::new();
                         let mut pr_fetch_err: Option<SourceError> = None;
                         for mut pr in list {
@@ -850,28 +871,7 @@ async fn observe(
                                     }
                                 }
                             }
-                            // Without any pull request, the branch may just be misspelled.
-                            let branch = if by_id.is_empty() {
-                                client
-                                    .require_branch(
-                                        &project_name,
-                                        &repo.repository_id,
-                                        target_ref,
-                                        deadline,
-                                    )
-                                    .await
-                            } else {
-                                Ok(())
-                            };
-                            match branch {
-                                Ok(()) => Ok(by_id.into_values().collect()),
-                                Err(err) => {
-                                    if let Some(sc) = short_circuit_for(&err) {
-                                        return empty_observed_run(sc);
-                                    }
-                                    Err(err)
-                                }
-                            }
+                            Ok(by_id.into_values().collect())
                         }
                     }
                     Err(err) => {
@@ -999,6 +999,7 @@ async fn observe(
                 observed_branch: production_branch,
                 window_from: repo_window_from,
                 prs,
+                branch_gap,
                 min_reviewer_policies,
                 advsec_enablement,
                 advsec_dep_alerts,
@@ -1373,7 +1374,10 @@ fn attach_permission_observation(
     target_name: &str,
     observed_at: DateTime<Utc>,
 ) -> CheckResult {
-    if result.outcome() != Outcome::InsufficientEvidence {
+    // A missing branch is named beside a failure too: other changes were never read.
+    if result.outcome() != Outcome::InsufficientEvidence
+        && !matches!(err, Some(SourceError::BranchNotFound))
+    {
         return result;
     }
     match err {
@@ -1895,9 +1899,14 @@ pub async fn run(
             // Rule 1: ado-merged-pr-approved
             {
                 let (cov, listing_complete, prs_slice): (Coverage, bool, &[ObservedPullRequest]) =
-                    match &obs.prs {
-                        Ok(list) => (Coverage::complete(), true, list.as_slice()),
-                        Err(err) => (
+                    match (&obs.prs, &obs.branch_gap) {
+                        (Ok(list), None) => (Coverage::complete(), true, list.as_slice()),
+                        (Ok(list), Some(err)) => (
+                            note_source_error(err, &mut health_issues, &mut all_complete),
+                            false,
+                            list.as_slice(),
+                        ),
+                        (Err(err), _) => (
                             note_source_error(err, &mut health_issues, &mut all_complete),
                             false,
                             &[],
@@ -1957,7 +1966,7 @@ pub async fn run(
                     // 325-59: Advance per-repo checkpoint ONLY after a complete PR listing AND
                     // when emergency settings are configured so unjudgeable PRs are neither
                     // skipped nor copied unboundedly into `azure_devops_open_emergency_prs`.
-                    if emergency_label_set && retro_days_set {
+                    if emergency_label_set && retro_days_set && obs.branch_gap.is_none() {
                         store::advance_pr_checkpoint(
                             &mut tx,
                             &claim.workspace_id,
@@ -1999,7 +2008,7 @@ pub async fn run(
                 pr_receipts.extend(eval.receipts);
                 let res = attach_permission_observation(
                     res,
-                    obs.prs.as_ref().err(),
+                    obs.prs.as_ref().err().or(obs.branch_gap.as_ref()),
                     &repo_target.name,
                     finished_at,
                 );
