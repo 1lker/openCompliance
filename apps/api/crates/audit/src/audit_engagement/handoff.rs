@@ -1726,6 +1726,65 @@ pub async fn export(
     ))
 }
 
+/// One exception as nested list lines. What the engagement withholds reads "withheld".
+fn render_policy_exception(out: &mut String, exception: &AuditedPolicyException) {
+    let words = |text: &Option<String>| {
+        text.as_deref()
+            .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_else(|| "withheld".to_owned())
+    };
+    let named = |person: &crate::people::PersonRef| {
+        if person.display_name.is_empty() {
+            person.id.clone()
+        } else {
+            person.display_name.clone()
+        }
+    };
+    let kind = if exception.exempts_person {
+        "person"
+    } else {
+        "team, system or device"
+    };
+    let _ = writeln!(
+        out,
+        "  - Exception {}: {} ({kind})",
+        exception.id,
+        words(&exception.exempt)
+    );
+    let _ = writeln!(out, "    - Reason: {}", words(&exception.reason));
+    let _ = writeln!(
+        out,
+        "    - Proposed by: {} at {}",
+        named(&exception.proposed_by),
+        exception.proposed_at.to_rfc3339()
+    );
+    let _ = writeln!(
+        out,
+        "    - Approved by: {} at {}{}",
+        named(&exception.approved_by),
+        exception.approved_at.to_rfc3339(),
+        if exception.single_operator {
+            ", without an independent approver"
+        } else {
+            ""
+        }
+    );
+    let _ = writeln!(
+        out,
+        "    - Approval rationale: {}",
+        words(&exception.approval_reason)
+    );
+    let _ = writeln!(out, "    - Last day: {}", exception.expires_on);
+    if let Some(end) = &exception.end {
+        let _ = writeln!(
+            out,
+            "    - Ended early by: {} at {}",
+            named(&end.ended_by),
+            end.ended_at.to_rfc3339()
+        );
+    }
+}
+
 fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
     let (title, content) = second_text::whole(
         &policy.title,
@@ -1795,6 +1854,14 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
             "- Published by: {publisher} ({publisher_id}) at {}",
             published_at.to_rfc3339()
         );
+    }
+    let _ = writeln!(
+        out,
+        "- Exceptions in force during the audit: {}",
+        policy.exception_count
+    );
+    for exception in policy.exceptions.iter().flatten() {
+        render_policy_exception(&mut out, exception);
     }
     let _ = writeln!(out);
     let _ = writeln!(out, "---");
