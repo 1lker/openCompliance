@@ -3335,7 +3335,7 @@
       "unmatchedFalconHosts": "Host Falcon senza corrispondenza",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
       "withoutSerialAllowed": "Ammessi senza numero di serie",
-      "crowdstrikeFalconHostsThatDidNotMatchAn": "Non trovati tra i computer gestiti dell’ultimo elenco dispositivi"
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Non corrisponde ad alcun computer nell’ambito dell’ultimo elenco dispositivi"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Impossibile leggere un file di chiave di Datadog",
@@ -3817,7 +3817,7 @@
       "servicePrincipal": "Entità servizio",
       "someFactsWereNotObserved": "Alcuni dati non sono stati osservati",
       "thatAccountIsNoLongerInTheRoster": "L’account non è più in elenco.",
-      "theAppRegistrationReadsWithTheseApplicationPermissions": "Concedere queste autorizzazioni dell’applicazione con il consenso dell’amministratore",
+      "theAppRegistrationReadsWithTheseApplicationPermissions": "Concedere solo quelle necessarie ai test, con il consenso dell’amministratore",
       "theAppRegistrationReadsWithTheseApplicationPermissions2": "A una lettura rifiutata manca l’autorizzazione o la licenza. Microsoft non indica quale.",
       "theCertificateSPrivateKeyIsNotAn": "La chiave privata del certificato non è una chiave RSA",
       "theExclusionCouldNotBeSavedCheckThe": "Impossibile salvare l’esclusione. Controllare il motivo e la data.",
@@ -4974,7 +4974,7 @@
       "users_many": "{{amount}} utenti",
       "users_other": "{{amount}} utenti",
       "withinOnboardingGrace": "Nel periodo di tolleranza per i nuovi assunti",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Nessun utente attivo o iscrizione di KnowBe4 ha la loro e-mail di lavoro",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Nessun utente attivo o iscrizione di KnowBe4 ha la loro e-mail di lavoro, oppure manca nell’elenco del personale",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Nessuna persona attiva nell’elenco HR ha la loro e-mail o i loro alias"
     },
     "linear": {

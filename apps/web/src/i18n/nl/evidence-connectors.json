@@ -3266,7 +3266,7 @@
       "unmatchedFalconHosts": "Niet-gekoppelde Falcon-hosts",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
       "withoutSerialAllowed": "Toegestaan zonder serienummer",
-      "crowdstrikeFalconHostsThatDidNotMatchAn": "Niet gevonden onder de beheerde computers op de laatste apparatenlijst"
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Komt met geen computer binnen het bereik op de laatste apparatenlijst overeen"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Kan een Datadog-sleutelbestand niet lezen",
@@ -3736,7 +3736,7 @@
       "servicePrincipal": "Service-principal",
       "someFactsWereNotObserved": "Sommige gegevens zijn niet waargenomen",
       "thatAccountIsNoLongerInTheRoster": "Dit account staat niet meer op de lijst.",
-      "theAppRegistrationReadsWithTheseApplicationPermissions": "Verleen deze toepassingsmachtigingen met beheerderstoestemming",
+      "theAppRegistrationReadsWithTheseApplicationPermissions": "Verleen alleen de machtigingen die je tests nodig hebben, met beheerderstoestemming",
       "theAppRegistrationReadsWithTheseApplicationPermissions2": "Bij een geweigerde leesactie ontbreekt de machtiging of de licentie. Microsoft meldt niet welke.",
       "theCertificateSPrivateKeyIsNotAn": "De privésleutel van het certificaat is geen RSA-sleutel",
       "theExclusionCouldNotBeSavedCheckThe": "Kan de uitsluiting niet opslaan. Controleer de reden en de datum.",
@@ -4878,7 +4878,7 @@
       "users_one": "{{amount}} gebruiker",
       "users_other": "{{amount}} gebruikers",
       "withinOnboardingGrace": "Binnen de inwerktermijn",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Geen actieve KnowBe4-gebruiker of inschrijving heeft hun werk-e-mail",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Geen actieve KnowBe4-gebruiker of inschrijving heeft hun werk-e-mail, of die ontbreekt op de personeelslijst",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Geen actieve persoon op de HR-lijst heeft hun e-mail of aliassen"
     },
     "linear": {
