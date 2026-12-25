@@ -30,7 +30,7 @@ A short list to go through before you invite people, and again once or twice a y
 ## Secrets and backups
 
 - **Keep the [encryption secret](server-encryption.md) apart from the backups.** A restore needs both; somebody who finds a backup should not find the secret beside it.
-- **Encrypt backups and keep a copy off the server.** `scripts/workspace-recovery.sh` writes files only their owner can read, but does not encrypt them, and they hold evidence and personal data. Use an encrypted disk or bucket, or a tool such as `age` or `restic`.
+- **Encrypt backups and keep a copy off the server.** `scripts/workspace-recovery.sh` writes files only their owner can read, but does not encrypt them, and they hold evidence and personal data. Use an encrypted disk or bucket, or a tool such as `age` or `restic`. The same goes for the [nightly backup](workspace-recovery.md#back-up-every-night).
 - **Practise a restore** into a [separate, empty server](workspace-recovery.md#restore-a-backup) before you need one, and after a large update.
 - **Give connectors read-only credentials**, limited to what their [setup guide](connector-setup.md) names. Give [API tokens](api.md) a short expiry and remove unused ones.
 

@@ -12,6 +12,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
   certificate of your own instead. Existing installs keep what they have
   ([Automatic certificate](docs/self-hosting.md#automatic-certificate)).
+- `scripts/setup.sh --nightly-backup /mnt/backups/open-compliance` backs up a Docker Compose install every night: the
+  database and every uploaded document, into a folder you choose. It keeps the newest 14, and administrators get a notice
+  when no backup finishes in time. The encryption secret is left out on purpose, so keep your own copy of it
+  ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF

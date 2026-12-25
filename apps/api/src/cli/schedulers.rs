@@ -222,6 +222,15 @@ pub(super) async fn start_and_layer(
             state.pool.clone(),
         ))
     });
+    let backup_watch = open_compliance_views::backup_watch::configured()
+        .filter(|_| background && !state.access.approval_example)
+        .map(|file| {
+            tokio::spawn(open_compliance_views::backup_watch::run(
+                state.pool.clone(),
+                file,
+                state.access.multi_workspace,
+            ))
+        });
     let interrupted_reads = background.then(|| {
         tokio::spawn(
             open_compliance_connectors::connector_contract::schedule::run_resume(
@@ -944,6 +953,7 @@ pub(super) async fn start_and_layer(
         people_source_schedule,
         overdue_access_reviews,
         ending_proofs,
+        backup_watch,
         access_review_schedule,
         system_accounts,
         interrupted_reads,

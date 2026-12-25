@@ -780,6 +780,7 @@
     "auditRequestMessage": "Nachricht zur Prüfungsanfrage",
     "auditCompleted": "Prüfung abgeschlossen",
     "trustCenterProofExpiring": "Trust-Center-Beleg läuft bald ab",
+    "backupOverdue": "Nächtliche Sicherung überfällig",
     "trustCenterProofExpired": "Trust-Center-Beleg abgelaufen",
     "commentReply": "Antwort auf einen Kommentar",
     "requestedTaskFinished": "Angeforderte Aufgabe erledigt"

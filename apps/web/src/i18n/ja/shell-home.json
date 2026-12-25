@@ -780,6 +780,7 @@
     "auditRequestMessage": "監査依頼のメッセージ",
     "auditCompleted": "監査完了",
     "trustCenterProofExpiring": "Trust Center の根拠文書がまもなく期限切れ",
+    "backupOverdue": "夜間バックアップの遅延",
     "trustCenterProofExpired": "Trust Center の根拠文書が期限切れ",
     "commentReply": "コメントへの返信",
     "requestedTaskFinished": "依頼したタスクの完了"

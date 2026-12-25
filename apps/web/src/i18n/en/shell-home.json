@@ -780,6 +780,7 @@
     "auditRequestMessage": "Audit request message",
     "auditCompleted": "Audit completed",
     "trustCenterProofExpiring": "Trust Center proof ends soon",
+    "backupOverdue": "Nightly backup overdue",
     "trustCenterProofExpired": "Trust Center proof expired",
     "commentReply": "Reply to a comment",
     "requestedTaskFinished": "Requested task finished"

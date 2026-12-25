@@ -780,6 +780,7 @@
     "auditRequestMessage": "Bericht bij auditverzoek",
     "auditCompleted": "Audit afgerond",
     "trustCenterProofExpiring": "Bewijs in het Trust Center verloopt binnenkort",
+    "backupOverdue": "Nachtelijke back-up te laat",
     "trustCenterProofExpired": "Bewijs in het Trust Center verlopen",
     "commentReply": "Reactie op een opmerking",
     "requestedTaskFinished": "Gevraagde taak afgerond"

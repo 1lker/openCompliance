@@ -276,6 +276,9 @@ fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
         NotificationEventKind::TrustCenterProofExpired => {
             Some("Your Trust Center now shows only the framework's name, without \"Compliant\"")
         }
+        NotificationEventKind::BackupOverdue => {
+            Some("On the server, \"docker compose logs backup\" says why")
+        }
         _ => None,
     }
 }

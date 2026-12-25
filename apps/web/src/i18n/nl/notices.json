@@ -28,6 +28,7 @@
     "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}",
     "audit_completed": "De auditor heeft de audit {{title}} afgerond",
     "trust_center_proof_expiring": "{{title}} is geldig tot en met {{date}}. Daarna toont je Trust Center alleen de naam van het normenkader, zonder ‘Voldoet’.",
+    "backup_overdue": "Sinds {{date}} is er geen nachtelijke back-up voltooid. Op de server laat ‘docker compose logs backup’ zien waarom.",
     "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}. Je Trust Center toont nu alleen de naam van het normenkader, zonder ‘Voldoet’.",
     "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}"
   },

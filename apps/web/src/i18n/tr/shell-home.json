@@ -780,6 +780,7 @@
     "auditRequestMessage": "Denetim talebi mesajı",
     "auditCompleted": "Denetim tamamlandı",
     "trustCenterProofExpiring": "Güven Merkezi dayanağının süresi doluyor",
+    "backupOverdue": "Gece yedeği gecikti",
     "trustCenterProofExpired": "Güven Merkezi dayanağının süresi doldu",
     "commentReply": "Yoruma yanıt",
     "requestedTaskFinished": "İstenen görev tamamlandı"

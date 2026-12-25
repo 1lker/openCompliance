@@ -1,0 +1,142 @@
+//! Tells the administrators of an installation when its nightly backup has not finished in time.
+//!
+//! The backup runs in a container of its own (`deploy/backup/nightly.py`), which writes how it goes to a small
+//! file. The server reads that file and does the telling, so silence is noticed too: a backup that fails, one
+//! that hangs and one whose container never started all look the same here.
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use chrono::{DateTime, TimeDelta, Utc};
+use open_compliance_core::{
+    capabilities::Capability,
+    config, installation_identity,
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+    },
+};
+use serde::Deserialize;
+use serde_json::{Map, json};
+use sqlx::PgPool;
+
+/// The file the backup writes. Set by `deploy/compose/nightly-backup.yaml`; unset, nobody promised a backup.
+pub const SETTING: &str = "OPEN_COMPLIANCE_BACKUP_STATUS_FILE";
+
+/// How often the file is read. The first look also waits this long after the start: a machine that was off for
+/// days makes the missed backup right after its start, and that is no news.
+const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
+
+/// A nightly backup is late this long after the last one: a day, and time for a few more tries.
+const LATE_AFTER: TimeDelta = TimeDelta::hours(28);
+
+/// The very first backup starts as soon as nightly backups are turned on.
+const FIRST_LATE_AFTER: TimeDelta = TimeDelta::hours(4);
+
+/// While no backup finishes, the administrators are told again after this long.
+const TELL_AGAIN_AFTER: TimeDelta = TimeDelta::days(7);
+
+/// What the backup writes and this server uses.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Status {
+    watched_since: DateTime<Utc>,
+    last_success: Option<DateTime<Utc>>,
+}
+
+/// Since when there is no newer backup, and when that became late.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Waiting {
+    since: DateTime<Utc>,
+    late_at: DateTime<Utc>,
+}
+
+impl Waiting {
+    /// Without a readable file, from when its folder was made: the backup never got as far as writing one.
+    fn read(file: &Path) -> io::Result<Self> {
+        let status = fs::read(file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Status>(&bytes).ok());
+        let (since, allowed) = match status {
+            Some(Status {
+                last_success: Some(last),
+                ..
+            }) => (last, LATE_AFTER),
+            Some(status) => (status.watched_since, FIRST_LATE_AFTER),
+            None => {
+                let folder = file.parent().unwrap_or(Path::new("/"));
+                (fs::metadata(folder)?.modified()?.into(), FIRST_LATE_AFTER)
+            }
+        };
+        Ok(Self {
+            since,
+            late_at: since + allowed,
+        })
+    }
+
+    /// Which telling is due: none before it is late, then a new one every [`TELL_AGAIN_AFTER`].
+    fn round(self, now: DateTime<Utc>) -> Option<i64> {
+        (now >= self.late_at)
+            .then(|| (now - self.late_at).num_seconds() / TELL_AGAIN_AFTER.num_seconds())
+    }
+}
+
+/// The file to watch, when this installation has a nightly backup.
+pub fn configured() -> Option<PathBuf> {
+    config::environment_os(SETTING).map(PathBuf::from)
+}
+
+/// Looks at the backup every hour. On a server many organizations share, their administrators cannot reach the
+/// backup, so only the server's log says it.
+pub async fn run(pool: PgPool, file: PathBuf, shared: bool) {
+    loop {
+        tokio::time::sleep(LOOK_EVERY).await;
+        let waiting = match Waiting::read(&file) {
+            Ok(waiting) => waiting,
+            Err(error) => {
+                tracing::error!(%error, "The state of the nightly backup cannot be read");
+                continue;
+            }
+        };
+        let Some(round) = waiting.round(Utc::now()) else {
+            continue;
+        };
+        tracing::error!(since = %waiting.since, "No nightly backup has finished in time");
+        if shared {
+            continue;
+        }
+        if let Err(error) = tell(&pool, waiting.since, round).await {
+            tracing::warn!(%error, "The administrators could not be told about the missing backup");
+        }
+    }
+}
+
+async fn tell(pool: &PgPool, since: DateTime<Utc>, round: i64) -> Result<(), sqlx::Error> {
+    // A restored copy tells nobody before an administrator confirmed what it is.
+    if installation_identity::is_paused(pool).await? {
+        return Ok(());
+    }
+    let mut connection = pool.acquire().await?;
+    let workspaces: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT workspace_id FROM workspace_members ORDER BY 1")
+            .fetch_all(&mut *connection)
+            .await?;
+    let kind = NotificationEventKind::BackupOverdue;
+    for workspace in workspaces {
+        let mut payload = Map::new();
+        payload.insert("since".to_owned(), json!(since.date_naive()));
+        let event = NewNotificationEvent::new(
+            &workspace,
+            kind,
+            // Told once in each round: the emit ignores a key it already holds.
+            format!("{}:{}:{round}", kind.as_str(), since.timestamp()),
+            NotificationTarget::new("installation", "backup", "Nightly backup", "/setup-check"),
+            RecipientScope::capability(Capability::WorkspaceAdministration),
+        )
+        .with_payload(payload);
+        notification_events::emit_in_connection(&mut connection, event).await?;
+    }
+    Ok(())
+}

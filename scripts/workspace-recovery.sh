@@ -1724,6 +1724,9 @@ for ref in manifest.get("secretReferences") or []:
     kind = ref.get("kind")
     name = ref.get("name", "")
     if kind == "env":
+        # The bundled database has an address and a password of its own; the backup's old one is not needed.
+        if db_mode == "bundled" and name in ("DATABASE_URL", "DATABASE_URL_FILE"):
+            continue
         if not target_env.get(name, False):
             missing.append(f"env:{name}")
     elif kind == "compose_secret":

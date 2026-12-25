@@ -25,6 +25,32 @@ project (without `-p` it is the checkout's folder name in lower case) and the fi
 every overlay the deployment uses, such as `compose.image.yaml`, `compose.evidence-store.yaml` and
 `compose.encryption-secret.yaml`; the helper refuses a backup that leaves out the evidence volume.
 
+### Back up every night
+
+For a Docker Compose install with the bundled database. A [cloud install](../deploy/cloud/README.md) backs up to its bucket every night already.
+
+Make an empty folder for the backups of this server alone, best on another disk or a mounted network share, and turn the backup on. It works for a new server and for one that runs already:
+
+```sh
+mkdir -p /mnt/backups/open-compliance
+scripts/setup.sh --nightly-backup /mnt/backups/open-compliance
+docker compose up -d --wait
+```
+
+The first backup starts right away, then one every night at 02:30 UTC. A server that was off at that time makes it when it is back. `docker compose logs backup` shows each one.
+
+- **What is in it.** Each backup is a folder named after its time, such as `20261225T023000Z`, with every record (`database.dump`), every uploaded document (`evidence.tar`), the `manifest` and a note on how to restore. It belongs to the owner of the backup folder and is not encrypted.
+- **What is not in it.** The server's encryption secret, on purpose: whoever finds a backup should not find the secret beside it. Without the secret, saved connector credentials and signing keys cannot be opened after a restore. Keep a copy of `secrets/encryption-secret` and `.env` in your password manager.
+- **Which are kept.** The newest 14. An older one is removed only after a new backup has finished, so failing backups never use up the good ones. Nothing else in the folder is touched.
+- **When it fails.** It tries again every hour. When no backup has finished for 28 hours, or for 4 hours after you turned it on, workspace administrators get a notice in the app, and by email if the server sends email. They get it again every week until a backup finishes. This also covers a backup container that does not run. On a [shared installation](self-hosting.md#deployment-mode) only the server's log says it.
+- **When the disk is not mounted.** `setup.sh` leaves a file named `.open-compliance-backups` in the folder. Without it the backup fails instead of filling the server's own disk.
+
+A folder on the same disk does not survive that disk. Use another one, or copy the folder elsewhere with a tool such as [restic](https://restic.net/), which also encrypts it.
+
+To change the time or the number, add `OPEN_COMPLIANCE_BACKUP_TIME=04:00` (in UTC) or `OPEN_COMPLIANCE_BACKUP_KEEP=30` to `.env` and run `docker compose up -d --wait`. To move to another folder, move the old folder's contents there, also `.open-compliance-backups`, and change `OPEN_COMPLIANCE_BACKUP_DIRECTORY`. To stop, remove `:deploy/compose/nightly-backup.yaml` from `COMPOSE_FILE` and run `docker compose up -d --wait --remove-orphans`.
+
+[Restore a backup](#restore-a-backup) works the same for these backups. Try it once before you need it. On the restored server, turn the nightly backup on again with a new empty folder: two servers never share one.
+
 ### Bundled Compose PostgreSQL
 
 On a server set up with `scripts/setup.sh`, the settings are in `.env` and no options are needed:

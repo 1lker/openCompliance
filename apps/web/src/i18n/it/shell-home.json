@@ -800,6 +800,7 @@
     "auditRequestMessage": "Messaggio su una richiesta di audit",
     "auditCompleted": "Audit completato",
     "trustCenterProofExpiring": "Documento a supporto del Trust Center in scadenza",
+    "backupOverdue": "Backup notturno in ritardo",
     "trustCenterProofExpired": "Documento a supporto del Trust Center scaduto",
     "commentReply": "Risposta a un commento",
     "requestedTaskFinished": "Attività richiesta completata"

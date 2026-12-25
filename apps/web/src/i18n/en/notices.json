@@ -28,6 +28,7 @@
     "audit_request_message": "There is a new message on the audit request {{title}}",
     "audit_completed": "The auditor completed the audit {{title}}",
     "trust_center_proof_expiring": "{{title}} is valid until {{date}}. After that day your Trust Center shows only the framework’s name, without “Compliant”.",
+    "backup_overdue": "No nightly backup has finished since {{date}}. On the server, “docker compose logs backup” says why.",
     "trust_center_proof_expired": "{{title}} was valid until {{date}}. Your Trust Center now shows only the framework’s name, without “Compliant”.",
     "requested_task_finished": "The task you asked for is done: {{title}}"
   },
