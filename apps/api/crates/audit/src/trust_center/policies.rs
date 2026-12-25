@@ -52,6 +52,13 @@ const PUBLIC_PDFS: usize = 2;
 static PDF_TURNS: Semaphore = Semaphore::const_new(PUBLIC_PDFS);
 /// How long a visitor's download waits for its turn before it is told to try again.
 const PDF_TURN_WAIT: Duration = Duration::from_secs(10);
+/// Downloads that may wait for a turn at the same time. One that waits holds no text, picture or
+/// database connection; any further one is told to try again at once.
+const PDF_LINE_MAX: usize = 100;
+static PDF_LINE: Semaphore = Semaphore::const_new(PDF_LINE_MAX);
+/// One state of the database for everything a file shows, so that it is kept under exactly what it
+/// was made from.
+const ONE_STATE: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
 /// The name the files written for a visitor are counted under.
 const WRITTEN_FILE: &str = "policy_file";
 /// The turns serve the whole server, so a visitor's files count together across workspaces. No
@@ -568,6 +575,86 @@ struct StoredPublicText {
     text: StoredText,
 }
 
+/// The text of a public policy as its file shows it.
+struct PublicText {
+    revision: i32,
+    effective_from: NaiveDate,
+    workspace_name: Option<String>,
+    logo_updated_at: Option<DateTime<Utc>>,
+    title: String,
+    content: String,
+}
+
+impl PublicText {
+    /// The revision in force, or not found when visitors can't see the policy now.
+    async fn load(
+        connection: &mut PgConnection,
+        workspace: &str,
+        id: &str,
+    ) -> Result<Self, AppError> {
+        let stored: StoredPublicText = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT schedule.in_force_revision AS revision, schedule.effective_from,
+                    workspace.display_name AS workspace_name, workspace.logo_updated_at,
+                    r.title, r.content, {second_text} AS second_text
+             FROM {PUBLIC_POLICY}
+             JOIN workspaces workspace ON workspace.id = p.workspace_id
+             JOIN program_policy_revisions r
+               ON (r.workspace_id, r.policy_id, r.revision)
+                = (p.workspace_id, p.policy_id, schedule.in_force_revision)
+             WHERE p.workspace_id = $1 AND p.id = $2 AND {public}",
+            second_text = second_text_sql!("r"),
+            public = is_public_sql("p.workspace_id"),
+        )))
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+        let (title, content) = stored.text.whole();
+        Ok(Self {
+            revision: stored.revision,
+            effective_from: stored.effective_from,
+            workspace_name: stored.workspace_name,
+            logo_updated_at: stored.logo_updated_at,
+            title,
+            content,
+        })
+    }
+
+    fn file_name(&self) -> String {
+        format!("{}.pdf", self.title)
+    }
+
+    fn key(&self, workspace: &str) -> Result<policy_files::Key, AppError> {
+        Shown {
+            workspace,
+            workspace_name: self.workspace_name.as_deref(),
+            logo_updated_at: self.logo_updated_at,
+            title: &self.title,
+            content: &self.content,
+            revision: self.revision,
+            effective_from: self.effective_from,
+        }
+        .key()
+    }
+
+    fn report(self) -> Report {
+        Report {
+            footer: format!("{}, revision {}", isolated(&self.title), self.revision),
+            title: self.title,
+            facts: vec![
+                ("Revision", self.revision.to_string()),
+                (
+                    "Effective from",
+                    self.effective_from.format("%-d %B %Y").to_string(),
+                ),
+            ],
+            content: self.content,
+        }
+    }
+}
+
 #[utoipa::path(
     get, path = "/api/public/trust-center/{slug}/policies/{id}/download",
     operation_id = "downloadPublicTrustCenterPolicy",
@@ -591,81 +678,56 @@ pub async fn public_download(
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
         return Err(not_found());
     }
-    let mut connection = state
+    {
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        let public = PublicText::load(&mut connection, &slug, &id).await?;
+        if let Some(file) = policy_files::kept(public.key(&slug)?) {
+            return Ok(public_file(&public.file_name(), file));
+        }
+    }
+
+    // The text and the connection are given back before the wait.
+    let turn = {
+        let _place = PDF_LINE
+            .try_acquire()
+            .map_err(|_| AppError::too_many_requests(ErrorCode::RateLimited))?;
+        tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or_else(|| AppError::too_many_requests(ErrorCode::RateLimited))?
+    };
+    // Read again: during the wait the policy may have changed or left the page, or another
+    // visitor's request may have written its file.
+    let mut tx = state
         .pool
-        .acquire()
+        .begin_with(ONE_STATE)
         .await
         .map_err(errors::database_unavailable)?;
-    let stored: StoredPublicText = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT schedule.in_force_revision AS revision, schedule.effective_from,
-                workspace.display_name AS workspace_name, workspace.logo_updated_at,
-                r.title, r.content, {second_text} AS second_text
-         FROM {PUBLIC_POLICY}
-         JOIN workspaces workspace ON workspace.id = p.workspace_id
-         JOIN program_policy_revisions r
-           ON (r.workspace_id, r.policy_id, r.revision)
-            = (p.workspace_id, p.policy_id, schedule.in_force_revision)
-         WHERE p.workspace_id = $1 AND p.id = $2 AND {public}",
-        second_text = second_text_sql!("r"),
-        public = is_public_sql("p.workspace_id"),
-    )))
-    .bind(&slug)
-    .bind(&id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-    let (title, content) = stored.text.whole();
-    let file_name = format!("{title}.pdf");
-    let shown = Shown {
-        workspace: &slug,
-        workspace_name: stored.workspace_name.as_deref(),
-        logo_updated_at: stored.logo_updated_at,
-        title: &title,
-        content: &content,
-        revision: stored.revision,
-        effective_from: stored.effective_from,
-    }
-    .key()?;
+    let public = PublicText::load(&mut tx, &slug, &id).await?;
+    let file_name = public.file_name();
+    let shown = public.key(&slug)?;
     if let Some(file) = policy_files::kept(shown) {
         return Ok(public_file(&file_name, file));
     }
-
     // Counted before the logo and the pictures are read, which may take several MB.
     if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
         throttle.admit_public_form(source, EVERY_WORKSPACE, WRITTEN_FILE, WRITTEN_SHARE)?;
     }
-    let logo = workspace_logo::load(&mut connection, &slug)
+    let logo = workspace_logo::load(&mut tx, &slug)
         .await
         .map_err(errors::database_unavailable)?;
-    let pictures = pictures::load(&mut connection, &slug, [content.as_str()]).await?;
-    // Neither waiting for a turn nor writing the file holds a database connection.
-    drop(connection);
+    let pictures = pictures::load(&mut tx, &slug, [public.content.as_str()]).await?;
+    // Writing the file holds no database connection.
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let turn = tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .ok_or_else(|| AppError::too_many_requests(ErrorCode::RateLimited))?;
-    // Another visitor's request may have written it while this one waited.
-    if let Some(file) = policy_files::kept(shown) {
-        return Ok(public_file(&file_name, file));
-    }
-    let report = Report {
-        footer: format!("{}, revision {}", isolated(&title), stored.revision),
-        title,
-        facts: vec![
-            ("Revision", stored.revision.to_string()),
-            (
-                "Effective from",
-                stored.effective_from.format("%-d %B %Y").to_string(),
-            ),
-        ],
-        content,
-    };
     // A revision that became public on its own may hold a character no font carries. It prints as
     // a mark, which serves a visitor better than no file.
-    let file = Bytes::from(public_report_bytes(report, pictures, logo, turn).await?);
+    let file = Bytes::from(public_report_bytes(public.report(), pictures, logo, turn).await?);
     policy_files::keep(shown, file.clone());
     Ok(public_file(&file_name, file))
 }
