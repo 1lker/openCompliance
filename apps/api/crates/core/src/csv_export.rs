@@ -122,21 +122,25 @@ fn map_inner_parts<'a>(
 /// the sign does not count: splitting the cell elsewhere can take it away. A negative number is
 /// safe only at the end of the cell: a program that splits at semicolons reads `-1,1+1` in one.
 fn is_inner_formula(part: &str, is_last: bool) -> bool {
-    let bare = part.trim_start_matches(|c: char| c == '"' || c.is_whitespace());
+    let bare = part
+        .trim_start_matches('\'')
+        .trim_start_matches(|c: char| c == '"' || c.is_whitespace());
     matches!(safe_cell(bare), Cow::Owned(_)) || (!is_last && bare.starts_with('-'))
 }
 
-/// The cell with a leading `'` when a spreadsheet could read it as a formula.
-fn safe_cell(value: &str) -> Cow<'_, str> {
+/// The cell with a leading `'` when a spreadsheet could read it as a formula. A `'` the person typed
+/// before such a sign gets another one, so that [`unguarded`] takes off only ours.
+fn safe_cell(cell: &str) -> Cow<'_, str> {
+    let value = cell.trim_start_matches('\'');
     let is_negative_number = value
         .strip_prefix('-')
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
     let is_formula = value.starts_with(['\t', '\r', '\n'])
         || value.trim_start().starts_with(['=', '+', '-', '@']);
     if is_formula && !is_negative_number {
-        Cow::Owned(format!("'{value}"))
+        Cow::Owned(format!("'{cell}"))
     } else {
-        Cow::Borrowed(value)
+        Cow::Borrowed(cell)
     }
 }
 
@@ -175,6 +179,12 @@ mod tests {
             ("x;-1,1+1", "x;'-1,1+1"),
             ("7,5; -5, a-b", "7,5;' -5, a-b"),
             ("7,5; a-b, -5", "7,5; a-b, -5"),
+            // What the person typed before a sign comes back too.
+            ("'=1+1", "''=1+1"),
+            ("''+90 555", "'''+90 555"),
+            ("a;'=1;' \"=2", "a;''=1;'' \"=2"),
+            ("'-5", "'-5"),
+            ("it's, 'a'", "it's, 'a'"),
         ] {
             assert_eq!(safe_parts(value), cell);
             assert_eq!(unguarded(cell), value);

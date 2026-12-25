@@ -39,21 +39,24 @@ export function csvSeparator(): "comma" | "semicolon" {
 }
 
 const startsFormula = (text: string) => /^[=+\-@]/.test(text.trimStart()) && !/^-\d+$/.test(text);
+const withoutApostrophes = (text: string) => text.replace(/^'+/, "");
 
 /**
  * The cell with a `'` before each part a spreadsheet could read as a formula, also when it splits the file at another
- * separator than the file uses. The server's `csv_export::write_row` follows the same rule.
+ * separator than the file uses. An apostrophe typed before a formula sign gets another one, because an import takes one
+ * off. The server's `csv_export::write_row` follows the same rule.
  */
 export function csvSafeCell(value: string): string {
   // Every second piece is a mark that can end a cell.
   const pieces = value.split(/([,;\t\r\n])/);
   const inner = pieces.map((piece, index) => {
     if (index === 0 || index % 2 === 1) return piece;
-    const bare = piece.replace(/^["\s]+/, "");
+    const bare = withoutApostrophes(piece).replace(/^["\s]+/, "");
     const isLast = index === pieces.length - 1;
-    return startsFormula(bare) || (!isLast && bare.startsWith("-")) ? `'${piece}` : piece;
+    return startsFormula(withoutApostrophes(bare)) || (!isLast && bare.startsWith("-")) ? `'${piece}` : piece;
   }).join("");
-  return /^[\t\r\n]/.test(inner) || startsFormula(inner) ? `'${inner}` : inner;
+  const start = withoutApostrophes(inner);
+  return /^[\t\r\n]/.test(start) || startsFormula(start) ? `'${inner}` : inner;
 }
 
 function csvCell(value: string): string {

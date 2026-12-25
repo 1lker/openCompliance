@@ -28,7 +28,6 @@ const LIST_JOINT: &str = "; ";
 
 /// The query of a file whose rows the address alone names.
 #[derive(Deserialize, IntoParams)]
-#[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct CsvDownloadQuery {
     /// What stands between the cells: comma (default) or semicolon.

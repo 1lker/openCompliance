@@ -54,7 +54,7 @@ Controls have an import of their own under [starter controls](self-hosting.md#st
 **Risks**, **Controls**, **Vendors**, **Incidents**, **Vulnerabilities** and **Assets** have **Download CSV** in the page's menu, for everyone who can read the list. The file holds the list as it is filtered and sorted, with every page of it, and only the records you can see in the app. It holds up to 50,000 records; filter a longer list first.
 
 - The cells are separated the way your browser's region expects: a semicolon and a decimal comma where numbers are written 7,5, otherwise a comma. Names in any script open correctly in Excel.
-- Text that a spreadsheet would run as a formula has an apostrophe before it, also after a comma, a semicolon, a tab or a line break inside a cell. An import takes the apostrophe off again.
+- Text that a spreadsheet would run as a formula has an apostrophe before it, also after a comma, a semicolon, a tab or a line break inside a cell. An apostrophe typed before such a sign gets a second one. An import takes one apostrophe off again, also in a file that another program wrote.
 - The other CSV downloads follow both rules: leavers and new hires, processing activities, policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. Files kept as evidence or packed for an audit, and answers attached to an email to a customer, always have commas.
 - A person who has set no name is written as "Name not set".
 - States and choices are written by their API names, such as `in_use`, and times are in UTC. An empty cell means nobody has filled the value in. A risk with **Draft** `yes` still has the ratings suggested by the risk library.

@@ -833,9 +833,9 @@ fn csv_row(record: &csv::StringRecord) -> Row {
         .collect()
 }
 
-/// The separator under which a row heads questions and answers, or else the one that gives every row
-/// as many cells. Excel in Turkish or German writes semicolons. A list of questions with a semicolon
-/// in one of them is not divided by it.
+/// The separator under which a row heads questions and answers, and of several the one that divides
+/// the most rows. Without such a row, the one that gives every row as many cells. Excel in Turkish or
+/// German writes semicolons. A list of questions with a semicolon in one of them is not divided by it.
 fn csv_separator(text: &str) -> u8 {
     let records = |separator: u8| {
         csv_reader(text, separator)
@@ -843,8 +843,14 @@ fn csv_separator(text: &str) -> u8 {
             .take(ROWS_MAX as usize)
             .flatten()
     };
-    let is_headed = |separator: &u8| {
-        records(*separator).any(|record| record.len() > 1 && heads_questions(&csv_row(&record)))
+    // How many rows it divides, when one of them is a header.
+    let headed = |separator: u8| {
+        let (mut divided, mut is_headed) = (0_usize, false);
+        for record in records(separator).filter(|record| record.len() > 1) {
+            divided += 1;
+            is_headed = is_headed || heads_questions(&csv_row(&record));
+        }
+        is_headed.then_some(divided)
     };
     let is_even = |separator: &u8| {
         let mut lengths = records(*separator)
@@ -856,7 +862,11 @@ fn csv_separator(text: &str) -> u8 {
     let [comma, ..] = CSV_SEPARATORS;
     CSV_SEPARATORS
         .into_iter()
-        .find(is_headed)
+        // The last of equal ones wins below, and that is to be the first separator.
+        .rev()
+        .filter_map(|separator| Some((headed(separator)?, separator)))
+        .max_by_key(|(divided, _)| *divided)
+        .map(|(_, separator)| separator)
         .or_else(|| CSV_SEPARATORS.into_iter().find(is_even))
         .unwrap_or(comma)
 }
@@ -2486,6 +2496,17 @@ mod tests {
         assert_eq!(
             places("Is it A?\nIs it B; or C?\n"),
             places("Is it A?\nIs it B or C?\n")
+        );
+        assert_eq!(
+            parse(b"Question\nDo you encrypt data at rest; which algorithm do you use?\n".to_vec())
+                .unwrap()[0]
+                .question,
+            "Do you encrypt data at rest; which algorithm do you use?"
+        );
+        // A note above that reads as a header at commas does not decide.
+        assert_eq!(
+            places("Question, Answer;Notes\nQuestion;Answer\nIs it A?;\nIs it B?;\n"),
+            [(3, 0, Some(1)), (4, 0, Some(1))]
         );
         assert_eq!(
             parse(b"Question,Answer\n'=A?,\n".to_vec()).unwrap()[0].question,
