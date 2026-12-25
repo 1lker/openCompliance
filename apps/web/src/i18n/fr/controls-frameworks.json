@@ -674,7 +674,7 @@
   "openedFromRevision1ShowingCurrentRevision2": "Ouverture depuis la révision {{value}}. La révision actuelle {{second}} s’affiche.",
   "moreControlActions": "Autres actions sur la mesure",
   "retire1": "Retirer {{value}} ?",
-  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Elle quitte le travail actif et ne pourra pas être rétablie. Historique et preuves restent.",
+  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Elle ne compte plus pour les exigences et ne pourra pas être rétablie. Historique et preuves restent.",
   "reason": "Motif",
   "optionalNoteForHistoryAndAuditTrail": "Note facultative pour l’historique et la piste d’audit",
   "evidenceRequestFacts": "Détails de la demande de preuve",

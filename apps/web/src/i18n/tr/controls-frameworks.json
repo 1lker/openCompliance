@@ -663,7 +663,7 @@
   "openedFromRevision1ShowingCurrentRevision2": "Revizyon {{value}} üzerinden açıldı. Güncel revizyon ({{second}}) gösteriliyor.",
   "moreControlActions": "Diğer kontrol işlemleri",
   "retire1": "{{value}} kullanımdan kaldırılsın mı?",
-  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Etkin işlerden çıkar ve geri getirilemez. Geçmişi ve kanıtları kalır.",
+  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Gereksinimler için sayılmaz ve geri getirilemez. Geçmişi ve kanıtları kalır.",
   "reason": "Gerekçe",
   "optionalNoteForHistoryAndAuditTrail": "Geçmiş ve denetim izi için isteğe bağlı not",
   "evidenceRequestFacts": "Kanıt talebi bilgileri",

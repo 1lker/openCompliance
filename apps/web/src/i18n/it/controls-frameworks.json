@@ -674,7 +674,7 @@
   "openedFromRevision1ShowingCurrentRevision2": "Apertura dalla revisione {{value}}. È visualizzata la revisione attuale {{second}}.",
   "moreControlActions": "Altre azioni sul controllo",
   "retire1": "Ritirare {{value}}?",
-  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Esce dal lavoro attivo e non è ripristinabile. Cronologia ed evidenze restano.",
+  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Non conta più per i requisiti e non è ripristinabile. Cronologia ed evidenze restano.",
   "reason": "Motivo",
   "optionalNoteForHistoryAndAuditTrail": "Nota facoltativa per la cronologia e il registro di audit",
   "evidenceRequestFacts": "Dati della richiesta di evidenze",

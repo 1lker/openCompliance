@@ -663,7 +663,7 @@
   "openedFromRevision1ShowingCurrentRevision2": "Über Version {{value}} geöffnet. Die aktuelle Version {{second}} wird angezeigt.",
   "moreControlActions": "Weitere Aktionen für die Maßnahme",
   "retire1": "{{value}} stilllegen?",
-  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Sie entfällt aus der aktiven Arbeit und ist nicht wiederherstellbar. Verlauf und Nachweise bleiben.",
+  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Sie zählt nicht mehr für Anforderungen und ist nicht wiederherstellbar. Verlauf und Nachweise bleiben.",
   "reason": "Grund",
   "optionalNoteForHistoryAndAuditTrail": "Optionale Notiz für Verlauf und Auditprotokoll",
   "evidenceRequestFacts": "Angaben zur Nachweisanfrage",

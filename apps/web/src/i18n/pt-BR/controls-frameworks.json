@@ -674,7 +674,7 @@
   "openedFromRevision1ShowingCurrentRevision2": "Você abriu a revisão {{value}}. Exibindo a revisão atual {{second}}.",
   "moreControlActions": "Mais ações do controle",
   "retire1": "Desativar {{value}}?",
-  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Sai do trabalho ativo e não pode ser restaurado. Histórico e evidências ficam.",
+  "thisControlLeavesActiveReadinessWorkQueuesAnd": "Deixa de contar para os requisitos e não pode ser restaurado. Histórico e evidências ficam.",
   "reason": "Motivo",
   "optionalNoteForHistoryAndAuditTrail": "Nota opcional para o histórico e a trilha de auditoria",
   "evidenceRequestFacts": "Dados da solicitação de evidência",

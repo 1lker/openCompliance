@@ -663,7 +663,7 @@
   "openedFromRevision1ShowingCurrentRevision2": "Opened from revision {{value}}. Showing current revision {{second}}.",
   "moreControlActions": "More control actions",
   "retire1": "Retire {{value}}?",
-  "thisControlLeavesActiveReadinessWorkQueuesAnd": "It leaves active work and can't be restored. History and evidence stay.",
+  "thisControlLeavesActiveReadinessWorkQueuesAnd": "It stops counting toward requirements and can't be restored. History and evidence stay.",
   "reason": "Reason",
   "optionalNoteForHistoryAndAuditTrail": "Optional note for history and audit trail",
   "evidenceRequestFacts": "Evidence request facts",

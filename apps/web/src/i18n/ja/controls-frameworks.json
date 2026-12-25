@@ -663,7 +663,7 @@
   "openedFromRevision1ShowingCurrentRevision2": "第{{value}}版から開きました。現行版の第{{second}}版を表示しています。",
   "moreControlActions": "管理策のその他の操作",
   "retire1": "{{value}}を廃止しますか？",
-  "thisControlLeavesActiveReadinessWorkQueuesAnd": "進行中の作業から外れ、元に戻せません。履歴と証拠は残ります。",
+  "thisControlLeavesActiveReadinessWorkQueuesAnd": "要件の集計から外れ、元に戻せません。履歴と証拠は残ります。",
   "reason": "理由",
   "optionalNoteForHistoryAndAuditTrail": "履歴と監査証跡に残すメモ（任意）",
   "evidenceRequestFacts": "証拠の提出依頼の基本情報",
