@@ -109,7 +109,11 @@ export default function FocusedControl({
   const retireRequest = useRef<{ key: string; id: string } | null>(null);
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
   const queryClient = useQueryClient();
-  const evidenceExport = useEvidenceExport(access, control && { kind: "control", id: control.id, name: control.title });
+  // Another owner's control has no menu for a member who only reads it, so its evidence has no export here either.
+  const exportSubject = control && changesControl(access, control)
+    ? { kind: "control" as const, id: control.id, name: control.title }
+    : undefined;
+  const evidenceExport = useEvidenceExport(access, exportSubject);
   const toast = useActionToast();
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const headerReviewButton = useRef<HTMLButtonElement>(null);

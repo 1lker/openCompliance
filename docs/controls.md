@@ -22,7 +22,7 @@ When the title, objective or scope of a control changes, the documents linked to
 
 ## Export a control's evidence
 
-Choose **Export evidence** in the control's menu to download its evidence as a ZIP, now or for a period. See [Export the evidence](framework-packs.md#export-the-evidence).
+On a control you may change, choose **Export evidence** in its menu to download its evidence as a ZIP, now or for a period. See [Export the evidence](framework-packs.md#export-the-evidence).
 
 ## Download the Statement of Applicability
 

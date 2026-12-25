@@ -293,7 +293,7 @@ Each active framework has one readiness figure, computed by the API and shown th
 
 ## Export the evidence
 
-On an active framework's page, **Export evidence** downloads a ZIP of the evidence on the controls mapped to it, without an audit engagement. A control's page has the same action in its menu, for that control alone. Leave the period empty for the evidence in use now, or enter a first and a last day. The dialog counts what the ZIP will hold before you download it.
+On an active framework's page, **Export evidence** downloads a ZIP of the evidence on the controls mapped to it, without an audit engagement. The page of a control you may change has the same action in its menu, for that control alone. Leave the period empty for the evidence in use now, or enter a first and a last day. The dialog counts what the ZIP will hold before you download it.
 
 The ZIP holds `README.txt`, `controls.csv` (every mapped control, also one without evidence), `evidence.csv` (each piece of evidence, the control it supports and its file), `tests.csv` (automated test results), the stored files, the attached check results as JSON and the policies in force.
 
