@@ -909,7 +909,7 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         .bind(WORKER.to_string())
         .bind(now)
         .bind(&chosen)
-        .bind(ORGANIZATION_TWO_FACTOR)
+        .bind(ORGANIZATION_TWO_FACTOR.id)
         .fetch_one(&test.pool)
         .await
         .unwrap();
