@@ -63031,7 +63031,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one. */
+            /** @description Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; their unused code is replaced by a new one when the caller made it and they have never signed in. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -102670,7 +102670,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Role changed; the member's sessions ended and grants of the previous role ended. Repeating a request ID with the same request returns the member. */
+            /** @description Role changed; the member's sessions and grants of the previous role ended, and so did unused sign-in links whose maker may no longer make them. Repeating a request ID with the same request returns the member. */
             200: {
                 headers: {
                     [name: string]: unknown;
