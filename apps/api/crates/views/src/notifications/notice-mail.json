@@ -94,13 +94,13 @@
       },
       "failedList": "Checks that did not pass",
       "undecidedList": "Checks with insufficient evidence",
-      "sourcesFailed": {
-        "one": "{{count}} source did not pass",
-        "other": "{{count}} sources did not pass"
+      "resultsFailed": {
+        "one": "{{count}} result did not pass",
+        "other": "{{count}} results did not pass"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} source with insufficient evidence",
-        "other": "{{count}} sources with insufficient evidence"
+      "resultsUndecided": {
+        "one": "{{count}} result with insufficient evidence",
+        "other": "{{count}} results with insufficient evidence"
       },
       "details": "See the details",
       "whyChecks": "You got this email because email is on for failed checks.",
@@ -206,13 +206,13 @@
       },
       "failedList": "Geçmeyen doğrulamalar",
       "undecidedList": "Kanıtı yetersiz doğrulamalar",
-      "sourcesFailed": {
-        "one": "{{count}} kaynak geçmedi",
-        "other": "{{count}} kaynak geçmedi"
+      "resultsFailed": {
+        "one": "{{count}} sonuç başarısız",
+        "other": "{{count}} sonuç başarısız"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} kaynakta yetersiz kanıt",
-        "other": "{{count}} kaynakta yetersiz kanıt"
+      "resultsUndecided": {
+        "one": "{{count}} sonuçta yetersiz kanıt",
+        "other": "{{count}} sonuçta yetersiz kanıt"
       },
       "details": "Ayrıntıları açın",
       "whyChecks": "Bu e-postayı başarısız doğrulamalar için e-posta açık olduğu için aldınız.",
@@ -318,13 +318,13 @@
       },
       "failedList": "Nicht bestandene Prüfungen",
       "undecidedList": "Prüfungen mit unzureichenden Nachweisen",
-      "sourcesFailed": {
-        "one": "{{count}} Quelle nicht bestanden",
-        "other": "{{count}} Quellen nicht bestanden"
+      "resultsFailed": {
+        "one": "{{count}} Ergebnis nicht bestanden",
+        "other": "{{count}} Ergebnisse nicht bestanden"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} Quelle mit unzureichenden Nachweisen",
-        "other": "{{count}} Quellen mit unzureichenden Nachweisen"
+      "resultsUndecided": {
+        "one": "{{count}} Ergebnis mit unzureichenden Nachweisen",
+        "other": "{{count}} Ergebnisse mit unzureichenden Nachweisen"
       },
       "details": "Details ansehen",
       "whyChecks": "Sie erhalten diese E-Mail, weil E-Mails für fehlgeschlagene Prüfungen eingeschaltet sind.",
@@ -430,13 +430,13 @@
       },
       "failedList": "Vérifications non réussies",
       "undecidedList": "Vérifications aux preuves insuffisantes",
-      "sourcesFailed": {
-        "one": "{{count}} source non réussie",
-        "other": "{{count}} sources non réussies"
+      "resultsFailed": {
+        "one": "{{count}} résultat non réussi",
+        "other": "{{count}} résultats non réussis"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} source aux preuves insuffisantes",
-        "other": "{{count}} sources aux preuves insuffisantes"
+      "resultsUndecided": {
+        "one": "{{count}} résultat aux preuves insuffisantes",
+        "other": "{{count}} résultats aux preuves insuffisantes"
       },
       "details": "Voir les détails",
       "whyChecks": "Vous recevez cet e-mail car les e-mails sont activés pour les vérifications échouées.",
@@ -542,13 +542,13 @@
       },
       "failedList": "Comprobaciones no superadas",
       "undecidedList": "Comprobaciones con evidencia insuficiente",
-      "sourcesFailed": {
-        "one": "{{count}} fuente no superada",
-        "other": "{{count}} fuentes no superadas"
+      "resultsFailed": {
+        "one": "{{count}} resultado no superado",
+        "other": "{{count}} resultados no superados"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} fuente con evidencia insuficiente",
-        "other": "{{count}} fuentes con evidencia insuficiente"
+      "resultsUndecided": {
+        "one": "{{count}} resultado con evidencia insuficiente",
+        "other": "{{count}} resultados con evidencia insuficiente"
       },
       "details": "Ver los detalles",
       "whyChecks": "Ha recibido este correo porque el correo está activado para las comprobaciones fallidas.",
@@ -654,13 +654,13 @@
       },
       "failedList": "Verifiche non superate",
       "undecidedList": "Verifiche con evidenze insufficienti",
-      "sourcesFailed": {
-        "one": "{{count}} fonte non superata",
-        "other": "{{count}} fonti non superate"
+      "resultsFailed": {
+        "one": "{{count}} risultato non superato",
+        "other": "{{count}} risultati non superati"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} fonte con evidenze insufficienti",
-        "other": "{{count}} fonti con evidenze insufficienti"
+      "resultsUndecided": {
+        "one": "{{count}} risultato con evidenze insufficienti",
+        "other": "{{count}} risultati con evidenze insufficienti"
       },
       "details": "Vedi i dettagli",
       "whyChecks": "Questa email è stata inviata perché le email sono attive per le verifiche non superate.",
@@ -766,13 +766,13 @@
       },
       "failedList": "Verificações que não passaram",
       "undecidedList": "Verificações com evidência insuficiente",
-      "sourcesFailed": {
-        "one": "{{count}} fonte não passou",
-        "other": "{{count}} fontes não passaram"
+      "resultsFailed": {
+        "one": "{{count}} resultado não passou",
+        "other": "{{count}} resultados não passaram"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} fonte com evidência insuficiente",
-        "other": "{{count}} fontes com evidência insuficiente"
+      "resultsUndecided": {
+        "one": "{{count}} resultado com evidência insuficiente",
+        "other": "{{count}} resultados com evidência insuficiente"
       },
       "details": "Ver os detalhes",
       "whyChecks": "Você recebeu este e-mail porque o e-mail está ativado para verificações com falha.",
@@ -878,13 +878,13 @@
       },
       "failedList": "Niet geslaagde controles",
       "undecidedList": "Controles met onvoldoende bewijs",
-      "sourcesFailed": {
-        "one": "{{count}} bron niet geslaagd",
-        "other": "{{count}} bronnen niet geslaagd"
+      "resultsFailed": {
+        "one": "{{count}} resultaat niet geslaagd",
+        "other": "{{count}} resultaten niet geslaagd"
       },
-      "sourcesUndecided": {
-        "one": "{{count}} bron met onvoldoende bewijs",
-        "other": "{{count}} bronnen met onvoldoende bewijs"
+      "resultsUndecided": {
+        "one": "{{count}} resultaat met onvoldoende bewijs",
+        "other": "{{count}} resultaten met onvoldoende bewijs"
       },
       "details": "Details bekijken",
       "whyChecks": "Je krijgt deze e-mail omdat e-mail aanstaat voor mislukte controles.",
@@ -990,13 +990,13 @@
       },
       "failedList": "不合格のチェック",
       "undecidedList": "証拠不足のチェック",
-      "sourcesFailed": {
-        "one": "対象{{count}}件が不合格",
-        "other": "対象{{count}}件が不合格"
+      "resultsFailed": {
+        "one": "不合格の結果{{count}}件",
+        "other": "不合格の結果{{count}}件"
       },
-      "sourcesUndecided": {
-        "one": "対象{{count}}件が証拠不足",
-        "other": "対象{{count}}件が証拠不足"
+      "resultsUndecided": {
+        "one": "証拠不足の結果{{count}}件",
+        "other": "証拠不足の結果{{count}}件"
       },
       "details": "詳細を見る",
       "whyChecks": "不合格のチェックのメール通知がオンになっているため、このメールをお送りしています。",

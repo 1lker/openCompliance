@@ -1,7 +1,7 @@
 //! Catalog entries joined with the stored results a member may read.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     num::NonZeroU64,
 };
 
@@ -344,7 +344,7 @@ const SELECTED: &str = "SELECT selection.check_id
 pub(crate) enum RuleState {
     /// The rule's source is not configured for this workspace.
     Disabled,
-    /// The source is configured and no run has been recorded.
+    /// The source is configured and no recorded run counts for it; `hasPastRuns` says whether there are any.
     NeverRun,
     /// At least one run is recorded; each scope carries its own outcome.
     Run,
@@ -446,6 +446,10 @@ pub(crate) struct CatalogEntry {
     /// The latest recorded health of the source connection, separate from any result.
     pub(crate) connector_health: HealthState,
     state: RuleState,
+    /// Present and true when runs are recorded although the state is `never_run`: none of them gives the
+    /// test a result now, as when the only account it read was removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    has_past_runs: bool,
     /// Whether the workspace follows the test's results: false when the workspace (or the test's
     /// connector) follows only the tests its active frameworks need and none of them needs this
     /// one. A test that is not followed still records its runs, but no result of it counts as
@@ -593,8 +597,8 @@ pub(crate) struct PinnedControl {
     check_id: String,
 }
 
-/// A control whose current revision names the rule as the one that checks it, before any
-/// result is pinned to it.
+/// A control the rule checks, before any result is pinned to it: its current revision names the
+/// rule, or it was adopted from a starter entry that names the rule among its connector tests.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestIntendedControl)]
@@ -603,7 +607,7 @@ pub(crate) struct IntendedControl {
     title: String,
     /// The control's current revision.
     control_revision: i32,
-    /// The rule version the control names.
+    /// The rule version the control, or its starter entry, names.
     rule_version: String,
 }
 
@@ -617,8 +621,8 @@ pub(crate) struct StarterControl {
     title: String,
 }
 
-/// A control the workspace adopted from a starter entry that names the rule, whose current
-/// revision no longer names it.
+/// A control the workspace adopted from a starter entry whose automated rule is this one, whose
+/// current revision no longer names it.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = TestDetachedControl)]
 #[serde(rename_all = "camelCase")]
@@ -645,7 +649,8 @@ pub struct RuleDetail {
     next_after: Option<String>,
     /// Controls that pin one of the rule's checks as evidence.
     controls: Vec<PinnedControl>,
-    /// Controls whose current revision names this rule, whether or not it has run.
+    /// Controls this rule checks, by their current revision or their starter entry's connector
+    /// tests, whether or not it has run.
     intended_controls: Vec<IntendedControl>,
     /// Starter library entries that name this rule and that the workspace has not adopted,
     /// which give intended controls once adopted.
@@ -920,6 +925,29 @@ async fn any_visible(
     .bind(rule_id)
     .fetch_one(connection)
     .await
+}
+
+/// Those of the rules the viewer may read any record of.
+async fn rules_with_records(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    rule_ids: &[&str],
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    if rule_ids.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let rules: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT asked.rule_id FROM unnest($3::text[]) AS asked(rule_id)
+         WHERE EXISTS (SELECT 1 FROM connector_check_records record
+                       WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
+                         AND record.rule_id = asked.rule_id)"
+    )))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .bind(rule_ids)
+    .fetch_all(connection)
+    .await?;
+    Ok(rules.into_iter().collect())
 }
 
 /// The latest visible result per rule and resource scope, with the time of the
@@ -1376,6 +1404,7 @@ fn entry(
         current: catalog_rule.versions[0],
         connector_health,
         state,
+        has_past_runs: false,
         needed: true,
         not_applicable: false,
         scopes,
@@ -1449,16 +1478,26 @@ pub(crate) async fn catalog(
     let catalog_rules: Vec<&CatalogRule> = rules.iter().map(|item| item.rule).collect();
     let unfollowed = unfollowed_rules(connection, viewer.workspace, &catalog_rules).await?;
     let not_applicable = rules_not_applicable(connection, viewer.workspace).await?;
+    let mut entries: Vec<CatalogEntry> = rules
+        .into_iter()
+        .map(|item| {
+            let mut entry = entry(item.rule, direct, sources, item.scopes);
+            entry.needed = !unfollowed.contains(entry.rule_id);
+            entry.not_applicable = not_applicable.contains(entry.rule_id);
+            entry
+        })
+        .collect();
+    let never_run: Vec<&str> = entries
+        .iter()
+        .filter(|entry| entry.state == RuleState::NeverRun)
+        .map(|entry| entry.rule_id)
+        .collect();
+    let recorded = rules_with_records(connection, viewer, &never_run).await?;
+    for entry in &mut entries {
+        entry.has_past_runs = recorded.contains(entry.rule_id);
+    }
     Ok(Catalog {
-        entries: rules
-            .into_iter()
-            .map(|item| {
-                let mut entry = entry(item.rule, direct, sources, item.scopes);
-                entry.needed = !unfollowed.contains(entry.rule_id);
-                entry.not_applicable = not_applicable.contains(entry.rule_id);
-                entry
-            })
-            .collect(),
+        entries,
         unknown,
         access: None,
     })
@@ -1553,35 +1592,16 @@ pub(crate) async fn results<'r>(
     })
 }
 
-/// Controls of the workspace whose current revision names any version of the rule, oldest
-/// first.
+/// The workspace's controls the rule checks, oldest first: [`intended_controls_of_rules`] for one.
 pub(crate) async fn intended_controls(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     catalog_rule: &CatalogRule,
+    library: &'static Library,
 ) -> Result<Vec<IntendedControl>, sqlx::Error> {
-    let versions: Vec<&str> = catalog_rule
-        .versions
-        .iter()
-        .map(|known| known.version)
-        .collect();
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
-                snapshot.definition->>'title' AS title,
-                snapshot.definition->>'automatedRule' AS rule_version
-         FROM program_controls c
-         {LATEST_CONTROL_REVISION}
-         CROSS JOIN LATERAL (
-             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
-         ) snapshot
-         WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
-           AND c.retired_at IS NULL
-         ORDER BY c.id"
-    )))
-    .bind(viewer.workspace)
-    .bind(&versions)
-    .fetch_all(connection)
-    .await
+    let rules = std::slice::from_ref(catalog_rule);
+    let controls = intended_controls_of_rules(connection, viewer, rules, library).await?;
+    Ok(controls.into_iter().map(|(_, control)| control).collect())
 }
 
 #[derive(FromRow)]
@@ -1594,7 +1614,8 @@ struct AdoptedRow {
 }
 
 /// The starter entries that name the rule and that the workspace has not adopted, and the
-/// controls it adopted from one whose current revision no longer names the rule. An adopted
+/// controls it adopted from one whose automated rule it was and whose current revision no longer
+/// names it. A connector test of the entry still checks its control, so it is never lost. An adopted
 /// entry is never offered again, as the adoption itself refuses it.
 pub(crate) async fn starter_and_detached_controls(
     connection: &mut PgConnection,
@@ -1622,8 +1643,16 @@ pub(crate) async fn starter_and_detached_controls(
     .bind(&entry_ids)
     .fetch_all(connection)
     .await?;
+    let connector_tests: HashSet<&str> = entries
+        .iter()
+        .filter(|entry| {
+            let mut tests = entry.connector_tests.iter();
+            tests.any(|named| catalog_rule.knows_version(named))
+        })
+        .map(|entry| entry.id.as_str())
+        .collect();
     let starter = entries
-        .into_iter()
+        .iter()
         .filter(|entry| !adopted.iter().any(|row| row.library_entry_id == entry.id))
         .map(|entry| StarterControl {
             entry_id: entry.id.clone(),
@@ -1633,9 +1662,11 @@ pub(crate) async fn starter_and_detached_controls(
     let detached = adopted
         .into_iter()
         .filter(|row| {
-            !row.rule_version
-                .as_deref()
-                .is_some_and(|version| catalog_rule.knows_version(version))
+            !connector_tests.contains(row.library_entry_id.as_str())
+                && !row
+                    .rule_version
+                    .as_deref()
+                    .is_some_and(|version| catalog_rule.knows_version(version))
         })
         .map(|row| DetachedControl {
             control_id: row.control_id,
@@ -1646,41 +1677,68 @@ pub(crate) async fn starter_and_detached_controls(
     Ok((starter, detached))
 }
 
-/// The workspace's controls whose current revision names any version of any of the rules, each
-/// with the rule it names, oldest first: [`intended_controls`] for every rule in one read.
+/// The workspace's controls each of the rules checks, with the rule, oldest first: those whose
+/// current revision names any version of it, and those adopted from a starter entry that names it
+/// among its connector tests.
 pub(crate) async fn intended_controls_of_rules(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
-    rules: &'static [CatalogRule],
+    rules: &[CatalogRule],
+    library: &'static Library,
 ) -> Result<Vec<(&'static str, IntendedControl)>, sqlx::Error> {
-    let versions: Vec<&str> = rules
+    let rule_of: HashMap<&str, &'static str> = rules
         .iter()
-        .flat_map(|rule| rule.versions.iter().map(|known| known.version))
+        .flat_map(|rule| {
+            let versions = rule.versions.iter();
+            versions.map(|known| (known.version, rule.rule.id))
+        })
         .collect();
+    let versions: Vec<&str> = rule_of.keys().copied().collect();
+    let (entries, tests): (Vec<&str>, Vec<&str>) = library
+        .entries
+        .iter()
+        .flat_map(|entry| {
+            let tests = entry.connector_tests.iter().map(String::as_str);
+            tests.map(|version| (entry.id.as_str(), version))
+        })
+        .filter(|(_, version)| rule_of.contains_key(version))
+        .unzip();
     let rows: Vec<IntendedControl> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
-                snapshot.definition->>'title' AS title,
-                snapshot.definition->>'automatedRule' AS rule_version
+                snapshot.definition->>'title' AS title, named.rule_version
          FROM program_controls c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
              SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
          ) snapshot
-         WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
-           AND c.retired_at IS NULL
-         ORDER BY c.id"
+         CROSS JOIN LATERAL (
+             SELECT snapshot.definition->>'automatedRule' AS rule_version, 0 AS place
+             WHERE snapshot.definition->>'automatedRule' = ANY($2)
+             UNION ALL
+             SELECT shipped.rule_version, 1
+             FROM control_adoption_entries adopted
+             JOIN unnest($3::text[], $4::text[]) AS shipped(entry_id, rule_version)
+               ON shipped.entry_id = adopted.library_entry_id
+             WHERE (adopted.workspace_id, adopted.control_id) = (c.workspace_id, c.id)
+         ) named
+         WHERE c.workspace_id = $1 AND c.retired_at IS NULL
+         ORDER BY c.id, named.place, named.rule_version"
     )))
     .bind(viewer.workspace)
     .bind(&versions)
+    .bind(&entries)
+    .bind(&tests)
     .fetch_all(connection)
     .await?;
+    // A control that names the test itself is listed once, with the version it names.
+    let mut listed = HashSet::new();
     Ok(rows
         .into_iter()
         .filter_map(|row| {
-            let rule = rules
-                .iter()
-                .find(|rule| rule.knows_version(&row.rule_version))?;
-            Some((rule.rule.id, row))
+            let rule = *rule_of.get(row.rule_version.as_str())?;
+            listed
+                .insert((rule, row.control_id.clone()))
+                .then_some((rule, row))
         })
         .collect())
 }
@@ -1899,7 +1957,7 @@ pub async fn rule(
         let (starter_controls, detached_controls) =
             starter_and_detached_controls(connection, viewer, catalog_rule, library).await?;
         (
-            intended_controls(connection, viewer, catalog_rule).await?,
+            intended_controls(connection, viewer, catalog_rule, library).await?,
             starter_controls,
             detached_controls,
         )
@@ -1907,6 +1965,8 @@ pub async fn rule(
     let source_disconnected_at =
         stopped_at(connection, viewer.workspace, catalog_rule.provider()).await?;
     let mut entry = entry(catalog_rule, direct, sources, scopes);
+    entry.has_past_runs =
+        entry.state == RuleState::NeverRun && any_visible(connection, viewer, rule_id).await?;
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?
         .is_empty();

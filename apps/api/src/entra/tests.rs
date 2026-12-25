@@ -415,7 +415,7 @@ mod microsoft {
         let mut user = json!({
             "id": id, "displayName": name, "userType": "Member", "accountEnabled": true,
             "mail": null, "userPrincipalName": format!("{name}@northwind.example"),
-            "createdDateTime": "2025-03-01T08:00:00Z",
+            "createdDateTime": "2025-03-01T08:00:00Z", "proxyAddresses": [], "otherMails": [],
         });
         for (field, value) in more.as_object().unwrap() {
             user[field] = value.clone();
@@ -450,7 +450,7 @@ mod microsoft {
                 "value": [
                     user("guest", "guest", json!({ "userType": "Guest", "mail": "jo@partner.example" })),
                     user("external", "external", json!({
-                        "userType": null, "mail": "sam@partner.example",
+                        "userType": null, "otherMails": ["sam@partner.example"],
                         "userPrincipalName": "sam_partner.example#EXT#@northwind.example",
                     })),
                 ],
@@ -777,13 +777,30 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     )
     .await
     .unwrap();
+    kofi_and_mei_left(&mut tx, &workspace).await;
     tx.commit().await.unwrap();
     let sink = microsoft::Sink::default();
+    let mut leavers = Vec::new();
+    let secret_credentials = || Credentials::ClientSecret {
+        client_id: CLIENT.into(),
+        file: secret_file.clone(),
+    };
+    // Mei as a guest whose only address is in the principal name, then no last page at all.
+    let mut last_pages = [
+        (
+            200,
+            serde_json::json!({ "value": [{
+                "id": microsoft::MEI, "mail": null, "accountEnabled": true,
+                "proxyAddresses": [], "otherMails": [],
+                "userPrincipalName": "mei_northwind.example#EXT#@tenant.onmicrosoft.com",
+            }] }),
+        ),
+        (503, serde_json::json!({})),
+    ]
+    .into_iter();
     for credentials in [
-        Credentials::ClientSecret {
-            client_id: CLIENT.into(),
-            file: secret_file.clone(),
-        },
+        secret_credentials(),
+        secret_credentials(),
         Credentials::ClientCertificate {
             client_id: CLIENT.into(),
             file: pem_file.clone(),
@@ -821,6 +838,19 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
             "{view}"
         );
         assert_eq!(view["health"], "degraded");
+        leavers.push(leaver_record(&pool, &workspace).await);
+        if let Some(page) = last_pages.next() {
+            *microsoft.last_users_page.lock().unwrap() = page;
+        }
+    }
+    // Kofi's account is disabled and Mei's is open. An account without an address, or a list that
+    // was not read in full, never passes.
+    assert_eq!(leavers[0].0, "failed");
+    let named = &leavers[0].1["failingResources"];
+    assert_eq!(named.as_array().map(Vec::len), Some(1), "{named}");
+    assert!(named.to_string().contains(microsoft::MEI), "{named}");
+    for (outcome, record) in &leavers[1..] {
+        assert_eq!(outcome, "insufficient_evidence", "{record}");
     }
     // Of the tenant's apps, only another company's that is in use is kept.
     let apps: Vec<String> =
@@ -835,11 +865,11 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("POST "))
         .collect();
-    assert_eq!(token_requests.len(), 2);
+    assert_eq!(token_requests.len(), 3);
     assert!(token_requests[0].contains(secret));
     // The certificate signs a PS256 client assertion that names its SHA-256 thumbprint and the
     // token endpoint.
-    let assertion = token_requests[1]
+    let assertion = token_requests[2]
         .split(['&', '\n'])
         .find_map(|pair| pair.trim().strip_prefix("client_assertion="))
         .unwrap()
@@ -886,7 +916,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/admin/sharepoint/settings"))
         .collect();
-    assert_eq!(sharepoint_requests.len(), 2);
+    assert_eq!(sharepoint_requests.len(), 3);
     assert!(sharepoint_requests.iter().all(|request| {
         !request
             .to_ascii_lowercase()
@@ -896,7 +926,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/security/alerts_v2"))
         .collect();
-    assert_eq!(alerts_requests.len(), 2);
+    assert_eq!(alerts_requests.len(), 3);
     assert!(alerts_requests.iter().all(|request| {
         request.starts_with("GET /v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27 ")
             && !request.contains("$select=")
@@ -911,7 +941,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
                 || request.starts_with("GET /v1.0/security/secureScoreControlProfiles")
         })
         .collect();
-    assert_eq!(secure_score_requests.len(), 4);
+    assert_eq!(secure_score_requests.len(), 6);
     assert!(secure_score_requests.iter().all(|request| {
         !request
             .to_ascii_lowercase()
@@ -921,7 +951,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/security/auditLog/queries"))
         .collect();
-    assert_eq!(audit_log_requests.len(), 4);
+    assert_eq!(audit_log_requests.len(), 6);
     assert!(audit_log_requests.iter().all(|request| {
         let first_line = request.lines().next().unwrap_or_default();
         !first_line.contains("$filter=")
@@ -934,7 +964,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/identityProtection/riskDetections"))
         .collect();
-    assert_eq!(risk_detections_requests.len(), 2);
+    assert_eq!(risk_detections_requests.len(), 3);
     assert!(risk_detections_requests.iter().all(|request| {
         request.starts_with("GET /v1.0/identityProtection/riskDetections?$top=500 ")
             && request
@@ -995,6 +1025,62 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         },
     );
     the_people_list_holds_every_page_or_nobody(&pool, &microsoft, &settings).await;
+}
+
+/// Records a people list on which Kofi and Mei left long ago, and no grace days for leavers.
+async fn kofi_and_mei_left(connection: &mut sqlx::PgConnection, workspace: &str) {
+    use open_compliance_connectors::{
+        hr_roster,
+        test_settings::{self, Change, Value},
+    };
+
+    let left = |name: &str| {
+        serde_json::from_value(serde_json::json!({
+            "id": name, "status": "leaver", "sourceStatus": "TERMINATED", "startDate": null,
+            "endDate": "2020-01-31", "workEmail": format!("{name}@northwind.example"),
+            "managerId": null, "department": null, "title": null,
+        }))
+        .unwrap()
+    };
+    let roster = hr_roster::Roster {
+        as_of: Utc::now(),
+        complete: true,
+        people: vec![left("kofi"), left("mei")],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
+    };
+    hr_roster::record(&mut *connection, workspace, Provider::Rippling, &roster)
+        .await
+        .unwrap();
+    test_settings::change(
+        connection,
+        workspace,
+        entra_rules::LEAVERS_DISABLED.id,
+        &entra_rules::LEAVERS_PARAMETERS.parameters[0],
+        Change::Operator {
+            value: Value::Days { days: 0 },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}
+
+/// The outcome and the record of the newest check on people who left.
+async fn leaver_record(pool: &PgPool, workspace: &str) -> (String, serde_json::Value) {
+    sqlx::query_as(
+        "SELECT item.status::text, record.record
+         FROM connector_check_records record
+         JOIN checks item ON item.workspace_id = record.workspace_id AND item.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.rule_id = $2
+         ORDER BY item.checked_at DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(entra_rules::LEAVERS_DISABLED.id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }
 
 /// Reads the people list from [`microsoft`] and keeps it as the scheduler does: nobody is added

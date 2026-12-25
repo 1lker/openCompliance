@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { collectionRefusals } from "../connectors/CollectionNotice";
-import { ApiError, apiErrorCode } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { googleCloudConnectionQuery, googleCloudKeys } from "./queries";
 import {
+  readAgain,
   runNow,
   saveSchedule,
   verifyConnection,
@@ -20,7 +21,7 @@ export type ConnectionState =
   | { kind: "ready"; connection: GoogleCloudConnection; loadedAt: string; refreshFailed: boolean }
   | { kind: "error" };
 
-export type Action = "idle" | "verifying" | "running" | "schedule";
+export type Action = "idle" | "verifying" | "running" | "schedule" | "reading_again";
 
 export type ScheduleChange = { intervalHours: number; enabled: boolean };
 
@@ -98,6 +99,30 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
     }
   }, [mutateSchedule, onAccessChange, toast]);
 
+  const { mutate: mutateReadAgain, isPending: readingAgain } = useMutation({
+    mutationFn: (resource: string) => readAgain(access, resource),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(key, saved);
+      // The last verification did not check this project, so it no longer speaks for all of them.
+      setVerification(null);
+      toast.done(t("providers.googleCloud.leftOut.readAgainDone"));
+    },
+  });
+  const readResourceAgain = useCallback(function read(resource: string) {
+    mutateReadAgain(resource, {
+      onError: (error) => {
+        if (error instanceof ControlScopeError) onAccessChange();
+        else if (isAuthError(error)) return;
+        // Someone else had it read again already: the page shows it once refreshed.
+        else if (apiErrorCode(error) === "not_found") refresh();
+        else toast.failed(t("providers.googleCloud.leftOut.readAgainFailed"), { retry: () => read(resource) });
+      },
+    });
+  }, [mutateReadAgain, onAccessChange, refresh, toast]);
+
+  /** Shows the connection a write answered with. */
+  const show = useCallback((saved: GoogleCloudConnection) => queryClient.setQueryData(key, saved), [queryClient, key]);
+
   const state: ConnectionState = connection.data
     ? {
       kind: "ready",
@@ -106,7 +131,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
       refreshFailed: connection.isError,
     }
     : connection.isError ? { kind: "error" } : { kind: "loading" };
-  const action: Action = verifying ? "verifying" : running ? "running" : scheduling ? "schedule" : "idle";
+  const action: Action = verifying ? "verifying" : running ? "running" : scheduling ? "schedule" : readingAgain ? "reading_again" : "idle";
 
-  return { state, action, verification, scheduleError, refresh, verify, run, changeSchedule };
+  return { state, action, verification, scheduleError, refresh, verify, run, changeSchedule, readResourceAgain, show };
 }

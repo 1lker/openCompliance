@@ -13,6 +13,7 @@ pub mod essential_eight_settings;
 pub(crate) mod identity_center_constants;
 pub mod identity_center_settings;
 pub(crate) mod left_out;
+pub mod organization;
 pub mod routes;
 pub mod rules;
 pub mod sdk;
@@ -1359,6 +1360,8 @@ async fn review_account(
         if let Authorization::User(user) = item {
             let row = credentials.remove(&user.name);
             accounts.push(open_compliance_connectors::ReviewIdentity {
+                // The account's display name in `account` can be edited, its ID cannot.
+                subject: Some(format!("{}/{}", config.account_id(), user.name)),
                 account: match config.account_name {
                     None => user.name.clone(),
                     Some(_) => format!("{}: {}", config.label(), user.name),

@@ -12,7 +12,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { codePointLength } from "../shared/decoders";
 import { SHORT_REASON_MAX } from "../shared/limits";
-import { MAX_WHOLE_NUMBER, valueText, type ParameterValue, type SettingChange, type TestSetting } from "../test-catalog/settings";
+import { labelInPhrase, MAX_WHOLE_NUMBER, valueText, type ParameterValue, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, EmptyState, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
@@ -125,7 +125,7 @@ function EmergencySettingDialog({
     <FormDialog
       isOpen
       onClose={onClose}
-      title={t("providers.common.change", { v0: setting.label.toLowerCase() })}
+      title={t("providers.common.change", { v0: labelInPhrase(setting.label) })}
       subtitle={setting.description}
       onSubmit={() => { if (nextValue && !busy) onSave(nextValue); }}
       submitLabel={t("providers.common.saveSetting")}
@@ -246,7 +246,7 @@ export function BitbucketEmergencySettingsSection({
   const rowMenu = (setting: TestSetting) => {
     const items: DropdownMenuOption[] = [
       {
-        label: t("providers.common.change", { v0: setting.label.toLowerCase() }),
+        label: t("providers.common.change", { v0: labelInPhrase(setting.label) }),
         isDisabled: busy,
         onClick: () => {
           toast.clearFailures();
@@ -264,7 +264,7 @@ export function BitbucketEmergencySettingsSection({
     }
     return (
       <MoreMenu
-        label={t("providers.common.actionsFor", { v0: setting.label.toLowerCase() })}
+        label={t("providers.common.actionsFor", { v0: labelInPhrase(setting.label) })}
         alignment="end"
         isDisabled={busy}
         items={items}

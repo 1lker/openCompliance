@@ -442,28 +442,38 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 
 /// SQL: the connector tests of the starter entry a control was adopted from. Today they are the ones
 /// the library of the running build names (`shipped_starter_control_tests`), so a test added for a
-/// new connector counts without anyone applying a library update; an entry that is no longer in the
-/// library keeps the tests it was adopted with. A past day has the tests of the adoption and those
-/// this installation had by then, so an update changes no earlier day.
+/// new connector counts without anyone applying a library update, and one the library dropped no
+/// longer does. An entry without a row there, such as one that left the library before the table
+/// existed, keeps the tests it was adopted with. A past day has the tests of the adoption and those
+/// this installation had then, without the ones dropped by then, so an update changes no earlier day.
 fn starter_entry_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
-    let added = on.recorded("shipped.added_at");
-    let withdrawn = if on.recorded_before.is_none() {
-        " AND NOT EXISTS (SELECT 1 FROM shipped_starter_control_tests listed
-                               WHERE listed.entry_id=entry.library_entry_id)"
-    } else {
-        ""
-    };
+    let (standing, not_replaced) = on.recorded_before.map_or_else(
+        || ("shipped.removed_at IS NULL".to_owned(), String::new()),
+        |before| {
+            (
+                format!(
+                    "({before} IS NULL OR shipped.added_at<{before})
+               AND (shipped.removed_at IS NULL OR shipped.removed_at>={before})"
+                ),
+                format!(
+                    " AND known.rule_id=split_part(tests.rule,'@',1) AND known.removed_at<{before}"
+                ),
+            )
+        },
+    );
     format!(
         "SELECT shipped.rule_id FROM control_adoption_entries entry
              JOIN shipped_starter_control_tests shipped ON shipped.entry_id=entry.library_entry_id
-             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control}){added}
+             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control}) AND {standing}
              UNION ALL
              SELECT tests.rule FROM control_adoption_entries entry
              CROSS JOIN LATERAL jsonb_array_elements_text(
                  CASE WHEN jsonb_typeof(entry.library_entry->'connectorTests')='array'
                       THEN entry.library_entry->'connectorTests' ELSE '[]'::jsonb END
              ) AS tests(rule)
-             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control}){withdrawn}"
+             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control})
+               AND NOT EXISTS (SELECT 1 FROM shipped_starter_control_tests known
+                               WHERE known.entry_id=entry.library_entry_id{not_replaced})"
     )
 }
 
