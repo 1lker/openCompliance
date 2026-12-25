@@ -511,6 +511,7 @@
     "purpose": "目的",
     "controllerDetails": "管理者の詳細",
     "controllerHint": "管理者、共同管理者または代理人と、その連絡先。",
+    "lawfulness": "適法性",
     "legalBasis": "法的根拠",
     "notSet": "未設定",
     "legalBasisHint": "ない場合、管理者としての活動に印が付きます。",

@@ -806,6 +806,7 @@
     "more": "名前をさらに入力して絞り込んでください。"
   },
   "vulnerabilities": {
+    "assessment": "評価",
     "exploited": {
       "label": "悪用を確認済み",
       "row": "悪用を確認済み、掲載日<date/>",

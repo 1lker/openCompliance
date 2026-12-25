@@ -806,6 +806,7 @@
     "more": "Type more of the name to narrow the results."
   },
   "vulnerabilities": {
+    "assessment": "Assessment",
     "exploited": {
       "label": "Known exploited",
       "row": "Known exploited, listed <date/>",

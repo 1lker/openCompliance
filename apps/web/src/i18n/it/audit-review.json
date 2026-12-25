@@ -134,7 +134,7 @@
   "controlRange_other": "{{shown}} su {{total}} controlli",
   "statementTitleLimit": "Inserire un titolo di massimo {{limit}} caratteri.",
   "rationaleLimit": "Usare al massimo {{limit}} caratteri per ogni motivazione della dichiarazione.",
-  "allControls": "Vedi tutti i controlli ({{total}})",
+  "allControls": "Vedi tutti i controlli",
   "findingCouldNotBeRefreshed": "Impossibile aggiornare il rilievo",
   "couldNotLoadExternalFindings": "Impossibile caricare i rilievi esterni",
   "theFindingsCouldNotBeRetrievedTryAgain": "Impossibile recuperare i rilievi. Riprovare.",

@@ -335,7 +335,7 @@ function RiskSnapshotInspectorDrawer({
   return (
     <InfoDrawer
       title={title}
-      subtitle={header ? auditT("frozenRiskAssessmentSnapshotQuantity", { quantity: translate("counts.risk", { count: header.riskCount, value: inlineCount(header.riskCount) }) }) : undefined}
+      subtitle={header ? auditT("frozenRiskAssessmentSnapshot") : undefined}
       isOpen={isOpen}
       onClose={onClose}
       returnFocusFallbackRef={returnFocusFallbackRef}
@@ -357,9 +357,6 @@ function RiskSnapshotInspectorDrawer({
               </MetadataListItem>
               <MetadataListItem label={auditT("capturedBy")}>
                 <Person person={snapshot.capturedBy} inline />
-              </MetadataListItem>
-              <MetadataListItem label={auditT("risksFrozen")}>
-                <Text hasTabularNumbers>{inlineCount(snapshot.riskCount)}</Text>
               </MetadataListItem>
               <MetadataListItem label={auditT("contentFingerprint")}>
                 <Identifier value={snapshot.contentDigest} label={auditT("contentFingerprint2")} />

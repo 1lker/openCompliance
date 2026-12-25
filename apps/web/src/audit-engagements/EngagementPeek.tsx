@@ -307,7 +307,8 @@ export function EngagementPeek({
                   <MetadataListItem label={auditT("access")} icon={<Icon icon="oc:locked" size="sm" color="secondary" />}>
                     <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
                   </MetadataListItem>
-                  {access.role === "operator" && (
+                  {/* Until the sections below are read, whose "Audit team" row says the same. */}
+                  {!detail && access.role === "operator" && (
                     <MetadataListItem label={auditT("auditTeam")} icon={<Icon icon="oc:members" size="sm" color="secondary" />}>
                       <InlineFacts tone="body" items={teamFacts(engagement)} />
                     </MetadataListItem>

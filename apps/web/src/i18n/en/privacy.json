@@ -511,6 +511,7 @@
     "purpose": "Purpose",
     "controllerDetails": "Controller details",
     "controllerHint": "Controller, joint controller or representative, with contact details.",
+    "lawfulness": "Lawfulness",
     "legalBasis": "Legal basis",
     "notSet": "Not set",
     "legalBasisHint": "A controller activity without one is flagged.",

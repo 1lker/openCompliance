@@ -158,6 +158,7 @@ export function ConfigureRetentionDrawer({
 
       <RadioList
         label={t("retention.configure.schedule")}
+        isLabelHidden
         value={keepIndefinitely ? "indefinite" : "days"}
         onChange={(value) => {
           setKeepIndefinitely(value !== "days");

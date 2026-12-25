@@ -118,7 +118,7 @@
   "controlRange_other": "{{shown}} of {{total}} controls",
   "statementTitleLimit": "Enter a title of up to {{limit}} characters.",
   "rationaleLimit": "Keep each statement rationale to {{limit}} characters or fewer.",
-  "allControls": "View all {{total}} controls",
+  "allControls": "View all controls",
   "findingCouldNotBeRefreshed": "Finding could not be refreshed",
   "couldNotLoadExternalFindings": "Could not load external findings",
   "theFindingsCouldNotBeRetrievedTryAgain": "The findings could not be retrieved. Try again.",

@@ -511,6 +511,7 @@
     "purpose": "Doel",
     "controllerDetails": "Gegevens van de verwerkingsverantwoordelijke",
     "controllerHint": "Verwerkingsverantwoordelijke, gezamenlijk verantwoordelijke of vertegenwoordiger, met contactgegevens.",
+    "lawfulness": "Rechtmatigheid",
     "legalBasis": "Rechtsgrond",
     "notSet": "Niet ingesteld",
     "legalBasisHint": "Zonder wordt een activiteit als verantwoordelijke gemarkeerd.",

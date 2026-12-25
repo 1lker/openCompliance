@@ -819,6 +819,7 @@
     "more": "Escriba más del nombre para acotar la búsqueda."
   },
   "vulnerabilities": {
+    "assessment": "Evaluación",
     "exploited": {
       "label": "Explotación conocida",
       "row": "Explotación conocida, en la lista desde el <date/>",

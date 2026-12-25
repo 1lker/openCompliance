@@ -518,6 +518,7 @@
     "purpose": "Finalità",
     "controllerDetails": "Dati del titolare del trattamento",
     "controllerHint": "Titolare, contitolare o rappresentante, con i recapiti.",
+    "lawfulness": "Liceità",
     "legalBasis": "Base giuridica",
     "notSet": "Non impostata",
     "legalBasisHint": "Senza, un’attività da titolare viene segnalata.",
