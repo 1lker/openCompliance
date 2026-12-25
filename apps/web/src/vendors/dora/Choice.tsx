@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 type Choice = { value: string; label: string };
 
 /** A fact chosen from a list. It can stay open: the register names what nobody has filled in yet. */
-export function OptionalChoice<T extends string>({ label, description, value, options, hasSearch, isDisabled, onChange }: {
+export function OpenChoice<T extends string>({ label, description, value, options, hasSearch, isDisabled, onChange }: {
   label: string;
   description?: string;
   value: T | null | undefined;
@@ -14,7 +14,7 @@ export function OptionalChoice<T extends string>({ label, description, value, op
   onChange: (value: T | null) => void;
 }) {
   return (
-    <Selector label={label} description={description} value={value ?? null} options={[...options]} isOptional hasClear hasSearch={hasSearch}
+    <Selector label={label} description={description} value={value ?? null} options={[...options]} hasClear hasSearch={hasSearch}
       isDisabled={isDisabled} onChange={(next) => onChange((next as T | null) ?? null)} />
   );
 }
@@ -29,7 +29,7 @@ export function YesNoChoice({ label, description, value, isDisabled, onChange }:
 }) {
   const { t } = useTranslation("dora-register");
   return (
-    <OptionalChoice label={label} description={description} value={value == null ? null : value ? "yes" : "no"} isDisabled={isDisabled}
+    <OpenChoice label={label} description={description} value={value == null ? null : value ? "yes" : "no"} isDisabled={isDisabled}
       options={[{ value: "yes", label: t("yes") }, { value: "no", label: t("no") }]}
       onChange={(next) => onChange(next === null ? null : next === "yes")} />
   );

@@ -170,6 +170,12 @@
     "difficult": "Moeilijk",
     "highly_complex": "Zeer complex"
   },
+  "leiHint": "Wereldwijde bedrijfscode van 20 tekens.",
+  "codeHint": "LEI: elk bedrijf. EUID: alleen EU-bedrijven.",
+  "personalHint": "Wordt hier niet bewaard. Vul aan in download.",
+  "costHint": "Zonder kosten die in vervolgcontracten staan.",
+  "criticalHint": "Uitval zou uw financiële diensten ernstig verstoren.",
+  "relianceHint": "Hoe hard een storing de functie zou raken.",
   "fact": {
     "entity_name": "Naam",
     "entity_lei": "LEI",
@@ -179,6 +185,8 @@
     "latin_name": "Naam in Latijnse letters",
     "provider_person": "Bedrijf of natuurlijk persoon",
     "provider_code": "Identificatiecode",
+    "provider_lei": "LEI (verplicht buiten de EU)",
+    "provider_personal_number": "Paspoort- of identiteitsnummer (wordt hier niet bewaard)",
     "provider_country": "Land van het hoofdkantoor",
     "provider_parent": "Uiteindelijk moederbedrijf",
     "unique_reference": "een referentie die geen ander contract heeft",

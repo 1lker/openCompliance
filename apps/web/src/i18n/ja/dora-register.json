@@ -170,6 +170,12 @@
     "difficult": "困難",
     "highly_complex": "非常に複雑"
   },
+  "leiHint": "世界共通の20文字の企業識別子です。",
+  "codeHint": "LEI：すべての企業。EUID：EU企業のみ。",
+  "personalHint": "ここでは保存しません。ダウンロードに追記してください。",
+  "costHint": "後続契約に記載した費用は含めません。",
+  "criticalHint": "停止すると金融サービスに重大な支障が出る機能です。",
+  "relianceHint": "停止が機能に与える影響の大きさです。",
   "fact": {
     "entity_name": "名称",
     "entity_lei": "LEI",
@@ -179,6 +185,8 @@
     "latin_name": "ラテン文字の名称",
     "provider_person": "法人または個人",
     "provider_code": "識別コード",
+    "provider_lei": "LEI（EU域外は必須）",
+    "provider_personal_number": "旅券番号または国民番号（ここでは保存しません）",
     "provider_country": "本社所在国",
     "provider_parent": "最終親会社",
     "unique_reference": "他の契約と重複しない参照番号",

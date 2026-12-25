@@ -22,7 +22,7 @@ import { useNewerRecord } from "../../ui/forms/useNewerRecord";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { characterCount } from "../catalog";
 import { formatInlineCount } from "../labels";
-import { OptionalChoice } from "./Choice";
+import { OpenChoice } from "./Choice";
 import { assessments, EMPTY_FUNCTION, functionToSave, impacts, isAssessed, REASONS_MAX, RECOVERY_HOURS_MAX } from "./facts";
 import { doraRegisterKey } from "./queries";
 import { functionsOf, readDoraRegister, saveDoraFunctions, type DoraFunction, type DoraFunctions } from "./transport";
@@ -116,7 +116,7 @@ export function FunctionDrawer({ access, functions, number, onAccessChange, onCl
   const isDirty = !same(draft, saved ?? initial);
   const isDisabled = save.isPending;
   const recovery = (key: "recoveryTimeHours" | "recoveryPointHours", label: string) => (
-    <NumberInput label={label} units={t("hours")} value={draft[key]} min={0} max={RECOVERY_HOURS_MAX} isIntegerOnly hasClear isOptional
+    <NumberInput label={label} units={t("hours")} value={draft[key]} min={0} max={RECOVERY_HOURS_MAX} isIntegerOnly hasClear
       isDisabled={isDisabled} onChange={(value) => change({ [key]: value })} />
   );
   const title = t(number === null ? "addFunction" : "editFunction");
@@ -131,17 +131,17 @@ export function FunctionDrawer({ access, functions, number, onAccessChange, onCl
         <CheckboxInput label={t("supportFunctionOnly")} value={draft.isSupport} isDisabled={isDisabled}
           onChange={(isSupport) => change({ isSupport })} />
         {!draft.isSupport && (
-          <TextInput label={t("fact.function_activity")} value={draft.activity ?? ""} isOptional isDisabled={isDisabled}
+          <TextInput label={t("fact.function_activity")} value={draft.activity ?? ""} isDisabled={isDisabled}
             status={missingStatus("activity")} onChange={(activity) => change({ activity: activity || null })} />
         )}
       </FormSection>
       <FormSection title={t("criticality")}>
-        <OptionalChoice label={t("fact.function_criticality")} value={draft.criticality} isDisabled={isDisabled}
+        <OpenChoice label={t("fact.function_criticality")} description={t("criticalHint")} value={draft.criticality} isDisabled={isDisabled}
           options={assessments.map((value) => ({ value, label: t(`assessments.${value}`) }))}
           onChange={(criticality) => change({ criticality })} />
         {isAssessed(draft) && (
           <>
-            <DateField label={t("fact.function_assessed")} isOptional isDisabled={isDisabled} value={toDateValue(draft.assessedOn ?? "")}
+            <DateField label={t("fact.function_assessed")} isDisabled={isDisabled} value={toDateValue(draft.assessedOn ?? "")}
               status={missingStatus("assessedOn")} onChange={(date) => change({ assessedOn: date ?? null })} />
             <TextArea label={t("reasons")} value={draft.reasons ?? ""} rows={3} isOptional isDisabled={isDisabled} status={missingStatus("reasons")}
               onChange={(reasons) => change({ reasons: reasons || null })} />
@@ -153,7 +153,7 @@ export function FunctionDrawer({ access, functions, number, onAccessChange, onCl
           {recovery("recoveryTimeHours", t("fact.recovery_time"))}
           {recovery("recoveryPointHours", t("fact.recovery_point"))}
         </FieldPair>
-        <OptionalChoice label={t("fact.function_impact")} value={draft.impact} isDisabled={isDisabled}
+        <OpenChoice label={t("fact.function_impact")} value={draft.impact} isDisabled={isDisabled}
           options={impacts.map((value) => ({ value, label: t(`impacts.${value}`) }))} onChange={(impact) => change({ impact })} />
       </FormSection>
     </FormDrawer>

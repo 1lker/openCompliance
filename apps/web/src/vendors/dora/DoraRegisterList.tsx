@@ -165,12 +165,6 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
               {vendors.length > 0 && (
                 <RowSection label={tVendor("vendors")} count={vendors.length}><ProviderTable vendors={vendors} route={route} /></RowSection>
               )}
-              <RowSection label={t("functions")} count={data.functions.length}
-                add={{ id: "dora-function", label: t("addFunction"), onClick: () => setEditedFunction({ number: null }) }}>
-                {data.functions.length > 0
-                  ? <FunctionRows register={data} onOpen={(number) => setEditedFunction({ number })} onRemove={setRemovedFunction} />
-                  : <EmptyState variant="first-use" headingLevel={3}>{t("noFunctions")}</EmptyState>}
-              </RowSection>
             </RowSections>
             {data.vendors.length === 0 && <EmptyState variant="first-use" headingLevel={2}>{t("empty")}</EmptyState>}
             {data.withoutContract.length > 0 && (
@@ -181,6 +175,14 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
                 ))}</Rows>
               </FoldedRows>
             )}
+            <RowSections aria-label={t("functions")}>
+              <RowSection label={t("functions")} count={data.functions.length}
+                add={{ id: "dora-function", label: t("addFunction"), onClick: () => setEditedFunction({ number: null }) }}>
+                {data.functions.length > 0
+                  ? <FunctionRows register={data} onOpen={(number) => setEditedFunction({ number })} onRemove={setRemovedFunction} />
+                  : <EmptyState variant="first-use" headingLevel={3}>{t("noFunctions")}</EmptyState>}
+              </RowSection>
+            </RowSections>
             {data.vendors.length > 0 && <Text as="p" type="supporting" color="secondary">{t("limit")}</Text>}
           </>
         )}

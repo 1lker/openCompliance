@@ -9,7 +9,7 @@ use super::{
         ProviderPerson, VendorIctContract,
     },
     functions::{DiscontinuationImpact, FunctionCriticality},
-    gaps::is_latin,
+    gaps::{is_latin, is_priced_elsewhere},
     register::{Provider, Register},
 };
 
@@ -585,7 +585,10 @@ fn services(contract: &VendorIctContract) -> Vec<String> {
 impl Provider {
     /// The provider's identification code and its type.
     fn code(&self) -> [String; 2] {
-        let facts = self.facts.as_ref().filter(|facts| facts.code.is_some());
+        // A type without its code says nothing, except that a personal number is left out.
+        let facts = self.facts.as_ref().filter(|facts| {
+            facts.code.is_some() || facts.code_type.is_some_and(ProviderCodeType::is_personal)
+        });
         [
             text(facts.and_then(|facts| facts.code.as_ref())),
             option(facts.and_then(|facts| facts.code_type), code_type),
@@ -607,12 +610,16 @@ impl Provider {
         }
     }
 
-    /// The yearly cost of all its contracts, where each states one and in the same currency.
+    /// The yearly cost of all its contracts in one currency. It stays empty while one states no cost,
+    /// unless that cost stands on the other level of an overarching arrangement with the provider.
     fn cost(&self) -> [String; 2] {
         let mut total = 0_i64;
         let mut currency = None;
         for contract in &self.contracts {
             let (Some(cost), Some(code)) = (contract.annual_cost, &contract.currency) else {
+                if is_priced_elsewhere(contract, self.contracts.iter()) {
+                    continue;
+                }
                 return Default::default();
             };
             if *currency.get_or_insert(code) != code {
@@ -620,7 +627,8 @@ impl Provider {
             }
             total = total.saturating_add(cost);
         }
-        [text(currency), total.to_string()]
+        // Every cost can stand on contracts of another provider.
+        [text(currency), number(currency.map(|_| total))]
     }
 }
 

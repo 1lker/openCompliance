@@ -27832,7 +27832,7 @@ export interface components {
          * @description A fact the register misses.
          * @enum {string}
          */
-        DoraGap: "entity_name" | "entity_lei" | "entity_country" | "entity_kind" | "legal_name" | "latin_name" | "provider_person" | "provider_code" | "provider_country" | "provider_parent" | "unique_reference" | "overarching_contract" | "services" | "start_date" | "end_date" | "end_reason" | "annual_cost" | "functions" | "notice_period" | "provider_notice_period" | "governing_law" | "service_countries" | "data_storage" | "storage_countries" | "data_sensitivity" | "reliance" | "substitutability" | "substitution_barrier" | "last_audit" | "exit_plan" | "reintegration" | "service_impact" | "alternatives" | "function_activity" | "function_criticality" | "function_assessed" | "recovery_time" | "recovery_point" | "function_impact";
+        DoraGap: "entity_name" | "entity_lei" | "entity_country" | "entity_kind" | "legal_name" | "latin_name" | "provider_person" | "provider_code" | "provider_lei" | "provider_personal_number" | "provider_country" | "provider_parent" | "unique_reference" | "overarching_contract" | "services" | "start_date" | "end_date" | "end_reason" | "annual_cost" | "functions" | "notice_period" | "provider_notice_period" | "governing_law" | "service_countries" | "data_storage" | "storage_countries" | "data_sensitivity" | "reliance" | "substitutability" | "substitution_barrier" | "last_audit" | "exit_plan" | "reintegration" | "service_impact" | "alternatives" | "function_activity" | "function_criticality" | "function_assessed" | "recovery_time" | "recovery_point" | "function_impact";
         DoraRegister: {
             access: components["schemas"]["Member"];
             /** @description ISO 3166-1 alpha-2 codes a country field takes. */
@@ -139675,6 +139675,7 @@ export interface operations {
                     "application/json": {
                         access: components["schemas"]["Member"];
                         items: {
+                            /** @description Never a passport or national number: revisions are kept, so nobody could erase it. */
                             code?: string | null;
                             codeType?: components["schemas"]["ProviderCodeType"] | null;
                             /** @description Where the head office is. */
@@ -139758,6 +139759,7 @@ export interface operations {
                 "application/json": components["schemas"]["VendorRevisionBinding"] & {
                     /** @description The complete replacement list. Send an empty list to clear the section. */
                     items: {
+                        /** @description Never a passport or national number: revisions are kept, so nobody could erase it. */
                         code?: string | null;
                         codeType?: components["schemas"]["ProviderCodeType"] | null;
                         /** @description Where the head office is. */
@@ -139783,6 +139785,7 @@ export interface operations {
                     "application/json": {
                         access: components["schemas"]["Member"];
                         items: {
+                            /** @description Never a passport or national number: revisions are kept, so nobody could erase it. */
                             code?: string | null;
                             codeType?: components["schemas"]["ProviderCodeType"] | null;
                             /** @description Where the head office is. */
@@ -139804,7 +139807,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid input, a wrong LEI, or more than one item */
+            /** @description Invalid input, a wrong LEI, a passport or national number, or more than one item */
             400: {
                 headers: {
                     [name: string]: unknown;

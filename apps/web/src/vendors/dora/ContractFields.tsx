@@ -9,7 +9,7 @@ import { DateField, toDateValue } from "../../ui/DateField";
 import { formatCount } from "../../ui/format";
 import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import type { MissingStatus } from "../../ui/forms/useMissingInput";
-import { OptionalChoice, YesNoChoice } from "./Choice";
+import { OpenChoice, YesNoChoice } from "./Choice";
 import { countryChoices, currencyChoices } from "./choices";
 import {
   arrangements, assessments, barriers, COST_MAX, endReasons, impacts, isCriticalContract, isHardToSubstitute, NOTICE_DAYS_MAX, reintegrations,
@@ -37,12 +37,12 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
   const isCritical = isCriticalContract(row, functions);
   const parents = row.overarchingReference && !overarching.includes(row.overarchingReference)
     ? [...overarching, row.overarchingReference] : overarching;
-  const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string) => (
-    <MultiSelector label={label} value={row[key]} options={countryOptions} triggerDisplay="labels" hasSearch hasClear isOptional
+  const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string, isOptional = false) => (
+    <MultiSelector label={label} value={row[key]} options={countryOptions} triggerDisplay="labels" hasSearch hasClear isOptional={isOptional}
       isDisabled={isDisabled} onChange={(codes) => change({ [key]: codes })} />
   );
   const days = (key: "noticeDays" | "providerNoticeDays", label: string) => (
-    <NumberInput label={label} units={t("days")} value={row[key]} min={0} max={NOTICE_DAYS_MAX} isIntegerOnly hasClear isOptional
+    <NumberInput label={label} units={t("days")} value={row[key]} min={0} max={NOTICE_DAYS_MAX} isIntegerOnly hasClear
       isDisabled={isDisabled} onChange={(value) => change({ [key]: value })} />
   );
   return (
@@ -54,57 +54,57 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
           options={arrangements.map((value) => ({ value, label: t(`arrangements.${value}`) }))}
           onChange={(value) => { if (value) change({ arrangement: value as IctContract["arrangement"] }); }} />
         {row.arrangement === "subsequent" && (
-          <OptionalChoice label={t("fact.overarching_contract")} value={row.overarchingReference} isDisabled={isDisabled}
+          <OpenChoice label={t("fact.overarching_contract")} value={row.overarchingReference} isDisabled={isDisabled}
             options={parents.map((value) => ({ value, label: value }))}
             onChange={(overarchingReference) => change({ overarchingReference })} />
         )}
-        <MultiSelector label={t("fact.services")} value={row.services} triggerDisplay="labels" hasSearch hasClear isOptional isDisabled={isDisabled}
+        <MultiSelector label={t("fact.services")} value={row.services} triggerDisplay="labels" hasSearch hasClear isDisabled={isDisabled}
           options={services.map((value) => ({ value, label: t(`services.${value}`) }))}
           onChange={(values) => change({ services: values as IctContract["services"] })} />
       </FormSection>
       <FormSection title={t("termAndCost")}>
         <FieldPair>
-          <DateField label={t("fact.start_date")} utcSuffix={false} isOptional isDisabled={isDisabled} value={toDateValue(row.startsOn ?? "")}
+          <DateField label={t("fact.start_date")} utcSuffix={false} isDisabled={isDisabled} value={toDateValue(row.startsOn ?? "")}
             onChange={(date) => change({ startsOn: date ?? null })} />
           {!row.isOpenEnded && (
-            <DateField label={t("fact.end_date")} utcSuffix={false} isOptional isDisabled={isDisabled} value={toDateValue(row.endsOn ?? "")}
+            <DateField label={t("fact.end_date")} utcSuffix={false} isDisabled={isDisabled} value={toDateValue(row.endsOn ?? "")}
               status={missingStatus("endsOn")} onChange={(date) => change({ endsOn: date ?? null })} />
           )}
         </FieldPair>
         <CheckboxInput label={t("openEnded")} value={row.isOpenEnded} isDisabled={isDisabled}
           onChange={(isOpenEnded) => change({ isOpenEnded })} />
         {!row.isOpenEnded && row.endsOn && (
-          <OptionalChoice label={t("fact.end_reason")} value={row.endReason} isDisabled={isDisabled}
+          <OpenChoice label={t("fact.end_reason")} value={row.endReason} isDisabled={isDisabled}
             options={endReasons.map((value) => ({ value, label: t(`endReasons.${value}`) }))}
             onChange={(endReason) => change({ endReason })} />
         )}
         <FieldPair>
-          <NumberInput label={t("fact.annual_cost")} value={row.annualCost} min={0} max={COST_MAX} isIntegerOnly hasClear isOptional
+          <NumberInput label={t("fact.annual_cost")} description={row.arrangement === "overarching" ? t("costHint") : undefined} value={row.annualCost} min={0} max={COST_MAX} isIntegerOnly hasClear
             formatValue={formatCount} isDisabled={isDisabled} onChange={(annualCost) => change({ annualCost })} />
-          <Selector label={t("currency")} value={row.currency ?? null} options={currencyOptions} hasSearch hasClear isOptional
+          <Selector label={t("currency")} value={row.currency ?? null} options={currencyOptions} hasSearch hasClear
             status={missingStatus("currency")} isDisabled={isDisabled} onChange={(currency) => change({ currency: currency ?? null })} />
         </FieldPair>
       </FormSection>
-      <FormSection title={t("function")}>
+      <FormSection title={t("function")} description={functions.length === 0 ? t("functionsElsewhere") : undefined} isDescriptionShown>
         {functions.length > 0 && (
-          <MultiSelector label={t("fact.functions")} value={row.functions.map(String)} triggerDisplay="labels" hasSearch hasClear isOptional
+          <MultiSelector label={t("fact.functions")} value={row.functions.map(String)} triggerDisplay="labels" hasSearch hasClear
             isDisabled={isDisabled} options={functions.map(({ number, name }) => ({ value: String(number), label: name }))}
             onChange={(numbers) => change({ functions: numbers.map(Number) })} />
         )}
         {row.functions.length === 0 && (
-          <YesNoChoice label={t("supportsCritical")} description={functions.length === 0 ? t("functionsElsewhere") : undefined}
+          <YesNoChoice label={t("supportsCritical")} description={t("criticalHint")}
             value={row.supportsCritical} isDisabled={isDisabled} onChange={(supportsCritical) => change({ supportsCritical })} />
         )}
         {isCritical && (
           <>
-            <OptionalChoice label={t("fact.reliance")} value={row.reliance} isDisabled={isDisabled}
+            <OpenChoice label={t("fact.reliance")} description={t("relianceHint")} value={row.reliance} isDisabled={isDisabled}
               options={reliances.map((value) => ({ value, label: t(`reliances.${value}`) }))}
               onChange={(reliance) => change({ reliance })} />
             <FieldPair>
               {days("noticeDays", t("fact.notice_period"))}
               {days("providerNoticeDays", t("fact.provider_notice_period"))}
             </FieldPair>
-            <OptionalChoice label={t("fact.governing_law")} value={row.governingLaw} options={countryOptions} hasSearch isDisabled={isDisabled}
+            <OpenChoice label={t("fact.governing_law")} value={row.governingLaw} options={countryOptions} hasSearch isDisabled={isDisabled}
               onChange={(governingLaw) => change({ governingLaw })} />
             {places("serviceCountries", t("fact.service_countries"))}
           </>
@@ -117,38 +117,38 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
           {row.storesData && (
             <>
               {places("storageCountries", t("fact.storage_countries"))}
-              <OptionalChoice label={t("fact.data_sensitivity")} value={row.sensitivity} isDisabled={isDisabled}
+              <OpenChoice label={t("fact.data_sensitivity")} value={row.sensitivity} isDisabled={isDisabled}
                 options={sensitivities.map((value) => ({ value, label: t(`sensitivities.${value}`) }))}
                 onChange={(sensitivity) => change({ sensitivity })} />
             </>
           )}
-          {places("processingCountries", t("processingCountries"))}
+          {places("processingCountries", t("processingCountries"), true)}
         </FormSection>
       )}
       {isCritical && (
         <FormSection title={t("assessment")}>
-          <OptionalChoice label={t("fact.substitutability")} value={row.substitutability} isDisabled={isDisabled}
+          <OpenChoice label={t("fact.substitutability")} value={row.substitutability} isDisabled={isDisabled}
             options={substitutabilities.map((value) => ({ value, label: t(`substitutabilities.${value}`) }))}
             onChange={(substitutability) => change({ substitutability })} />
           {isHardToSubstitute(row) && (
-            <OptionalChoice label={t("fact.substitution_barrier")} value={row.substitutionBarrier} isDisabled={isDisabled}
+            <OpenChoice label={t("fact.substitution_barrier")} value={row.substitutionBarrier} isDisabled={isDisabled}
               options={barriers.map((value) => ({ value, label: t(`barriers.${value}`) }))}
               onChange={(substitutionBarrier) => change({ substitutionBarrier })} />
           )}
-          <OptionalChoice label={t("fact.reintegration")} value={row.reintegration} isDisabled={isDisabled}
+          <OpenChoice label={t("fact.reintegration")} value={row.reintegration} isDisabled={isDisabled}
             options={reintegrations.map((value) => ({ value, label: t(`reintegrations.${value}`) }))}
             onChange={(reintegration) => change({ reintegration })} />
-          <OptionalChoice label={t("fact.service_impact")} value={row.impact} isDisabled={isDisabled}
+          <OpenChoice label={t("fact.service_impact")} value={row.impact} isDisabled={isDisabled}
             options={impacts.map((value) => ({ value, label: t(`impacts.${value}`) }))} onChange={(impact) => change({ impact })} />
           <YesNoChoice label={t("fact.exit_plan")} value={row.hasExitPlan} isDisabled={isDisabled}
             onChange={(hasExitPlan) => change({ hasExitPlan })} />
           <YesNoChoice label={t("audited")} description={t("auditedHint")} value={row.isAudited} isDisabled={isDisabled}
             onChange={(isAudited) => change({ isAudited })} />
           {row.isAudited && (
-            <DateField label={t("fact.last_audit")} isOptional isDisabled={isDisabled} value={toDateValue(row.lastAuditOn ?? "")}
+            <DateField label={t("fact.last_audit")} isDisabled={isDisabled} value={toDateValue(row.lastAuditOn ?? "")}
               status={missingStatus("lastAuditOn")} onChange={(date) => change({ lastAuditOn: date ?? null })} />
           )}
-          <OptionalChoice label={t("fact.alternatives")} value={row.alternatives} isDisabled={isDisabled}
+          <OpenChoice label={t("fact.alternatives")} value={row.alternatives} isDisabled={isDisabled}
             options={assessments.map((value) => ({ value, label: t(`assessments.${value}`) }))}
             onChange={(alternatives) => change({ alternatives })} />
           {row.alternatives === "yes" && (

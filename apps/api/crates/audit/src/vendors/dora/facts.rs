@@ -25,9 +25,9 @@ use crate::{
     validation::single_line_text,
 };
 
-/// The European Economic Area, which `DESTINATIONS` leaves out.
-const EEA: &str =
-    "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IS IT LI LT LU LV MT NL NO PL PT RO SE SI SK";
+/// The European Union. `DESTINATIONS` leaves it out, and the rest of the Economic Area.
+const EU: &str = "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK";
+const EEA_BESIDE_EU: &str = "IS LI NO";
 /// The longest notice a contract can state here: ten years in days.
 const NOTICE_DAYS_MAX: i32 = 3_650;
 /// The largest yearly cost, in whole units of its currency, that a browser still counts exactly.
@@ -39,16 +39,21 @@ const LEI_LENGTH: usize = 20;
 pub(super) fn countries() -> Vec<&'static str> {
     let mut codes: Vec<_> = DESTINATIONS
         .split_ascii_whitespace()
-        .chain(EEA.split_ascii_whitespace())
+        .chain(EU.split_ascii_whitespace())
+        .chain(EEA_BESIDE_EU.split_ascii_whitespace())
         .collect();
     codes.sort_unstable();
     codes
 }
 
 pub(super) fn valid_country(code: &str) -> bool {
-    [DESTINATIONS, EEA]
+    [DESTINATIONS, EU, EEA_BESIDE_EU]
         .iter()
-        .any(|list| list.split_ascii_whitespace().any(|known| known == code))
+        .any(|list| lists(list, code))
+}
+
+fn lists(list: &str, code: &str) -> bool {
+    list.split_ascii_whitespace().any(|known| known == code)
 }
 
 /// Whether `code` has the form and the check digits of a legal entity identifier (ISO 17442).
@@ -245,6 +250,7 @@ pub struct VendorIctContract {
 pub struct VendorIctProvider {
     pub(super) person: Option<ProviderPerson>,
     pub(super) code_type: Option<ProviderCodeType>,
+    /// Never a passport or national number: revisions are kept, so nobody could erase it.
     pub(super) code: Option<String>,
     /// The registered name in Latin letters, where it is written in others.
     pub(super) latin_name: Option<String>,
@@ -252,8 +258,32 @@ pub struct VendorIctProvider {
     pub(super) country: Option<String>,
     /// Whether another company is its ultimate parent; null while nobody said.
     pub(super) has_parent: Option<bool>,
+    /// An LEI or a EUID, as the parent is a company.
     pub(super) parent_code_type: Option<ProviderCodeType>,
     pub(super) parent_code: Option<String>,
+}
+
+impl ProviderCodeType {
+    /// Whether it identifies a company; the other codes are for individuals.
+    pub(super) fn is_for_companies(self) -> bool {
+        matches!(self, Self::Lei | Self::Euid)
+    }
+
+    /// Whether the code is a person's passport or national number, which is not kept.
+    pub(super) fn is_personal(self) -> bool {
+        matches!(self, Self::Pnr | Self::Nin)
+    }
+}
+
+impl VendorIctProvider {
+    /// Whether only an LEI identifies it: a company established outside the Union.
+    pub(super) fn needs_lei(&self) -> bool {
+        self.person == Some(ProviderPerson::Legal)
+            && self
+                .country
+                .as_deref()
+                .is_some_and(|country| !lists(EU, country))
+    }
 }
 
 pub(super) fn optional_line(value: &mut Option<String>) -> Result<(), AppError> {
@@ -267,7 +297,7 @@ pub(super) fn optional_line(value: &mut Option<String>) -> Result<(), AppError> 
 fn code(kind: Option<ProviderCodeType>, value: &mut Option<String>) -> Result<(), AppError> {
     optional_line(value)?;
     let Some(value) = value else { return Ok(()) };
-    if kind.is_none() {
+    if kind.is_none_or(ProviderCodeType::is_personal) {
         return Err(invalid());
     }
     if kind == Some(ProviderCodeType::Lei) {
@@ -399,6 +429,9 @@ impl Section for VendorIctProvider {
                 .as_deref()
                 .is_some_and(|code| !valid_country(code))
                 || (item.has_parent != Some(true) && item.parent_code.is_some())
+                || item
+                    .parent_code_type
+                    .is_some_and(|kind| !kind.is_for_companies())
             {
                 return Err(invalid());
             }
@@ -476,7 +509,7 @@ pub async fn provider(
     request_body = inline(ReplaceVendorSection<VendorIctProvider>),
     responses(
         (status = 200, description = "Section saved or replayed", body = inline(VendorSection<VendorIctProvider>)),
-        (status = 400, description = "Invalid input, a wrong LEI, or more than one item", body = ApiError),
+        (status = 400, description = "Invalid input, a wrong LEI, a passport or national number, or more than one item", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
         (status = 404, description = "Record unavailable in this workspace", body = ApiError),

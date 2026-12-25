@@ -23,8 +23,9 @@ async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
-/// A contract reaches the register and its export with every fact it lacks named, a wrong LEI is
-/// refused, a function a contract names stays, and another workspace neither writes nor reads any of it.
+/// A contract reaches the register and its export with every fact it lacks named, a wrong LEI and
+/// a person's number are refused, a function a contract names stays, and another workspace neither
+/// writes nor reads any of it.
 pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str, vendor: &Value) {
     let id = vendor["id"].as_str().unwrap();
     let contracts = format!("{VENDORS}/{id}/ict-contracts");
@@ -40,6 +41,14 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
         body
     };
     let write = |workspace: &str, request: &str, extra: Value| at(0, workspace, request, extra);
+    let contract = |reference: &str, arrangement: &str, overarching: Value, cost: Value| {
+        json!({
+            "reference":reference,"arrangement":arrangement,"overarchingReference":overarching,
+            "services":["S19"],"startsOn":"2025-02-01","isOpenEnded":true,"currency":"EUR",
+            "annualCost":cost,"supportsCritical":false,"serviceCountries":[],
+            "storageCountries":[],"processingCountries":[]
+        })
+    };
     let named = |number: i32| {
         json!({"items":[{
             "reference":"=MSA-1","arrangement":"standalone","services":["S19"],
@@ -49,7 +58,8 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
             "processingCountries":[],"reliance":"full",
             "substitutability":"easy","isAudited":false,"hasExitPlan":true,"reintegration":"difficult",
             "impact":"high","alternatives":"no"
-        }]})
+        }, contract("MSA-2", "overarching", Value::Null, Value::Null),
+           contract("MSA-2a", "subsequent", json!("MSA-2"), json!(5))]})
     };
 
     let (_, elsewhere) = call(&fx.app, REGISTER, Some(foreign), None).await;
@@ -83,31 +93,37 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     let (status, refused) = put(&fx.app, &functions, &fx.operator, none).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(refused["error"], "dora_function_in_use", "{refused}");
-    let provider = |lei: &str| {
-        write(
+    let provider = |revision: i32, person: &str, kind: &str, code: &str| {
+        let mut body = write(
             &fx.workspace,
-            "dora-provider",
+            &format!("dora-provider-{revision}"),
             json!({"items":[{
-                "person":"legal","codeType":"lei","code":lei,"country":"US","hasParent":false
+                "person":person,"codeType":kind,"code":code,"country":"US","hasParent":false
             }]}),
-        )
+        );
+        body["expectedRevision"] = json!(revision);
+        body
     };
     let path = format!("{VENDORS}/{id}/ict-provider");
-    let wrong = put(
-        &fx.app,
-        &path,
-        &fx.operator,
-        provider("5493001KJTIIGC8Y1R13"),
-    )
-    .await;
-    assert_eq!(wrong.0, StatusCode::BAD_REQUEST);
-    let (status, saved) = put(
-        &fx.app,
-        &path,
-        &fx.operator,
-        provider("5493001KJTIIGC8Y1R12"),
-    )
-    .await;
+    for (person, kind, code) in [
+        ("legal", "lei", "5493001KJTIIGC8Y1R13"),
+        // Revisions are kept, so a person's number never enters one.
+        ("individual", "nin", "85073003328"),
+    ] {
+        let body = provider(0, person, kind, code);
+        let (status, _) = put(&fx.app, &path, &fx.operator, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{kind}");
+    }
+    let body = provider(0, "legal", "euid", "US123");
+    let (status, saved) = put(&fx.app, &path, &fx.operator, body).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (_, register) = call(&fx.app, REGISTER, Some(&fx.operator), None).await;
+    assert_eq!(
+        register["vendors"][0]["missing"],
+        json!(["legal_name", "provider_lei"])
+    );
+    let body = provider(1, "legal", "lei", "5493001KJTIIGC8Y1R12");
+    let (status, saved) = put(&fx.app, &path, &fx.operator, body).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     let entity = write(
         &fx.workspace,
@@ -131,6 +147,8 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     assert_eq!(row["contracts"][0]["missing"], json!(["data_sensitivity"]));
     assert_eq!(register["functions"][0]["missing"], json!([]));
     assert_eq!(register["functions"][0]["contracts"], 1);
+    // The cost stands on the contract that belongs to it.
+    assert_eq!(row["contracts"][1]["missing"], json!(["functions"]));
     let (_, elsewhere) = call(&fx.app, REGISTER, Some(foreign), None).await;
     assert_eq!(elsewhere["vendors"], json!([]));
     assert_eq!(elsewhere["entityRevision"], 0);
@@ -162,6 +180,7 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     ] {
         assert!(own.contains(row), "{row}");
     }
+    assert!(own.contains(",US,EUR,48005,5493001KJTIIGC8Y1R12,LEI"));
     assert!(own.contains("'=MSA-1,B_02.02.0170,Sensitiveness of the data"));
     assert!(!archive(foreign.to_owned()).await.contains("MSA-1"));
 }

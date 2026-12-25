@@ -17,7 +17,7 @@ import type { IctSectionName, Item, Section } from "../sections";
 import type { Vendor } from "../transport";
 import { countryName, countryNames } from "./choices";
 import { ContractFields } from "./ContractFields";
-import { contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, isCriticalContract, isLei, providerToSave } from "./facts";
+import { contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, isCriticalContract, isLei, isPersonalNumber, providerToSave } from "./facts";
 import { ProviderFields } from "./ProviderFields";
 import { doraRegisterQuery } from "./queries";
 import type { IctContract, IctProvider } from "./transport";
@@ -162,7 +162,8 @@ function ProviderDrawer(props: Props) {
   const { t } = useTranslation("dora-register");
   const words = useFormWords(props, !props.base.items[props.index]);
   const { none } = words;
-  const code = (kind: IctProvider["codeType"], value: string | null | undefined) => kind && value ? `${t(`codeTypes.${kind}`)} ${value}` : none;
+  const code = (kind: IctProvider["codeType"], value: string | null | undefined) =>
+    !kind || !(value || isPersonalNumber(kind)) ? none : [t(`codeTypes.${kind}`), value].filter(Boolean).join(" ");
   const { row, change, submit, isDirty, changes } = useDraft<IctProvider>(props, EMPTY_PROVIDER, [
     { key: "person", label: t("fact.provider_person"), show: (row) => row.person ? t(`people.${row.person}`) : none },
     { key: "code", label: t("fact.provider_code"), show: (row) => code(row.codeType, row.code) },
@@ -178,7 +179,7 @@ function ProviderDrawer(props: Props) {
     if (tooLong(value)) return words.limit;
     return kind === "lei" && !isLei(value) ? t("wrongLei") : undefined;
   };
-  const codeProblem = problem(row.codeType, row.code);
+  const codeProblem = isPersonalNumber(row.codeType) ? undefined : problem(row.codeType, row.code);
   const parentProblem = row.hasParent ? problem(row.parentCodeType, row.parentCode) : undefined;
   const { showMissing, missingStatus } = useMissingInput<"code" | "latinName" | "parentCode">(
     codeProblem ? ["code", codeProblem] : tooLong(row.latinName) ? ["latinName", words.limit]

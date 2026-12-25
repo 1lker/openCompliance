@@ -170,6 +170,12 @@
     "difficult": "Zor",
     "highly_complex": "Çok zor"
   },
+  "leiHint": "20 karakterlik küresel şirket kimliği.",
+  "codeHint": "LEI: her şirket. EUID: yalnızca AB şirketleri.",
+  "personalHint": "Burada saklanmaz. İndirdiğiniz dosyaya ekleyin.",
+  "costHint": "Bağlı sözleşmelerde yazan maliyeti katmayın.",
+  "criticalHint": "Aksaması finansal hizmetlerinizi ciddi biçimde bozar.",
+  "relianceHint": "Kesintinin işlevi ne kadar etkileyeceği.",
   "fact": {
     "entity_name": "Ad",
     "entity_lei": "LEI",
@@ -179,6 +185,8 @@
     "latin_name": "Latin harfleriyle ad",
     "provider_person": "Şirket veya gerçek kişi",
     "provider_code": "Kimlik kodu",
+    "provider_lei": "LEI (AB dışında zorunlu)",
+    "provider_personal_number": "Pasaport veya kimlik numarası (burada saklanmaz)",
     "provider_country": "Merkezin bulunduğu ülke",
     "provider_parent": "Nihai ana şirket",
     "unique_reference": "başka sözleşmede olmayan bir referans",

@@ -170,6 +170,12 @@
     "difficult": "Schwierig",
     "highly_complex": "Hochkomplex"
   },
+  "leiHint": "Weltweite Unternehmenskennung mit 20 Zeichen.",
+  "codeHint": "LEI: jedes Unternehmen. EUID: nur EU-Unternehmen.",
+  "personalHint": "Wird hier nicht gespeichert. Im Download ergänzen.",
+  "costHint": "Ohne Kosten, die in Folgeverträgen stehen.",
+  "criticalHint": "Ein Ausfall würde Ihre Finanzdienste erheblich stören.",
+  "relianceHint": "Wie stark eine Störung die Funktion träfe.",
   "fact": {
     "entity_name": "Name",
     "entity_lei": "LEI",
@@ -179,6 +185,8 @@
     "latin_name": "Name in lateinischer Schrift",
     "provider_person": "Unternehmen oder Einzelperson",
     "provider_code": "Kennung",
+    "provider_lei": "LEI (außerhalb der EU erforderlich)",
+    "provider_personal_number": "Pass- oder nationale Nummer (hier nicht gespeichert)",
     "provider_country": "Land des Hauptsitzes",
     "provider_parent": "Oberste Muttergesellschaft",
     "unique_reference": "eine Referenz, die kein anderer Vertrag hat",

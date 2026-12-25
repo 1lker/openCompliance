@@ -173,6 +173,12 @@
     "difficult": "Difícil",
     "highly_complex": "Muy compleja"
   },
+  "leiHint": "Identificador mundial de empresa de 20 caracteres.",
+  "codeHint": "LEI: cualquier empresa. EUID: solo empresas de la UE.",
+  "personalHint": "No se guarda aquí. Añádalo a la descarga.",
+  "costHint": "Sin los costes indicados en contratos posteriores.",
+  "criticalHint": "Su fallo perturbaría gravemente sus servicios financieros.",
+  "relianceHint": "Cuánto afectaría una interrupción a la función.",
   "fact": {
     "entity_name": "Nombre",
     "entity_lei": "LEI",
@@ -182,6 +188,8 @@
     "latin_name": "Nombre en alfabeto latino",
     "provider_person": "Empresa o persona física",
     "provider_code": "Código de identificación",
+    "provider_lei": "LEI (obligatorio fuera de la UE)",
+    "provider_personal_number": "Número de pasaporte o de identidad (no se guarda aquí)",
     "provider_country": "País de la sede central",
     "provider_parent": "Matriz última",
     "unique_reference": "una referencia que no tenga otro contrato",
