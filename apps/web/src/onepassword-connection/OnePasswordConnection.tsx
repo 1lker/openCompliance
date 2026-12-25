@@ -305,7 +305,6 @@ export default function OnePasswordConnection({ access }: {
       connected: t("providers.onepassword.1passwordIsConnectedAgain"),
       reconnectFailed: t("providers.onepassword.1passwordCouldNotBeReconnectedTryAgain"),
       menu: t("providers.onepassword.1passwordConnectionActions"),
-      subtitle: t("providers.onepassword.scheduledRunsRead1PasswordAtThisIntervalIn"),
       confirm: t("providers.onepassword.disconnect1Password"),
       hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
       runAgain: t("providers.common.runAgain2"),
@@ -344,7 +343,6 @@ export default function OnePasswordConnection({ access }: {
         provider="onepassword"
         setup={{
           access,
-          consequence: t("providers.onepassword.workforceEnrollmentLeaverSuspensionAndMFADisableChecks"),
           permissions: (
             <OnePasswordAccessRegion
               scopes={connection.scopes}

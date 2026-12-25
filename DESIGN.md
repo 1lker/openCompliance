@@ -38,6 +38,8 @@ With the models the owner approved exactly these removals, each in the pull requ
 - **Deciding about accounts:** the `To decide` chip gives way to the three buttons, and keeping a flagged or high-access account asks for a reason.
 - **Connector pages (23 Dec):** the tests table gives way to groups by result, so a row no longer repeats its result; the banners "is disconnected" and "could not be read in full" become the opening sentence. **List of connectors:** the healthy group is named `Working`; the `Connected` chip stays.
 
+- **Helper sentences (25 Dec):** on every screen, the ones that break the rules in ["Words on a screen"](#words-on-a-screen), and the (i) icons that only hold such a sentence. The pull request lists what went.
+
 The prototype left some things out that the real screens keep: selection boxes, the row menu, the side preview, comment counts, the copy-link button, an account's groups, and when each system was read.
 
 Anything else that leaves a screen needs its own question with before and after pictures at 1440 and 360 px. That holds for the pages that follow the models too.
@@ -67,6 +69,18 @@ A page never stacks bare lines of text. What happened goes on a timeline; what t
 - **Texts of a record** (scope, criteria, cause, decision) are `RecordTexts`: the question on the left, the answer beside
   it at reading size, at most 42rem wide. On a phone the question stands over its answer. A single text needs no label;
   its section title says what it is.
+
+## Words on a screen
+
+The owner's words on 25 Dec 2026: far too much description text everywhere. A screen explains itself through its layout and the names of its headings, fields and buttons.
+
+1. **A helper sentence stands only where a reader would otherwise decide wrongly**: a step that cannot be undone, something missing or not read, who will see it, a required format or limit.
+2. **It never repeats** the heading, field, button or status beside it, never says what the page is, and never explains a control in view. That holds for the text behind an (i) too: an (i) that only says this goes.
+3. **At most 12 words, one sentence, one per section.** A field's help has at most 8 words; an example in the field is better. A confirmation is a question that names the act, and one line with the consequence.
+4. **In its place, in this order:** a better name for the heading, field or button; a labelled fact; an (i) beside the label for what is rarely needed.
+5. **Limits stay in view, in a few words:** "3 of 17 regions not read", "Cannot be undone".
+
+"1 answered request" with "Waiting for the audit team to accept the answer." under it becomes "1 answer waits for the audit team". Before a sentence goes, a fact found nowhere else moves into the name or a short line. Failure texts, emails and text people wrote are not helper sentences.
 
 ## The list
 

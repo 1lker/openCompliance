@@ -43,7 +43,6 @@ import ConnectDialog from "./ConnectDialog";
 import type { DigitaloceanConnection, DigitaloceanTargetMismatch } from "./transport";
 import { useDigitalOceanConnection } from "./useDigitalOceanConnection";
 
-const scheduleSubtitleText = () => connectorText("providers.digitalocean.scheduledRunsReadTheConnectedDigitalOceanTeamAt");
 
 type Load =
   | { kind: "loading" }
@@ -164,7 +163,7 @@ export default function DigitalOceanConnection({ access }: {
     return (
       <ConnectorScreen
         provider="digitalocean"
-        setup={{ access, consequence: t("providers.digitalocean.digitaloceanPostureTestsAreUnavailableInThisWorkspace") }}
+        setup={{ access }}
       />
     );
   }
@@ -187,7 +186,7 @@ export default function DigitalOceanConnection({ access }: {
     return (
       <ConnectorScreen
         provider="digitalocean"
-        setup={{ access, consequence: t("providers.digitalocean.digitaloceanPostureTestsCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -322,7 +321,6 @@ export default function DigitalOceanConnection({ access }: {
           intervalHours={intervalHours}
           busy={state.savingSchedule}
           error={state.scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => state.changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={state.closeSchedule}
         />

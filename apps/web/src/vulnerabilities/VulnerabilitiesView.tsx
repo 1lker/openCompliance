@@ -1014,7 +1014,7 @@ export default function VulnerabilitiesView({
           headingLevel={2}
           title={t("vulnerabilities.empty")}
           description={operator
-            ? t("vulnerabilities.addOrConnect")
+            ? undefined
             : canApprove
               ? t("vulnerabilities.approverEmpty") : t("vulnerabilities.auditEmpty")}
           actions={operator ? (
@@ -1095,7 +1095,6 @@ export default function VulnerabilitiesView({
           ) : hasFilters ? (
             <OcEmptyState variant="no-results"
               headingLevel={2}
-              hint={t("vulnerabilities.adjustFilters")}
               action={<Button label={t("vulnerabilities.clearFilters")} variant="secondary" onClick={clearFilters} />}>
               {t("vulnerabilities.noMatch")}
             </OcEmptyState>

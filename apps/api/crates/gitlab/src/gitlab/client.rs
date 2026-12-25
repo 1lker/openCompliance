@@ -146,6 +146,8 @@ pub(crate) enum SourceError {
     ScopeDenied,
     /// HTTP 403/404 when reading a selected project: token cannot reach that project.
     ProjectUnreachable,
+    /// The project has no branch of the name set as its production branch.
+    BranchNotFound,
     /// Premium/Ultimate-only approval endpoint unavailable on GitLab Free or CE.
     PlanUnavailable,
     /// HTTP 429: GitLab rate limit reached.
@@ -169,6 +171,9 @@ impl fmt::Display for SourceError {
             }
             Self::ProjectUnreachable => {
                 "the selected GitLab project is unreachable with this token"
+            }
+            Self::BranchNotFound => {
+                "the branch set as the production branch does not exist in the project"
             }
             Self::PlanUnavailable => "approval rules not available on this plan",
             Self::RateLimited => "GitLab rate limited requests",
@@ -713,6 +718,9 @@ impl GitLabClient {
     /// Ordered by creation, which never changes. In the order of the last update, a comment on a
     /// merge request already read moves it to the end and another one onto a page already read,
     /// so that one is never seen. One that enters the listing meanwhile only repeats a row.
+    ///
+    /// An empty listing only means something for a branch that exists: GitLab answers a misspelled
+    /// one with an empty list too, so the branch is looked up then.
     pub(crate) async fn list_merged_merge_requests(
         &self,
         token: &AccessToken,
@@ -747,6 +755,13 @@ impl GitLabClient {
                 }),
             )
             .await;
+        let mut error = raw.error;
+        if raw.items.is_empty() && error.is_none() {
+            error = self
+                .require_branch(token, &id, target_branch, deadline)
+                .await
+                .err();
+        }
         let mut seen = BTreeSet::new();
         Listing {
             items: raw
@@ -755,8 +770,24 @@ impl GitLabClient {
                 .filter(|mr| seen.insert(mr.iid))
                 .map(GitLabMergeRequest::from)
                 .collect(),
-            error: raw.error,
+            error,
         }
+    }
+
+    /// Fails unless the project has the branch
+    /// (`GET /api/v4/projects/:id/repository/branches/:branch`,
+    /// `https://docs.gitlab.com/api/branches/#get-single-repository-branch`).
+    async fn require_branch(
+        &self,
+        token: &AccessToken,
+        project_id: &str,
+        branch: &str,
+        deadline: Option<Instant>,
+    ) -> Result<(), SourceError> {
+        let url = self.api_url(&["projects", project_id, "repository", "branches", branch])?;
+        self.send_get(token, url, EndpointKind::Branch, deadline)
+            .await
+            .map(|_| ())
     }
 
     /// Reads merge request approvals (available on all tiers including Free:
@@ -1174,6 +1205,7 @@ async fn read_capped_body(
 enum EndpointKind {
     General,
     Project,
+    Branch,
     ProtectedBranches,
     ApprovalFeature,
 }
@@ -1206,7 +1238,9 @@ fn classify_http_error(status: StatusCode, body: &str, kind: EndpointKind) -> So
                         SourceError::ScopeDenied
                     }
                 }
-                EndpointKind::ProtectedBranches | EndpointKind::General => SourceError::ScopeDenied,
+                EndpointKind::ProtectedBranches | EndpointKind::Branch | EndpointKind::General => {
+                    SourceError::ScopeDenied
+                }
                 EndpointKind::Project => SourceError::ProjectUnreachable,
             }
         }
@@ -1215,6 +1249,7 @@ fn classify_http_error(status: StatusCode, body: &str, kind: EndpointKind) -> So
             EndpointKind::Project | EndpointKind::ProtectedBranches => {
                 SourceError::ProjectUnreachable
             }
+            EndpointKind::Branch => SourceError::BranchNotFound,
             EndpointKind::General => SourceError::Unavailable,
         },
         _ => SourceError::Unavailable,

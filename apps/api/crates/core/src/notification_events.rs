@@ -23,6 +23,8 @@ pub const EVENT_DEDUPE_KEY_MAX: usize =
 
 /// The target kind of a notice about a visitor's request for documents of the Trust Center.
 pub const ACCESS_REQUEST_TARGET: &str = "trust_center_access_request";
+/// What a notice about an exception to a policy names as its target.
+pub const POLICY_EXCEPTION_TARGET: &str = "policy_exception";
 
 /// Canonical notification category shared across `notification_events`, `in_app_notifications`,
 /// `member_notification_preferences`, and `notification_destinations.events`.
@@ -125,6 +127,8 @@ pub enum NotificationEventKind {
     TrustCenterProofExpiring,
     /// It passed that day, so the framework no longer reads as compliant there.
     TrustCenterProofExpired,
+    /// An approved exception to a policy soon reaches its last day.
+    PolicyExceptionEnding,
     /// The owner of a task finished it; the member who asked for it is told.
     RequestedTaskFinished,
     /// What the member submitted was sent back to them for changes.
@@ -136,7 +140,7 @@ pub enum NotificationEventKind {
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -164,6 +168,7 @@ impl NotificationEventKind {
         Self::AuditCompleted,
         Self::TrustCenterProofExpiring,
         Self::TrustCenterProofExpired,
+        Self::PolicyExceptionEnding,
         Self::RequestedTaskFinished,
         Self::ReturnedForChanges,
         Self::RetestReady,
@@ -199,6 +204,7 @@ impl NotificationEventKind {
             Self::AuditCompleted => "audit_completed",
             Self::TrustCenterProofExpiring => "trust_center_proof_expiring",
             Self::TrustCenterProofExpired => "trust_center_proof_expired",
+            Self::PolicyExceptionEnding => "policy_exception_ending",
             Self::RequestedTaskFinished => "requested_task_finished",
             Self::ReturnedForChanges => "returned_for_changes",
             Self::RetestReady => "retest_ready",
@@ -235,6 +241,7 @@ impl NotificationEventKind {
             "audit_completed" => Some(Self::AuditCompleted),
             "trust_center_proof_expiring" => Some(Self::TrustCenterProofExpiring),
             "trust_center_proof_expired" => Some(Self::TrustCenterProofExpired),
+            "policy_exception_ending" => Some(Self::PolicyExceptionEnding),
             "requested_task_finished" => Some(Self::RequestedTaskFinished),
             "returned_for_changes" => Some(Self::ReturnedForChanges),
             "retest_ready" => Some(Self::RetestReady),
@@ -258,6 +265,7 @@ impl NotificationEventKind {
             | Self::AccessReviewNotStarted
             | Self::TrustCenterProofExpiring
             | Self::TrustCenterProofExpired
+            | Self::PolicyExceptionEnding
             | Self::BackupOverdue
             | Self::VendorSignalChanged => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested

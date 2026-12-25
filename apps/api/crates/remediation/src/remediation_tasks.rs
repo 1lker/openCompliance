@@ -59,6 +59,10 @@ pub struct RemediationTaskPage {
     member_id: String,
     tasks: Vec<RemediationTask>,
     next_before: Option<String>,
+    /// Whether the check named by `checkId` can take a new task now: it failed, no later run
+    /// proved it fixed and no closed task settled it. Null without `checkId`, and for a member who
+    /// does not manage the program and so opens no task.
+    takes_task: Option<bool>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -208,6 +212,14 @@ pub async fn list(
     )
     .await
     .map_err(store_error)?;
+    let takes_task = match filter {
+        store::Filter::Check(check) if member.program_work_scope().is_none() => Some(
+            store::takes_task(&mut tx, &member.workspace_id, check, github_installation)
+                .await
+                .map_err(store_error)?,
+        ),
+        _ => None,
+    };
     names_as_seen_by(&member, &mut tasks);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RemediationTaskPage {
@@ -215,6 +227,7 @@ pub async fn list(
         member_id: member.member_id,
         tasks,
         next_before,
+        takes_task,
     }))
 }
 
