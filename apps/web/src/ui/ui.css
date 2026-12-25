@@ -352,14 +352,17 @@ nav > ol > li:not(:first-child) > [aria-hidden="true"] {
 }
 
 /* A word wider than its line, such as a German compound in a title on a phone, breaks at a syllable. Shorter words move
- * to the next line whole, so a browser that cannot be told the length does not hyphenate at all. */
-@supports (hyphenate-limit-chars: 18 6 6) {
-  .oc-header-heading,
-  .oc-region-title h2,
-  .oc-region-title h3,
-  .oc-stat-tile {
-    hyphens: auto;
-    hyphenate-limit-chars: 18 6 6;
+ * to the next line whole, so a browser that cannot be told the length does not hyphenate at all. Narrower than
+ * 17rem, text at about 200%, large-text.css has its own shorter limit. */
+@media (width >= 17rem) {
+  @supports (hyphenate-limit-chars: 18 6 6) {
+    .oc-header-heading,
+    .oc-region-title h2,
+    .oc-region-title h3,
+    .oc-stat-tile {
+      hyphens: auto;
+      hyphenate-limit-chars: 18 6 6;
+    }
   }
 }
 

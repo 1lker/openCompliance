@@ -139,21 +139,22 @@
 
 /*
  * Two-line rows on a tablet: "Select all" and the sort buttons share the line above the first group. The row leaves the
- * flow, and the sort buttons, which stand over no column here, start after its label.
+ * flow, and the sort buttons, which stand over no column here, start after its label. Only while the first group is
+ * open: folded, the sort buttons stand further down, over the first open group, and "Select all" keeps its own line.
  */
 @media (40rem <= width < 64rem) {
-  .oc-select-all-row:first-child:has(+ * thead .oc-register-sort):not(:has(+ * [data-oc-row-columns])) {
+  .oc-select-all-row:first-child:has(+ * > :first-child thead .oc-register-sort):not(:has(+ * [data-oc-row-columns])) {
     position: absolute;
     z-index: 1;
     block-size: 2.5625rem;
     padding-block: 0;
   }
 
-  .oc-select-all-row:first-child + :not(:has([data-oc-row-columns])) thead:has(.oc-register-sort) {
+  .oc-select-all-row:first-child + :not(:has([data-oc-row-columns])) > :first-child thead:has(.oc-register-sort) {
     translate: 7.5rem 0;
   }
 
-  .oc-select-all-row:first-child:dir(rtl) + :not(:has([data-oc-row-columns])) thead:has(.oc-register-sort) {
+  .oc-select-all-row:first-child:dir(rtl) + :not(:has([data-oc-row-columns])) > :first-child thead:has(.oc-register-sort) {
     translate: -7.5rem 0;
   }
 }
