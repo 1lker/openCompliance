@@ -76,6 +76,19 @@ def read_sarif(path: str) -> tuple[str, list[str]]:
     return tool, severities
 
 
+def is_open_in(alert: dict, category: str, ref: str) -> bool:
+    """Whether the alert is open in this category. One alert can stand in several, such as a flaw in
+    the images of both architectures, and the list names only the one reported last."""
+    def matches(instance: dict) -> bool:
+        return (instance.get("category") or "").strip("/") == category
+
+    if matches(alert.get("most_recent_instance") or {}):
+        return True
+    query = urllib.parse.urlencode({"ref": ref, "per_page": 100})
+    instances = get_json(f"{API}/repos/{REPO}/code-scanning/alerts/{alert['number']}/instances?{query}", TOKEN)
+    return any(matches(instance) and instance.get("state") == "open" for instance in instances)
+
+
 def open_alerts(tool: str, category: str | None) -> list[str] | None:
     """The severity of each of this tool's open alerts on this ref, or None when the API is unavailable."""
     if not TOKEN or not tool:
@@ -89,15 +102,14 @@ def open_alerts(tool: str, category: str | None) -> list[str] | None:
             if not batch:
                 break
             alerts.extend(batch)
+        wanted = (category or "").strip("/")
+        if wanted:
+            alerts = [alert for alert in alerts if is_open_in(alert, wanted, ref)]
     except (urllib.error.URLError, OSError, ValueError) as error:
         print(f"::warning::Could not list open {tool} alerts: {error}")
         return None
-    wanted = (category or "").strip("/")
     result = []
     for alert in alerts:
-        instance = alert.get("most_recent_instance") or {}
-        if wanted and (instance.get("category") or "").strip("/") != wanted:
-            continue
         rule = alert.get("rule") or {}
         result.append(rule.get("security_severity_level") or rule.get("severity") or "warning")
     return result
