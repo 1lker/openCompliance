@@ -551,6 +551,16 @@ mod tests {
         assert_eq!(open, [id(1), id(3), id(5)]);
 
         let member = Member::new(workspace, "operator", Role::Operator, &[]);
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at)
+             VALUES ('{workspace}', 'github', repeat('a', 64), now());
+             INSERT INTO system_accounts (workspace_id, provider, account_key, account, reach,
+                                          linked_members, first_listed_at, last_listed_at)
+             VALUES ('{workspace}', 'github', '1', 'author', 'usual', '{{operator}}', now(), now())"
+        )))
+        .execute(&mut **tx)
+        .await
+        .unwrap();
         // The author's own approval does not count, and one after the deadline comes too late.
         for (number, days_ago, approver, expected) in [
             (1, 1, 1, Outcome::InsufficientEvidence),
@@ -584,6 +594,7 @@ mod tests {
                     id(number),
                     approver,
                     "Emergency production fix",
+                    Some("https://tracker.example/CHG-1#comment-2"),
                 )
                 .await
                 .unwrap();
@@ -593,6 +604,34 @@ mod tests {
                 judged(tx, number, merged(days_ago, marked)).await,
                 expected,
                 "{number}"
+            );
+        }
+        // The evidence says who gave the approval, who recorded it, and that the recorder's own
+        // account opened the pull request. The recorder has no profile here.
+        let explained: String = sqlx::query_scalar(
+            "SELECT description FROM checks
+             WHERE workspace_id = $1 AND status = 'passed' AND description LIKE '%recorded by%'",
+        )
+        .bind(workspace)
+        .fetch_one(&mut **tx)
+        .await
+        .unwrap();
+        assert!(
+            explained.ends_with(
+                "approval by reviewer, recorded by a workspace member, whose linked GitHub account \
+                 opened the pull request. Approval given at \
+                 https://tracker.example/CHG-1#comment-2."
+            ),
+            "{explained}"
+        );
+        for link in [
+            "javascript:alert(1)",
+            "http://tracker.example/1",
+            "https://a:b@c.example",
+        ] {
+            assert!(
+                crate::validation::approval_link(Some(link)).is_err(),
+                "{link}"
             );
         }
         // A reviewer who asked for changes before the merge is not overruled afterwards.

@@ -13,15 +13,16 @@ use utoipa::ToSchema;
 
 use crate::{
     access::Member,
-    connector_contract::github::{
-        EMERGENCY_LABEL, EMERGENCY_PARAMETERS, RETROSPECTIVE_APPROVAL_DAYS,
+    connector_contract::{
+        Provider,
+        github::{EMERGENCY_LABEL, EMERGENCY_PARAMETERS, RETROSPECTIVE_APPROVAL_DAYS},
     },
     github_approval::{
         ApprovalSnapshot, EmergencyReview, EmergencyState, Outcome, RetrospectiveApproval,
         emergency_state,
     },
     github_transport::GitHubAccount,
-    people::{PersonRef, person_sql},
+    people::{PersonRef, person_sql, profile_display_name_sql},
     test_settings,
 };
 
@@ -81,7 +82,9 @@ impl EmergencyRule {
             return Ok(());
         }
         if let Some(repository_id) = repository_id {
-            emergency.approval = approval(connection, workspace, repository_id, number).await?;
+            let author = snapshot.author_id;
+            emergency.approval =
+                approval(connection, workspace, repository_id, number, author).await?;
         }
         emergency.past_deadline = snapshot
             .merged_at
@@ -92,35 +95,64 @@ impl EmergencyRule {
     }
 }
 
+/// The approval recorded for a pull request by `author`, with who recorded it.
 async fn approval(
     connection: &mut PgConnection,
     workspace: &str,
     repository_id: NonZeroU64,
     number: NonZeroU64,
+    author: Option<NonZeroU64>,
 ) -> Result<Option<RetrospectiveApproval>, sqlx::Error> {
-    let row: Option<(String, String, DateTime<Utc>, String, String)> = sqlx::query_as(
-        "SELECT approver_github_id::text, approver_github_login, approved_at, reason,
-                approver_member_id
-         FROM github_retrospective_approvals
-         WHERE workspace_id = $1 AND repository_id = $2::text::numeric
-           AND pull_request = $3::text::numeric",
-    )
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        approver_id: String,
+        approver_login: String,
+        approved_at: DateTime<Utc>,
+        reason: String,
+        recorded_by_member_id: String,
+        recorded_by_name: Option<String>,
+        recorded_by_author: bool,
+        approval_url: Option<String>,
+    }
+    let row: Option<Row> = sqlx::query_as(concat!(
+        "SELECT item.approver_github_id::text AS approver_id,
+                item.approver_github_login AS approver_login, item.approved_at, item.reason,
+                item.approver_member_id AS recorded_by_member_id,
+                (SELECT ",
+        profile_display_name_sql!("profile"),
+        " FROM workspace_member_profiles profile
+                 WHERE (profile.workspace_id, profile.member_id)
+                       = (item.workspace_id, item.approver_member_id)) AS recorded_by_name,
+                EXISTS (SELECT 1 FROM system_accounts account
+                        WHERE (account.workspace_id, account.provider, account.account_key)
+                              = (item.workspace_id, $4, $5)
+                          AND account.superseded_at IS NULL
+                          AND item.approver_member_id = ANY(account.linked_members)
+                ) AS recorded_by_author,
+                item.approval_url
+         FROM github_retrospective_approvals item
+         WHERE item.workspace_id = $1 AND item.repository_id = $2::text::numeric
+           AND item.pull_request = $3::text::numeric"
+    ))
     .bind(workspace)
     .bind(repository_id.to_string())
     .bind(number.to_string())
+    .bind(Provider::Github.as_str())
+    .bind(author.map(|id| id.to_string()))
     .fetch_optional(connection)
     .await?;
-    row.map(
-        |(id, approver_login, approved_at, reason, recorded_by_member_id)| {
-            Ok(RetrospectiveApproval {
-                approver_id: stored_number(&id)?,
-                approver_login,
-                approved_at,
-                reason,
-                recorded_by_member_id,
-            })
-        },
-    )
+    row.map(|row| {
+        Ok(RetrospectiveApproval {
+            approver_id: stored_number(&row.approver_id)?,
+            approver_login: row.approver_login,
+            approved_at: row.approved_at,
+            reason: row.reason,
+            recorded_by_member_id: row.recorded_by_member_id,
+            recorded_by_name: row.recorded_by_name,
+            recorded_by_author: row.recorded_by_author,
+            approval_url: row.approval_url,
+        })
+    })
     .transpose()
 }
 
@@ -228,12 +260,13 @@ pub(crate) async fn record_approval(
     number: NonZeroU64,
     approver: &GitHubAccount,
     reason: &str,
+    approval_url: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     let recorded = sqlx::query(
         "INSERT INTO github_retrospective_approvals
              (workspace_id, repository_id, pull_request, approver_member_id, approver_github_id,
-              approver_github_login, reason)
-         VALUES ($1, $2::text::numeric, $3::text::numeric, $4, $5::text::numeric, $6, $7)
+              approver_github_login, reason, approval_url)
+         VALUES ($1, $2::text::numeric, $3::text::numeric, $4, $5::text::numeric, $6, $7, $8)
          ON CONFLICT (workspace_id, repository_id, pull_request) DO NOTHING",
     )
     .bind(&member.workspace_id)
@@ -243,6 +276,7 @@ pub(crate) async fn record_approval(
     .bind(approver.id.to_string())
     .bind(&approver.login)
     .bind(reason)
+    .bind(approval_url)
     .execute(connection)
     .await?;
     Ok(recorded.rows_affected() == 1)
@@ -280,6 +314,9 @@ pub struct RecordedApproval {
     recorded_by: PersonRef,
     approved_at: DateTime<Utc>,
     reason: String,
+    /// Where the approver gave the approval, as the recorder stated it.
+    #[schema(required = true)]
+    approval_url: Option<String>,
 }
 
 /// The connection's emergency changes: those that wait, and the approvals recorded.
@@ -325,7 +362,7 @@ pub(crate) async fn read(
     let approvals = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT item.repository_id::text, {REPOSITORY_NAME} AS repository,
                 item.pull_request::text, item.approver_github_login AS approver_login,
-                {} AS recorded_by, item.approved_at, item.reason
+                {} AS recorded_by, item.approved_at, item.reason, item.approval_url
          FROM github_retrospective_approvals item
          WHERE item.workspace_id = $1
          ORDER BY item.approved_at DESC, item.repository_id, item.pull_request LIMIT $2",

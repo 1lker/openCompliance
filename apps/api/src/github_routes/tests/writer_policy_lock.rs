@@ -614,7 +614,8 @@ fn writers() -> [Writer; 301] {
                     "repositoryId": FIXTURE_REPOSITORY_ID.to_string(),
                     "pullRequest": 11,
                     "approverLogin": "reviewer",
-                    "reason": "Emergency production fix"
+                    "reason": "Emergency production fix",
+                    "approvalUrl": "https://github.com/example/app/pull/11#issuecomment-7"
                 })
             },
             event: Some("github_retrospective_approved"),

@@ -1,3 +1,4 @@
+import { ApprovalLink, ApprovalLinkField, isApprovalLinkValid } from "../connectors/ApprovalLinkField";
 import { formatNumber } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -45,6 +46,14 @@ export function GitlabRetrospectiveApprovalsRegion({
   onOpenDrawer: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const recorded = ({ receipt, projectPath, mergeRequestIid }: SessionRetrospectiveApproval) => (
+    <>
+      {receipt.recordedByName && (
+        <Text type="supporting" color="secondary">{t("providers.github.recordedBy")} {receipt.recordedByName}</Text>
+      )}
+      <ApprovalLink url={receipt.approvalUrl} change={`${projectPath} !${mergeRequestIid}`} />
+    </>
+  );
   const narrowColumns: TableColumn<SessionRetrospectiveApproval>[] = [{
     key: "approval",
     header: t("providers.common.retrospectiveApproval"),
@@ -53,11 +62,12 @@ export function GitlabRetrospectiveApprovalsRegion({
       <TightStack>
         <MachineText>{`${item.projectPath} !${item.mergeRequestIid}`}</MachineText>
         <Text type="supporting" color="secondary">
-          {item.receipt.approverGitlabUsername ? `@${item.receipt.approverGitlabUsername}` : t("providers.gitlab.verifiedApprover")}
+          {item.receipt.approverGitlabUsername ? `@${item.receipt.approverGitlabUsername}` : t("providers.gitlab.approverNotNamed")}
           {" · "}
           <DateText value={item.receipt.approvedAt} withTime />
         </Text>
         <Text>{item.receipt.reason}</Text>
+        {recorded(item)}
       </TightStack>
     ),
   }];
@@ -80,11 +90,12 @@ export function GitlabRetrospectiveApprovalsRegion({
           <MachineText>
             {item.receipt.approverGitlabUsername
               ? <BreakAtSeparators value={`@${item.receipt.approverGitlabUsername}`} />
-              : t("providers.gitlab.verifiedApprover")}
+              : t("providers.gitlab.approverNotNamed")}
           </MachineText>
           {item.receipt.approverEmail && (
             <Text type="supporting" color="secondary"><BreakAtSeparators value={item.receipt.approverEmail} /></Text>
           )}
+          {recorded(item)}
         </TightStack>
       ),
     },
@@ -167,6 +178,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
   const [mrIidText, setMrIidText] = useState("");
   const [approverUsername, setApproverUsername] = useState("");
   const [reason, setReason] = useState("");
+  const [link, setLink] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
   const selectedProject = orderedProjects.find((project) => String(project.projectId) === projectIdText);
@@ -195,11 +207,12 @@ function GitlabRetrospectiveApprovalDrawerInner({
   const isDirty = projectIdText !== defaultProjectId
     || mrIidText.trim() !== ""
     || trimmedApprover !== ""
-    || trimmedReason !== "";
+    || trimmedReason !== ""
+    || link !== "";
 
   function handleSubmit() {
     setSubmitted(true);
-    if (!selectedProject || parsedMrIid === null || !approverValid || reasonLength === 0 || reasonLength > TEXT_MAX || busy) {
+    if (!selectedProject || parsedMrIid === null || !approverValid || reasonLength === 0 || reasonLength > TEXT_MAX || !isApprovalLinkValid(link) || busy) {
       return;
     }
     onSubmit(
@@ -208,6 +221,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
         mergeRequestIid: parsedMrIid,
         approverGitlabUsername: trimmedApprover,
         reason: trimmedReason,
+        approvalUrl: link.trim() || null,
       },
       selectedProject.pathWithNamespace,
     );
@@ -281,6 +295,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
         isDisabled={busy}
         status={reasonFieldError ? { type: "error", message: reasonFieldError } : undefined}
       />
+      <ApprovalLinkField value={link} onChange={setLink} isDisabled={busy} submitted={submitted} />
       </FormSection>
     </FormDrawer>
   );

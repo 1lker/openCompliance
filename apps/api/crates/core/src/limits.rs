@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 pub const DRAFT_MODEL_BYTES: usize = 200;
 pub const DRAFT_KEY_BYTES: usize = 4096;
 pub const DRAFT_BASE_URL_BYTES: usize = 2048;
+
+/// Longest link to where a change was approved, in bytes.
+pub const APPROVAL_LINK_BYTES: usize = 2048;
 pub const DRAFT_QUESTION_BYTES: usize = 4000;
 pub const DRAFT_OUTPUT_CHARS: usize = 16_000;
 pub const DRAFT_SCOPE_ENTRIES: i64 = 16;

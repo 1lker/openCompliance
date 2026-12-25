@@ -70,6 +70,40 @@ pub struct RetrospectiveApproval {
     pub reason: String,
     /// The workspace member who recorded it.
     pub recorded_by_member_id: String,
+    /// What the recorder was called when the capture was judged. Like the three fields' absence in
+    /// older captures, it changes no result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_by_name: Option<String>,
+    /// Whether the GitHub account linked to the recorder is the pull request's author.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recorded_by_author: bool,
+    /// Where the approver gave the approval, as the recorder stated it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_url: Option<String>,
+}
+
+impl RetrospectiveApproval {
+    /// Who gave the approval, who recorded it, and what that rests on.
+    fn explain(&self) -> String {
+        let recorder = self
+            .recorded_by_name
+            .as_deref()
+            .unwrap_or("a workspace member");
+        let author = if self.recorded_by_author {
+            ", whose linked GitHub account opened the pull request"
+        } else {
+            ""
+        };
+        let place = self
+            .approval_url
+            .as_deref()
+            .map(|url| format!(" Approval given at {url}."))
+            .unwrap_or_default();
+        format!(
+            "approval by {}, recorded by {recorder}{author}.{place}",
+            self.approver_login
+        )
+    }
 }
 
 /// How the emergency change settings judge a merge no independent reviewer approved in time.
@@ -337,8 +371,8 @@ fn explain_emergency(snapshot: &ApprovalSnapshot, number: NonZeroU64) -> Option<
             "Pull request #{number} is an emergency change merged without independent approval. It awaits an independent approval recorded by {deadline}."
         ),
         EmergencyState::Approved => format!(
-            "Pull request #{number} is an emergency change that independent reviewer {} approved after the merge, before {deadline}.",
-            emergency.approval.as_ref()?.approver_login
+            "Pull request #{number} is an emergency change approved after the merge, before {deadline}: {}",
+            emergency.approval.as_ref()?.explain()
         ),
         EmergencyState::PastDeadline => format!(
             "Pull request #{number} is an emergency change without an independent approval recorded by {deadline}."

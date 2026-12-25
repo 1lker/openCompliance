@@ -23706,7 +23706,7 @@
             }
           },
           "400": {
-            "description": "Invalid pull request, reason or approver, an approver without access to the repository, or the pull request's own author",
+            "description": "Invalid pull request, reason, link or approver, an approver without access to the repository, or the pull request's own author",
             "content": {
               "application/json": {
                 "schema": {
@@ -24648,7 +24648,7 @@
             }
           },
           "400": {
-            "description": "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
+            "description": "Invalid project ID, merge request IID, reason, link, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
             "content": {
               "application/json": {
                 "schema": {
@@ -149888,6 +149888,7 @@
           "invalid_resume_date",
           "invalid_retest_proof",
           "invalid_retrospective_approval",
+          "invalid_retrospective_approval_link",
           "invalid_retrospective_approval_reason",
           "invalid_retrospective_approver",
           "invalid_review_date",
@@ -157196,9 +157197,17 @@
           "approverLogin",
           "recordedBy",
           "approvedAt",
-          "reason"
+          "reason",
+          "approvalUrl"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -157236,6 +157245,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverLogin": {
             "type": "string",
             "description": "The GitHub login of the person who approved the change after the merge."
@@ -157861,6 +157877,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -157882,6 +157905,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the member who recorded the approval was called when it was read."
           }
         },
         "additionalProperties": false
@@ -157896,6 +157926,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverGitlabUsername": {
             "type": "string"
           },
