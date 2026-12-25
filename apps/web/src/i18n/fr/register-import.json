@@ -138,5 +138,34 @@
   "step": {
     "file": "Étape 1 sur 2 · Fichier",
     "review": "Étape 2 sur 2 · Examiner {{name}}"
+  },
+  "export": {
+    "download": "Télécharger CSV",
+    "done": "Liste téléchargée.",
+    "counted": {
+      "risks_one": "{{number}} risque téléchargé.",
+      "risks_many": "{{number}} risques téléchargés.",
+      "risks_other": "{{number}} risques téléchargés.",
+      "controls_one": "{{number}} mesure téléchargée.",
+      "controls_many": "{{number}} mesures téléchargées.",
+      "controls_other": "{{number}} mesures téléchargées.",
+      "vendors_one": "{{number}} fournisseur téléchargé.",
+      "vendors_many": "{{number}} fournisseurs téléchargés.",
+      "vendors_other": "{{number}} fournisseurs téléchargés.",
+      "incidents_one": "{{number}} incident téléchargé.",
+      "incidents_many": "{{number}} incidents téléchargés.",
+      "incidents_other": "{{number}} incidents téléchargés.",
+      "exercises_one": "{{number}} exercice téléchargé.",
+      "exercises_many": "{{number}} exercices téléchargés.",
+      "exercises_other": "{{number}} exercices téléchargés.",
+      "vulnerabilities_one": "{{number}} vulnérabilité téléchargée.",
+      "vulnerabilities_many": "{{number}} vulnérabilités téléchargées.",
+      "vulnerabilities_other": "{{number}} vulnérabilités téléchargées.",
+      "assets_one": "{{number}} actif téléchargé.",
+      "assets_many": "{{number}} actifs téléchargés.",
+      "assets_other": "{{number}} actifs téléchargés."
+    },
+    "tooLarge": "Cette liste est trop longue pour un seul fichier. Filtrez-la et relancez le téléchargement.",
+    "failed": "Impossible de télécharger la liste. Réessayez."
   }
 }

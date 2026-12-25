@@ -289,6 +289,32 @@ async fn secrets_and_tokens_never_leak_in_debug_receipts_observations_or_logs() 
             "maskedSecretValue leaked!"
         );
     }
+
+    // A project deleted while the pages are read lowers the total and moves another one, never
+    // read, onto the first page. An organization without any user left them out.
+    let groups = format!("/api/atlas/v2/orgs/{ORG_ID}/groups");
+    fake.set_ok(
+        &groups,
+        json!({
+            "results": [{ "id": GROUP_ID, "name": "Production", "orgId": ORG_ID }],
+            "links": [{ "rel": "next", "href": "https://cloud.mongodb.com/next" }],
+            "totalCount": 2
+        }),
+    );
+    fake.set_ok(
+        &format!("{groups}?pageNum=2"),
+        json!({ "results": [], "links": [], "totalCount": 1 }),
+    );
+    fake.set_ok(
+        &format!("/api/atlas/v2/orgs/{ORG_ID}/users"),
+        json!({ "results": [], "links": [], "totalCount": 0 }),
+    );
+    let inputs = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster()))
+        .await
+        .receipt
+        .inputs;
+    assert_eq!(inputs.groups_error, Some(SourceError::PaginationGap));
+    assert_eq!(inputs.org_users_error, Some(SourceError::InvalidResponse));
 }
 
 // =============================================================================

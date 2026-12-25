@@ -380,6 +380,8 @@
   },
   "ready": {
     "publish": "Publicar el Trust Center",
+    "heading": "Un encabezado con el nombre de su empresa",
+    "editHeading": "Editar encabezado",
     "summary": "Un resumen bajo el encabezado",
     "addSummary": "Añadir resumen",
     "document": "Un documento publicado",

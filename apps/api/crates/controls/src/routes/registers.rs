@@ -57,6 +57,13 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/vulnerabilities/export",
+            route_guard::get(
+                Members(READ_VULNERABILITIES),
+                vulnerabilities::export::export,
+            ),
+        )
+        .route(
             "/vulnerabilities",
             route_guard::get(Members(READ_VULNERABILITIES), vulnerabilities::list)
                 .post(Members(MANAGE_PROGRAM), vulnerabilities::create)

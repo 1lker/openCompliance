@@ -17,7 +17,7 @@ use tower::ServiceExt;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    control_register::tests::{ORIGIN, call, import_csv, outcomes, sign_in},
+    control_register::tests::{ORIGIN, call, export_csv, import_csv, outcomes, sign_in},
 };
 
 const ASSETS: &str = "/api/assets";
@@ -89,19 +89,6 @@ async fn sync(pool: &PgPool, workspace: &str, repositories: &[(&str, &str)]) {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-}
-
-/// The CSV of the assets that match `filters`.
-async fn export(app: &Router, filters: &str, cookie: &str) -> String {
-    let request = Request::builder()
-        .uri(format!("{ASSETS}/export{filters}"))
-        .header(header::COOKIE, cookie)
-        .body(Body::empty())
-        .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    String::from_utf8(bytes.to_vec()).unwrap()
 }
 
 fn names(list: &Value) -> Vec<&str> {
@@ -447,10 +434,16 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
         stored["facets"]["types"],
         json!([{"source": "aws", "type": "storage", "count": 1}])
     );
-    let file = export(&app, place, &operator).await;
+    let file = export_csv(&app, &format!("{ASSETS}/export{place}"), &operator).await;
     assert_eq!(file.lines().count(), 2, "{file}");
     assert!(file.contains("example-archive"), "{file}");
-    assert_eq!(export(&app, "", &foreign).await.lines().count(), 1);
+    assert_eq!(
+        export_csv(&app, &format!("{ASSETS}/export"), &foreign)
+            .await
+            .lines()
+            .count(),
+        1
+    );
 
     // A batch changes nothing when one of its assets is missing or another workspace's. It skips
     // what a single change would refuse, and a retry gets the first answer.
