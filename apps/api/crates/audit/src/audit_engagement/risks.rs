@@ -11,7 +11,7 @@ use super::AuditEngagement;
 use crate::{
     AppError,
     control_register::program_risks::{
-        RiskLevel, RiskTreatment,
+        DRAFT_SQL, RiskLevel, RiskTreatment,
         acceptances::{ACCEPTANCE_SQL, OWNER_ACCEPTANCE_SQL, RiskAcceptance, RiskOwnerAcceptance},
     },
     errors,
@@ -109,15 +109,18 @@ impl SelectedRisk {
     }
 }
 
-/// The selected risks at their pinned revisions, by risk ID.
+/// The selected risks at their pinned revisions, by risk ID. One that was a draft at that revision has no rating and
+/// no treatment: the library suggested them and nobody had confirmed them.
 pub(super) async fn selected(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<Vec<SelectedRisk>, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.revision,
-                snapshot.owner_member_id, {owner} AS owner, snapshot.likelihood, snapshot.impact,
-                CASE WHEN snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
+                snapshot.owner_member_id, {owner} AS owner,
+                CASE WHEN NOT draft.held THEN snapshot.likelihood END AS likelihood,
+                CASE WHEN NOT draft.held THEN snapshot.impact END AS impact,
+                CASE WHEN draft.held OR snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
                     jsonb_build_object('strategy', snapshot.treatment_strategy,
                                        'rationale', snapshot.treatment_rationale)
                 END AS treatment,
@@ -128,6 +131,7 @@ pub(super) async fn selected(
          JOIN program_risk_snapshots snapshot
            ON (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
             = (selected.workspace_id, selected.risk_id, selected.risk_revision)
+         CROSS JOIN LATERAL (SELECT {DRAFT_SQL} AS held) draft
          WHERE selected.workspace_id=$1 AND selected.engagement_id=$2
          ORDER BY risk.id",
         owner = person_json("risk.workspace_id", "snapshot.owner_member_id"),

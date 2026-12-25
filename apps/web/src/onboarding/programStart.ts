@@ -163,6 +163,16 @@ function vendorFields(access: WorkspaceAccess, vendor: CatalogVendor): VendorFie
   };
 }
 
+/** Creates one record, or answers nothing when another administrator who finishes the setup at the same time was first. */
+async function unlessHeld<T>(create: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await create();
+  } catch (error) {
+    if (apiErrorCode(error) !== "already_on_register") throw error;
+    return undefined;
+  }
+}
+
 /** Links the policy to the controls it is not linked to yet. Another administrator can link one in between: then it looks once more. */
 async function linkMissingControls(
   access: WorkspaceAccess, policyId: string, controlIds: readonly string[], requestIdFor: (content: string) => string, isRetry = false,
@@ -222,14 +232,17 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
     for (const template of templates.filter(({ id }) => picks.policies.includes(id))) {
       const start = startingDraft({ shipped: template, language, answers, workspaceName });
       if (!start || !library) continue;
-      const policyId = held?.policies.find(({ templateId }) => templateId === template.id)?.policyId
-        ?? (await writePolicy(access, { kind: "create", ...start }, requestIdFor(JSON.stringify(start)), signal())).policyId;
+      const heldId = (records: ProgramRecords | undefined) => records?.policies.find(({ templateId }) => templateId === template.id)?.policyId;
+      const policyId = heldId(held)
+        ?? await unlessHeld(async () => (await writePolicy(access, { kind: "create", ...start, onlyIfNew: true }, requestIdFor(JSON.stringify(start)), signal())).policyId)
+        ?? heldId(await readRecords(access, signal()));
+      if (!policyId) continue;
       const controlIds = planTemplate(template, library).links.map(({ controlId }) => controlId);
       if (controlIds.length) await linkMissingControls(access, policyId, controlIds, requestIdFor);
     }
     for (const vendor of vendors.filter(({ id }) => picks.vendors.includes(id) && !held?.catalogVendorIds.includes(id))) {
       const fields = vendorFields(access, vendor);
-      await createVendor(access, requestIdFor(JSON.stringify(fields)), fields, signal());
+      await unlessHeld(() => createVendor(access, requestIdFor(JSON.stringify(fields)), { ...fields, onlyIfNew: true }, signal()));
     }
   } finally {
     invalidateControlData(queryClient, access);

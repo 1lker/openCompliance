@@ -272,6 +272,8 @@
     "noProcessors": "Verwerkers en doorgiften, niets vastgelegd",
     "vendors_one": "{{total}} leverancier met persoonsgegevens",
     "vendors_other": "{{total}} leveranciers met persoonsgegevens",
+    "dataNotRecorded_one": "{{total}} leverancier zonder vastgelegde gegevens",
+    "dataNotRecorded_other": "{{total}} leveranciers zonder vastgelegde gegevens",
     "withoutAgreement": "{{total}} zonder overeenkomst",
     "withoutSafeguard": "{{total}} doorgiften zonder waarborg",
     "processorsLink": "Verwerkers en doorgiften, {{total}} zonder overeenkomst",

@@ -272,6 +272,8 @@
     "noProcessors": "Veri işleyenler ve aktarımlar, henüz kayıt yok",
     "vendors_one": "Kişisel veri işleyen {{total}} tedarikçi",
     "vendors_other": "Kişisel veri işleyen {{total}} tedarikçi",
+    "dataNotRecorded_one": "Verisi belirtilmemiş {{total}} tedarikçi",
+    "dataNotRecorded_other": "Verisi belirtilmemiş {{total}} tedarikçi",
     "withoutAgreement": "Sözleşmesi olmayan {{total}} tedarikçi",
     "withoutSafeguard": "Güvencesiz {{total}} aktarım",
     "processorsLink": "Veri işleyenler ve aktarımlar, sözleşmesi olmayan {{total}} tedarikçi",

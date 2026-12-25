@@ -55,6 +55,22 @@ macro_rules! draft_adoptions {
     };
 }
 
+// Whether `risk` was still a draft at `snapshot.revision`: its ratings and treatment are then the library's
+// suggestions, which nobody has confirmed.
+macro_rules! draft_sql {
+    () => {
+        concat!(
+            "EXISTS (SELECT 1 ",
+            draft_adoptions!(),
+            " AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision))"
+        )
+    };
+}
+
+/// SQL: whether `risk` was a draft at `snapshot.revision`. A reader that reports ratings or treatments as an
+/// assessment leaves a draft's out.
+pub const DRAFT_SQL: &str = draft_sql!();
+
 macro_rules! risk_fields_head {
     () => {
         concat!(
@@ -63,11 +79,9 @@ macro_rules! risk_fields_head {
     snapshot.likelihood_score, snapshot.impact_score, snapshot.residual_likelihood_score,
     snapshot.residual_impact_score, snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
-    EXISTS (
-        SELECT 1 ",
-            draft_adoptions!(),
-            " AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)
-    ) AS draft, ",
+    ",
+            draft_sql!(),
+            " AS draft, ",
             person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
             " AS owner, ",
             person_sql!("risk.workspace_id", "risk.created_by_member_id"),

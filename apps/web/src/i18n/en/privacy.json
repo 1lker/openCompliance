@@ -272,6 +272,8 @@
     "noProcessors": "Processors and transfers, nothing recorded",
     "vendors_one": "{{total}} vendor with personal data",
     "vendors_other": "{{total}} vendors with personal data",
+    "dataNotRecorded_one": "{{total}} vendor whose data is not recorded",
+    "dataNotRecorded_other": "{{total}} vendors whose data is not recorded",
     "withoutAgreement": "{{total}} without agreement",
     "withoutSafeguard": "{{total}} transfers without safeguard",
     "processorsLink": "Processors and transfers, {{total}} without agreement",

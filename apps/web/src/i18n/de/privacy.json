@@ -272,6 +272,8 @@
     "noProcessors": "Auftragsverarbeiter und Übermittlungen: nichts erfasst",
     "vendors_one": "{{total}} Anbieter mit personenbezogenen Daten",
     "vendors_other": "{{total}} Anbieter mit personenbezogenen Daten",
+    "dataNotRecorded_one": "{{total}} Anbieter ohne Angabe zu den Daten",
+    "dataNotRecorded_other": "{{total}} Anbieter ohne Angabe zu den Daten",
     "withoutAgreement": "{{total}} ohne Vereinbarung",
     "withoutSafeguard": "{{total}} Übermittlungen ohne Garantien",
     "processorsLink": "Auftragsverarbeiter und Übermittlungen: {{total}} ohne Vereinbarung",

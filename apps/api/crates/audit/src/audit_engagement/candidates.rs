@@ -23,7 +23,7 @@ use crate::{
     connector_contract::Provider,
     control_register::{
         manual_evidence::ACCEPTING_DECISIONS,
-        program_risks::{RiskLevel, RiskTreatmentStrategy},
+        program_risks::{DRAFT_SQL, RiskLevel, RiskTreatmentStrategy},
         prowler::{
             FreshnessAtImport, ReportedCoverage, ReportedVerdict as LegacyProwlerReportedVerdict,
         },
@@ -1385,12 +1385,17 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                 .search
                 .map(|p| {
                     format!(
-                        "AND (strpos(lower(snap.title), lower(${p})) > 0
-                              OR strpos(lower(snap.risk_statement), lower(${p})) > 0)"
+                        "AND (strpos(lower(snapshot.title), lower(${p})) > 0
+                              OR strpos(lower(snapshot.risk_statement), lower(${p})) > 0)"
                     )
                 })
                 .unwrap_or_default();
-            let cursor = cursor_predicate(layout.cursor, "snap.revised_at", kind_str, "r.id::text");
+            let cursor = cursor_predicate(
+                layout.cursor,
+                "snapshot.revised_at",
+                kind_str,
+                "risk.id::text",
+            );
             format!(
                 "(SELECT r.id::text AS item_key,
                          r.revised_at AS sort_at,
@@ -1406,21 +1411,25 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                              'revisedAt', r.revised_at
                          ) AS detail
                   FROM (
-                      SELECT r.id, snap.revision, snap.title, snap.likelihood, snap.impact,
-                             snap.treatment_strategy, snap.revised_at
-                      FROM program_risks r
+                      SELECT risk.id, snapshot.revision, snapshot.title,
+                             CASE WHEN NOT draft.held THEN snapshot.likelihood END AS likelihood,
+                             CASE WHEN NOT draft.held THEN snapshot.impact END AS impact,
+                             CASE WHEN NOT draft.held THEN snapshot.treatment_strategy END AS treatment_strategy,
+                             snapshot.revised_at
+                      FROM program_risks risk
                       JOIN LATERAL (
                           SELECT revision, title, risk_statement, likelihood, impact,
                                  treatment_strategy, revised_at
                           FROM program_risk_snapshots s
-                          WHERE (s.workspace_id, s.risk_id) = (r.workspace_id, r.id)
+                          WHERE (s.workspace_id, s.risk_id) = (risk.workspace_id, risk.id)
                           ORDER BY s.revision DESC
                           LIMIT 1
-                      ) snap ON TRUE
-                      WHERE r.workspace_id = $1
+                      ) snapshot ON TRUE
+                      CROSS JOIN LATERAL (SELECT {DRAFT_SQL} AS held) draft
+                      WHERE risk.workspace_id = $1
                         {search_filter}
                         {cursor}
-                      ORDER BY snap.revised_at DESC, r.id::text ASC
+                      ORDER BY snapshot.revised_at DESC, risk.id::text ASC
                       LIMIT $2
                   ) r)"
             )

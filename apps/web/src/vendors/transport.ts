@@ -1161,7 +1161,7 @@ export async function decideVendorSuggestion(
 export async function createVendor(
   access: WorkspaceAccess,
   requestId: string,
-  fields: VendorFields & { catalogVendorId?: string | null; suggestionKey?: string },
+  fields: VendorFields & { catalogVendorId?: string | null; suggestionKey?: string; onlyIfNew?: boolean },
   signal: AbortSignal,
 ): Promise<components["schemas"]["VendorResponse"]> {
   return decodeVendorResponse(await post("/api/vendors", {

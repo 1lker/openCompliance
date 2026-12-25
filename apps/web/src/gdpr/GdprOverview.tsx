@@ -163,7 +163,7 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
   );
 
   const vendorsHref = workspaceHref("vendors");
-  const processorsTile = processors.personalDataVendors === 0 && processors.activitiesWithTransfers === 0 ? (
+  const processorsTile = processors.personalDataVendors === 0 && processors.dataNotRecorded === 0 && processors.activitiesWithTransfers === 0 ? (
     <StatTile
       label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
       value={<NothingRecorded />}
@@ -174,6 +174,7 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
     <StatTile
       label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
       value={<Count>{t("gdpr.vendors", quantity(processors.personalDataVendors))}</Count>}
+      unit={processors.dataNotRecorded > 0 ? t("gdpr.dataNotRecorded", quantity(processors.dataNotRecorded)) : undefined}
       facts={[
         <Fact key="agreement">{t("gdpr.withoutAgreement", quantity(processors.withoutAgreement))}</Fact>,
         <Fact key="safeguard">{t("gdpr.withoutSafeguard", quantity(processors.transfersWithoutSafeguard))}</Fact>,

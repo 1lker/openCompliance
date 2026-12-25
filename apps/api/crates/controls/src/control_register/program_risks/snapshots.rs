@@ -18,7 +18,7 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    RiskLevel, RiskTreatment, SCOPE_JOIN, acceptances,
+    DRAFT_SQL, RiskLevel, RiskTreatment, SCOPE_JOIN, acceptances,
     method::{self, RiskAssessmentMethod},
     reviews, snapshot_report,
     treatment_items::RiskTreatmentItemStatus,
@@ -335,6 +335,7 @@ struct LiveRiskRow {
     impact_score: Option<i16>,
     residual_likelihood_score: Option<i16>,
     residual_impact_score: Option<i16>,
+    draft: bool,
     next_review_on: Option<NaiveDate>,
     #[sqlx(json)]
     treatment: Option<RiskTreatment>,
@@ -343,6 +344,27 @@ struct LiveRiskRow {
     acceptance: Option<acceptances::RiskAcceptance>,
     #[sqlx(json(nullable))]
     owner_acceptance: Option<FrozenRiskOwnerAcceptance>,
+}
+
+impl LiveRiskRow {
+    /// A draft freezes without the library's suggested ratings and treatment, so it reads as not assessed.
+    fn assessed(self) -> Self {
+        if !self.draft {
+            return self;
+        }
+        Self {
+            likelihood: None,
+            impact: None,
+            residual_likelihood: None,
+            residual_impact: None,
+            likelihood_score: None,
+            impact_score: None,
+            residual_likelihood_score: None,
+            residual_impact_score: None,
+            treatment: None,
+            ..self
+        }
+    }
 }
 
 #[derive(FromRow)]
@@ -579,6 +601,7 @@ async fn freeze_workspace_risks(
                     snapshot.impact_score,
                     snapshot.residual_likelihood_score,
                     snapshot.residual_impact_score,
+                    {draft} AS draft,
                     COALESCE(",
             reviews::accepted_review_on_sql!(),
             ", ",
@@ -603,7 +626,8 @@ async fn freeze_workspace_risks(
                AND risk.closed_at IS NULL
              ORDER BY risk.id ASC"
         ),
-        scope_join = SCOPE_JOIN
+        scope_join = SCOPE_JOIN,
+        draft = DRAFT_SQL
     )))
     .bind(workspace_id)
     .fetch_all(&mut *connection)
@@ -764,6 +788,7 @@ async fn freeze_workspace_risks(
 
     Ok(live_risks
         .into_iter()
+        .map(LiveRiskRow::assessed)
         .map(|risk| FrozenRiskEntry {
             risk_id: risk.risk_id.to_string(),
             risk_revision: risk.risk_revision,

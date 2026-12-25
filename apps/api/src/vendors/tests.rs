@@ -979,6 +979,14 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
         StatusCode::NOT_FOUND
     );
 
+    // Two people who finish the first setup together do not each add the same catalog vendor.
+    let mut twice = fx.vendor_body("twice", "Stripe", "none", "none");
+    twice["catalogVendorId"] = json!("stripe");
+    twice["onlyIfNew"] = json!(true);
+    let (status, refused) = call(&fx.app, VENDORS, Some(&fx.operator), Some(twice)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "already_on_register");
+
     // A vendor proposed without its data, role and country is no fact yet: it takes no tier and no approval until
     // someone states all three.
     let mut open = fx.vendor_body("open", "Open Host", "none", "none");
@@ -996,7 +1004,8 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "vendor_details_required");
     let (status, refused) = fx.approve(open, json!({})).await;
-    assert_ne!(status, StatusCode::CREATED, "{refused}");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["error"], "vendor_details_required");
     assert_eq!(fx.read(open).await["vendor"]["status"], "proposed");
 }
 

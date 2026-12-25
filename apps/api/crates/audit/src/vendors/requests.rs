@@ -434,6 +434,17 @@ impl VendorFields {
         draft
     }
 
+    /// Refuses an edit that leaves out a detail the vendor already has, which would otherwise be cleared unnoticed.
+    pub(super) fn require_recorded_details(&self, draft: &Draft) -> Result<(), AppError> {
+        if (draft.data_shared.is_some() && self.data_shared.is_none())
+            || (draft.processing_role.is_some() && self.processing_role.is_none())
+            || (draft.country.is_some() && self.country.is_none())
+        {
+            return Err(errors::invalid_code(ErrorCode::VendorDetailsRequired));
+        }
+        Ok(())
+    }
+
     pub(super) fn apply(&self, draft: &mut Draft) {
         draft.contacts.clone_from(&self.contacts);
         if let Some(risk) = &self.risk {
@@ -498,6 +509,9 @@ pub struct CreateVendor {
     /// The suggestion this vendor is added from, which is then not made again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) suggestion_key: Option<String>,
+    /// Refuse the vendor when one on the register is already linked to `catalogVendorId`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) only_if_new: bool,
 }
 
 /// Every vendor change names the revision it was made against.

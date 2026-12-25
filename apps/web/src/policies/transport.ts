@@ -85,7 +85,7 @@ export type PolicyRosterSourceKind = Schemas["PolicyRosterSourceKind"];
 export type PolicyRecipientState = Schemas["PolicyRecipientState"];
 export type DownloadedExport = { blob: Blob; filename: string };
 export type KnownPublication = { revision: number; publishedAt: string; exact?: PolicyRevision };
-export type PolicyWrite = { kind: "create"; draft: PolicyDraft; template?: TemplateStart }
+export type PolicyWrite = { kind: "create"; draft: PolicyDraft; template?: TemplateStart; onlyIfNew?: boolean }
   | { kind: "edit_draft"; base: PolicyRevision; draft: PolicyDraft; change?: PolicyChange }
   | { kind: "revise"; base: PolicyRevision; draft: PolicyDraft; change?: PolicyChange }
   | { kind: "submit"; base: PolicyRevision }
@@ -516,7 +516,7 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
   let body: Create | Record<string, unknown> | Review | Publish | Submit;
   let endpoint = path;
   switch (write.kind) {
-    case "create": body = { ...actor, ...revisedText(undefined, write.draft), ...(write.template ? { template: write.template } : {}) }; break;
+    case "create": body = { ...actor, ...revisedText(undefined, write.draft), ...(write.template ? { template: write.template } : {}), ...(write.onlyIfNew ? { onlyIfNew: true } : {}) }; break;
     case "edit_draft":
       body = {
         ...actor,

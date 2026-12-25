@@ -289,7 +289,8 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           }
         });
       }
-      await once("profile", async () => {
+      // Named by the answers, so that an answer corrected after a failed Finish is saved as well.
+      await once(`profile:${JSON.stringify(answers)}`, async () => {
         let revision = queryClient.getQueryData<ProgramProfile | null>(programProfileKeys.read(access))?.revision ?? 0;
         try {
           for (const profileStep of PROFILE_STEPS) {
@@ -305,7 +306,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       });
       if (PROGRAM_GROUPS.some((group) => start.picks[group].length > 0)) {
         start.keep();
-        await once("program", async () => {
+        await once(`program:${JSON.stringify([start.picks, answers])}`, async () => {
           try {
             await createProgram(access, queryClient, {
               picks: start.picks, packs: pickedPacks, templates: start.templates, vendors: start.vendors, answers,

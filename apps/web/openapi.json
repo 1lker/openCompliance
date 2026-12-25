@@ -70941,7 +70941,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for different content",
+            "description": "Request ID already used for different content, or onlyIfNew is set and the library holds a policy from the template (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -99875,7 +99875,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for a different vendor",
+            "description": "Request ID already used for a different vendor, or onlyIfNew is set and a vendor on the register is linked to the catalog vendor (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -102443,7 +102443,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
+            "description": "Invalid fields, the data shared, processing role or country left out although the vendor has it (vendor_details_required), or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -133978,6 +133978,10 @@
           "memberId": {
             "type": "string"
           },
+          "onlyIfNew": {
+            "type": "boolean",
+            "description": "Refuse the draft when the library already holds a policy from this template that is not retired."
+          },
           "requestId": {
             "type": "string"
           },
@@ -134976,6 +134980,10 @@
                   "null"
                 ],
                 "description": "The starter catalog vendor ID this record was created from, if any."
+              },
+              "onlyIfNew": {
+                "type": "boolean",
+                "description": "Refuse the vendor when one on the register is already linked to `catalogVendorId`."
               },
               "suggestionKey": {
                 "type": [
@@ -147787,6 +147795,7 @@
           "ai_assistant_token_limit",
           "already_accepted",
           "already_anonymised",
+          "already_on_register",
           "answer_sender_is_preparer",
           "api_token_expired",
           "api_token_invalid",
@@ -154525,6 +154534,7 @@
         "description": "Vendors that receive personal data, and transfers recorded on processing activities.",
         "required": [
           "personalDataVendors",
+          "dataNotRecorded",
           "withoutAgreement",
           "reviewOverdue",
           "subprocessorsInUse",
@@ -154536,6 +154546,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Active processing activities that record a transfer outside the EEA or UK."
+          },
+          "dataNotRecorded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors not ended for which nobody has recorded what data they receive. They are in no other count here."
           },
           "personalDataVendors": {
             "type": "integer",

@@ -113,7 +113,7 @@ const TABLES: &[Table] = &[
             ("Risk", Text("/title")),
             ("Likelihood", Words("/likelihood")),
             ("Impact", Words("/impact")),
-            ("Treatment", Words("/treatment")),
+            ("Treatment", Words("/treatment/strategy")),
         ],
     },
     Table {

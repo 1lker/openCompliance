@@ -30,7 +30,7 @@ use requests::{
 };
 use reviewer_reads::ReviewerRead;
 pub use store::tell_owner;
-use store::{Change, Revise, begin_revision, insert_revision, revise};
+use store::{Change, Revise, begin_revision, catalog_vendor_taken, insert_revision, revise};
 use types::{DRAFT_COLUMNS, Draft};
 
 pub mod attention;
