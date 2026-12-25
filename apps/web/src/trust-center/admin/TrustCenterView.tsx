@@ -75,6 +75,7 @@ import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
+import PoliciesPage from "./PoliciesPage";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
@@ -810,6 +811,10 @@ export default function TrustCenterView({
       onRetry={vm.retry}
     />
   ) : undefined;
+
+  if (route.section === "policies") {
+    return <PoliciesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;
+  }
 
   if (route.section === "updates") {
     return <UpdatesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;

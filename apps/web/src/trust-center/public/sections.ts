@@ -3,6 +3,7 @@ export const PUBLIC_SECTIONS = {
   frameworks: "frameworks",
   security: "security",
   documents: "documents",
+  policies: "policies",
   updates: "updates",
   questions: "questions",
   subprocessors: "subprocessors",

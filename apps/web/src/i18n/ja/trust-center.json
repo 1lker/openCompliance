@@ -381,6 +381,51 @@
     "show": "すべて表示",
     "list": "トラストセンターの文書"
   },
+  "policies": {
+    "search": "方針を検索",
+    "loading": "方針を読み込み中",
+    "loadFailed": "方針を読み込めませんでした",
+    "refreshFailed": "方針を更新できませんでした",
+    "empty": "発効中の方針はまだありません",
+    "emptyHint": "方針が承認されて発効すると、ここで公開できます。",
+    "open": "方針を開く",
+    "revision": "版",
+    "effective": "発効日",
+    "updates": "新しい版",
+    "automatic": "自動",
+    "manual": "手動",
+    "updatesAutomatic": "新しい版は自動で公開",
+    "updatesManual": "新しい版が発効するとページから外れる",
+    "publish": "公開する",
+    "edit": "公開設定を編集",
+    "view": "方針を表示",
+    "withdraw": "方針の公開を取り下げる",
+    "publishTitle": "「{{title}}」を公開する",
+    "editTitle": "「{{title}}」の公開方法を編集",
+    "publishHint": "トラストセンターのリンクを知っている人は誰でも第{{value}}版を閲覧、ダウンロードできます。ファイルには方針の責任者と承認者は記載されません。購読者にメールは送信されません。",
+    "question": "新しい版が発効したとき",
+    "questionAutomatic": "自動で公開する",
+    "automaticHint": "訪問者にはその日のうちに新しい内容が表示されます。再度の確認はありません。",
+    "questionManual": "方針をページから外す",
+    "manualHint": "誰かが新しい版を公開すると、再び表示されます。",
+    "choose": "新しい版が発効したときの動作を選択してください。",
+    "publishAction": "方針を公開",
+    "withdrawHint": "訪問者は直ちにこの方針にアクセスできなくなります。「方針」の内容は変わりません。",
+    "published": "方針を公開しました",
+    "saved": "公開設定を保存しました",
+    "withdrawn": "方針の公開を取り下げました",
+    "changed": "開いた後にこの方針が変更されました。何も保存されていません。内容を確認してから、もう一度お試しください。",
+    "gone": "この方針には発効中の版がなくなりました。何も公開されていません。",
+    "publishFailed": "方針を公開できませんでした。再試行してください。",
+    "withdrawFailed": "方針の公開を取り下げられませんでした。再試行してください。",
+    "hiddenHint": "トラストセンターを表示すると、公開した方針が訪問者に表示されます。",
+    "policy": "方針",
+    "updatesWaiting": "版 {{value}} は公開待ち",
+    "scheduledHint": "版 {{value}} は承認済みで、{{date}} に公開されます。",
+    "count_one": "方針{{value}}件",
+    "count_other": "方針{{value}}件",
+    "status": "ステータス"
+  },
   "ready": {
     "publish": "Trust Center を公開",
     "heading": "会社名を含む見出し",
@@ -507,6 +552,7 @@
   "tabs": {
     "overview": "概要",
     "documents": "文書",
+    "policies": "方針",
     "branding": "ブランドとドメイン",
     "updates": "更新情報"
   },
@@ -590,6 +636,9 @@
     "onRequest": "<title/>（要申請）",
     "vendors": "この組織に代わってデータを処理するベンダーです。",
     "updated": "最終更新",
+    "policies": "方針",
+    "revision": "第{{value}}版",
+    "effective": "発効日",
     "name": "氏名を入力してください。",
     "emailHint": "name@company.com などの勤務先メールアドレスを入力してください。",
     "companyHint": "会社名または組織名を入力してください。",
@@ -603,12 +652,19 @@
     "email": "勤務先メールアドレス",
     "company": "会社",
     "purpose": "利用目的",
-    "nda": "ダウンロード前に秘密保持契約への同意が必要です。"
+    "nda": "ダウンロード前に秘密保持契約への同意が必要です。",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
       "published": "公開中",
       "withdrawn": "公開取り下げ済み"
+    },
+    "trust_center_policy": {
+      "not_public": "未公開",
+      "public": "公開中",
+      "waiting_for_revision": "更新待ち",
+      "not_in_force": "失効済み"
     },
     "trust_center_domain": {
       "unverified": "未確認",

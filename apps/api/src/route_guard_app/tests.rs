@@ -1764,6 +1764,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/public/trust-center/{slug}/entries"),
     // Serves a published Trust Center document attachment to anonymous visitors while published.
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
+    // The revision in force of a policy a member chose to publish, and nothing else of it.
+    ("GET", "/public/trust-center/{slug}/policies/{id}/download"),
     // Serves the favicon an operator set for the public Trust Center page, or the icon made from
     // the workspace's logo, only while that page is public.
     ("GET", "/public/trust-center/{slug}/favicon"),

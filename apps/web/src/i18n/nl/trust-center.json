@@ -381,6 +381,51 @@
     "show": "Alles tonen",
     "list": "Trust Center-documenten"
   },
+  "policies": {
+    "search": "Beleidsdocumenten zoeken",
+    "loading": "Beleidsdocumenten laden",
+    "loadFailed": "Kan beleidsdocumenten niet laden",
+    "refreshFailed": "Kan beleidsdocumenten niet vernieuwen",
+    "empty": "Nog geen beleidsdocument van kracht",
+    "emptyHint": "Zodra een beleidsdocument is goedgekeurd en van kracht is, kun je het hier publiceren.",
+    "open": "Beleidsdocumenten openen",
+    "revision": "Versie",
+    "effective": "Van kracht vanaf",
+    "updates": "Nieuwe versies",
+    "automatic": "Automatisch",
+    "manual": "Handmatig",
+    "updatesAutomatic": "Nieuwe versies worden automatisch gepubliceerd",
+    "updatesManual": "Verdwijnt van de pagina zodra een nieuwe versie ingaat",
+    "publish": "Publiceren",
+    "edit": "Publicatie bewerken",
+    "view": "Beleidsdocument bekijken",
+    "withdraw": "Beleidsdocument terugtrekken",
+    "publishTitle": "{{title}} publiceren",
+    "editTitle": "Bewerken hoe {{title}} wordt gepubliceerd",
+    "publishHint": "Iedereen met de link naar het Trust Center kan versie {{value}} lezen en downloaden. In het bestand staat niet wie eigenaar is of wie het heeft goedgekeurd. Abonnees krijgen hierover geen e-mail.",
+    "question": "Als een nieuwe versie ingaat",
+    "questionAutomatic": "Automatisch publiceren",
+    "automaticHint": "Bezoekers zien de nieuwe tekst dezelfde dag. Er wordt niets meer gevraagd.",
+    "questionManual": "Het beleidsdocument van de pagina halen",
+    "manualHint": "Het komt terug zodra iemand de nieuwe versie publiceert.",
+    "choose": "Kies wat er gebeurt als een nieuwe versie ingaat.",
+    "publishAction": "Beleidsdocument publiceren",
+    "withdrawHint": "Bezoekers verliezen direct toegang tot dit beleidsdocument. Onder Beleidsdocumenten verandert er niets.",
+    "published": "Beleidsdocument gepubliceerd",
+    "saved": "Publicatie opgeslagen",
+    "withdrawn": "Beleidsdocument teruggetrokken",
+    "changed": "Dit beleidsdocument is gewijzigd nadat je het had geopend. Er is niets opgeslagen. Controleer het en probeer het opnieuw.",
+    "gone": "Van dit beleidsdocument is geen versie meer van kracht. Er is niets gepubliceerd.",
+    "publishFailed": "Kan het beleidsdocument niet publiceren. Probeer het opnieuw.",
+    "withdrawFailed": "Kan het beleidsdocument niet terugtrekken. Probeer het opnieuw.",
+    "hiddenHint": "Bezoekers zien gepubliceerde beleidsdocumenten zodra het Trust Center zichtbaar is.",
+    "policy": "Beleidsdocument",
+    "updatesWaiting": "Versie {{value}} wacht op publicatie",
+    "scheduledHint": "Versie {{value}} is al goedgekeurd en wordt openbaar op {{date}}.",
+    "count_one": "{{value}} beleidsdocument",
+    "count_other": "{{value}} beleidsdocumenten",
+    "status": "Status"
+  },
   "ready": {
     "publish": "Trust Center publiceren",
     "heading": "Een kop met de naam van je bedrijf",
@@ -507,6 +552,7 @@
   "tabs": {
     "overview": "Overzicht",
     "documents": "Documenten",
+    "policies": "Beleidsdocumenten",
     "branding": "Huisstijl en domein",
     "updates": "Updates"
   },
@@ -590,6 +636,9 @@
     "onRequest": "<title/>, gedeeld op aanvraag",
     "vendors": "Leveranciers die namens deze organisatie gegevens verwerken.",
     "updated": "Laatst bijgewerkt",
+    "policies": "Beleidsdocumenten",
+    "revision": "Versie {{value}}",
+    "effective": "Van kracht vanaf",
     "name": "Voer je naam in.",
     "emailHint": "Voer je zakelijke e-mailadres in, zoals name@company.com.",
     "companyHint": "Voer je bedrijf of organisatie in.",
@@ -603,12 +652,19 @@
     "email": "Zakelijk e-mailadres",
     "company": "Bedrijf",
     "purpose": "Waarom je ze nodig hebt",
-    "nda": "Vóór het downloaden vragen we je akkoord te gaan met een geheimhoudingsovereenkomst."
+    "nda": "Vóór het downloaden vragen we je akkoord te gaan met een geheimhoudingsovereenkomst.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
       "published": "Gepubliceerd",
       "withdrawn": "Teruggetrokken"
+    },
+    "trust_center_policy": {
+      "not_public": "Niet gepubliceerd",
+      "public": "Gepubliceerd",
+      "waiting_for_revision": "Update wacht",
+      "not_in_force": "Niet meer van kracht"
     },
     "trust_center_domain": {
       "unverified": "Niet geverifieerd",

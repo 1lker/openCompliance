@@ -196,11 +196,24 @@ pub struct StatementPage {
     next_before: Option<String>,
 }
 
+/// Where every pinned control of a statement stood when it was recorded, whichever page of them is read.
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct StatementStanding {
+    excluded: i32,
+    implemented: i32,
+    in_progress: i32,
+    not_implemented: i32,
+    /// Applicable controls recorded without an implementation status.
+    not_recorded: i32,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StatementDetail {
     access: Member,
     statement: StatementHeader,
+    standing: StatementStanding,
     entries: Vec<StatementEntry>,
     #[schema(required = true)]
     next_before: Option<String>,
@@ -287,6 +300,7 @@ pub async fn read_page(
     statement: StatementHeader,
     before: Option<i64>,
 ) -> Result<StatementDetail, AppError> {
+    let standing = read_standing(connection, &member, id).await?;
     let mut entries = read_entries(connection, &member, id, before, (PAGE_SIZE + 1) as i64).await?;
     let next_before = if entries.len() > PAGE_SIZE {
         entries.truncate(PAGE_SIZE);
@@ -297,6 +311,7 @@ pub async fn read_page(
     Ok(StatementDetail {
         access: member,
         statement,
+        standing,
         entries,
         next_before,
     })
@@ -643,6 +658,35 @@ pub async fn read_header(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
+}
+
+async fn read_standing(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<StatementStanding, AppError> {
+    sqlx::query_as::<_, StatementStanding>(
+        "SELECT count(*) FILTER (WHERE pinned.applicability='excluded')::integer AS excluded,
+             count(*) FILTER (WHERE pinned.applicability='applicable' AND pinned.implementation_status='implemented')::integer AS implemented,
+             count(*) FILTER (WHERE pinned.applicability='applicable' AND pinned.implementation_status='in_progress')::integer AS in_progress,
+             count(*) FILTER (WHERE pinned.applicability='applicable' AND pinned.implementation_status='not_implemented')::integer AS not_implemented,
+             count(*) FILTER (WHERE pinned.applicability='applicable' AND pinned.implementation_status IS NULL)::integer AS not_recorded
+         FROM (
+             SELECT entry.implementation_status,
+                 CASE WHEN entry.control_revision=1 THEN control.applicability
+                      ELSE (revision.definition->>'applicability')::control_applicability END AS applicability
+             FROM applicability_statement_entries entry
+             JOIN program_controls control ON (control.workspace_id,control.id)=(entry.workspace_id,entry.control_id)
+             LEFT JOIN program_control_revisions revision
+               ON (revision.workspace_id,revision.control_id,revision.revision)=(entry.workspace_id,entry.control_id,entry.control_revision)
+             WHERE entry.workspace_id=$1 AND entry.statement_id=$2
+         ) pinned",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 async fn read_entries(

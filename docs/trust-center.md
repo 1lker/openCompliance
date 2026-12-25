@@ -27,11 +27,24 @@ You can ask visitors to accept confidentiality terms before they open such a doc
 
 Check the published entry from a signed-out browser. Verify the download behavior as well as the title. When the source changes, review the replacement version before publishing it.
 
+## Publish policies
+
+The **Policies** tab lists every policy in force. None is public until you choose **Publish** for it. Visitors then see its title, revision and effective date, your optional summary, and a PDF of the text. The file does not name the policy's owner or approvers, but it shows everything the text itself says, so read it as a visitor would first. A link shows its text, not the address behind it. Subscribers get no email when a policy is published or changes; post an update to tell them. A policy in two languages is published with both texts, under the title of the prevailing one.
+
+When you publish, you choose what happens when a new revision takes effect:
+
+- **Publish it automatically** shows visitors the new text from that day on. Nobody uploads or confirms anything. If a revision is already approved for a later day, the dialog names that day.
+- **Take the policy off the page** hides the policy until someone publishes the new revision. The tab then marks it **Update waiting**.
+
+Whoever approves a revision or puts it in force reads there which of the two will happen. A draft, a revision that waits for approval and one with a later effective date are never public. A policy leaves the page when it is retired or when you choose **Withdraw policy**. Activity records each publication, change and withdrawal; a revision that goes public automatically has no entry of its own beside the one that put it in force.
+
+The app refuses to publish a text with [characters a PDF cannot show](policies.md#characters-a-pdf-cannot-show). If a later revision that goes public automatically has one, the PDF prints a mark in its place.
+
 ## List published documents on another site
 
 While the page is public, open **Trust Center → Overview → Visibility**. Choose **Copy embed code** and paste the snippet into the body of a page that can load scripts and fetch data from the Trust Center's address: its [own address](self-hosting.md#publish-the-trust-center-on-its-own-address) where it has one, or else your installation's. After that address changes, copy the code again. The list uses the host site’s styling. Review that address before trusting its script on your site.
 
-**View JSON** opens `GET /api/public/trust-center/{slug}/entries`. It returns an array of public titles and summaries for the published document versions, including documents available on request. It does not grant download access. No session or token is needed. Withdrawn documents disappear on the next read. A hidden page answers 404.
+**View JSON** opens `GET /api/public/trust-center/{slug}/entries`. It returns an array of public titles and summaries for the published document versions, including documents available on request, and then the published policies. It does not grant download access. No session or token is needed. Withdrawn documents disappear on the next read. A hidden page answers 404.
 
 ## Publish updates
 
@@ -71,4 +84,4 @@ A PDF with form fields (`.pdf`) works the same way. Each field is a question: it
 
 A file that could act on its own is not kept: a workbook or document with macros, embedded objects, data connections, links to other files or programs, a digital signature, or functions that fetch or send data, such as `WEBSERVICE`. In a Word document these are also a template that is not on the author's own drive, a mail merge source, and fields that read other files. A workbook or document with a part the server does not know is not kept either. Neither is a PDF that has scripts, a digital signature, attached files, or anything that starts by itself when it is opened, or one larger than about 6 MB, because the answers need room. Links a person clicks may stay. A CSV file is not kept, and neither is any file when the installation has no evidence storage. Their questions are read and answered as usual, and the page says why the file can't be filled in. The file is stored with the workspace's evidence files and is deleted when you decline a visitor's questionnaire or erase the visitor's contact details.
 
-For any questionnaire, **Export CSV** gives the questions and approved answers as rows. Open the file you send and check it first.
+For any questionnaire, **Download CSV** gives the questions and approved answers as rows. Open the file you send and check it first.

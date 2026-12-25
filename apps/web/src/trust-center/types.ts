@@ -11,6 +11,9 @@ export type UpdateTrustCenterSettingsBody = components["schemas"]["UpdateTrustCe
 export type TrustCenterSettingsResponse = components["schemas"]["TrustCenterSettingsResponse"];
 export type PublishTrustCenterDocumentBody = components["schemas"]["PublishTrustCenterDocument"];
 export type TrustCenterDocumentResponse = components["schemas"]["TrustCenterDocumentResponse"];
+export type TrustCenterPolicy = components["schemas"]["TrustCenterPolicy"];
+export type PublishTrustCenterPolicyBody = components["schemas"]["PublishTrustCenterPolicy"];
+export type WithdrawTrustCenterPolicyBody = components["schemas"]["WithdrawTrustCenterPolicy"];
 export type UnprovenStatus = components["schemas"]["UnprovenStatus"];
 export type WithdrawTrustCenterDocumentBody = components["schemas"]["WithdrawTrustCenterDocument"];
 
@@ -96,6 +99,13 @@ export interface PublishDocumentInput {
   access?: TrustCenterDocumentAccess;
   /** The last day the document is valid (`YYYY-MM-DD`). */
   validUntil?: string;
+}
+
+/** Input accepted by `publishTrustCenterPolicy` (scope and the publication as read are added by the transport). */
+export interface PublishPolicyInput {
+  publicSummary: string | null;
+  /** Whether each later revision becomes public when it takes effect, instead of waiting for someone to publish it. */
+  automaticUpdates: boolean;
 }
 
 /** Input accepted by `updateTrustCenterDocument` (scope is added by the transport). */

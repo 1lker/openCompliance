@@ -381,6 +381,51 @@
     "show": "Alle anzeigen",
     "list": "Dokumente im Trust Center"
   },
+  "policies": {
+    "search": "Richtlinien durchsuchen",
+    "loading": "Richtlinien werden geladen",
+    "loadFailed": "Richtlinien konnten nicht geladen werden",
+    "refreshFailed": "Richtlinien konnten nicht aktualisiert werden",
+    "empty": "Noch keine Richtlinie in Kraft",
+    "emptyHint": "Sobald eine Richtlinie genehmigt und in Kraft ist, können Sie sie hier veröffentlichen.",
+    "open": "Richtlinien öffnen",
+    "revision": "Version",
+    "effective": "Gültig ab",
+    "updates": "Neue Versionen",
+    "automatic": "Automatisch",
+    "manual": "Von Hand",
+    "updatesAutomatic": "Neue Versionen werden automatisch veröffentlicht",
+    "updatesManual": "Verschwindet von der Seite, sobald eine neue Version in Kraft tritt",
+    "publish": "Veröffentlichen",
+    "edit": "Veröffentlichung bearbeiten",
+    "view": "Richtlinie ansehen",
+    "withdraw": "Richtlinie zurückziehen",
+    "publishTitle": "{{title}} veröffentlichen",
+    "editTitle": "Bearbeiten, wie {{title}} veröffentlicht wird",
+    "publishHint": "Alle mit dem Link zum Trust Center können Version {{value}} lesen und herunterladen. Die Datei nennt weder die verantwortliche noch die genehmigenden Personen. Abonnenten erhalten dazu keine E-Mail.",
+    "question": "Wenn eine neue Version in Kraft tritt",
+    "questionAutomatic": "Automatisch veröffentlichen",
+    "automaticHint": "Besucher erhalten den neuen Text noch am selben Tag. Es wird nicht erneut nachgefragt.",
+    "questionManual": "Richtlinie von der Seite nehmen",
+    "manualHint": "Sie erscheint wieder, sobald jemand die neue Version veröffentlicht.",
+    "choose": "Wählen Sie, was geschieht, wenn eine neue Version in Kraft tritt.",
+    "publishAction": "Richtlinie veröffentlichen",
+    "withdrawHint": "Besucher verlieren sofort den Zugriff auf diese Richtlinie. Unter „Richtlinien“ ändert sich nichts.",
+    "published": "Richtlinie veröffentlicht",
+    "saved": "Veröffentlichung gespeichert",
+    "withdrawn": "Richtlinie zurückgezogen",
+    "changed": "Diese Richtlinie wurde geändert, nachdem Sie sie geöffnet haben. Es wurde nichts gespeichert. Prüfen Sie sie und versuchen Sie es erneut.",
+    "gone": "Von dieser Richtlinie ist keine Version mehr in Kraft. Es wurde nichts veröffentlicht.",
+    "publishFailed": "Richtlinie konnte nicht veröffentlicht werden. Versuchen Sie es erneut.",
+    "withdrawFailed": "Richtlinie konnte nicht zurückgezogen werden. Versuchen Sie es erneut.",
+    "hiddenHint": "Besucher sehen veröffentlichte Richtlinien, sobald das Trust Center sichtbar ist.",
+    "policy": "Richtlinie",
+    "updatesWaiting": "Version {{value}} wartet auf die Veröffentlichung",
+    "scheduledHint": "Version {{value}} ist bereits freigegeben und wird am {{date}} öffentlich.",
+    "count_one": "{{value}} Richtlinie",
+    "count_other": "{{value}} Richtlinien",
+    "status": "Status"
+  },
   "ready": {
     "publish": "Trust Center veröffentlichen",
     "heading": "Eine Überschrift mit dem Namen Ihres Unternehmens",
@@ -507,6 +552,7 @@
   "tabs": {
     "overview": "Übersicht",
     "documents": "Dokumente",
+    "policies": "Richtlinien",
     "branding": "Markenauftritt und Domain",
     "updates": "Mitteilungen"
   },
@@ -590,6 +636,9 @@
     "onRequest": "<title/>, auf Anfrage verfügbar",
     "vendors": "Anbieter, die im Auftrag dieser Organisation Daten verarbeiten.",
     "updated": "Zuletzt aktualisiert",
+    "policies": "Richtlinien",
+    "revision": "Version {{value}}",
+    "effective": "Gültig ab",
     "name": "Geben Sie Ihren Namen ein.",
     "emailHint": "Geben Sie Ihre geschäftliche E-Mail-Adresse ein, etwa name@company.com.",
     "companyHint": "Geben Sie Ihr Unternehmen oder Ihre Organisation ein.",
@@ -603,12 +652,19 @@
     "email": "Geschäftliche E-Mail-Adresse",
     "company": "Unternehmen",
     "purpose": "Wofür Sie die Dokumente benötigen",
-    "nda": "Vor dem Download müssen Sie eine Vertraulichkeitsvereinbarung akzeptieren."
+    "nda": "Vor dem Download müssen Sie eine Vertraulichkeitsvereinbarung akzeptieren.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
       "published": "Veröffentlicht",
       "withdrawn": "Zurückgezogen"
+    },
+    "trust_center_policy": {
+      "not_public": "Nicht veröffentlicht",
+      "public": "Veröffentlicht",
+      "waiting_for_revision": "Aktualisierung ausstehend",
+      "not_in_force": "Nicht mehr in Kraft"
     },
     "trust_center_domain": {
       "unverified": "Nicht bestätigt",
