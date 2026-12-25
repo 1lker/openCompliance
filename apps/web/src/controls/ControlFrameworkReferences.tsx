@@ -131,7 +131,7 @@ function RequirementRow({
       metaTitle={metaText}
       href={packActive ? href : undefined}
       onActivate={packActive ? () => onInspect(requirement) : undefined}
-      menu={canUnmap && packActive && !requirement.superseded ? (
+      menu={canUnmap && packActive ? (
         <Button
           label={t("unmap")}
           variant="ghost"
@@ -212,7 +212,9 @@ export default function ControlFrameworkReferences({
   const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlFrameworkReferences(access, control, needsReload, onAccessError, onStaleControl, onReloadControl);
   const mapped = useControlRequirements(access, control.id, onAccessError);
-  const requirements = mapped.state.status === "ready" ? mapped.state.requirements : [];
+  const recorded = mapped.state.status === "ready" ? mapped.state.requirements : undefined;
+  // A replaced edition keeps its mappings to read on its own page; the control is judged by the edition in use.
+  const requirements = useMemo(() => (recorded ?? []).filter((requirement) => !requirement.superseded), [recorded]);
   const requirementGroups = useMemo(() => groupRequirements(requirements), [requirements]);
   const citations = citationsWithoutRequirement(vm.page?.references ?? [], requirements);
   const [mapOpen, setMapOpen] = useState(false);

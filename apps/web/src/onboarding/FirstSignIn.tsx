@@ -162,7 +162,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const host = website ? websiteHost(website) : "";
 
   const entries = useMemo(() => frameworkEntries(packs.data ?? []).filter((entry) =>
-    entry.kind === "family" || isEntryActive(entry) || (entry.pack.origin === "shipped" && !entry.pack.superseded)), [packs.data]);
+    entry.kind === "family" || isEntryActive(entry) || entry.pack.origin === "shipped"), [packs.data]);
   const suggested = useMemo(() => new Set(suggestedFrameworks(answers).map((entry) => entry.framework)), [answers]);
   const isSuggested = (entry: FrameworkEntry) => suggested.has(activationPack(entry)?.framework ?? "");
   const ordered = [...entries].sort((a, b) => Number(isSuggested(b)) - Number(isSuggested(a)));

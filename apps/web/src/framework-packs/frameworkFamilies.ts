@@ -78,13 +78,22 @@ export function familyPart(pack: Pick<PackSummary, "origin" | "framework">) {
 }
 
 /**
+ * The editions in use or on offer. One that a later edition replaced is left out, so a list names every framework
+ * once; the later edition's page links to it.
+ */
+export function currentEditions<T extends Pick<PackSummary, "superseded">>(packs: readonly T[]): T[] {
+  return packs.filter((pack) => !pack.superseded);
+}
+
+/**
  * The packs as the page lists them: every pack outside a family as itself, and each family once, at the place of its
- * first pack, with its parts in the family's order. Only the newest listed edition of a part is taken.
+ * first pack, with its parts in the family's order. Only current editions are listed, one of each part.
  */
 export function frameworkEntries(packs: readonly PackSummary[]): FrameworkEntry[] {
   const entries: FrameworkEntry[] = [];
   const seen = new Set<string>();
-  for (const pack of packs) {
+  const current = currentEditions(packs);
+  for (const pack of current) {
     const family = familyOf(pack);
     if (!family) {
       entries.push({ kind: "pack", key: packKey(pack), pack });
@@ -93,8 +102,8 @@ export function frameworkEntries(packs: readonly PackSummary[]): FrameworkEntry[
     if (seen.has(family.id)) continue;
     seen.add(family.id);
     const find = (framework: string) => {
-      const editions = packs.filter((candidate) => candidate.origin === "shipped" && candidate.framework === framework);
-      return editions.find((candidate) => candidate.active) ?? editions.find((candidate) => !candidate.superseded) ?? editions[0];
+      const editions = current.filter((candidate) => candidate.origin === "shipped" && candidate.framework === framework);
+      return editions.find((candidate) => candidate.active) ?? editions[0];
     };
     const members: FamilyMember[] = [
       { ...family.base, pack: find(family.base.framework), required: true },
@@ -201,12 +210,13 @@ export function frameworkName(pack: Pick<PackSummary, "origin" | "framework" | "
 
 /**
  * Packs as a picker offers frameworks: each family once, as its required part's pack (or its first listed part),
- * named by the family; every other pack as itself.
+ * named by the family; every other pack as itself. An edition that a later one replaced is not offered.
  */
-export function frameworkPickerPacks<T extends Pick<PackSummary, "origin" | "framework" | "name">>(packs: readonly T[]): T[] {
+export function frameworkPickerPacks<T extends Pick<PackSummary, "origin" | "framework" | "name" | "superseded">>(packs: readonly T[]): T[] {
   const picked: T[] = [];
   const families = new Set<string>();
-  for (const pack of packs) {
+  const current = currentEditions(packs);
+  for (const pack of current) {
     const found = familyPart(pack);
     if (!found) {
       picked.push(pack);
@@ -214,7 +224,7 @@ export function frameworkPickerPacks<T extends Pick<PackSummary, "origin" | "fra
     }
     if (families.has(found.family.id)) continue;
     families.add(found.family.id);
-    const parts = packs.filter((candidate) => familyPart(candidate)?.family.id === found.family.id);
+    const parts = current.filter((candidate) => familyPart(candidate)?.family.id === found.family.id);
     picked.push(parts.find((candidate) => familyPart(candidate)?.required) ?? pack);
   }
   return picked;

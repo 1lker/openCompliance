@@ -7,9 +7,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { connectorCoverageKeys } from "../connector-coverage/queries";
-import { myWorkKeys } from "../my-work/queries";
-import { testSelectionKeys } from "../settings/testSelection";
 import GdprOverview from "../gdpr/GdprOverview";
 import { gdprKeys } from "../gdpr/queries";
 import { isGdprFramework } from "../gdpr/transport";
@@ -23,7 +20,6 @@ import { ShellActionsContext, useOwnPageHeader, useShellActions } from "../route
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { starterKeys } from "../starter-controls/queries";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { AreaNav, Facts, Page, PageFailure } from "../ui/layout";
@@ -41,7 +37,7 @@ import { FrameworkNotFound } from "./FrameworkNotFound";
 import { InactivePackPreviewBody } from "./FrameworkPreviewPeek";
 import GapView from "./GapView";
 import { packHref } from "./pack-display";
-import { packKeys, packsQuery } from "./queries";
+import { invalidateActivationReads, packKeys, packsQuery } from "./queries";
 import { parseMissingPart } from "./Readiness";
 import { REQUIREMENT_FACETS } from "./requirementDetails";
 import { packKey, parsePackKey, setActivation, type PackKey, type PackSummary } from "./transport";
@@ -224,10 +220,7 @@ export default function FrameworkPageShell({
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
       void queryClient.invalidateQueries({ queryKey: packKeys.activation(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+      void invalidateActivationReads(queryClient, access);
       if (isIso27001Pack(updated)) {
         void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
       }

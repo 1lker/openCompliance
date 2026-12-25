@@ -13,7 +13,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -25,6 +25,7 @@ import { controlRecordHref, type ControlTab } from "../controls/links";
 import { policyRecordHref } from "../policies/policyRoute";
 import PlaceControlsDrawer from "./PlaceControlsDrawer";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
+import MoveEditionDrawer from "./MoveEditionDrawer";
 import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
 import RequirementControlTests from "./RequirementControlTests";
 import RequirementCrosswalks from "./RequirementCrosswalks";
@@ -40,7 +41,7 @@ import {
 import { formatPackEdition, OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
 import { packKey, readGaps, type FrameworkReadiness, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource } from "./useFrameworkPacks";
-import { invalidatePackReads, readinessQuery } from "./queries";
+import { invalidateActivationReads, invalidatePackReads, packKeys, readinessQuery } from "./queries";
 import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, policyReason, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
@@ -437,6 +438,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [searchParams]);
   const [mapOpen, setMapOpen] = useState(false);
   const [licenceOpen, setLicenceOpen] = useState(false);
+  const [movingTo, setMovingTo] = useState<string | null>(null);
   /** The clause whose controls, mapped before it was divided, are being placed on its sub-clauses. */
   const [placingSection, setPlacingSection] = useState<string>();
   const [mapStart, setMapStart] = useState<MapStart>({ requirement: null, controlId: null });
@@ -943,6 +945,22 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         )}
       </OverlayPresence>
+      <OverlayPresence value={movingTo}>
+        {(laterEdition) => (
+          <MoveEditionDrawer access={access} pack={pack} laterEdition={laterEdition}
+            onClose={() => setMovingTo(null)}
+            onMoved={() => {
+              const later = { ...pack, edition: laterEdition };
+              setMovingTo(null);
+              toast.done(t("movedToEdition", { value: formatPackEdition(later) }));
+              // The earlier edition turned read-only and the later one active: every reading of the packs changed.
+              void queryClient.invalidateQueries({ queryKey: packKeys.all(access) });
+              void invalidateActivationReads(queryClient, access);
+              onNavigateSearch(packSearch(later));
+            }}
+            onScopeFailure={gaps.rejectScope} />
+        )}
+      </OverlayPresence>
       <OverlayPresence value={requirements.find((item) => item.identifier === placingSection) ?? null}>
         {(clause) => (
           <PlaceControlsDrawer key={clause.identifier} access={access} pack={pack} requirements={requirements} section={clause}
@@ -987,8 +1005,17 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasOriginLabel = view.pack.origin === "custom" || Boolean(view.pack.assignedIdentifiers);
-  const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : packUpdates.length > 0 ? (
+  const { laterEdition } = view;
+  const editionNotice = view.superseded ? (<Text key="edition" color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : laterEdition ? (
     <RowWithAction
+      key="edition"
+      summary={<Text color="secondary">{t("aLaterEditionIsAvailable", { value: formatPackEdition({ ...pack, edition: laterEdition }) })}</Text>}
+      action={<Button label={t("compareAndMove")} variant="secondary" onClick={() => setMovingTo(laterEdition)} />}
+    />
+  ) : undefined;
+  const mappingsNotice = !view.superseded && packUpdates.length > 0 ? (
+    <RowWithAction
+      key="mappings"
       summary={(
         <Text color="secondary">
           {t("availableMappings", { value: t("existingControls", { count: packUpdates.length, value: formatInlineCount(packUpdates.length) }), second: packListName(view.pack) })}
@@ -997,12 +1024,8 @@ export default function GapView({ access, pack, requirement, missing, period, se
       action={<Button label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}
     />
   ) : undefined;
-  const notice = staleBanner && mappingsNotice ? (
-    <ContentStack>
-      {staleBanner}
-      {mappingsNotice}
-    </ContentStack>
-  ) : (staleBanner ?? mappingsNotice);
+  const notices = [staleBanner && <Fragment key="stale">{staleBanner}</Fragment>, editionNotice, mappingsNotice].filter(Boolean);
+  const notice = notices.length > 1 ? <ContentStack>{notices}</ContentStack> : notices[0];
 
   return (
     <Page
@@ -1026,6 +1049,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
       {!missingList && unmappedCitations}
       <TightStack>
         <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(view.pack) })}</Text>
+        {(view.earlierEditions ?? []).map((edition) => (
+          // The lists name a framework once, by the edition in use: this is the way to the ones it replaced.
+          <TextLink key={edition} href={packHref({ ...pack, edition })}>
+            {t("earlierEdition", { value: formatPackEdition({ ...pack, edition }) })}
+          </TextLink>
+        ))}
         <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
       </TightStack>
     </Page>

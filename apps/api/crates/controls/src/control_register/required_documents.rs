@@ -131,8 +131,11 @@ pub async fn list(
                SELECT 1 FROM framework_requirement_mappings m
                JOIN framework_pack_requirements r
                  ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+               JOIN framework_packs p
+                 ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
                WHERE (m.workspace_id, m.control_id) = (i.workspace_id, i.control_id)
                  AND m.unmapped_at IS NULL
+                 AND NOT p.superseded
                  AND (SELECT a.active FROM framework_pack_activations a
                       WHERE (a.workspace_id, a.pack_id) = (r.workspace_id, r.pack_id)
                       ORDER BY a.id DESC LIMIT 1)

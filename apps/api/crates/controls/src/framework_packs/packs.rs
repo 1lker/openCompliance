@@ -510,6 +510,8 @@ async fn page(
                 None => unrecorded(pack),
             });
         }
+        // Editions this workspace recorded that no longer ship stay readable.
+        packs.extend(shipped.into_iter().flatten().map(PackSummary::from));
     }
     let mut custom = sqlx::query_as::<_, SummaryRow>(sqlx::AssertSqlSafe(format!(
         "{} WHERE p.workspace_id = $1 AND p.origin = 'custom' AND ($2::bigint IS NULL OR p.id < $2)
@@ -812,7 +814,7 @@ pub async fn import(
     finish(tx, member, &path, StatusCode::CREATED, window).await
 }
 
-async fn finish(
+pub(super) async fn finish(
     mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
     member: Member,
     path: &PackPath,

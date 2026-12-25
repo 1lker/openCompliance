@@ -130,7 +130,7 @@ When a release divides a requirement that controls were mapped to, as it did wit
 An operator imports a pack file or a CSV from the Frameworks view. A CSV has the columns `identifier,title,parent` (a header row is optional, `parent` may be empty, fields may be quoted); the framework identifier, name, edition and notes are entered beside it.
 
 - `Check file` validates without storing and lists the problems by line. Nothing is imported while any problem remains.
-- Importing records the pack and activates it. Importing the same content again changes nothing. Different content under the same framework and edition is refused; updates between editions are not supported yet.
+- Importing records the pack and activates it. Importing the same content again changes nothing. Different content under the same framework and edition is refused; give the new content a new edition, then [move to it](#moving-to-another-edition).
 - Custom packs are labelled `Custom` in the list, the gap view and the API (`origin: custom`) and are never presented as an official edition.
 - **ISO/IEC 42001 EPUB.** In Import custom pack, choose ISO/IEC 42001 EPUB and select a licensed English 2023 copy. The API accepts publisher `iso_iec_42001` with base64 content in the 2 MiB request limit (just under 1.5 MiB of file data). The reader expects numbered XHTML headings in reading order. It imports clauses 4–10 as 32 requirements under 11 headings, excluding annexes. The workspace supplies the text. No standard is distributed with the reader.
 - **BSI C5 and VDA ISA from the publisher's own file.** Both are licensed CC BY-ND 4.0, which lets an operator use them in their own workspace but does not let this project ship them, so the repository holds only the readers and no C5 or ISA text. The operator downloads the file from the publisher and imports it unchanged with `BSI C5 archive` or `VDA ISA workbook`; the web app sends its bytes as base64 (`format: publisher`, `publisher: bsi_c5` or `vda_isa`) and the API reads it into a custom pack:
@@ -147,6 +147,22 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - A mapping links a control to a requirement and records the control revision current at the time, who mapped it and when. Mapping the same control again returns the existing mapping.
 - Deactivating a pack keeps its mappings and history; reactivating shows them again.
 - Existing free-text framework citations on controls are left as recorded. The gap view lists citations not yet mapped to the pack as `Unmapped citations`, with the matching requirement when there is one.
+
+## Moving to another edition
+
+When a framework has a later edition, the page of the active one says so and offers **Compare and move**. For a shipped framework that is the edition the product ships now; for a custom one it is the edition the workspace imported or published last. A workspace never moves by itself: after an update that ships a new edition, the old one stays active and listed until someone moves.
+
+- The comparison goes by the requirements' numbers and words. A requirement is **unchanged** (same number, words, section and details), **changed** (same number, other words or details), **moved** (same words under another number, or in another section), **divided** (a section in the later edition), **new** or **removed**. Line breaks and repeated spaces do not count. Words that several requirements share are never followed to another number.
+- Controls of unchanged requirements move with them. For every other requirement that has controls, a person chooses the requirement they go to or leaves them unmapped; nothing is chosen in advance, and the move waits until each one is decided. The same goes for controls that stayed on a section when a release divided it. Retired controls stay behind.
+- Moving activates the later edition, records its mappings against the controls' current revisions and makes the earlier edition read-only. It happens as a whole or not at all. Every decision names the controls it was made about. If someone maps or unmaps a control of such a requirement between the comparison and the move, the move is refused and the comparison is read again.
+- A mapping that somebody removed from the later edition before the move stays removed when the control would only follow its unchanged requirement. It is opened again only where a person chooses that requirement.
+- The earlier edition keeps its mappings and its readiness, to read on its own page, which the page of the later edition links to. An audit engagement stays on the edition it was created with.
+- Everything about today goes by the edition in use. Frameworks, Home, the setup checklist and the other lists name a framework once. Controls, evidence requests, policies, required documents, My work and new applicability statements leave the earlier edition out, so a control left unmapped in the move is no longer asked for its evidence. The same goes for a custom edition that the framework editor replaced.
+- **Trends** shows the edition in use. The past figures of the earlier edition are no longer in the chart, the table or the PDF.
+- What the Trust Center states about a framework belongs to one edition. After a move visitors read only the framework's name until somebody sets the status and the proof of the later edition; the form says so beforehand.
+- The Activity log records the move with both editions, and each mapping it made. A move cannot be undone: the earlier edition stays read-only.
+
+`GET /api/framework-packs/{origin}/{framework}/{edition}/comparison?from=<earlier edition>` returns the comparison and `POST …/{edition}/move` makes the move, with one entry in `placements` for every requirement that needs a decision: the requirement, the controls the comparison listed for it and where they go. The move answers `409 stale_revision` when an entry is missing, no longer needed or about other controls than those mapped now. The same request sent again answers like the first time, and `409 request_id_reused` when its choices differ. Both routes answer `409 pack_superseded` once another edition replaced one of the two.
 
 ## Crosswalks
 
@@ -304,6 +320,8 @@ Every route admits internal members whose capability its registration names: pro
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements` | Gap view; `state` and `section` filters |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` | Readiness figure, its parts and what each is missing |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/comparison?from=` | What changed since an earlier edition, with the controls mapped to that one |
+| `POST /api/framework-packs/{origin}/{framework}/{edition}/move` | Move from an earlier edition to this one |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests` | Tests of the controls mapped to one requirement that do not map to it directly, so do not count for it |
 

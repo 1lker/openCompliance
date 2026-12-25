@@ -231,6 +231,8 @@ define_openapi! {
         control_register::evidence_items::apply_library_changes,
         framework_packs::editor::read,
         framework_packs::editor::write,
+        framework_packs::editions::comparison,
+        framework_packs::editions::move_edition,
         framework_packs::packs::tokens::list,
         framework_packs::packs::tokens::set,
         framework_packs::packs::list,

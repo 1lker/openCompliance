@@ -31,9 +31,10 @@ pub use crate::validation::{positive_id, text};
 /// owner who no longer may leaves the control without an owner.
 pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
 
-/// SQL predicate: framework pack `pack` is active in its workspace.
+/// SQL predicate: the workspace uses framework pack `pack`: it is active, and no later edition took its
+/// place. A replaced edition stays readable and an audit keeps it, but it says nothing about today.
 pub(crate) const PACK_ACTIVE: &str =
-    "COALESCE((SELECT activation.active FROM framework_pack_activations activation
+    "NOT pack.superseded AND COALESCE((SELECT activation.active FROM framework_pack_activations activation
     WHERE (activation.workspace_id,activation.pack_id)=(pack.workspace_id,pack.id)
     ORDER BY activation.id DESC LIMIT 1),FALSE)";
 

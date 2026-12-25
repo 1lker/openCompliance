@@ -1617,6 +1617,7 @@
     "scope_entry_first_day_corrected": "a corrigé le premier jour d’une entrée du périmètre · <target/>",
     "framework_activated": "a activé le référentiel · <target/>",
     "framework_deactivated": "a désactivé le référentiel · <target/>",
+    "framework_edition_moved": "a changé l’édition du référentiel · <target/>",
     "people_person_added": "a ajouté une personne · <target/>",
     "people_person_corrected": "a corrigé les informations d’une personne · <target/>",
     "people_person_left": "a enregistré le départ d’une personne · <target/>",

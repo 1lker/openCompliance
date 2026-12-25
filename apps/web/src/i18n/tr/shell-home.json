@@ -1577,6 +1577,7 @@
     "scope_entry_first_day_corrected": "kapsam kaydının ilk gününü düzeltti · <target/>",
     "framework_activated": "çerçeveyi açtı · <target/>",
     "framework_deactivated": "çerçeveyi kapattı · <target/>",
+    "framework_edition_moved": "çerçevenin baskısını değiştirdi · <target/>",
     "people_person_added": "kişi ekledi · <target/>",
     "people_person_corrected": "kişinin bilgilerini düzeltti · <target/>",
     "people_person_left": "kişiyi ayrıldı olarak işaretledi · <target/>",

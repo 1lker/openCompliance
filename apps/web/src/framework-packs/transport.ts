@@ -12,6 +12,9 @@ export type ImportPreview = components["schemas"]["ImportPreview"];
 export type PackProblem = components["schemas"]["PackProblem"];
 export type RequirementControlTest = components["schemas"]["RequirementControlTest"];
 export type RequirementCrosswalks = components["schemas"]["RequirementCrosswalks"];
+export type EditionDifference = components["schemas"]["EditionDifference"];
+export type EditionChange = components["schemas"]["EditionChange"];
+type EditionPlacement = components["schemas"]["EditionPlacement"];
 export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
 export type MappedControl = components["schemas"]["MappedControl"];
@@ -94,6 +97,42 @@ export async function readGaps(
   if (status !== 200 || !isPack(payload.pack) || !Array.isArray(payload.requirements) || !isRecord(payload.counts)
     || !Array.isArray(payload.unmappedCitations)) throw new ControlScopeError();
   return payload as unknown as GapView;
+}
+
+const EDITION_CHANGES: readonly string[] = ["unchanged", "changed", "moved", "divided", "new", "removed"] satisfies EditionChange[];
+
+function isEditionRequirement(value: unknown) {
+  return isRecord(value) && typeof value.identifier === "string" && value.identifier !== "" && typeof value.title === "string";
+}
+
+function isEditionDifference(value: unknown): value is EditionDifference {
+  return isRecord(value) && typeof value.change === "string" && EDITION_CHANGES.includes(value.change)
+    && (value.earlier === null ? value.change === "new" : isEditionRequirement(value.earlier))
+    && (value.later === null ? value.change === "removed" || value.change === "divided" : isEditionRequirement(value.later))
+    && Array.isArray(value.controls) && value.controls.every((control) => isRecord(control)
+      && typeof control.id === "string" && typeof control.title === "string");
+}
+
+/** What changes between an edition of a framework and a later one, with the controls mapped to the earlier edition. */
+export async function compareEditions(access: WorkspaceAccess, pack: PackKey, laterEdition: string, signal: AbortSignal) {
+  const { payload, status } = await requestControlResponse(
+    packPath({ ...pack, edition: laterEdition }, `comparison?${new URLSearchParams({ from: pack.edition })}`), access, { signal });
+  const { differences, statedOnTrustCenter } = payload;
+  if (status !== 200 || !Array.isArray(differences) || !differences.every(isEditionDifference) || typeof statedOnTrustCenter !== "boolean") {
+    throw new Error("Invalid edition comparison");
+  }
+  return { differences, statedOnTrustCenter };
+}
+
+/** Moves the workspace to a later edition: it becomes active with the controls mapped, and the earlier one read-only. */
+export async function moveEdition(
+  access: WorkspaceAccess, pack: PackKey, laterEdition: string, placements: EditionPlacement[], requestId: string, signal: AbortSignal,
+) {
+  const { payload, status } = await requestControlResponse(packPath({ ...pack, edition: laterEdition }, "move"), access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, from: pack.edition, placements }),
+  });
+  if (status !== 200 || !isPack(payload.pack)) throw new Error("Invalid edition move");
 }
 
 function isTestControl(value: unknown) {

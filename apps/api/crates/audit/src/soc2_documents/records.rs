@@ -261,7 +261,7 @@ pub(super) async fn read(
         .unwrap_or_default();
     let categories = sqlx::query_scalar::<_, String>(
         "SELECT pack.name FROM framework_packs pack
-         WHERE pack.workspace_id = $1 AND pack.framework LIKE 'aicpa-soc2-%'
+         WHERE pack.workspace_id = $1 AND pack.framework LIKE 'aicpa-soc2-%' AND NOT pack.superseded
            AND COALESCE((SELECT activation.active FROM framework_pack_activations activation
                          WHERE (activation.workspace_id, activation.pack_id) = (pack.workspace_id, pack.id)
                          ORDER BY activation.id DESC LIMIT 1), false)
@@ -288,6 +288,7 @@ pub(super) async fn read(
                          ON (pack.workspace_id, pack.id) = (requirement.workspace_id, requirement.pack_id)
                        WHERE (mapping.workspace_id, mapping.control_id) = (control.workspace_id, control.id)
                          AND mapping.unmapped_at IS NULL AND pack.framework LIKE 'aicpa-soc2-%'
+                         AND NOT pack.superseded
                          AND COALESCE((SELECT activation.active FROM framework_pack_activations activation
                                        WHERE (activation.workspace_id, activation.pack_id) = (pack.workspace_id, pack.id)
                                        ORDER BY activation.id DESC LIMIT 1), false))
