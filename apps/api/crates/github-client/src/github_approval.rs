@@ -68,13 +68,11 @@ pub struct RetrospectiveApproval {
     pub approver_login: String,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
-    /// The workspace member who recorded it.
+    /// The workspace member who recorded it. Evidence keeps the ID alone: a name would outlive the
+    /// member's erasure and reach readers who may not see names.
     pub recorded_by_member_id: String,
-    /// The recorder's display name when the capture was judged, never their email address. Like the three fields' absence in
-    /// older captures, it changes no result.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recorded_by_name: Option<String>,
-    /// Whether the GitHub account linked to the recorder is the pull request's author.
+    /// Whether the GitHub account linked to the recorder is the pull request's author. Absent in
+    /// older captures; it changes no result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recorded_by_author: bool,
     /// Where the approver gave the approval, as the recorder stated it.
@@ -82,22 +80,9 @@ pub struct RetrospectiveApproval {
     pub approval_url: Option<String>,
 }
 
-/// How evidence names the member who recorded an approval: the member ID stays when an erasure
-/// removes the name from the profile.
-fn recorder_label(name: Option<&str>, member_id: &str) -> String {
-    match name {
-        Some(name) => format!("{name} (member {member_id})"),
-        None => format!("member {member_id}"),
-    }
-}
-
 impl RetrospectiveApproval {
     /// Who gave the approval, who recorded it, and what that rests on.
     fn explain(&self) -> String {
-        let recorder = recorder_label(
-            self.recorded_by_name.as_deref(),
-            &self.recorded_by_member_id,
-        );
         let author = if self.recorded_by_author {
             ", whose linked GitHub account opened the pull request"
         } else {
@@ -109,8 +94,8 @@ impl RetrospectiveApproval {
             .map(|url| format!(" Approval given at {url}."))
             .unwrap_or_default();
         format!(
-            "approval by {}, recorded by {recorder}{author}.{place}",
-            self.approver_login
+            "approval by {}, recorded by member {}{author}.{place}",
+            self.approver_login, self.recorded_by_member_id
         )
     }
 }

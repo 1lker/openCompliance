@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Mostrar revisão completa",
+    "showFullNumbered": "Mostrar revisão completa {{number}}",
     "changedFields": "Campos alterados",
     "was": "Antes",
     "now": "Agora",

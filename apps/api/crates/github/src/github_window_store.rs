@@ -561,6 +561,16 @@ mod tests {
         .execute(&mut **tx)
         .await
         .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_member_profiles
+                 (workspace_id, member_id, display_name, contact_email, created_at)
+             VALUES ($1, 'operator', 'Operator Example', 'operator@example.com', now())
+             ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+        )
+        .bind(workspace)
+        .execute(&mut **tx)
+        .await
+        .unwrap();
         // The author's own approval does not count, and one after the deadline comes too late.
         for (number, days_ago, approver, expected) in [
             (1, 1, 1, Outcome::InsufficientEvidence),
@@ -607,7 +617,7 @@ mod tests {
             );
         }
         // The evidence says who gave the approval, who recorded it, and that the recorder's own
-        // account opened the pull request. The recorder has no profile here.
+        // account opened the pull request. It holds the recorder's member ID, not their name.
         let explained: String = sqlx::query_scalar(
             "SELECT description FROM checks
              WHERE workspace_id = $1 AND status = 'passed' AND description LIKE '%recorded by%'",
@@ -624,7 +634,7 @@ mod tests {
             ),
             "{explained}"
         );
-        // A name given to the recorder afterwards does not make a new check of the same change.
+        // An account link that ends afterwards does not make a new check of the same change.
         let checks = async |tx: &mut Transaction<'_, Postgres>| -> i64 {
             sqlx::query_scalar("SELECT count(*) FROM checks WHERE workspace_id = $1")
                 .bind(workspace)
@@ -633,16 +643,11 @@ mod tests {
                 .unwrap()
         };
         let before = checks(tx).await;
-        sqlx::query(
-            "INSERT INTO workspace_member_profiles
-                 (workspace_id, member_id, display_name, contact_email, created_at)
-             VALUES ($1, 'operator', 'Operator Example', 'operator@example.com', now())
-             ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
-        )
-        .bind(workspace)
-        .execute(&mut **tx)
-        .await
-        .unwrap();
+        sqlx::query("UPDATE system_accounts SET linked_members = '{}' WHERE workspace_id = $1")
+            .bind(workspace)
+            .execute(&mut **tx)
+            .await
+            .unwrap();
         assert_eq!(judged(tx, 1, merged(1, marked)).await, Outcome::Passed);
         assert_eq!(checks(tx).await, before);
         for link in [

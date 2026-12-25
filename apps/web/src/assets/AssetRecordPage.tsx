@@ -24,12 +24,12 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
-  DividerRows,
   Facts,
   ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
+  Timeline,
   TimelineEntry,
   useTabPanelIds,
   type FactItem,
@@ -56,6 +56,7 @@ import {
 } from "./route";
 import {
   eventLabel,
+  eventSign,
   isCloudSystem,
   isManual,
   retireAsset,
@@ -184,21 +185,20 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
   }
   const source = sourceLabel(asset);
   return (
-    <DividerRows aria-label={t("history")}>
+    <Timeline aria-label={t("history")}>
       {history.map((event) => (
         <TimelineEntry
           key={event.id}
+          {...eventSign(event.event)}
           title={eventLabel(event.event, asset)}
-          meta={[
-            event.member ? personInSentence(event.member) : source,
-            <DateText key="at" value={event.at} withTime />,
-          ]}
+          at={<DateText value={event.at} withTime />}
+          by={[event.member ? personInSentence(event.member) : source]}
           changes={eventChanges(event)}
         >
           {event.event === "left_out_of_tests" && <WrittenText as="p">{String(field(event.after, "reason") ?? "")}</WrittenText>}
         </TimelineEntry>
       ))}
-    </DividerRows>
+    </Timeline>
   );
 }
 

@@ -33,7 +33,9 @@ function opening(t: Say, data: ExceptionResponse, exception: CheckException): { 
   const rest = [
     isPending && (ofNamed ? t("exceptions.say.asksNamed", ofNamed) : t("exceptions.say.asks", until)),
     (isInForce || isPending) && notNamed > 0 && t("exceptions.say.notNamed", { count: notNamed, value: formatCount(notNamed) }),
-    isInForce && named && notNamed === 0 && t("exceptions.say.onlyNamed"),
+    // Every failed resource is named, and the server still refuses: the run did not read everything.
+    (isInForce || isPending) && named && notNamed === 0 && data.namesEveryFailure === false && t("exceptions.say.runIncomplete"),
+    isInForce && named && notNamed === 0 && data.namesEveryFailure !== false && t("exceptions.say.onlyNamed"),
     (isInForce || state === "expired") && decision?.singleOperator && t("exceptions.say.alone"),
     elsewhere && t("exceptions.say.other", { date: formatDate(elsewhere) }),
     data.laterPass && (isInForce ? t("exceptions.say.passedEnds") : (isPending || state === "expired") && t("exceptions.say.passed")),

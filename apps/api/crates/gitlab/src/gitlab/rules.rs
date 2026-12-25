@@ -433,7 +433,8 @@ pub struct RetrospectiveApprovalReceipt {
     pub approver_email: Option<String>,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
-    /// The display name of the member who recorded the approval, never their email address.
+    /// The display name of the member who recorded the approval, only in the answer to them.
+    /// Evidence keeps the member ID alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recorded_by_name: Option<String>,
     /// Where the approver gave the approval, as the recorder stated it.
@@ -442,14 +443,6 @@ pub struct RetrospectiveApprovalReceipt {
 }
 
 impl RetrospectiveApprovalReceipt {
-    /// The member ID stays when an erasure removes the name from the profile.
-    fn recorder(&self) -> String {
-        match self.recorded_by_name.as_deref() {
-            Some(name) => format!("{name} (member {})", self.approver_member_id),
-            None => format!("member {}", self.approver_member_id),
-        }
-    }
-
     /// Why the approval does not count when it is the author's own: they gave it, or they only
     /// recorded it.
     fn own_approval(&self, author: &GitLabActor) -> String {
@@ -1315,13 +1308,13 @@ fn evaluate_single_mr(
                     return Some(EvaluatedMr {
                         bucket: MrBucket::PassedEmergencyRetro,
                         detail: format!(
-                            "MR !{} (project {}, emergency label '{emergency_label}', head {head_sha}, merged {}, observed {}) approved after the merge: approval by {}, recorded by {} at {} (deadline {}){}",
+                            "MR !{} (project {}, emergency label '{emergency_label}', head {head_sha}, merged {}, observed {}) approved after the merge: approval by {}, recorded by member {} at {} (deadline {}){}",
                             mr.mr_iid,
                             mr.project_id,
                             mr.merged_at.to_rfc3339(),
                             mr.observed_at.to_rfc3339(),
                             approver,
-                            retro.recorder(),
+                            retro.approver_member_id,
                             retro.approved_at.to_rfc3339(),
                             deadline.to_rfc3339(),
                             retro
@@ -1339,10 +1332,10 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::InsufficientEmergencyUnverifiedApprover,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) has a retrospective approval recorded by {} without a valid GitLab username of the approver, so approver independence from author '{}' cannot be verified; awaits valid independent retrospective approval until {}",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) has a retrospective approval recorded by member {} without a valid GitLab username of the approver, so approver independence from author '{}' cannot be verified; awaits valid independent retrospective approval until {}",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
-                                retro.recorder(),
+                                retro.approver_member_id,
                                 mr.author.username,
                                 deadline.to_rfc3339(),
                             ),
@@ -1353,11 +1346,11 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::FailedEmergencyPastDeadline,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} without an independent retrospective approval (the one recorded by {} names no valid GitLab username)",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} without an independent retrospective approval (the one recorded by member {} names no valid GitLab username)",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
                                 deadline.to_rfc3339(),
-                                retro.recorder(),
+                                retro.approver_member_id,
                             ),
                             approvers: all_approver_names,
                             approved_commit_sha: latest_approved_sha,

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useCreateCommands } from "./command-search/createCommands";
 import { usePageCommands } from "./command-search/pageCommands";
 import { useCommandRecords } from "./command-search/recordSearch";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { notifyManager, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import { newerReleaseQuery } from "./about/releaseUpdate";
@@ -315,7 +315,7 @@ export default function WorkspaceShell({
 
   const queryClient = useQueryClient();
   const subscribeToQueryCache = useCallback(
-    (onStoreChange: () => void) => queryClient.getQueryCache().subscribe(() => onStoreChange()),
+    (onStoreChange: () => void) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(onStoreChange)),
     [queryClient],
   );
 

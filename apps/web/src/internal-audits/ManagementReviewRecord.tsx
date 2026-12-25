@@ -27,7 +27,7 @@ import {
   ListRow,
   Page,
   PageFailure,
-  DividerRows,
+  Timeline,
   Rows,
   TightStack,
   useTabPanelIds,
@@ -206,7 +206,7 @@ function ManagementReviewHistory({
             <RegionSkeleton label={t("loadingRevisionHistory")} rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <DividerRows kind="log" aria-label={t("managementReviewRevisions")}>
+              <Timeline aria-label={t("managementReviewRevisions")}>
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [review];
                   const byRev = new Map<number, ManagementReview>();
@@ -223,7 +223,7 @@ function ManagementReviewHistory({
                     />
                   ));
                 })()}
-              </DividerRows>
+              </Timeline>
               {revisions.totalPages > 1 && (
                 <Pager
                   label={t("managementReviewRevisionPages")}

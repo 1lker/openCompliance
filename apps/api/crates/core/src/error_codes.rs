@@ -76,6 +76,7 @@ define_error_codes! {
     AssessmentVersionOpen => "assessment_version_open",
     AssuranceTypeDatesMismatch => "assurance_type_dates_mismatch",
     AuditCompletionFieldsRequired => "audit_completion_fields_required",
+    AuditHandoffPicturesTooLarge => "audit_handoff_pictures_too_large",
     AuditHandoffTooLarge => "audit_handoff_too_large",
     AuditHandoffUnavailable => "audit_handoff_unavailable",
     AuditPeriodUnavailable => "audit_period_unavailable",

@@ -1034,12 +1034,11 @@ async fn retrospective_approvals_for_project(
             DateTime<Utc>,
             String,
             Option<String>,
-            Option<String>,
         ),
     >(
         "SELECT r.merge_request_iid, r.approver_member_id, r.approver_gitlab_username,
                 COALESCE(r.approver_email, p.contact_email) AS approver_email,
-                r.approved_at, r.reason, p.display_name, r.approval_url
+                r.approved_at, r.reason, r.approval_url
          FROM gitlab_retrospective_approvals r
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = r.workspace_id AND p.member_id = r.approver_member_id
@@ -1059,7 +1058,6 @@ async fn retrospective_approvals_for_project(
                 approver_email,
                 approved_at,
                 reason,
-                recorded_by_name,
                 approval_url,
             )| {
                 (
@@ -1070,7 +1068,7 @@ async fn retrospective_approvals_for_project(
                         approver_email,
                         approved_at,
                         reason,
-                        recorded_by_name,
+                        recorded_by_name: None,
                         approval_url,
                     },
                 )

@@ -110,7 +110,6 @@ async fn approval(
         approved_at: DateTime<Utc>,
         reason: String,
         recorded_by_member_id: String,
-        recorded_by_name: Option<String>,
         recorded_by_author: bool,
         approval_url: Option<String>,
     }
@@ -118,9 +117,6 @@ async fn approval(
         "SELECT item.approver_github_id::text AS approver_id,
                 item.approver_github_login AS approver_login, item.approved_at, item.reason,
                 item.approver_member_id AS recorded_by_member_id,
-                (SELECT profile.display_name FROM workspace_member_profiles profile
-                 WHERE (profile.workspace_id, profile.member_id)
-                       = (item.workspace_id, item.approver_member_id)) AS recorded_by_name,
                 EXISTS (SELECT 1 FROM system_accounts account
                         WHERE (account.workspace_id, account.provider, account.account_key)
                               = (item.workspace_id, $4, $5)
@@ -146,7 +142,6 @@ async fn approval(
             approved_at: row.approved_at,
             reason: row.reason,
             recorded_by_member_id: row.recorded_by_member_id,
-            recorded_by_name: row.recorded_by_name,
             recorded_by_author: row.recorded_by_author,
             approval_url: row.approval_url,
         })
