@@ -209,7 +209,7 @@ check "install.sh names the connector overlay marker" test -n "$marker"
 unmarked() { ! grep -qxF "$marker" "$1"; }
 for file in "$repo"/deploy/compose/*.yaml; do
     case "$(basename "$file" .yaml)" in
-        external-postgres|approval-example|auto-update) check "$(basename "$file") is not marked as a connector" unmarked "$file" ;;
+        external-postgres|approval-example|auto-update|nightly-backup) check "$(basename "$file") is not marked as a connector" unmarked "$file" ;;
         *) check "$(basename "$file") is marked as a connector overlay" grep -qxF "$marker" "$file" ;;
     esac
 done

@@ -75,18 +75,18 @@ fn step_ids(items: &[Value]) -> Vec<String> {
     ids
 }
 
-async fn activate_soc2(app: &Router, workspace: &str, actor: (&str, &str)) {
+async fn activate(app: &Router, workspace: &str, actor: (&str, &str), pack: (&str, &str)) {
     let (status, body) = call(
         app,
         &format!(
             "/api/framework-packs/shipped/{}/{}/activation",
-            SOC2.0, SOC2.1
+            pack.0, pack.1
         ),
         Some(actor.1),
         Some(json!({
             "workspaceId": workspace,
             "memberId": actor.0,
-            "requestId": "activate-soc2",
+            "requestId": format!("activate-{}", pack.0),
             "active": true,
         })),
     )
@@ -194,7 +194,7 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
     }
 
     // 2. Activating SOC 2 removes frameworks_active and surfaces requirements_mapped (starter).
-    activate_soc2(&app, &workspace, ("manager", &manager)).await;
+    activate(&app, &workspace, ("manager", &manager), SOC2).await;
     let steps_after_fw = setup_step_items(&app, &manager).await;
     assert!(!step_ids(&steps_after_fw).contains(&"frameworks_active".to_owned()));
     let req_step = steps_after_fw
@@ -234,7 +234,8 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
         assert_eq!(has_scope, index < 2, "scope step after index {index}");
     }
 
-    // 4. Adding a control surfaces applicability_recorded; recording SoA removes it.
+    // 4. A control asks for a statement of applicability only once a framework that uses one is active;
+    //    recording the statement removes the step.
     let (status, created_ctrl) = call(
         &app,
         "/api/controls",
@@ -254,6 +255,17 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created_ctrl}");
     let control_id = created_ctrl["control"]["id"].as_str().unwrap().to_owned();
+    assert!(
+        !step_ids(&setup_step_items(&app, &manager).await)
+            .contains(&"applicability_recorded".to_owned())
+    );
+    activate(
+        &app,
+        &workspace,
+        ("manager", &manager),
+        ("iso-iec-27001", "2022"),
+    )
+    .await;
     assert!(
         step_ids(&setup_step_items(&app, &manager).await)
             .contains(&"applicability_recorded".to_owned())

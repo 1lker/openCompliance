@@ -11049,7 +11049,7 @@
         },
         "responses": {
           "200": {
-            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one.",
+            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; their unused code is replaced by a new one when the caller made it and they have never signed in.",
             "content": {
               "application/json": {
                 "schema": {
@@ -59748,7 +59748,7 @@
         },
         "responses": {
           "200": {
-            "description": "Role changed; the member's sessions ended and grants of the previous role ended. Repeating a request ID with the same request returns the member.",
+            "description": "Role changed; the member's sessions and grants of the previous role ended, and so did unused sign-in links whose maker may no longer make them. Repeating a request ID with the same request returns the member.",
             "content": {
               "application/json": {
                 "schema": {
@@ -68276,7 +68276,7 @@
           {
             "name": "standing",
             "in": "query",
-            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "description": "`all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -68284,6 +68284,7 @@
               "enum": [
                 "all",
                 "attention",
+                "partly_reported",
                 "not_reported",
                 "meets",
                 "unassigned"
@@ -93090,7 +93091,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), a mapped member has more permissions than the caller (member_has_more_rights), or than whoever entered the signing secret this save would keep (connector_secret_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -116135,7 +116136,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an Anthropic organization configured."
+            "description": "Whether this workspace has an Anthropic organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and Admin API key\nit saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -129387,7 +129388,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Clerk instance configured."
+            "description": "Whether this workspace has a Clerk instance configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the instance ID and secret key it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -142141,6 +142142,15 @@
           "other"
         ]
       },
+      "DeviceSetting": {
+        "type": "string",
+        "description": "A security setting beside disk encryption that some device managers state about a device.",
+        "enum": [
+          "screen_lock",
+          "firewall",
+          "antivirus"
+        ]
+      },
       "DeviceSource": {
         "type": "object",
         "description": "A connected device manager and when it last read its devices.",
@@ -142172,6 +142182,7 @@
         "enum": [
           "meets",
           "attention",
+          "partly_reported",
           "not_reported"
         ]
       },
@@ -142182,6 +142193,7 @@
           "total",
           "meets",
           "attention",
+          "partlyReported",
           "notReported",
           "unassigned"
         ],
@@ -142195,6 +142207,10 @@
             "format": "int64"
           },
           "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partlyReported": {
             "type": "integer",
             "format": "int64"
           },
@@ -145992,7 +146008,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Doppler workplace configured."
+            "description": "Whether this workspace has a Doppler workplace configured: in the deployment settings or,\non a server that hosts several workspaces, with the workplace ID and tokens it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -167249,13 +167265,21 @@
           "severity",
           "referenceCode",
           "title",
-          "detail",
+          "parentTitle",
+          "reason",
+          "requirements",
+          "dueOn",
           "targetKind",
           "targetId"
         ],
         "properties": {
-          "detail": {
-            "type": "string"
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day an overdue treatment item was due; null on every other gap."
           },
           "id": {
             "type": "string"
@@ -167263,11 +167287,28 @@
           "kind": {
             "$ref": "#/components/schemas/IsmsGapKind"
           },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/IsmsGapReason"
+          },
           "referenceCode": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every requirement the gap holds back, in pack order; empty for a risk or a treatment item."
           },
           "secondaryId": {
             "type": [
@@ -167285,7 +167326,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The evidence item, check, control, policy, risk or treatment item the gap is about."
           }
         }
       },
@@ -167299,6 +167341,34 @@
           "required_policy_not_in_force",
           "risk_no_treatment",
           "risk_accepted_unapproved",
+          "treatment_item_overdue"
+        ]
+      },
+      "IsmsGapReason": {
+        "type": "string",
+        "description": "Why the record is a gap; the interface words it in the reader's language.",
+        "enum": [
+          "no_control_mapped",
+          "evidence_item_missing",
+          "evidence_item_stale",
+          "evidence_not_defined",
+          "evidence_never_provided",
+          "evidence_stale",
+          "evidence_not_collected",
+          "check_failed",
+          "check_insufficient_evidence",
+          "check_not_reported",
+          "control_not_adopted",
+          "no_policy_linked",
+          "policy_not_in_force",
+          "no_treatment",
+          "acceptance_not_proposed",
+          "acceptance_pending",
+          "acceptance_rejected",
+          "acceptance_withdrawn",
+          "acceptance_lapsed",
+          "acceptance_superseded",
+          "acceptance_review_due",
           "treatment_item_overdue"
         ]
       },
@@ -170902,6 +170972,13 @@
               }
             ]
           },
+          "protections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemProtection"
+            },
+            "description": "Firewall and antivirus of each computer. No test judges them; the device register shows\nthem. Empty when System Insights is not readable and in receipts recorded before they were read."
+          },
           "providerId": {
             "type": [
               "string",
@@ -171248,6 +171325,41 @@
               "boolean",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudSystemProtection": {
+        "type": "object",
+        "description": "What System Insights reports of one computer's firewall and antivirus: on a Mac the application\nfirewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says\n(`GET /api/v2/systeminsights/windows_security_center`).",
+        "required": [
+          "systemId",
+          "firewall",
+          "antivirus",
+          "collectionTime"
+        ],
+        "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the JumpCloud agent collected these values, as JumpCloud wrote it."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "systemId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -173048,7 +173160,6 @@
           "name",
           "service",
           "region",
-          "reason",
           "decidedBy",
           "decidedAt"
         ],
@@ -173067,7 +173178,11 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent beside a redacted copy of the check, because it can repeat what the copy masks."
           },
           "region": {
             "type": "string"
@@ -186701,7 +186816,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an OpenAI organization configured."
+            "description": "Whether this workspace has an OpenAI organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and admin key it\nsaved."
           },
           "disconnected": {
             "type": "boolean",
@@ -196252,10 +196367,21 @@
           "owner",
           "userNamed",
           "diskEncrypted",
+          "screenLock",
+          "firewall",
+          "antivirus",
+          "outdated",
           "standing",
           "sourceComplete"
         ],
         "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether an antivirus is in place as required; false also when it is out of date."
+          },
           "deviceId": {
             "type": "string",
             "description": "The device manager's own ID for the device."
@@ -196266,6 +196392,12 @@
               "null"
             ],
             "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "lastSeenAt": {
             "type": [
@@ -196286,6 +196418,13 @@
               "null"
             ]
           },
+          "outdated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the device reported them before the operator's window."
+          },
           "owner": {
             "oneOf": [
               {
@@ -196302,6 +196441,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "screenLock": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the device locks itself after inactivity as its device manager requires; false also\nwhen it locks later than required. Null when the manager does not state it or has not seen the\ndevice within the operator's window. The same holds for the next two."
           },
           "serialNumber": {
             "type": [
@@ -197728,7 +197874,7 @@
       },
       "ProgramRecord": {
         "type": "object",
-        "description": "The framework an event is about, named as it was then, or the person, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased.",
+        "description": "The framework an event is about, named as it was then, or the person or asset, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased; an asset has none for a reader who may not\nopen Assets, or once it was deleted.",
         "required": [
           "id",
           "displayName",
@@ -205358,6 +205504,17 @@
           "failedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "findingDetail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskFinding",
+                "description": "What the external finding is about, read through the task by the member who owns it while the\ntask is open; absent for everyone else, in lists and on other sources."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fixDocument": {
             "oneOf": [
@@ -224128,6 +224285,35 @@
           "not_applicable"
         ]
       },
+      "TaskFinding": {
+        "type": "object",
+        "description": "The external finding a task names, as its assignee reads it on the task. It holds no report\nfile and no reference to one: those stay on the finding.",
+        "required": [
+          "scope",
+          "reportSummary",
+          "assessedOn"
+        ],
+        "properties": {
+          "assessedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the assessment the newest report describes; absent before the first one."
+          },
+          "reportSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The summary of the newest report; absent before the first one."
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
       "TaskObservation": {
         "type": "object",
         "required": [
@@ -224384,11 +224570,16 @@
         "required": [
           "team",
           "users",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "readable": {
             "type": "boolean"
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "team": {
             "type": "string"
@@ -224422,7 +224613,8 @@
         "required": [
           "users",
           "links",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "doneState": {
@@ -224448,6 +224640,10 @@
           "readable": {
             "type": "boolean",
             "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "updatedAt": {
             "type": [

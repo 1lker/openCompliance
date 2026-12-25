@@ -970,7 +970,6 @@ export default function EngagementRequests({ access, engagement, controls, locke
   return (
     <Region
       title={auditT("requests")}
-      isDescriptionShown
       headingId="engagement-requests-heading"
       level={2}
       description={operator
