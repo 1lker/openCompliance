@@ -1618,6 +1618,9 @@
   "administratorAccounts": "Comptes administrateurs",
   "acknowledgementRosterOfLabel": "Liste des accusés de lecture de {{label}}",
   "administratorAccountsInLabel": "Comptes administrateurs dans {{label}}",
+  "administratorsReadInFull": "Lecture complète le {{date}}",
+  "administratorsNotReadInFull": "Pas encore lue en entier. Relancez la connexion.",
+  "noCompleteListOfAdministrators": "Liste des administrateurs incomplète. Relancez la connexion, puis générez à nouveau.",
   "requestNumber": "Demande R-{{number}}",
   "opensOffboardingRecord": "ouvre la fiche de départ",
   "plan": {

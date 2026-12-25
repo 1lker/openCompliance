@@ -1572,6 +1572,9 @@
   "administratorAccounts": "Beheerdersaccounts",
   "acknowledgementRosterOfLabel": "Bevestigingslijst voor {{label}}",
   "administratorAccountsInLabel": "Beheerdersaccounts in {{label}}",
+  "administratorsReadInFull": "Volledig gelezen op {{date}}",
+  "administratorsNotReadInFull": "Nog niet volledig gelezen. Voer de verbinding uit.",
+  "noCompleteListOfAdministrators": "Geen volledige lijst met beheerders. Voer de verbinding uit en genereer opnieuw.",
   "requestNumber": "Verzoek R-{{number}}",
   "opensOffboardingRecord": "opent het record van de uitdiensttreding",
   "plan": {

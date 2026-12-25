@@ -214,8 +214,12 @@ async fn a_tenant_without_the_licence_gets_insufficient_evidence_that_names_it_n
         collect::registration_url(PRIYA),
         Ok(registration(false, false, &[])),
     );
-    let (_, failed) = evaluated(&fetch, roster).await;
+    let (read, failed) = evaluated(&fetch, roster).await;
     assert_eq!(failed.outcome(), Outcome::Failed);
+    // Every role holder was read. A role someone can activate counts and says so.
+    assert!(read.administrators_read_at.is_some());
+    assert!(account(&read, LENA).roles[0].on_demand);
+    assert!(!account(&read, PRIYA).roles[0].on_demand);
     assert_eq!(
         failed.failing_resources(),
         [
@@ -253,6 +257,20 @@ async fn a_tenant_without_the_licence_gets_insufficient_evidence_that_names_it_n
         account(&evidence, PRIYA).outcome,
         AccountOutcome::InsufficientEvidence
     );
+    // Registration details are no part of who holds a role; the list of eligible holders is, and
+    // so is a holder whose kind Microsoft left out, who may be a group with members.
+    assert!(evidence.administrators_read_at.is_some());
+    let mut unread = tenant();
+    unread.refuse(collect::eligible_url());
+    let (evidence, _) = evaluated(&unread, roster).await;
+    assert_eq!(evidence.administrators_read_at, None);
+    let mut unnamed = tenant();
+    unnamed.set(
+        collect::eligible_url(),
+        Ok(json!({ "value": [assignment(LENA, "unknown", "Lena Vogel", GLOBAL_ADMIN)] })),
+    );
+    let (evidence, _) = evaluated(&unnamed, roster).await;
+    assert_eq!(evidence.administrators_read_at, None);
 }
 
 #[tokio::test]

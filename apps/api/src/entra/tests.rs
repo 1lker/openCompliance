@@ -300,6 +300,15 @@ async fn an_entra_receipt_is_exported_and_replays_offline() {
     run::record_run(&pool, &settings, &claim, &result, None)
         .await
         .unwrap();
+    // The run read every administrator, so an audit population can be built from it.
+    let administrators_read: bool = sqlx::query_scalar(
+        "SELECT administrators_read_at IS NOT NULL FROM entra_runs WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(administrators_read);
     let check_id: String = sqlx::query_scalar(
         "SELECT check_id FROM connector_check_records
          WHERE workspace_id = $1 AND provider = $2",

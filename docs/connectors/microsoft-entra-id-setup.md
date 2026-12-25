@@ -105,6 +105,17 @@ An account passes when it is enabled, holds a directory role, **is MFA capable**
 - **Missing enforcement data is insufficient evidence**, as is a role listing, group, account or registration read that could not be completed, an open roster difference, and a roster in which no account holds a role. A failure seen in the part that was read stays a failure.
 - **Registration details can lag up to 36 hours** behind a change ([Microsoft: authentication methods activity](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-methods-activity)). The screen says so and shows the time each fact was read.
 
+## Administrators as an audit population
+
+In an audit, **Samples** > **Generate population** offers **Administrator accounts in Microsoft Entra ID**. The population is the list of one run, frozen, and its rule names the tenant and when the list was read. The audit team sees it after you choose **Share with audit team**.
+
+- **Which run:** the last run in the audit period that read every holder of a directory role. If there is none, the first such run after the period ended. When there is neither, the list is refused instead of shortened. Runs made before this version do not count, because they did not keep whether every list was read.
+- **Who is listed:** every member, guest and application with a built-in or custom directory role, for the whole directory or a part of it. The download gives each role, whether it is held directly, through a group or as an eligible assignment, and `onDemand` for a role that takes effect only once it is activated through Privileged Identity Management. Members of a group that gives a role are listed one by one. Disabled accounts are listed as such.
+- **What is not covered:** Azure subscription roles, and roles kept inside other Microsoft services such as Exchange.
+- **What it does not show:** who held a role at other times in the period. The population therefore reads **Incomplete**, with the period named as a gap.
+
+It needs no permission beyond those above, but all of these must answer: `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `PrivilegedEligibilitySchedule.Read.AzureADGroup` (when a group holds a role) and `User.Read.All`. Microsoft answers the two eligibility lists only with a licence for Privileged Identity Management. Without it nobody can tell whether a role can be activated on demand, so the list is refused.
+
 ## People who left
 
 The check **Entra ID accounts of people who left are closed** (`microsoft-entra-id-leavers-disabled`) lists every user of the tenant with `User.Read.All` and compares them with the workspace's [people list](people-joins-setup.md). It passes when every person who left has no account, or a disabled one, once their end date plus **Leaver grace days** has passed. That setting is on the test's page and has no default.

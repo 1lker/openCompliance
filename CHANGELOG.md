@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
+  population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
+  which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
+  that was not read to its end is refused, never shortened. No new permission is needed. An Entra ID list is offered
+  after the first complete run that follows the update.
+
 ## 0.4.0 (2026-12-25)
 
 Open Compliance is still in **alpha**: keep backups, and read "In short" and "Before you update" first.

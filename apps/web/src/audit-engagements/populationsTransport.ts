@@ -22,6 +22,7 @@ export type PopulationDraw = components["schemas"]["PopulationDraw"];
 export type PopulationGap = components["schemas"]["PopulationGap"];
 export type PopulationSource = components["schemas"]["PopulationSource"];
 export type PopulationKind = components["schemas"]["PopulationKind"];
+type AdministratorDirectory = components["schemas"]["AdministratorDirectory"];
 
 const NEW_HIRE_GAPS = [
   "not_from_source", "before_source", "start_unknown", "left", "not_workforce", "found_late",
@@ -33,6 +34,7 @@ const KINDS: ReadonlySet<unknown> = new Set<PopulationKind>([
 ]);
 const COMPLETENESS: ReadonlySet<unknown> = new Set(["complete", "incomplete", "unverified"]);
 const GAP_STATES: ReadonlySet<unknown> = new Set(["incomplete", "not_collected", "not_connected", "evidence_unavailable"]);
+const DIRECTORIES = ["google_workspace", "okta", "entra"] as const satisfies readonly AdministratorDirectory[];
 const DRAW_METHODS: ReadonlySet<unknown> = new Set(["manual", "random"]);
 
 function isPerson(value: unknown): boolean {
@@ -62,7 +64,10 @@ function isSource(value: unknown): value is PopulationSource {
     && (value.repositoryId === undefined || isNonEmptyString(value.repositoryId))
     && (value.kind === "github_merged_pull_requests") === (value.repositoryId !== undefined)
     && (value.rosterId === undefined || isNonEmptyString(value.rosterId))
-    && (value.kind === "policy_acknowledgements") === (value.rosterId !== undefined);
+    && (value.kind === "policy_acknowledgements") === (value.rosterId !== undefined)
+    && (value.directory === undefined || isOneOf(DIRECTORIES, value.directory))
+    && (value.kind === "administrator_accounts") === (value.directory !== undefined)
+    && (value.readAt === undefined || isTimestamp(value.readAt));
 }
 
 function isRow(value: unknown): value is PopulationRow {
@@ -140,8 +145,9 @@ export async function readPopulation(
 export type GenerateInput =
   | { kind: "github_merged_pull_requests"; repositoryId: string; controlId?: string }
   | { kind: "policy_acknowledgements"; rosterId: string; controlId?: string }
+  | { kind: "administrator_accounts"; directory: AdministratorDirectory; controlId?: string }
   | {
-    kind: Exclude<PopulationKind, "github_merged_pull_requests" | "policy_acknowledgements">;
+    kind: Exclude<PopulationKind, "github_merged_pull_requests" | "policy_acknowledgements" | "administrator_accounts">;
     controlId?: string;
   };
 

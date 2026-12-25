@@ -54,6 +54,7 @@ define_error_codes! {
     AccessWindowTooLong => "access_window_too_long",
     AiAssistantAccessOff => "ai_assistant_access_off",
     AiAssistantTokenLimit => "ai_assistant_token_limit",
+    AdministratorsNotReadInFull => "administrators_not_read_in_full",
     AlreadyAccepted => "already_accepted",
     AlreadyAnonymised => "already_anonymised",
     AnswerSenderIsPreparer => "answer_sender_is_preparer",

@@ -1618,6 +1618,9 @@
   "administratorAccounts": "Cuentas de administrador",
   "acknowledgementRosterOfLabel": "Lista de acuses de recibo de {{label}}",
   "administratorAccountsInLabel": "Cuentas de administrador en {{label}}",
+  "administratorsReadInFull": "Leída por completo el {{date}}",
+  "administratorsNotReadInFull": "Aún sin lectura completa. Ejecute la conexión.",
+  "noCompleteListOfAdministrators": "No hay lista completa de administradores. Ejecute la conexión y vuelva a generar.",
   "requestNumber": "Solicitud R-{{number}}",
   "opensOffboardingRecord": "abre el registro de baja",
   "plan": {
