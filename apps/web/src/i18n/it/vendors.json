@@ -287,6 +287,7 @@
   "recordReview": "Registra riesame",
   "startReview": "Avvia riesame",
   "editDetails": "Modifica dettagli",
+  "addDetails": "Aggiungi dettagli",
   "assessRisk": "Valuta rischio",
   "reopenVendor": "Riapri fornitore",
   "offboard": "Termina rapporto",
@@ -346,12 +347,9 @@
   "signalsLoadFailed": "Impossibile caricare i segnali pubblici.",
   "addDomain": "Aggiungi dominio",
   "readAgain": "Ripeti lettura",
-  "signalsHint": "Informazioni accessibili a chiunque dall’esterno, senza rivolgersi al fornitore. Sono dati con l’ora di lettura, non un giudizio sulla sicurezza.",
+  "signalsHint": "Dati pubblici, non un giudizio sulla sicurezza",
   "noDomainsListed": "Nessun dominio in elenco",
   "endedWithoutDomain": "Nessun dominio in elenco prima della cessazione del rapporto.",
-  "addDomainHint": "Aggiungere il dominio del fornitore per leggere le informazioni sulla protezione email, il TLS del sito e il file security.txt.",
-  "openTheVendorSTrustPage": "Apri la pagina sulla fiducia del fornitore",
-  "trustPageHint": "Nessuna pagina registrata. Modificare i dettagli del fornitore per aggiungere la pagina sulla fiducia o sulla sicurezza.",
   "addDomainFailed": "Impossibile aggiungere il dominio. Riprovare.",
   "addAndRead": "Aggiungi e leggi",
   "enterADomain": "Inserire un dominio.",
@@ -436,6 +434,7 @@
   "vendor_not_proposed": "È già stata presa una decisione sull’approvazione del fornitore.",
   "approval_required": "Approvare il fornitore prima di contrassegnarlo come in uso.",
   "tier_required": "Rispondere alle domande sul livello prima di registrare un riesame.",
+  "vendor_details_required": "Indicare prima quali dati riceve questo fornitore, il suo ruolo nel trattamento e il Paese.",
   "role_not_allowed": "Il ruolo attuale non consente di modificare i fornitori.",
   "review_date_in_future": "La data del riesame non può essere successiva a oggi.",
   "review_evidence_required": "Il riesame deve esaminare quanto richiesto dal livello del fornitore.",
@@ -496,7 +495,6 @@
   "unknown": "Sconosciuto",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Questionario di riesame del fornitore",
   "printAnswer": "Tipo di risposta: {{type}}",
   "printChoices": "Tipo di risposta: {{type}} · Opzioni: {{choices}}",
@@ -705,7 +703,9 @@
     "overdueFindings": "Rilievi scaduti",
     "openFindings": "Rilievi aperti",
     "closedFindings": "Rilievi chiusi",
-    "late": "In ritardo"
+    "late": "In ritardo",
+    "noDetails": "Le informazioni su questo fornitore sono incomplete.",
+    "detailsWhy": "Il livello e l’approvazione richiedono i dati condivisi, il ruolo nel trattamento e il Paese."
   },
   "signalChanges": {
     "title": "Cosa è cambiato",
@@ -719,10 +719,9 @@
     "showAll": "Mostra tutti ({{value}})",
     "noneSince": "Nessuna modifica confermata dal",
     "lastRead": "Ultima lettura:",
-    "someUnread": "Alcuni segnali non sono stati letti.",
     "securityTxtNotCompared": "Il file security.txt di {{domain}} non è stato confrontato.",
     "pageUnread": "Pagina sulla sicurezza non letta:",
-    "notCompared": "Non tutti i segnali hanno ancora una lettura precedente con cui confrontarsi.",
+    "notCompared": "Alcuni segnali non hanno una lettura precedente da confrontare.",
     "breachOn": "Violazione del",
     "expiredOn": "Scaduto il",
     "found": "Rilevato il",
@@ -777,5 +776,9 @@
       "not_read_yet": "La prossima esecuzione di {{provider}} leggerà l’elenco delle app."
     }
   },
+  "signalsMetLead": "Segnali soddisfatti: {{met}} su {{total}}.",
+  "signalsNotMet": "Non soddisfatti: {{names}}.",
+  "signalsPartlyUnread": "Alcuni segnali non letti",
+  "signalNotRead": "Non letto",
   "doraRegister": "Registro DORA"
 }

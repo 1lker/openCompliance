@@ -104,7 +104,6 @@ export default function EditCustomDomainDialog({
         cancelLabel={t("cancel")}
         isOpen
         title={savedDomain ? t("domain.edit") : t("domain.add")}
-        subtitle={t("domain.hint")}
         submitLabel={t("domain.save")}
         isSubmitting={busy}
         error={error || form.error || undefined}
@@ -115,7 +114,7 @@ export default function EditCustomDomainDialog({
           {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
           <TextInput
             label={t("domain.name")}
-            labelTooltip={t("domain.example")}
+            labelTooltip={savedDomain ? `${t("domain.clear")} ${t("domain.hint")}` : t("domain.hint")}
             value={value}
             isOptional={Boolean(savedDomain)}
             isDisabled={busy}

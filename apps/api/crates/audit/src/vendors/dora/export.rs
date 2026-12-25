@@ -75,9 +75,9 @@ pub(super) fn archive(
 ) -> Result<Vec<u8>, zip::TooLarge> {
     let mut writer = zip::Writer::new(Utc::now());
     let mut archive = Vec::new();
-    let mut add = |name: &str, content: String| {
-        archive.extend(writer.entry(name, content.as_bytes())?);
-        archive.extend(content.into_bytes());
+    let mut add = |name: &str, content: Vec<u8>| {
+        archive.extend(writer.entry(name, &content)?);
+        archive.extend(content);
         Ok(())
     };
     let mut note = NOTE.to_owned();
@@ -97,13 +97,13 @@ pub(super) fn archive(
         } else {
             let _ = writeln!(note, "- {} {}", template.code, template.name);
         }
-        add(&format!("{}.csv", template.code), file.into_text())?;
+        add(&format!("{}.csv", template.code), file.into_bytes())?;
     }
     add(
         "missing-facts.csv",
-        missing(register, separator).into_text(),
+        missing(register, separator).into_bytes(),
     )?;
-    add("README.txt", note)?;
+    add("README.txt", note.into_bytes())?;
     archive.extend(writer.finish());
     Ok(archive)
 }

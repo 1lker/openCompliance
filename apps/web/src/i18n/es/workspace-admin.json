@@ -1770,6 +1770,8 @@
       "remediation_task": "Corrección",
       "exception_decision": "Decisión sobre excepción",
       "expired_exception": "Excepción caducada",
+      "policy_exception_decision": "Decisión sobre excepción a una política",
+      "policy_exception_ending": "Excepción a una política a punto de terminar",
       "policy_acknowledgement": "Acuse de recibo de política",
       "finding": "Hallazgo externo",
       "engagement": "Encargo de auditoría",
@@ -2807,7 +2809,7 @@
       "applicability": "Aplicabilidad",
       "review": "Próxima revisión",
       "search": "Buscar control",
-      "searchHint": "Busca por título, objetivo o alcance del control. Pulse Intro para buscar.",
+      "searchHint": "Busca por título, objetivo o alcance del control.",
       "noMatch": "Ningún control coincide con la búsqueda."
     },
     "form": {

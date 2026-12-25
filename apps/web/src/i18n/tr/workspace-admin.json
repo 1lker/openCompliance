@@ -1736,6 +1736,8 @@
       "remediation_task": "Düzeltme",
       "exception_decision": "İstisna kararı",
       "expired_exception": "Süresi dolan istisna",
+      "policy_exception_decision": "Politika istisnası kararı",
+      "policy_exception_ending": "Politika istisnası yakında bitiyor",
       "policy_acknowledgement": "Politikayı okuma teyidi",
       "finding": "Dış denetim bulgusu",
       "engagement": "Denetim çalışması",
@@ -2730,7 +2732,7 @@
       "applicability": "Uygulanabilirlik",
       "review": "Sonraki inceleme",
       "search": "Kontrollerde ara",
-      "searchHint": "Kontrol başlığında, amacında veya kapsamında arama yapar. Aramak için Enter tuşuna basın.",
+      "searchHint": "Kontrol başlığında, amacında veya kapsamında arama yapar.",
       "noMatch": "Bu aramayla eşleşen kontrol yok."
     },
     "form": {

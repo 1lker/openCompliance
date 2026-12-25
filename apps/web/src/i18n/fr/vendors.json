@@ -287,6 +287,7 @@
   "recordReview": "Enregistrer l’examen",
   "startReview": "Lancer l’examen",
   "editDetails": "Modifier les détails",
+  "addDetails": "Ajouter les détails",
   "assessRisk": "Apprécier le risque",
   "reopenVendor": "Rouvrir la fiche",
   "offboard": "Mettre fin à la relation",
@@ -346,12 +347,9 @@
   "signalsLoadFailed": "Impossible de charger les signaux publics.",
   "addDomain": "Ajouter un domaine",
   "readAgain": "Relancer la collecte",
-  "signalsHint": "Informations accessibles à tous sans solliciter le fournisseur. Ces observations datées ne constituent pas une note de sécurité.",
+  "signalsHint": "Faits publics, pas une note de sécurité",
   "noDomainsListed": "Aucun domaine répertorié",
   "endedWithoutDomain": "Aucun domaine répertorié avant la fin de la relation avec ce fournisseur.",
-  "addDomainHint": "Ajoutez le domaine du fournisseur pour consulter sa protection de messagerie, la configuration TLS de son site et son fichier security.txt.",
-  "openTheVendorSTrustPage": "Ouvrir la page de confiance du fournisseur",
-  "trustPageHint": "Aucune page enregistrée. Modifiez la fiche du fournisseur pour ajouter sa page de confiance ou de sécurité.",
   "addDomainFailed": "Impossible d’ajouter le domaine. Réessayez.",
   "addAndRead": "Ajouter et relever les signaux",
   "enterADomain": "Saisissez un domaine.",
@@ -436,6 +434,7 @@
   "vendor_not_proposed": "Une décision d’approbation existe déjà pour ce fournisseur.",
   "approval_required": "Approuvez le fournisseur avant de le marquer comme actif.",
   "tier_required": "Répondez aux questions sur le niveau avant d’enregistrer un examen.",
+  "vendor_details_required": "Indiquez d’abord les données que reçoit ce fournisseur, son rôle dans le traitement et son pays.",
   "role_not_allowed": "Votre rôle ne permet pas de modifier les fournisseurs.",
   "review_date_in_future": "La date de l’examen ne peut pas être dans le futur.",
   "review_evidence_required": "L’examen doit porter sur les éléments requis pour le niveau de ce fournisseur.",
@@ -496,7 +495,6 @@
   "unknown": "Inconnu",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}} : {{summary}}",
   "printTitle": "{{name}} — Questionnaire d’examen du fournisseur",
   "printAnswer": "Type de réponse : {{type}}",
   "printChoices": "Type de réponse : {{type}} · Options : {{choices}}",
@@ -705,7 +703,9 @@
     "overdueFindings": "Constats en retard",
     "openFindings": "Constats ouverts",
     "closedFindings": "Constats clos",
-    "late": "En retard"
+    "late": "En retard",
+    "noDetails": "Les informations sur ce fournisseur sont incomplètes.",
+    "detailsWhy": "Le niveau et l’approbation nécessitent les données partagées, le rôle dans le traitement et le pays."
   },
   "signalChanges": {
     "title": "Ce qui a changé",
@@ -719,10 +719,9 @@
     "showAll": "Tout afficher ({{value}})",
     "noneSince": "Aucun changement confirmé depuis le",
     "lastRead": "Dernier relevé le",
-    "someUnread": "Certains signaux n’ont pas été relevés.",
     "securityTxtNotCompared": "Le fichier security.txt de {{domain}} n’a pas été comparé.",
     "pageUnread": "Page de sécurité non relevée :",
-    "notCompared": "Tous les signaux n’ont pas encore de relevé antérieur auquel être comparés.",
+    "notCompared": "Certains signaux n’ont pas de relevé antérieur à comparer.",
     "breachOn": "Violation du",
     "expiredOn": "Expiré le",
     "found": "Constaté le",
@@ -777,5 +776,9 @@
       "not_read_yet": "La prochaine exécution de {{provider}} lira sa liste d’applications."
     }
   },
+  "signalsMetLead": "Signaux satisfaits : {{met}} sur {{total}}.",
+  "signalsNotMet": "Non satisfaits : {{names}}.",
+  "signalsPartlyUnread": "Certains signaux non relevés",
+  "signalNotRead": "Non relevé",
   "doraRegister": "Registre DORA"
 }

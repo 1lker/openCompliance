@@ -63,7 +63,7 @@ const NON_PERSONAL: &[&str] = &[
     "dpaReference", "dpaSignedOn", "dpaUrl", "dpiaStatus", "dpoAdvice", "drawId", "drawnAt",
     "dsrId", "dsrRef", "dsrRequestId", "dueAt", "dueChangeReason", "dueDate", "dueOn", "dueReason",
     "dueState", "duty", "earlierNextBefore", "editedAt", "editedByMemberIds", "edition",
-    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict", "emailedAt", "embeddedOrigin",
+    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict", "emailConfirmedAt", "emailedAt", "embeddedOrigin",
     "emergencyApprovalDueAt", "emergencyApprovalStatus", "encryptionSecret", "end", "endedAt",
     "endedByMemberId", "endedOn", "endsAt", "endsOn", "engagementId", "engagementState", "engagementTitle",
     "enteredAt", "enteredByMemberId", "enteredSettings", "entraRosterDecision", "entraRosterExpiresOn",
@@ -184,6 +184,7 @@ const NON_PERSONAL: &[&str] = &[
 #[rustfmt::skip]
 const PERSONAL: &[&str] = &[
     "account", "acknowledgementLink", "affectedPeople", "appAccountEmail", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
+    "blockedSenders",
     "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "currentName", "department",
     "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fileContent", "fullName", "givenInFile", "givenTo", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "itemLabels", "lastSignedInAt", "login", "managerName",

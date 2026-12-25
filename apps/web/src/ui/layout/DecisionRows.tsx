@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { ChevronDown, CircleCheck, KeyRound, UserRound, UsersRound } from "lucide-react";
+import { Boxes, ChevronDown, CircleCheck, KeyRound, UserRound, UsersRound } from "lucide-react";
 import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DescriptionTip } from "../DescriptionTip";
@@ -84,7 +84,7 @@ export type DecisionSelection = {
  * of it, with the decision in the same place on every row. A row says what needs a look and one quiet fact; the rest is
  * its `details`, one press away. On a phone the parts stand under one another.
  */
-export function DecisionRow({ id, person, isService = false, isGroup = false, title, detail, holds, note, details, end, choices, selection, isBusy }: {
+export function DecisionRow({ id, person, isService = false, isGroup = false, isThing = false, title, detail, holds, note, text, details, end, choices, selection, isBusy }: {
   /** Lets the page put the focus on this row's first control once the row before it is decided and gone. */
   id?: string;
   /** The person's name behind the initials; an account whose name nobody gave shows a plain figure in the same place. */
@@ -93,11 +93,15 @@ export function DecisionRow({ id, person, isService = false, isGroup = false, ti
   isService?: boolean;
   /** A group whose members nobody named takes the place of the person. */
   isGroup?: boolean;
+  /** A team, system or device, not a person: its own figure takes the place of the person. */
+  isThing?: boolean;
   title: ReactNode;
   detail?: ReactNode;
   holds?: ReactNode;
   /** What was decided, or what stands out before it is, and at most one quiet fact. */
   note?: ReactNode;
+  /** The reason somebody wrote for the record, whole: prose needs a line of its own under the columns. */
+  text?: ReactNode;
   /** Every other fact of the record, under the row once its button is pressed. */
   details?: ReactNode;
   end?: ReactNode;
@@ -119,7 +123,8 @@ export function DecisionRow({ id, person, isService = false, isGroup = false, ti
   return (
     <li id={id} className="oc-decision-row" aria-busy={isBusy || undefined} data-selected={selection?.isSelected || undefined}>
       <span className="oc-decision-mark" data-selecting={selection?.isSelecting || undefined}>
-        {person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" /> : isGroup ? <UsersRound aria-hidden="true" /> : <UserRound aria-hidden="true" />}
+        {person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" />
+          : isGroup ? <UsersRound aria-hidden="true" /> : isThing ? <Boxes aria-hidden="true" /> : <UserRound aria-hidden="true" />}
         {selection && (
           // The press carries Shift; a Shift-press would also select the text between the two rows.
           <span className="oc-decision-select" onMouseDown={(event) => event.shiftKey && event.preventDefault()}>
@@ -144,6 +149,7 @@ export function DecisionRow({ id, person, isService = false, isGroup = false, ti
           <ChevronDown aria-hidden="true" />
         </button>
       )}
+      {text && <div className="oc-decision-text">{text}</div>}
       {details !== undefined && isOpen && <div id={detailsId} className="oc-decision-details">{details}</div>}
     </li>
   );

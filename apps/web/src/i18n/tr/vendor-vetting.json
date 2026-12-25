@@ -18,8 +18,6 @@
   "references": "Web sitesindeki kaynaklar",
   "domainHelp": "Anket yanıtları önermek için web sitesindeki güvenlik bilgilerini de inceleriz.",
   "breaches": "Herkese açık ihlal bildirimleri",
-  "breachesNone": "Bu alan adı için listelenen ihlal yok.",
-  "breachesUnread": "İhlal kataloğu okunmadı.",
   "breachesUnreadable_one": "Listelenen {{number}} ihlal okunamadı.",
   "breachesUnreadable_other": "Listelenen {{number}} ihlal okunamadı.",
   "breachAccounts_one": "{{number}} hesap",

@@ -287,6 +287,7 @@
   "recordReview": "İncelemeyi kaydet",
   "startReview": "İncelemeyi başlat",
   "editDetails": "Ayrıntıları düzenle",
+  "addDetails": "Ayrıntıları ekle",
   "assessRisk": "Riski değerlendir",
   "reopenVendor": "Tedarikçi kaydını yeniden aç",
   "offboard": "İlişkiyi sonlandır",
@@ -346,12 +347,9 @@
   "signalsLoadFailed": "Herkese açık sinyaller yüklenemedi.",
   "addDomain": "Alan adı ekle",
   "readAgain": "Yeniden oku",
-  "signalsHint": "Tedarikçiye sormadan herkesin dışarıdan edinebileceği bilgiler. Okunma zamanlarıyla birlikte gösterilen bu bilgiler bir güvenlik puanı oluşturmaz.",
+  "signalsHint": "Herkese açık bilgiler, güvenlik puanı değil",
   "noDomainsListed": "Listelenen alan adı yok",
   "endedWithoutDomain": "Bu tedarikçiyle ilişki sona ermeden önce alan adı eklenmemiş.",
-  "addDomainHint": "E-posta korumasını, web sitesinin sunduğu TLS bilgilerini ve security.txt dosyasını okumak için tedarikçinin alan adını ekleyin.",
-  "openTheVendorSTrustPage": "Tedarikçinin güven sayfasını aç",
-  "trustPageHint": "Kayıt yok. Güven veya güvenlik sayfasını eklemek için tedarikçi ayrıntılarını düzenleyin.",
   "addDomainFailed": "Alan adı eklenemedi. Tekrar deneyin.",
   "addAndRead": "Ekle ve oku",
   "enterADomain": "Alan adı girin.",
@@ -436,6 +434,7 @@
   "vendor_not_proposed": "Bu tedarikçi için zaten bir onay kararı var.",
   "approval_required": "Tedarikçiyi kullanımda olarak işaretlemeden önce onaylayın.",
   "tier_required": "İnceleme kaydetmeden önce seviye sorularını yanıtlayın.",
+  "vendor_details_required": "Önce bu tedarikçinin hangi verileri aldığını, veri işleme rolünü ve ülkesini belirtin.",
   "role_not_allowed": "Rolünüz tedarikçileri değiştirmeye izin vermiyor.",
   "review_date_in_future": "İnceleme tarihi bugünden sonra olamaz.",
   "review_evidence_required": "İnceleme, tedarikçinin seviyesine göre zorunlu olan konuları kapsamalıdır.",
@@ -496,7 +495,6 @@
   "unknown": "Bilinmiyor",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Tedarikçi inceleme anketi",
   "printAnswer": "Yanıt türü: {{type}}",
   "printChoices": "Yanıt türü: {{type}} · Seçenekler: {{choices}}",
@@ -692,7 +690,9 @@
     "overdueFindings": "Süresi geçen bulgular",
     "openFindings": "Açık bulgular",
     "closedFindings": "Kapanan bulgular",
-    "late": "Süresi geçti"
+    "late": "Süresi geçti",
+    "noDetails": "Bu tedarikçinin bilgileri henüz eksik.",
+    "detailsWhy": "Seviye ve onay için paylaşılan veriler, veri işleme rolü ve ülke gerekir."
   },
   "signalChanges": {
     "title": "Değişenler",
@@ -706,10 +706,9 @@
     "showAll": "Tümünü göster ({{value}})",
     "noneSince": "Doğrulanmış değişiklik yok. Karşılaştırmanın başlangıcı:",
     "lastRead": "Son okuma:",
-    "someUnread": "Bazı sinyaller okunmadı.",
     "securityTxtNotCompared": "{{domain}} için security.txt karşılaştırılmadı.",
     "pageUnread": "Okunamayan güvenlik sayfası:",
-    "notCompared": "Henüz her sinyalin karşılaştırılacak daha önceki bir okuması yok.",
+    "notCompared": "Bazı sinyallerin karşılaştırılacak önceki okuması yok.",
     "breachOn": "İhlal tarihi",
     "expiredOn": "Bitiş tarihi",
     "found": "Bulunma tarihi",
@@ -762,5 +761,9 @@
       "not_read_yet": "Sonraki {{provider}} çalıştırması uygulama listesini okur."
     }
   },
+  "signalsMetLead": "{{total}} sinyalden {{met}} tanesi karşılanıyor.",
+  "signalsNotMet": "Karşılanmayan: {{names}}.",
+  "signalsPartlyUnread": "Bazı sinyaller okunmadı",
+  "signalNotRead": "Okunmadı",
   "doraRegister": "DORA kaydı"
 }

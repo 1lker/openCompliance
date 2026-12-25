@@ -120,7 +120,7 @@ type ActiveDrawer =
 const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "closed">> = {
   noun: { get one() { return translate("incidentNoun"); }, get many() { return translate("incidentsNoun"); } },
   requestPrefix: "incident-owner",
-  describe: (count) => translate("chooseIncidentOwner", { count, total: formatCount(count) }),
+  describe: () => translate("closedOrOwnedStayUnchanged"),
   reassign: reassignIncidentOwners,
 };
 
@@ -881,19 +881,14 @@ function IncidentsList({
         ) : page && filtered ? (
           <OcEmptyState variant="no-results"
             headingLevel={2}
-            hint={t("changeOrClearTheFiltersToSee")}
             action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
             {isExercises ? t("noExercisesMatch") : t("noIncidentsMatch")}
           </OcEmptyState>
         ) : page && (
           <OcEmptyState variant="first-use" headingLevel={2}
-            hint={isExercises
-              ? (canManage
-                ? t("recordATabletopDrillOrRecoveryExercise")
-                : t("exercisesSharedThroughYourAuditEngagementsAppear"))
-              : (canManage
-                ? t("startARecordToLogResponseTimelines")
-                : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
+            hint={canManage ? undefined : isExercises
+              ? t("exercisesSharedThroughYourAuditEngagementsAppear")
+              : t("incidentsSharedThroughYourAuditEngagementsAppear")}
             action={canManage ? (
               <Button
                 data-create-action="true" data-command-id="create-incident"

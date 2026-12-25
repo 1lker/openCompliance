@@ -1736,6 +1736,8 @@
       "remediation_task": "Herstel",
       "exception_decision": "Besluit over uitzondering",
       "expired_exception": "Verlopen uitzondering",
+      "policy_exception_decision": "Besluit over uitzondering op beleid",
+      "policy_exception_ending": "Uitzondering op beleid eindigt binnenkort",
       "policy_acknowledgement": "Bevestiging van kennisname van beleid",
       "finding": "Externe bevinding",
       "engagement": "Auditopdracht",
@@ -2730,7 +2732,7 @@
       "applicability": "Toepasselijkheid",
       "review": "Volgende beoordeling",
       "search": "Maatregelen zoeken",
-      "searchHint": "Zoekt in de titel, het doel of het toepassingsgebied van de maatregel. Druk op Enter om te zoeken.",
+      "searchHint": "Zoekt in de titel, het doel of het toepassingsgebied van de maatregel.",
       "noMatch": "Geen maatregelen gevonden voor deze zoekopdracht."
     },
     "form": {
