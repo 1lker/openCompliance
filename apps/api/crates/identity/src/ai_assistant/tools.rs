@@ -314,6 +314,20 @@ pub(crate) fn limit_fields(
                 }
             }
         }
+        // A process runs on assets, and its link keeps an asset's name without its kind. An
+        // account's name is an email address, so the links give the asset IDs alone.
+        "/governance" => {
+            if let Some(records) = data.get_mut("records").and_then(Value::as_array_mut) {
+                for record in records
+                    .iter_mut()
+                    .filter(|record| record["kind"] == "process")
+                {
+                    if let Some(links) = record.get_mut("links") {
+                        *links = summaries(links, &["id"]);
+                    }
+                }
+            }
+        }
         "/me/inbox" => {
             if let Some(items) = data.get_mut("items").and_then(Value::as_array_mut) {
                 for item in items {
@@ -2060,7 +2074,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_business_processes",
         title: "Business processes",
-        description: "Business impact analysis: processes with tolerable downtime and recovery targets.",
+        description: "Business impact analysis: processes with tolerable downtime and recovery targets. Linked assets can come as IDs only; list_assets has their names.",
         path: "/governance?kind=process",
         arguments: &[REGISTER_PAGE],
     },
@@ -3101,6 +3115,11 @@ mod tests {
                 "/assets/{id}",
                 json!({"asset":{"id":"1","kind":"account","name":"private@example.test"},"history":[{"id":"3","event":"renamed","before":{"name":"private@example.test"},"after":{"name":"private@example.test"}}]}),
                 json!({"asset":{"id":"1","kind":"account"},"history":[{"id":"3","event":"renamed","before":{},"after":{}}]}),
+            ),
+            (
+                "/governance?kind=process",
+                json!({"records":[{"id":"1","kind":"process","links":[{"id":"1","title":"private@example.test"}]},{"id":"2","kind":"obligation","links":[{"id":"3","title":"Keep"}]}]}),
+                json!({"records":[{"id":"1","kind":"process","links":[{"id":"1"}]},{"id":"2","kind":"obligation","links":[{"id":"3","title":"Keep"}]}]}),
             ),
             (
                 "/processing-activities/{id}",

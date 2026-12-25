@@ -75,8 +75,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An AI assistant that connects by signing in chooses its own name, and the page that asks you to allow it now says so.
   One address can register 50 assistants an hour and the whole server 500, where one could use up everybody's 100.
   Without the extended grant, an assistant no longer gets the names of Google Workspace accounts from the asset
-  register, which are email addresses. `oc` never sends a request to a server on the same machine through a proxy
-  ([API](docs/api.md#connecting-an-assistant)).
+  register, which are email addresses, and reads the assets a business process runs on as IDs. `oc` never sends a
+  request to a server on the same machine through a proxy ([API](docs/api.md#connecting-an-assistant)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
