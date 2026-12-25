@@ -10,7 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { engagementHref } from "../audit-engagements/helpers";
 import { ControlScopeError } from "../controls/transport";
 import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
-import { apiErrorCode, isAuthError, isNotFoundError, isRecordLevelForbiddenError } from "../shared/apiError";
+import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -92,7 +92,7 @@ export default function NewHirePeek({
   };
 
   const fail = (failure: unknown, fallback: string) => {
-    if (failure instanceof ControlScopeError || (isAuthError(failure) && !isRecordLevelForbiddenError(failure))) {
+    if (failure instanceof ControlScopeError || isAuthError(failure)) {
       onScopeError(failure);
       closeAfterRefusal(failure, () => setOpened(null));
       return;

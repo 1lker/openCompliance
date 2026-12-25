@@ -16,7 +16,7 @@ import { ControlScopeError } from "../controls/transport";
 import { documentSearch } from "../evidence-documents/route";
 import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
-import { ApiError, apiErrorCode, isAuthError, isNotFoundError, isRecordLevelForbiddenError } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { documentName } from "../shared/documentName";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -182,7 +182,7 @@ export default function LeaverPeek({
 
   /** The words of a refusal, or undefined when it ends the session's access and closes the form. */
   const failureText = (failure: unknown, fallback: string, closeForm: () => void) => {
-    if (failure instanceof ControlScopeError || (isAuthError(failure) && !isRecordLevelForbiddenError(failure))) {
+    if (failure instanceof ControlScopeError || isAuthError(failure)) {
       onScopeError(failure);
       closeAfterRefusal(failure, closeForm);
       return undefined;
