@@ -386,7 +386,7 @@ pub async fn connect(
 
     // `before` is read ahead of the secret: a disconnect from here on deletes it, so it must not be
     // stored again.
-    let (before, credentials) = {
+    let (before, saved_before, credentials) = {
         let mut connection = state
             .pool
             .acquire()
@@ -399,11 +399,15 @@ pub async fn connect(
         )
         .await
         .map_err(errors::database_unavailable)?;
+        let saved =
+            saved_settings::saved_at(&mut *connection, Provider::MongodbAtlas, CLIENT_SECRET_FILE)
+                .await
+                .map_err(errors::database_unavailable)?;
         let credentials = config
             .read_credentials(&mut connection, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?;
-        (before, credentials)
+        (before, saved, credentials)
     };
     let org_id = payload
         .org_id
@@ -471,6 +475,14 @@ pub async fn connect(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(|| errors::conflict(ErrorCode::ConnectorDisconnected))?;
+    // A secret can be deleted while nothing is connected, which leaves the inventory as it was.
+    if saved_settings::saved_at(&mut *tx, Provider::MongodbAtlas, CLIENT_SECRET_FILE)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,

@@ -61,7 +61,7 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store::{self as contract_store, StoreError},
     },
-    connector_inventory, hr_roster, secret_file,
+    connector_inventory, hr_roster, saved_settings, secret_file,
     server_secret::{self, EncryptionSecret, Purpose},
     valid_id,
 };
@@ -351,6 +351,40 @@ impl Config {
 
     pub fn secret_file(&self) -> Option<&Path> {
         self.secret_file.as_deref()
+    }
+
+    /// The setting that names the secret file; `None` for managed identity, which has no secret.
+    pub(crate) fn secret_setting(&self) -> Option<&'static str> {
+        match self.auth_kind {
+            AuthKind::EntraManagedIdentity => None,
+            AuthKind::EntraClientSecret => Some(ENV_CLIENT_SECRET_FILE),
+            AuthKind::EntraClientCertificate => Some(ENV_CLIENT_CERTIFICATE_FILE),
+            AuthKind::Pat => Some(ENV_PAT_FILE),
+            AuthKind::DelegatedToken => Some(ENV_DELEGATED_TOKEN_FILE),
+        }
+    }
+
+    /// When the secret was last saved in the app; `None` when the app keeps none.
+    pub(crate) async fn secret_saved_at(
+        &self,
+        connection: &mut PgConnection,
+    ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+        match self.secret_setting() {
+            Some(name) => saved_settings::saved_at(connection, Provider::AzureDevops, name).await,
+            None => Ok(None),
+        }
+    }
+
+    /// Reads the secret as it is saved now: from the app's settings, or from the file the server's
+    /// environment names.
+    pub(crate) async fn read_secret(&self) -> Option<SecretMaterial> {
+        saved_settings::credential(
+            Provider::AzureDevops,
+            self.secret_setting()?,
+            self.secret_file()?,
+            |value| SecretMaterial::parse_for(self.auth_kind, value),
+        )
+        .await
     }
 
     pub fn managed_identity_client_id(&self) -> Option<&str> {

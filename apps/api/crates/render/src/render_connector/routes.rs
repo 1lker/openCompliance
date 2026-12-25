@@ -468,7 +468,7 @@ pub async fn connect(
 
     // `before` is read ahead of the keys: a disconnect from here on deletes them, so they must not
     // be stored again.
-    let (before, credentials) = {
+    let (before, saved_before, credentials) = {
         let mut conn = state
             .pool
             .acquire()
@@ -478,11 +478,14 @@ pub async fn connect(
             connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Render)
                 .await
                 .map_err(errors::database_unavailable)?;
+        let saved = saved_settings::saved_at(&mut *conn, Provider::Render, TOKEN_FILE_ENV)
+            .await
+            .map_err(errors::database_unavailable)?;
         let credentials = config
             .read_credentials(&mut conn, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?;
-        (before, credentials)
+        (before, saved, credentials)
     };
     let token = credentials
         .token
@@ -589,6 +592,14 @@ pub async fn connect(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(|| errors::conflict(ErrorCode::ConnectorDisconnected))?;
+    // The keys can be deleted while nothing is connected, which leaves the inventory as it was.
+    if saved_settings::saved_at(&mut *tx, Provider::Render, TOKEN_FILE_ENV)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,

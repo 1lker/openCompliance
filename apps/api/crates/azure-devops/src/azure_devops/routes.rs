@@ -47,7 +47,6 @@ use crate::{
     connector_inventory, errors,
     limits::FOLLOW_UP_TEXT_LIMIT,
     people::PersonRef,
-    secret_file,
 };
 
 /// Upper bound for synchronous verification HTTP calls during `POST /connect`, reusing Microsoft's
@@ -620,22 +619,6 @@ pub async fn connect(
     }
     let auditing_confirmed = validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
 
-    // Read credential material from the operator-configured regular secret file (or none for MI).
-    let secret = if auth_kind.requires_secret() {
-        let path = config
-            .secret_file()
-            .ok_or_else(|| errors::conflict(ErrorCode::CredentialUnreadable))?;
-        let buffer = secret_file::read(path)
-            .await
-            .map_err(|_| errors::conflict(ErrorCode::CredentialUnreadable))?;
-        let material = SecretMaterial::parse_for(auth_kind, buffer.as_str())
-            .ok_or_else(|| errors::conflict(ErrorCode::CredentialUnreadable))?;
-        drop(buffer);
-        Some(material)
-    } else {
-        None
-    };
-
     #[cfg(any(test, feature = "test-support"))]
     let (api_base, token_endpoint) = {
         let allow_loopback = !state.access.secure();
@@ -649,7 +632,7 @@ pub async fn connect(
 
     // Pre-HTTP read-only check: fail fast if already connected to a different org, and capture
     // `connector_inventory::changed_at` to detect concurrent disconnect/reconnect mid-flight.
-    let inventory_changed_before = {
+    let (inventory_changed_before, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
@@ -666,9 +649,24 @@ pub async fn connect(
                 &organization,
             ));
         }
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::AzureDevops)
+        let changed =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::AzureDevops)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let saved = config
+            .secret_saved_at(&mut conn)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (changed, saved)
+    };
+
+    // Read after the check above: a disconnect from here on deletes the secret, so it must not be
+    // stored again.
+    let secret = if auth_kind.requires_secret() {
+        let secret = config.read_secret().await;
+        Some(secret.ok_or_else(|| errors::conflict(ErrorCode::CredentialUnreadable))?)
+    } else {
+        None
     };
 
     #[cfg(any(test, feature = "test-support"))]
@@ -767,6 +765,15 @@ pub async fn connect(
     else {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };
+    // A secret can be deleted while nothing is connected, which leaves the inventory as it was.
+    if config
+        .secret_saved_at(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
 
     if let Some(existing) = store::connection(&mut tx, &member.workspace_id, true)
         .await

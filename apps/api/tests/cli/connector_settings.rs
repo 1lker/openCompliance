@@ -2602,6 +2602,66 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             )
             .await;
             assert!(run.failure.is_some());
+            // Disconnect deletes the token before the server has loaded its settings again. A connect
+            // right after it must not read the old file, and one under way must not keep the token.
+            let key = ocean::TOKEN_FILE_SETTING;
+            let ocean_app = app
+                .clone()
+                .layer(axum::Extension(ocean::Config::fixture(
+                    "acme",
+                    ocean_api.origin.clone(),
+                    runtime.join(key),
+                )))
+                .layer(axum::Extension(secret.clone()));
+            let ask = |method: &str, action: &str, body: Value| {
+                ocean_app.clone().oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(format!("/api/connectors/{action}"))
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+            };
+            let typed = format!(
+                "{}-{}",
+                ocean::test_support::TOKEN,
+                access::random_token().unwrap()
+            );
+            ocean_api.accept_only(&typed);
+            for under_way in [false, true] {
+                let change = json!({"changes":[{"key":key,"value":typed}]});
+                let saved = ask("PUT", "digitalocean/settings", change).await.unwrap();
+                assert_eq!(saved.status(), StatusCode::OK);
+                fs::write(runtime.join(key), &typed).unwrap();
+                let connect = || ask("POST", "digitalocean/connect", json!({}));
+                let disconnect = || ask("POST", "inventory/digitalocean/disconnect", json!({}));
+                let refused = if under_way {
+                    let (arrived, release) = ocean_api.pause_on("/v2/account");
+                    let connecting = tokio::spawn(connect());
+                    arrived.notified().await;
+                    assert_eq!(disconnect().await.unwrap().status(), StatusCode::OK);
+                    release.notify_one();
+                    connecting.await.unwrap().unwrap()
+                } else {
+                    assert_eq!(connect().await.unwrap().status(), StatusCode::OK);
+                    assert_eq!(disconnect().await.unwrap().status(), StatusCode::OK);
+                    ocean_api.take_tokens();
+                    let refused = connect().await.unwrap();
+                    assert!(ocean_api.take_tokens().is_empty());
+                    refused
+                };
+                assert_eq!(refused.status(), StatusCode::CONFLICT);
+                let kept: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM digitalocean_connections WHERE workspace_id='acme'",
+                )
+                .fetch_one(pool)
+                .await
+                .unwrap();
+                assert_eq!(kept, 0);
+            }
             // The active reader must see the new Fleet token without waiting for a restart.
             use open_compliance_fleet::fleet::{self, test_support as fleet_test};
             let fake = fleet_test::FakeFleet::start().await;

@@ -35,7 +35,8 @@ use self::{
 use crate::{
     access::{self, AccessPolicy},
     config::{Lookup, invalid_setting, setting},
-    secret_file,
+    connector_contract::Provider,
+    saved_settings, secret_file,
     server_secret::{self, EncryptionSecret, Purpose},
     valid_id,
 };
@@ -126,6 +127,18 @@ impl Config {
     /// Path to the operator-managed regular file holding the scoped Bitbucket Cloud API token.
     pub fn token_file(&self) -> &Path {
         &self.token_file
+    }
+
+    /// Reads the API token as it is saved now: from the app's settings, or from the file the server's
+    /// environment names.
+    pub(crate) async fn read_token(&self) -> Option<ApiToken> {
+        saved_settings::credential(
+            Provider::Bitbucket,
+            TOKEN_FILE_ENV,
+            &self.token_file,
+            ApiToken::parse,
+        )
+        .await
     }
 
     /// AES-256-GCM token seal derived from `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`.

@@ -471,7 +471,8 @@ pub async fn connect(
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
 
-    let connector_changed_at = {
+    // Read before the key: a disconnect from here on deletes it, so it must not be stored again.
+    let (connector_changed_at, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
@@ -489,9 +490,14 @@ pub async fn connect(
         {
             return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Jumpcloud)
+        let changed =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Jumpcloud)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let saved = saved_settings::saved_at(&mut *conn, Provider::Jumpcloud, API_KEY_FILE)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (changed, saved)
     };
 
     let raw_key = config
@@ -590,6 +596,10 @@ pub async fn connect(
         .await
         .map_err(errors::database_unavailable)?
         != connector_changed_at
+        || saved_settings::saved_at(&mut *tx, Provider::Jumpcloud, API_KEY_FILE)
+            .await
+            .map_err(errors::database_unavailable)?
+            != saved_before
     {
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }

@@ -18,8 +18,8 @@ use utoipa::ToSchema;
 
 pub use super::store::{Run, RunCheck};
 use super::{
-    CONNECTED_EVENT, Config, RunError, RunWrite, SCHEDULE_CONFIGURED_EVENT, Trigger, client,
-    collect_for_stored, deadline, disconnect_from_inventory,
+    CONNECTED_EVENT, Config, RunError, RunWrite, SCHEDULE_CONFIGURED_EVENT, TOKEN_FILE_SETTING,
+    Trigger, client, collect_for_stored, deadline, disconnect_from_inventory,
     rules::{Parameters, Plan, SCOPE_PURPOSES, SourceError},
     store::{self, NewConnection},
     store_collected_run,
@@ -354,15 +354,24 @@ pub async fn connect(
     let plan = payload.plan.unwrap_or(Plan::Standard);
 
     // Read before the token: a disconnect from here on deletes it, so it must not be stored again.
-    let before = {
+    let (before, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
             .await
             .map_err(errors::database_unavailable)?;
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Digitalocean)
-            .await
-            .map_err(errors::database_unavailable)?
+        let before = connector_inventory::changed_at(
+            &mut conn,
+            &member.workspace_id,
+            Provider::Digitalocean,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        let saved =
+            saved_settings::saved_at(&mut *conn, Provider::Digitalocean, TOKEN_FILE_SETTING)
+                .await
+                .map_err(errors::database_unavailable)?;
+        (before, saved)
     };
     let token = config
         .read_token(&state.pool, &member.workspace_id)
@@ -408,6 +417,14 @@ pub async fn connect(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(|| errors::conflict(ErrorCode::ConnectorDisconnected))?;
+    // A token can be deleted while nothing is connected, which leaves the inventory as it was.
+    if saved_settings::saved_at(&mut *tx, Provider::Digitalocean, TOKEN_FILE_SETTING)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,

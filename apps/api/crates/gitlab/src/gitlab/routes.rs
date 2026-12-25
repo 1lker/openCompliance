@@ -19,7 +19,7 @@ use tokio::time::Instant;
 use utoipa::ToSchema;
 
 use super::{
-    Config,
+    Config, TOKEN_FILE_SETTING,
     client::{
         ConfigError, DEFAULT_BASE_URL, GitLabClient, MAX_TOKEN_EXPIRY_WARNING_DAYS, REQUIRED_SCOPE,
         SourceError,
@@ -658,7 +658,7 @@ pub async fn connect(
 
     // Pre-flight check with no transaction held across HTTP: fail fast on active target switch
     // and capture inventory change timestamp to detect mid-flight disconnects.
-    let inv_changed_before = {
+    let (inv_changed_before, saved_before) = {
         let mut conn = state
             .pool
             .acquire()
@@ -696,9 +696,14 @@ pub async fn connect(
                 return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
             }
         }
-        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Gitlab)
+        let changed =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Gitlab)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let saved = saved_settings::saved_at(&mut *conn, Provider::Gitlab, TOKEN_FILE_SETTING)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (changed, saved)
     };
 
     // The token comes from the server's settings, never from the request, and is read after the
@@ -756,6 +761,14 @@ pub async fn connect(
         let _ = tx.rollback().await;
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     };
+    // A token can be deleted while nothing is connected, which leaves the inventory as it was.
+    if saved_settings::saved_at(&mut *tx, Provider::Gitlab, TOKEN_FILE_SETTING)
+        .await
+        .map_err(errors::database_unavailable)?
+        != saved_before
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
 
     match store::save_connection(
         &mut tx,

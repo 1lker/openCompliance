@@ -369,6 +369,43 @@ struct ActiveCredentials {
 
 static ACTIVE: RwLock<Option<std::sync::Arc<ActiveCredentials>>> = RwLock::new(None);
 
+impl ActiveCredentials {
+    /// Those in force, when `path` is the file the app keeps `name` in.
+    fn keeping(name: &str, path: &Path) -> Option<std::sync::Arc<Self>> {
+        let active = ACTIVE
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
+        (path == active.directory.join(name) && !config::set_in_environment(name)).then_some(active)
+    }
+
+    /// The installation's saved `name`, or `None` when it is gone or does not open.
+    async fn read<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        provider: Provider,
+        name: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, sqlx::Error> {
+        let sealed: Option<Option<Vec<u8>>> = sqlx::query_scalar(
+            "SELECT sealed_value FROM connector_settings
+             WHERE workspace_id IS NULL AND provider=$1 AND setting=$2",
+        )
+        .bind(provider.as_str())
+        .bind(name)
+        .fetch_optional(executor)
+        .await?;
+        Ok(sealed.flatten().and_then(|sealed| {
+            open_compliance_core::server_secret::open(
+                &self.key,
+                &aad(Scope::Installation, provider, name),
+                &sealed,
+                |plain| parse(std::str::from_utf8(plain).ok()?),
+            )
+        }))
+    }
+}
+
 /// Read a run's app-managed credential at one database snapshot, or use the
 /// deployment's file for an environment-managed connection. Never fall back to a
 /// stale file when a saved credential is gone or cannot be decrypted.
@@ -378,32 +415,30 @@ pub async fn credential<T>(
     path: &Path,
     parse: impl FnOnce(&str) -> Option<T>,
 ) -> Option<T> {
-    let active = ACTIVE
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if let Some(active) = active
-        && path == active.directory.join(name)
-        && !config::set_in_environment(name)
-    {
-        let sealed: Vec<u8> = sqlx::query_scalar(
-            "SELECT sealed_value FROM connector_settings
-             WHERE workspace_id IS NULL AND provider=$1 AND setting=$2",
-        )
-        .bind(provider.as_str())
-        .bind(name)
-        .fetch_optional(&active.pool)
-        .await
-        .ok()??;
-        return open_compliance_core::server_secret::open(
-            &active.key,
-            &aad(Scope::Installation, provider, name),
-            &sealed,
-            |plain| parse(std::str::from_utf8(plain).ok()?),
-        );
+    if let Some(active) = ActiveCredentials::keeping(name, path) {
+        return active
+            .read(&active.pool, provider, name, parse)
+            .await
+            .ok()?;
     }
     let file = crate::secret_file::read(path).await.ok()?;
     parse(file.as_str())
+}
+
+/// [`credential`] read through `executor`, for a caller that holds a connection and has its own way
+/// to read the `file` of the server's environment.
+pub async fn credential_or<'e, T>(
+    executor: impl PgExecutor<'e>,
+    provider: Provider,
+    name: &str,
+    path: &Path,
+    parse: impl FnOnce(&str) -> Option<T>,
+    file: impl std::future::Future<Output = Option<T>>,
+) -> Result<Option<T>, sqlx::Error> {
+    match ActiveCredentials::keeping(name, path) {
+        Some(active) => active.read(executor, provider, name, parse).await,
+        None => Ok(file.await),
+    }
 }
 
 // A provider's normal authentication code may read the file more than once
