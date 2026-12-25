@@ -11,6 +11,11 @@ use crate::errors::{AppError, server_busy_error};
 const WORKBOOK_TURNS: usize = 1;
 /// Migration archives held at once: their evidence files stay in memory until the import ends.
 const ARCHIVE_TURNS: usize = 1;
+/// Word policies read at once: decoding one of their pictures may take 192 MB.
+const WORD_POLICY_TURNS: usize = 1;
+/// The longest a Word policy waits for its turn. The web app sets no limit on an upload, and the
+/// pictures of one file take a few seconds.
+const WORD_POLICY_TURN_WAIT: Duration = Duration::from_secs(30);
 /// The longest a request waits for its turn: half of what the web app gives a preview
 /// (`REQUEST_TIMEOUT_MS`), so that the file can still be read in the other half.
 const TURN_WAIT: Duration = Duration::from_secs(5);
@@ -19,9 +24,14 @@ static WORKBOOKS: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(WORKBOOK_TURNS)));
 static ARCHIVES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(ARCHIVE_TURNS)));
+static WORD_POLICIES: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(WORD_POLICY_TURNS)));
 
-async fn turn(of: &LazyLock<Arc<Semaphore>>) -> Result<OwnedSemaphorePermit, AppError> {
-    tokio::time::timeout(TURN_WAIT, Arc::clone(of).acquire_owned())
+async fn turn(
+    of: &LazyLock<Arc<Semaphore>>,
+    wait: Duration,
+) -> Result<OwnedSemaphorePermit, AppError> {
+    tokio::time::timeout(wait, Arc::clone(of).acquire_owned())
         .await
         .map_err(|_| server_busy_error())
         .map(|turn| turn.expect("the semaphores are never closed"))
@@ -31,11 +41,17 @@ async fn turn(of: &LazyLock<Arc<Semaphore>>) -> Result<OwnedSemaphorePermit, App
 /// connection while waiting, and move the turn into the blocking task that reads, which goes on
 /// when the client has left.
 pub async fn workbook() -> Result<OwnedSemaphorePermit, AppError> {
-    turn(&WORKBOOKS).await
+    turn(&WORKBOOKS, TURN_WAIT).await
 }
 
 /// The turn to read a migration archive, to be kept until its files are let go, or
 /// `503 server_busy`. Hold no database connection while waiting.
 pub async fn migration_archive() -> Result<OwnedSemaphorePermit, AppError> {
-    turn(&ARCHIVES).await
+    turn(&ARCHIVES, TURN_WAIT).await
+}
+
+/// The turn to read a Word policy with its pictures, or `503 server_busy`. Hold no database
+/// connection while waiting, and move the turn into the blocking task that reads.
+pub async fn word_policy() -> Result<OwnedSemaphorePermit, AppError> {
+    turn(&WORD_POLICIES, WORD_POLICY_TURN_WAIT).await
 }

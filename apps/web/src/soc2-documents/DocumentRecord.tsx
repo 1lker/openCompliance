@@ -25,7 +25,7 @@ import { formatCount } from "../ui/format";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import {
   ContentStack, EmptyState, Facts, InlineFacts, ListRow, Notice, Page, PageFailure, PageHeaderMenu, ProseMeasure, Region, Rows,
-  TextLink, useTabPanelIds,
+  TextLink, Timeline, TimelineEntry, useTabPanelIds,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { TabCount } from "../ui/layout/TabCount";
@@ -53,6 +53,12 @@ import { useDocumentWrite } from "./useDocumentWrite";
 
 type Editor = { kind: "section"; key: string; isStep?: true } | { kind: "compare"; key: string } | { kind: "details" }
   | { kind: "approve" } | { kind: "signed" };
+
+/** The sign of a revision in the document's history: approved, first written, or changed. */
+function revisionSign({ revision, approval }: Soc2Document["revisions"][number]) {
+  if (approval) return { icon: "oc:approved", tone: "success" } as const;
+  return { icon: revision === 1 ? "oc:add" : "oc:draft" } as const;
+}
 
 /**
  * What the newest revision needs next: its first gap, a look at the first section whose records changed, an approval, or
@@ -395,23 +401,24 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
         </Rows>
       ))}
       {tab === "history" && (
-        <Rows aria-label={t("revision.history")}>
+        <Timeline aria-label={t("revision.history")}>
           {document.revisions.map((item) => (
-            <ListRow
+            <TimelineEntry
               key={item.revision}
-              title={t("revision.number", { revision: formatCount(item.revision) })}
-              href={soc2DocumentsHref({ documentId: document.id, revision: item.revision === document.currentRevision ? null : item.revision })}
-              status={item.approval ? <LifecycleText kind="soc2_document" state="approved" /> : undefined}
-              meta={(
-                <InlineFacts items={[
-                  <Person key="person" person={item.revisedBy} inline />,
-                  <DateText key="date" value={item.revisedAt} withTime />,
-                  item.approval?.singleOperator && <Text key="alone" type="supporting" color="secondary">{t("approve.aloneMark")}</Text>,
-                ]} />
+              {...revisionSign(item)}
+              title={(
+                <TextLink href={soc2DocumentsHref({ documentId: document.id, revision: item.revision === document.currentRevision ? null : item.revision })}>
+                  {t("revision.number", { revision: formatCount(item.revision) })}
+                </TextLink>
               )}
-            />
+              status={item.approval ? <LifecycleText kind="soc2_document" state="approved" /> : undefined}
+              at={<DateText value={item.revisedAt} withTime />}
+              by={[<Person key="person" person={item.revisedBy} inline />]}
+            >
+              {item.approval?.singleOperator && <Text as="p" color="secondary">{t("approve.aloneMark")}</Text>}
+            </TimelineEntry>
           ))}
-        </Rows>
+        </Timeline>
       )}
       {incompletePdf.dialog}
     </Page>

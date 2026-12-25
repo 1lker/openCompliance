@@ -24,7 +24,8 @@ export async function readAvailability(signal: AbortSignal) {
 
 /** The earlier questionnaire a library answer was imported from; null for one written in the app. */
 export function isAnswerOrigin(value: unknown): value is AnswerOrigin | null {
-  return value === null || (isRecord(value) && isNonBlankString(value.givenTo) && isControlDate(value.answeredOn)
+  return value === null || (isRecord(value) && (value.importId === null || isNonBlankString(value.importId))
+    && isNonBlankString(value.givenTo) && isControlDate(value.answeredOn)
     && isNonBlankString(value.givenInFile) && typeof value.isEdited === "boolean");
 }
 

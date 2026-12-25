@@ -22,6 +22,7 @@ export type SheetPreview = Schemas["QuestionnaireSheetPreview"];
 export type FormPreview = Schemas["QuestionnaireFormPreview"];
 export type SheetChoice = Schemas["QuestionnaireSheetChoice"];
 export type AnswerOrigin = Schemas["AnswerOrigin"];
+export type QuestionnaireAnswerImport = Schemas["QuestionnaireAnswerImport"];
 export type ReadAnswer = Schemas["ReadQuestionnaireAnswer"];
 export type LeftOutQuestion = Schemas["LeftOutQuestion"];
 export type AnswersPreview = Omit<Schemas["QuestionnaireAnswersPreview"], "access">;
@@ -339,6 +340,31 @@ export async function importAnswers(access: WorkspaceAccess, file: AnsweredFile,
   });
   if (!isNonNegativeSafeInteger(added) || !isNonNegativeSafeInteger(replaced)) throw new Error("Invalid answers import");
   return added + replaced;
+}
+
+function decodeAnswerImport({ import: found }: Record<string, unknown>, id: string): QuestionnaireAnswerImport {
+  if (isRecord(found) && found.id === id && isNonBlankString(found.givenTo) && isControlDate(found.answeredOn)
+    && isNonBlankString(found.givenInFile) && isPositiveSafeInteger(found.revision) && isNonNegativeSafeInteger(found.removed)
+    && isNonNegativeSafeInteger(found.restored) && isNonNegativeSafeInteger(found.kept) && isNonNegativeSafeInteger(found.inUse)) {
+    return found as QuestionnaireAnswerImport;
+  }
+  throw new Error("Invalid answer import");
+}
+
+const importPath = (id: string) => `${answersPath}/imports/${encodeURIComponent(id)}`;
+
+/** An import into the library, with what undoing it would do now. */
+export async function readAnswerImport(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<QuestionnaireAnswerImport> {
+  return decodeAnswerImport(await requestControlPayload(importPath(id), access, { signal }), id);
+}
+
+export async function correctAnswerImport(access: WorkspaceAccess, id: string,
+  input: { revision: number; givenTo: string; answeredOn: string }, signal: AbortSignal): Promise<QuestionnaireAnswerImport> {
+  return decodeAnswerImport(await requestControlPayload(importPath(id), access, body(access, "PUT", input, signal)), id);
+}
+
+export async function undoAnswerImport(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<QuestionnaireAnswerImport> {
+  return decodeAnswerImport(await requestControlPayload(`${importPath(id)}/undo`, access, body(access, "POST", {}, signal)), id);
 }
 
 export async function reviseAnswer(access: WorkspaceAccess, id: string,

@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Afficher la révision complète",
+    "showFullNumbered": "Afficher la révision complète {{number}}",
     "changedFields": "Champs modifiés",
     "was": "Avant",
     "now": "Maintenant",
@@ -128,7 +129,8 @@
       "not_public": "Non publiée",
       "public": "Publiée",
       "waiting_for_revision": "Mise à jour en attente",
-      "not_in_force": "Plus en vigueur"
+      "not_in_force": "Plus en vigueur",
+      "page_hidden": "Publiée, page masquée"
     },
     "trust_center_domain": {
       "unverified": "Non vérifié",

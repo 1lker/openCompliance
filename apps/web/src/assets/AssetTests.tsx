@@ -12,6 +12,14 @@ import { decideAssetTests, type Asset, type AssetDetail } from "./transport";
 
 type LeftOut = NonNullable<NonNullable<AssetDetail["tests"]>["leftOut"]>;
 
+/** What leaving out means for the AWS services some of whose tests still judge the asset. */
+const consequences: Record<string, "assetTests.consequenceBucket" | "assetTests.consequenceCompute" | undefined> = {
+  S3: "assetTests.consequenceBucket",
+  EC2: "assetTests.consequenceCompute",
+  EKS: "assetTests.consequenceCompute",
+  Lambda: "assetTests.consequenceCompute",
+};
+
 /** Whether the asset can be left out of the tests here and now: its source still lists it, and nobody has left it out yet. */
 export function canLeaveOut(access: WorkspaceAccess, { asset, tests }: AssetDetail): boolean {
   return Boolean(tests) && !tests?.leftOut && asset.state === "active" && reachesSection(access, "decideAssetTests");
@@ -71,7 +79,7 @@ export function AssetTestsDialog({ asset, access, testsAgain, onClose, onSaved, 
     <ReasonDialog
       title={t("assetTests.leaveOut")}
       subtitle={asset.name}
-      consequence={t(asset.details?.service === "S3" ? "assetTests.consequenceBucket" : "assetTests.consequence")}
+      consequence={t(consequences[asset.details?.service ?? ""] ?? "assetTests.consequence")}
       reasonLabel={t("assetTests.reason")}
       reasonPlaceholder={t("assetTests.placeholder")}
       reasonValue={reason}

@@ -18,7 +18,7 @@ Operators migrate controls, evidence documents, plain-text policies, and framewo
 
 ## Large backups and chunked uploads
 
-The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individual HTTP request bodies to `8388608` bytes (8 MiB, matching `evidence_store::MAX_OBJECT_BYTES`).
+The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individual HTTP request bodies to `8388608` bytes (8 MiB, matching `evidence_store::MAX_OBJECT_BYTES`), and those of a policy import to 9 MiB.
 
 - **Single-request uploads (up to 8 MiB):** Archives up to 8 MiB upload directly to `POST /api/migrations/preview` and `POST /api/migrations`.
 - **Chunked uploads (larger than 8 MiB):** For backups larger than 8 MiB compressed (including backups larger than 16 MiB decompressed), the web app automatically opens a staged upload session and streams sequential chunks up to 8 MiB each:

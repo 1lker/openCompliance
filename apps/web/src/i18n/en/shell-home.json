@@ -783,7 +783,9 @@
     "backupOverdue": "Nightly backup overdue",
     "trustCenterProofExpired": "Trust Center proof expired",
     "commentReply": "Reply to a comment",
-    "requestedTaskFinished": "Requested task finished"
+    "requestedTaskFinished": "Requested task finished",
+    "returnedForChanges": "Sent back for changes",
+    "retestReady": "Ready for a retest"
   },
   "inbox": {
     "accessEnded": "You no longer have access to this record",

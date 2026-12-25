@@ -15,7 +15,9 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    MAX_BATCH_IDS, bind_actor, pdf, record_event, require_policy, revision_number,
+    MAX_BATCH_IDS, bind_actor, pdf,
+    pictures::{self, Pictures, PolicyPicture},
+    record_event, require_policy, revision_number,
     second_text::{self, PolicyLanguages, SecondText, second_text_sql},
 };
 use crate::{
@@ -323,6 +325,8 @@ struct AssignedPolicyText {
     due_on: Option<NaiveDate>,
     revision_digest: String,
     agreement_statement: String,
+    /// The pictures the text names.
+    pictures: Vec<PolicyPicture>,
 }
 
 /// How an assigned policy is downloaded.
@@ -595,7 +599,8 @@ pub async fn detail(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
-    let policy = pinned_text(&mut tx, &member, &grant).await?;
+    let mut policy = pinned_text(&mut tx, &member, &grant).await?;
+    policy.pictures = assigned_pictures(&mut tx, &member, &policy).await?.sent();
     let mut assignment = assignment(&mut tx, &member, id).await?;
     people::as_seen_by(member.role, [&mut assignment]);
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -629,6 +634,7 @@ pub async fn assigned_pdf(
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
     let policy = pinned_text(&mut tx, &member, &grant).await?;
+    let pictures = assigned_pictures(&mut tx, &member, &policy).await?;
     let logo = open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -657,6 +663,7 @@ pub async fn assigned_pdf(
         title: title.clone(),
         facts,
         content,
+        pictures,
     };
     let query = pdf::PdfQuery {
         allow_missing_characters: query.allow_missing_characters,
@@ -1028,7 +1035,26 @@ async fn pinned_text(
         due_on: grant.due_on,
         revision_digest: digest,
         agreement_statement: AGREEMENT_STATEMENT.to_owned(),
+        pictures: Vec::new(),
     })
+}
+
+/// The pictures of a text its reader has been admitted to.
+async fn assigned_pictures(
+    connection: &mut PgConnection,
+    member: &Member,
+    policy: &AssignedPolicyText,
+) -> Result<Pictures, AppError> {
+    let second = policy
+        .second_text
+        .as_ref()
+        .map(|text| text.content.as_str());
+    pictures::load(
+        connection,
+        &member.workspace_id,
+        [policy.content.as_str()].into_iter().chain(second),
+    )
+    .await
 }
 
 /// Deterministic SHA-256 digest of a policy revision's identity, title, and body text, and of its
