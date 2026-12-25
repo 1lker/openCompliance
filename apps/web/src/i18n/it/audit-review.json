@@ -24,7 +24,6 @@
   "pinnedReadOnly": "Revisione fissata {{revision}} in sola lettura.",
   "clauseNumber": "Punto {{ref}}",
   "correctiveActionId": "Azione correttiva NC-{{id}}",
-  "signedOff": "Approvazione di {{name}}",
   "topicRatio": "{{covered}} su {{total}}",
   "ownerNote": "responsabile",
   "youNote": "Lei",
@@ -717,13 +716,9 @@
   "editDraft": "Modifica bozza",
   "managementReviewInputs": "Elementi in ingresso al riesame di direzione",
   "attendeesAndSignOff": "Partecipanti e approvazione",
-  "noAttendeesRecordedYet": "Nessun partecipante registrato.",
-  "meetingAttendees": "Partecipanti alla riunione",
   "operator": "Operatore",
   "linkedInternalAudits": "Audit interni collegati",
-  "noInternalAuditsLinkedToThisReview": "Nessun audit interno collegato al riesame.",
   "linkedCorrectiveActions": "Azioni correttive collegate",
-  "noCorrectiveActionsLinkedToThisReview": "Nessuna azione correttiva collegata al riesame.",
   "recordedDecisions": "Decisioni registrate",
   "noDecisionsRecorded": "Nessuna decisione registrata",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Registrare le decisioni della direzione sul miglioramento continuo, sulle modifiche al programma o sull’assegnazione delle risorse.",
@@ -859,5 +854,6 @@
     "pinnedActions_many": "In questa revisione del record, {{total}} azioni sono aperte.",
     "auditToday": "Questo audit è previsto per oggi.",
     "meetingToday": "La riunione è oggi."
-  }
+  },
+  "linkedRecords": "Record collegati"
 }

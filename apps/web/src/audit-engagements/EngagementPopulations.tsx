@@ -55,6 +55,9 @@ function kindLabels(): Record<PopulationKind, string> {
   };
 }
 
+/** Kinds whose rows are dated by a day: the API sends its midnight, which is no time anything happened. */
+const DAY_KINDS: readonly PopulationKind[] = ["people_joined", "people_left"];
+
 function gapLabels(): Record<PopulationGap["state"], string> {
   return {
     incomplete: translate("collectionFailed"),
@@ -543,7 +546,9 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
                     wrapMeta={row.newHireGap !== undefined}
                     meta={<InlineFacts items={[
                       row.requestNumber !== null && auditT("requestNumber", { number: row.requestNumber }),
-                      <DateText key="occurred" value={row.occurredAt} withTime />,
+                      DAY_KINDS.includes(population.kind)
+                        ? <DateText key="occurred" value={row.occurredAt.slice(0, 10)} />
+                        : <DateText key="occurred" value={row.occurredAt} withTime />,
                       row.newHireGap && auditT(`newHireGap.${row.newHireGap}`),
                     ]} />}
                     {...(row.offboardingRecord

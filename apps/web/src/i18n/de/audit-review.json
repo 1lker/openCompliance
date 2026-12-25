@@ -18,7 +18,6 @@
   "pinnedReadOnly": "Sie sehen die festgeschriebene Version {{revision}} im Lesemodus.",
   "clauseNumber": "Abschnitt {{ref}}",
   "correctiveActionId": "Korrekturmaßnahme NC-{{id}}",
-  "signedOff": "Freigegeben von {{name}}",
   "topicRatio": "{{covered}} von {{total}}",
   "ownerNote": "verantwortliche Person",
   "youNote": "Sie",
@@ -699,13 +698,9 @@
   "editDraft": "Entwurf bearbeiten",
   "managementReviewInputs": "Eingaben für die Managementbewertung",
   "attendeesAndSignOff": "Teilnehmer und Freigabe",
-  "noAttendeesRecordedYet": "Noch keine Teilnehmer erfasst.",
-  "meetingAttendees": "Besprechungsteilnehmer",
   "operator": "Operator",
   "linkedInternalAudits": "Verknüpfte interne Audits",
-  "noInternalAuditsLinkedToThisReview": "Keine internen Audits mit dieser Bewertung verknüpft.",
   "linkedCorrectiveActions": "Verknüpfte Korrekturmaßnahmen",
-  "noCorrectiveActionsLinkedToThisReview": "Keine Korrekturmaßnahmen mit dieser Bewertung verknüpft.",
   "recordedDecisions": "Erfasste Entscheidungen",
   "noDecisionsRecorded": "Keine Entscheidungen erfasst",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Erfassen Sie Leitungsentscheidungen zur fortlaufenden Verbesserung, zu Programmänderungen oder zur Ressourcenzuweisung.",
@@ -833,5 +828,6 @@
     "pinnedActions_other": "In dieser Revision sind {{total}} Aktionen offen.",
     "auditToday": "Dieses Audit ist für heute geplant.",
     "meetingToday": "Die Besprechung ist heute."
-  }
+  },
+  "linkedRecords": "Verknüpfte Datensätze"
 }

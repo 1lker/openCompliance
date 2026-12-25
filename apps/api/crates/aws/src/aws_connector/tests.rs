@@ -227,6 +227,10 @@ struct Fake {
     security_hub_threat_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubThreatFinding>>>,
     security_hub_threat_products_queried: Arc<Mutex<Vec<Vec<String>>>>,
+    /// What `DescribeProducts` answers in every Region.
+    security_hub_products: Answer<Vec<String>>,
+    /// Products with a finding that is no longer to triage.
+    security_hub_closed_products: Vec<String>,
     organization: Answer<AccountOrganization>,
     identity_center_roles: Answer<bool>,
     sso_instances: HashMap<(String, Option<String>), Answer<Page<IdentityCenterInstance>>>,
@@ -696,6 +700,8 @@ fn healthy() -> Fake {
         guardduty_get_findings_batches: Arc::new(Mutex::new(Vec::new())),
         security_hub_threat_findings: HashMap::new(),
         security_hub_threat_products_queried: Arc::new(Mutex::new(Vec::new())),
+        security_hub_products: Ok(vec!["GuardDuty".to_owned(), "Inspector".to_owned()]),
+        security_hub_closed_products: Vec::new(),
         organization: Ok(membership(OrganizationStatus::Management, None)),
         identity_center_roles: Err(CallError::Unavailable),
         sso_instances: HashMap::new(),
@@ -1485,6 +1491,22 @@ impl Source for Fake {
             .into_iter()
             .filter(|f| finding_ids.iter().any(|id| id == &f.id))
             .collect())
+    }
+    async fn security_hub_product_names(
+        &self,
+        _region: &str,
+        _token: Option<String>,
+    ) -> Answer<Page<String>> {
+        Ok(Page {
+            items: self.security_hub_products.clone()?,
+            next: None,
+        })
+    }
+    async fn security_hub_has_findings_of(&self, _region: &str, product: &str) -> Answer<bool> {
+        Ok(self
+            .security_hub_closed_products
+            .iter()
+            .any(|name| name == product))
     }
     async fn security_hub_threat_findings(
         &self,
@@ -3294,6 +3316,16 @@ impl Source for Hanging {
         self.0
             .security_hub_threat_findings(region, products, token)
             .await
+    }
+    async fn security_hub_product_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.security_hub_product_names(region, token).await
+    }
+    async fn security_hub_has_findings_of(&self, region: &str, product: &str) -> Answer<bool> {
+        self.0.security_hub_has_findings_of(region, product).await
     }
     async fn organization_status(&self) -> Answer<AccountOrganization> {
         self.0.organization.clone()

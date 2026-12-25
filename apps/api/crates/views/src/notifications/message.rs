@@ -264,11 +264,11 @@ fn without_name(text: &str) -> &str {
 /// headline stays short enough for a subject line.
 fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
     match kind {
-        NotificationEventKind::TrustCenterProofExpiring => Some(
-            "After that day your Trust Center shows only the framework's name, without \"Compliant\"",
-        ),
+        NotificationEventKind::TrustCenterProofExpiring => {
+            Some("After that day your Trust Center shows only the framework's name")
+        }
         NotificationEventKind::TrustCenterProofExpired => {
-            Some("Your Trust Center now shows only the framework's name, without \"Compliant\"")
+            Some("Your Trust Center now shows only the framework's name")
         }
         NotificationEventKind::BackupOverdue => {
             Some("On the server, \"docker compose logs backup\" says why")

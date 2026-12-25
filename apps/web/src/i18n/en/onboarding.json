@@ -95,6 +95,26 @@
     "hrSystems": "HR",
     "deviceManagement": "Devices"
   },
+  "start": {
+    "title": "Start with ready drafts",
+    "lede": "Ticked for you from your answers. Change any of it now or later.",
+    "controls": "Controls",
+    "controlsDetail": "Added as one set for your frameworks, owned by you. Change them later.",
+    "policies": "Policies",
+    "policiesDetail": "Drafts with your company details filled in. Nothing is published.",
+    "risks": "Risks",
+    "risksDetail": "Common risks with suggested ratings for you to check.",
+    "vendors": "Vendors",
+    "vendorsDetail": "From the tools you picked, added as proposed.",
+    "selected": "Selected: {{selected}} of {{total}}",
+    "choose": "Choose",
+    "showAll": "Show all {{total}}",
+    "without": "Start without drafts",
+    "loading": "Loading the drafts…",
+    "failed": "Could not load the drafts.",
+    "retry": "Try again",
+    "nothingLeft": "Everything we would suggest is already in your workspace."
+  },
   "team": {
     "title": "Who is setting this up with you?",
     "lede": "People who own controls, policies or evidence. You can skip this and invite them later.",
@@ -121,6 +141,8 @@
     "title": "{{name}} is set up",
     "lede": "Three things get you to your first evidence.",
     "next": "Next steps",
+    "leftovers": "Still in your workspace, though no longer picked",
+    "leftoversDetail": "An earlier try had already added them. Take out what you don't need in its register.",
     "connect": "Connect {{name}}",
     "connectDetail": "Brings in records and runs the first checks.",
     "connectors": "Connect your first tool",
@@ -132,7 +154,13 @@
     "policies": "Start from policy templates",
     "policiesDetail": "The policies your frameworks expect.",
     "policiesAction": "Open",
-    "open": "Open workspace"
+    "open": "Open workspace",
+    "risks": "Check your risks",
+    "risksDetail": "The ratings are suggestions. Set the ones that fit you.",
+    "ownControls": "Look through your controls",
+    "ownControlsDetail": "Hand each one to the person who runs it.",
+    "drafts": "Finish your policy drafts",
+    "draftsDetail": "Fill in what is left, then send them for approval."
   },
   "preview": {
     "caption": "Your workspace, as you answer",
@@ -144,11 +172,13 @@
     "evidence": "Evidence",
     "connectors": "Connectors",
     "people": "People",
-    "controlsReady": "Starter controls ready to adopt"
+    "controlsReady": "Starter controls ready to adopt",
+    "program": "Your program"
   },
   "resume": {
     "title": "Finish setting up",
-    "body": "Company details, frameworks, tools and your team, in one short flow.",
+    "body": "Company details, frameworks, tools, first drafts and your team, in one short flow.",
+    "cutShort": "Setup stopped before everything was added. Continue to add the rest.",
     "start": "Start setup",
     "continue": "Continue setup",
     "hide": "Hide"

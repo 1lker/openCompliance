@@ -566,6 +566,7 @@ function decodeBlockedItem(value: unknown): DsrErasureBlockedItem | null {
     return {
       evidenceClass: requireEnum(row.evidenceClass, EVIDENCE_CLASSES, "blockedItem.evidenceClass"),
       recordId: requireString(row.recordId, "blockedItem.recordId"),
+      documentTitle: typeof row.documentTitle === "string" ? row.documentTitle : null,
       blockers: row.blockers.map(decodeRetentionBlocker),
     };
   } catch {
