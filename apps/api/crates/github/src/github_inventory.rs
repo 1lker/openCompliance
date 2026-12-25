@@ -387,7 +387,8 @@ impl ServerConflict {
 
 /// Records which GitHub the connection's installation is on, or refuses it, recording nothing, when
 /// a [`ServerConflict`] stands against it. Repositories the installation only listed on another
-/// GitHub, with no decision and no result, are forgotten. A key rotated in the inventory was given for
+/// GitHub, with no decision and no result, are forgotten. Results of another GitHub count no more from
+/// here on, before anybody lists the repositories of this one. A key rotated in the inventory was given for
 /// the GitHub used before, so a move to another one goes back to the key in the connection's own
 /// settings.
 pub async fn use_server(
@@ -413,6 +414,13 @@ pub async fn use_server(
     .bind(connection.installation_id().to_string())
     .bind(host)
     .execute(&mut *tx)
+    .await?;
+    crate::github_repositories::note_former_account(
+        &mut tx,
+        workspace,
+        connection.installation_id(),
+        &[],
+    )
     .await?;
     if previous != host {
         use_settings_key(&mut tx, workspace).await?;

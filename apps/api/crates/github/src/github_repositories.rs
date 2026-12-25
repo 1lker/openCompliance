@@ -296,9 +296,10 @@ pub(crate) async fn record_listing(
 /// organization, and its repositories the installation does not list. An installation lists the
 /// repositories of one account, so their owner tells the two apart. A repository of the same account
 /// that is not listed stays, because lost access looks the same. On another GitHub every account is
-/// another one, also under the same name, and leaves even when this one lists nothing. A number
-/// decided here as a repository is this GitHub's, also when it was a former organization's.
-async fn note_former_account(
+/// another one, also under the same name, and leaves even when this one lists nothing, or before
+/// anybody asked it. A number decided here as a repository is this GitHub's: a former organization with
+/// that number leaves as of its last read, so that what is read of the repository later counts.
+pub(crate) async fn note_former_account(
     database: &mut PgConnection,
     workspace: &str,
     installation: NonZeroU64,
@@ -319,8 +320,8 @@ async fn note_former_account(
     .bind(installation.to_string())
     .fetch_one(&mut *database)
     .await?;
-    let former: Vec<String> = sqlx::query_scalar(
-        "SELECT former.repository_id::text FROM github_repositories former
+    let former: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT former.repository_id::text, NULL::timestamptz FROM github_repositories former
          LEFT JOIN github_installation_servers server USING (workspace_id, installation_id)
          LEFT JOIN github_repositories known
            ON (known.workspace_id, known.installation_id, known.repository_id)
@@ -331,7 +332,13 @@ async fn note_former_account(
                     AND former.repository_id::text <> ALL($3)
                     AND lower(split_part(former.full_name, '/', 1)) <> ALL($4) END
          UNION
-         SELECT record.target_id FROM live_connector_heads head
+         SELECT record.target_id,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM github_repositories known
+                    WHERE known.workspace_id = $1 AND known.installation_id = $2::text::numeric
+                      AND known.repository_id::text = record.target_id
+                      AND known.decision IS NOT NULL) THEN max(head.checked_at) END
+         FROM live_connector_heads head
          JOIN connector_check_records record USING (workspace_id, check_id)
          JOIN github_organization_reads read USING (workspace_id, check_id)
          LEFT JOIN github_installation_servers server
@@ -342,16 +349,12 @@ async fn note_former_account(
            AND (COALESCE(server.host, 'github.com') <> $5
                 OR (cardinality($4) > 0 AND lower(record.target_name) <> ALL($4)))
            AND NOT EXISTS (
-               SELECT 1 FROM github_repositories known
-               WHERE known.workspace_id = $1 AND known.installation_id = $2::text::numeric
-                 AND known.repository_id::text = record.target_id
-                 AND known.decision IS NOT NULL)
-           AND NOT EXISTS (
                SELECT 1 FROM live_connector_heads present
                JOIN github_organization_reads by USING (workspace_id, check_id)
                WHERE (present.workspace_id, present.provider, present.target_id)
                      = (head.workspace_id, head.provider, head.target_id)
-                 AND by.installation_id = $2::text::numeric)",
+                 AND by.installation_id = $2::text::numeric)
+         GROUP BY record.target_id",
     )
     .bind(workspace)
     .bind(installation.to_string())
@@ -360,13 +363,62 @@ async fn note_former_account(
     .bind(&host)
     .fetch_all(&mut *database)
     .await?;
+    let mut gone = Vec::new();
+    let mut renumbered = Vec::new();
+    let mut last_read = Vec::new();
+    for (target, read_at) in former {
+        match read_at {
+            Some(read_at) => {
+                renumbered.push(target);
+                last_read.push(read_at);
+            }
+            None => gone.push(target),
+        }
+    }
     crate::checks::note_targets_gone(
         database,
         workspace,
         crate::connector_contract::Provider::Github,
-        &former,
+        &gone,
     )
+    .await?;
+    if renumbered.is_empty() {
+        return Ok(());
+    }
+    // Gone and back in the same moment. A repository out of scope has left already.
+    sqlx::query(
+        "INSERT INTO connector_repositories_left AS known
+             (workspace_id, provider, repository_id, left_at, returned_at)
+         SELECT $1, 'github', former.id, former.read_at, former.read_at
+         FROM unnest($2::text[], $3::timestamptz[]) AS former(id, read_at)
+         ON CONFLICT (workspace_id, provider, repository_id) DO UPDATE
+             SET left_at = EXCLUDED.left_at, left_by_member_id = NULL,
+                 returned_at = EXCLUDED.returned_at, dropped_at = NULL
+             WHERE known.returned_at < EXCLUDED.returned_at",
+    )
+    .bind(workspace)
+    .bind(&renumbered)
+    .bind(&last_read)
+    .execute(&mut *database)
+    .await?;
+    // An open task on one of its failures can be closed without proof, which no run can give.
+    sqlx::query(
+        "INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
+         SELECT $1, record.check_id, 'github', statement_timestamp()
+         FROM connector_check_records record
+         JOIN github_organization_reads read USING (workspace_id, check_id)
+         WHERE record.workspace_id = $1 AND record.target_id = ANY($2)
+           AND read.installation_id <> $3::text::numeric
+           AND EXISTS (SELECT 1 FROM remediation_tasks task
+                       WHERE (task.workspace_id, task.failure_check_id) = ($1, record.check_id))
+         ON CONFLICT (workspace_id, check_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&renumbered)
+    .bind(installation.to_string())
+    .execute(database)
     .await
+    .map(|_| ())
 }
 
 /// Records that a run begun at `started_at` read these repositories and organizations: one of a former

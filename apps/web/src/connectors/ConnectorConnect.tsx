@@ -278,11 +278,20 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
   const [projects, setProjects] = useState<ProjectEdits>(NO_PROJECT_EDITS);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  // Null until somebody folds or unfolds it: it then shows when one of its fields has a value.
+  const [enterpriseOpen, setEnterpriseOpen] = useState<boolean | null>(null);
 
   function setIsOpen(next: boolean) {
     openNow.current = next;
     setIsOpenState(next);
     if (!next) onEditClose?.();
+  }
+
+  /** A refusal may be about a field inside the fold, so a filled one is shown under it. */
+  function refuse(reason: string, changes: readonly ConnectorSettingChange[]) {
+    setError(reason);
+    const isFilled = (field: ConnectorSettingField) => field.source !== "unset" || changes.some((change) => change.key === field.key);
+    if (settings.data?.fields.some((field) => GITHUB_ENTERPRISE_FIELDS.has(field.key) && isFilled(field))) setEnterpriseOpen(true);
   }
 
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
@@ -311,7 +320,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
       if (reloaded && next.refusal) {
         const reason = `${t("connectors.theServerCouldNotStart", { name: label })}: ${refusalText(next.refusal, next.fields)}`;
         if (!openNow.current) toast.failed(reason);
-        else setError(reason);
+        else refuse(reason, changes);
         return;
       }
       setIsOpen(false);
@@ -319,7 +328,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
         : editing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
       onEditSaved?.(changes.map((change) => change.key));
     },
-    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), settings.data?.fields)),
+    onError: (failure, changes) => refuse(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), settings.data?.fields), changes),
   });
 
   const turn = useMutation({
@@ -364,6 +373,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
     setProjects(NO_PROJECT_EDITS);
     setSubmitted(false);
     setError("");
+    setEnterpriseOpen(null);
     openNow.current = true;
     setIsOpenState(true);
   }, [fields]);
@@ -437,7 +447,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
       return;
     }
     if (!current.canSaveSecrets && sent.some((change) => change.value !== null && current.fields.find((field) => field.key === change.key)?.secret)) {
-      setError(t("connectors.theServerHasNoEncryptionSecretSo"));
+      refuse(t("connectors.theServerHasNoEncryptionSecretSo"), sent);
       return;
     }
     setError("");
@@ -614,7 +624,11 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
         )}
         {current.fields.filter((field) => !folded.includes(field)).map(renderField)}
         {folded.length > 0 && (
-          <FoldedRows label={t("connectors.githubEnterprise")} defaultIsOpen={folded.some((field) => field.source !== "unset")}>
+          <FoldedRows
+            label={t("connectors.githubEnterprise")}
+            isOpen={enterpriseOpen ?? folded.some((field) => field.source !== "unset")}
+            onOpenChange={setEnterpriseOpen}
+          >
             <ContentStack>{folded.map(renderField)}</ContentStack>
           </FoldedRows>
         )}

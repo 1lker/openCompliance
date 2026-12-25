@@ -1332,6 +1332,24 @@ pub fn has_address(connection: &Connection) -> bool {
 /// `fields`. A secret goes only to the address it was entered for, so the save must enter it
 /// again or remove it, whether the connector runs or is turned off.
 pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes)
+        .next()
+        .is_some()
+}
+
+/// Whether one of the secrets of [`sends_kept_secret_elsewhere`] is the server's environment's. The
+/// form cannot take it again, so the change belongs in the environment too.
+pub fn sends_environment_secret_elsewhere(
+    fields: &[Current],
+    changes: &[(String, Change)],
+) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes).any(|kept| kept.source == Source::Environment)
+}
+
+fn kept_secrets_sent_elsewhere<'a>(
+    fields: &'a [Current],
+    changes: &'a [(String, Change)],
+) -> impl Iterator<Item = &'a Current> {
     let moved = fields.iter().any(|current| {
         let certificate = PUBLIC_CERTIFICATES.contains(&current.field.key);
         (certificate || ADDRESSES.contains(&current.field.key))
@@ -1345,13 +1363,13 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
                     }
             })
     });
-    moved
-        && fields.iter().any(|current| {
-            current.field.secret
-                && !PUBLIC_CERTIFICATES.contains(&current.field.key)
-                && current.source != Source::Unset
-                && !changes.iter().any(|(key, _)| key == current.field.key)
-        })
+    fields.iter().filter(move |current| {
+        moved
+            && current.field.secret
+            && !PUBLIC_CERTIFICATES.contains(&current.field.key)
+            && current.source != Source::Unset
+            && !changes.iter().any(|(key, _)| key == current.field.key)
+    })
 }
 
 /// Why a save was refused.

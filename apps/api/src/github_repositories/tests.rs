@@ -897,23 +897,26 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         .unwrap();
         drop(database);
         test.verify().await;
-        let left: (bool, bool, bool) = sqlx::query_as(
+        let left: (bool, bool, bool, bool, bool) = sqlx::query_as(
             "SELECT connector_repository_left($1, 'github', $2, 'failed', $4, statement_timestamp()),
                     connector_repository_left($1, 'github', $3, 'failed', $4, statement_timestamp()),
-                    connector_repository_left($1, 'github', $5, 'failed', $4, statement_timestamp())",
+                    connector_repository_left($1, 'github', $5, 'passed', $4, statement_timestamp()),
+                    connector_repository_left($1, 'github', $5, 'passed', $4 + interval '1 microsecond', statement_timestamp()),
+                    connector_repository_unread($1, 'github', $6, NULL)",
         )
         .bind(&test.workspace)
         .bind(&target)
         .bind(WORKER.to_string())
         .bind(now)
         .bind(&chosen)
+        .bind(ORGANIZATION_TWO_FACTOR)
         .fetch_one(&test.pool)
         .await
         .unwrap();
         assert_eq!(
             left,
-            (false, true, false),
-            "the organization, the repository out of scope and the chosen one"
+            (false, true, true, false, false),
+            "the organization, the repository out of scope, the former organization, the chosen repository read since, and no test that waits for the former organization"
         );
     }
 
@@ -957,6 +960,18 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         .unwrap();
         let used = use_server(&test.pool, &connection).await.unwrap();
         assert_eq!(used.is_ok(), conflict.is_none(), "{address}");
+        if address == "https://github.com" {
+            // The address alone ends what the other GitHub brought, before anybody lists repositories.
+            let ended: bool = sqlx::query_scalar(
+                "SELECT connector_repository_left($1, 'github', $2, 'passed', now(), statement_timestamp())",
+            )
+            .bind(&test.workspace)
+            .bind(organization_target("github.example.com", WORKER))
+            .fetch_one(&test.pool)
+            .await
+            .unwrap();
+            assert!(ended, "the organization of the GitHub used before");
+        }
         let listed: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM github_repositories
              WHERE workspace_id = $1 AND installation_id = $2::text::numeric",

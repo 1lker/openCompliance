@@ -275,6 +275,23 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         .collect();
     let replaced = set(authority, "new authority");
     assert!(sends_kept_secret_elsewhere(&saved, &[replaced]));
+    // A secret of the server's environment has no field to enter it in again.
+    let first = [set(authority, "first authority")];
+    assert!(!sends_environment_secret_elsewhere(&saved, &first));
+    let environment: Vec<Current> = github
+        .fields
+        .iter()
+        .map(|field| Current {
+            field,
+            source: if field.key == key {
+                Source::Environment
+            } else {
+                Source::Unset
+            },
+            value: None,
+        })
+        .collect();
+    assert!(sends_environment_secret_elsewhere(&environment, &first));
     assert!(sends_kept_secret_elsewhere(
         &saved,
         &[set(
