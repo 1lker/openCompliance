@@ -12,6 +12,7 @@ import { saveBlob } from "../shared/download";
 import { formatBytes } from "../shared/fileSize";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { useActionToast } from "../ui/feedback";
 import { DateFieldPair } from "../ui/forms/FormSection";
 import { Facts, MachineText } from "../ui/layout";
@@ -76,7 +77,14 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
 
   const counts = isPeriodUsable ? summary.data : undefined;
   const failure = download.error ?? (isPeriodUsable ? summary.error : null);
-  const count = (value: number) => <Text hasTabularNumbers>{formatNumber(value)}</Text>;
+  const figures = (contents: ArchiveSummary) => [
+    { label: t("controls"), amount: subject.kind === "framework" ? contents.controls : 0 },
+    { label: t("exportCheckResults"), amount: contents.checks },
+    { label: t("exportPoliciesInForce"), amount: contents.policies },
+    { label: t("exportStatement"), amount: contents.statements },
+    { label: t("exportRecordsWithoutFile"), amount: contents.records },
+    { label: t("exportTestResults"), amount: contents.tests },
+  ];
   const changePeriod = (change: () => void) => {
     download.reset();
     change();
@@ -154,26 +162,28 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
           <MetadataListItem label={t("exportSize")}><Text hasTabularNumbers>{formatBytes(receipt.size)}</Text></MetadataListItem>
           <MetadataListItem label={t("exportCreated")}><DateText value={receipt.createdAt} withTime /></MetadataListItem>
         </Facts>
-      ) : counts ? (
+      ) : counts && (subject.kind === "framework" || counts.leftOut > 0 || !isEmpty(counts)) ? (
         <Facts placement="peek" hasFigures aria-label={t("exportContents")}>
           {counts.leftOut > 0 && (
             <MetadataListItem label={t("exportLeftOut")}>
-              <Text>{t("exportLeftOutDetail", { amount: formatNumber(counts.leftOut) })}</Text>
+              <Text>
+                {t("exportLeftOutDetail", { amount: formatNumber(counts.leftOut) })}
+                <DescriptionTip title={t("exportLeftOut")} description={t("exportLeftOutWhy")} inline />
+              </Text>
             </MetadataListItem>
           )}
-          {subject.kind === "framework" && <MetadataListItem label={t("controls")}>{count(counts.controls)}</MetadataListItem>}
-          <MetadataListItem label={t("exportFiles")}>
-            <Text hasTabularNumbers>
-              {counts.documents === 0
-                ? formatNumber(0)
-                : t("exportFilesWithSize", { amount: formatNumber(counts.documents), size: formatBytes(counts.documentBytes) })}
-            </Text>
-          </MetadataListItem>
-          <MetadataListItem label={t("exportCheckResults")}>{count(counts.checks)}</MetadataListItem>
-          <MetadataListItem label={t("exportPoliciesInForce")}>{count(counts.policies)}</MetadataListItem>
-          {counts.statements > 0 && <MetadataListItem label={t("exportStatement")}>{count(counts.statements)}</MetadataListItem>}
-          <MetadataListItem label={t("exportRecordsWithoutFile")}>{count(counts.records)}</MetadataListItem>
-          <MetadataListItem label={t("exportTestResults")}>{count(counts.tests)}</MetadataListItem>
+          {counts.documents > 0 && (
+            <MetadataListItem label={t("exportFiles")}>
+              <Text hasTabularNumbers>
+                {t("exportFilesWithSize", { amount: formatNumber(counts.documents), size: formatBytes(counts.documentBytes) })}
+              </Text>
+            </MetadataListItem>
+          )}
+          {figures(counts).filter((figure) => figure.amount > 0).map((figure) => (
+            <MetadataListItem key={figure.label} label={figure.label}>
+              <Text hasTabularNumbers>{formatNumber(figure.amount)}</Text>
+            </MetadataListItem>
+          ))}
         </Facts>
       ) : isPeriodUsable && summary.isPending ? (
         <RegionSkeleton label={t("exportCountingEvidence")} />

@@ -1,9 +1,10 @@
 //! Reads what an archive holds: the controls, the evidence attached to them, the results of their
 //! automated tests and the policies in force, each only as far as the member may open it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_connectors::past_targets::{PastTargets, TargetRun};
 use sqlx::{FromRow, PgConnection};
 
 use super::{Subject, too_large};
@@ -14,7 +15,9 @@ use crate::{
         period::EvidenceWindow,
         policies::{self, SelectedPolicy},
     },
-    checks::{PASS_COUNTS_DAYS, result_counts, result_counts_at, source_gone},
+    checks::{
+        PASS_COUNTS_DAYS, failure_may_be_deleted, result_counts, result_counts_at, source_gone,
+    },
     connector_contract::github::RULE as PULL_REQUESTS,
     control_register::{
         self, PACK_ACTIVE,
@@ -24,6 +27,7 @@ use crate::{
         manual_evidence::ACCEPTING_DECISIONS,
     },
     custom_rules::{cadence_in_force, reported_at},
+    custom_tests::RULE_ID_PREFIX,
     errors::{database_unavailable, invalid},
     evidence_documents::readable_sql,
     handoff_package::package::{PackageDocument, document_path, policy_path},
@@ -79,6 +83,8 @@ pub(super) struct Evidence {
     pub(super) coverage: Option<String>,
     /// When the later failure that replaced the attached pass was found.
     pub(super) replaced_at: Option<DateTime<Utc>>,
+    /// A failure deleted since may have replaced the pass: nothing can tell any more.
+    pub(super) failure_deleted: bool,
     /// The API token of the script that reported the result, for one no connector read.
     pub(super) reported_by: Option<String>,
     /// A person imported the result from a scan file; no connector read it.
@@ -169,6 +175,8 @@ pub(super) enum Lapse {
     SourceStopped,
     TargetLeft,
     PullRequestsUnread,
+    /// An account, repository, subscription or project the test was to read was in no run of it.
+    OthersUnread,
 }
 
 /// The latest result of an automated test: of the whole test without a period, of one target
@@ -187,6 +195,80 @@ pub(super) struct TestResult {
     /// Resources the runs did not test because a member left them out.
     pub(super) left_out: i64,
     pub(super) lapse: Option<Lapse>,
+    #[sqlx(default)]
+    target_id: String,
+    /// When the target ran next after the period, looked up only where results have been deleted.
+    #[sqlx(default)]
+    next_at: Option<DateTime<Utc>>,
+    /// A later result in the period, deleted since, may have replaced this one.
+    #[sqlx(default)]
+    pub(super) later_deleted: bool,
+}
+
+impl TargetRun for TestResult {
+    fn target_id(&self) -> &str {
+        &self.target_id
+    }
+
+    fn checked_at(&self) -> DateTime<Utc> {
+        self.checked_at
+    }
+}
+
+/// A result deleted under the retention rules since that was the latest of its target in the period.
+/// Its record named the target and is gone.
+#[derive(Clone, FromRow)]
+pub(super) struct DeletedResult {
+    /// Both absent for a result deleted before its test was kept.
+    pub(super) provider: Option<String>,
+    pub(super) rule_id: Option<String>,
+    pub(super) title: String,
+    pub(super) checked_at: DateTime<Utc>,
+    /// Until when no later run on its target was known: when one replaced it, or when it was deleted.
+    alone_until: DateTime<Utc>,
+}
+
+impl DeletedResult {
+    /// Whether it can have replaced `result`: of the same test, later, and before the target's next
+    /// run that is still there.
+    fn may_replace(&self, result: &TestResult) -> bool {
+        let is_known = self.rule_id.is_some();
+        self.checked_at > result.checked_at
+            && (!is_known
+                || (self.is_of(&result.provider, &result.rule_id)
+                    && result.next_at.is_none_or(|next| next >= self.alone_until)))
+    }
+
+    fn is_of(&self, provider: &str, rule: &str) -> bool {
+        self.provider.as_deref() == Some(provider) && self.rule_id.as_deref() == Some(rule)
+    }
+}
+
+/// The deleted results of one test that a period's list misses.
+pub(super) struct DeletedResults {
+    pub(super) control_ids: Vec<i64>,
+    /// The one checked last.
+    pub(super) latest: DeletedResult,
+    pub(super) amount: usize,
+}
+
+/// The latest run of a test on a target by the end of the period, also from before it.
+#[derive(FromRow)]
+struct LastRead {
+    provider: String,
+    rule_id: String,
+    target_id: String,
+    checked_at: DateTime<Utc>,
+}
+
+impl TargetRun for LastRead {
+    fn target_id(&self) -> &str {
+        &self.target_id
+    }
+
+    fn checked_at(&self) -> DateTime<Utc> {
+        self.checked_at
+    }
 }
 
 /// A policy that supports a control now, whatever became of its text.
@@ -222,6 +304,7 @@ pub(super) struct Collected {
     pub(super) controls: Vec<Control>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) tests: Vec<TestResult>,
+    pub(super) deleted_tests: Vec<DeletedResults>,
     /// The linked policies' revisions in force, once each; empty when the member may not open them.
     pub(super) policies: Vec<SelectedPolicy>,
     pub(super) policy_links: Vec<PolicyLink>,
@@ -272,7 +355,7 @@ impl Collected {
             .count()
     }
 
-    /// Files, policy texts and the statement named as left out.
+    /// Files, policy texts, the statement and tests with deleted results named as left out.
     pub(super) fn left_out(&self) -> usize {
         let files = self
             .evidence
@@ -286,7 +369,7 @@ impl Collected {
             .map(|link| link.policy_id)
             .collect();
         let statement = !self.statement_links.is_empty() && self.statement.is_none();
-        files + policies.len() + usize::from(statement)
+        files + policies.len() + usize::from(statement) + self.deleted_tests.len()
     }
 
     /// Whether the archive holds a revision of the policy.
@@ -322,8 +405,8 @@ pub(super) async fn collect(
     let controls = controls(connection, member, subject).await?;
     let ids: Vec<i64> = controls.iter().map(|control| control.id).collect();
     let evidence = evidence(connection, member, &ids, window).await?;
-    let tests = match window {
-        None => current_tests(connection, member, &ids).await?,
+    let (tests, deleted_tests) = match window {
+        None => (current_tests(connection, member, &ids).await?, Vec::new()),
         Some(window) => tests_within(connection, member, &ids, window).await?,
     };
     if tests.len() > TEST_ROWS_MAX {
@@ -347,6 +430,7 @@ pub(super) async fn collect(
         controls,
         evidence,
         tests,
+        deleted_tests,
         policies,
         policy_links,
         opens_policies,
@@ -435,6 +519,8 @@ async fn evidence(
                    AND review.decision IN ({ACCEPTING_DECISIONS}))"
     );
     let counted = counted_link_join("link", Some(PERIOD_END));
+    let failure_deleted =
+        failure_may_be_deleted("$1", "link.check_id", "link.checked_at", PERIOD_END);
     let pin_changed = changed_control_revision("pin");
     let query = format!(
         "SELECT found.* FROM (
@@ -447,7 +533,7 @@ async fn evidence(
                     stored.tombstoned_at IS NOT NULL AS deleted, pin.id AS position,
                     CASE WHEN {pin_changed} IS NOT NULL
                          THEN COALESCE(pin.confirmed_control_revision, pin.control_revision) END AS control_revision,
-                    false AS imported
+                    false AS imported, false AS failure_deleted
              FROM control_document_pins pin
              JOIN evidence_documents document
                ON (document.workspace_id, document.id) = (pin.workspace_id, pin.document_id)
@@ -461,7 +547,7 @@ async fn evidence(
                     CASE WHEN {answer_readable} THEN answer.document_reference END,
                     answer.document_id, answer.document_version, stored.file_name, stored.size_bytes,
                     stored.content_digest, NULL, {answer_readable}, stored.tombstoned_at IS NOT NULL,
-                    answer.evidence_request_id, answer.control_revision, false
+                    answer.evidence_request_id, answer.control_revision, false, false
              FROM control_evidence_request_submissions answer
              JOIN evidence_document_versions stored
                ON (stored.workspace_id, stored.document_id, stored.version)
@@ -471,7 +557,7 @@ async fn evidence(
              SELECT 'record', manual.control_id, manual.title, manual.evidence_on, manual.covers_from,
                     manual.covers_to, manual.valid_until, NULL, NULL, NULL, NULL, manual.document_reference,
                     NULL, NULL, NULL, NULL, manual.document_digest, NULL, true, false, manual.id,
-                    manual.control_revision, false
+                    manual.control_revision, false, false
              FROM control_manual_evidence manual
              WHERE manual.workspace_id = $1 AND manual.control_id = ANY($2)
                -- An answer to a request counts once accepted, and one with a file is listed above.
@@ -488,7 +574,8 @@ async fn evidence(
                     receipt.evidence->'selfReported'->>'tokenName', link.check_id,
                     NULL, NULL, NULL, NULL, link.evidence_revision_digest, link.check_id, true,
                     receipt.tombstoned_at IS NOT NULL, link.id, link.control_revision,
-                    COALESCE(record.target_id LIKE 'prowler:%', false)
+                    COALESCE(record.target_id LIKE 'prowler:%', false),
+                    counted.result::text = 'passed' AND {failure_deleted}
              FROM control_evidence_links link
              JOIN review_evidence_receipts receipt
                ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
@@ -502,14 +589,14 @@ async fn evidence(
                     NULL, NULL, NULL, scan.reported_verdict, scan.reported_coverage, NULL, NULL,
                     scan.account_id || ' ' || scan.resource_id,
                     NULL, NULL, NULL, NULL, scan.source_digest, NULL, true, false, scan.id,
-                    scan.control_revision, true
+                    scan.control_revision, true, false
              FROM control_prowler_evidence scan
              WHERE scan.workspace_id = $1 AND scan.control_id = ANY($2)
              UNION ALL
              SELECT 'restore_drill', link.control_id, 'Restore drill', (drill.performed_at AT TIME ZONE 'UTC')::date,
                     NULL, NULL, NULL, CASE WHEN drill.verify_recovery_passed THEN 'passed' ELSE 'failed' END, NULL, NULL, NULL,
                     'backup sha256:' || drill.source_backup_digest,
-                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, link.id, link.control_revision, false
+                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, link.id, link.control_revision, false, false
              FROM control_restore_drill_links link
              JOIN restore_drills drill
                ON (drill.workspace_id, drill.id) = (link.workspace_id, link.restore_drill_id)
@@ -596,35 +683,117 @@ async fn current_tests(
 }
 
 /// The latest result each target of the controls' tests had inside the period, as it was recorded,
-/// and why it did not count any more at the end of the period, by the rule the tests' own page
-/// follows. A target whose latest run found nothing to test has no result.
+/// and why it did not count any more at the end of the period, by the rule the tests' own page and
+/// Trends follow. A target whose latest run found nothing to test has no result. Beside them the
+/// results that would be listed had they not been deleted since.
 async fn tests_within(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
     window: EvidenceWindow,
-) -> Result<Vec<TestResult>, AppError> {
-    /// The end of the period; now while it still runs.
-    const END: &str = "LEAST($4::date::timestamp AT TIME ZONE 'UTC', statement_timestamp())";
-    let rules = control_test_rules("$1", "asked.id", OnDay::TODAY);
+) -> Result<(Vec<TestResult>, Vec<DeletedResults>), AppError> {
+    let workspace = member.workspace_id.as_str();
+    // The end of the period; now while it still runs.
+    let end: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT LEAST($1::date::timestamp AT TIME ZONE 'UTC', statement_timestamp())",
+    )
+    .bind(window.until)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    let named: HashMap<String, Vec<i64>> =
+        sqlx::query_as::<_, (String, Vec<i64>)>(sqlx::AssertSqlSafe(format!(
+            "SELECT own.rule_id, array_agg(asked.id ORDER BY asked.id)
+             FROM unnest($2::bigint[]) asked(id) CROSS JOIN LATERAL ({}) own
+             GROUP BY own.rule_id",
+            control_test_rules("$1", "asked.id", OnDay::TODAY)
+        )))
+        .bind(workspace)
+        .bind(controls)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(database_unavailable)?
+        .into_iter()
+        .collect();
+    let rules: Vec<&str> = named.keys().map(String::as_str).collect();
+    let deleted = deleted_within(connection, workspace, &rules, window, end)
+        .await
+        .map_err(database_unavailable)?;
+    let mut tests = recorded_within(
+        connection,
+        workspace,
+        &rules,
+        window,
+        end,
+        !deleted.is_empty(),
+    )
+    .await
+    .map_err(database_unavailable)?;
+    if tests.len() > TEST_ROWS_MAX {
+        return Err(too_large());
+    }
+    judge_targets(connection, workspace, &mut tests, end)
+        .await
+        .map_err(database_unavailable)?;
+    for test in &mut tests {
+        test.control_ids = named.get(&test.rule_id).cloned().unwrap_or_default();
+        test.later_deleted = deleted.iter().any(|gone| gone.may_replace(test));
+    }
+    let mut by_test: BTreeMap<_, DeletedResults> = BTreeMap::new();
+    for gone in deleted {
+        let known = by_test
+            .entry((gone.rule_id.clone(), gone.provider.clone()))
+            .or_insert_with(|| DeletedResults {
+                control_ids: gone
+                    .rule_id
+                    .as_ref()
+                    .and_then(|rule| named.get(rule))
+                    .cloned()
+                    .unwrap_or_default(),
+                latest: gone.clone(),
+                amount: 0,
+            });
+        known.amount += 1;
+        if gone.checked_at > known.latest.checked_at {
+            known.latest = gone;
+        }
+    }
+    Ok((tests, by_test.into_values().collect()))
+}
+
+/// The latest run on each target of the connector tests `rules` in the period, without those that
+/// found nothing to test. With `with_next`, also when each target ran next.
+async fn recorded_within(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rules: &[&str],
+    window: EvidenceWindow,
+    end: DateTime<Utc>,
+    with_next: bool,
+) -> Result<Vec<TestResult>, sqlx::Error> {
     let counts = result_counts_at(
         "$1",
         "latest.provider",
         "latest.target_id",
         "latest.result",
         "latest.checked_at",
-        END,
+        "$4::timestamptz",
     );
-    let stopped = source_gone("$1", "latest.provider", "latest.checked_at", END);
-    let reported = reported_at("latest.reported_at", &cadence_in_force(END), END);
-    let unread = unread_github_window("$1", END);
+    let stopped = source_gone(
+        "$1",
+        "latest.provider",
+        "latest.checked_at",
+        "$4::timestamptz",
+    );
+    let reported = reported_at(
+        "latest.reported_at",
+        &cadence_in_force("$4::timestamptz"),
+        "$4::timestamptz",
+    );
+    let unread = unread_github_window("$1", "$4::timestamptz");
     let left_out = left_out_of("latest.check_id");
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH named AS MATERIALIZED (
-             SELECT own.rule_id, array_agg(asked.id ORDER BY asked.id) AS control_ids
-             FROM unnest($2::bigint[]) asked(id) CROSS JOIN LATERAL ({rules}) own
-             GROUP BY own.rule_id
-         ), latest AS MATERIALIZED (
+        "WITH latest AS MATERIALIZED (
              SELECT run.*, max(run.checked_at) OVER (PARTITION BY run.rule_id) AS reported_at
              FROM (
                  SELECT DISTINCT ON (record.rule_id, record.provider, record.target_id)
@@ -633,22 +802,22 @@ async fn tests_within(
                         recorded.checked_at, recorded.tombstoned_at
                  FROM connector_check_records record
                  JOIN checks recorded ON (recorded.workspace_id, recorded.id) = (record.workspace_id, record.check_id)
-                 WHERE record.workspace_id = $1 AND record.rule_id IN (SELECT rule_id FROM named)
+                 WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
                    AND record.target_id NOT LIKE 'prowler:%'
                    AND recorded.checked_at >= $3::date::timestamp AT TIME ZONE 'UTC'
-                   AND recorded.checked_at < $4::date::timestamp AT TIME ZONE 'UTC'
+                   AND recorded.checked_at < $4
                  ORDER BY record.rule_id, record.provider, record.target_id, recorded.checked_at DESC, recorded.id DESC
              ) run
          )
          SELECT latest.rule_id, latest.provider, latest.title, latest.result, latest.checked_at,
-                latest.coverage, named.control_ids, {left_out} AS left_out,
+                latest.coverage, latest.target_id, ARRAY[]::bigint[] AS control_ids, {left_out} AS left_out,
                 -- The pull requests of a repository carry its name; the number tells them apart.
                 latest.target_name || CASE WHEN latest.rule_id = $6 AND position('#' IN latest.target_id) > 0
                     THEN '#' || split_part(latest.target_id, '#', 2) ELSE '' END AS target,
                 CASE WHEN NOT {counts} THEN
                          CASE WHEN latest.result <> 'passed' THEN 'target_left'
                               WHEN {stopped} THEN 'source_stopped'
-                              WHEN NOT connector_result_in_time(latest.result, latest.checked_at, {END}, {PASS_COUNTS_DAYS})
+                              WHEN NOT connector_result_in_time(latest.result, latest.checked_at, $4, {PASS_COUNTS_DAYS})
                                   THEN 'too_old'
                               ELSE 'target_left' END
                      WHEN latest.result <> 'passed' THEN NULL
@@ -656,21 +825,133 @@ async fn tests_within(
                                   WHERE (rule.workspace_id, rule.id) = ($1, latest.rule_id) AND NOT {reported})
                          THEN 'too_old'
                      WHEN latest.rule_id = $6 AND {unread} THEN 'pull_requests_unread'
-                END AS lapse
-         FROM latest JOIN named USING (rule_id)
+                END AS lapse,
+                CASE WHEN $7 THEN (
+                    SELECT min(run.checked_at) FROM connector_check_records later
+                    JOIN checks run ON (run.workspace_id, run.id) = (later.workspace_id, later.check_id)
+                    WHERE (later.workspace_id, later.provider, later.rule_id, later.target_id)
+                        = ($1, latest.provider, latest.rule_id, latest.target_id)
+                      AND run.checked_at > latest.checked_at
+                ) END AS next_at
+         FROM latest
          -- Dropped once the latest is chosen: the older result it replaced must not come back.
          WHERE latest.tombstoned_at IS NULL AND latest.result <> 'not_applicable'
          ORDER BY latest.rule_id, latest.provider, target, latest.target_id LIMIT $5"
     )))
-    .bind(&member.workspace_id)
-    .bind(controls)
+    .bind(workspace)
+    .bind(rules)
     .bind(window.from)
-    .bind(window.until)
+    .bind(end)
     .bind((TEST_ROWS_MAX + 1) as i64)
     .bind(PULL_REQUESTS.id)
+    .bind(with_next)
     .fetch_all(connection)
     .await
-    .map_err(database_unavailable)
+}
+
+/// The connector results of `rules` that were their target's latest at the end of the period and
+/// have been deleted since, with those deleted before their test was kept.
+async fn deleted_within(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rules: &[&str],
+    window: EvidenceWindow,
+    end: DateTime<Utc>,
+) -> Result<Vec<DeletedResult>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT gone.provider, gone.rule_id, run.title, run.checked_at,
+                COALESCE(gone.replaced_at, run.tombstoned_at) AS alone_until
+         FROM deleted_connector_results gone
+         JOIN checks run ON (run.workspace_id, run.id) = (gone.workspace_id, gone.check_id)
+         WHERE gone.workspace_id = $1 AND run.tombstoned_at IS NOT NULL
+           AND (gone.rule_id IS NULL OR (gone.provider IS NOT NULL AND gone.rule_id = ANY($2)))
+           AND run.checked_at >= $3::date::timestamp AT TIME ZONE 'UTC' AND run.checked_at < $4
+           AND (gone.replaced_at IS NULL OR gone.replaced_at >= $4)",
+    )
+    .bind(workspace)
+    .bind(rules)
+    .bind(window.from)
+    .bind(end)
+    .fetch_all(connection)
+    .await
+}
+
+/// Says of each result that its AWS account was no longer connected at `end`, and of a pass that its
+/// test had not read everything it was to read by then ([`PastTargets`]).
+async fn judge_targets(
+    connection: &mut PgConnection,
+    workspace: &str,
+    tests: &mut [TestResult],
+    end: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let targets = PastTargets::load(&mut *connection, workspace).await?;
+    for test in tests.iter_mut() {
+        if targets.account_left(&test.provider, test, end) {
+            test.lapse = Some(Lapse::TargetLeft);
+        }
+    }
+    let is_open = |test: &TestResult| {
+        test.result == "passed" && test.lapse.is_none() && !test.rule_id.starts_with(RULE_ID_PREFIX)
+    };
+    let rules: BTreeSet<&str> = tests
+        .iter()
+        .filter(|test| is_open(test))
+        .map(|test| test.rule_id.as_str())
+        .collect();
+    if rules.is_empty() || targets.is_empty() {
+        return Ok(());
+    }
+    let rules: Vec<&str> = rules.into_iter().collect();
+    let read: Vec<LastRead> = sqlx::query_as(
+        "SELECT record.provider, record.rule_id, split_part(record.target_id, '#', 1) AS target_id,
+                max(run.checked_at) AS checked_at
+         FROM connector_check_records record
+         JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
+           AND record.target_id NOT LIKE 'prowler:%'
+           AND run.checked_at < $3 AND run.tombstoned_at IS NULL
+         GROUP BY 1, 2, 3
+         ORDER BY 1, 2",
+    )
+    .bind(workspace)
+    .bind(&rules)
+    .bind(end)
+    .fetch_all(&mut *connection)
+    .await?;
+    let schedule: Vec<LastRead> = sqlx::query_as(
+        "SELECT 'github' AS provider, $3 AS rule_id, repository_id::text AS target_id,
+                max(recorded_at) AS checked_at
+         FROM github_scheduled_check_runs
+         WHERE workspace_id = $1 AND recorded_at < $2 GROUP BY repository_id",
+    )
+    .bind(workspace)
+    .bind(end)
+    .bind(PULL_REQUESTS.id)
+    .fetch_all(connection)
+    .await?;
+    let scheduled: BTreeMap<&str, &LastRead> = schedule
+        .iter()
+        .map(|run| (run.target_id.as_str(), run))
+        .collect();
+    let unread: HashSet<(&str, &str)> = read
+        .chunk_by(|one, other| (&one.provider, &one.rule_id) == (&other.provider, &other.rule_id))
+        .filter_map(|runs| {
+            let first = runs.first()?;
+            let counted: Vec<&LastRead> = runs
+                .iter()
+                .filter(|run| !targets.account_left(&run.provider, *run, end))
+                .collect();
+            targets
+                .leaves_unread(&first.provider, &first.rule_id, &counted, &scheduled, end)
+                .then_some((first.provider.as_str(), first.rule_id.as_str()))
+        })
+        .collect();
+    for test in tests.iter_mut() {
+        if is_open(test) && unread.contains(&(test.provider.as_str(), test.rule_id.as_str())) {
+            test.lapse = Some(Lapse::OthersUnread);
+        }
+    }
+    Ok(())
 }
 
 /// Every policy that supports a control now, linked on either page.

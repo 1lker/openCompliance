@@ -840,8 +840,90 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         assert_eq!(row("emptied").is_some(), emptied, "{days_ago}");
         let stale = row("stale").unwrap();
         assert!(stale.contains(",passed,"), "{stale}");
-        assert_eq!(stale.contains("Did not count any more"), lapsed, "{stale}");
+        assert_eq!(stale.contains("Did not count at"), lapsed, "{stale}");
     }
+
+    // The failure that replaced an attached pass is read as such in both lists, also once its AWS
+    // account has been removed, and what is lost with a deleted one is said.
+    let f = fixture().await;
+    let tested = f.evidenced_control(RULE).await;
+    let account = "111122223333";
+    for (run, status, days_ago) in [("kept", "passed", 30), ("later", "failed", 25)] {
+        f.connector_run(run, RULE, status, days_ago).await;
+    }
+    let (_, review) = call(&f.app, "/api/checks/kept/review", Some(&f.operator), None).await;
+    let link = json!({
+        "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"kept",
+        "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+    });
+    let path = format!("/api/controls/{tested}/evidence-links");
+    let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let execute = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .bind(account)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    execute("UPDATE connector_check_records SET target_id=$2,target_name=$2 WHERE workspace_id=$1")
+        .await;
+    execute("DELETE FROM live_connector_heads WHERE workspace_id=$1 AND $2<>''").await;
+    execute(
+        "INSERT INTO aws_accounts (workspace_id,account_id,name,role_arn,added_by_member_id,added_at,
+                                   removed_by_member_id,removed_at)
+         VALUES ($1,$2,'Synthetic','arn:aws:iam::111122223333:role/synthetic','operator',
+                 statement_timestamp()-interval '60 days','operator',
+                 statement_timestamp()-interval '15 days')",
+    )
+    .await;
+    let lists = async |days_ago| {
+        let zip = f
+            .exported(
+                tested,
+                Some((today - Days::new(60), today - Days::new(days_ago))),
+            )
+            .await;
+        let row = |part: &str| {
+            zip.lines()
+                .find(|line| line.contains(part))
+                .unwrap_or_default()
+                .to_owned()
+        };
+        (
+            row(",Check result,"),
+            row(",aws,111122223333,"),
+            row(",aws,,deleted,"),
+        )
+    };
+    let (attached, test, _) = lists(20).await;
+    assert!(attached.contains(",failed,"), "{attached}");
+    assert!(test.contains(",failed,") && test.ends_with(",0,"), "{test}");
+    let (_, test, _) = lists(10).await;
+    assert!(test.contains("no longer in scope"), "{test}");
+    execute(
+        "INSERT INTO deleted_connector_results (workspace_id,check_id,provider,rule_id)
+         SELECT workspace_id,check_id,provider,rule_id FROM connector_check_records
+         WHERE workspace_id=$1 AND check_id='later' AND $2<>''",
+    )
+    .await;
+    execute(
+        "DELETE FROM connector_check_records WHERE workspace_id=$1 AND check_id='later' AND $2<>''",
+    )
+    .await;
+    execute(
+        "UPDATE checks SET tombstoned_at=statement_timestamp()
+         WHERE workspace_id=$1 AND id='later' AND $2<>''",
+    )
+    .await;
+    let (attached, test, deleted) = lists(20).await;
+    assert!(
+        attached.contains("may have replaced this pass"),
+        "{attached}"
+    );
+    assert!(test.contains("May not be the latest result"), "{test}");
+    assert!(!deleted.is_empty());
 }
 
 /// A custom test somebody maps to a control today did not check it on the days before.

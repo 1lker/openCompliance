@@ -10,7 +10,8 @@ use sqlx::{Postgres, Transaction};
 use super::{
     Subject,
     collect::{
-        Collected, Control, Evidence, Kind, Lapse, Place, TestResult, check_path, policy_file,
+        Collected, Control, DeletedResults, Evidence, Kind, Lapse, Place, TestResult, check_path,
+        policy_file,
     },
     too_large, unavailable,
 };
@@ -34,6 +35,8 @@ const DELETED: &str = "Not included: deleted under the workspace's retention rul
 const NOT_OPEN: &str = "Not included: the person who made this archive may not open it";
 /// Attached check results read from the database at once.
 const RECEIPTS_PER_READ: usize = 500;
+/// The result of a row that stands for results that are gone.
+const DELETED_RESULT: &str = "deleted";
 const NO_FILE: &str = "Recorded without a stored file";
 /// Why a linked policy, or the linked statement, has no text here.
 const NOT_IN_FORCE: &str = "Not included: no approved version in force";
@@ -118,7 +121,10 @@ fn readme(found: &Collected, facts: &Facts<'_>) -> String {
     };
     let tests = if facts.window.is_some() {
         "the latest result each target had inside the period, as it was
-               recorded. The note says when it did not count any more at the end of the period"
+               recorded. A failure from before the period, a target that did not run in it and one
+               whose latest run had nothing to test are not listed. The note says when a result did
+               not count any more at the end of the period, or now while the period runs, and when a
+               later one has been deleted"
     } else {
         "the result each test had when the archive was made, over all its
                targets"
@@ -185,7 +191,7 @@ statements/    {} approved Statement of Applicability
     if left_out > 0 {
         let _ = write!(
             out,
-            "\nNot included: {left_out}. evidence.csv says which and why.\n"
+            "\nNot included: {left_out}. evidence.csv and tests.csv say which and why.\n"
         );
     }
     out.replace('\n', CRLF)
@@ -283,6 +289,13 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
             evidence.dated,
             at.date_naive()
         ));
+    }
+    if evidence.failure_deleted {
+        notes.push(
+            "A later failure of the same test was deleted under the workspace's retention rules. Its \
+             target is not known any more, so it may have replaced this pass"
+                .to_owned(),
+        );
     }
     if let Some(token) = &evidence.reported_by {
         notes.push(format!(
@@ -449,22 +462,56 @@ fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
     Ok(csv.0)
 }
 
-/// Why a result in a period did not count any more on its last day.
-fn lapse_note(test: &TestResult, last_day: NaiveDate) -> String {
-    let Some(lapse) = test.lapse else {
-        return String::new();
+/// The moment a period's results are judged at: its end, or the making of the archive while it runs.
+fn judged_at(facts: &Facts<'_>) -> String {
+    let today = facts.written_at.date_naive();
+    match facts.window.and_then(days) {
+        Some((_, last)) if last < today => format!("at the end of {last}"),
+        _ => "when the archive was made".to_owned(),
+    }
+}
+
+/// Why a result in a period did not count any more at its end, and whether a later one is missing.
+fn test_note(test: &TestResult, judged_at: &str) -> String {
+    let mut notes = Vec::new();
+    if test.later_deleted {
+        notes.push(
+            "May not be the latest result: a later one of this test in the period was deleted under the \
+             workspace's retention rules, and its target is not known any more"
+                .to_owned(),
+        );
+    }
+    if let Some(lapse) = test.lapse {
+        let reason = match lapse {
+            Lapse::TooOld => "no later run had confirmed the pass in time",
+            Lapse::SourceStopped => {
+                "its source had been disconnected, turned off or set up again since"
+            }
+            Lapse::TargetLeft => {
+                "what it was read from was no longer in scope, or not read again since"
+            }
+            Lapse::PullRequestsUnread => "not every pull request had been read",
+            Lapse::OthersUnread => {
+                "the test had not read another account, repository, subscription or project it was to read"
+            }
+        };
+        notes.push(format!("Did not count {judged_at}: {reason}"));
+    }
+    notes.join(". ")
+}
+
+/// What a row for deleted results stands for.
+fn deleted_note(deleted: &DeletedResults) -> String {
+    let whose = if deleted.latest.rule_id.is_some() {
+        "of this test"
+    } else {
+        "of tests that are not known any more, which may be of these controls or of others,"
     };
-    let reason = match lapse {
-        Lapse::TooOld => "no later run had confirmed the pass in time",
-        Lapse::SourceStopped => {
-            "its source had been disconnected, turned off or set up again since"
-        }
-        Lapse::TargetLeft => {
-            "what it was read from was no longer in scope, or not read again since"
-        }
-        Lapse::PullRequestsUnread => "not every pull request had been read",
-    };
-    format!("Did not count any more at the end of {last_day}: {reason}")
+    format!(
+        "Not included: {} latest results of the period {whose} deleted under the workspace's retention \
+         rules. A target whose result was deleted may be missing above. Checked at is the last of them",
+        deleted.amount
+    )
 }
 
 fn tests(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
@@ -480,7 +527,7 @@ fn tests(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
         "Resources left out",
         "Note",
     ])?;
-    let last_day = last_day(facts);
+    let judged_at = judged_at(facts);
     for test in &found.tests {
         let controls: Vec<String> = test.control_ids.iter().map(i64::to_string).collect();
         csv.row(&[
@@ -493,7 +540,25 @@ fn tests(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
             &test.checked_at.to_rfc3339_opts(SecondsFormat::Secs, true),
             test.coverage.as_deref().unwrap_or_default(),
             &test.left_out.to_string(),
-            &lapse_note(test, last_day),
+            &test_note(test, &judged_at),
+        ])?;
+    }
+    for deleted in &found.deleted_tests {
+        let controls: Vec<String> = deleted.control_ids.iter().map(i64::to_string).collect();
+        csv.row(&[
+            &controls.join("; "),
+            &deleted.latest.title,
+            deleted.latest.rule_id.as_deref().unwrap_or_default(),
+            deleted.latest.provider.as_deref().unwrap_or_default(),
+            "",
+            DELETED_RESULT,
+            &deleted
+                .latest
+                .checked_at
+                .to_rfc3339_opts(SecondsFormat::Secs, true),
+            "",
+            "",
+            &deleted_note(deleted),
         ])?;
     }
     Ok(csv.0)

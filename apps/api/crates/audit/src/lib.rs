@@ -23,7 +23,7 @@ pub mod workspace_export_jobs;
 
 use open_compliance_connectors::{checks, connector_contract, test_settings, test_title_search};
 use open_compliance_controls::{
-    check_basis, check_review, check_review_store, control_register, custom_rules,
+    check_basis, check_review, check_review_store, control_register, custom_rules, custom_tests,
     evidence_documents, external_findings, framework_packs, new_hires, offboarding,
 };
 use open_compliance_core::{
