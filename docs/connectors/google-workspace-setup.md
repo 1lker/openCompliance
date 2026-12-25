@@ -117,7 +117,7 @@ Use the same project and overlay files when starting the deployment. Add any dat
 
 ## Opt-in Alert Center service-account setup (domain-wide delegation)
 
-Google's [Alert Center API](https://developers.google.com/workspace/admin/alertcenter/guides/prerequisites) requires a Google Cloud service account with domain-wide delegation impersonating a Workspace administrator who has Alert Center view privilege. This configuration is opt-in: when both settings below are omitted, only `google-workspace.alert-center-alerts-triaged` records insufficient evidence (`missing_permission`), while the other Google Workspace checks and connection health continue unchanged.
+Google's [Alert Center API](https://developers.google.com/workspace/admin/alertcenter/guides/auth) requires a Google Cloud service account with domain-wide delegation impersonating a Workspace administrator who has Alert Center view privilege. This configuration is opt-in: when both settings below are omitted, only `google-workspace.alert-center-alerts-triaged` records insufficient evidence (`missing_permission`), while the other Google Workspace checks and connection health continue unchanged.
 
 1. In your organization-owned Google Cloud project, enable the **Google Workspace Alert Center API** (`alertcenter.googleapis.com`).
 2. Create a dedicated service account with no Google Cloud IAM roles and download its JSON key file. Mount the key file read-only for the app container's UID 10001; it is read per run and wiped from memory after signing.

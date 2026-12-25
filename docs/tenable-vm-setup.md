@@ -61,7 +61,7 @@ Store the Tenable VM access key and secret key in two separate regular server-si
 ### Secret hygiene guarantee
 
 - Open Compliance reads both files fresh on every run via `secret_file::read` (`O_NOFOLLOW | O_NONBLOCK`, regular file `<= 64 KiB`), formats `X-ApiKeys: accessKey=<access>; secretKey=<secret>` inside a sensitive `RedactedHeaderToken`, and wipes secret bytes with volatile writes on drop.
-- Neither key nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles.
+- Neither key nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 ### Deployment settings
 

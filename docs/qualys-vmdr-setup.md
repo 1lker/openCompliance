@@ -71,7 +71,7 @@ Store the Qualys `Reader` API username and password in two separate regular serv
 ### Secret hygiene guarantee
 
 - Open Compliance reads both files fresh on every run via `secret_file::read` (`O_NOFOLLOW | O_NONBLOCK`, regular file `<= 64 KiB`), validates no `:` in username and no CR/LF/NUL in either credential, encodes `Authorization: Basic ...` into a sensitive `RedactedHeaderToken`, and immediately wipes intermediate strings and buffers with volatile writes.
-- Neither credential nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles.
+- Neither credential nor either host filesystem path is ever logged, printed in `Debug`, returned in HTTP responses, stored in PostgreSQL, or written to `SetupCheck`, `Receipt`, or exported portable check bundles. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 ### Deployment settings
 

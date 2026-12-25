@@ -75,7 +75,7 @@ Store only the Snyk Service Account API token in a regular server-side file outs
 ### Secret hygiene guarantee
 
 - Open Compliance opens `OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE` non-blocking without following symlinks (`O_NOFOLLOW`), verifies via `fstat` that it is a regular file of at most **64 KiB**, reads the token fresh at the start of every run (so rotating the file requires no server restart), marks the `Authorization` header sensitive, and wipes in-memory token bytes with volatile writes on drop.
-- Neither the token nor the host filesystem path is ever sent to browsers, stored in PostgreSQL, written to server logs, returned in HTTP API responses, or included in check observations, run receipts, or portable exports.
+- Neither the token nor the host filesystem path is ever sent to browsers, stored in PostgreSQL, written to server logs, returned in HTTP API responses, or included in check observations, run receipts, or portable exports. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 ### Deployment settings
 
@@ -102,7 +102,7 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
 ### Schedule, disconnect, and reconnect
 
 - **Manual runs:** Choose **Run now** / **Run again** on **Snyk** (`POST /api/connectors/snyk/runs`, returning `202 Accepted`). Overlapping runs return `409 snyk_run_in_progress`; runs on a paused restored installation return `409 collection_paused`.
-- **Scheduled runs:** No scheduled run starts until an operator enables a schedule on **Snyk** (`POST /api/connectors/snyk/schedule`, interval `1` to `168` hours, UTC).
+- **Scheduled runs:** Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables one on **Snyk** (`POST /api/connectors/snyk/schedule`, interval `1` to `168` hours, UTC).
 - **Disconnect and reconnect:** Disconnecting Snyk in **Connectors** (`POST /api/connectors/inventory/snyk/disconnect`) or from the **Snyk** page menu immediately blocks manual runs (`409 connector_disconnected`), stops scheduled runs, and blocks schedule enablement while preserving all historical `snyk_runs`, recorded checks, receipts, and synced vulnerabilities register rows. Reconnecting (`POST /api/connectors/inventory/snyk/reconnect`) allows runs and scheduling again without changing server environment variables.
 
 ## Configure operator test settings
