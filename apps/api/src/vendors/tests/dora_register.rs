@@ -121,7 +121,7 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     // One row for each country of provision; the reference is no formula.
     for country in ["DE", "IE"] {
         let row = format!(
-            "'=MSA-1,,5493001KJTIIGC8Y1R12,LEI,,S19 Cloud services: SaaS,2025-02-01,9999-12-31,,90,90,IE,{country},Yes,IE,,,Full reliance"
+            "'=MSA-1,,5493001KJTIIGC8Y1R12,LEI,,S19,2025-02-01,9999-12-31,,90,90,IE,{country},Yes,IE,,,Full reliance"
         );
         assert_eq!(own.matches(&row).count(), 1, "{country}");
     }

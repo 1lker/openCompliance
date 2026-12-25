@@ -54,7 +54,10 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ("0020", "Name of the financial entity"),
             ("0030", "Country of the financial entity"),
             ("0040", "Type of financial entity"),
-            ("0050", "Hierarchy of the financial entity within the group"),
+            (
+                "0050",
+                "Hierarchy of the financial entity within the group (where applicable)",
+            ),
             (
                 "0060",
                 "LEI of the direct parent undertaking of the financial entity",
@@ -63,7 +66,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ("0080", "Date of integration in the register of information"),
             ("0090", "Date of deletion in the register of information"),
             ("0100", "Currency"),
-            ("0110", "Value of total assets"),
+            ("0110", "Value of total assets of the financial entity"),
         ],
         fill: None,
     },
@@ -233,7 +236,10 @@ pub(super) const TEMPLATES: [Template; 15] = [
                 "0030",
                 "Additional identification code of ICT third-party service provider",
             ),
-            ("0040", "Type of additional identification code"),
+            (
+                "0040",
+                "Type of additional identification code to identify the ICT third-party service provider",
+            ),
             ("0050", "Legal name of the ICT third-party service provider"),
             (
                 "0060",
@@ -293,7 +299,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
         code: "B_06.01",
         name: "Functions identification",
         columns: &[
-            ("0010", "Function identifier"),
+            ("0010", "Function Identifier"),
             ("0020", "Licenced activity"),
             ("0030", "Function name"),
             ("0040", "LEI of the financial entity"),
@@ -345,10 +351,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
                 "0110",
                 "Are there alternative ICT third-party service providers identified?",
             ),
-            (
-                "0120",
-                "Identification of alternative ICT third-party service provider",
-            ),
+            ("0120", "Identification of alternative ICT TPP"),
         ],
         fill: None,
     },
@@ -356,10 +359,10 @@ pub(super) const TEMPLATES: [Template; 15] = [
         code: "B_99.01",
         name: "Definitions from entities making use of the ICT services",
         columns: &[
-            ("C0010", "Column code"),
-            ("C0020", "Column name"),
+            ("C0010", "Column Code"),
+            ("C0020", "Column Name"),
             ("C0030", "Option"),
-            ("C0040", "Description or internal definition of the option"),
+            ("C0040", "Description/Internal definition of the option"),
         ],
         fill: None,
     },
@@ -474,29 +477,29 @@ fn reliance(level: IctReliance) -> &'static str {
     }
 }
 
-/// The code of the service with its name in Annex III.
+/// The identifier of the service in Annex III, which the instructions want without its name.
 fn service(kind: IctServiceType) -> &'static str {
     use IctServiceType as Service;
     match kind {
-        Service::S01 => "S01 ICT project management",
-        Service::S02 => "S02 ICT Development",
-        Service::S03 => "S03 ICT help desk and first level support",
-        Service::S04 => "S04 ICT security management services",
-        Service::S05 => "S05 Provision of data",
-        Service::S06 => "S06 Data analysis",
-        Service::S07 => "S07 ICT, facilities and hosting services (excluding Cloud services)",
-        Service::S08 => "S08 Computation",
-        Service::S09 => "S09 Non-Cloud Data storage",
-        Service::S10 => "S10 Telecom carrier",
-        Service::S11 => "S11 Network infrastructure",
-        Service::S12 => "S12 Hardware and physical devices",
-        Service::S13 => "S13 Software licencing (excluding SaaS)",
-        Service::S14 => "S14 ICT operation management (including maintenance)",
-        Service::S15 => "S15 ICT Consulting",
-        Service::S16 => "S16 ICT Risk management",
-        Service::S17 => "S17 Cloud services: IaaS",
-        Service::S18 => "S18 Cloud services: PaaS",
-        Service::S19 => "S19 Cloud services: SaaS",
+        Service::S01 => "S01",
+        Service::S02 => "S02",
+        Service::S03 => "S03",
+        Service::S04 => "S04",
+        Service::S05 => "S05",
+        Service::S06 => "S06",
+        Service::S07 => "S07",
+        Service::S08 => "S08",
+        Service::S09 => "S09",
+        Service::S10 => "S10",
+        Service::S11 => "S11",
+        Service::S12 => "S12",
+        Service::S13 => "S13",
+        Service::S14 => "S14",
+        Service::S15 => "S15",
+        Service::S16 => "S16",
+        Service::S17 => "S17",
+        Service::S18 => "S18",
+        Service::S19 => "S19",
     }
 }
 
