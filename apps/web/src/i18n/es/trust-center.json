@@ -46,9 +46,6 @@
     "record": "Constancia de aceptación",
     "last": ", última vez",
     "title": "Solicitudes de acceso",
-    "waiting_one": "{{number}} en espera",
-    "waiting_many": "{{number}} en espera",
-    "waiting_other": "{{number}} en espera",
     "loading": "Cargando solicitudes de acceso",
     "failed": "No se pudieron cargar las solicitudes de acceso",
     "empty": "Aún no hay solicitudes",
@@ -80,7 +77,7 @@
     "kept_one": "{{number}} solicitud más sin confirmar espera a que decida sobre otras.",
     "kept_many": "{{number}} solicitudes más sin confirmar esperan a que decida sobre otras.",
     "kept_other": "{{number}} solicitudes más sin confirmar esperan a que decida sobre otras.",
-    "keptFull": "{{number}} solicitudes sin confirmar esperan y las más antiguas se eliminan.",
+    "keptFull": "{{number}} solicitudes más sin confirmar esperan y las más antiguas se eliminan.",
     "unconfirmed": "Dirección sin confirmar",
     "declineNote": "Nota del equipo: {{note}}"
   },

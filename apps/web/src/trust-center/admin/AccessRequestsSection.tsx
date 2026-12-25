@@ -252,28 +252,28 @@ export default function AccessRequestsSection({
       />
     ),
   }];
+  // The tab above already says how many wait.
+  const declineAll = waiting.length > 1 ? (
+    <MoreMenu
+      label={t("requests.moreAll")}
+      alignment="end"
+      items={[{
+        label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
+        variant: "destructive",
+        isDisabled: busy,
+        onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
+      }]}
+    />
+  ) : undefined;
   return (
     <Region
       title={t("requests.title")}
       isTitleHidden
-      meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
-      actions={waiting.length > 1 ? (
-        <MoreMenu
-          label={t("requests.moreAll")}
-          alignment="end"
-          items={[{
-            label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
-            variant: "destructive",
-            isDisabled: busy,
-            onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
-          }]}
-        />
-      ) : undefined}
     >
       {refreshFailed && (
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
       )}
-      {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
+      {(requests?.length || search.q) ? <FilterBar committedSearch={search.q} endContent={declineAll}>{search.input}</FilterBar> : null}
       {keptCount > 0 && <Text color="secondary">{t(keptCount < KEPT_REQUESTS_MAX ? "requests.kept" : "requests.keptFull", { count: keptCount, number: formatCount(keptCount) })}</Text>}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />

@@ -46,8 +46,6 @@
     "record": "Record of acceptance",
     "last": ", last",
     "title": "Access requests",
-    "waiting_one": "{{number}} waiting",
-    "waiting_other": "{{number}} waiting",
     "loading": "Loading access requests",
     "failed": "Could not load access requests",
     "empty": "No requests yet",
@@ -77,7 +75,7 @@
     "columnAccess": "Access",
     "kept_one": "{{number}} more unconfirmed request waits until you decide on others.",
     "kept_other": "{{number}} more unconfirmed requests wait until you decide on others.",
-    "keptFull": "{{number}} unconfirmed requests wait, and older ones are being dropped.",
+    "keptFull": "{{number}} more unconfirmed requests wait, and older ones are being dropped.",
     "unconfirmed": "Address not confirmed",
     "declineNote": "Team note: {{note}}"
   },
