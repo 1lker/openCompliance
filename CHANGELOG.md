@@ -29,6 +29,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- Evidence screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
