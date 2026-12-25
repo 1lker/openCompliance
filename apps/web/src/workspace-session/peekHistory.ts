@@ -142,14 +142,18 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
 }
 
 /**
- * A framework's list of what is missing is left when one of its requirements opens (`missing` leaves the address), so
- * the requirement's own list search is that list without `missing`. Any other search comes back as it is.
+ * The list a peek opened from, as the peek's own address names it. Opening a requirement from a framework's list of what
+ * is missing drops `missing`, and `period` too, because a requirement is judged today. Any other list, or a control
+ * opened over that same list, comes back as it is.
  */
-export function withoutMissingList(canonicalSearch: string): string {
-  const params = new URLSearchParams(canonicalSearch);
-  if (parseView(canonicalSearch) !== "frameworks" || !params.has("missing") || params.has("requirement")) return canonicalSearch;
-  params.delete("missing");
-  return canonicalViewSearch(`?${params.toString()}`);
+export function listSearchAsPeekNamesIt(canonicalListSearch: string, canonicalPeekSearch: string): string {
+  const list = new URLSearchParams(canonicalListSearch);
+  const peek = new URLSearchParams(canonicalPeekSearch);
+  if (parseView(canonicalListSearch) !== "frameworks" || !list.has("missing") || list.has("requirement")) return canonicalListSearch;
+  if (!peek.has("requirement") || peek.has("missing")) return canonicalListSearch;
+  list.delete("missing");
+  if (!peek.has("period")) list.delete("period");
+  return canonicalViewSearch(`?${list.toString()}`);
 }
 
 /**
