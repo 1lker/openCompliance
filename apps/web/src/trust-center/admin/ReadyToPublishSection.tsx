@@ -7,9 +7,13 @@ import { Region } from "../../ui/Region";
 import { SetupStageText } from "../../ui/status/SetupStageText";
 import type { TrustCenterOverview } from "../types";
 
-export type ReadyStep = "summary" | "document" | "contact" | "privacy";
+/** The heading a Trust Center starts with (`DEFAULT_TITLE` on the server). It does not say whose page it is. */
+const STARTING_HEADING = "Trust Center";
+
+export type ReadyStep = "heading" | "summary" | "document" | "contact" | "privacy";
 
 const steps: { key: ReadyStep; title: string; action?: string }[] = [
+  { key: "heading", title: "ready.heading", action: "ready.editHeading" },
   { key: "summary", title: "ready.summary", action: "ready.addSummary" },
   { key: "document", title: "ready.document", action: "ready.viewDocuments" },
   { key: "contact", title: "ready.email", action: "ready.addEmail" },
@@ -19,6 +23,7 @@ const steps: { key: ReadyStep; title: string; action?: string }[] = [
 /** Which of the steps a visitor needs before the page is worth sharing are done. */
 export function readySteps(overview: TrustCenterOverview): Record<ReadyStep, boolean> {
   return {
+    heading: overview.settings.title.trim() !== STARTING_HEADING,
     summary: Boolean(overview.settings.summary?.trim()),
     document: overview.documents.some((doc) => doc.status === "published"),
     contact: Boolean(overview.settings.contactEmail),

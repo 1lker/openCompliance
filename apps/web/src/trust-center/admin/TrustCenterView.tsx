@@ -620,7 +620,7 @@ export default function TrustCenterView({
     toast.clearFailures();
     if (step === "document") {
       onNavigateSearch(trustCenterSearch({ section: "documents" }));
-    } else if (step === "summary") {
+    } else if (step === "heading" || step === "summary") {
       openSettings();
     } else {
       setContactError("");
