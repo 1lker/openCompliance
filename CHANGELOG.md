@@ -47,6 +47,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reaches the team, marked **Address not confirmed**. In the API, the answer to a document request says so in
   `confirmByEmail`, and a request in `emailConfirmedAt`. Migration `0688_trust_center_request_confirmation`
   ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)).
+- An approval of a GitHub or GitLab emergency change after its merge now reads "approval by X, recorded by member Y"
+  in the evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
+  link to the comment or ticket where the approval was given. No result changes
+  ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
