@@ -1315,7 +1315,7 @@
     "undoDeparture": "Undo departure",
     "question": "Undo the departure of {{name}}?",
     "consequence": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again.",
-    "consequenceWithMembership": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again. Their app membership opens again as {{role}}, and they own the same risks and remediation tasks, except those somebody else took over. API tokens and assistant connections that have not expired work again. Places on audits, assigned reviews and notification choices do not come back. Send them a new sign-in link under Members to sign in.",
+    "consequenceWithMembership": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again. Their app membership opens again as {{role}}, and they own the same risks and remediation tasks, except those somebody else took over. API tokens, assistant connections, places on audits, assigned reviews and notification choices do not come back. Send them a new sign-in link under Members to sign in.",
     "consequenceMembershipStays": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again. Their app membership stays closed. Add them under Members if they need access.",
     "emailTaken": "Somebody else in People has this email now. Correct one of the two first.",
     "memberExists": "Another member has this email now. Change it under Members first.",

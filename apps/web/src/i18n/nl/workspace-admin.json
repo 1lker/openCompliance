@@ -1551,6 +1551,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "De eigenaar van een hersteltaak voor een externe bevinding leest in de taak, tot die wordt gesloten, het toepassingsgebied, de ernst en de samenvatting van het laatste rapport.",
     "task": {
       "repeat": {
         "none": "Geen herhaling",

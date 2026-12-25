@@ -301,6 +301,50 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     )
     .await;
     seed::report(&pool, &workspace, &retested, 2, "tomas-novak", "resolved").await;
+    // A confirmed finding nobody has fixed yet does not ask its tester for a retest, whatever a retest
+    // before the fix said.
+    let unfixed = seed::finding(&pool, &workspace, "tomas-novak", "Verbose error pages").await;
+    seed::report(
+        &pool,
+        &workspace,
+        &unfixed,
+        1,
+        "tomas-novak",
+        "finding_confirmed",
+    )
+    .await;
+    seed::report(
+        &pool,
+        &workspace,
+        &unfixed,
+        2,
+        "tomas-novak",
+        "inconclusive",
+    )
+    .await;
+    // A verified fix asks for one, also when it was verified before the report that confirms the finding.
+    let fixed = seed::finding(&pool, &workspace, "tomas-novak", "Open redirect").await;
+    seed::report(
+        &pool,
+        &workspace,
+        &fixed,
+        1,
+        "tomas-novak",
+        "finding_confirmed",
+    )
+    .await;
+    seed::verified_fix(&pool, &workspace, &fixed).await;
+    let fixed_early = seed::finding(&pool, &workspace, "tomas-novak", "Weak session ID").await;
+    seed::verified_fix(&pool, &workspace, &fixed_early).await;
+    seed::report(
+        &pool,
+        &workspace,
+        &fixed_early,
+        1,
+        "tomas-novak",
+        "finding_confirmed",
+    )
+    .await;
     seed::finding(
         &pool,
         &workspace,
@@ -354,14 +398,34 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     assert!(since_at.starts_with(&behind(today, 30).to_string()));
     assert_eq!(waiting["primaryAction"], "decide_exception");
     let (_, body) = call(&app, MY_WORK, Some(&tomas), None).await;
+    let mut asked: Vec<_> = body["groups"]["noDate"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["title"].as_str().unwrap(),
+                item["primaryAction"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    asked.sort_unstable();
     assert_eq!(
-        flat(&body),
-        [entry("noDate", "finding", "Public bucket listing")]
+        asked,
+        [
+            ("Open redirect", "record_retest"),
+            ("Public bucket listing", "record_report"),
+            ("Weak session ID", "record_retest"),
+        ]
     );
-    assert_eq!(
-        body["groups"]["noDate"]["items"][0]["primaryAction"],
-        "record_report"
-    );
+    assert_eq!(flat(&body).len(), asked.len());
+    // Everyone's work names each finding once.
+    let everyone = format!("{MY_WORK}?scope=everyone");
+    let (_, body) = call(&app, &everyone, Some(&priya), None).await;
+    let unfixed_items = flat(&body)
+        .into_iter()
+        .filter(|(_, _, title)| title == "Verbose error pages");
+    assert_eq!(unfixed_items.count(), 1);
     let (_, body) = call(&app, MY_WORK, Some(&sofia), None).await;
     assert_eq!(
         flat(&body),

@@ -780,6 +780,7 @@
     "auditRequestMessage": "Nachricht zur Prüfungsanfrage",
     "auditCompleted": "Prüfung abgeschlossen",
     "trustCenterProofExpiring": "Trust-Center-Beleg läuft bald ab",
+    "backupOverdue": "Nächtliche Sicherung überfällig",
     "trustCenterProofExpired": "Trust-Center-Beleg abgelaufen",
     "commentReply": "Antwort auf einen Kommentar",
     "requestedTaskFinished": "Angeforderte Aufgabe erledigt"
@@ -790,6 +791,8 @@
     "unavailable": "Diese Benachrichtigung ist nicht mehr verfügbar.",
     "resizePane": "Größe des Benachrichtigungsbereichs ändern",
     "openRecord": "Datensatz öffnen",
+    "openBackupGuide": "Anleitung zur Sicherung öffnen",
+    "backupCommand": "Für den Grund auf dem Server ausführen",
     "viewFailedChecks": "Fehlgeschlagene Prüfungen anzeigen",
     "viewChecks": "Prüfungen anzeigen",
     "searchLoaded": "Geladene Benachrichtigungen durchsuchen",

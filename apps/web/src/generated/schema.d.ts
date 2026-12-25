@@ -18354,7 +18354,11 @@ export interface components {
         };
         AnthropicConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has an Anthropic organization configured. */
+            /**
+             * @description Whether this workspace has an Anthropic organization configured: in the deployment settings
+             *     or, on a server that hosts several workspaces, with the organization ID and Admin API key
+             *     it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -22265,7 +22269,10 @@ export interface components {
         };
         ClerkConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Clerk instance configured. */
+            /**
+             * @description Whether this workspace has a Clerk instance configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the instance ID and secret key it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -27206,7 +27213,10 @@ export interface components {
         };
         DopplerConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Doppler workplace configured. */
+            /**
+             * @description Whether this workspace has a Doppler workplace configured: in the deployment settings or,
+             *     on a server that hosts several workspaces, with the workplace ID and tokens it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -33244,18 +33254,33 @@ export interface components {
             title: string;
         };
         IsmsGap: {
-            detail: string;
+            /**
+             * Format: date
+             * @description The day an overdue treatment item was due; null on every other gap.
+             */
+            dueOn: string | null;
             id: string;
             kind: components["schemas"]["IsmsGapKind"];
+            /** @description The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap. */
+            parentTitle: string | null;
+            reason: components["schemas"]["IsmsGapReason"];
             referenceCode: string | null;
+            /** @description Every requirement the gap holds back, in pack order; empty for a risk or a treatment item. */
+            requirements: string[];
             secondaryId?: string | null;
             severity: components["schemas"]["IsmsGapSeverity"];
             targetId: string;
             targetKind: string;
+            /** @description The evidence item, check, control, policy, risk or treatment item the gap is about. */
             title: string;
         };
         /** @enum {string} */
         IsmsGapKind: "annex_a_unlinked" | "annex_a_evidence_not_defined" | "annex_a_evidence_missing_or_stale" | "annex_a_check_failed" | "required_policy_not_in_force" | "risk_no_treatment" | "risk_accepted_unapproved" | "treatment_item_overdue";
+        /**
+         * @description Why the record is a gap; the interface words it in the reader's language.
+         * @enum {string}
+         */
+        IsmsGapReason: "no_control_mapped" | "evidence_item_missing" | "evidence_item_stale" | "evidence_not_defined" | "evidence_never_provided" | "evidence_stale" | "evidence_not_collected" | "check_failed" | "check_insufficient_evidence" | "check_not_reported" | "control_not_adopted" | "no_policy_linked" | "policy_not_in_force" | "no_treatment" | "acceptance_not_proposed" | "acceptance_pending" | "acceptance_rejected" | "acceptance_withdrawn" | "acceptance_lapsed" | "acceptance_superseded" | "acceptance_review_due" | "treatment_item_overdue";
         /** @enum {string} */
         IsmsGapSeverity: "high" | "medium";
         IsmsObjective: {
@@ -34877,7 +34902,8 @@ export interface components {
             decidedAt: string;
             decidedBy: components["schemas"]["PersonRef"];
             name: string;
-            reason: string;
+            /** @description Absent beside a redacted copy of the check, because it can repeat what the copy masks. */
+            reason?: string | null;
             region: string;
             /** @description The product it belongs to, such as RDS. */
             service: string;
@@ -38750,7 +38776,11 @@ export interface components {
         };
         OpenaiConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has an OpenAI organization configured. */
+            /**
+             * @description Whether this workspace has an OpenAI organization configured: in the deployment settings
+             *     or, on a server that hosts several workspaces, with the organization ID and admin key it
+             *     saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -42042,9 +42072,10 @@ export interface components {
             profile: components["schemas"]["ProgramProfile"] | null;
         };
         /**
-         * @description The framework an event is about, named as it was then, or the person, by the name they have now.
+         * @description The framework an event is about, named as it was then, or the person or asset, by the name they have now.
          *     The three names can be people's names, which AI assistants never receive. A person has none for a
-         *     reader who may not open People, or once they were erased.
+         *     reader who may not open People, or once they were erased; an asset has none for a reader who may not
+         *     open Assets, or once it was deleted.
          */
         ProgramRecord: {
             currentName: string | null;
@@ -44297,6 +44328,7 @@ export interface components {
             dueReason?: string | null;
             /** Format: date-time */
             failedAt: string;
+            findingDetail?: components["schemas"]["TaskFinding"] | null;
             fixDocument?: components["schemas"]["FixDocument"] | null;
             /**
              * Format: date-time
@@ -49824,6 +49856,20 @@ export interface components {
          * @enum {string}
          */
         TaskCheckResult: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /**
+         * @description The external finding a task names, as its assignee reads it on the task. It holds no report
+         *     file and no reference to one: those stay on the finding.
+         */
+        TaskFinding: {
+            /**
+             * Format: date
+             * @description The day of the assessment the newest report describes; absent before the first one.
+             */
+            assessedOn: string | null;
+            /** @description The summary of the newest report; absent before the first one. */
+            reportSummary: string | null;
+            scope: string;
+        };
         TaskObservation: {
             detail: string;
             label: string;
