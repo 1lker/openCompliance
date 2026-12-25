@@ -293,21 +293,23 @@ pub(crate) async fn send_back(
     .await
     .map_err(Error::InputStorage)?;
     let task = task(tx, workspace, id).await?;
-    if let (Some(owner), Some(fixed_at)) = (&task.owner, fixed_at) {
-        notices::returned(
-            tx,
-            Change {
-                workspace,
-                actor: Some(&member.member_id),
-                kind: "remediation_task",
-                id: &task.id,
-                title: &task.title,
-                link: &format!("/my-work?peek=remediation_task%3A{id}"),
-            },
-            &fixed_at.timestamp_micros().to_string(),
-            &owner.id,
-        )
-        .await?;
+    if let Some(fixed_at) = fixed_at {
+        let link = format!("/my-work?peek=remediation_task%3A{id}");
+        let change = Change {
+            workspace,
+            actor: Some(&member.member_id),
+            kind: "remediation_task",
+            id: &task.id,
+            title: &task.title,
+            link: &link,
+        };
+        let occurrence = fixed_at.timestamp_micros().to_string();
+        match &task.owner {
+            Some(owner) if !task.unowned => {
+                notices::returned(tx, change, &occurrence, &owner.id).await?;
+            }
+            _ => notices::returned_unassigned(tx, change, &occurrence).await?,
+        }
     }
     Ok(task)
 }

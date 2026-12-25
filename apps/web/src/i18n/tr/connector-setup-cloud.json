@@ -52,7 +52,7 @@
   "render": {
     "createKey": "Render Dashboard’da Account Settings > API Keys > Create API key yolunu izleyin. Anahtara bir ad verin ve çalışma alanınızı seçin.",
     "openApiKeys": "API anahtarlarını aç",
-    "permissions": "Clear all'u seçin, sonra yalnızca bu satırlara Read verin. Read only hazır ayarını asla seçmeyin: sırları okuyabilir.",
+    "permissions": "Clear all'u seçin, sonra yalnızca bu satırlara Read verin. Read only hazır ayarını asla seçmeyin: sırları okuyabilir. Workspaces satırı webhook imzalama sırlarını da okuyabilir; biz bunları asla okumayız.",
     "plan": "Audit logs satırını yalnızca Pro, Scale veya Enterprise planında Admin rolünüz varsa seçin. Hobby planında bu satırı atlayın. Generate API key düğmesine basıp anahtarı hemen kopyalayın. Render anahtarın tamamını yalnızca bir kez gösterir.",
     "auditLog": "Scale ve Enterprise planlarında isteğe bağlı olarak Org Owner rolündeki bir kullanıcı çalışma alanı menüsünden kuruluşu seçip Settings > Audit Logs > Audit Log API Keys > Create API key yolunu izleyebilir. Bu ayrı anahtarı hemen kopyalayın.",
     "connect": "“Render bağlantısını kur”u seçin, API anahtarını (denetim günlüğü anahtarı oluşturduysanız onunla birlikte kuruluş kimliğini de) yapıştırıp kaydedin. Sonra bu sayfada “Render bağlantısını kur”u bir kez daha seçip çalışma alanını seçin."
