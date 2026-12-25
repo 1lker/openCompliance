@@ -5,6 +5,9 @@ use std::{
     io::{self, Write},
 };
 
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
 /// Line ending of RFC 4180, for new exports.
 pub const CRLF: &str = "\r\n";
 
@@ -12,18 +15,46 @@ pub const CRLF: &str = "\r\n";
 /// same bytes.
 pub const LF: &str = "\n";
 
+/// What stands between the cells. Excel splits a file only at the separator of the computer's
+/// region: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that
+/// is kept as evidence or packed for an audit always has commas.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CsvSeparator {
+    #[default]
+    Comma,
+    /// Numbers are then written with a decimal comma.
+    Semicolon,
+}
+
+impl CsvSeparator {
+    fn mark(self) -> &'static str {
+        match self {
+            Self::Comma => ",",
+            Self::Semicolon => ";",
+        }
+    }
+}
+
 /// Writes one CSV row. Every cell reaches a spreadsheet as text or as a plain number, never as a
 /// formula, so a caller passes values as they are.
-pub fn write_row<I>(out: &mut impl Write, cells: I, line_end: &str) -> io::Result<()>
+pub fn write_row<I>(
+    out: &mut impl Write,
+    cells: I,
+    separator: CsvSeparator,
+    line_end: &str,
+) -> io::Result<()>
 where
     I: IntoIterator<Item: AsRef<str>>,
 {
     for (index, cell) in cells.into_iter().enumerate() {
         if index > 0 {
-            out.write_all(b",")?;
+            out.write_all(separator.mark().as_bytes())?;
         }
-        let cell = safe_cell(cell.as_ref());
-        if cell.contains([',', '"', '\n', '\r']) {
+        let cell = safe_parts(cell.as_ref());
+        // Both separators are quoted in either file. Where a program splits at the other one all
+        // the same, `safe_parts` has made each part safe.
+        if cell.contains([',', ';', '"', '\t', '\n', '\r']) {
             write!(out, "\"{}\"", cell.replace('"', "\"\""))?;
         } else {
             out.write_all(cell.as_bytes())?;
@@ -36,10 +67,8 @@ where
 /// does not begin with one.
 const CELL_ENDS: [char; 5] = [',', ';', '\t', '\r', '\n'];
 
-/// What a cell of a downloaded file held before [`write_row`] or [`RegisterCsv`] guarded it, so
-/// that an import of the file finds the record under its own name.
-///
-/// [`RegisterCsv`]: crate::register_csv_export::RegisterCsv
+/// What a cell of a downloaded file held before [`write_row`] guarded it, so that an import of the
+/// file finds the record under its own name.
 pub fn unguarded(cell: &str) -> Cow<'_, str> {
     let cell = cell
         .strip_prefix('\'')
@@ -54,7 +83,7 @@ pub fn unguarded(cell: &str) -> Cow<'_, str> {
 
 /// The cell with a `'` before each part a spreadsheet could read as a formula, also when it splits
 /// the file at another separator than the file uses: `note;=1+1` is then two cells.
-pub(crate) fn safe_parts(value: &str) -> Cow<'_, str> {
+fn safe_parts(value: &str) -> Cow<'_, str> {
     let inner = map_inner_parts(value, |part, is_last| {
         is_inner_formula(part, is_last).then(|| Cow::Owned(format!("'{part}")))
     });
@@ -93,21 +122,25 @@ fn map_inner_parts<'a>(
 /// the sign does not count: splitting the cell elsewhere can take it away. A negative number is
 /// safe only at the end of the cell: a program that splits at semicolons reads `-1,1+1` in one.
 fn is_inner_formula(part: &str, is_last: bool) -> bool {
-    let bare = part.trim_start_matches(|c: char| c == '"' || c.is_whitespace());
+    let bare = part
+        .trim_start_matches('\'')
+        .trim_start_matches(|c: char| c == '"' || c.is_whitespace());
     matches!(safe_cell(bare), Cow::Owned(_)) || (!is_last && bare.starts_with('-'))
 }
 
-/// The cell with a leading `'` when a spreadsheet could read it as a formula.
-pub(crate) fn safe_cell(value: &str) -> Cow<'_, str> {
+/// The cell with a leading `'` when a spreadsheet could read it as a formula. A `'` the person typed
+/// before such a sign gets another one, so that [`unguarded`] takes off only ours.
+fn safe_cell(cell: &str) -> Cow<'_, str> {
+    let value = cell.trim_start_matches('\'');
     let is_negative_number = value
         .strip_prefix('-')
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
     let is_formula = value.starts_with(['\t', '\r', '\n'])
         || value.trim_start().starts_with(['=', '+', '-', '@']);
     if is_formula && !is_negative_number {
-        Cow::Owned(format!("'{value}"))
+        Cow::Owned(format!("'{cell}"))
     } else {
-        Cow::Borrowed(value)
+        Cow::Borrowed(cell)
     }
 }
 
@@ -123,6 +156,7 @@ mod tests {
             [
                 "=1+1", "+1", "-1+1", "@SUM(1)", " =1", "\t=1", "\n=1", "=a,\"b\"", "-5", "a-b", "",
             ],
+            CsvSeparator::Comma,
             CRLF,
         )
         .unwrap();
@@ -145,13 +179,19 @@ mod tests {
             ("x;-1,1+1", "x;'-1,1+1"),
             ("7,5; -5, a-b", "7,5;' -5, a-b"),
             ("7,5; a-b, -5", "7,5; a-b, -5"),
+            // What the person typed before a sign comes back too.
+            ("'=1+1", "''=1+1"),
+            ("''+90 555", "'''+90 555"),
+            ("a;'=1;' \"=2", "a;''=1;'' \"=2"),
+            ("'-5", "'-5"),
+            ("it's, 'a'", "it's, 'a'"),
         ] {
             assert_eq!(safe_parts(value), cell);
             assert_eq!(unguarded(cell), value);
         }
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "'=1+1,'+1,'-1+1,'@SUM(1),' =1,'\t=1,\"'\n=1\",\"'=a,\"\"b\"\"\",-5,a-b,\r\n"
+            "'=1+1,'+1,'-1+1,'@SUM(1),' =1,\"'\t'=1\",\"'\n'=1\",\"'=a,\"\"b\"\"\",-5,a-b,\r\n"
         );
     }
 }

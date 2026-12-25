@@ -1578,6 +1578,7 @@
     "matrixHint": "Righe per la probabilità, colonne per l’impatto, da 1 a 5.",
     "unassessedButton": "Non valutati: {{value}}",
     "withoutResidualCount": "Rischio residuo non valutato: {{value}}",
+    "suggested": "Suggerito: {{value}}",
     "unassessedCount": "Non valutati: {{value}}",
     "matrix": "Matrice dei rischi",
     "matrixAssessment": "Valutazione mostrata nella matrice dei rischi",

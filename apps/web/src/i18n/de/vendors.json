@@ -273,6 +273,7 @@
   "recordReview": "Überprüfung erfassen",
   "startReview": "Überprüfung starten",
   "editDetails": "Details bearbeiten",
+  "addDetails": "Details ergänzen",
   "assessRisk": "Risiko bewerten",
   "reopenVendor": "Anbieter wiedereröffnen",
   "offboard": "Zusammenarbeit beenden",
@@ -422,6 +423,7 @@
   "vendor_not_proposed": "Über die Genehmigung dieses Anbieters wurde bereits entschieden.",
   "approval_required": "Genehmigen Sie den Anbieter, bevor Sie ihn als im Einsatz markieren.",
   "tier_required": "Beantworten Sie vor der Erfassung einer Überprüfung die Fragen zur Einstufung.",
+  "vendor_details_required": "Geben Sie zuerst an, welche Daten dieser Anbieter erhält, seine Rolle bei der Verarbeitung und sein Land.",
   "role_not_allowed": "Ihre Rolle darf Anbieter nicht ändern.",
   "review_date_in_future": "Das Überprüfungsdatum darf nicht in der Zukunft liegen.",
   "review_evidence_required": "Die Überprüfung muss die für diese Stufe erforderlichen Punkte abdecken.",
@@ -678,7 +680,9 @@
     "overdueFindings": "Überfällige Feststellungen",
     "openFindings": "Offene Feststellungen",
     "closedFindings": "Geschlossene Feststellungen",
-    "late": "War fällig"
+    "late": "War fällig",
+    "noDetails": "Zu diesem Anbieter fehlen noch Angaben.",
+    "detailsWhy": "Für Stufe und Genehmigung werden die weitergegebenen Daten, die Rolle bei der Verarbeitung und das Land benötigt."
   },
   "signalChanges": {
     "title": "Was sich geändert hat",
