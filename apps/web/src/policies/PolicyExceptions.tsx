@@ -17,7 +17,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions, ContentStack, DividerRows, EmptyState, PageFailure, RecordPages, Region, TimelineEntry,
 } from "../ui/layout";
-import { DecisionFlags, DecisionGroup, DecisionLines, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
+import { DecisionFlags, DecisionGroup, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { PersonRecord } from "../ui/Person";
@@ -267,12 +267,8 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
         person={subject.personId === null ? undefined : subject.name}
         isThing={subject.personId === null}
         title={<bdi>{subject.name}</bdi>}
-        holds={(
-          <>
-            <WrittenText as="p">{exception.reason}</WrittenText>
-            <DecisionLines lines={[dateLabel && <>{dateLabel} <DateText value={exception.expiresOn} /></>]} />
-          </>
-        )}
+        holds={dateLabel && <DecisionValue>{dateLabel} <DateText value={exception.expiresOn} /></DecisionValue>}
+        text={<WrittenText as="p">{exception.reason}</WrittenText>}
         note={(
           <>
             {(state === "expired" || state === "lapsed") && (

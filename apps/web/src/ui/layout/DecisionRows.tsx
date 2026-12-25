@@ -84,7 +84,7 @@ export type DecisionSelection = {
  * of it, with the decision in the same place on every row. A row says what needs a look and one quiet fact; the rest is
  * its `details`, one press away. On a phone the parts stand under one another.
  */
-export function DecisionRow({ id, person, isService = false, isThing = false, title, detail, holds, note, details, end, choices, selection, isBusy }: {
+export function DecisionRow({ id, person, isService = false, isThing = false, title, detail, holds, note, text, details, end, choices, selection, isBusy }: {
   /** Lets the page put the focus on this row's first control once the row before it is decided and gone. */
   id?: string;
   /** The person's name behind the initials; an account whose name nobody gave shows a plain figure in the same place. */
@@ -98,6 +98,8 @@ export function DecisionRow({ id, person, isService = false, isThing = false, ti
   holds?: ReactNode;
   /** What was decided, or what stands out before it is, and at most one quiet fact. */
   note?: ReactNode;
+  /** The reason somebody wrote for the record, whole: prose needs a line of its own under the columns. */
+  text?: ReactNode;
   /** Every other fact of the record, under the row once its button is pressed. */
   details?: ReactNode;
   end?: ReactNode;
@@ -145,6 +147,7 @@ export function DecisionRow({ id, person, isService = false, isThing = false, ti
           <ChevronDown aria-hidden="true" />
         </button>
       )}
+      {text && <div className="oc-decision-text">{text}</div>}
       {details !== undefined && isOpen && <div id={detailsId} className="oc-decision-details">{details}</div>}
     </li>
   );
