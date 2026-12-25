@@ -121432,6 +121432,94 @@
           }
         }
       },
+      "AuditedPolicyException": {
+        "type": "object",
+        "description": "An approved exception to a policy that was in force during an audit's window.",
+        "required": [
+          "id",
+          "policyRevision",
+          "exemptsPerson",
+          "exempt",
+          "reason",
+          "proposedAt",
+          "proposedBy",
+          "approvedAt",
+          "approvedBy",
+          "approvalReason",
+          "singleOperator",
+          "expiresOn",
+          "end"
+        ],
+        "properties": {
+          "approvalReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approver's reason; null when the engagement shares redacted copies only."
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "It is in force from this moment."
+          },
+          "approvedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "end": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exempt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who or what is exempt; null when the engagement shares redacted copies only."
+          },
+          "exemptsPerson": {
+            "type": "boolean",
+            "description": "Whether a person is exempt, and not a team, system or device."
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force, unless it ended early."
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version in force when it was proposed."
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why; null when the engagement shares redacted copies only."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or the exempt person approved it because no other approver was left."
+          }
+        }
+      },
       "Auth0Connection": {
         "type": "object",
         "required": [
@@ -216862,7 +216950,8 @@
           "supersededOn",
           "revisionDigest",
           "approval",
-          "frozen"
+          "frozen",
+          "exceptionCount"
         ],
         "properties": {
           "approval": {
@@ -216878,6 +216967,21 @@
             "type": "string",
             "format": "date",
             "description": "The day this revision came into force."
+          },
+          "exceptionCount": {
+            "type": "integer",
+            "description": "How many approved exceptions to the policy were in force during the engagement's window.",
+            "minimum": 0
+          },
+          "exceptions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuditedPolicyException"
+            },
+            "description": "Those exceptions; absent wherever `content` is."
           },
           "frozen": {
             "type": "boolean",
@@ -216935,7 +217039,8 @@
           "supersededOn",
           "revisionDigest",
           "approval",
-          "frozen"
+          "frozen",
+          "exceptions"
         ],
         "properties": {
           "approval": {
@@ -216947,6 +217052,13 @@
           "effectiveFrom": {
             "type": "string",
             "format": "date"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditedPolicyException"
+            },
+            "description": "The approved exceptions to the policy in force during the engagement's window."
           },
           "frozen": {
             "type": "boolean"

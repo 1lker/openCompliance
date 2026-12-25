@@ -1,19 +1,27 @@
 import { Text } from "@astryxdesign/core/Text";
 import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
-import { InlineFacts, ListRow, Rows, TightStack } from "../ui/layout";
+import { DividerRows, InlineFacts, ListRow, Rows, TightStack, TimelineEntry } from "../ui/layout";
+import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import type { AuditedPolicyException } from "./assurance";
 
-/** One dated step of an exception with the person who took it. */
-function Step({ step, at, name }: { step: "proposed" | "approved" | "ended"; at: string; name: string }) {
+/** When an exception was proposed, approved and ended early, and by whom. */
+function Course({ exception }: { exception: AuditedPolicyException }) {
+  const { t } = useTranslation("audit-engagements");
+  const by = (person: PersonRecord, at: string) => [
+    <Person key="who" person={person} inline />, <DateText key="at" value={at} withTime />,
+  ];
   return (
-    <Trans
-      ns="audit-engagements"
-      i18nKey={`policyExceptions.${step}`}
-      values={{ name }}
-      components={{ date: <DateText value={at} /> }}
-    />
+    <DividerRows aria-label={t("policyExceptions.title")}>
+      <TimelineEntry title={t("policyExceptions.proposed")} isMetaInline meta={by(exception.proposedBy, exception.proposedAt)} />
+      <TimelineEntry title={t("policyExceptions.approved")} isMetaInline meta={by(exception.approvedBy, exception.approvedAt)}>
+        {exception.approvalReason && <WrittenText as="p">{exception.approvalReason}</WrittenText>}
+      </TimelineEntry>
+      {exception.end && (
+        <TimelineEntry title={t("policyExceptions.ended")} isMetaInline meta={by(exception.end.endedBy, exception.end.endedAt)} />
+      )}
+    </DividerRows>
   );
 }
 
@@ -37,25 +45,16 @@ export function AuditedExceptions({ exceptions }: { exceptions: readonly Audited
                   <Trans
                     ns="audit-engagements"
                     i18nKey="policyExceptions.until"
-                    components={{ date: <DateText value={exception.expiresOn} /> }}
+                    components={{ date: <DateText value={exception.end?.endedAt ?? exception.expiresOn} /> }}
                   />,
-                  exception.end
-                    ? <Step step="ended" at={exception.end.endedAt} name={exception.end.endedBy.displayName} />
-                    : undefined,
+                  exception.singleOperator ? t("noIndependentApprover") : undefined,
                 ]}
               />
             )}
             body={(
               <TightStack>
                 {exception.reason && <WrittenText>{exception.reason}</WrittenText>}
-                <Text type="supporting" color="secondary">
-                  <Step step="proposed" at={exception.proposedAt} name={exception.proposedBy.displayName} />
-                </Text>
-                <Text type="supporting" color="secondary">
-                  <Step step="approved" at={exception.approvedAt} name={exception.approvedBy.displayName} />
-                </Text>
-                {exception.singleOperator && <Text type="supporting">{t("noIndependentApprover")}</Text>}
-                {exception.approvalReason && <WrittenText color="secondary">{exception.approvalReason}</WrittenText>}
+                <Course exception={exception} />
               </TightStack>
             )}
           />

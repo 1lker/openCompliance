@@ -20096,6 +20096,40 @@ export interface components {
             ownerMemberId: string;
             title: string;
         };
+        /** @description An approved exception to a policy that was in force during an audit's window. */
+        AuditedPolicyException: {
+            /** @description The approver's reason; null when the engagement shares redacted copies only. */
+            approvalReason: string | null;
+            /**
+             * Format: date-time
+             * @description It is in force from this moment.
+             */
+            approvedAt: string;
+            approvedBy: components["schemas"]["PersonRef"];
+            end: components["schemas"]["PolicyExceptionEnd"] | null;
+            /** @description Who or what is exempt; null when the engagement shares redacted copies only. */
+            exempt: string | null;
+            /** @description Whether a person is exempt, and not a team, system or device. */
+            exemptsPerson: boolean;
+            /**
+             * Format: date
+             * @description The last UTC day it is in force, unless it ended early.
+             */
+            expiresOn: string;
+            id: string;
+            /**
+             * Format: int32
+             * @description The version in force when it was proposed.
+             */
+            policyRevision: number;
+            /** Format: date-time */
+            proposedAt: string;
+            proposedBy: components["schemas"]["PersonRef"];
+            /** @description Why; null when the engagement shares redacted copies only. */
+            reason: string | null;
+            /** @description The proposer or the exempt person approved it because no other approver was left. */
+            singleOperator: boolean;
+        };
         Auth0Connection: {
             access: components["schemas"]["Member"];
             /** @description Whether this workspace has an Auth0 tenant configured in deployment settings. */
@@ -47811,6 +47845,10 @@ export interface components {
              * @description The day this revision came into force.
              */
             effectiveFrom: string;
+            /** @description How many approved exceptions to the policy were in force during the engagement's window. */
+            exceptionCount: number;
+            /** @description Those exceptions; absent wherever `content` is. */
+            exceptions?: components["schemas"]["AuditedPolicyException"][] | null;
             /** @description True when frozen immediately at selection in `audit_engagement_policy_versions`. */
             frozen: boolean;
             /**
@@ -47833,6 +47871,8 @@ export interface components {
             content: string;
             /** Format: date */
             effectiveFrom: string;
+            /** @description The approved exceptions to the policy in force during the engagement's window. */
+            exceptions: components["schemas"]["AuditedPolicyException"][];
             frozen: boolean;
             policyId: string;
             /** Format: int32 */

@@ -1813,9 +1813,9 @@
     "thing": "Un team, sistema o dispositivo",
     "withheld": "Il nome e le motivazioni non sono mostrati perché questo incarico condivide solo copie oscurate.",
     "until": "Fino al <date/>",
-    "ended": "Terminata in anticipo il <date/> da {{name}}",
-    "proposed": "Proposta il <date/> da {{name}}",
-    "approved": "Approvata il <date/> da {{name}}",
+    "ended": "Terminata in anticipo",
+    "proposed": "Proposta",
+    "approved": "Approvata",
     "count_one": "{{value}} eccezione",
     "count_other": "{{value}} eccezioni",
     "count_many": "{{value}} eccezioni"

@@ -72,6 +72,10 @@ who has left cannot be renewed. The proposer can withdraw a proposal that waits,
 the program. A member who manages the program can end an approved exception early. Nothing is deleted: every exception
 stays on the tab with its decision.
 
+An auditor sees the approved exceptions that were in force during the audit's period beside each policy shared with them,
+and the audit package lists the same ones. An audit that shares redacted copies only shows that there is an exception, its
+dates and who approved it, without who is exempt or why.
+
 An exception to a policy changes no test or control result. To accept a failed test, record an
 [exception to that test](tests.md) instead.
 

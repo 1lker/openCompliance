@@ -1748,9 +1748,9 @@
     "thing": "Bir ekip, sistem veya cihaz",
     "withheld": "Bu denetim yalnızca maskelenmiş kopyaları paylaştığı için ad ve gerekçeler gösterilmiyor.",
     "until": "<date/> tarihine kadar",
-    "ended": "{{name}} tarafından <date/> tarihinde erken sona erdirildi",
-    "proposed": "{{name}} tarafından <date/> tarihinde önerildi",
-    "approved": "{{name}} tarafından <date/> tarihinde onaylandı",
+    "ended": "Erken sonlandırıldı",
+    "proposed": "Önerildi",
+    "approved": "Onaylandı",
     "count_one": "{{value}} istisna",
     "count_other": "{{value}} istisna"
   }

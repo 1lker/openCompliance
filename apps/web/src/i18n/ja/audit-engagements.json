@@ -1748,9 +1748,9 @@
     "thing": "チーム、システム、またはデバイス",
     "withheld": "この監査ではマスキング済みのコピーのみを共有するため、名前と理由は表示されません。",
     "until": "<date/>まで",
-    "ended": "<date/>に{{name}}が早期終了",
-    "proposed": "<date/>に{{name}}が提案",
-    "approved": "<date/>に{{name}}が承認",
+    "ended": "早期終了",
+    "proposed": "提案",
+    "approved": "承認",
     "count_one": "{{value}}件の例外",
     "count_other": "{{value}}件の例外"
   }

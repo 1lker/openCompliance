@@ -1813,9 +1813,9 @@
     "thing": "Un equipo, sistema o dispositivo",
     "withheld": "El nombre y los motivos no se muestran porque esta auditoría solo comparte copias con datos ocultos.",
     "until": "Hasta el <date/>",
-    "ended": "Terminada antes de tiempo el <date/> por {{name}}",
-    "proposed": "Propuesta el <date/> por {{name}}",
-    "approved": "Aprobada el <date/> por {{name}}",
+    "ended": "Terminada antes de tiempo",
+    "proposed": "Propuesta",
+    "approved": "Aprobada",
     "count_one": "{{value}} excepción",
     "count_other": "{{value}} excepciones",
     "count_many": "{{value}} excepciones"

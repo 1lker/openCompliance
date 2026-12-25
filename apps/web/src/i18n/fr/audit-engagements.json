@@ -1813,9 +1813,9 @@
     "thing": "Une équipe, un système ou un appareil",
     "withheld": "Le nom et les motifs ne sont pas communiqués, car cette mission ne partage que des copies expurgées.",
     "until": "Jusqu’au <date/>",
-    "ended": "Terminée plus tôt le <date/> par {{name}}",
-    "proposed": "Proposée le <date/> par {{name}}",
-    "approved": "Approuvée le <date/> par {{name}}",
+    "ended": "Interrompue avant terme",
+    "proposed": "Proposée",
+    "approved": "Approuvée",
     "count_one": "{{value}} dérogation",
     "count_other": "{{value}} dérogations",
     "count_many": "{{value}} dérogations"

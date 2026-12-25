@@ -1813,9 +1813,9 @@
     "thing": "Uma equipe, sistema ou dispositivo",
     "withheld": "O nome e os motivos não são exibidos porque esta auditoria compartilha apenas cópias com ocultações.",
     "until": "Até <date/>",
-    "ended": "Encerrada antecipadamente em <date/> por {{name}}",
-    "proposed": "Proposta em <date/> por {{name}}",
-    "approved": "Aprovada em <date/> por {{name}}",
+    "ended": "Encerrada antes do prazo",
+    "proposed": "Proposta",
+    "approved": "Aprovada",
     "count_one": "{{value}} exceção",
     "count_other": "{{value}} exceções",
     "count_many": "{{value}} exceções"

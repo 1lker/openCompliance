@@ -1748,9 +1748,9 @@
     "thing": "A team, system or device",
     "withheld": "The name and the reasons are withheld, because this engagement shares redacted copies only.",
     "until": "Until <date/>",
-    "ended": "Ended early <date/> by {{name}}",
-    "proposed": "Proposed <date/> by {{name}}",
-    "approved": "Approved <date/> by {{name}}",
+    "ended": "Ended early",
+    "proposed": "Proposed",
+    "approved": "Approved",
     "count_one": "{{value}} exception",
     "count_other": "{{value}} exceptions"
   }

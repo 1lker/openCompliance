@@ -1748,9 +1748,9 @@
     "thing": "Een team, systeem of apparaat",
     "withheld": "De naam en de redenen worden niet getoond, omdat deze audit alleen afgeschermde kopieën deelt.",
     "until": "Tot en met <date/>",
-    "ended": "Voortijdig beëindigd op <date/> door {{name}}",
-    "proposed": "Voorgesteld op <date/> door {{name}}",
-    "approved": "Goedgekeurd op <date/> door {{name}}",
+    "ended": "Voortijdig beëindigd",
+    "proposed": "Voorgesteld",
+    "approved": "Goedgekeurd",
     "count_one": "{{value}} uitzondering",
     "count_other": "{{value}} uitzonderingen"
   }

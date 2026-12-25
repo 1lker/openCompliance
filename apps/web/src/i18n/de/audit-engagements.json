@@ -1748,9 +1748,9 @@
     "thing": "Ein Team, System oder Gerät",
     "withheld": "Name und Begründungen werden zurückgehalten, weil diese Prüfung nur geschwärzte Kopien weitergibt.",
     "until": "Bis <date/>",
-    "ended": "Vorzeitig beendet am <date/> von {{name}}",
-    "proposed": "Vorgeschlagen am <date/> von {{name}}",
-    "approved": "Genehmigt am <date/> von {{name}}",
+    "ended": "Vorzeitig beendet",
+    "proposed": "Vorgeschlagen",
+    "approved": "Genehmigt",
     "count_one": "{{value}} Ausnahme",
     "count_other": "{{value}} Ausnahmen"
   }
