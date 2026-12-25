@@ -3,7 +3,7 @@ use std::{fmt, sync::LazyLock};
 use chrono::NaiveDate;
 use sqlx::PgConnection;
 
-use super::{roles, types::EvidenceRequest};
+use super::{review::ReviewDecision, roles, types::EvidenceRequest};
 use crate::{
     AppError, ErrorCode,
     access::Member,
@@ -381,32 +381,39 @@ pub async fn tell_assignee(
     .await
 }
 
-/// Tells the member who submitted attempt `attempt` that their evidence was reviewed.
+/// Tells the member who submitted attempt `attempt` that their evidence was reviewed, or that it came
+/// back to them for another try.
 pub(super) async fn tell_submitter(
     connection: &mut PgConnection,
     member: &Member,
     control: i64,
     request: i64,
     attempt: i32,
+    decision: ReviewDecision,
     submitter: &str,
 ) -> Result<(), AppError> {
     let title = notice_title(connection, &member.workspace_id, control, request)
         .await
         .map_err(errors::database_unavailable)?;
-    notices::decided(
-        connection,
-        Change {
-            workspace: &member.workspace_id,
-            actor: Some(&member.member_id),
-            kind: "evidence_request",
-            id: &request.to_string(),
-            title: &title,
-            link: &notice_link(control, request),
-        },
-        &attempt.to_string(),
-        submitter,
-    )
-    .await
+    let id = request.to_string();
+    let link = notice_link(control, request);
+    let change = Change {
+        workspace: &member.workspace_id,
+        actor: Some(&member.member_id),
+        kind: "evidence_request",
+        id: &id,
+        title: &title,
+        link: &link,
+    };
+    let occurrence = attempt.to_string();
+    match decision {
+        ReviewDecision::Returned => {
+            notices::returned(connection, change, &occurrence, submitter).await
+        }
+        ReviewDecision::Accepted | ReviewDecision::FollowUpRequested | ReviewDecision::Rejected => {
+            notices::decided(connection, change, &occurrence, submitter).await
+        }
+    }
     .map_err(errors::database_unavailable)
 }
 

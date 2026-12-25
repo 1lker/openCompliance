@@ -1,12 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, PageFailure, TightStack, Timeline, TimelineEntry } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -42,31 +41,21 @@ function Revisions({ access, controlId, item, onAccessError }: {
         />
       )}
       {revisions.length > 0 && (
-        <Rows aria-label={t("evidence.historyOf", { name: item.name })}>
+        <Timeline aria-label={t("evidence.historyOf", { name: item.name })}>
           {revisions.map((revision) => (
-            <ListItem key={revision.id}
-              label={(
-                <InlineRow>
-                  <Text as="span" dir="auto">{revision.definition.name}</Text>
-                  <StatusMark form={revision.status === "active" ? "on" : "plain"} label={ITEM_STATUS_LABELS[revision.status]} />
-                </InlineRow>
-              )}
-              description={(
-                <TightStack>
-                  <InlineRow>
-                    <Person person={revision.revisedBy} />
-                    <InlineFacts
-                      items={[
-                        <DateText value={revision.revisedAt} withTime />,
-                        t("evidence.revisionNumber", { revision: revision.revision }),
-                      ]}
-                    />
-                  </InlineRow>
-                  {revision.notApplicableReason && <Text dir="auto">{t("evidence.reasonLabel")} {revision.notApplicableReason}</Text>}
-                </TightStack>
-              )} />
+            <TimelineEntry key={revision.id}
+              title={<bdi>{revision.definition.name}</bdi>}
+              status={<StatusMark form={revision.status === "active" ? "on" : "plain"} label={ITEM_STATUS_LABELS[revision.status]} />}
+              icon={revision.revision === 1 ? "oc:add" : "oc:draft"}
+              at={<DateText value={revision.revisedAt} withTime />}
+              by={[
+                <Person key="by" person={revision.revisedBy} inline />,
+                t("evidence.revisionNumber", { revision: revision.revision }),
+              ]}>
+              {revision.notApplicableReason && <Text as="p" dir="auto">{t("evidence.reasonLabel")} {revision.notApplicableReason}</Text>}
+            </TimelineEntry>
           ))}
-        </Rows>
+        </Timeline>
       )}
       {list.page?.nextBefore && (
         <Actions>

@@ -11,7 +11,8 @@ use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest as _, Sha256};
 
 use super::{
-    ACCOUNT, Outcome, RuleIdentity, US, eval_rule, fixtures::recorded_check, healthy, page, rules,
+    ACCOUNT, CallError, Outcome, RuleIdentity, US, eval_rule, fixtures::recorded_check, healthy,
+    page, replay_eval, rules,
 };
 use crate::{
     aws_connector::{
@@ -176,4 +177,72 @@ async fn security_hub_iam_access_key_overdue_finding_redacts_key_id_and_shortens
     let verified =
         portable::verify_judged(&bytes[..], &digest, rules::ALL, &rules::JUDGES).unwrap();
     assert_eq!(verified.outcome, Outcome::Failed);
+
+    // An exception may accept the full list of failing resources only when every configured
+    // product was judged.
+    for (last, complete) in [("Inspector", true), ("Inspectr", false)] {
+        let settings =
+            triage_settings().with_securityhub_threat_products(&["Macie", "GuardDuty", last]);
+        let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;
+        assert_eq!(eval.outcome, Outcome::Failed, "{last}");
+        assert_eq!(eval.failing_resources.is_some(), complete, "{last}");
+        assert_eq!(
+            replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+            Outcome::Failed,
+            "{last}"
+        );
+    }
+
+    // A product name that matches no finding: one Security Hub knows has nothing to triage, one it
+    // does not know decides nothing, and neither does one that could not be looked up.
+    let mut fake = healthy();
+    fake.security_hub_closed_products = vec!["Own scanner".to_owned()];
+    for (names, listed, expected) in [
+        (&["Inspector"][..], true, Outcome::Passed),
+        (&["Own scanner"], true, Outcome::Passed),
+        (&["inspector"], true, Outcome::InsufficientEvidence),
+        (
+            &["Inspector", "Inspectr"],
+            true,
+            Outcome::InsufficientEvidence,
+        ),
+        (&["Own scanner"], false, Outcome::Passed),
+        (&["Inspector"], false, Outcome::InsufficientEvidence),
+        (
+            &["Own scanner", "Inspector"],
+            false,
+            Outcome::InsufficientEvidence,
+        ),
+    ] {
+        if !listed {
+            fake.security_hub_products = Err(CallError::Denied);
+        }
+        let settings = triage_settings().with_securityhub_threat_products(names);
+        let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;
+        assert_eq!(eval.outcome, expected, "{names:?} {:?}", eval.facts);
+        assert_eq!(
+            replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+            expected,
+            "{names:?}"
+        );
+    }
+
+    // With Security Hub off everywhere only GuardDuty's findings are read, from GuardDuty itself.
+    let mut fake = healthy();
+    for hub in fake.hub.values_mut() {
+        *hub = Ok(false);
+    }
+    for (names, expected) in [
+        (&["GuardDuty"][..], Outcome::Passed),
+        (&["GuardDuty", "Inspector"], Outcome::InsufficientEvidence),
+    ] {
+        let settings = triage_settings().with_securityhub_threat_products(names);
+        let (eval, finished_at) = eval_rule(&fake, &settings, RULE).await;
+        assert_eq!(eval.outcome, expected, "{names:?} {:?}", eval.facts);
+        assert_eq!(
+            replay_eval(&fake, RULE, eval, finished_at).unwrap(),
+            expected,
+            "{names:?}"
+        );
+    }
 }

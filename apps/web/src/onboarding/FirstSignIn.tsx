@@ -18,7 +18,7 @@ import { hideFirstRun, markFirstRunOpened } from "../home/FirstRunGuide";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "../members/BulkInviteResultsDialog";
 import { readInvitationList, type InvitedPerson } from "../members/bulkInvite";
-import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "../members/invitationEmail";
+import { bulkInvitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "../members/invitationEmail";
 import { isLocalAddress } from "../members/LocalAddressBanner";
 import { memberKeys } from "../members/queries";
 import { addMember, type MemberPreset } from "../members/transport";
@@ -324,7 +324,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       await sendInvitationEmail(code.code);
       return { person, kind: "emailed" };
     } catch (error) {
-      return { person, kind: "link", code, emailFailureKey: invitationEmailFailureKey(error) };
+      return { person, kind: "link", code, emailFailureKey: bulkInvitationEmailFailureKey(error) };
     }
   }
 
