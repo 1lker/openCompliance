@@ -1,4 +1,3 @@
-import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useTranslation } from "react-i18next";
 import { formatCount } from "./format";
@@ -24,7 +23,7 @@ export type BarTone = "solid" | "muted";
 /**
  * One bar split into the parts of a total (the dataviz "thin segmented bar"): 8 px high, round at its two ends, each
  * part a square-ended block 2 px from the next, and the part of the total no segment counts left as the bare track.
- * The parts are blocks on a grid of `total` equal tracks, so a part's width is its share; a part of zero draws nothing.
+ * A part's width is its share, but never under 6 px, so one failure in 5,000 is still seen; a part of zero draws nothing.
  * The bar is a picture of the legend and is hidden from assistive technology; the legend is the content: a swatch, the
  * part's name and its count for every part, also a part of zero, with the whole said once for screen readers
  * (`2 of 33`). Where the parts are already listed beside the bar with their counts (Home's check results, each a link),
@@ -53,18 +52,12 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountO
   return (
     <div className="oc-segmented-bar" data-tone={tone} data-lead={isLead || undefined} role={valueLabel ? "img" : undefined} aria-label={valueLabel}>
       {total > 0 && drawn.length > 0 && (
-        <Grid columns={total} gap={0} aria-hidden className="oc-segment-track">
+        <div aria-hidden className="oc-segment-track">
           {drawn.map((segment) => (
-            <GridSpan key={segment.label} columns={segment.count}>
-              <span className="oc-segment" data-variant={segment.variant} />
-            </GridSpan>
+            <span key={segment.label} className="oc-segment" data-variant={segment.variant} style={{ flexGrow: segment.count }} />
           ))}
-          {rest > 0 && (
-            <GridSpan columns={rest}>
-              <span className="oc-segment" data-variant="rest" />
-            </GridSpan>
-          )}
-        </Grid>
+          {rest > 0 && <span className="oc-segment" data-variant="rest" style={{ flexGrow: rest }} />}
+        </div>
       )}
       {filter ? (
         <div className="oc-segment-legend" role="group" aria-label={filter.label}>

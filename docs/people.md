@@ -40,7 +40,7 @@ An erased person's closed accounts are deleted from the list. An account the sys
 
 Four steps are read from your records: policies acknowledged, trainings completed, background screening, and a device that meets your security settings. Under **Onboarding steps** you choose which of them are tracked and add your own, each with an owner and a due date counted from the start date. The owner finds an open step in **My work**. Nobody marks their own step done.
 
-**Not a new hire** takes someone off the list, with a reason. **Export CSV** downloads the list.
+**Not a new hire** takes someone off the list, with a reason. **Download CSV** saves the list.
 
 ## Record that someone left
 

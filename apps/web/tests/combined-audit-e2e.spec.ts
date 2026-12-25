@@ -179,9 +179,10 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     await signInUi(audPage, `/?view=engagements&engagement=${encodeURIComponent(engagementId)}&section=evidence`, "alpha", "alpha-auditor", "reviewer");
     await expect(audPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
-    await expect(audPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
+    await expect(audPage.getByRole("heading", { name: "Selected evidence", exact: true })).toBeVisible();
 
-    const audSelected = audPage.getByRole("region", { name: "Selected evidence (2)", exact: true });
+    const audSelected = audPage.getByRole("region", { name: "Selected evidence", exact: true });
+    await expect(audPage.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ })).toContainText("2");
     await audSelected.getByRole("link", { name: "Alpha in-window passed check", exact: true }).click();
     await expect(audPage.getByText("Pull request #42 approved on head commit.", { exact: true })).toBeVisible();
 

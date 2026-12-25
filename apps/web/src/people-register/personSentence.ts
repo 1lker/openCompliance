@@ -6,14 +6,14 @@ import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
 /** One account of a person: as its system lists it now, as the newest access review of that system lists it, or both. */
 export type KnownAccount = { key: string; listed?: SystemAccount; reviewed?: PersonAccount };
 
-/** Every account known of a person, each once. What waits for a removal comes first, what no longer stands last. */
+/** Every account known of a person, each once. What waits for a removal comes first, then high access, what no longer stands last. */
 export function knownAccounts({ accounts, systemAccounts }: PersonRecord): KnownAccount[] {
   const reviewed = new Map(accounts.flatMap((account) => account.systemAccountId ? [[account.systemAccountId, account] as const] : []));
   const known: KnownAccount[] = [
     ...systemAccounts.map((listed) => ({ key: listed.id, listed, reviewed: reviewed.get(listed.id) })),
     ...accounts.flatMap((account, index) => account.systemAccountId ? [] : [{ key: `${account.reviewId}:${index}`, reviewed: account }]),
   ];
-  const rank = (account: KnownAccount) => awaitsRemoval(account) ? 0 : isOpenAccount(account) ? 1 : 2;
+  const rank = (account: KnownAccount) => awaitsRemoval(account) ? 0 : !isOpenAccount(account) ? 3 : account.listed?.reach === "high" ? 1 : 2;
   return known.sort((a, b) => rank(a) - rank(b));
 }
 

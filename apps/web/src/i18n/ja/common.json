@@ -123,6 +123,12 @@
       "published": "公開中",
       "withdrawn": "公開取り下げ済み"
     },
+    "trust_center_policy": {
+      "not_public": "未公開",
+      "public": "公開中",
+      "waiting_for_revision": "更新待ち",
+      "not_in_force": "失効済み"
+    },
     "trust_center_domain": {
       "unverified": "未確認",
       "verified": "検証済み",

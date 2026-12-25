@@ -36,7 +36,8 @@
     "pages": "Pagina’s met SOC 2-documenten",
     "pageFailed": "Meer documenten laden is mislukt",
     "loading": "SOC 2-documenten laden",
-    "failed": "SOC 2-documenten laden is mislukt"
+    "failed": "SOC 2-documenten laden is mislukt",
+    "status": "Status"
   },
   "create": {
     "title": "Nieuw document",
