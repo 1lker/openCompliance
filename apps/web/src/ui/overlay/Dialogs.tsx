@@ -136,6 +136,8 @@ export type FormDialogProps = {
   submitVariant?: "primary" | "destructive";
   cancelLabel?: string;
   isSubmitting?: boolean;
+  /** Set while the submission can still be stopped: Cancel then stays on, and closing the dialog calls this at once. */
+  onStop?: () => void;
   isSubmitDisabled?: boolean;
   /** Why nothing can be saved now, when no field can fix it. */
   disabledReason?: string;
@@ -178,6 +180,7 @@ export function FormDialog({
   submitVariant = "primary",
   cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isSubmitting = false,
+  onStop,
   isSubmitDisabled = false,
   disabledReason,
   onMissing,
@@ -262,7 +265,9 @@ export function FormDialog({
 
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
 
-  const close = (open: boolean) => { if (!open) requestClose(); };
+  const stop = isSubmitting && !isClosing ? onStop : undefined;
+  const isHeld = (isSubmitting && !stop) || isClosing;
+  const close = (open: boolean) => { if (!open) (stop ?? requestClose)(); };
 
   function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -304,9 +309,9 @@ export function FormDialog({
               <Button
                 label={retained.cancelLabel}
                 variant="ghost"
-                isDisabled={isSubmitting || isClosing}
+                isDisabled={isHeld}
                 data-autofocus={retained.autoFocusCancel ? "" : undefined}
-                onClick={requestClose}
+                onClick={() => close(false)}
               />
             )}
             secondaryActions={retained.secondaryActions}
@@ -328,7 +333,7 @@ export function FormDialog({
   const layout = (
     <OverlayPresenceReset>
       <Layout
-        header={<DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting || isClosing ? undefined : close} />}
+        header={<DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isHeld ? undefined : close} />}
         content={<LayoutContent ref={setScrollEdgesEl} className="oc-overlay-body">{body}</LayoutContent>}
         footer={footerSlot}
       />

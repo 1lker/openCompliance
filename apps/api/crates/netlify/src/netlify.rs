@@ -32,11 +32,12 @@ use crate::{
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
+        schedule::LEASE_SECONDS,
         store,
     },
     connector_inventory, hr_roster,
     test_settings::{self, Settings},
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_NETLIFY_WORKSPACE";
@@ -59,13 +60,13 @@ pub(crate) fn valid_account_slug(slug: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-/// The Netlify connection settings of this installation. One token is configured per
-/// `account_slug` (matching Netlify's single-SSO-team-per-token limit). The token file is read
-/// when each run starts so rotation needs no restart, and the token never prints.
+/// The Netlify team of one workspace. One token is configured per `account_slug` (matching
+/// Netlify's single-SSO-team-per-token limit). It is read when each run starts so rotation needs no
+/// restart, and it never prints.
 pub struct Config {
     workspace: String,
     account_slug: String,
-    token_file: PathBuf,
+    token: TokenSource,
     netlify: Netlify,
 }
 
@@ -76,6 +77,56 @@ impl fmt::Debug for Config {
             .field("workspace", &self.workspace)
             .field("account_slug", &self.account_slug)
             .finish_non_exhaustive()
+    }
+}
+
+/// The Netlify connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Netlify;
+
+    const PROVIDER: Provider = Provider::Netlify;
+    const ACCOUNT: &'static str = ACCOUNT_SLUG;
+    const TOKEN: &'static str = TOKEN_FILE;
+    const ORIGIN: &'static str = client::API_ORIGIN;
+
+    fn client(origin: Url) -> Option<Netlify> {
+        Netlify::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        valid_account_slug(account)
+    }
+
+    fn new(workspace: String, account_slug: String, token: TokenSource, netlify: Netlify) -> Self {
+        Self {
+            workspace,
+            account_slug,
+            token,
+            netlify,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    fn target(&self) -> &str {
+        &self.account_slug
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
     }
 }
 
@@ -100,20 +151,6 @@ impl Config {
             .account(id, &token, until)
             .await
             .is_ok_and(|a| a.slug.eq_ignore_ascii_case(self.target()))
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The configured Netlify team `account_slug`.
-    pub fn target(&self) -> &str {
-        &self.account_slug
-    }
-
-    /// Where the API token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Netlify setting is present. Refuses to start
@@ -161,14 +198,11 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(TOKEN_FILE, "must name the API token file on the server")
             })?;
-        let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
-        let netlify =
-            Netlify::new(origin).map_err(|_| io::Error::other("no HTTPS client for Netlify"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             account_slug,
-            token_file,
-            netlify,
+            token: TokenSource::File(token_file),
+            netlify: Self::production()?,
         })))
     }
 
@@ -178,7 +212,7 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             account_slug: target.to_owned(),
-            token_file,
+            token: TokenSource::File(token_file),
             netlify: Netlify::new(origin).unwrap(),
         })
     }
@@ -340,13 +374,7 @@ pub async fn observe_latest(
         site_databases: BTreeMap::new(),
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Netlify,
-        TOKEN_FILE,
-        &config.token_file,
-        Token::new,
-    )
-    .await;
+    let token = config.read_token(Token::new).await;
 
     let failure = match token {
         None => {
@@ -544,13 +572,6 @@ pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
-/// A run's fenced lease on the workspace's schedule row: only the newest claim may record.
-#[derive(Clone, Debug)]
-pub struct Claim {
-    pub(crate) workspace: String,
-    pub(crate) fence: i64,
-}
-
 /// Stores a collected run in the caller's transaction: records all ten checks through the
 /// connector contract, updates connection health, writes the `netlify_runs` row, and logs an
 /// Activity event for manual operator runs. Refused if disconnected while collecting.
@@ -563,6 +584,7 @@ pub async fn store_run(
 ) -> Result<i64, RunError> {
     if connector_inventory::disconnected_held(connection, &config.workspace, Provider::Netlify)
         .await?
+        || !config.still_set_up(connection).await?
     {
         return Err(RunError::Disconnected);
     }
@@ -693,17 +715,17 @@ pub async fn run(
 
         let collected = observe_latest(config, &rule_settings, roster, deadline).await;
         let mut tx = pool.begin().await?;
-        if !lock_claim(&mut tx, claim).await? {
+        if !token_account::lock_claim::<Config>(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
         let id = store_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
+        token_account::release::<Config>(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
     }
     .await;
     if recorded.is_err() {
-        release_unrecorded(pool, Provider::Netlify, &claim.workspace, claim.fence).await;
+        token_account::release_unrecorded::<Config>(pool, claim).await;
     }
     recorded
 }
@@ -716,102 +738,22 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "Netlify run outlived its lease and a later run took it; it recorded nothing"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("Netlify run could not be recorded"),
-    }
-}
-
-/// Takes the fenced claim and a fresh lease; `$1` is the lease in seconds.
-const TAKE: &str = "claim_fence = netlify_check_schedules.claim_fence + 1,
-     lease_until = statement_timestamp() + make_interval(secs => $1)";
-
-/// Claims a workspace's schedule when enabled, due, and unleased.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
-        return Ok(None);
-    }
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "UPDATE netlify_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    });
-    tx.commit().await?;
-    Ok(claim)
-}
-
-/// Claims a lease for a manual operator run in the caller's transaction. Returns `None` if a run
-/// is already holding the lease.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(crate::connector_contract::schedule::claim_manual(
-        connection,
-        crate::connector_contract::Provider::Netlify,
-        workspace,
-    )
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    }))
-}
-
-async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM netlify_check_schedules
-         WHERE workspace_id = $1 AND claim_fence = $2
-         FOR UPDATE",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .fetch_optional(connection)
-    .await?
-    .is_some())
-}
-
-async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE netlify_check_schedules SET lease_until = NULL
-         WHERE workspace_id = $1 AND claim_fence = $2",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Background loop polling for due Netlify schedules.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("Netlify schedule could not be read"),
+        Err(RunError::Store) => {
+            tracing::error!(
+                workspace = %claim.workspace,
+                "Netlify run could not be recorded"
+            );
+            false
         }
     }
 }

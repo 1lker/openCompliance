@@ -819,6 +819,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("hetzner_collected", "Hetzner check run"),
     ("doppler_schedule_configured", "Doppler schedule updated"),
     ("hetzner_schedule_configured", "Hetzner schedule updated"),
+    ("terraform_collected", "Terraform check run"),
+    (
+        "terraform_schedule_configured",
+        "Terraform schedule updated",
+    ),
     ("kubernetes_collected", "Kubernetes check run"),
     ("sentry_collected", "Sentry check run"),
     ("posthog_collected", "PostHog check run"),

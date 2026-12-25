@@ -80,6 +80,7 @@ pub(crate) mod sophos_central;
 pub(crate) mod supabase;
 pub(crate) mod tailscale;
 pub(crate) mod tenable_vm;
+pub(crate) mod terraform;
 mod tls;
 pub(crate) mod vercel;
 pub(crate) mod zendesk;
@@ -160,9 +161,11 @@ pub(crate) enum ProbeId {
     ClerkConnection,
     DopplerConnection,
     HetznerConnection,
+    TerraformConnection,
     ClerkWorkspace,
     DopplerWorkspace,
     HetznerWorkspace,
+    TerraformWorkspace,
     KubernetesConnection,
     SentryConnection,
     PosthogConnection,
@@ -433,6 +436,7 @@ pub(crate) struct Target {
     pub(crate) clerk: ConnectorSetup<Arc<crate::clerk::Config>, clerk::Issue>,
     pub(crate) doppler: ConnectorSetup<Arc<crate::doppler::Config>, doppler::Issue>,
     pub(crate) hetzner: ConnectorSetup<Arc<crate::hetzner::Config>, hetzner::Issue>,
+    pub(crate) terraform: ConnectorSetup<Arc<crate::terraform::Config>, terraform::Issue>,
     pub(crate) kubernetes: ConnectorSetup<Arc<crate::kubernetes::Config>, kubernetes::Issue>,
     pub(crate) sentry: ConnectorSetup<Arc<crate::sentry::Config>, sentry::Issue>,
     pub(crate) posthog: ConnectorSetup<Arc<crate::posthog::Config>, posthog::Issue>,
@@ -511,6 +515,7 @@ impl Target {
             clerk: clerk::load(policy),
             doppler: doppler::load(policy),
             hetzner: hetzner::load(policy),
+            terraform: terraform::load(policy),
             kubernetes: kubernetes::load(policy),
             sentry: sentry::load(policy),
             posthog: posthog::load(policy),
@@ -673,6 +678,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         clerk,
         doppler,
         hetzner,
+        terraform,
         kubernetes,
         sentry,
         posthog,
@@ -701,6 +707,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         clerk::probes(&target.clerk, scope),
         doppler::probes(&target.doppler, scope),
         hetzner::probes(&target.hetzner, scope),
+        terraform::probes(&target.terraform, scope),
         kubernetes::probes(&target.kubernetes, scope),
         sentry::probes(&target.sentry, scope),
         posthog::probes(&target.posthog, scope),
@@ -730,6 +737,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(clerk);
     probes.extend(doppler);
     probes.extend(hetzner);
+    probes.extend(terraform);
     probes.extend(kubernetes);
     probes.extend(sentry);
     probes.extend(posthog);

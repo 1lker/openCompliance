@@ -901,6 +901,8 @@
     "hetznerResources": "Serveurs, pare-feu et répartiteurs de charge",
     "addProject": "Ajouter un autre projet",
     "removeProject": "Retirer le projet {{name}}",
+    "openTerraform": "Ouvrir Terraform",
+    "terraformResources": "Organisation",
     "openKubernetes": "Ouvrir Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Accès au cluster, namespaces et pods",
@@ -932,6 +934,7 @@
     "clerk": "Clerk",
     "doppler": "Doppler",
     "hetzner": "Hetzner",
+    "terraform": "Terraform",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1562,6 +1565,22 @@
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Jeton d'authentification",
         "hint": "Depuis Settings > Custom Integrations : une intégration interne avec Member sur Read"
+      },
+      "TERRAFORM_URL": {
+        "label": "Adresse de Terraform",
+        "hint": "Laissez vide pour app.terraform.io ; https://app.eu.terraform.io pour l’Europe, ou l’adresse de votre Terraform Enterprise"
+      },
+      "TERRAFORM_ORGANIZATION": {
+        "label": "Nom de l’organisation",
+        "hint": "La partie après /app/ dans votre adresse Terraform, comme example dans app.terraform.io/app/example"
+      },
+      "TERRAFORM_TOKEN_FILE": {
+        "label": "Jeton d’API de l’équipe",
+        "hint": "D’une équipe qui ne peut que lire : runs sur Read, variables et state sur No access"
+      },
+      "TERRAFORM_CA_FILE": {
+        "label": "Autorité de certification privée",
+        "hint": "Certificat PEM, uniquement pour un serveur Terraform Enterprise non signé par une autorité publique"
       },
       "NOTION_NAME": {
         "label": "Nom de l'espace de travail Notion",

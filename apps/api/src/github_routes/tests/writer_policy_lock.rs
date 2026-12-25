@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 299] {
+fn writers() -> [Writer; 301] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -130,6 +130,20 @@ fn writers() -> [Writer; 299] {
             path: "/api/connectors/hetzner/schedule",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
             event: Some("hetzner_schedule_configured"),
+        },
+        Writer {
+            name: "run Terraform checks",
+            method: Method::POST,
+            path: "/api/connectors/terraform/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("terraform_collected"),
+        },
+        Writer {
+            name: "schedule Terraform checks",
+            method: Method::POST,
+            path: "/api/connectors/terraform/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("terraform_schedule_configured"),
         },
         Writer {
             name: "kubernetes/runs",

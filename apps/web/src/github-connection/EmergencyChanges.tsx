@@ -25,7 +25,7 @@ import {
   recordApproval,
   type OpenEmergencyChange,
   type RecordedApproval,
-} from "./emergencyChanges";
+} from "./emergencyApprovals";
 import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./RepositorySelect";
 import { githubConnectionKeys } from "./queries";
 

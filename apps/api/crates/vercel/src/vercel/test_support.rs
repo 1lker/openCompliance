@@ -26,6 +26,7 @@ use crate::{
     connector_contract::Provider,
     hr_roster::{Person, Recorded, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
+    token_account::test_support::OwnAccounts,
 };
 
 /// The only token the synthetic Vercel API accepts.
@@ -85,6 +86,16 @@ struct Inner {
     methods: Vec<String>,
     uris: Vec<String>,
     revoked: bool,
+    accounts: OwnAccounts,
+}
+
+/// What Vercel answers on `path` to the token of `team` alone.
+fn own_team(team: &str, path: &str) -> Page {
+    if path == format!("/v2/teams/{team}") {
+        Page::ok(json!({ "id": team, "slug": team, "name": team }))
+    } else {
+        Page::status(StatusCode::NOT_FOUND)
+    }
 }
 
 #[derive(Clone)]
@@ -261,6 +272,11 @@ pub fn env_json(
 }
 
 impl FakeVercel {
+    /// The accounts this server has besides its usual one.
+    pub fn accounts(&self) -> OwnAccounts {
+        self.inner.lock().unwrap().accounts.clone()
+    }
+
     /// Starts a synthetic Vercel API serving a passing Enterprise team across all ten rules.
     pub async fn start() -> Self {
         let inner = Arc::new(Mutex::new(Inner::default()));
@@ -496,6 +512,11 @@ async fn handle(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
+    let accounts = inner.lock().unwrap().accounts.clone();
+    if let Some(own) = accounts.opened_by(&headers).await {
+        let page = own_team(&own, uri.path());
+        return (page.status, axum::Json(page.body)).into_response();
+    }
     let mut inner = inner.lock().unwrap();
     inner.methods.push(method.as_str().to_owned());
     let key = uri

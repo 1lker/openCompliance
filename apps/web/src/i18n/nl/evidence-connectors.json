@@ -886,6 +886,8 @@
     "hetznerResources": "Servers, firewalls en loadbalancers",
     "addProject": "Nog een project toevoegen",
     "removeProject": "Project {{name}} verwijderen",
+    "openTerraform": "Terraform openen",
+    "terraformResources": "Organisatie",
     "openKubernetes": "Kubernetes openen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clustertoegang, namespaces en pods",
@@ -917,6 +919,7 @@
     "clerk": "Clerk",
     "doppler": "Doppler",
     "hetzner": "Hetzner",
+    "terraform": "Terraform",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1528,6 +1531,22 @@
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth-token",
         "hint": "Uit Settings > Custom Integrations: een interne integratie met Member op Read"
+      },
+      "TERRAFORM_URL": {
+        "label": "Terraform-adres",
+        "hint": "Laat leeg voor app.terraform.io; https://app.eu.terraform.io voor Europa, of je eigen Terraform Enterprise-adres"
+      },
+      "TERRAFORM_ORGANIZATION": {
+        "label": "Naam van de organisatie",
+        "hint": "Het deel na /app/ in je Terraform-adres, zoals example in app.terraform.io/app/example"
+      },
+      "TERRAFORM_TOKEN_FILE": {
+        "label": "API-token van het team",
+        "hint": "Van een team dat alleen mag lezen: runs op Read, variables en state op No access"
+      },
+      "TERRAFORM_CA_FILE": {
+        "label": "Privécertificaatautoriteit",
+        "hint": "PEM-certificaat, alleen voor een Terraform Enterprise-server zonder certificaat van een openbare autoriteit"
       },
       "NOTION_NAME": {
         "label": "Naam van de Notion-workspace",

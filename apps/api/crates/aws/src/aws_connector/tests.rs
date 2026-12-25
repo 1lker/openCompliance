@@ -3418,11 +3418,13 @@ mod lease {
     };
     use crate::{
         access,
+        asset_inventory::Observed,
         aws_connector::{
             AccountReading, Claim, Collected, Config, Failure, PasswordStandard, Reading, RunError,
             Trigger, accounts, claim_due, collect,
             left_out::{self, LeftOut},
             record_claimed, release, rules, run_health,
+            sdk::inventory::Listing,
             source::CallError,
             store_run,
         },
@@ -3821,7 +3823,7 @@ mod lease {
         let left_out = left_out::read(&mut connection, workspace).await.unwrap();
         assert_eq!(left_out.len(), 1);
 
-        fake.left_out = Arc::new(LeftOut::new(left_out));
+        fake.left_out = Arc::new(LeftOut::new(left_out.clone()));
         let public = evaluated_in(&fake, rules::RDS_NOT_PUBLIC, &regions()[..1]).await;
         assert_eq!(public.outcome, Outcome::NotApplicable);
         assert!(details(&public).contains("RDS trial-db"));
@@ -3884,19 +3886,63 @@ mod lease {
         }
 
         // Another database that fails while the first is left out is a new failure, which the
-        // exception accepted for the first does not cover and which is told although the task on
-        // the first is still open. Once the first is tested again, its own failure was never over.
-        fake.db_instances.insert(
-            (region.clone(), None),
-            page(vec![
-                db_instance("trial-db", Some(false), stored(None, Some(false))),
-                db_instance("orders-db", Some(false), stored(None, Some(false))),
-            ]),
-        );
-        for (minutes, over) in [(4, true), (5, false)] {
-            let failed = record_encryption(pool, config, &fake, minutes).await;
+        // exception accepted for the first does not cover and which is told after a pass although
+        // the task on the first is still open. That holds too once the first is deleted. A Region
+        // no longer read keeps the first over as well, a failed listing does not. Once the first is tested
+        // again, its own failure was never over.
+        let trial = || db_instance("trial-db", Some(false), stored(None, Some(false)));
+        let orders = || db_instance("orders-db", Some(false), stored(None, Some(false)));
+        let known = || Observed {
+            provider_id: format!("arn:aws:rds:{region}:{ACCOUNT}:db:trial-db"),
+            name: "trial-db".into(),
+            details: serde_json::from_value(
+                serde_json::json!({"service": "RDS", "region": region}),
+            )
+            .unwrap(),
+        };
+        for (minutes, listed, inventory, tested_again, over, told) in [
+            (
+                4,
+                vec![trial(), orders()],
+                Some(Some(vec![known()])),
+                false,
+                true,
+                true,
+            ),
+            (6, vec![orders()], Some(Some(Vec::new())), false, true, true),
+            (7, vec![orders()], Some(None), false, false, false),
+            (8, vec![orders()], None, false, true, false),
+            (
+                9,
+                vec![trial(), orders()],
+                Some(Some(vec![known()])),
+                true,
+                false,
+                false,
+            ),
+        ] {
+            if minutes == 6 {
+                fake.db_instances
+                    .insert((region.clone(), None), page(vec![trial()]));
+                fake.left_out = Arc::new(LeftOut::new(left_out.clone()));
+                let passed = record_encryption(pool, config, &fake, 5).await;
+                assert_eq!(passed.1, "passed");
+            }
+            fake.db_instances
+                .insert((region.clone(), None), page(listed));
+            fake.left_out = if tested_again {
+                Arc::default()
+            } else {
+                Arc::new(LeftOut::new(left_out.clone()))
+            };
+            let inventory = inventory.map(|rows| Listing {
+                region: region.clone(),
+                service: "RDS",
+                rows,
+            });
+            let failed = record_encryption_with(pool, config, &fake, minutes, inventory).await;
             assert_eq!(failed.1, "failed");
-            let (was_over, covered, told): (bool, bool, bool) = sqlx::query_as(
+            let found: (bool, bool, bool) = sqlx::query_as(
                 "SELECT connector_check_fixed_before($1, $2, $3) AND connector_check_over($1, $2),
                         EXISTS (SELECT 1 FROM check_exception_coverage
                                 WHERE (workspace_id, covered_check_id) = ($1, $3)),
@@ -3912,14 +3958,13 @@ mod lease {
             .fetch_one(pool)
             .await
             .unwrap();
-            assert_eq!((was_over, covered, told), (over, !over, over));
+            assert_eq!(found, (over, !over, told), "{minutes}");
             // The task on the first can be closed without proof as long as its failure is over.
             let (_, closable, _) = proof_of(pool, workspace, &failure.0, &failed.0).await;
             assert_eq!(closable, over);
-            fake.left_out = Arc::default();
         }
 
-        let proof = record_encryption(pool, config, &healthy(), 6).await;
+        let proof = record_encryption(pool, config, &healthy(), 10).await;
         assert_eq!(
             proof_of(pool, workspace, &failure.0, &proof.0).await,
             (Some(proof.0), false, 0)
@@ -3939,7 +3984,7 @@ mod lease {
                     EXISTS (SELECT 1 FROM removed_connector_check_records
                             WHERE (workspace_id, check_id) = ($1, $2)),
                     (SELECT count(*) FROM connector_check_left_out
-                     WHERE (workspace_id, check_id) = ($1, $3))",
+                     WHERE (workspace_id, check_id) = ($1, $3) AND NOT gone)",
         )
         .bind(workspace)
         .bind(failure)
@@ -3957,8 +4002,20 @@ mod lease {
         fake: &Fake,
         minutes: i64,
     ) -> (String, String) {
+        record_encryption_with(pool, config, fake, minutes, None).await
+    }
+
+    /// Like [`record_encryption`], for a run that also listed resources for the inventory.
+    async fn record_encryption_with(
+        pool: &PgPool,
+        config: &Config,
+        fake: &Fake,
+        minutes: i64,
+        inventory: Option<Listing>,
+    ) -> (String, String) {
         let started_at = Utc::now() + chrono::Duration::minutes(minutes);
-        let read = collected_from(config, fake, started_at).await;
+        let mut read = collected_from(config, fake, started_at).await;
+        read.accounts[0].reading.inventory.extend(inventory);
         let mut connection = pool.acquire().await.unwrap();
         store_run(
             &mut connection,

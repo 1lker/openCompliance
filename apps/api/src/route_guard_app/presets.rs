@@ -454,12 +454,15 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/clerk"),
         (Method::GET, "/api/connectors/doppler"),
         (Method::GET, "/api/connectors/hetzner"),
+        (Method::GET, "/api/connectors/terraform"),
         (Method::POST, "/api/connectors/clerk/runs"),
         (Method::POST, "/api/connectors/doppler/runs"),
         (Method::POST, "/api/connectors/hetzner/runs"),
+        (Method::POST, "/api/connectors/terraform/runs"),
         (Method::POST, "/api/connectors/clerk/schedule"),
         (Method::POST, "/api/connectors/doppler/schedule"),
         (Method::POST, "/api/connectors/hetzner/schedule"),
+        (Method::POST, "/api/connectors/terraform/schedule"),
         (Method::GET, "/api/connectors/kubernetes"),
         (Method::POST, "/api/connectors/kubernetes/runs"),
         (Method::POST, "/api/connectors/kubernetes/schedule"),
@@ -1060,6 +1063,7 @@ const OPENAI: &str = "/api/connectors/openai";
 const CLERK: &str = "/api/connectors/clerk";
 const DOPPLER: &str = "/api/connectors/doppler";
 const HETZNER: &str = "/api/connectors/hetzner";
+const TERRAFORM: &str = "/api/connectors/terraform";
 const KUBERNETES: &str = "/api/connectors/kubernetes";
 const SENTRY: &str = "/api/connectors/sentry";
 const POSTHOG: &str = "/api/connectors/posthog";
@@ -1113,7 +1117,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 234] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 237] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1304,6 +1308,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 234] = [
     (Preset::Administrator, "GET", HETZNER, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", HETZNER, Pinned::Refused),
     (Preset::Contributor, "GET", HETZNER, Pinned::Refused),
+    // And Terraform.
+    (Preset::Administrator, "GET", TERRAFORM, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", TERRAFORM, Pinned::Refused),
+    (Preset::Contributor, "GET", TERRAFORM, Pinned::Refused),
     // And Kubernetes.
     (Preset::Administrator, "GET", KUBERNETES, Pinned::Admitted),
     (

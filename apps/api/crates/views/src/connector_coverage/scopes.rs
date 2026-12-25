@@ -17,10 +17,10 @@ use sqlx::PgConnection;
 use super::ScopeKind;
 use crate::{
     anthropic, azure_devops::rules::project_list_target, clerk, confluence, doppler, hetzner,
-    kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+    kubernetes, notion, oci, openai, posthog, sentry, terraform, zendesk,
 };
 use crate::{
-    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
+    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, datadog, deel, digitalocean_connector, fleet,
@@ -28,15 +28,16 @@ use crate::{
     gitlab,
     google_cloud::Scope,
     google_routes, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector, onepassword,
     pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
-    snyk, sophos_central, supabase, tailscale, tenable_vm,
+    snyk, sophos_central, tailscale, tenable_vm,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
         GoogleCloudConfig, JumpcloudConfig, OktaConfig, PlatformConfigs, RipplingConfig,
     },
-    test_settings, vercel,
+    test_settings,
+    token_account::{self, TokenAccount},
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -124,6 +125,17 @@ enum Listed {
     Unlisted,
 }
 
+/// The one account a connector without a connection of its own reads for `workspace`, if any.
+async fn account_read<A: TokenAccount>(
+    connector: &Option<Extension<Arc<token_account::Connector<A>>>>,
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(Provider, Listed), sqlx::Error> {
+    let account = token_account::configured_for(connector, connection, workspace).await?;
+    let read = account.map(|account| account.target().to_owned());
+    Ok((A::PROVIDER, Listed::Only(read.into_iter().collect())))
+}
+
 const ADO_ORGANIZATION_RULES: &[&str] = &[
     "ado-auditing-on",
     "azure-devops-auditing-and-stream-protection",
@@ -178,6 +190,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Clerk => ScopeKind::Server,
         Provider::Doppler => ScopeKind::Server,
         Provider::Hetzner => ScopeKind::Server,
+        Provider::Terraform => ScopeKind::Server,
         Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Posthog => ScopeKind::Server,
@@ -235,6 +248,7 @@ pub(super) struct Configured {
     openai_decided: BTreeSet<&'static str>,
     clerk_decided: BTreeSet<&'static str>,
     doppler_decided: BTreeSet<&'static str>,
+    terraform_decided: BTreeSet<&'static str>,
     kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     posthog_decided: BTreeSet<&'static str>,
@@ -398,43 +412,10 @@ impl Configured {
             jumpcloud_scopes.insert(org_id);
         }
         listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
-        listed.push((
-            Provider::Supabase,
-            Listed::Only(
-                match supabase::routes::configured_for(&platforms.supabase, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
-            ),
-        ));
-        listed.push((
-            Provider::Vercel,
-            Listed::Only(
-                match vercel::routes::configured_for(&platforms.vercel, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
-            ),
-        ));
-        listed.push((
-            Provider::Cloudflare,
-            Listed::Only(
-                cloudflare::routes::configured_for(&platforms.cloudflare, connection, workspace)
-                    .await?
-                    .map(|config| config.target().to_owned())
-                    .into_iter()
-                    .collect(),
-            ),
-        ));
-        listed.push((
-            Provider::Netlify,
-            Listed::Only(
-                match netlify::routes::configured_for(&platforms.netlify, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
-            ),
-        ));
+        listed.push(account_read(&platforms.supabase, connection, workspace).await?);
+        listed.push(account_read(&platforms.vercel, connection, workspace).await?);
+        listed.push(account_read(&platforms.cloudflare, connection, workspace).await?);
+        listed.push(account_read(&platforms.netlify, connection, workspace).await?);
         let mut intune_scopes = BTreeSet::new();
         let mut intune_decided = BTreeSet::new();
         if let Some(config) = intune::routes::configured_for(&platforms.intune, workspace) {
@@ -613,6 +594,19 @@ impl Configured {
             hetzner_scopes.insert(config.target().to_owned());
         }
         listed.push((Provider::Hetzner, Listed::Only(hetzner_scopes)));
+        let mut terraform_scopes = BTreeSet::new();
+        let mut terraform_decided = BTreeSet::new();
+        if let Some(config) = terraform::routes::configured_for(&platforms.terraform, workspace) {
+            terraform_scopes.insert(config.target().to_owned());
+            for rule in terraform::rules::RULES {
+                if terraform::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    terraform_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Terraform, Listed::Only(terraform_scopes)));
         let mut kubernetes_scopes = BTreeSet::new();
         let mut kubernetes_decided = BTreeSet::new();
         if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
@@ -1226,6 +1220,7 @@ impl Configured {
             openai_decided,
             clerk_decided,
             doppler_decided,
+            terraform_decided,
             kubernetes_decided,
             sentry_decided,
             posthog_decided,
@@ -1311,6 +1306,7 @@ impl Configured {
             Provider::Openai => self.openai_decided.contains(rule_id),
             Provider::Clerk => self.clerk_decided.contains(rule_id),
             Provider::Doppler => self.doppler_decided.contains(rule_id),
+            Provider::Terraform => self.terraform_decided.contains(rule_id),
             Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Posthog => self.posthog_decided.contains(rule_id),

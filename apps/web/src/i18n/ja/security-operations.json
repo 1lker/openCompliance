@@ -89,6 +89,8 @@
     "effectivenessClosure": "独立した有効性レビューで是正処置が確認されると終了します。",
     "decisionClosure": "判断とメモを記録すると終了します。",
     "passingClosure": "次回以降のチェックで合格すると終了します。",
+    "leftOutClosure": "判断により、またはリソースを除外せずに次回以降の実行が合格すると終了します。",
+    "disconnectedClosure": "判断により、または次回以降のチェックで合格すると終了します。",
     "openCheck": "チェックを開く",
     "observations": "観測事項",
     "externalFinding": "外部指摘事項",

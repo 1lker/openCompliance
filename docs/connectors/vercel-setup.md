@@ -12,6 +12,8 @@ The **Connect Vercel** form asks for **Team ID** and **Team access token**.
 4. Copy the token.
 5. In Open Compliance, open **Connectors** > **Vercel**, choose **Connect Vercel**, fill both values and choose **Save and connect**.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own team with its own token, and no other workspace can see or use them. To connect another team, remove the settings and connect again.
+
 Connected looks like this: the **Vercel** row on **Connectors** reads **Connected** and the ten checks show results. A feature your Vercel plan lacks reads insufficient evidence, never failed.
 
 ## Create a dedicated Viewer service account and Team-scoped token
