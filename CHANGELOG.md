@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
+  does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
+  and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
+
 ## 0.4.0 (2026-12-25)
 
 Open Compliance is still in **alpha**: keep backups, and read "In short" and "Before you update" first.

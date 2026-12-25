@@ -32,7 +32,7 @@ use super::{
         MergedMrWindowReading, MrApprovalReceipt, MrReceipt, REQUIRED_APPROVALS_RANGE,
     },
     store::{self, ClaimedLease, ConnectInput, ExplicitWindow, RunError, TargetConflict, Trigger},
-    test_support::{FakeGitLab, FakePage, FakeTlsGitLab, user_basic},
+    test_support::{FakeGitLab, FakePage, FakeTlsGitLab, MISSING_BRANCH, user_basic},
 };
 use crate::{
     access::{self},
@@ -378,6 +378,20 @@ async fn pagination_enforces_sequential_pages_and_same_origin_link_header() {
         .await;
     assert_eq!(merged.items.len(), 2);
     assert_eq!(merged.error, Some(SourceError::PaginationGap));
+    // Nothing merged is only an answer for a branch that exists.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    for (branch, error) in [
+        ("release", None),
+        (MISSING_BRANCH, Some(SourceError::BranchNotFound)),
+    ] {
+        let merged = client
+            .list_merged_merge_requests(&token, 101, branch, from, None)
+            .await;
+        assert_eq!((merged.items.len(), merged.error), (0, error));
+    }
     let members = client.list_project_members(&token, 101, None).await;
     assert_eq!(members.items.len(), 2);
     assert_eq!(members.error, Some(SourceError::PaginationGap));

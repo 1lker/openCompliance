@@ -850,7 +850,28 @@ async fn observe(
                                     }
                                 }
                             }
-                            Ok(by_id.into_values().collect())
+                            // Without any pull request, the branch may just be misspelled.
+                            let branch = if by_id.is_empty() {
+                                client
+                                    .require_branch(
+                                        &project_name,
+                                        &repo.repository_id,
+                                        target_ref,
+                                        deadline,
+                                    )
+                                    .await
+                            } else {
+                                Ok(())
+                            };
+                            match branch {
+                                Ok(()) => Ok(by_id.into_values().collect()),
+                                Err(err) => {
+                                    if let Some(sc) = short_circuit_for(&err) {
+                                        return empty_observed_run(sc);
+                                    }
+                                    Err(err)
+                                }
+                            }
                         }
                     }
                     Err(err) => {
@@ -1370,6 +1391,13 @@ fn attach_permission_observation(
             label: "Response exceeded size limit".to_owned(),
             detail: open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_REASON
                 .to_owned(),
+            source: format!("{}, {target_name}", rules::SOURCE_NAME),
+            observed_at,
+        }]),
+        Some(err @ SourceError::BranchNotFound) => result.with_observations(vec![Observation {
+            key: "production-branch-not-found".to_owned(),
+            label: "Production branch not found".to_owned(),
+            detail: rules::coverage_from_source_error(err).1,
             source: format!("{}, {target_name}", rules::SOURCE_NAME),
             observed_at,
         }]),

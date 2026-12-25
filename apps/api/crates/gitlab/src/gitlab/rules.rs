@@ -258,6 +258,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::Authentication
         | SourceError::ScopeDenied
         | SourceError::ProjectUnreachable => CoverageReason::MissingPermission,
+        SourceError::BranchNotFound => CoverageReason::NotStated,
         SourceError::PlanUnavailable => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
@@ -271,7 +272,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
 /// Separate from every check outcome.
 /// - Refused or unreadable credentials record `HealthState::Revoked` with `reason: None` per
 ///   `connector_inventory.rs:243-244`.
-/// - Free-tier `PlanUnavailable` does not degrade connection health.
+/// - Free-tier `PlanUnavailable` and a production branch that does not exist do not degrade
+///   connection health.
 /// - An active token expiry warning records `HealthState::Degraded` with `reason: None` so
 ///   Connector Inventory and My work surface it without changing check outcomes.
 pub(crate) fn health_change(error: Option<SourceError>, has_expiry_warning: bool) -> HealthChange {
@@ -280,7 +282,7 @@ pub(crate) fn health_change(error: Option<SourceError>, has_expiry_warning: bool
             state: HealthState::Revoked,
             reason: None,
         },
-        Some(SourceError::PlanUnavailable) | None => {
+        Some(SourceError::PlanUnavailable | SourceError::BranchNotFound) | None => {
             if has_expiry_warning {
                 HealthChange {
                     state: HealthState::Degraded,
