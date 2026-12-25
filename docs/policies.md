@@ -14,13 +14,14 @@ A PDF only says where its letters stand, so headings, paragraphs, lists and tabl
 
 - **Left out:** pictures, links, and bold and italic text. A header or footer is left out only when it stands at the same place on at least half of the pages, and is the same there apart from the page number. Any other stays in the draft, where you can delete it.
 - **Kept:** the values of filled-in form fields and text typed onto a page. A note mark stays apart from the number before it, as in 72¹.
+- **Not noticed:** a hyphen that the file stores as an optional one (a soft hyphen) can be missing from the draft, for example in a date.
 - **Hidden text:** white or invisible text is imported too. The app names each draft that holds some, so that you can remove what does not belong there.
 
 Your browser reads the text of the PDF and sends only that text. The PDF itself is not kept with the policy. If you need it, add it under [evidence documents](evidence-documents.md). The file may be up to 50 MB, and reading it may take up to 60 seconds. **Cancel** stops the reading; drafts made from earlier files stay.
 
 A PDF is imported whole or not at all. Before the draft is made, the app compares its letters and digits with those on the pages. It names each file it did not import and says why:
 
-- **Page 3 can’t be read for certain, for example because it is a scan.** The page is a picture or a drawing of its text, its letters have no readable meaning, it has struck-out text, or it is written from right to left or from top to bottom. Run text recognition (OCR) on the file, or import the Word file.
+- **Page 3 can’t be read for certain, for example because it is a scan.** The page is a picture or a drawing of its text, its letters have no readable meaning, it has struck-out text or turned column heads, or it is written from right to left or from top to bottom. Run text recognition (OCR) on the file, or import the Word file.
 - **Protected by a password.** Save a copy without the password.
 - **Too large to import.** The file is larger than 50 MB, or its text is longer than a policy may be.
 - **Could not be read.** The file is damaged, took longer than 60 seconds, is a kind of form that keeps its text apart from its pages, or lost letters on the way to the draft.

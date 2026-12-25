@@ -10,6 +10,8 @@ export type PdfText = {
   text: string; x: number; y: number; width: number; size: number; bold: boolean; font: string;
   /** The table cell the file says the text belongs to, if it says so. */
   cell: string | null;
+  /** The paragraph, heading or cell the file says the text belongs to. Such text comes in the file's reading order. */
+  block: string | null;
   /** The angle text stands at when it is far from level, else 0. Its `x` and `y` follow that angle. */
   angle: number;
   /** Whether it was filled in or written onto the page, and so comes after all the page's own text in the file. */
@@ -69,8 +71,9 @@ const HEADING_LEVEL_MAX = 4;
 const CELL_LINES_MAX = 20;
 /** How far above the line it was drawn over the first cell of that line's row may start, in text sizes. */
 const ROW_REACH = 6;
-/** The largest distance between two lines of one cell, in text sizes. */
+/** The largest distance between two lines of one cell or paragraph, in text sizes, and between two lines of a sentence. */
 const CELL_PITCH_MAX = 1.6;
+const SENTENCE_PITCH_MAX = 2.2;
 
 /** Bullets. Check marks and boxes are not among them, because they say something. */
 const BULLET = /^[•◦‣⁃∙·●○■▪▫➢➤❖]$/u;
@@ -110,7 +113,7 @@ const isOver = (line: PdfText, other: PdfText) => line.x < end(other) - 1 && oth
  */
 function continues(pieces: Piece[], piece: Piece, isLater: boolean): boolean {
   const base = pieces.reduce((most, other) => (other.size > most.size ? other : most));
-  if (base.cell !== piece.cell || base.angle !== piece.angle || !isLevel(piece, base)) return false;
+  if (base.cell !== piece.cell || base.block !== piece.block || base.angle !== piece.angle || !isLevel(piece, base)) return false;
   let before = Infinity;
   let after = Infinity;
   for (const other of pieces) {
@@ -161,16 +164,26 @@ function lineOf(pieces: Piece[], page: number): Line {
   };
 }
 
+/** Whether two lines, one written after the other, are of one paragraph, with no room for a line between them. */
+function isOneParagraph(line: Line, next: Line): boolean {
+  const pitch = (next.y - line.y) / next.size;
+  return line.angle === next.angle && line.bold === next.bold && isOver(line, next) && isBelow(next, line)
+    && (pitch < CELL_PITCH_MAX || (pitch < SENTENCE_PITCH_MAX && /^\p{Ll}/u.test(next.text)));
+}
+
 /** Where a line goes among those the file has written before it: last, unless it stands above some of them. */
-function placeOf(line: Line, lines: Line[]): number {
+function placeOf(line: Line, lines: Line[], previous: Line | undefined): number {
   const last = lines.at(-1);
+  if (line.block !== null) return lines.length;
+  // The next line of a paragraph follows it, also where a box stands beside the first lines only.
+  if (previous && !line.isAdded && isOneParagraph(previous, line)) return lines.indexOf(previous) + 1;
   let at = lines.findIndex((other) => isOver(line, other) && isBelow(other, line));
   if (at < 0) {
     if (!last || !isBelow(last, line) || (!line.isAdded && line.x >= end(last))) return lines.length;
     // Nothing stands under it, but the file has gone on below: it goes with the text beside it.
     const beside = lines.reduce((found, other, index) => (isLevel(line, other) && other.x < line.x ? index : found), -1);
-    if (beside >= 0) return beside + 1;
-    at = lines.findIndex((other) => isLevel(line, other) || isBelow(other, line));
+    if (beside >= 0 && line.isAdded) return beside + 1;
+    at = beside >= 0 ? beside + 1 : lines.findIndex((other) => isLevel(line, other) || isBelow(other, line));
   }
   // As the first cell of a row, it goes before all of the text to its right, which may start a little higher.
   const lowest = line.y + ROW_REACH * line.size;
@@ -183,6 +196,8 @@ function placeOf(line: Line, lines: Line[]): number {
     if (!(isLower ? before.y < lowest : isBeside)) break;
     at -= 1;
   }
+  // A box beside a paragraph goes before it, never into it.
+  while (!line.isAdded && at > 0 && at < lines.length && isOneParagraph(lines[at - 1]!, lines[at]!)) at -= 1;
   return at;
 }
 
@@ -222,13 +237,15 @@ function linesOf(page: PdfPage, number: number, leftOut: string[]): Line[] {
   }
   const lines: Line[] = [];
   const angled: Line[] = [];
+  let previous: Line | undefined;
   for (const group of groups) {
     const line = lineOf(group, number);
     if (line.angle !== 0) {
       angled.push(line);
       continue;
     }
-    lines.splice(placeOf(line, lines), 0, line);
+    lines.splice(placeOf(line, lines, previous), 0, line);
+    previous = line;
   }
   return [...lines, ...angled];
 }

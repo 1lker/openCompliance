@@ -1,7 +1,7 @@
 import { LONG_CONTENT_MAX } from "../shared/limits";
 import { openPdf } from "../ui/preview/pdfDocument";
 import { pdfMarkdown } from "./pdfLayout";
-import { readPage, type ReadPage } from "./pdfPage";
+import { readPage, unreadPage, type ReadPage } from "./pdfPage";
 
 /** Why a PDF has no text to import. `page` goes with a page number. */
 export type PdfRefusal = "locked" | "page" | "empty" | "unreadable" | "too_large";
@@ -57,6 +57,8 @@ async function read(opened: ReturnType<typeof openPdf>, signal: AbortSignal): Pr
     if (characters > TEXT_ROOM * LONG_CONTENT_MAX) throw new PdfPolicyError("too_large");
     pages.push(page);
   }
+  const unread = unreadPage(pages);
+  if (unread >= 0) throw new PdfPolicyError("page", unread + 1);
   const { markdown, pageCharacters, isWhole } = pdfMarkdown(pages);
   // Without its header and footer a page may hold nothing but a picture.
   const picture = pages.findIndex((page, at) => page.isPainted && isPicture(page, pageCharacters[at]!));

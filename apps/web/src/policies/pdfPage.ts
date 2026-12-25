@@ -9,6 +9,8 @@ import type { PdfPage, PdfText } from "./pdfLayout";
 export type ReadPage = PdfPage & {
   /** Whether the letters of the page cannot be read for certain. */
   isUncertain: boolean;
+  /** The text of each font that may give codes instead of letters, see `unreadPage`. */
+  suspects: Map<string, string>;
   /** Whether some of the text cannot be seen: it is invisible, white on white, or tiny. */
   hasHiddenText: boolean;
   /** Whether anything is painted besides text. */
@@ -46,6 +48,24 @@ const MEANINGLESS = /[\uFFFD\p{Cc}\p{Cn}\p{Co}]/u;
 /** The names fonts give the signs of ASCII. A font that names its signs otherwise does not say what they are. */
 const GLYPH_NAME = /^(?:.|[a-z]{2,}|uni[0-9A-F]{4,}|u[0-9A-F]{4,6}|[a-z]+(?:\.[a-z]+|_[a-z]+)+)$/iu;
 
+/** Fonts that draw fewer signs than this are judged by all the signs of the file. */
+const SAMPLE_SIGNS = 20;
+/** The least share of spaces in written text, of small letters in Latin text and of vowels among those, and of signs in East Asian text. */
+const SPACE_SHARE = 0.05;
+const SMALL_LETTER_SHARE = 0.5;
+const VOWEL_SHARE = 0.25;
+const EAST_ASIAN_SHARE = 0.9;
+/** A line drawn at this height above the baseline strikes the letters through, in text sizes, unless it is thicker than the last. */
+const STRIKE_FROM = 0.12;
+const STRIKE_TO = 0.5;
+const STRIKE_THICKNESS_MAX = 0.2;
+/** A line up to this far below the baseline underlines the text, in text sizes. */
+const UNDERLINE_TO = -0.4;
+/** Lines closer than this many points go on in each other. */
+const SAME_RULE = 0.5;
+/** Turned text this many times the size of the page's text is a watermark, and smaller text is part of the page. */
+const WATERMARK_SIZE = 2;
+
 /** What common symbol fonts draw for their codes, which are kept as private use characters. */
 const WINGDINGS: Record<number, string> = {
   0x6c: "●", 0x6e: "■", 0x6f: "☐", 0x71: "❑", 0x76: "❖", 0x9f: "•", 0xa7: "▪", 0xa8: "☐", 0xd8: "➢", 0xe0: "→", 0xfb: "✗", 0xfc: "✓", 0xfd: "☒", 0xfe: "☑",
@@ -56,6 +76,9 @@ const SYMBOL: Record<number, string> = {
 
 type Matrix = [number, number, number, number, number, number];
 type Box = [left: number, top: number, right: number, bottom: number];
+/** A drawn line, from one end to the other. */
+type Rule = { from: [number, number]; to: [number, number]; thickness: number };
+type Drawn = { letters: Map<number, string>; text: string };
 type Glyph = { originalCharCode?: number; unicode?: string };
 type Font = {
   name?: string; bold?: boolean; black?: boolean; composite?: boolean; vertical?: boolean;
@@ -89,11 +112,40 @@ function curvesIn(path: ArrayLike<number> | null | undefined): number {
   return curves;
 }
 
+/** The straight lines of a path, also those drawn as thin boxes. */
+function rulesIn(path: ArrayLike<number> | null | undefined, matrix: Matrix): Rule[] {
+  const rules: Rule[] = [];
+  let points: [number, number][] = [];
+  const finish = () => {
+    if (points.length > 1) {
+      const xs = points.map(([x]) => x);
+      const ys = points.map(([, y]) => y);
+      const [left, top, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      const at = (x: number, y: number): [number, number] => [matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5]];
+      const [middleX, middleY] = [(left + right) / 2, (top + bottom) / 2];
+      const wide = { from: at(left, middleY), to: at(right, middleY) };
+      const high = { from: at(middleX, top), to: at(middleX, bottom) };
+      const length = ({ from, to }: typeof wide) => Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const isWide = length(wide) >= length(high);
+      rules.push({ ...(isWide ? wide : high), thickness: length(isWide ? high : wide) });
+    }
+    points = [];
+  };
+  const coordinates = [2, 2, 6, 4, 0];
+  for (let at = 0; path && at < path.length; at += 1 + (coordinates[path[at]!] ?? 0)) {
+    if (path[at] === 0) finish();
+    if (path[at] === 0 || path[at] === 1) points.push([path[at + 1]!, path[at + 2]!]);
+  }
+  finish();
+  return rules;
+}
+
 /** What a page paints, and the letters each of its fonts draws. */
 async function paintedOn(page: PDFPageProxy) {
   const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
   const viewport = page.getViewport({ scale: 1 });
-  const fonts = new Map<string, Map<number, string>>();
+  const fonts = new Map<string, Drawn>();
+  const rules: Rule[] = [];
   const saved: (typeof state)[] = [];
   let state = { matrix: IDENTITY, isWhite: false, mode: 0, alpha: 1, font: "", size: 1 };
   let text = { matrix: IDENTITY, x: 0, y: 0, leading: 0 };
@@ -160,9 +212,10 @@ async function paintedOn(page: PDFPageProxy) {
         break;
       case OPS.showText: {
         const glyphs = (args[0] as (Glyph | number)[]).filter((glyph): glyph is Glyph => typeof glyph === "object" && glyph !== null);
-        const drawn = fonts.get(state.font) ?? new Map<number, string>();
+        const drawn = fonts.get(state.font) ?? { letters: new Map<number, string>(), text: "" };
         for (const { originalCharCode, unicode } of glyphs) {
-          if (originalCharCode !== undefined && unicode?.trim()) drawn.set(originalCharCode, unicode);
+          if (originalCharCode !== undefined && unicode?.trim()) drawn.letters.set(originalCharCode, unicode);
+          drawn.text += unicode ?? "";
         }
         fonts.set(state.font, drawn);
         if (!glyphs.some(({ unicode }) => unicode?.trim())) break;
@@ -185,6 +238,9 @@ async function paintedOn(page: PDFPageProxy) {
         if (!bounds || paint === OPS.endPath) break;
         isPainted = true;
         curves += curvesIn(data[0]);
+        if (state.alpha > 0 && !(fills.has(paint) && state.isWhite)) {
+          rules.push(...rulesIn(data[0], Util.transform(viewport.transform, state.matrix) as Matrix));
+        }
         if (fills.has(paint) && !state.isWhite && state.alpha > 0) grounds.push(boxOf(state.matrix, [...bounds] as Box));
         break;
       }
@@ -200,7 +256,7 @@ async function paintedOn(page: PDFPageProxy) {
         break;
     }
   });
-  return { fonts, hasHiddenText, isPainted, curves, pictureShare: picture / (viewport.width * viewport.height) };
+  return { fonts, rules, hasHiddenText, isPainted, curves, pictureShare: picture / (viewport.width * viewport.height) };
 }
 
 /** The fonts of a page. PDF.js hands a font over some time after the page that names it. */
@@ -220,10 +276,11 @@ async function fontsOf(page: PDFPageProxy, ids: Iterable<string>): Promise<Map<s
 }
 
 /**
- * Whether a font may not say which letters it draws. PDF.js then gives the code of each sign as its letter, which reads
- * like text and is not: in a font of many bytes all signs do so, and in a simple one the signs without a usual name.
+ * Whether a font may not say which letters it draws. PDF.js then gives the code of each sign as its letter: in a font of
+ * many bytes all signs do so, and in a simple one the signs without a usual name. Some programs do use the letters
+ * themselves as codes, so whether that is text is up to `unreadPage`.
  */
-function isUncertainFont(font: Font | undefined, drawn: ReadonlyMap<number, string>): boolean {
+function isSuspect(font: Font | undefined, drawn: ReadonlyMap<number, string>): boolean {
   if (!font) return drawn.size > 0;
   const { differences } = font;
   const nameOf = (code: number) => (differences instanceof Map ? differences.get(code) : differences?.[code]) ?? font.defaultEncoding?.[code] ?? "";
@@ -231,18 +288,80 @@ function isUncertainFont(font: Font | undefined, drawn: ReadonlyMap<number, stri
   return signs.length > 0 && signs.every(([code, letter]) => letter === String.fromCharCode(code));
 }
 
+/** Whether signs read as written text: with spaces between words, small letters with vowels among them, or in East Asian letters. */
+function isWritten(text: string): boolean {
+  const signs = [...text];
+  const share = (pattern: RegExp, of = signs) => of.filter((sign) => pattern.test(sign)).length / Math.max(1, of.length);
+  const small = signs.filter((sign) => /[a-z]/u.test(sign));
+  return share(/ /u) >= SPACE_SHARE
+    || (small.length >= SMALL_LETTER_SHARE * signs.length && share(/[aeiouy]/u, small) >= VOWEL_SHARE)
+    || share(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u) >= EAST_ASIAN_SHARE;
+}
+
+/** The first page with a font whose codes were taken for letters and do not read as text, or -1. */
+export function unreadPage(pages: ReadPage[]): number {
+  const texts = new Map<string, string>();
+  for (const { suspects } of pages) for (const [font, text] of suspects) texts.set(font, (texts.get(font) ?? "") + text);
+  const isFileWritten = isWritten([...texts.values()].join(""));
+  return pages.findIndex(({ suspects }) => [...suspects.keys()].some((font) => {
+    const text = texts.get(font)!;
+    return !(text.length < SAMPLE_SIGNS ? isFileWritten : isWritten(text));
+  }));
+}
+
+/** Joins level lines that go on in each other: underlined text with a raised or lowered sign has a line for each part. */
+function joinedRules(rules: Rule[]): Rule[] {
+  const joined: Rule[] = [];
+  const level = rules.filter(({ from, to }) => Math.abs(from[1] - to[1]) < SAME_RULE)
+    .map(({ from, to, thickness }): Rule => (from[0] <= to[0] ? { from, to, thickness } : { from: to, to: from, thickness }))
+    .sort((a, b) => a.from[0] - b.from[0]);
+  for (const rule of level) {
+    const before = joined.find(({ from, to, thickness }) => Math.abs(from[1] - rule.from[1]) < SAME_RULE
+      && Math.abs(thickness - rule.thickness) < SAME_RULE && rule.from[0] - to[0] < 2 * SAME_RULE);
+    if (!before) joined.push(rule);
+    else if (rule.to[0] > before.to[0]) before.to = rule.to;
+  }
+  return [...joined, ...rules.filter(({ from, to }) => Math.abs(from[1] - to[1]) >= SAME_RULE)];
+}
+
+/** Whether a line is drawn through the letters of some text. One that underlines larger text may cross a lowered index. */
+function isStruckThrough(texts: Placed[], rules: Rule[]): boolean {
+  return joinedRules(rules).some(({ from, to, thickness }) => {
+    let struck = 0;
+    let underlined = 0;
+    for (const { text, x, y, width, size, turn } of texts) {
+      if (text.trim() === "") continue;
+      const along = ([atX, atY]: [number, number]) => (atX - x) * Math.cos(turn) + (atY - y) * Math.sin(turn);
+      const above = ([atX, atY]: [number, number]) => ((atX - x) * Math.sin(turn) - (atY - y) * Math.cos(turn)) / size;
+      const covered = Math.min(width, Math.max(along(from), along(to))) - Math.max(0, Math.min(along(from), along(to)));
+      if (covered < Math.min(width, size) / 2 || thickness > STRIKE_THICKNESS_MAX * size || Math.abs(above(from) - above(to)) > STRIKE_FROM) continue;
+      const height = (above(from) + above(to)) / 2;
+      if (height > STRIKE_FROM && height < STRIKE_TO) struck = Math.max(struck, size);
+      else if (height > UNDERLINE_TO && height <= STRIKE_FROM) underlined = Math.max(underlined, size);
+    }
+    return struck > 0 && struck >= underlined;
+  });
+}
+
 type StructureNode = { role?: string; type?: string; id?: string; children?: StructureNode[] };
 
-/** Where the file says each marked part of a page's text belongs: its place in reading order, and its table cell. */
-function structureOf(tree: StructureNode | null): Map<string, { order: number; cell: string | null }> {
-  const parts = new Map<string, { order: number; cell: string | null }>();
-  let cells = 0;
-  const visit = (node: StructureNode, cell: string | null) => {
-    if (node.type === "content" && node.id) parts.set(node.id, { order: parts.size, cell });
-    const own = node.role === "TD" || node.role === "TH" ? `${cells += 1}` : cell;
-    for (const child of node.children ?? []) visit(child, own);
+/** Parts of the structure that stand inside a line of text. */
+const INLINE_ROLES = new Set(["Span", "Link", "Em", "Strong", "Sub", "Reference", "Note", "FENote", "Annot", "Quote", "Code", "NonStruct"]);
+
+type Part = { order: number; cell: string | null; block: string | null };
+
+/** Where the file says each marked part of a page's text belongs: its place in reading order, its table cell and its block. */
+function structureOf(tree: StructureNode | null): Map<string, Part> {
+  const parts = new Map<string, Part>();
+  let count = 0;
+  const visit = (node: StructureNode, cell: string | null, block: string | null) => {
+    if (node.type === "content" && node.id) parts.set(node.id, { order: parts.size, cell, block });
+    const isCell = node.role === "TD" || node.role === "TH";
+    const own = isCell ? `${count += 1}` : cell;
+    const ownBlock = node.role && !INLINE_ROLES.has(node.role) ? `${count += 1}` : block;
+    for (const child of node.children ?? []) visit(child, own, ownBlock);
   };
-  if (tree) visit(tree, null);
+  if (tree) visit(tree, null, null);
   return parts;
 }
 
@@ -264,6 +383,8 @@ function writtenIn(annotation: Annotation): string[] {
   return values.flatMap((value) => (annotation.options?.find((option) => option.exportValue === value)?.displayValue ?? value).split(/\r\n?|\n/u));
 }
 
+type Placed = Omit<PdfText, "angle"> & { turn: number; order: number };
+
 /** Reads a page, whichever way it is turned: most of its text says which way is level. */
 export async function readPage(page: PDFPageProxy): Promise<ReadPage> {
   const viewport = page.getViewport({ scale: 1 });
@@ -271,11 +392,12 @@ export async function readPage(page: PDFPageProxy): Promise<ReadPage> {
     page.getTextContent({ includeMarkedContent: true }), paintedOn(page), page.getStructTree(), page.getAnnotations() as Promise<Annotation[]>,
   ]);
   const fonts = await fontsOf(page, painted.fonts.keys());
-  let isUncertain = [...painted.fonts].some(([id, drawn]) => drawn.size > 0 && isUncertainFont(fonts.get(id), drawn));
+  const suspects = new Map([...painted.fonts].flatMap(([id, { letters, text }]) => (
+    letters.size > 0 && isSuspect(fonts.get(id), letters) ? [[id, text] as const] : [])));
+  let isUncertain = false;
   const parts = structureOf(structure as StructureNode | null);
   const marks: (string | undefined)[] = [];
-  type Placed = Omit<PdfText, "angle"> & { turn: number };
-  const texts: (Placed & { order: number })[] = [];
+  const texts: Placed[] = [];
   for (const item of content.items) {
     if (!("str" in item)) {
       if (item.type === "endMarkedContent") marks.pop();
@@ -293,12 +415,13 @@ export async function readPage(page: PDFPageProxy): Promise<ReadPage> {
     const part = mark === undefined ? undefined : parts.get(mark);
     texts.push({
       text, x, y, width: item.width, size: Math.hypot(c, d) || 1, turn: Math.atan2(b, a), font: item.fontName,
-      bold: Boolean(font && (font.bold || font.black || BOLD_NAME.test(font.name ?? ""))), cell: part?.cell ?? null, isAdded: false,
+      bold: Boolean(font && (font.bold || font.black || BOLD_NAME.test(font.name ?? ""))), cell: part?.cell ?? null, block: part?.block ?? null, isAdded: false,
       // Text without a mark, such as a page number, comes after the marked text, and the layout finds its place.
       order: part?.order ?? parts.size,
     });
   }
   texts.sort((a, b) => a.order - b.order);
+  isUncertain ||= isStruckThrough(texts, painted.rules);
   for (const annotation of annotations) {
     if ((annotation.annotationFlags ?? 0) & HIDDEN_FLAGS) continue;
     if (EDITING_MARKS.has(annotation.subtype)) isUncertain = true;
@@ -312,17 +435,29 @@ export async function readPage(page: PDFPageProxy): Promise<ReadPage> {
     lines.forEach((text, at) => {
       isUncertain ||= MEANINGLESS.test(text) || RIGHT_TO_LEFT.test(text);
       texts.push({
-        text, x: left, y: first + at * FIELD_LINE * size, width: Math.min(right - left, text.length * size * 0.5), size, turn: 0, font: "", bold: false, cell: null, isAdded: true,
+        text, x: left, y: first + at * FIELD_LINE * size, width: Math.min(right - left, text.length * size * 0.5), size, turn: 0, font: "", bold: false, cell: null, block: null, isAdded: true,
         order: parts.size,
       });
     });
   }
   page.cleanup();
-  return { ...placedOn(texts, viewport.width, viewport.height), ...painted, isUncertain };
+  const placed = placedOn(texts, viewport.width, viewport.height);
+  const { hasHiddenText, isPainted, pictureShare, curves } = painted;
+  return { ...placed, hasHiddenText, isPainted, pictureShare, curves, suspects, isUncertain: isUncertain || hasTurnedText(placed.texts) };
+}
+
+/** Whether text stands at an angle among the level text, as turned column heads do: its place there would be lost. */
+function hasTurnedText(texts: (PdfText & { middle: number })[]): boolean {
+  const level = texts.filter(({ angle, text }) => angle === 0 && text.trim() !== "");
+  const left = Math.min(...level.map(({ x }) => x));
+  const right = Math.max(...level.map(({ x, width }) => x + width));
+  const size = level.map((text) => text.size).sort((a, b) => a - b)[Math.floor(level.length / 2)] ?? 0;
+  return texts.some((text) => text.angle !== 0 && text.text.trim() !== "" && text.size < WATERMARK_SIZE * size
+    && text.middle > left && text.middle < right);
 }
 
 /** Turns the text so that most of it is level, and slightly tilted text by its own angle. */
-function placedOn(texts: (Omit<PdfText, "angle"> & { turn: number; order: number })[], width: number, height: number): PdfPage {
+function placedOn(texts: Placed[], width: number, height: number): { height: number; texts: (PdfText & { middle: number })[] } {
   const quarter = Math.PI / 2;
   const weights = new Map<number, number>();
   for (const { text, turn } of texts) {
@@ -337,11 +472,13 @@ function placedOn(texts: (Omit<PdfText, "angle"> & { turn: number; order: number
       const off = Math.atan2(Math.sin(turn - turned), Math.cos(turn - turned));
       // The middle of the page stays where it is, so that places on the page stay on it.
       const [centerX, centerY] = [width / 2, height / 2];
+      const [middleX, middleY] = [text.x + (text.width / 2) * Math.cos(turn) - centerX, text.y + (text.width / 2) * Math.sin(turn) - centerY];
+      const middle = middleX * Math.cos(turned) + middleY * Math.sin(turned) + (side % 2 === 0 ? centerX : centerY);
       const by = turned + off;
       const [dx, dy] = [text.x - centerX, text.y - centerY];
       const x = dx * Math.cos(by) + dy * Math.sin(by) + (side % 2 === 0 ? centerX : centerY);
       const y = dy * Math.cos(by) - dx * Math.sin(by) + (side % 2 === 0 ? centerY : centerX);
-      return { ...text, x, y, angle: Math.abs(off) <= LEVEL_ANGLE ? 0 : Math.round((off * 180) / Math.PI) };
+      return { ...text, x, y, middle, angle: Math.abs(off) <= LEVEL_ANGLE ? 0 : Math.round((off * 180) / Math.PI) };
     }),
   };
 }
