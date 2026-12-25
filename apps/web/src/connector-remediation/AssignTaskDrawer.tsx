@@ -21,9 +21,10 @@ import { formatNumber } from "../i18n";
 import { formatDate } from "../ui/format";
 import { Facts, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Notice } from "../ui/states/Notice";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { severities, type DueDateDefaults, type RemediationTask, type Severity } from "./transport";
-import type { Assignment, WriteFailure } from "./useConnectorRemediation";
+import type { Assignment, DueDatesFailure, WriteFailure } from "./useConnectorRemediation";
 import { TASK_OWNER } from "../shared/ownerEligibility";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
@@ -70,7 +71,7 @@ const CHECK_COPY: AssignCopy = {
 /** The member who can act on the task; one who left no longer counts, so another must be chosen. */
 const ownerOf = (task: AssignableTask | null) => (task?.owner && !task.unowned ? task.owner.id : "");
 
-type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; value: DueDateDefaults };
+type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "nothing_to_assign" } | { phase: "ready"; value: DueDateDefaults };
 
 /**
  * Whether the person a record names may still own its task, read from the same member list the picker offers.
@@ -125,7 +126,7 @@ export default function AssignTaskDrawer({
   readOpenTask: () => Promise<AssignableTask | null | undefined>;
   /** The form closed after a refused save, so the page that opened it shows an older task. */
   onOutdated?: () => void;
-  loadDueDates: (signal: AbortSignal) => Promise<DueDateDefaults | null>;
+  loadDueDates: (signal: AbortSignal) => Promise<DueDateDefaults | DueDatesFailure>;
   onAccessChange: (error?: ApiError) => void;
   /** What the drawer says about the record the task is opened from. */
   copy?: AssignCopy;
@@ -156,7 +157,9 @@ export default function AssignTaskDrawer({
   const readDefaults = useCallback((signal: AbortSignal) => {
     setDefaults({ phase: "loading" });
     void loadDueDates(signal).then((value) => {
-      if (!signal.aborted) setDefaults(value ? { phase: "ready", value } : { phase: "error" });
+      if (signal.aborted) return;
+      if (typeof value === "string") setDefaults({ phase: value === "nothing_to_assign" ? value : "error" });
+      else setDefaults({ phase: "ready", value });
     });
   }, [loadDueDates]);
 
@@ -270,6 +273,8 @@ export default function AssignTaskDrawer({
   const isDirty = owner !== initialOwner || severity !== (task?.severity ?? undefined)
     || due !== undefined || reason !== "";
   const title = recorded ? t("connectors.changeOwner") : copy.openTitle;
+  // The source takes no task any more, so the form asks for nothing and says why.
+  const takesNoTask = !existingTask && defaults.phase === "nothing_to_assign";
   const { showMissing, missingStatus } = useMissingInput(!owner ? ["owner", t("connectors.chooseAnOwner")]
     : existingTask && owner === initialOwner ? ["owner", t("connectors.chooseADifferentOwner")]
       : !existingTask && !severity ? ["severity", t("connectors.chooseASeverity")]
@@ -278,66 +283,70 @@ export default function AssignTaskDrawer({
   return (
     <FormDrawer isOpen={isOpen} title={title} onClose={leave} onSubmit={() => void submit()}
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} onMissing={showMissing} disabledReason={!existingTask && defaults.phase === "error" ? t("connectors.couldNotLoadTheDefaultDueDates") : undefined}
-      isSubmitDisabled={!existingTask && defaults.phase === "loading"}
+      isSubmitDisabled={takesNoTask || (!existingTask && defaults.phase === "loading")}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       {newer && <SavedChangesNotice changes={newer.changes} description={newer.description} />}
-      <Text color="secondary">{copy.subtitle}</Text>
-      <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
-        onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
-        knownPeople={[task?.owner, suggested].filter((person) => person != null)} />
-      {existingTask ? (
-        (task?.severity || fixedDue) && (
-          <TightStack>
-            <Facts placement="stack">
-              {task?.severity && (
-                <MetadataListItem label={t("connectors.severityLabel")}>
-                  <Text>{SEVERITY_LABEL[task.severity]}</Text>
-                </MetadataListItem>
-              )}
-              {fixedDue && (
-                <MetadataListItem label={t("connectors.dueDate")}>
-                  <Text><DateText value={fixedDue} /></Text>
-                </MetadataListItem>
-              )}
-            </Facts>
-            <Text type="supporting" color="secondary">{fixedNote}</Text>
-          </TightStack>
-        )
-      ) : (
+      {takesNoTask ? <Notice status="info" title={t("connectors.takesNoTask")} description={t("connectors.takesNoTaskReason")} /> : (
         <>
-          {defaults.phase === "error" && (
-            <PageFailure
-              kind="load"
-              title={t("connectors.couldNotLoadTheDefaultDueDates")}
-              onRetry={() => readDefaults(new AbortController().signal)}
-            />
-          )}
-          <RadioList label={t("connectors.severityLabel")} status={missingStatus("severity")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
-            labelTooltip={copy.severityDescription}
-            onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
-            {severities.map((item) => {
-              const itemDue = ready?.defaults.find((entry) => entry.severity === item)?.dueOn;
-              return (
-                <RadioListItem key={item} value={item} label={SEVERITY_LABEL[item]}
-                  description={itemDue ? <>{t("connectors.due")} <DateText value={itemDue} /></> : undefined} />
-              );
-            })}
-          </RadioList>
-          {defaultPassed && defaultDue && (
-            <Text as="p" color="secondary">
-              <Trans ns="evidence-connectors" i18nKey="connectors.defaultExpired" components={{ date: <DateText value={defaultDue} /> }} />
-            </Text>
-          )}
-          <DateField label={t("connectors.dueDate")} status={missingStatus("due")} labelTooltip={dueDescription}
-            value={due} onChange={setDue}
-            min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
-            isDisabled={busy || !severity} />
-          {differs && (
-            <TextArea label={t("connectors.reasonForADifferentDate")} value={reason}
-              onChange={(value) => { setReason(value); setReasonProblem(""); }} rows={2}
-              maxLength={TEXT_MAX} isRequired isDisabled={busy}
-              status={missingStatus("reason") ?? (reasonProblem ? { type: "error", message: reasonProblem } : undefined)}
-              labelTooltip={defaultDue ? t("connectors.theDefaultForThisSeverityIs", { date: formatDate(defaultDue) }) : undefined} />
+          <Text color="secondary">{copy.subtitle}</Text>
+          <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
+            onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
+            knownPeople={[task?.owner, suggested].filter((person) => person != null)} />
+          {existingTask ? (
+            (task?.severity || fixedDue) && (
+              <TightStack>
+                <Facts placement="stack">
+                  {task?.severity && (
+                    <MetadataListItem label={t("connectors.severityLabel")}>
+                      <Text>{SEVERITY_LABEL[task.severity]}</Text>
+                    </MetadataListItem>
+                  )}
+                  {fixedDue && (
+                    <MetadataListItem label={t("connectors.dueDate")}>
+                      <Text><DateText value={fixedDue} /></Text>
+                    </MetadataListItem>
+                  )}
+                </Facts>
+                <Text type="supporting" color="secondary">{fixedNote}</Text>
+              </TightStack>
+            )
+          ) : (
+            <>
+              {defaults.phase === "error" && (
+                <PageFailure
+                  kind="load"
+                  title={t("connectors.couldNotLoadTheDefaultDueDates")}
+                  onRetry={() => readDefaults(new AbortController().signal)}
+                />
+              )}
+              <RadioList label={t("connectors.severityLabel")} status={missingStatus("severity")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
+                labelTooltip={copy.severityDescription}
+                onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
+                {severities.map((item) => {
+                  const itemDue = ready?.defaults.find((entry) => entry.severity === item)?.dueOn;
+                  return (
+                    <RadioListItem key={item} value={item} label={SEVERITY_LABEL[item]}
+                      description={itemDue ? <>{t("connectors.due")} <DateText value={itemDue} /></> : undefined} />
+                  );
+                })}
+              </RadioList>
+              {defaultPassed && defaultDue && (
+                <Text as="p" color="secondary">
+                  <Trans ns="evidence-connectors" i18nKey="connectors.defaultExpired" components={{ date: <DateText value={defaultDue} /> }} />
+                </Text>
+              )}
+              <DateField label={t("connectors.dueDate")} status={missingStatus("due")} labelTooltip={dueDescription}
+                value={due} onChange={setDue}
+                min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
+                isDisabled={busy || !severity} />
+              {differs && (
+                <TextArea label={t("connectors.reasonForADifferentDate")} value={reason}
+                  onChange={(value) => { setReason(value); setReasonProblem(""); }} rows={2}
+                  maxLength={TEXT_MAX} isRequired isDisabled={busy}
+                  status={missingStatus("reason") ?? (reasonProblem ? { type: "error", message: reasonProblem } : undefined)}
+                  labelTooltip={defaultDue ? t("connectors.theDefaultForThisSeverityIs", { date: formatDate(defaultDue) }) : undefined} />
+              )}
+            </>
           )}
         </>
       )}
