@@ -40,7 +40,7 @@ const SOURCE: &str = "GitHub REST API";
 /// and the kind stands before it. `github.com` keeps the number alone: tasks, confirmations and
 /// notices already name its organizations by it.
 pub fn organization_target(host: &str, account: u64) -> String {
-    if host == "github.com" {
+    if host == crate::github_inventory::GITHUB_COM {
         account.to_string()
     } else {
         format!("organization/{account}")

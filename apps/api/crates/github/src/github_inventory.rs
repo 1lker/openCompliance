@@ -283,7 +283,7 @@ async fn schedule_existing(
     tx.commit().await
 }
 
-const GITHUB_COM: &str = "github.com";
+pub(crate) const GITHUB_COM: &str = "github.com";
 
 /// Why a connection cannot be used with the records its workspace already holds: GitHub numbers
 /// everything anew on each server, so records of two of them would be read as one.

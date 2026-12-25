@@ -223,6 +223,7 @@ export async function switchConnector(access: WorkspaceAccess, provider: Connect
 export const certificateSettings: ReadonlySet<string> = new Set([
   "OPEN_COMPLIANCE_GITHUB_CA_FILE",
   "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+  "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
 ]);
 
 /** A secret that holds several lines (a PEM key or certificate, a JSON key file) gets a multi-line field. */

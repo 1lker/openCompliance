@@ -103,6 +103,14 @@
     "serviceAccount": "任意、トークンのテスト用(Team または Enterprise プラン):Team → Service Accounts でアカウントを作成し、View Service Accounts と View Service Account API Tokens だけを持つインラインロールを与え、プロジェクトへのアクセス権は与えずに、API トークンを追加します。dp.sa. で始まります。",
     "connect": "「Dopplerに接続」を選び、ワークプレイス ID と Audit トークン(作成した場合はサービスアカウントトークンも)を入力して保存し、テストを実行します。"
   },
+  "terraform": {
+    "plan": "組織のオーナーとしてTerraformにサインインします。HCP TerraformのEssentials、Standard、Premium、またはTerraform Enterpriseが必要です。無料プランにはownersチームしかなく、そのトークンはすべてを変更できます。",
+    "team": "Settings > Teamsを開き、open-complianceなどのチームを作成します。組織アクセスは付与せず、人も追加しません。HCP Europeでは、チームの代わりにグループとそのGroup Tokenを使います。",
+    "project": "確認する各プロジェクトでSettings > Team access > Add team and permissionsを開き、Customを選びます。project accessはRead、runsはRead、variablesはNo access、stateはNo accessとし、ほかは付与しません。",
+    "owners": "Settings > Teamsで、ownersチームと組織アクセスを持つすべてのチームをVisibleにします。これで、組織を管理する人がトークンから見えるようになります。",
+    "token": "Settings > API tokens > Team Tokensで新しいチームのトークンを作成し、コピーします。",
+    "connect": "「Terraformに接続」を選び、app.terraform.ioならアドレスは空欄のまま、組織名とトークンを入力して保存します。その後、承認テストの設定で本番のワークスペースまたはプロジェクトを指定します。"
+  },
   "kubernetes": {
     "role": "クラスター管理者に依頼して、あなたが管理する名前空間に専用のServiceAccountを作成してもらってください。",
     "create": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingに対する list のみを許可するClusterRoleを作成します。",

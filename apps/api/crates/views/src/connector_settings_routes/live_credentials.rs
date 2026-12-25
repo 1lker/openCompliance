@@ -240,6 +240,7 @@ pub(super) async fn verify(
         Provider::Clerk => configs.clerk.is_some(),
         Provider::Doppler => configs.doppler.is_some(),
         Provider::Hetzner => configs.hetzner.is_some(),
+        Provider::Terraform => configs.terraform.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
@@ -480,6 +481,7 @@ pub(super) async fn verify(
             }
 
             Provider::Posthog => verify!(posthog),
+            Provider::Terraform => verify!(terraform),
             Provider::Snyk => {
                 let config = crate::snyk::routes::configured_for(&configs.snyk, workspace)
                     .ok_or_else(changed)?;

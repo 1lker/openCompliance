@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
+  for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
+  token must come from a team that can only read; one that can change something or read the variables or state of a
+  workspace is refused. Controls you already added from the starter library count the new tests at once.
+  Migration `0668_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,

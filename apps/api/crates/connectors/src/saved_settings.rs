@@ -933,6 +933,16 @@ const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
         "OPEN_COMPLIANCE_TAILSCALE_TAILNET",
         None,
     ),
+    (
+        Provider::Terraform,
+        "OPEN_COMPLIANCE_TERRAFORM_URL",
+        Some(""),
+    ),
+    (
+        Provider::Terraform,
+        "OPEN_COMPLIANCE_TERRAFORM_ORGANIZATION",
+        None,
+    ),
     (Provider::Vercel, "OPEN_COMPLIANCE_VERCEL_TEAM_ID", None),
     (
         Provider::Zendesk,
@@ -1282,6 +1292,7 @@ const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT",
     "OPEN_COMPLIANCE_SNYK_REGION",
     "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+    "OPEN_COMPLIANCE_TERRAFORM_URL",
     "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN",
 ];
 
@@ -1291,6 +1302,7 @@ const ADDRESSES: &[&str] = &[
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
     "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+    "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
 ];
 
 /// Whether a new value of `key` sends the connector's kept secrets to another address, or trusts

@@ -103,6 +103,14 @@
     "serviceAccount": "Opcional, para o teste de tokens (plano Team ou Enterprise): em Team → Service Accounts, crie uma conta, dê a ela uma função inline apenas com View Service Accounts e View Service Account API Tokens e sem acesso a projetos e, depois, adicione um token de API. Ele começa com dp.sa.",
     "connect": "Escolha “Conectar Doppler”, informe o ID do workplace e o token de auditoria (e o token de conta de serviço, se você criou um), salve e execute os testes."
   },
+  "terraform": {
+    "plan": "Entre no Terraform como proprietário da organização. Você precisa do HCP Terraform Essentials, Standard ou Premium, ou do Terraform Enterprise: o plano gratuito só tem a equipe owners, cujo token pode alterar tudo.",
+    "team": "Abra Settings > Teams e crie uma equipe como open-compliance, sem acesso à organização e sem pessoas. No HCP Europe, use um grupo e o Group Token dele em vez de uma equipe.",
+    "project": "Em cada projeto a verificar, abra Settings > Team access > Add team and permissions e escolha Custom: project access em Read, runs em Read, variables em No access, state em No access e nada mais.",
+    "owners": "Em Settings > Teams, deixe a equipe owners e toda equipe com acesso à organização como Visible, para que o token veja quem administra a organização.",
+    "token": "Em Settings > API tokens > Team Tokens, crie um token para a nova equipe e copie-o.",
+    "connect": "Escolha “Conectar Terraform”, deixe o endereço vazio para app.terraform.io, informe o nome da organização e o token, e salve. Depois indique seus workspaces ou projetos de produção nas configurações do teste de aprovação."
+  },
   "kubernetes": {
     "role": "Peça a um administrador do cluster para criar uma ServiceAccount dedicada em um namespace que você gerencia.",
     "create": "Crie uma ClusterRole que conceda apenas list em namespaces, pods, NetworkPolicies e ClusterRoleBindings.",

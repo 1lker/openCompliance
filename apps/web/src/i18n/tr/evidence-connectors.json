@@ -886,6 +886,8 @@
     "hetznerResources": "Sunucular, güvenlik duvarları ve yük dengeleyiciler",
     "addProject": "Başka bir proje ekle",
     "removeProject": "{{name}} projesini kaldır",
+    "openTerraform": "Terraform'u aç",
+    "terraformResources": "Kuruluş",
     "openKubernetes": "Kubernetes’i aç",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
@@ -917,6 +919,7 @@
     "clerk": "Clerk",
     "doppler": "Doppler",
     "hetzner": "Hetzner",
+    "terraform": "Terraform",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1676,6 +1679,22 @@
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Kimlik doğrulama belirteci",
         "hint": "Settings > Custom Integrations'tan: Member izni Read olan bir dahili entegrasyon"
+      },
+      "TERRAFORM_URL": {
+        "label": "Terraform adresi",
+        "hint": "app.terraform.io için boş bırakın; Avrupa için https://app.eu.terraform.io ya da kendi Terraform Enterprise adresiniz"
+      },
+      "TERRAFORM_ORGANIZATION": {
+        "label": "Kuruluş adı",
+        "hint": "Terraform adresinizde /app/ kısmından sonraki bölüm, örneğin app.terraform.io/app/example içindeki example"
+      },
+      "TERRAFORM_TOKEN_FILE": {
+        "label": "Takım API token'ı",
+        "hint": "Yalnızca okuyabilen bir takımdan: runs için Read, variables ve state için No access"
+      },
+      "TERRAFORM_CA_FILE": {
+        "label": "Özel sertifika yetkilisi",
+        "hint": "PEM sertifikası; yalnızca genel bir yetkilinin imzalamadığı Terraform Enterprise sunucusu için"
       },
       "NOTION_NAME": {
         "label": "Notion çalışma alanı adı",

@@ -141,6 +141,14 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("doppler.serviceAccount") },
     { text: text("doppler.connect") },
   ],
+  terraform: () => [
+    { text: text("terraform.plan") },
+    { text: text("terraform.team") },
+    { text: text("terraform.project") },
+    { text: text("terraform.owners") },
+    { text: text("terraform.token") },
+    { text: text("terraform.connect") },
+  ],
   kubernetes: () => [
     { text: text("kubernetes.role") },
     { text: text("kubernetes.create") },

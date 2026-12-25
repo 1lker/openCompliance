@@ -43,7 +43,7 @@ use crate::{
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
-    tailscale, tenable_vm,
+    tailscale, tenable_vm, terraform,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
     zendesk,
@@ -658,6 +658,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     hetzner::rules::CATALOG[2],
     hetzner::rules::CATALOG[3],
     hetzner::rules::CATALOG[4],
+    terraform::rules::CATALOG[0],
+    terraform::rules::CATALOG[1],
+    terraform::rules::CATALOG[2],
     kubernetes::rules::CATALOG[0],
     kubernetes::rules::CATALOG[1],
     kubernetes::rules::CATALOG[2],
@@ -804,6 +807,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(clerk::rules::RULES);
     rules.extend(doppler::rules::RULES);
     rules.extend(hetzner::rules::RULES);
+    rules.extend(terraform::rules::RULES);
     rules.extend(kubernetes::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(posthog::rules::RULES);
@@ -913,6 +917,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(clerk::rules::PARAMETERS)
         .chain(doppler::rules::PARAMETERS)
         .chain(hetzner::rules::PARAMETERS)
+        .chain(terraform::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
@@ -1041,6 +1046,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(clerk::rules::JUDGES)
         .chain(doppler::rules::JUDGES)
         .chain(hetzner::rules::JUDGES)
+        .chain(terraform::rules::JUDGES)
         .chain(kubernetes::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(posthog::rules::JUDGES)
