@@ -1,11 +1,11 @@
-name: Release draft (weekly)
-# Every Monday: drafts the notes for the next release from what merged to main since the last
+name: Release draft
+# Every day: drafts the notes for the next release from what merged to main since the last
 # release tag, and posts them on the issue "Release vX.Y.Z" (opened here when neither a maintainer nor an earlier run has opened one).
 # It never tags and never publishes: a maintainer reads the draft, writes the changelog and pushes
-# the tag by hand (docs/maintainers.md, "Make a release"). A week with no change posts nothing.
+# the tag by hand (docs/maintainers.md, "Make a release"). It posts nothing while main has no change since that tag.
 on:
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -57,7 +57,7 @@ jobs:
             --jq "[.items[] | select(.title == \"$title\" and ((.author_association | IN(\"OWNER\", \"MEMBER\", \"COLLABORATOR\")) or .user.login == \"github-actions[bot]\"))][0].number // empty")"
           if [ -z "$issue" ]; then
             cat > "$RUNNER_TEMP/issue.md" <<'BODY'
-          The weekly draft for the next release. The comment below lists what merged to `main` since the last release; it is rewritten every Monday until the release is tagged.
+          The draft for the next release. The comment below lists what merged to `main` since the last release; it is rewritten every day until the release is tagged.
 
           - [ ] Agree the cut-off commit on `main`
           - [ ] Rename `## Unreleased` in `CHANGELOG.md` to the version and date, with every new migration in its upgrade notes
@@ -65,6 +65,7 @@ jobs:
           - [ ] Upgrade and restore drill is green for the cut-off commit
           - [ ] Tag the release (annotated, on a verified commit of `main`)
           - [ ] Release and image workflows finished; the image attestation verifies
+          - [ ] Close this issue, also when the release got another number than the title suggests
 
           Steps: [Make a release](https://github.com/1lker/openCompliance/blob/main/docs/maintainers.md#make-a-release).
           BODY

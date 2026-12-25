@@ -17,7 +17,6 @@ import {
   ItemLines,
   NestedWorkItemRow,
   Notice,
-  ProseMeasure,
   RecordTexts,
   Region,
   Rows,
@@ -187,40 +186,38 @@ export function ExerciseTab({
         actions={canEdit ? <Button label={t("linkEvidence")} variant="secondary" onClick={onEditLinks} /> : undefined}
       >
         {hasProof ? (
-          <ProseMeasure>
-            <RecordTexts
-              items={[
-                ...(exercise.restoredSummary ? [{
-                  label: t("whatWasRestored"),
-                  value: <WrittenText>{exercise.restoredSummary}</WrittenText>,
-                }] : []),
-                ...(exercise.restoreVerificationOutput ? [{
-                  label: t("restoreVerificationOutput"),
-                  value: <CodeBlock code={exercise.restoreVerificationOutput} isWrapped />,
-                }] : []),
-                ...(incident.linkedDocuments.length > 0 ? [{
-                  label: t("linkedEvidence"),
-                  value: (
-                    <ItemLines>
-                      {incident.linkedDocuments.map((doc) => (
-                        canManage ? (
-                          <Link
-                            key={doc.id}
-                            href={workspaceHref("evidence", { section: "documents", document: doc.id })}
-                            color="inherit"
-                          >
-                            {documentName(doc.title)}
-                          </Link>
-                        ) : (
-                          <Text key={doc.id}>{documentName(doc.title)}</Text>
-                        )
-                      ))}
-                    </ItemLines>
-                  ),
-                }] : []),
-              ]}
-            />
-          </ProseMeasure>
+          <RecordTexts
+            items={[
+              ...(exercise.restoredSummary ? [{
+                label: t("whatWasRestored"),
+                value: <WrittenText>{exercise.restoredSummary}</WrittenText>,
+              }] : []),
+              ...(exercise.restoreVerificationOutput ? [{
+                label: t("restoreVerificationOutput"),
+                value: <CodeBlock code={exercise.restoreVerificationOutput} isWrapped />,
+              }] : []),
+              ...(incident.linkedDocuments.length > 0 ? [{
+                label: t("linkedEvidence"),
+                value: (
+                  <ItemLines>
+                    {incident.linkedDocuments.map((doc) => (
+                      canManage ? (
+                        <Link
+                          key={doc.id}
+                          href={workspaceHref("evidence", { section: "documents", document: doc.id })}
+                          color="inherit"
+                        >
+                          {documentName(doc.title)}
+                        </Link>
+                      ) : (
+                        <Text key={doc.id}>{documentName(doc.title)}</Text>
+                      )
+                    ))}
+                  </ItemLines>
+                ),
+              }] : []),
+            ]}
+          />
         ) : (
           <Text color="secondary">{redacted ? t("redactedForAuditReview") : t("noRestoreProofYet")}</Text>
         )}

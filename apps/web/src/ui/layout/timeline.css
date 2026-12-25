@@ -63,6 +63,7 @@
 
 .oc-timeline-entry {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   row-gap: var(--spacing-3);
   min-inline-size: 0;
   padding-block-start: 0.3125rem;
@@ -129,6 +130,11 @@
 
 /* On a phone the time goes under the name, with the person. */
 @container timeline (width < 36rem) {
+  .oc-timeline-time,
+  .oc-timeline-time time {
+    white-space: normal;
+  }
+
   .oc-timeline-head {
     grid-template-columns: minmax(0, 1fr);
   }

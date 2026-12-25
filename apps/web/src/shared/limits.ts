@@ -121,3 +121,5 @@ export const ASSET_DESCRIPTION_MAX = 1000;
 export const INBOX_MARK_LIMIT = 100;
 /** Most files the server has one workspace's model read in 24 hours (`apps/api/crates/controls/src/evidence_prechecks.rs` `CHECKS_PER_DAY = 100`). */
 export const PRECHECKS_PER_DAY = 100;
+/** Most answers, and most questions without one, that an import into the answer library reads (`apps/api/crates/controls/src/security_questionnaires/library_import.rs` `ANSWERS_MAX = 2_000`, `LEFT_OUT_MAX = 2_000`). */
+export const IMPORTED_ANSWERS_MAX = 2000;

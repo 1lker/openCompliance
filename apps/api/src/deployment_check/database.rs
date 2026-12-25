@@ -60,6 +60,43 @@ pub(super) async fn inspect_database(
     inspected.unwrap_or_else(|error| (ledger_error(error), false, None))
 }
 
+/// The role the bundled PostgreSQL of Docker Compose, the cloud templates and the Helm trial gives the app.
+const BUNDLED_ROLE: &str = "portable";
+
+/// More rights on the database server than the app needs. Creating databases is not one: the copy
+/// before an update needs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BroadRole {
+    /// An install from before the bundled database kept its superuser apart.
+    BundledSuperuser,
+    Superuser,
+    MayCreateRoles,
+}
+
+/// What the app's role may do beyond its own database, or nothing for an ordinary role.
+pub(crate) async fn broad_role<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
+) -> Result<Option<BroadRole>, sqlx::Error> {
+    let (name, superuser, creates_roles): (String, bool, bool) = sqlx::query_as(
+        "SELECT rolname::text, rolsuper, rolcreaterole FROM pg_catalog.pg_roles
+         WHERE rolname = current_user",
+    )
+    .fetch_one(executor)
+    .await?;
+    Ok(match (superuser, creates_roles) {
+        (true, _) if name == BUNDLED_ROLE => Some(BroadRole::BundledSuperuser),
+        (true, _) => Some(BroadRole::Superuser),
+        (false, true) => Some(BroadRole::MayCreateRoles),
+        (false, false) => None,
+    })
+}
+
+/// The role's rights, when the database answers and they are broader than the app needs.
+pub(super) async fn inspect_role() -> Option<BroadRole> {
+    broad_role(&mut connect().await?).await.ok().flatten()
+}
+
 pub(super) async fn connect() -> Option<PgConnection> {
     let options = database_options().ok()?.disable_statement_logging();
     PgConnection::connect_with(&options).await.ok()
