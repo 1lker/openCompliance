@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A policy started from a template always has your workspace's name filled in, also before the company profile is
+  answered, and the draft counts each blank once on every screen. **Assign policy** can create an audience group without
+  leaving the form. The policy on an employee's **My work** opens with its first sentence instead of "Document Control",
+  and a document published on the Trust Center says who can download it.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

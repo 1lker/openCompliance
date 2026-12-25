@@ -231,6 +231,7 @@
     "summary": "公開概要",
     "who": "ダウンロード対象者",
     "anyone": "全員",
+    "whileVisible": "トラストセンターの公開中のみ。",
     "request": "要申請",
     "existing": "送信済みのリンクは期限まで有効です。",
     "validUntil": "有効期限",

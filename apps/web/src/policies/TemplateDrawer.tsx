@@ -186,8 +186,8 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   );
 
   const fill = useMemo(() => template && shipped && wordsRead === language ? profileFill({
-    template, shipped, language, answers: profile?.answers, workspaceName: profile?.name,
-  }) : undefined, [template, shipped, language, wordsRead, profile]);
+    template, shipped, language, answers: profile?.answers, workspaceName: profile ? profile.name : workspaceName,
+  }) : undefined, [template, shipped, language, wordsRead, profile, workspaceName]);
   const placeholderValues = useMemo(() => ({ ...fill?.values, ...edits }), [fill, edits]);
   const initialContent = fill?.content ?? template?.content ?? "";
   const effectiveBaseTitle = baseTitle ?? template?.title ?? "";
@@ -356,7 +356,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       )}
       {template && profile?.failed && <Text color="secondary">{t("policies.profileFill.unavailable")}</Text>}
       </ContentStack>
-      {fill && (
+      {fill && profile?.answers && (
         <FormSection title={t("policies.profileFill.title")}
           description={t("policies.profileFill.destination")}
           actions={<ActionLink label={t("policies.profileFill.link")} aria-label={t("policies.profileFill.open")} href={workspaceHref("program-profile")} isExternal />}>
@@ -385,7 +385,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           draftAction={drafting.visible && <DraftAction drafting={drafting} key={`${template.id}:${language}`} access={access} input={{ templateId: template.id, language }}
             onScopeFailure={onScopeFailure}
             prepare={(text) => {
-              const base = retainProfileFields(text, fill, placeholderValues);
+              const base = fill ? retainProfileFields(text, fill, placeholderValues) : text;
               return { base, text: renderTemplateText(base, template.placeholders, placeholderValues).text };
             }}
             busy={create.isPending}

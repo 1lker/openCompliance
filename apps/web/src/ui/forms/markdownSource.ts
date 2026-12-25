@@ -222,10 +222,16 @@ function withoutClosingMarks(line: string): string {
 /** Marks that open a Markdown block other than a paragraph: a heading or numbered section title, a list item, a quote, a table row, a rule or a fence. */
 const blockMark = /^(?:#{1,6}\s|[-*+]\s|\d+(?:\.\d+)*[.)]\s|\d+\.\d+\s|>|\||```|~~~|[-*_]{3,}\s*$)/;
 
-/** The first line of running text in `text` without its Markdown marks, for a one-line preview; empty when there is none. */
+/** The end of a sentence, with any closing quote, bracket or Markdown mark after it. */
+const sentenceEnd = /[.!?。！？…]["'”’»)\]*_`]*$/;
+
+/**
+ * The first line of running text in `text` without its Markdown marks, for a one-line preview; empty when there is none.
+ * A line without a sentence's end, such as an unmarked title or "Document Control", is taken only when no line has one.
+ */
 export function firstSentenceLine(text: string): string {
-  const line = text.split(/\r?\n/).map((entry) => entry.trim())
-    .find((entry) => entry !== "" && !blockMark.test(entry)) ?? "";
+  const lines = text.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry !== "" && !blockMark.test(entry));
+  const line = lines.find((entry) => sentenceEnd.test(entry)) ?? lines[0] ?? "";
   return line
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__|`)(.+?)\1/g, "$2");
