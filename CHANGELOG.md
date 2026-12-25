@@ -74,7 +74,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
 - `scripts/setup.sh` stops a new install on Docker Engine older than 28, the version the guides ask for. An install you
   have already keeps working and gets a warning.
-- A server installed with a cloud template keeps `/etc/opencompliance/settings.env` readable by administrators only,
+- A server installed with a cloud template keeps `/var/lib/opencompliance/settings.env` readable by administrators only,
   also after an edit.
 - KVKK lists the four principle decisions the Personal Data Protection Board published in 2026: loyalty cards
   (2026/266, to be met by 28 February 2027), biometric time tracking (2026/921), personal data that public bodies
