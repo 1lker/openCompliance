@@ -27,7 +27,7 @@ use crate::{
     limits,
     members::{
         replay::{self, Request},
-        store,
+        store::{self, CodeLifetime},
         types::{AddMember, NewMember, OneTimeCode, SignInMethod, SignInSetup},
     },
     notification_events::{
@@ -247,6 +247,10 @@ pub(crate) async fn add_reviewer(
     .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
+    // A window that passed on its date ended their access without a change that could end this.
+    access_ended::end_sessions(&mut *tx, &actor.workspace_id, member)
+        .await
+        .map_err(errors::database_unavailable)?;
     let other_lead = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM audit_engagement_reviewers
          WHERE workspace_id = $1 AND engagement_id = $2 AND lead AND removed_at IS NULL AND member_id <> $3)",
@@ -570,6 +574,18 @@ pub(crate) async fn revoke_ended_engagement_review_grants(
     Ok(())
 }
 
+/// Holds the engagement's reviewers before the engagement itself is locked, for a change that may
+/// end their access: a reviewer's own write holds them first and the engagement after.
+pub(super) async fn hold_team(
+    connection: &mut PgConnection,
+    workspace: &str,
+    engagement: &str,
+) -> Result<(), AppError> {
+    access_ended::hold_team(connection, workspace, engagement)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
 /// Revokes engagement-scoped `review_grants` and ends the sessions of the engagement's reviewers
 /// whose access has ended with this change.
 pub(crate) async fn end_closed_sessions(
@@ -688,7 +704,7 @@ pub async fn list_reviewers(
     params(("id" = String, Path, description = "Audit engagement ID")),
     request_body = InviteReviewer,
     responses(
-        (status = 200, description = "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one.", body = InvitedReviewer),
+        (status = 200, description = "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; their unused code is replaced by a new one when the caller made it and they have never signed in.", body = InvitedReviewer),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
@@ -712,6 +728,7 @@ pub async fn invite(
     store::lock_workspace(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     require_changeable(&engagement)?;
     let (reviewer_id, access_code) = match input.person {
@@ -777,13 +794,28 @@ pub async fn invite(
                 oidc_subject: oidc_subject.as_deref(),
             };
             let code = if replay::is_replay(&mut tx, &member, &request_id, &request).await? {
-                store::replace_unused_code(
-                    &mut tx,
-                    &member.workspace_id,
-                    &person.member_id,
-                    &member.member_id,
-                )
-                .await?
+                // The first invitation of a reviewer, as long as it is the latest link they have.
+                require_reviewer_member(&mut tx, &member.workspace_id, &person.member_id).await?;
+                let lifetime =
+                    CodeLifetime::for_member(&mut tx, &member.workspace_id, &person.member_id)
+                        .await
+                        .map_err(errors::database_unavailable)?;
+                let made_by = store::link_made_by(&mut tx, &member.workspace_id, &person.member_id)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                if lifetime == CodeLifetime::Invitation
+                    && made_by == Some(Some(member.member_id.clone()))
+                {
+                    store::replace_unused_code(
+                        &mut tx,
+                        &member.workspace_id,
+                        &person.member_id,
+                        &member.member_id,
+                    )
+                    .await?
+                } else {
+                    None
+                }
             } else {
                 let code = store::add(&mut tx, &person, &member.member_id, sign_in).await?;
                 replay::record(&mut tx, &member, &request_id, &request).await?;
@@ -833,6 +865,7 @@ pub async fn remove(
     if !valid_id(&reviewer_id) {
         return Err(not_found());
     }
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     require_changeable(&engagement)?;
     let removed = sqlx::query(
@@ -990,6 +1023,7 @@ pub async fn extend(
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
     let reason = window::reason(&input.reason)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     require_changeable(&engagement)?;
     let (Some(starts_on), Some(ends_on)) = (engagement.access_starts_on, engagement.access_ends_on)
@@ -1007,6 +1041,10 @@ pub async fn extend(
         maximum.map(|Extension(window)| window),
     )
     .await?;
+    // Whoever's access ended with the old date signs in and connects again.
+    access_ended::end_team_sessions(&mut tx, &member.workspace_id, &id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let change = sqlx::query_scalar::<_, i64>(
         "INSERT INTO audit_engagement_access_changes
              (workspace_id, engagement_id, kind, reason, previous_ends_on, ends_on, member_id)
@@ -1065,6 +1103,7 @@ pub async fn complete(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if !member.is_operator() {
         let lead = sqlx::query_scalar::<_, bool>(
@@ -1144,6 +1183,7 @@ pub async fn reopen(
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
     let reason = window::reason(&input.reason)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_some() {
         return Err(conflict(ErrorCode::EngagementRevoked));
@@ -1164,6 +1204,10 @@ pub async fn reopen(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    // An audit completed before the server ended these with it.
+    access_ended::end_team_sessions(&mut tx, &member.workspace_id, &id)
+        .await
+        .map_err(errors::database_unavailable)?;
     sqlx::query(
         "UPDATE audit_engagements SET completed_at = NULL, completed_by_member_id = NULL
          WHERE workspace_id = $1 AND id = $2",

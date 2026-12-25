@@ -45,6 +45,7 @@ use crate::{
     control_register::{LATEST_CONTROL_REVISION, evidence_requests::PINNED_REQUEST_JOINS},
     errors::{self, conflict, forbidden, invalid, not_found, unprocessable},
     evidence_documents::{self, Received, settings::DocumentLimits},
+    evidence_store::{cleanup_unreferenced_blobs, queue_removals},
     notifications::{
         config::Config,
         message::Message,
@@ -1556,13 +1557,12 @@ pub async fn delete(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    queue_removals(&mut tx, &digests)
+        .await
+        .map_err(errors::database_unavailable)?;
     let mut comment = comment_by_id(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    if let Some(store) = state.evidence_store.as_ref() {
-        for digest in BTreeSet::from_iter(digests) {
-            evidence_documents::discard_unreferenced_object(&state.pool, store, &digest).await;
-        }
-    }
+    cleanup_unreferenced_blobs(&state.pool, state.evidence_store.as_ref(), &digests).await;
     people::as_seen_by(member.role, std::iter::once(&mut comment));
     Ok(Json(comment))
 }
