@@ -1748,7 +1748,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(offboarding_systems, Export(Workspace),
         Export(Portable) => [workspace_id, id, name, kind, created_at, created_by_member_id,
             archived_at, archived_by_member_id, owner_member_id, due_offset_days,
-            evidence_required],
+            evidence_required, departure_id, vendor_id],
     ),
     table!(oidc_identities, Never(SignIn),
         Never(SignIn) => [workspace_id, issuer, subject, member_id],
