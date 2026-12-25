@@ -3194,7 +3194,7 @@
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "loading": "Hangi testlerin sayılacağı yükleniyor",
     "unavailable": "Kullanılamıyor",
-    "part": "Hangi testler sayılır",
+    "part": "hangi testlerin sayıldığı",
     "loadError": "Hangi testlerin sayılacağı yüklenemedi",
     "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
   },
