@@ -1259,24 +1259,32 @@ pub async fn answer(
 
     // The answer to save and where it came from. Editing a suggestion keeps its source, so the
     // reviewer can still see what the answer was based on; clearing the answer clears both.
-    let (answer, source, source_answer_id) = match library_answer_id {
+    let (answer, source, source_answer_id, origin) = match library_answer_id {
         Some(entry) => {
-            let text: String = sqlx::query_scalar(
-                "SELECT answer FROM questionnaire_answers
-                 WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL",
-            )
+            // Its origin is read with it: an import may replace the entry at any time.
+            let (text, origin): (String, Option<serde_json::Value>) = sqlx::query_as(concat!(
+                "SELECT entry.answer, ",
+                library::origin_sql!("entry"),
+                " FROM questionnaire_answers entry
+                 WHERE entry.workspace_id = $1 AND entry.id = $2 AND entry.archived_at IS NULL"
+            ))
             .bind(&member.workspace_id)
             .bind(entry)
             .fetch_optional(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?
             .ok_or_else(errors::not_found)?;
-            (Some(text), Some(AnswerSourceKind::Library), Some(entry))
+            (
+                Some(text),
+                Some(AnswerSourceKind::Library),
+                Some(entry),
+                origin,
+            )
         }
         None => match typed {
-            None => (None, None, None),
-            Some(text) if input.clear_source => (Some(text), None, None),
-            Some(text) => (Some(text), question.source, None),
+            None => (None, None, None, None),
+            Some(text) if input.clear_source => (Some(text), None, None, None),
+            Some(text) => (Some(text), question.source, None, None),
         },
     };
     let choice = match input.choice {
@@ -1300,18 +1308,14 @@ pub async fn answer(
         (Some(_), true) => SecurityQuestionState::Approved,
         (Some(_), false) => SecurityQuestionState::Drafted,
     };
-    sqlx::query(concat!(
+    sqlx::query(
         "UPDATE security_questionnaire_questions
          SET answer = $4,
              state = $5,
              source = $6,
              source_origin = CASE
                  WHEN $6::text IS DISTINCT FROM 'library' THEN NULL
-                 WHEN $7::bigint IS NOT NULL THEN (
-                     SELECT ",
-        library::origin_sql!("entry"),
-        " FROM questionnaire_answers entry
-                     WHERE entry.workspace_id = $1 AND entry.id = $7)
+                 WHEN $7::bigint IS NOT NULL THEN $10::jsonb
                  ELSE source_origin END,
              source_answer_id = CASE
                  WHEN $6::text IS NULL THEN NULL
@@ -1325,8 +1329,8 @@ pub async fn answer(
              revision = revision + 1,
              updated_by_member_id = $8,
              updated_at = statement_timestamp()
-         WHERE workspace_id = $1 AND questionnaire_id = $2 AND position = $3"
-    ))
+         WHERE workspace_id = $1 AND questionnaire_id = $2 AND position = $3",
+    )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(position)
@@ -1336,6 +1340,7 @@ pub async fn answer(
     .bind(source_answer_id)
     .bind(&member.member_id)
     .bind(&choice)
+    .bind(&origin)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;

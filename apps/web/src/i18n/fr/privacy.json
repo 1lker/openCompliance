@@ -2658,7 +2658,9 @@
         "no_answer": "Aucune réponse",
         "too_long": "Trop longue pour la bibliothèque",
         "theirs": "Remplie par le client"
-      }
+      },
+      "numberUnsure": "La cellule affiche peut-être ce nombre autrement, par exemple avec une unité. Comparez-le avec votre fichier.",
+      "tooMany": "Un import contient au maximum {{limit}} réponses et {{limit}} questions sans réponse. Excluez une feuille ou divisez le fichier."
     },
     "updated": "Mise à jour",
     "answeredAt": "Répondu le <date/>",

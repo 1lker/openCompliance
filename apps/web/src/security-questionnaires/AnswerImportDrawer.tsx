@@ -13,7 +13,7 @@ import { formatInlineCount, translate } from "../i18n/privacy";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { base64Of } from "../shared/base64";
 import { isValidText, trimProgramText } from "../shared/decoders";
-import { TITLE_MAX } from "../shared/limits";
+import { IMPORTED_ANSWERS_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -74,7 +74,7 @@ function groupsOf(answers: readonly ReadAnswer[]): Review {
         byQuestion.set(key, first);
         review.conflicts.push(first);
       }
-    } else if (item.isUnsure || item.library !== null) review.toCheck.push(item);
+    } else if (item.isUnsure || item.isNumberUnsure || item.library !== null) review.toCheck.push(item);
     else review.added.push(item);
   }
   return review;
@@ -95,6 +95,7 @@ function CheckReasons({ item }: { item: ReadAnswer }) {
   return (
     <>
       {item.isUnsure && <Text>{t("questionnaires.import.unsure")}</Text>}
+      {item.isNumberUnsure && <Text>{t("questionnaires.import.numberUnsure")}</Text>}
       {item.library?.kind === "archived" && <Text>{t("questionnaires.import.archived")}</Text>}
     </>
   );
@@ -235,7 +236,7 @@ function FoldedQuestions({ label, children }: { label: string; children: ReactNo
  * DESIGN.md pattern 2 (create form, in two steps like `RegisterImportDrawer`): fills the answer library from a
  * questionnaire the company answered before. The first step takes the file, who the answers were given to and when, and
  * the columns of each sheet. The second shows every answer that was read: only what the person leaves ticked is added,
- * an answer the library contradicts is replaced only when they pick the file's, and a row that may be no question or
+ * an answer the library contradicts is replaced only when they pick the file's, and a row that may be no question, a number the cell may show differently, or one that
  * resembles a library entry starts unticked.
  */
 export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthFailure }: {
@@ -396,7 +397,7 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
     });
   }
 
-  const status = (field: Field) => problems[field] ? { type: "error" as const, message: t(problems[field]) } : undefined;
+  const status = (field: Field) => problems[field] ? { type: "error" as const, message: t(problems[field], { limit: formatInlineCount(IMPORTED_ANSWERS_MAX) }) } : undefined;
   const count = { count: accepted.length, value: formatInlineCount(accepted.length) };
   const hasChoice = review !== null && review.groups.conflicts.length + review.groups.toCheck.length + review.groups.added.length > 0;
   return (
@@ -467,6 +468,7 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
 /** What the file field says about a file the server refused, as a translation key. */
 function importFileProblem(failure: unknown): string | undefined {
   const code = apiErrorCode(failure) ?? "";
+  if (code === "too_many_answers") return "questionnaires.import.tooMany";
   // The upload's own message offers a PDF form, which holds no answers to read.
   return code === "questionnaire_file_unreadable" ? "questionnaires.import.fileUnreadable" : fileProblem(code);
 }

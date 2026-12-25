@@ -1,8 +1,12 @@
 //! Reads cell text from an Excel workbook (Office Open XML): sheet names, shared strings and
 //! the cells of a sheet. Formulas are not evaluated; a cell reads as its stored value.
 
-use std::collections::{BTreeMap, HashMap};
+mod numbers;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+
+use numbers::{NumberFormat, Shown, built_in_format, number_format};
 
 use super::xml::{attribute, reference};
 use quick_xml::Reader;
@@ -47,136 +51,12 @@ struct Reach {
     is_cut: bool,
     /// The cells of a sheet hold more text than there was room for, so none of it was kept.
     is_too_large: bool,
+    /// The row and column of the numbers of the last sheet whose format is not surely read.
+    doubtful: HashSet<(u32, u32)>,
 }
 
-/// The day count after 31 December 9999, the last day Excel shows.
-const DAYS_END: f64 = 2_958_466.0;
-
-/// How a workbook stores a date: a day count, shown as a date by the style of its cell.
-struct Shown {
-    /// How each cell style, in order, shows a number.
-    styles: Vec<NumberStyle>,
-    day_zero: chrono::NaiveDate,
-}
-
-#[derive(Clone, Copy)]
-enum NumberStyle {
-    AsStored,
-    Date,
-    /// With at most this many decimals.
-    Percent(usize),
-}
-
-/// The fewest decimals a percentage is read with: 99.9% in a cell that rounds it stays 99.9%.
-const PERCENT_DECIMALS_MIN: usize = 2;
-/// The most decimals a number format of Excel has.
-const PERCENT_DECIMALS_MAX: usize = 30;
-
-impl Shown {
-    /// The ISO date or the percentage a number stands for in a cell with this style.
-    fn text(&self, style: Option<usize>, value: &str) -> Option<String> {
-        let number = || value.trim().parse::<f64>().ok();
-        match self.styles.get(style?)? {
-            NumberStyle::AsStored => None,
-            NumberStyle::Date => {
-                let days = number()?;
-                // A share of one day is a time, and past the year 9999 Excel shows no date.
-                if !(1.0..DAYS_END).contains(&days) {
-                    return None;
-                }
-                let day = self
-                    .day_zero
-                    .checked_add_days(chrono::Days::new(days as u64))?;
-                Some(day.to_string())
-            }
-            NumberStyle::Percent(decimals) => {
-                let share = number().filter(|share| share.is_finite())? * 100.0;
-                let text = format!("{share:.decimals$}");
-                let text = if text.contains('.') {
-                    text.trim_end_matches('0').trim_end_matches('.')
-                } else {
-                    &text
-                };
-                Some(format!("{text}%"))
-            }
-        }
-    }
-}
-
-/// How a number format shows a number. Text in quotes and brackets is left out.
-fn number_style(code: &str) -> NumberStyle {
-    if is_date_format(code) {
-        return NumberStyle::Date;
-    }
-    let mut closing = None;
-    let mut is_escaped = false;
-    let mut plain = String::new();
-    // The format of positive numbers stands before the first semicolon.
-    for character in code.chars() {
-        if let Some(end) = closing {
-            if character == end {
-                closing = None;
-            }
-        } else if is_escaped {
-            is_escaped = false;
-        } else {
-            match character {
-                '"' => closing = Some('"'),
-                '[' => closing = Some(']'),
-                '\\' => is_escaped = true,
-                ';' => break,
-                _ => plain.push(character),
-            }
-        }
-    }
-    if !plain.contains('%') {
-        return NumberStyle::AsStored;
-    }
-    let decimals = plain.split_once('.').map_or(0, |(_, after)| {
-        after
-            .chars()
-            .filter(|character| matches!(character, '0' | '#' | '?'))
-            .count()
-    });
-    NumberStyle::Percent(decimals.clamp(PERCENT_DECIMALS_MIN, PERCENT_DECIMALS_MAX))
-}
-
-/// How the number formats Excel builds in show a number.
-fn built_in_style(format: u32) -> NumberStyle {
-    match format {
-        9 | 10 => NumberStyle::Percent(PERCENT_DECIMALS_MIN),
-        format if is_built_in_date(format) => NumberStyle::Date,
-        _ => NumberStyle::AsStored,
-    }
-}
-
-/// Whether a number format shows a day, month or year. Text in quotes and brackets is left out.
-fn is_date_format(code: &str) -> bool {
-    let mut closing = None;
-    code.chars().any(|character| match closing {
-        Some(end) => {
-            if character == end {
-                closing = None;
-            }
-            false
-        }
-        None => {
-            closing = match character {
-                '"' => Some('"'),
-                '[' => Some(']'),
-                _ => None,
-            };
-            matches!(character, 'y' | 'Y' | 'd' | 'D')
-        }
-    })
-}
-
-/// The number formats Excel builds in that show a date.
-fn is_built_in_date(format: u32) -> bool {
-    matches!(format, 14..=17 | 22 | 27..=31 | 36 | 50..=54 | 57 | 58)
-}
-
-fn number_styles(text: &str) -> Option<Vec<NumberStyle>> {
+/// How each cell style of a styles part, in order, shows a number.
+fn number_formats(text: &str) -> Option<Vec<NumberFormat>> {
     let mut reader = Reader::from_str(text);
     let mut custom = BTreeMap::new();
     let mut formats = Vec::new();
@@ -189,15 +69,18 @@ fn number_styles(text: &str) -> Option<Vec<NumberStyle>> {
                         attribute(&element, "numFmtId"),
                         attribute(&element, "formatCode"),
                     ) {
-                        custom.insert(id, number_style(&code));
+                        custom.insert(id, number_format(&code));
                     }
                 }
                 "cellXfs" => in_cell_styles = true,
                 "xf" if in_cell_styles => {
                     let id = attribute(&element, "numFmtId").unwrap_or_default();
-                    formats.push(custom.get(&id).copied().unwrap_or_else(|| {
-                        id.parse().map_or(NumberStyle::AsStored, built_in_style)
-                    }));
+                    formats.push(
+                        custom
+                            .get(&id)
+                            .copied()
+                            .unwrap_or_else(|| built_in_format(id.parse().unwrap_or_default())),
+                    );
                 }
                 _ => {}
             },
@@ -465,12 +348,14 @@ impl Workbook {
                 room: TEXT_BYTES_MAX,
                 is_cut: false,
                 is_too_large: false,
+                doubtful: HashSet::new(),
             },
         })
     }
 
-    /// Reads a cell styled as a date as `2026-03-31` instead of the day count it is stored as, and
-    /// one styled as a percentage as `99.9%` instead of `0.999`.
+    /// Reads a cell styled as a date as `2026-03-31` instead of the day count it is stored as, one
+    /// styled as a time as `4:00` and one styled as a percentage as `99.9%` instead of `0.999`.
+    /// `doubtful` names the numbers of a sheet that may not read as the cell shows them.
     pub(crate) fn show_numbers(&mut self) {
         let is_1904 = self.archive.text("xl/workbook.xml").is_some_and(|book| {
             book.contains("date1904=\"1\"") || book.contains("date1904=\"true\"")
@@ -483,7 +368,8 @@ impl Workbook {
         self.shown = self
             .archive
             .text("xl/styles.xml")
-            .and_then(|styles| number_styles(&styles))
+            // Styles that can't be read leave every number doubtful.
+            .map(|styles| number_formats(&styles).unwrap_or_default())
             .zip(day_zero)
             .map(|(styles, day_zero)| Shown { styles, day_zero });
     }
@@ -560,6 +446,12 @@ impl Workbook {
             );
         }
         Formats::read(sheet, self.formats.clone()??)
+    }
+
+    /// The row and 0-based column of each number in the sheet read last that may not read as its
+    /// cell shows it.
+    pub(crate) fn doubtful(&self) -> &HashSet<(u32, u32)> {
+        &self.reach.doubtful
     }
 
     /// Whether a sheet read so far has cells past the last row or column that is read.
@@ -679,6 +571,7 @@ fn sheet_cells(
     shown: Option<&Shown>,
     reach: &mut Reach,
 ) -> Option<Cells> {
+    reach.doubtful.clear();
     let mut remaining = VISITOR_CELL_BYTES;
     let mut reader = Reader::from_str(text);
     let mut cells = Cells::new();
@@ -707,9 +600,11 @@ fn sheet_cells(
                     let Some((column, row)) = cell.take() else {
                         continue;
                     };
-                    let number = matches!(kind.as_str(), "" | "n")
-                        .then(|| shown?.text(style, &value))
-                        .flatten();
+                    let reading = shown
+                        .filter(|_| matches!(kind.as_str(), "" | "n"))
+                        .map(|shown| shown.read(style, &value));
+                    let is_doubtful = reading.as_ref().is_some_and(|reading| reading.is_doubtful);
+                    let number = reading.and_then(|reading| reading.text);
                     let text = match kind.as_str() {
                         _ if number.is_some() => number.as_ref()?,
                         "s" => shared.get(value.trim().parse::<usize>().ok()?)?,
@@ -745,6 +640,9 @@ fn sheet_cells(
                                 return None;
                             };
                             reach.room = left;
+                        }
+                        if is_doubtful {
+                            reach.doubtful.insert((row, column));
                         }
                         cells.entry(row).or_default().insert(column, text.clone());
                     } else {

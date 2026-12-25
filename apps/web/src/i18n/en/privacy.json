@@ -2598,7 +2598,9 @@
         "no_answer": "No answer",
         "too_long": "Too long for the library",
         "theirs": "Filled in by the customer"
-      }
+      },
+      "numberUnsure": "The cell may show this number differently, for example with a unit. Compare it with your file.",
+      "tooMany": "One import holds up to {{limit}} answers and {{limit}} questions without an answer. Leave out a sheet or split the file."
     },
     "updated": "Updated",
     "answeredAt": "Answered <date/>",

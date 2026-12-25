@@ -79,7 +79,7 @@ In **Audits → Questionnaires → Answer library**, choose **Import answers** a
 
 An imported answer shows who it was given to and when. Until you edit it, a newer answer to the same question is suggested before it. A question that took the answer keeps showing whom that answer had been given to, also after a later import replaces it in the library. The file itself is not kept. No AI provider is needed.
 
-An Excel date is read as `2024-03-12` and a percentage as `99.9%`; other number formats, such as currencies, are read as the plain number. A cell whose formula failed, such as `#N/A`, counts as no answer. A CSV file may be separated by commas, semicolons or tabs and has to be UTF-8: in Excel, choose **CSV UTF-8**. A file may hold up to 2,000 answers and 2,000 questions without one. An import can't be undone as a whole, and its customer and date can't be changed: archive or edit the answers one by one.
+An Excel date is read as `2024-03-12`, a time as `4:00` and a percentage as `99.9%`. A number in any other format, such as one with a unit or a currency, is read as the plain number, starts without a tick and says that the cell may show it differently. A cell whose formula failed, such as `#N/A`, counts as no answer. A CSV file may be separated by commas, semicolons or tabs and has to be UTF-8: in Excel, choose **CSV UTF-8**. A file may hold up to 2,000 answers and 2,000 questions without one. An import can't be undone as a whole, and its customer and date can't be changed: archive or edit the answers one by one.
 
 ### Give the customer's own Excel, Word or PDF file back
 

@@ -117,6 +117,8 @@ pub struct ReadQuestionnaireAnswer {
     answer: String,
     /// The row may be no question with its answer, or has boxes to tick in place of an answer.
     is_unsure: bool,
+    /// The answer is a number that its cell may show in another way, such as with a unit.
+    is_number_unsure: bool,
     #[schema(required = true)]
     library: Option<LibraryMatch>,
     /// The earlier position with the same question and answer. Such an answer is not added again.
@@ -190,6 +192,7 @@ struct ReadAnswer {
     question: String,
     answer: String,
     is_unsure: bool,
+    is_number_unsure: bool,
 }
 
 struct ReadFile {
@@ -278,6 +281,7 @@ impl AnsweredQuestionnaireFile {
                     question,
                     answer: without_controls(&answer),
                     is_unsure: written.is_unsure,
+                    is_number_unsure: written.is_number_unsure,
                 }),
                 Err(reason) => file.left_out.push(LeftOutQuestion {
                     sheet: written.sheet,
@@ -288,7 +292,7 @@ impl AnsweredQuestionnaireFile {
             }
         }
         if file.answers.len() > ANSWERS_MAX || file.left_out.len() > LEFT_OUT_MAX {
-            return Err(AppError::payload_too_large(ErrorCode::ImportTooLarge));
+            return Err(AppError::payload_too_large(ErrorCode::TooManyAnswers));
         }
         Ok(file)
     }
@@ -473,7 +477,10 @@ async fn compared(
             .answers
             .iter()
             .zip(&compared)
-            .map(|(item, compared)| (&item.question, &item.answer, item.is_unsure, compared))
+            .map(|(item, compared)| {
+                let is_unsure = (item.is_unsure, item.is_number_unsure);
+                (&item.question, &item.answer, is_unsure, compared)
+            })
             .collect();
         let digest = serde_json::to_vec(&content).map(|content| sha256_hex(&content));
         digest.map(|digest| (file, compared, digest))
@@ -494,7 +501,7 @@ async fn compared(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 413, description = "The file is larger than an import may be, or holds more than 2,000 answers or 2,000 questions without one (import_too_large)", body = ApiError),
+        (status = 413, description = "The file is larger than an import may be (import_too_large), or the chosen sheets hold more than 2,000 answers or 2,000 questions without one (too_many_answers)", body = ApiError),
         (status = 500, description = "The file could not be compared with the library", body = ApiError)
     )
 )]
@@ -538,6 +545,7 @@ pub async fn preview(
             question: item.question,
             answer: item.answer,
             is_unsure: item.is_unsure,
+            is_number_unsure: item.is_number_unsure,
             library: compared.library.map(|(kind, id, _)| LibraryMatch {
                 kind,
                 entry: entries.get(&id.to_string()).cloned(),
@@ -613,7 +621,7 @@ fn count(items: usize) -> i32 {
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "The library changed since the preview (import_preview_changed), or requestId was already used for a different import", body = ApiError),
-        (status = 413, description = "The file is larger than an import may be, or holds more than 2,000 answers or 2,000 questions without one (import_too_large)", body = ApiError),
+        (status = 413, description = "The file is larger than an import may be (import_too_large), or the chosen sheets hold more than 2,000 answers or 2,000 questions without one (too_many_answers)", body = ApiError),
         (status = 500, description = "The answers could not be stored", body = ApiError)
     )
 )]

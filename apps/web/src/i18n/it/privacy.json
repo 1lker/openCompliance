@@ -2658,7 +2658,9 @@
         "no_answer": "Nessuna risposta",
         "too_long": "Troppo lunga per la libreria",
         "theirs": "Compilata dal cliente"
-      }
+      },
+      "numberUnsure": "La cella potrebbe mostrare questo numero in modo diverso, ad esempio con un’unità. Confrontarlo con il file.",
+      "tooMany": "Un’importazione contiene al massimo {{limit}} risposte e {{limit}} domande senza risposta. Escludere un foglio o dividere il file."
     },
     "updated": "Aggiornata",
     "answeredAt": "Risposta del <date/>",

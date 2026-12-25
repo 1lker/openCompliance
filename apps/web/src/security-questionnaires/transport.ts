@@ -147,7 +147,7 @@ function hasPlace(value: Record<string, unknown>) {
 function isReadAnswer(value: unknown): value is ReadAnswer {
   return isRecord(value) && isPositiveSafeInteger(value.position) && hasPlace(value)
     && isShownText(value.section) && isCustomerText(value.question) && isCustomerText(value.answer)
-    && typeof value.isUnsure === "boolean" && (value.repeats === null || isPositiveSafeInteger(value.repeats))
+    && typeof value.isUnsure === "boolean" && typeof value.isNumberUnsure === "boolean" && (value.repeats === null || isPositiveSafeInteger(value.repeats))
     && Array.isArray(value.otherAnswers) && value.otherAnswers.every(isPositiveSafeInteger)
     && (value.library === null || (isRecord(value.library) && isOneOf(LIBRARY_MATCHES, value.library.kind)
       && (value.library.kind === "archived" ? value.library.entry === null : isAnswer(value.library.entry))));

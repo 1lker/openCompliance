@@ -2598,7 +2598,9 @@
         "no_answer": "Geen antwoord",
         "too_long": "Te lang voor de bibliotheek",
         "theirs": "Ingevuld door de klant"
-      }
+      },
+      "numberUnsure": "De cel toont dit getal misschien anders, bijvoorbeeld met een eenheid. Vergelijk het met je bestand.",
+      "tooMany": "Een import bevat maximaal {{limit}} antwoorden en {{limit}} vragen zonder antwoord. Laat een blad weg of splits het bestand."
     },
     "updated": "Bijgewerkt",
     "answeredAt": "Beantwoord op <date/>",

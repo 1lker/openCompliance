@@ -48,6 +48,8 @@ pub struct Written {
     /// Whether the row may be no question with its answer: it may head another table, or the
     /// answer has boxes to tick.
     pub is_unsure: bool,
+    /// Whether the answer is a number that its cell may show in another way, such as with a unit.
+    pub is_number_unsure: bool,
 }
 
 /// Why a question of an answered questionnaire gives no answer.
@@ -82,12 +84,23 @@ pub struct Spot {
 impl Written {
     /// What the answer and comment cells of a row say. A choice and the text beside it are one
     /// answer, on lines of their own.
-    fn beside(sheet: &str, number: u32, row: &Row, columns: &Layout, is_theirs: bool) -> Self {
+    fn beside(
+        sheet: &str,
+        number: u32,
+        row: &Row,
+        columns: &Layout,
+        about: About<'_>,
+        is_theirs: bool,
+    ) -> Self {
         let mut lines: Vec<&str> = Vec::new();
-        for cell in [columns.answer_column, columns.comment_column]
+        let mut is_number_unsure = false;
+        for (column, cell) in [columns.answer_column, columns.comment_column]
             .into_iter()
-            .filter_map(|column| row.get(&column?))
+            .filter_map(|column| Some((column?, row.get(&column?)?)))
         {
+            is_number_unsure |= about
+                .doubtful
+                .is_some_and(|doubtful| doubtful.contains(&(number, column)));
             let cell = cell.trim_matches(|character: char| {
                 character.is_whitespace() || character == '\u{feff}'
             });
@@ -104,6 +117,7 @@ impl Written {
             sheet: sheet.to_owned(),
             row: Some(number),
             is_unsure: document::has_form(&answer),
+            is_number_unsure,
             answer: if answer.is_empty() {
                 Err(LeftOut::NoAnswer)
             } else if is_theirs {
@@ -139,7 +153,7 @@ fn is_error_value(cell: &str) -> bool {
             && name.chars().all(|character| {
                 character.is_uppercase()
                     || character.is_ascii_digit()
-                    || matches!(character, '/' | '.' | '_' | '!' | '?')
+                    || matches!(character, '/' | '.' | '_' | '!' | '?' | '¡' | '¿')
             }))
 }
 
@@ -680,6 +694,8 @@ struct About<'a> {
     hidden: bool,
     /// How its cells are formatted, when that can be told.
     formats: Option<&'a Formats>,
+    /// The row and column of the numbers that may not read as their cells show them.
+    doubtful: Option<&'a HashSet<(u32, u32)>>,
     /// A plain list has a place for the answers beside it, as a table of questions and empty cells
     /// in a document does.
     beside: bool,
@@ -754,6 +770,7 @@ fn each_sheet(
                 purpose,
                 hidden: workbook.is_hidden(&name),
                 formats: formats.as_ref(),
+                doubtful: Some(workbook.doubtful()),
                 ..About::default()
             };
             read(&name, rows.as_deref(), about)?;
@@ -2239,7 +2256,7 @@ fn questions(
                     is_named &= named != Doubt::Below;
                     let is_theirs =
                         !is_ours || about.closed_from.is_some_and(|from| *number >= from);
-                    Written::beside(sheet, *number, row, &columns, is_theirs).checked(
+                    Written::beside(sheet, *number, row, &columns, about, is_theirs).checked(
                         is_long,
                         // A question in a document's text ends like one, unless only its number
                         // tells it.
@@ -2277,7 +2294,7 @@ fn questions(
                 question,
                 spot: None,
                 written: is_answered.then(|| {
-                    Written::beside(sheet, *number, again, &columns, !is_ours)
+                    Written::beside(sheet, *number, again, &columns, about, !is_ours)
                         .checked(is_long, true, false)
                 }),
             });
@@ -2701,6 +2718,12 @@ mod tests {
                 r#"s="2"><v>0.999</v>"#,
                 r#"t="e"><v>#N/A</v>"#,
                 r#"s="0"><v>45363</v>"#,
+                r#"s="3"><v>0.16666666666666666</v>"#,
+                r#"s="4"><v>1</v>"#,
+                r#"s="5"><v>7</v>"#,
+                r#"s="6"><v>12.5</v>"#,
+                r#"s="7"><v>30</v>"#,
+                r#"s="8"><v>0</v>"#,
             ])
             .map(|(row, cell)| {
                 format!(
@@ -2708,6 +2731,26 @@ mod tests {
                 )
             })
             .collect();
+        let codes = [
+            "0.0%",
+            "h:mm",
+            "[h]:mm",
+            r"0\y",
+            "0.0_%",
+            "0&quot; days&quot;",
+            "0;-0;&quot;None&quot;",
+        ];
+        let styles = format!(
+            r#"<styleSheet><numFmts>{}</numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/>{}</cellXfs></styleSheet>"#,
+            (170..)
+                .zip(codes)
+                .map(|(id, code)| format!(r#"<numFmt numFmtId="{id}" formatCode="{code}"/>"#))
+                .collect::<String>(),
+            (170..)
+                .zip(codes)
+                .map(|(id, _)| format!(r#"<xf numFmtId="{id}"/>"#))
+                .collect::<String>(),
+        );
         let answered_book = zip(&[
             (
                 "xl/workbook.xml",
@@ -2717,10 +2760,7 @@ mod tests {
                 "xl/_rels/workbook.xml.rels",
                 r#"<Relationships><Relationship Id="one" Target="worksheets/sheet1.xml"/></Relationships>"#,
             ),
-            (
-                "xl/styles.xml",
-                r#"<styleSheet><numFmts><numFmt numFmtId="170" formatCode="0.0%"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="170"/></cellXfs></styleSheet>"#,
-            ),
+            ("xl/styles.xml", &styles),
             (
                 "xl/worksheets/sheet1.xml",
                 &format!(
@@ -2730,12 +2770,35 @@ mod tests {
         ]);
         let some = |text: &str| Some(text.to_owned());
         assert_eq!(
-            said(answered_book),
-            [some("2024-03-12"), some("99.9%"), None, some("45363")]
+            said(answered_book.clone()),
+            [
+                some("2024-03-12"),
+                some("99.9%"),
+                None,
+                some("45363"),
+                some("4:00"),
+                some("24:00"),
+                some("7"),
+                some("12.5"),
+                some("30"),
+                some("0"),
+            ]
+        );
+        // A format that adds something to the number is not known for sure.
+        let unsure: Vec<bool> = preview_answered(answered_book).unwrap()[0]
+            .found
+            .iter()
+            .map(|asked| asked.written.as_ref().unwrap().is_number_unsure)
+            .collect();
+        assert_eq!(
+            unsure,
+            [
+                false, false, false, false, false, false, true, false, true, true
+            ]
         );
         assert_eq!(
-            said("Soru;Yanıt\nYedekleniyor mu?;Evet, her gün\nTest edildi mi?;#YOK\n".into()),
-            [some("Evet, her gün"), None]
+            said("Soru;Yanıt\nYedekleniyor mu?;Evet, her gün\nTest edildi mi?;#YOK\nKim?;#¿NOMBRE?\n".into()),
+            [some("Evet, her gün"), None, None]
         );
         assert_eq!(places("Question,Answer\nA; or B?,\n"), [(2, 0, Some(1))]);
         // A title above the header is no header.

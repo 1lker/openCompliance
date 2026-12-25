@@ -48,6 +48,8 @@ struct Question {
 
 struct Entry {
     id: i64,
+    /// Read with the answer, so that it is this answer's origin.
+    origin: Option<serde_json::Value>,
     answer: String,
     about: About,
     /// Topics its question leaves out and its answer names.
@@ -119,6 +121,7 @@ struct Suggestions {
     answers: Vec<String>,
     sources: Vec<AnswerSourceKind>,
     answer_ids: Vec<Option<i64>>,
+    origins: Vec<Option<serde_json::Value>>,
     policy_ids: Vec<Option<i64>>,
     policy_revisions: Vec<Option<i32>>,
     /// Topic IDs hold no comma; PostgreSQL has no arrays of arrays of different lengths.
@@ -136,6 +139,7 @@ impl Suggestions {
         self.answers.push(entry.answer.clone());
         self.sources.push(AnswerSourceKind::Library);
         self.answer_ids.push(Some(entry.id));
+        self.origins.push(entry.origin.clone());
         self.policy_ids.push(None);
         self.policy_revisions.push(None);
         self.topics.push(Self::shared(
@@ -149,6 +153,7 @@ impl Suggestions {
         self.answers.push(passage.text.clone());
         self.sources.push(AnswerSourceKind::Policy);
         self.answer_ids.push(None);
+        self.origins.push(None);
         self.policy_ids.push(Some(passage.policy_id));
         self.policy_revisions.push(Some(passage.revision));
         self.topics
@@ -196,8 +201,10 @@ macro_rules! last_known_sql {
 
 /// Library entries, the latest known first.
 async fn library(db: &mut PgConnection, workspace: &str) -> Result<Vec<Entry>, AppError> {
-    let rows: Vec<(i64, String, String)> = sqlx::query_as(concat!(
-        "SELECT id, question, answer FROM questionnaire_answers
+    let rows: Vec<(i64, String, String, Option<serde_json::Value>)> = sqlx::query_as(concat!(
+        "SELECT id, question, answer, ",
+        origin_sql!("questionnaire_answers"),
+        " FROM questionnaire_answers
          WHERE workspace_id = $1 AND archived_at IS NULL
          ORDER BY ",
         last_known_sql!(),
@@ -209,8 +216,9 @@ async fn library(db: &mut PgConnection, workspace: &str) -> Result<Vec<Entry>, A
     .map_err(errors::database_unavailable)?;
     Ok(rows
         .into_iter()
-        .map(|(id, question, answer)| Entry {
+        .map(|(id, question, answer, origin)| Entry {
             id,
+            origin,
             about: About::of(&question),
             also: topics::named_in_answer(&answer),
             tells: topics::told(&format!("{question}\n{answer}")),
@@ -440,28 +448,25 @@ pub async fn suggest(
 
     let questions = open_questions(&mut tx, &member.workspace_id, id).await?;
     let found = suggestions(&mut tx, &member.workspace_id, &questions).await?;
-    let filled = sqlx::query(concat!(
+    let filled = sqlx::query(
         "UPDATE security_questionnaire_questions question
          SET answer = suggestion.answer,
              state = 'suggested',
              source = suggestion.source,
              source_answer_id = suggestion.answer_id,
-             source_origin = (
-                 SELECT ",
-        origin_sql!("entry"),
-        " FROM questionnaire_answers entry
-                 WHERE entry.workspace_id = $1 AND entry.id = suggestion.answer_id),
+             source_origin = suggestion.origin,
              source_policy_id = suggestion.policy_id,
              source_policy_revision = suggestion.policy_revision,
              matched_topics = string_to_array(suggestion.topics, ','),
              revision = question.revision + 1
          FROM unnest($3::integer[], $4::text[], $5::text[], $6::bigint[], $7::bigint[],
-                     $8::integer[], $9::text[])
-              AS suggestion(position, answer, source, answer_id, policy_id, policy_revision, topics)
+                     $8::integer[], $9::text[], $10::jsonb[])
+              AS suggestion(position, answer, source, answer_id, policy_id, policy_revision, topics,
+                            origin)
          WHERE question.workspace_id = $1 AND question.questionnaire_id = $2
            AND question.position = suggestion.position
-           AND question.state = 'open'"
-    ))
+           AND question.state = 'open'",
+    )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(found.positions)
@@ -471,6 +476,7 @@ pub async fn suggest(
     .bind(found.policy_ids)
     .bind(found.policy_revisions)
     .bind(found.topics)
+    .bind(found.origins)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?

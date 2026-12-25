@@ -2598,7 +2598,9 @@
         "no_answer": "Yanıt yok",
         "too_long": "Kitaplık için çok uzun",
         "theirs": "Müşteri doldurmuş"
-      }
+      },
+      "numberUnsure": "Hücre bu sayıyı farklı gösteriyor olabilir, örneğin bir birimle. Dosyanızla karşılaştırın.",
+      "tooMany": "Bir içe aktarma en fazla {{limit}} yanıt ve {{limit}} yanıtsız soru alır. Bir sayfayı dışarıda bırakın veya dosyayı bölün."
     },
     "updated": "Güncellendi",
     "answeredAt": "Yanıt tarihi: <date/>",
