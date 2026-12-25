@@ -23,11 +23,24 @@ You can ask visitors to accept confidentiality terms before they open such a doc
 
 Check the published entry from a signed-out browser. Verify the download behavior as well as the title. When the source changes, review the replacement version before publishing it.
 
+## Publish policies
+
+The **Policies** tab lists every policy in force. None is public until you choose **Publish** for it. Visitors then see its title, revision and effective date, your optional summary, and a PDF of the text. The file does not name the policy's owner or approvers, but it shows everything the text itself says, so read it as a visitor would first. A link shows its text, not the address behind it. Subscribers get no email when a policy is published or changes; post an update to tell them. A policy in two languages is published with both texts, under the title of the prevailing one.
+
+When you publish, you choose what happens when a new revision takes effect:
+
+- **Publish it automatically** shows visitors the new text from that day on. Nobody uploads or confirms anything. If a revision is already approved for a later day, the dialog names that day.
+- **Take the policy off the page** hides the policy until someone publishes the new revision. The tab then marks it **Update waiting**.
+
+Whoever approves a revision or puts it in force reads there which of the two will happen. A draft, a revision that waits for approval and one with a later effective date are never public. A policy leaves the page when it is retired or when you choose **Withdraw policy**. Activity records each publication, change and withdrawal; a revision that goes public automatically has no entry of its own beside the one that put it in force.
+
+The app refuses to publish a text with [characters a PDF cannot show](policies.md#characters-a-pdf-cannot-show). If a later revision that goes public automatically has one, the PDF prints a mark in its place.
+
 ## List published documents on another site
 
 While the page is public, open **Trust Center → Overview → Visibility**. Choose **Copy embed code** and paste the snippet into the body of a page that can load scripts and fetch data from the Trust Center's address: its [own address](self-hosting.md#publish-the-trust-center-on-its-own-address) where it has one, or else your installation's. After that address changes, copy the code again. The list uses the host site’s styling. Review that address before trusting its script on your site.
 
-**View JSON** opens `GET /api/public/trust-center/{slug}/entries`. It returns an array of public titles and summaries for the published document versions, including documents available on request. It does not grant download access. No session or token is needed. Withdrawn documents disappear on the next read. A hidden page answers 404.
+**View JSON** opens `GET /api/public/trust-center/{slug}/entries`. It returns an array of public titles and summaries for the published document versions, including documents available on request, and then the published policies. It does not grant download access. No session or token is needed. Withdrawn documents disappear on the next read. A hidden page answers 404.
 
 ## Publish updates
 
@@ -55,6 +68,19 @@ In **Audits → Questionnaires**, choose **Suggest answers** to fill the open qu
 
 Compare each question with the answer library. Check that the answer covers this product and the dates the customer asked about. Update outdated claims before marking an answer **Approved**. Add reusable answers to the library, leaving out customer-specific details.
 
+### Fill the answer library from past questionnaires
+
+In **Audits → Questionnaires → Answer library**, choose **Import answers** and a questionnaire you answered before: an Excel workbook, a Word document or a CSV file. Say who it was given to and when, and check the question and answer columns that were found. The next step shows every answer that was read, and only what you leave ticked is added:
+
+- **Answered differently**: the library, or the same file, answers the question in another way. The library keeps its answer unless you pick the file's.
+- **Check first**: the library has a similar question, shown with its answer beside the file's, or an archived copy of the answer, or the row may be no question with its answer.
+- **New answers**: everything else.
+- **Not imported**: answers the library has already, repeated rows, and questions without an answer.
+
+An imported answer shows who it was given to and when. Until you edit it, a newer answer to the same question is suggested before it. A question that took the answer keeps showing whom that answer had been given to, also after a later import replaces it in the library. The file itself is not kept. No AI provider is needed.
+
+An Excel date is read as `2024-03-12`, a time as `4:00` and a percentage as `99.9%`. A number in any other format, such as one with a unit or a currency, is read as the plain number, starts without a tick and says that the cell may show it differently. A cell whose formula failed, such as `#N/A`, counts as no answer. A CSV file may be separated by commas, semicolons or tabs and has to be UTF-8: in Excel, choose **CSV UTF-8**. A file may hold up to 2,000 answers and 2,000 questions without one. An import can't be undone as a whole, and its customer and date can't be changed: archive or edit the answers one by one.
+
 ### Give the customer's own Excel, Word or PDF file back
 
 Upload the Excel workbook (`.xlsx`) the customer sent. When you choose the file, each sheet shows the column the answers go into and, beside a dropdown, the column for comments. Both are found by their headers in every language the app offers, and you can change them. A column that already holds the customer's text, such as guidance under **Details**, is not picked for you. A column is picked only when it is surely the one: its header says nothing but **Answer** and whose answer it is, such as **Vendor response**. A longer header, such as **Response rating** or **Previous response**, is not picked, and of two columns that both fit neither is. Where two names stand over the columns, such as **Supplier** and **Bank**, only a column under the supplier's name is picked. Where a sheet has several questions side by side, only the answer column beside the question is picked. Where the headers repeat lower down with other columns, the answers follow the new headers. The questions of a sheet are read from one column: a table that has them in another column is not read, so compare the number of questions found with the file. When you choose the file, each sheet also says how many questions have no cell for their answer. Text in the answer column of a lower row may be the header of another table. The server compares that cell with the header and the answer cells of the table: if it looks like a header, or the formatting can't tell, nothing is filled in from that row down to the next header it recognizes. It does go on when the text is surely an answer cell's own, such as **Select an option** beside most questions. Rows that stand apart from the questions get no cell either: a title, a row without a number in a numbered list, a name among questions that are written out, everything below a title such as **For internal use only**, and a sheet that is answered throughout while another one is empty. The server can't tell every such row, for example a withdrawn question that kept its number, so check the cell named in the answer form before you approve. If you choose another question column, choose its answer column too. If a question has a dropdown in the file, choose one of its options before you approve the answer. The option goes into the dropdown and your text into the comment column.
@@ -67,4 +93,4 @@ A PDF with form fields (`.pdf`) works the same way. Each field is a question: it
 
 A file that could act on its own is not kept: a workbook or document with macros, embedded objects, data connections, links to other files or programs, a digital signature, or functions that fetch or send data, such as `WEBSERVICE`. In a Word document these are also a template that is not on the author's own drive, a mail merge source, and fields that read other files. A workbook or document with a part the server does not know is not kept either. Neither is a PDF that has scripts, a digital signature, attached files, or anything that starts by itself when it is opened, or one larger than about 6 MB, because the answers need room. Links a person clicks may stay. A CSV file is not kept, and neither is any file when the installation has no evidence storage. Their questions are read and answered as usual, and the page says why the file can't be filled in. The file is stored with the workspace's evidence files and is deleted when you decline a visitor's questionnaire or erase the visitor's contact details.
 
-For any questionnaire, **Export CSV** gives the questions and approved answers as rows. Open the file you send and check it first.
+For any questionnaire, **Download CSV** gives the questions and approved answers as rows. Open the file you send and check it first.

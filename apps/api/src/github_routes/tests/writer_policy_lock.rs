@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 301] {
+fn writers() -> [Writer; 304] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -236,6 +236,19 @@ fn writers() -> [Writer; 301] {
             body: |workspace, member| {
                 json!({"workspaceId":workspace,"memberId":member,"requestId":"lock","title":"Lock",
                        "requester":"Northwind","file":"UXVlc3Rpb24KQmFja3Vwcz8K"})
+            },
+            event: None,
+        },
+        Writer {
+            name: "import past questionnaire answers",
+            method: Method::POST,
+            path: "/api/questionnaire-answers/import",
+            body: |workspace, member| {
+                json!({"questionnaire":{"workspaceId":workspace,"memberId":member,"fileName":"past.csv",
+                       "file":"UXVlc3Rpb24sQW5zd2VyCkJhY2t1cHM/LFllcwo=",
+                       "sheets":[{"name":"","headerRow":1,"questionColumn":0,"answerColumn":1}]},
+                       "requestId":"lock","givenTo":"Northwind","answeredOn":"2024-03-12",
+                       "previewDigest":"","accepted":[1]})
             },
             event: None,
         },
@@ -2772,6 +2785,27 @@ fn writers() -> [Writer; 301] {
                 })
             },
             event: Some("trust_center_document_updated"),
+        },
+        Writer {
+            name: "publish a policy on the Trust Center",
+            method: Method::PUT,
+            path: "/api/trust-center/policies/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "revision": 1,
+                    "automaticUpdates": false,
+                })
+            },
+            event: Some("trust_center_policy_published"),
+        },
+        Writer {
+            name: "withdraw a policy from the Trust Center",
+            method: Method::POST,
+            path: "/api/trust-center/policies/1/withdraw",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("trust_center_policy_withdrawn"),
         },
         Writer {
             name: "check the Trust Center custom domain",

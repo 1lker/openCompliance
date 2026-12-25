@@ -533,7 +533,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: 0 1 auto;
 }
 
-.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
+.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty), > .oc-portal-slot:not(:empty))) {
   display: none;
 }
 
@@ -1366,6 +1366,30 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
   border-inline-start: var(--border-width) solid var(--color-border);
+}
+
+/* CheckLines: the text under a checkbox starts where its label does (an 18 px box and an 8 px gap). */
+.oc-check-lines-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-inline-start: calc(18px + var(--spacing-2));
+}
+
+.oc-check-lines label,
+.oc-check-lines label span {
+  font-weight: var(--font-weight-medium);
+}
+
+/* FoldedRows: indented rows start where the trigger's text does (its 16 px chevron and an 8 px gap). */
+.oc-folded-rows-body {
+  padding-inline-start: calc(16px + var(--spacing-2));
+}
+
+/* KeptLines: text somebody wrote, with its line breaks. */
+.oc-kept-lines {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 /* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */
@@ -3302,18 +3326,17 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-segment-track {
+  display: flex;
+  gap: var(--spacing-0-5);
   overflow: hidden;
   border-radius: var(--radius-full);
 }
 
+/* The share is the part's flex-grow; the smallest width keeps a part of a few in thousands in sight. */
 .oc-segment {
-  display: block;
+  flex: 0 1 0;
   block-size: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-.oc-segment-track > :not(:last-child) > .oc-segment {
-  margin-inline-end: var(--spacing-0-5);
+  min-inline-size: var(--spacing-1-5);
 }
 
 .oc-segment-legend {

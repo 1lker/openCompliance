@@ -1278,17 +1278,19 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     assert_eq!(st, StatusCode::OK, "{rev_list_after}");
     assert_eq!(rev_list_after["incidents"][0]["engagementCount"], 1);
 
-    // Reviewer search cannot act as an oracle on description / redacted text.
-    let (st, rev_search) = send_json(
-        &f.app,
-        Method::GET,
-        &format!("{INCIDENTS}?search=SENSITIVE_MARKER_XYZ"),
-        Some(&reviewer),
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK, "{rev_search}");
-    assert_eq!(rev_search["total"], 0);
+    // Reviewer search finds what the reviewer reads, the description too, and never redacted text.
+    for (search, found) in [("SENSITIVE_MARKER_XYZ", 1), ("Confidential", 0)] {
+        let (st, rev_search) = send_json(
+            &f.app,
+            Method::GET,
+            &format!("{INCIDENTS}?search={search}"),
+            Some(&reviewer),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{rev_search}");
+        assert_eq!(rev_search["total"], found, "{search}");
+    }
 
     // Reviewer read was recorded in access_events.
     let read_events: i64 = sqlx::query_scalar(
@@ -2029,6 +2031,46 @@ async fn reviewer_sees_only_pinned_non_withdrawn_documents_and_pinned_risks() {
     for (link, full) in links.iter().zip(named) {
         assert_eq!(link["id"], full["id"]);
         assert!(full["title"].is_string() && link.get("title").is_none());
+    }
+
+    // They keep the links when they edit the incident, and cannot add a document they cannot open.
+    let doc_other_id = f
+        .seed_restricted_evidence_document("Restricted other report")
+        .await;
+    let linked = [&doc_unpinned_id, &doc_pinned_id, &doc_withdrawn_id];
+    for (request, documents, expected) in [
+        (
+            "edit-308-add",
+            [&linked[..], &[&doc_other_id]].concat(),
+            StatusCode::NOT_FOUND,
+        ),
+        ("edit-308-keep", linked.to_vec(), StatusCode::OK),
+    ] {
+        let (st, edited) = send_json(
+            &f.app,
+            Method::PUT,
+            &format!("{INCIDENTS}/{inc_id}"),
+            Some(&nora),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "nora",
+                "requestId": request,
+                "expectedUpdatedAt": unnamed["incident"]["updatedAt"],
+                "title": "Linked evidence and risk scoping incident",
+                "description": "Incident linking restricted documents and risks.",
+                "kind": "security",
+                "isExercise": false,
+                "severity": "high",
+                "detectedAt": "2026-12-01T08:00:00Z",
+                "reportedAt": unnamed["incident"]["reportedAt"],
+                "ownerMemberId": "priya",
+                "reporterMemberId": unnamed["incident"]["reporterMemberId"],
+                "linkedDocumentIds": documents,
+                "linkedRiskIds": [risk_unpinned_id, risk_pinned_id]
+            })),
+        )
+        .await;
+        assert_eq!(st, expected, "{edited}");
     }
 
     // Reviewer sees ONLY the 1 non-withdrawn pinned document and ONLY the 1 pinned risk.

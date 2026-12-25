@@ -11,6 +11,8 @@ Doppler keeps a team's environment secrets, so who can sign in to it matters. Th
 5. Open **Connectors** > **Doppler** > **Connect Doppler** as an administrator. Enter the workplace ID, the Audit token and, if you made one, the service account token, then choose **Save and connect**. Alternatively, configure the server settings below.
 6. Choose **Run now** and open **Doppler member MFA** and **Doppler service account tokens**. Check each result and its coverage separately from connection health. Enable a schedule if you want repeat runs.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Doppler workplace with its own tokens, and no other workspace can see or use them. To connect another workplace, remove the settings and connect again.
+
 ## Doppler settings
 
 | Setting | Value |
