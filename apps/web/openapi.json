@@ -83797,7 +83797,7 @@
             }
           },
           "400": {
-            "description": "Invalid training: a title, a lesson, file or valid material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)",
+            "description": "Invalid training: a title, a lesson, file or valid material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, at least one target (training_audience_empty) from this workspace (training_audience_unknown), and at most 10 questions of 2 to 5 different options with one right answer (training_questions_invalid)",
             "content": {
               "application/json": {
                 "schema": {
@@ -96339,6 +96339,108 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/trainings/{id}/answers": {
+      "post": {
+        "tags": [
+          "training::questions"
+        ],
+        "operationId": "answerMyTraining",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerMyTraining"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Which answers were wrong. With none wrong, the signed-in member's completion is recorded for today with the version of the questions; otherwise nothing is recorded and they may answer again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyTrainingAnswered"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or not one answer for each question",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace member or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such training is assigned to the signed-in member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The training now asks other questions, or none (training_questions_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Answers could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/trainings/{id}/complete": {
       "post": {
         "tags": [
@@ -96409,6 +96511,16 @@
           },
           "404": {
             "description": "No such training is assigned to the signed-in member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The training ends with questions: complete it with `answerMyTraining` (training_questions_unanswered)",
             "content": {
               "application/json": {
                 "schema": {
@@ -117492,6 +117604,39 @@
           },
           "status": {
             "$ref": "#/components/schemas/SafeguardStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnswerMyTraining": {
+        "type": "object",
+        "description": "The signed-in member's answers to every question of their training.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "questionVersion",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The position of the chosen option of each question, from 0, in the questions' order."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "questionVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`questionVersion` of the training as it was read."
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -139510,6 +139655,13 @@
           "memberId": {
             "type": "string"
           },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingQuestion"
+            },
+            "description": "Up to 10 questions to answer at the end."
+          },
           "renewalMonths": {
             "type": [
               "integer",
@@ -153417,6 +153569,9 @@
           "training_limit",
           "training_material_file_unknown",
           "training_material_url_invalid",
+          "training_questions_changed",
+          "training_questions_invalid",
+          "training_questions_unanswered",
           "training_title_taken",
           "transfer_safeguard_requires_transfers",
           "treatment_not_accept",
@@ -183707,7 +183862,9 @@
           "renewalMonths",
           "state",
           "dueOn",
-          "completedOn"
+          "completedOn",
+          "questionVersion",
+          "questions"
         ],
         "properties": {
           "completedOn": {
@@ -183753,6 +183910,21 @@
               "null"
             ]
           },
+          "questionVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Names the questions when answering them; null when the training asks none."
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyTrainingQuestion"
+            },
+            "description": "The questions to answer with `answerMyTraining`, without the right answers."
+          },
           "renewalMonths": {
             "type": [
               "integer",
@@ -183765,6 +183937,28 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "MyTrainingAnswered": {
+        "type": "object",
+        "description": "Which answers were wrong, and where the member now stands.",
+        "required": [
+          "wrong",
+          "training"
+        ],
+        "properties": {
+          "training": {
+            "$ref": "#/components/schemas/MyTraining"
+          },
+          "wrong": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The positions of the questions answered wrong, from 0; empty when every answer was right\nand the completion is recorded."
           }
         }
       },
@@ -183784,6 +183978,25 @@
             "items": {
               "$ref": "#/components/schemas/MyTraining"
             }
+          }
+        }
+      },
+      "MyTrainingQuestion": {
+        "type": "object",
+        "description": "A question as the person who takes the training gets it, without the right answer.",
+        "required": [
+          "question",
+          "options"
+        ],
+        "properties": {
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "question": {
+            "type": "string"
           }
         }
       },
@@ -233268,7 +233481,8 @@
           "createdAt",
           "updatedAt",
           "audience",
-          "counts"
+          "counts",
+          "questionVersion"
         ],
         "properties": {
           "audience": {
@@ -233318,6 +233532,14 @@
               "null"
             ],
             "description": "The material's address; null for files and inline text."
+          },
+          "questionVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version of the questions people answer at the end; null when it asks none."
           },
           "renewalMonths": {
             "type": [
@@ -233435,7 +233657,8 @@
           "selfAttested",
           "recordedBy",
           "recordedAt",
-          "document"
+          "document",
+          "questionVersion"
         ],
         "properties": {
           "completedOn": {
@@ -233455,6 +233678,14 @@
           },
           "id": {
             "type": "string"
+          },
+          "questionVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version of the training's questions the person answered, every answer right; null when\nnone were answered here."
           },
           "recordedAt": {
             "type": "string",
@@ -233532,7 +233763,8 @@
           "access",
           "training",
           "people",
-          "activity"
+          "activity",
+          "questionVersions"
         ],
         "properties": {
           "access": {
@@ -233550,6 +233782,13 @@
             "items": {
               "$ref": "#/components/schemas/TrainingPersonStatus"
             }
+          },
+          "questionVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingQuestionVersion"
+            },
+            "description": "Every version of the questions with the right answers, newest first."
           },
           "training": {
             "$ref": "#/components/schemas/Training"
@@ -233784,6 +234023,60 @@
           "title": {
             "type": "string",
             "description": "Absent when the member may not open the document."
+          }
+        }
+      },
+      "TrainingQuestion": {
+        "type": "object",
+        "description": "A question with its right answer, as program management writes and reads it.",
+        "required": [
+          "question",
+          "options",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The position of the right option, from 0.",
+            "minimum": 0
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "2 to 5 different options, up to 160 characters each."
+          },
+          "question": {
+            "type": "string",
+            "description": "Up to 300 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TrainingQuestionVersion": {
+        "type": "object",
+        "description": "One version of a training's questions. A version never changes.",
+        "required": [
+          "version",
+          "questions",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingQuestion"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -236896,6 +237189,16 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "questions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TrainingQuestion"
+            },
+            "description": "Up to 10 questions to answer at the end, replacing the old ones; an empty list removes them.\nLeft out, the training keeps its questions."
           },
           "renewalMonths": {
             "type": [

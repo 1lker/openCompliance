@@ -440,7 +440,13 @@
     "due": "Échéance",
     "repeats": "Fréquence",
     "material": "Support",
-    "instructions": "Instructions"
+    "instructions": "Instructions",
+    "questions": "Questions",
+    "checkAnswers": "Vérifier les réponses",
+    "chooseAnswer": "Choisissez une réponse.",
+    "wrongAnswer": "Ce n’est pas juste. Choisissez une autre réponse.",
+    "questionsChanged": "Les questions ont été modifiées. Répondez-y à nouveau.",
+    "couldNotCheckYourAnswers": "Impossible de vérifier vos réponses. Réessayez."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "Avant la fin du dernier jour",
@@ -757,7 +763,21 @@
     "renewalHint": "Pour une formation récurrente, ce délai s’applique de nouveau après chaque formation terminée.",
     "assignToEveryone": "Attribuer à tous",
     "everyoneHint": "Y compris les futures arrivées, hors auditeurs et testeurs.",
-    "everyoneInTheGroupNowAndLater": "Tous les membres actuels et futurs du groupe."
+    "everyoneInTheGroupNowAndLater": "Tous les membres actuels et futurs du groupe.",
+    "questions": "Questions",
+    "questionsHint": "La formation est terminée lorsque toutes les réponses sont justes.",
+    "addQuestion": "Ajouter une question",
+    "question": "Question {{number}}",
+    "removeQuestion": "Supprimer la question {{number}}",
+    "answers": "Réponses, la bonne étant cochée",
+    "answer": "Réponse {{number}}",
+    "answerIsRight": "La réponse {{number}} est juste",
+    "removeAnswer": "Supprimer la réponse {{number}}",
+    "addAnswer": "Ajouter une réponse",
+    "writeQuestion": "Rédigez la question sur une seule ligne, en {{limit}} caractères au maximum.",
+    "writeAnswers": "Remplissez chaque réponse. Elles doivent être différentes et compter {{limit}} caractères au maximum.",
+    "markRightAnswer": "Cochez la bonne réponse.",
+    "questionsRefused": "Impossible d’enregistrer les questions. Vérifiez-les et réessayez."
   },
   "trainingList": {
     "assigned": "Formations attribuées",
@@ -845,7 +865,14 @@
     "activityCompletionRecorded": "Achèvement enregistré pour {{person}}",
     "activityCompletionWithdrawn": "Confirmation d’achèvement retirée pour {{person}}",
     "activityCompletionProofAdded": "Preuve ajoutée à la confirmation d’achèvement de {{person}}",
-    "completionExists": "Un autre fichier de preuve est déjà associé à l’achèvement enregistré ce jour-là. Ce fichier n’a donc pas été ajouté."
+    "completionExists": "Un autre fichier de preuve est déjà associé à l’achèvement enregistré ce jour-là. Ce fichier n’a donc pas été ajouté.",
+    "questionsPassed": "Questions réussies, version {{version}}",
+    "questionVersion": "Version {{version}}",
+    "versionShown": "Version affichée",
+    "questions": "Questions",
+    "earlierQuestions": "Questions précédentes",
+    "rightAnswer": "Juste : {{answer}}",
+    "wrongAnswers": "Faux : {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "date de début",

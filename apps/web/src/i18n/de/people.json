@@ -427,7 +427,13 @@
     "due": "Fällig",
     "repeats": "Wiederholung",
     "material": "Material",
-    "instructions": "Anleitung"
+    "instructions": "Anleitung",
+    "questions": "Fragen",
+    "checkAnswers": "Antworten prüfen",
+    "chooseAnswer": "Wählen Sie eine Antwort.",
+    "wrongAnswer": "Nicht richtig. Wählen Sie eine andere Antwort.",
+    "questionsChanged": "Die Fragen wurden geändert. Beantworten Sie sie erneut.",
+    "couldNotCheckYourAnswers": "Ihre Antworten konnten nicht geprüft werden. Versuchen Sie es erneut."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "Bis zum Ablauf des letzten Tages",
@@ -735,7 +741,21 @@
     "renewalHint": "Bei wiederkehrenden Schulungen beginnt diese Frist nach jedem Abschluss erneut.",
     "assignToEveryone": "Allen zuweisen",
     "everyoneHint": "Auch spätere Neuzugänge, aber keine Auditoren und Tester.",
-    "everyoneInTheGroupNowAndLater": "Alle aktuellen und künftigen Gruppenmitglieder."
+    "everyoneInTheGroupNowAndLater": "Alle aktuellen und künftigen Gruppenmitglieder.",
+    "questions": "Fragen",
+    "questionsHint": "Die Schulung ist abgeschlossen, sobald alle Antworten richtig sind.",
+    "addQuestion": "Frage hinzufügen",
+    "question": "Frage {{number}}",
+    "removeQuestion": "Frage {{number}} entfernen",
+    "answers": "Antworten, die richtige markiert",
+    "answer": "Antwort {{number}}",
+    "answerIsRight": "Antwort {{number}} ist richtig",
+    "removeAnswer": "Antwort {{number}} entfernen",
+    "addAnswer": "Antwort hinzufügen",
+    "writeQuestion": "Geben Sie die Frage in einer Zeile mit höchstens {{limit}} Zeichen ein.",
+    "writeAnswers": "Füllen Sie jede Antwort aus. Alle müssen verschieden sein und höchstens {{limit}} Zeichen haben.",
+    "markRightAnswer": "Markieren Sie die richtige Antwort.",
+    "questionsRefused": "Die Fragen konnten nicht gespeichert werden. Prüfen Sie sie und versuchen Sie es erneut."
   },
   "trainingList": {
     "assigned": "Zugewiesene Schulungen",
@@ -821,7 +841,14 @@
     "activityCompletionRecorded": "Abschluss für {{person}} dokumentiert",
     "activityCompletionWithdrawn": "Abschluss für {{person}} zurückgezogen",
     "activityCompletionProofAdded": "Nachweis für den Abschluss von {{person}} hinzugefügt",
-    "completionExists": "Für einen Abschluss an diesem Tag liegt bereits eine andere Nachweisdatei vor. Daher wurde diese Datei nicht hinzugefügt."
+    "completionExists": "Für einen Abschluss an diesem Tag liegt bereits eine andere Nachweisdatei vor. Daher wurde diese Datei nicht hinzugefügt.",
+    "questionsPassed": "Fragen bestanden, Version {{version}}",
+    "questionVersion": "Version {{version}}",
+    "versionShown": "Angezeigte Version",
+    "questions": "Fragen",
+    "earlierQuestions": "Frühere Fragen",
+    "rightAnswer": "Richtig: {{answer}}",
+    "wrongAnswers": "Falsch: {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "Eintrittsdatum",

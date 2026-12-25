@@ -427,7 +427,13 @@
     "due": "Due",
     "repeats": "Repeats",
     "material": "Material",
-    "instructions": "Instructions"
+    "instructions": "Instructions",
+    "questions": "Questions",
+    "checkAnswers": "Check answers",
+    "chooseAnswer": "Choose an answer.",
+    "wrongAnswer": "Not right. Choose another answer.",
+    "questionsChanged": "The questions were changed. Answer them again.",
+    "couldNotCheckYourAnswers": "Could not check your answers. Try again."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "By the end of the end date",
@@ -735,7 +741,21 @@
     "renewalHint": "A repeating training is due again that long after each completion.",
     "assignToEveryone": "Assign to everyone",
     "everyoneHint": "Includes later joiners, but not auditors and testers.",
-    "everyoneInTheGroupNowAndLater": "Everyone in the group, now and later."
+    "everyoneInTheGroupNowAndLater": "Everyone in the group, now and later.",
+    "questions": "Questions",
+    "questionsHint": "The training is complete once every answer is right.",
+    "addQuestion": "Add question",
+    "question": "Question {{number}}",
+    "removeQuestion": "Remove question {{number}}",
+    "answers": "Answers, with the right one marked",
+    "answer": "Answer {{number}}",
+    "answerIsRight": "Answer {{number}} is right",
+    "removeAnswer": "Remove answer {{number}}",
+    "addAnswer": "Add answer",
+    "writeQuestion": "Write the question in one line, up to {{limit}} characters.",
+    "writeAnswers": "Fill in every answer, each one different and up to {{limit}} characters.",
+    "markRightAnswer": "Mark the right answer.",
+    "questionsRefused": "The questions could not be saved. Check them and try again."
   },
   "trainingList": {
     "assigned": "Assigned trainings",
@@ -821,7 +841,14 @@
     "activityCompletionRecorded": "Completion recorded for {{person}}",
     "activityCompletionWithdrawn": "Completion withdrawn for {{person}}",
     "activityCompletionProofAdded": "Proof added to the completion of {{person}}",
-    "completionExists": "A completion on this day already has another proof file, so this one was not added."
+    "completionExists": "A completion on this day already has another proof file, so this one was not added.",
+    "questionsPassed": "Questions passed, version {{version}}",
+    "questionVersion": "Version {{version}}",
+    "versionShown": "Version shown",
+    "questions": "Questions",
+    "earlierQuestions": "Earlier questions",
+    "rightAnswer": "Right: {{answer}}",
+    "wrongAnswers": "Wrong: {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "start date",

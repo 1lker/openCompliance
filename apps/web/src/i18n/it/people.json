@@ -440,7 +440,13 @@
     "due": "Scadenza",
     "repeats": "Ripetizione",
     "material": "Materiale",
-    "instructions": "Istruzioni"
+    "instructions": "Istruzioni",
+    "questions": "Domande",
+    "checkAnswers": "Verifica risposte",
+    "chooseAnswer": "Scegliere una risposta.",
+    "wrongAnswer": "Non è corretta. Scegliere un’altra risposta.",
+    "questionsChanged": "Le domande sono cambiate. Rispondere di nuovo.",
+    "couldNotCheckYourAnswers": "Impossibile verificare le risposte. Riprovare."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "Entro la fine dell’ultimo giorno",
@@ -757,7 +763,21 @@
     "renewalHint": "Per i corsi ricorrenti il periodo decorre da ogni completamento.",
     "assignToEveryone": "Assegna a tutti",
     "everyoneHint": "Anche chi arriva in seguito, esclusi auditor e addetti ai test.",
-    "everyoneInTheGroupNowAndLater": "Tutti i membri del gruppo, attuali e futuri."
+    "everyoneInTheGroupNowAndLater": "Tutti i membri del gruppo, attuali e futuri.",
+    "questions": "Domande",
+    "questionsHint": "Il corso è completato quando tutte le risposte sono corrette.",
+    "addQuestion": "Aggiungi domanda",
+    "question": "Domanda {{number}}",
+    "removeQuestion": "Rimuovi la domanda {{number}}",
+    "answers": "Risposte, con quella corretta selezionata",
+    "answer": "Risposta {{number}}",
+    "answerIsRight": "La risposta {{number}} è corretta",
+    "removeAnswer": "Rimuovi la risposta {{number}}",
+    "addAnswer": "Aggiungi risposta",
+    "writeQuestion": "Scrivere la domanda su una riga, con al massimo {{limit}} caratteri.",
+    "writeAnswers": "Compilare ogni risposta. Devono essere diverse e avere al massimo {{limit}} caratteri.",
+    "markRightAnswer": "Selezionare la risposta corretta.",
+    "questionsRefused": "Impossibile salvare le domande. Verificarle e riprovare."
   },
   "trainingList": {
     "assigned": "Corsi assegnati",
@@ -845,7 +865,14 @@
     "activityCompletionRecorded": "Completamento registrato per {{person}}",
     "activityCompletionWithdrawn": "Completamento ritirato per {{person}}",
     "activityCompletionProofAdded": "Prova aggiunta al completamento di {{person}}",
-    "completionExists": "Un completamento in questa data ha già un altro file di prova, quindi questo file non è stato aggiunto."
+    "completionExists": "Un completamento in questa data ha già un altro file di prova, quindi questo file non è stato aggiunto.",
+    "questionsPassed": "Domande superate, versione {{version}}",
+    "questionVersion": "Versione {{version}}",
+    "versionShown": "Versione mostrata",
+    "questions": "Domande",
+    "earlierQuestions": "Domande precedenti",
+    "rightAnswer": "Corretta: {{answer}}",
+    "wrongAnswers": "Errate: {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "data di inizio",

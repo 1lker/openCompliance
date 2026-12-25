@@ -118,6 +118,15 @@ export const APPROVAL_LINK_MAX = 2048;
 export const TRAINING_URL_MAX = 2048;
 /** Longest training completion reference, such as a certificate number, in characters (`apps/api/crates/controls/src/training.rs` `REFERENCE_MAX = 160`). */
 export const TRAINING_REFERENCE_MAX = 160;
+/** Most questions one training asks (`apps/api/crates/controls/src/training/questions.rs` `MAX_QUESTIONS = 10`). */
+export const TRAINING_QUESTIONS_MAX = 10;
+/** Fewest and most answers one training question offers (`training/questions.rs` `OPTIONS = 2..=5`). */
+export const TRAINING_OPTIONS_MIN = 2;
+export const TRAINING_OPTIONS_MAX = 5;
+/** Longest training question, in characters (`training/questions.rs` `QUESTION_MAX = 300`). */
+export const TRAINING_QUESTION_MAX = 300;
+/** Longest answer of a training question, in characters (`training/questions.rs` `OPTION_MAX = 160`). */
+export const TRAINING_OPTION_MAX = 160;
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
 export const SEARCH_DEBOUNCE_MS = 150;
 

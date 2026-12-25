@@ -440,7 +440,13 @@
     "due": "Vencimiento",
     "repeats": "Se repite",
     "material": "Material",
-    "instructions": "Instrucciones"
+    "instructions": "Instrucciones",
+    "questions": "Preguntas",
+    "checkAnswers": "Comprobar respuestas",
+    "chooseAnswer": "Elija una respuesta.",
+    "wrongAnswer": "No es correcta. Elija otra respuesta.",
+    "questionsChanged": "Las preguntas han cambiado. Respóndalas de nuevo.",
+    "couldNotCheckYourAnswers": "No se pudieron comprobar sus respuestas. Inténtelo de nuevo."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "Hasta el final del día de baja",
@@ -757,7 +763,21 @@
     "renewalHint": "En las formaciones periódicas, el plazo vuelve a contar desde cada finalización.",
     "assignToEveryone": "Asignar a todos",
     "everyoneHint": "Incluye futuras incorporaciones, no auditores ni responsables de pruebas.",
-    "everyoneInTheGroupNowAndLater": "Todos los miembros actuales y futuros del grupo."
+    "everyoneInTheGroupNowAndLater": "Todos los miembros actuales y futuros del grupo.",
+    "questions": "Preguntas",
+    "questionsHint": "La formación se completa cuando todas las respuestas son correctas.",
+    "addQuestion": "Añadir pregunta",
+    "question": "Pregunta {{number}}",
+    "removeQuestion": "Quitar la pregunta {{number}}",
+    "answers": "Respuestas, con la correcta marcada",
+    "answer": "Respuesta {{number}}",
+    "answerIsRight": "La respuesta {{number}} es correcta",
+    "removeAnswer": "Quitar la respuesta {{number}}",
+    "addAnswer": "Añadir respuesta",
+    "writeQuestion": "Escriba la pregunta en una línea, con {{limit}} caracteres como máximo.",
+    "writeAnswers": "Rellene todas las respuestas. Deben ser distintas y tener {{limit}} caracteres como máximo.",
+    "markRightAnswer": "Marque la respuesta correcta.",
+    "questionsRefused": "No se pudieron guardar las preguntas. Revíselas e inténtelo de nuevo."
   },
   "trainingList": {
     "assigned": "Formaciones asignadas",
@@ -845,7 +865,14 @@
     "activityCompletionRecorded": "Finalización registrada para {{person}}",
     "activityCompletionWithdrawn": "Finalización retirada para {{person}}",
     "activityCompletionProofAdded": "Prueba añadida a la finalización de {{person}}",
-    "completionExists": "Ya hay otro archivo de prueba para una finalización de ese día, por lo que no se añadió este archivo."
+    "completionExists": "Ya hay otro archivo de prueba para una finalización de ese día, por lo que no se añadió este archivo.",
+    "questionsPassed": "Preguntas superadas, versión {{version}}",
+    "questionVersion": "Versión {{version}}",
+    "versionShown": "Versión mostrada",
+    "questions": "Preguntas",
+    "earlierQuestions": "Preguntas anteriores",
+    "rightAnswer": "Correcta: {{answer}}",
+    "wrongAnswers": "Incorrectas: {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "fecha de inicio",

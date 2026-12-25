@@ -440,7 +440,13 @@
     "due": "Prazo",
     "repeats": "Periodicidade",
     "material": "Material",
-    "instructions": "Instruções"
+    "instructions": "Instruções",
+    "questions": "Perguntas",
+    "checkAnswers": "Verificar respostas",
+    "chooseAnswer": "Escolha uma resposta.",
+    "wrongAnswer": "Não está certa. Escolha outra resposta.",
+    "questionsChanged": "As perguntas mudaram. Responda novamente.",
+    "couldNotCheckYourAnswers": "Não foi possível verificar suas respostas. Tente novamente."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "Até o fim do dia do desligamento",
@@ -757,7 +763,21 @@
     "renewalHint": "Nos treinamentos recorrentes, o prazo recomeça a cada conclusão.",
     "assignToEveryone": "Atribuir a todos",
     "everyoneHint": "Inclui quem entrar depois, menos auditores e testadores.",
-    "everyoneInTheGroupNowAndLater": "Todos os membros atuais e futuros do grupo."
+    "everyoneInTheGroupNowAndLater": "Todos os membros atuais e futuros do grupo.",
+    "questions": "Perguntas",
+    "questionsHint": "O treinamento é concluído quando todas as respostas estão certas.",
+    "addQuestion": "Adicionar pergunta",
+    "question": "Pergunta {{number}}",
+    "removeQuestion": "Remover a pergunta {{number}}",
+    "answers": "Respostas, com a certa marcada",
+    "answer": "Resposta {{number}}",
+    "answerIsRight": "A resposta {{number}} está certa",
+    "removeAnswer": "Remover a resposta {{number}}",
+    "addAnswer": "Adicionar resposta",
+    "writeQuestion": "Escreva a pergunta em uma linha, com até {{limit}} caracteres.",
+    "writeAnswers": "Preencha todas as respostas. Elas devem ser diferentes e ter até {{limit}} caracteres.",
+    "markRightAnswer": "Marque a resposta certa.",
+    "questionsRefused": "Não foi possível salvar as perguntas. Verifique-as e tente novamente."
   },
   "trainingList": {
     "assigned": "Treinamentos atribuídos",
@@ -845,7 +865,14 @@
     "activityCompletionRecorded": "Conclusão registrada para {{person}}",
     "activityCompletionWithdrawn": "Conclusão retirada para {{person}}",
     "activityCompletionProofAdded": "Comprovante adicionado ao registro de conclusão de {{person}}",
-    "completionExists": "Já existe outro comprovante para uma conclusão nesta data, por isso este arquivo não foi adicionado."
+    "completionExists": "Já existe outro comprovante para uma conclusão nesta data, por isso este arquivo não foi adicionado.",
+    "questionsPassed": "Perguntas respondidas corretamente, versão {{version}}",
+    "questionVersion": "Versão {{version}}",
+    "versionShown": "Versão exibida",
+    "questions": "Perguntas",
+    "earlierQuestions": "Perguntas anteriores",
+    "rightAnswer": "Certa: {{answer}}",
+    "wrongAnswers": "Erradas: {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "data de início",

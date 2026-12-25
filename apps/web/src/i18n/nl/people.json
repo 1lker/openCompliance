@@ -427,7 +427,13 @@
     "due": "Uiterste datum",
     "repeats": "Herhaling",
     "material": "Materiaal",
-    "instructions": "Instructies"
+    "instructions": "Instructies",
+    "questions": "Vragen",
+    "checkAnswers": "Antwoorden controleren",
+    "chooseAnswer": "Kies een antwoord.",
+    "wrongAnswer": "Niet goed. Kies een ander antwoord.",
+    "questionsChanged": "De vragen zijn gewijzigd. Beantwoord ze opnieuw.",
+    "couldNotCheckYourAnswers": "Kan uw antwoorden niet controleren. Probeer het opnieuw."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "Uiterlijk aan het einde van de einddatum",
@@ -735,7 +741,21 @@
     "renewalHint": "Bij een terugkerende training gaat deze termijn na elke voltooiing opnieuw in.",
     "assignToEveryone": "Aan iedereen toewijzen",
     "everyoneHint": "Ook wie later begint, maar geen auditors en testers.",
-    "everyoneInTheGroupNowAndLater": "Iedereen in de groep, nu en later."
+    "everyoneInTheGroupNowAndLater": "Iedereen in de groep, nu en later.",
+    "questions": "Vragen",
+    "questionsHint": "De training is voltooid zodra elk antwoord goed is.",
+    "addQuestion": "Vraag toevoegen",
+    "question": "Vraag {{number}}",
+    "removeQuestion": "Vraag {{number}} verwijderen",
+    "answers": "Antwoorden, met het juiste gemarkeerd",
+    "answer": "Antwoord {{number}}",
+    "answerIsRight": "Antwoord {{number}} is goed",
+    "removeAnswer": "Antwoord {{number}} verwijderen",
+    "addAnswer": "Antwoord toevoegen",
+    "writeQuestion": "Schrijf de vraag op één regel, met maximaal {{limit}} tekens.",
+    "writeAnswers": "Vul elk antwoord in. Ze moeten verschillen en mogen maximaal {{limit}} tekens hebben.",
+    "markRightAnswer": "Markeer het juiste antwoord.",
+    "questionsRefused": "Kan de vragen niet opslaan. Controleer ze en probeer het opnieuw."
   },
   "trainingList": {
     "assigned": "Toegewezen trainingen",
@@ -821,7 +841,14 @@
     "activityCompletionRecorded": "Voltooiing vastgelegd voor {{person}}",
     "activityCompletionWithdrawn": "Voltooiing teruggetrokken voor {{person}}",
     "activityCompletionProofAdded": "Bewijs toegevoegd aan de voltooiing van {{person}}",
-    "completionExists": "Bij een voltooiing op deze dag staat al een ander bewijsbestand. Dit bestand is daarom niet toegevoegd."
+    "completionExists": "Bij een voltooiing op deze dag staat al een ander bewijsbestand. Dit bestand is daarom niet toegevoegd.",
+    "questionsPassed": "Vragen goed beantwoord, versie {{version}}",
+    "questionVersion": "Versie {{version}}",
+    "versionShown": "Getoonde versie",
+    "questions": "Vragen",
+    "earlierQuestions": "Eerdere vragen",
+    "rightAnswer": "Goed: {{answer}}",
+    "wrongAnswers": "Fout: {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "startdatum",

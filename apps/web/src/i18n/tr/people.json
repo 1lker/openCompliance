@@ -427,7 +427,13 @@
     "due": "Son tarih",
     "repeats": "Tekrar sıklığı",
     "material": "Materyal",
-    "instructions": "Talimatlar"
+    "instructions": "Talimatlar",
+    "questions": "Sorular",
+    "checkAnswers": "Yanıtları kontrol et",
+    "chooseAnswer": "Bir yanıt seçin.",
+    "wrongAnswer": "Doğru değil. Başka bir yanıt seçin.",
+    "questionsChanged": "Sorular değişti. Yeniden yanıtlayın.",
+    "couldNotCheckYourAnswers": "Yanıtlarınız kontrol edilemedi. Tekrar deneyin."
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "En geç bitiş gününün sonunda",
@@ -735,7 +741,21 @@
     "renewalHint": "Tekrarlanan eğitimler her tamamlandığında bu süre yeniden başlar.",
     "assignToEveryone": "Herkese ata",
     "everyoneHint": "Sonradan katılanlar dahil, denetçiler ve test uzmanları hariç.",
-    "everyoneInTheGroupNowAndLater": "Grubun mevcut ve gelecekteki tüm üyeleri."
+    "everyoneInTheGroupNowAndLater": "Grubun mevcut ve gelecekteki tüm üyeleri.",
+    "questions": "Sorular",
+    "questionsHint": "Tüm yanıtlar doğru olunca eğitim tamamlanır.",
+    "addQuestion": "Soru ekle",
+    "question": "Soru {{number}}",
+    "removeQuestion": "Soru {{number}} öğesini kaldır",
+    "answers": "Yanıtlar (doğru olanı işaretleyin)",
+    "answer": "Yanıt {{number}}",
+    "answerIsRight": "Yanıt {{number}} doğru",
+    "removeAnswer": "Yanıt {{number}} öğesini kaldır",
+    "addAnswer": "Yanıt ekle",
+    "writeQuestion": "Soruyu tek satırda, en fazla {{limit}} karakterle yazın.",
+    "writeAnswers": "Her yanıtı doldurun. Yanıtlar birbirinden farklı ve en fazla {{limit}} karakter olmalıdır.",
+    "markRightAnswer": "Doğru yanıtı işaretleyin.",
+    "questionsRefused": "Sorular kaydedilemedi. Kontrol edip tekrar deneyin."
   },
   "trainingList": {
     "assigned": "Atanan eğitimler",
@@ -821,7 +841,14 @@
     "activityCompletionRecorded": "{{person}} için tamamlama kaydedildi",
     "activityCompletionWithdrawn": "{{person}} için tamamlama geri çekildi",
     "activityCompletionProofAdded": "{{person}} için tamamlamaya kanıt eklendi",
-    "completionExists": "Bu günün tamamlama kaydında zaten başka bir kanıt dosyası var, bu yüzden yeni dosya eklenmedi."
+    "completionExists": "Bu günün tamamlama kaydında zaten başka bir kanıt dosyası var, bu yüzden yeni dosya eklenmedi.",
+    "questionsPassed": "Soruları doğru yanıtladı, sürüm {{version}}",
+    "questionVersion": "Sürüm {{version}}",
+    "versionShown": "Gösterilen sürüm",
+    "questions": "Sorular",
+    "earlierQuestions": "Önceki sorular",
+    "rightAnswer": "Doğru: {{answer}}",
+    "wrongAnswers": "Yanlış: {{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "başlangıç tarihi",

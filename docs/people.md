@@ -87,6 +87,8 @@ If the departure was a mistake, use **Undo departure** on the person's page or i
 
 **Trainings → New training** takes text, a video, a link or a file. **Built-in trainings** has ready lessons in English and Turkish that you can adapt. Set the days to complete it and whether it repeats, then assign it to everyone, a group or single people. They complete it in **My work**. You can also record a completion with its date and proof.
 
+Under **Questions** you can add up to 10 questions, each with one right answer. The training is then complete only when the person answers all of them right. They may try as often as they need, and see which answers were wrong but not which answer is right. Changed questions become a new version. Each completion names the version that was answered, and the training keeps every version. Completions recorded before stay valid until the training repeats.
+
 **Groups & exclusions** keeps the groups you assign to, and the people left out of policies and trainings with the reason.
 
 To check the accounts people hold in each system, start an [access review](access-reviews.md).

@@ -427,7 +427,13 @@
     "due": "期限",
     "repeats": "繰り返し",
     "material": "教材",
-    "instructions": "手順"
+    "instructions": "手順",
+    "questions": "確認問題",
+    "checkAnswers": "解答を確認",
+    "chooseAnswer": "選択肢を選んでください。",
+    "wrongAnswer": "正しくありません。別の選択肢を選んでください。",
+    "questionsChanged": "問題が変更されました。もう一度解答してください。",
+    "couldNotCheckYourAnswers": "解答を確認できませんでした。再試行してください。"
   },
   "offboardingSetupDrawer": {
     "byTheEndOfTheEndDate": "終了日中",
@@ -735,7 +741,21 @@
     "renewalHint": "繰り返し研修では修了するたびに、その期間後が次の期限になります。",
     "assignToEveryone": "全員に割り当て",
     "everyoneHint": "今後の入社者を含み、監査人とテスターは除きます。",
-    "everyoneInTheGroupNowAndLater": "グループの現在と今後の全員が対象です。"
+    "everyoneInTheGroupNowAndLater": "グループの現在と今後の全員が対象です。",
+    "questions": "確認問題",
+    "questionsHint": "すべて正解すると研修が修了します。",
+    "addQuestion": "問題を追加",
+    "question": "問題{{number}}",
+    "removeQuestion": "問題{{number}}を削除",
+    "answers": "選択肢（正解を選択）",
+    "answer": "選択肢{{number}}",
+    "answerIsRight": "選択肢{{number}}が正解",
+    "removeAnswer": "選択肢{{number}}を削除",
+    "addAnswer": "選択肢を追加",
+    "writeQuestion": "問題を1行、{{limit}}文字以内で入力してください。",
+    "writeAnswers": "すべての選択肢を、重複なく{{limit}}文字以内で入力してください。",
+    "markRightAnswer": "正解を選択してください。",
+    "questionsRefused": "問題を保存できませんでした。内容を確認して再試行してください。"
   },
   "trainingList": {
     "assigned": "割り当てられた研修",
@@ -821,7 +841,14 @@
     "activityCompletionRecorded": "{{person}}の研修修了を記録",
     "activityCompletionWithdrawn": "{{person}}の修了記録を撤回",
     "activityCompletionProofAdded": "{{person}}の修了記録に証明書類を追加",
-    "completionExists": "この日の修了記録にはすでに別の証明書類があるため、このファイルは追加されませんでした。"
+    "completionExists": "この日の修了記録にはすでに別の証明書類があるため、このファイルは追加されませんでした。",
+    "questionsPassed": "確認問題に合格（バージョン {{version}}）",
+    "questionVersion": "バージョン {{version}}",
+    "versionShown": "表示中のバージョン",
+    "questions": "確認問題",
+    "earlierQuestions": "以前の確認問題",
+    "rightAnswer": "正解：{{answer}}",
+    "wrongAnswers": "不正解：{{answers}}"
   },
   "hrRosterRegion": {
     "missingStart": "開始日",

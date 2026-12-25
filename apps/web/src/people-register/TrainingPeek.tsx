@@ -36,7 +36,8 @@ import { PeopleStatus } from "./PeopleStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { MaterialLink, materialLabels, renewalText } from "./MyTrainingPeek";
 import { peopleKeys, refreshTraining, rememberTraining, trainingQuery } from "./queries";
-import TrainingDrawer from "./TrainingDrawer";
+import TrainingDrawer, { editedTraining } from "./TrainingDrawer";
+import { TrainingQuestionsBlock } from "./TrainingQuestionsBlock";
 import { audienceText, progressText } from "./TrainingList";
 import {
   archiveTraining,
@@ -60,13 +61,18 @@ function todayUtc(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
+function questionsPassed(version: number): string {
+  return translate("trainingPeek.questionsPassed", { version: inlineCount(version) });
+}
+
 /** What the end of a person's meta line says: when it is due, with a completion that has lapsed, or when and how it was completed. */
 function personFacts(person: TrainingPersonStatus) {
   const { completion } = person;
   if (person.state === "complete" && completion) {
     return [
       <Fragment key="done">{translate("trainingPeek.completed")} <DateText value={completion.completedOn} /></Fragment>,
-      completion.selfAttested ? translate("trainingPeek.markedByThem") : translate("trainingPeek.recordedBy", { person: personFact(completion.recordedBy) }),
+      completion.questionVersion !== null ? questionsPassed(completion.questionVersion)
+        : completion.selfAttested ? translate("trainingPeek.markedByThem") : translate("trainingPeek.recordedBy", { person: personFact(completion.recordedBy) }),
       completion.reference ? translate("trainingPeek.referenceNumber", { reference: completion.reference }) : null,
       completion.document ? (
         <Fragment key="proof">
@@ -279,7 +285,7 @@ export default function TrainingPeek({
                       title={<Text><bdi>{person.displayName}</bdi></Text>}
                       status={<PeopleStatus kind="training" state={person.state} />}
                       meta={<InlineFacts items={personFacts(person)} />}
-                      wrapMeta={person.state !== "complete" && Boolean(person.completion)}
+                      wrapMeta={person.completion !== null && (person.state !== "complete" || person.completion.questionVersion !== null)}
                       menu={person.state === "excluded" ? undefined : (
                         <MoreMenu
                           alignment="end"
@@ -304,6 +310,7 @@ export default function TrainingPeek({
                 </Rows>
               )}
             </PeekBlock>
+            <TrainingQuestionsBlock versions={detail.questionVersions} current={training.questionVersion} />
             {detail.activity.length > 0 && (
               <PeekBlock title={t("trainingPeek.activity")}>
                 <Rows aria-label={t("trainingPeek.activity")}>
@@ -392,7 +399,7 @@ export default function TrainingPeek({
         {(current) => (
           <TrainingDrawer
             access={access}
-            training={current.training}
+            training={editedTraining(current)}
             onClose={close}
             onScopeError={onScopeError}
             onSaved={(saved) => {
