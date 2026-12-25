@@ -574,6 +574,18 @@ pub(crate) async fn revoke_ended_engagement_review_grants(
     Ok(())
 }
 
+/// Holds the engagement's reviewers before the engagement itself is locked, for a change that may
+/// end their access: a reviewer's own write holds them first and the engagement after.
+pub(super) async fn hold_team(
+    connection: &mut PgConnection,
+    workspace: &str,
+    engagement: &str,
+) -> Result<(), AppError> {
+    access_ended::hold_team(connection, workspace, engagement)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
 /// Revokes engagement-scoped `review_grants` and ends the sessions of the engagement's reviewers
 /// whose access has ended with this change.
 pub(crate) async fn end_closed_sessions(
@@ -716,6 +728,7 @@ pub async fn invite(
     store::lock_workspace(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     require_changeable(&engagement)?;
     let (reviewer_id, access_code) = match input.person {
@@ -837,6 +850,7 @@ pub async fn remove(
     if !valid_id(&reviewer_id) {
         return Err(not_found());
     }
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     require_changeable(&engagement)?;
     let removed = sqlx::query(
@@ -994,6 +1008,7 @@ pub async fn extend(
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
     let reason = window::reason(&input.reason)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     require_changeable(&engagement)?;
     let (Some(starts_on), Some(ends_on)) = (engagement.access_starts_on, engagement.access_ends_on)
@@ -1073,6 +1088,7 @@ pub async fn complete(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if !member.is_operator() {
         let lead = sqlx::query_scalar::<_, bool>(
@@ -1152,6 +1168,7 @@ pub async fn reopen(
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
     let reason = window::reason(&input.reason)?;
+    hold_team(&mut tx, &member.workspace_id, &id).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_some() {
         return Err(conflict(ErrorCode::EngagementRevoked));

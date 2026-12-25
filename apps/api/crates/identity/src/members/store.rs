@@ -657,6 +657,8 @@ pub async fn change_role(
     {
         keep_an_administrator(connection, workspace, member).await?;
     }
+    // An audit access that ended by its date ends for good before the new role hides that it did.
+    access::ended::end_sessions(&mut *connection, workspace, member).await?;
     set_membership_actor(connection, Some(actor)).await?;
     let presets: Vec<Preset> = sqlx::query_scalar(
         "UPDATE workspace_members SET role = $3, presets = $4
@@ -854,7 +856,8 @@ pub(crate) async fn end_what_address_opened(
     Ok(())
 }
 
-async fn has_password(
+/// Whether the member signs in with a password.
+pub(crate) async fn has_password(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,

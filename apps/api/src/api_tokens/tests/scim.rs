@@ -194,6 +194,28 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
         .unwrap();
         assert_eq!(left, (opened, opened), "{address}");
     }
+    // Who signs in with a password has the address alone on this server.
+    sqlx::query("INSERT INTO member_passwords(workspace_id,member_id,password_hash,password_salt,memory_kib,passes,lanes,totp_secret,totp_sealed,confirmed_at)
+        VALUES($1,$2,sha256('p'),substring(sha256('s') FOR 16),8,1,1,'t',false,statement_timestamp())")
+        .bind(&dir.workspace).bind(&member).execute(&pool).await.unwrap();
+    let elsewhere = Directory::new(&pool, &app).await;
+    let holder = format!("{}@example.org", elsewhere.token_id);
+    let created = elsewhere
+        .call(
+            &app,
+            Method::POST,
+            "Users",
+            Some(json!({"userName":holder})),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let taken = json!({"Operations":[{"op":"replace","path":"emails","value":[{"value":holder}]}]});
+    assert_eq!(
+        dir.call(&app, Method::PATCH, &path, Some(taken))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
     let other = json!({"userName":"other@example.org","externalId":"other"});
     assert_eq!(
         dir.call(&app, Method::POST, "Users", Some(other))

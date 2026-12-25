@@ -6,7 +6,7 @@ use crate::{
         store,
         types::{NewMember, SignInSetup},
     },
-    validation,
+    password_sign_in, validation,
 };
 use open_compliance_core::limits::{EMAIL_MAX, TITLE_MAX as NAME_MAX};
 use std::collections::BTreeSet;
@@ -416,7 +416,16 @@ pub(super) async fn write(
             .as_str()
             .unwrap_or_default()
             .trim();
-        if !before.is_empty() && before.to_lowercase() != email.to_lowercase() {
+        let replaced = before.to_lowercase() != email.to_lowercase();
+        // The rule of `store::change_email`: a member who signs in with a password has the address alone.
+        if active
+            && replaced
+            && store::has_password(db, w, &member).await?
+            && password_sign_in::is_sign_in_email_shared(db, &email, w, &member).await?
+        {
+            return Err(Failure(errors::conflict(ErrorCode::Conflict), "uniqueness"));
+        }
+        if !before.is_empty() && replaced {
             store::end_what_address_opened(db, w, &member, local_sign_in).await?;
             sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = $2")
                 .bind(w)

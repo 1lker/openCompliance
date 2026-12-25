@@ -216,6 +216,27 @@ pub async fn end_tokens(
     Ok(())
 }
 
+/// Holds everybody who is or was on the engagement's team until the transaction ends.
+pub async fn hold_team(
+    connection: &mut PgConnection,
+    workspace: &str,
+    engagement: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT 1 FROM workspace_members m
+         WHERE m.workspace_id = $1 AND EXISTS (
+             SELECT 1 FROM audit_engagement_reviewers r
+             WHERE r.workspace_id = m.workspace_id AND r.member_id = m.member_id
+               AND r.engagement_id = $2
+         ) ORDER BY m.member_id FOR NO KEY UPDATE OF m",
+    )
+    .bind(workspace)
+    .bind(engagement)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 /// Ends the sessions, tokens and connections of every reviewer of the engagement whose access has now ended.
 pub async fn end_team_sessions(
     connection: &mut PgConnection,

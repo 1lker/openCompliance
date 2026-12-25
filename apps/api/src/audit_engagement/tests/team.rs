@@ -541,18 +541,30 @@ async fn access_ends_the_day_after_its_end_date_with_an_explanation() {
     let row = team.listed(&team.operator, &id).await.unwrap();
     assert_eq!(row["state"], "access_ended");
 
-    // An assistant one of them had connected does not work again when the window is extended.
-    sqlx::query(
-        "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
-                                 created_by_member_id, expires_at, request_id)
-         VALUES ($1, substr(md5($1), 1, 16), decode(repeat('00', 32), 'hex'), 'Assistant',
-                 ARRAY['ai_assistant'], 'second', statement_timestamp() + interval '1 day',
-                 'assistant')",
-    )
-    .bind(&team.workspace)
-    .execute(&team.pool)
-    .await
-    .unwrap();
+    // An assistant one of them had connected does not work again, neither when the window is
+    // extended nor when a role change in between hides that their access had ended.
+    let connect = |request: &'static str| {
+        sqlx::query(
+            "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+                                     created_by_member_id, expires_at, request_id)
+             VALUES ($1, substr(md5($1 || $2), 1, 16), decode(repeat('00', 32), 'hex'), 'Assistant',
+                     ARRAY['ai_assistant'], 'second', statement_timestamp() + interval '1 day', $2)",
+        )
+        .bind(&team.workspace)
+        .bind(request)
+        .execute(&team.pool)
+    };
+    let left = || {
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT (SELECT count(*) FROM api_tokens
+                     WHERE workspace_id = $1 AND created_by_member_id = 'second' AND revoked_at IS NULL),
+                    (SELECT count(*) FROM access_events
+                     WHERE workspace_id = $1 AND kind = 'api_token_revoked' AND member_id = 'system')",
+        )
+        .bind(&team.workspace)
+        .fetch_one(&team.pool)
+    };
+    connect("extended").await.unwrap();
     let later = (chrono::Utc::now() + chrono::Duration::days(7)).date_naive();
     let (status, extended) = team
         .post(
@@ -563,15 +575,22 @@ async fn access_ends_the_day_after_its_end_date_with_an_explanation() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{extended}");
-    let revoked: bool = sqlx::query_scalar(
-        "SELECT revoked_at IS NOT NULL FROM api_tokens
-         WHERE workspace_id = $1 AND created_by_member_id = 'second'",
+    assert_eq!(left().await.unwrap(), (0, 1));
+
+    connect("role").await.unwrap();
+    end_on(-1).await.unwrap();
+    let mut connection = team.pool.acquire().await.unwrap();
+    crate::members::store::change_role(
+        &mut connection,
+        &team.workspace,
+        "second",
+        Role::Participant,
+        &[],
+        "operator",
     )
-    .bind(&team.workspace)
-    .fetch_one(&team.pool)
     .await
     .unwrap();
-    assert!(revoked);
+    assert_eq!(left().await.unwrap(), (0, 2));
 }
 
 #[tokio::test]
