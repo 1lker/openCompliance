@@ -109,3 +109,9 @@ pub const LOCAL_EXECUTION: &str = "local";
 /// The organization's sign-in policy that requires two-factor sign-in, and the one that does not.
 pub const TWO_FACTOR_POLICY: &str = "two_factor_mandatory";
 pub const PASSWORD_POLICY: &str = "password";
+
+/// Runs on HashiCorp's or the installation's own workers.
+pub const REMOTE_EXECUTION: &str = "remote";
+
+/// Runs on agents the organization operates, still under Terraform's control.
+pub const AGENT_EXECUTION: &str = "agent";

@@ -993,6 +993,7 @@
     "terraformWorkspaces": "Workspace di produzione",
     "terraformProjects": "Progetti di produzione",
     "terraformNamed": "Indicati come produzione",
+    "terraformUnmatched": "Nessun workspace visibile corrispondente",
     "terraformRole": {
       "owner": "Proprietario",
       "administrator": "Amministratore",

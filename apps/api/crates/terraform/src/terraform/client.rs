@@ -259,17 +259,22 @@ impl Session<'_> {
         serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
     }
 
-    /// Reads every page of a listing. Complete only when each page names itself as the one asked
-    /// for, no record repeats and as many records came as the last page says there are. `check`
-    /// sees each record as its page arrives, so a page that fails later cannot hide a right.
+    /// Reads every page of a listing and hands each record to `take`, together with the records
+    /// that came beside its page. Complete only when each page names itself as the one asked for,
+    /// every page counts the same total, no record repeats and as many records came as that total.
+    /// What an incomplete listing handed over stays with the caller. `check` sees each record as
+    /// its page arrives, so a page or a record that fails later cannot hide a right.
     async fn list<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         include: Option<&str>,
         check: impl Fn(&T) -> Result<(), SourceError>,
-    ) -> Result<Vec<(Resource<T>, Vec<serde_json::Value>)>, SourceError> {
-        let mut all = Vec::new();
+        mut take: impl FnMut(Resource<T>, Vec<serde_json::Value>) -> Result<(), SourceError>,
+    ) -> Result<(), SourceError> {
         let mut seen = BTreeSet::new();
+        let mut counted = None;
+        // A record that is no use is not the end: a later one can still show a failure.
+        let mut unusable = None;
         for number in 1..=MAX_PAGES {
             let mut query = vec![
                 ("page[number]", number.to_string()),
@@ -279,22 +284,38 @@ impl Session<'_> {
                 query.push(("include", include.to_owned()));
             }
             let page: Page<T> = self.read(&[path], &query).await?;
-            if page.meta.pagination.current_page != number {
+            let Pagination {
+                current_page,
+                next_page,
+                total_count,
+            } = page.meta.pagination;
+            if current_page != number {
                 return Err(SourceError::PaginationGap);
+            }
+            for item in &page.data {
+                check(&item.attributes)?;
             }
             let mut included = page.included;
             for item in page.data {
-                check(&item.attributes)?;
-                if !plain_id(&item.id) {
-                    return Err(SourceError::InvalidResponse);
-                }
                 if !seen.insert(item.id.clone()) {
                     return Err(SourceError::PaginationGap);
                 }
-                all.push((item, std::mem::take(&mut included)));
+                let taken = if plain_id(&item.id) {
+                    take(item, std::mem::take(&mut included))
+                } else {
+                    Err(SourceError::InvalidResponse)
+                };
+                if let Err(error) = taken {
+                    unusable.get_or_insert(error);
+                }
             }
-            match page.meta.pagination.next_page {
-                None if all.len() == page.meta.pagination.total_count => return Ok(all),
+            // Another total than on the first page means something was created or deleted between
+            // two pages. A deletion moves the records after it, so one may be on neither page.
+            if *counted.get_or_insert(total_count) != total_count {
+                return Err(SourceError::PaginationGap);
+            }
+            match next_page {
+                None if seen.len() == total_count => return unusable.map_or(Ok(()), Err),
                 Some(next) if next == number + 1 => {}
                 _ => return Err(SourceError::PaginationGap),
             }
@@ -323,11 +344,13 @@ impl Session<'_> {
 
     /// Reads every workspace the token's team sees and refuses a token that could change one or
     /// read its variables or state.
-    pub(super) async fn workspaces(&self) -> Result<Vec<Workspace>, SourceError> {
-        self.list::<WorkspaceFields>("workspaces", None, |fields| read_only(&fields.permissions))
-            .await?
-            .into_iter()
-            .map(|(item, _)| {
+    pub(super) async fn workspaces(&self) -> Listing<Workspace> {
+        let mut items = Vec::new();
+        let read = self.list::<WorkspaceFields>(
+            "workspaces",
+            None,
+            |fields| read_only(&fields.permissions),
+            |item, _| {
                 let fields = item.attributes;
                 let project = item
                     .relationships
@@ -339,7 +362,7 @@ impl Session<'_> {
                 if !plain_text(&fields.name, NAME_MAX) {
                     return Err(SourceError::InvalidResponse);
                 }
-                Ok(Workspace {
+                items.push(Workspace {
                     id: item.id,
                     name: fields.name,
                     project,
@@ -356,31 +379,39 @@ impl Session<'_> {
                         _ => None,
                     },
                     inherits_auto_destroy: fields.inherits_project_auto_destroy,
-                })
-            })
-            .collect()
+                });
+                Ok(())
+            },
+        );
+        let error = read.await.err();
+        Listing { items, error }
     }
 
     /// Reads every project the token's team sees, by ID.
     pub(super) async fn projects(&self) -> Result<BTreeMap<String, Project>, SourceError> {
-        self.list::<ProjectFields>("projects", None, |fields| read_only(&fields.permissions))
-            .await?
-            .into_iter()
-            .map(|(item, _)| {
+        let mut projects = BTreeMap::new();
+        self.list::<ProjectFields>(
+            "projects",
+            None,
+            |fields| read_only(&fields.permissions),
+            |item, _| {
                 let fields = item.attributes;
                 if !plain_text(&fields.name, NAME_MAX) {
                     return Err(SourceError::InvalidResponse);
                 }
-                Ok((
+                projects.insert(
                     item.id,
                     Project {
                         name: fields.name,
                         workspaces: fields.workspace_count,
                         auto_destroy: fields.auto_destroy_activity_duration,
                     },
-                ))
-            })
-            .collect()
+                );
+                Ok(())
+            },
+        )
+        .await?;
+        Ok(projects)
     }
 
     /// Reads the automatic destroy setting of each project that hands it to a production workspace,
@@ -420,81 +451,95 @@ impl Session<'_> {
 
     /// Reads the visible teams and keeps the owners and those with [`ADMIN_ACCESS`], with their
     /// members.
-    pub(super) async fn admin_teams(&self) -> Result<Vec<AdminTeam>, SourceError> {
-        let mut users = BTreeMap::new();
-        let mut listed = Vec::new();
-        let teams = self
-            .list::<TeamFields>("teams", Some("users"), |fields| {
+    pub(super) async fn admin_teams(&self) -> Listing<AdminTeam> {
+        let mut users: BTreeMap<String, UserFields> = BTreeMap::new();
+        let mut items = Vec::new();
+        let read = self.list::<TeamFields>(
+            "teams",
+            Some("users"),
+            |fields| {
                 if holds(&fields.permissions, &TEAM_CHANGING_PERMISSIONS) {
                     Err(SourceError::TokenCanChange)
                 } else {
                     Ok(())
                 }
-            })
-            .await?;
-        for (item, included) in teams {
-            for user in included {
-                let user: Resource<UserFields> =
-                    serde_json::from_value(user).map_err(|_| SourceError::InvalidResponse)?;
-                users.insert(user.id, user.attributes);
-            }
-            listed.push(item);
-        }
-        let mut teams = Vec::new();
-        for item in listed {
-            let fields = item.attributes;
-            let owners = fields.name == OWNERS_TEAM;
-            let access = match &fields.organization_access {
-                Some(access) => ADMIN_ACCESS
-                    .into_iter()
-                    .filter(|key| {
-                        access.get(*key).and_then(serde_json::Value::as_bool) == Some(true)
-                    })
-                    .map(str::to_owned)
-                    .collect(),
-                None if owners => Vec::new(),
-                None => return Err(SourceError::InvalidResponse),
-            };
-            if !owners && access.is_empty() {
-                continue;
-            }
-            if !plain_text(&fields.name, NAME_MAX) {
+            },
+            |item, included| {
+                for user in included {
+                    let user: Resource<UserFields> =
+                        serde_json::from_value(user).map_err(|_| SourceError::InvalidResponse)?;
+                    users.insert(user.id, user.attributes);
+                }
+                let (team, whole) = match admin_team(item, &users)? {
+                    Some(read) => read,
+                    None => return Ok(()),
+                };
+                items.push(team);
+                if whole {
+                    Ok(())
+                } else {
+                    Err(SourceError::PaginationGap)
+                }
+            },
+        );
+        let error = read.await.err();
+        Listing { items, error }
+    }
+}
+
+/// The team with its members when it owns or administers the organization, and whether every
+/// member came. `users` are the people Terraform sent beside the teams.
+fn admin_team(
+    item: Resource<TeamFields>,
+    users: &BTreeMap<String, UserFields>,
+) -> Result<Option<(AdminTeam, bool)>, SourceError> {
+    let fields = item.attributes;
+    let owners = fields.name == OWNERS_TEAM;
+    let administers = match &fields.organization_access {
+        Some(access) => ADMIN_ACCESS
+            .into_iter()
+            .any(|key| access.get(key).and_then(serde_json::Value::as_bool) == Some(true)),
+        None if owners => false,
+        None => return Err(SourceError::InvalidResponse),
+    };
+    if !owners && !administers {
+        return Ok(None);
+    }
+    if !plain_text(&fields.name, NAME_MAX) {
+        return Err(SourceError::InvalidResponse);
+    }
+    let members: Vec<Reference> = item
+        .relationships
+        .get("users")
+        .and_then(|related| related.get("data"))
+        .and_then(|data| serde_json::from_value(data.clone()).ok())
+        .ok_or(SourceError::InvalidResponse)?;
+    let whole = members.len() >= fields.users_count;
+    let members = members
+        .into_iter()
+        .map(|member| {
+            let user = users.get(&member.id).ok_or(SourceError::InvalidResponse)?;
+            if !plain_id(&member.id) {
                 return Err(SourceError::InvalidResponse);
             }
-            let members: Vec<Reference> = item
-                .relationships
-                .get("users")
-                .and_then(|related| related.get("data"))
-                .and_then(|data| serde_json::from_value(data.clone()).ok())
-                .ok_or(SourceError::InvalidResponse)?;
-            if members.len() < fields.users_count {
-                return Err(SourceError::PaginationGap);
-            }
-            let members = members
-                .into_iter()
-                .map(|member| {
-                    let user = users.get(&member.id).ok_or(SourceError::InvalidResponse)?;
-                    if !plain_id(&member.id) {
-                        return Err(SourceError::InvalidResponse);
-                    }
-                    Ok(Person {
-                        name: user
-                            .username
-                            .clone()
-                            .filter(|name| plain_text(name, NAME_MAX)),
-                        service_account: user.is_service_account,
-                        id: member.id,
-                    })
-                })
-                .collect::<Result<_, _>>()?;
-            teams.push(AdminTeam {
-                name: fields.name,
-                owners,
-                members,
-            });
-        }
-        Ok(teams)
-    }
+            Ok(Person {
+                name: user
+                    .username
+                    .clone()
+                    .filter(|name| plain_text(name, NAME_MAX)),
+                service_account: user.is_service_account,
+                id: member.id,
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Some((
+        AdminTeam {
+            name: fields.name,
+            owners,
+            members,
+        },
+        whole,
+    )))
 }
 
 type Permissions = BTreeMap<String, serde_json::Value>;
@@ -677,13 +722,31 @@ pub struct Person {
     pub service_account: bool,
 }
 
-/// Everything one run read. A part that could not be read is an error, never an empty list.
+/// What was read of a listing. With an error it may be only a part, which can show a failure but
+/// never a pass.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Listing<T> {
+    pub items: Vec<T>,
+    pub error: Option<SourceError>,
+}
+
+impl<T> Listing<T> {
+    fn unread(error: SourceError) -> Self {
+        Self {
+            items: Vec::new(),
+            error: Some(error),
+        }
+    }
+}
+
+/// Everything one run read. A part that could not be read carries its error, never only an empty
+/// list.
 #[derive(Serialize, Deserialize)]
 pub struct Data {
     pub organization: Result<Organization, SourceError>,
-    pub workspaces: Result<Vec<Workspace>, SourceError>,
+    pub workspaces: Listing<Workspace>,
     pub projects: Result<BTreeMap<String, Project>, SourceError>,
-    pub teams: Result<Vec<AdminTeam>, SourceError>,
+    pub teams: Listing<AdminTeam>,
 }
 
 impl Data {
@@ -691,9 +754,9 @@ impl Data {
     pub fn unread(error: SourceError) -> Self {
         Self {
             organization: Err(error),
-            workspaces: Err(error),
+            workspaces: Listing::unread(error),
             projects: Err(error),
-            teams: Err(error),
+            teams: Listing::unread(error),
         }
     }
 }
@@ -716,7 +779,8 @@ pub(super) async fn collect(
         return Data::unread(error);
     }
     let workspaces = session.workspaces().await;
-    if let Err(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) = workspaces
+    if let Some(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) =
+        workspaces.error
     {
         return Data::unread(error);
     }
@@ -726,16 +790,19 @@ pub(super) async fn collect(
     }
     // An organization in HCP Europe has groups in HashiCorp Cloud Platform instead of teams.
     let teams = if terraform.in_europe() {
-        Ok(Vec::new())
+        Listing {
+            items: Vec::new(),
+            error: None,
+        }
     } else {
         session.admin_teams().await
     };
-    if let Err(error @ SourceError::TokenCanChange) = teams {
+    if let Some(error @ SourceError::TokenCanChange) = teams.error {
         return Data::unread(error);
     }
-    if let (Ok(workspaces), Ok(projects)) = (&workspaces, &mut projects)
+    if let Ok(projects) = &mut projects
         && let Err(error) = session
-            .project_auto_destroy(parameters, workspaces, projects)
+            .project_auto_destroy(parameters, &workspaces.items, projects)
             .await
     {
         return Data::unread(error);

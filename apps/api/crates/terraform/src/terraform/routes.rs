@@ -281,7 +281,11 @@ async fn read_connection(
                 .ok()
                 .map(|read| OrganizationFacts {
                     sso_enabled: read.sso,
-                    visible_workspaces: data.workspaces.as_ref().ok().map(Vec::len),
+                    visible_workspaces: data
+                        .workspaces
+                        .error
+                        .is_none()
+                        .then_some(data.workspaces.items.len()),
                 });
             if matches!(health, HealthState::Degraded | HealthState::Revoked) {
                 health_reason = rules::primary_source_error(&receipt.inputs)

@@ -983,6 +983,7 @@
     "terraformWorkspaces": "本番ワークスペース",
     "terraformProjects": "本番プロジェクト",
     "terraformNamed": "本番として指定",
+    "terraformUnmatched": "一致するワークスペースなし",
     "terraformRole": {
       "owner": "オーナー",
       "administrator": "管理者",

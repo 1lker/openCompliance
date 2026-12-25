@@ -59,6 +59,7 @@ function Details({ connection, run, settingsNamedFor }: { connection: Connection
   const approval = assessmentOf(run, APPROVAL_RULE)?.assessment ?? null;
   const admins = assessmentOf(run, ADMIN_RULE)?.assessment ?? null;
   const workspaces = approval?.workspaces ?? [];
+  const unmatchedNames = approval?.unmatchedNames ?? [];
   const administrators = admins?.administrators ?? [];
   const having = (standing: Workspace["standing"]) => workspaces.filter((item) => item.standing === standing).length;
   const people = administrators.filter((item) => !item.serviceAccount).length;
@@ -75,6 +76,7 @@ function Details({ connection, run, settingsNamedFor }: { connection: Connection
             ? [{ label: t("connections.terraformNamed"), value: productionWorkspaces.length > 0 ? listText(productionWorkspaces) : t("connections.notSet"), isUnset: productionWorkspaces.length === 0 }]
             : []),
           ...(productionProjects.length > 0 ? [{ label: t("connections.terraformProjects"), value: listText(productionProjects) }] : []),
+          ...(unmatchedNames.length > 0 ? [{ label: t("connections.terraformUnmatched"), value: listText(unmatchedNames) }] : []),
         ]}
         unsetNamed={(approval?.missingParameters.length ?? 0) > 0}
         resultNamed={settingsNamedFor.has(APPROVAL_RULE)}

@@ -14,7 +14,10 @@ use utoipa::ToSchema;
 
 use super::{
     client::{Data, Organization, Project, Workspace},
-    constants::{EUROPE_HOST, LOCAL_EXECUTION, NAME_MAX, PASSWORD_POLICY, TWO_FACTOR_POLICY},
+    constants::{
+        AGENT_EXECUTION, EUROPE_HOST, LOCAL_EXECUTION, NAME_MAX, PASSWORD_POLICY, REMOTE_EXECUTION,
+        TWO_FACTOR_POLICY,
+    },
 };
 use crate::{
     connector_contract::{
@@ -77,7 +80,7 @@ pub const CATALOG: [CatalogRule; 3] = [
             checks: "Pages GET /organizations/{name}/workspaces and /projects, asks GET /projects/{id} where the list leaves out a setting, and reads execution-mode, auto-apply, auto-apply-run-trigger and the auto-destroy settings of the workspace and its project. Runs are not read, because a run can carry variables, so an apply that someone starts from the command line with -auto-approve is not seen.",
             passes_when: "Every page was read, every production name matched, and every production workspace runs in Terraform with both auto-apply settings and automatic destroy off.",
             fails_when: "A production workspace has either auto-apply setting or automatic destroy on.",
-            insufficient_when: "No production workspace is named, a name matches nothing the token sees, a workspace runs locally so Terraform does not control its applies, a setting is missing, a production project has workspaces the token does not see, or a page was not read, with no confirmed failure.",
+            insufficient_when: "No production workspace is named, a name matches nothing the token sees, a workspace runs locally so Terraform does not control its applies, a setting is missing, a project that can hold a production workspace has workspaces the token does not see, or a page was not read, with no confirmed failure.",
             ..RuleVersion::BASE
         }],
     },
@@ -377,9 +380,9 @@ pub fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
     let data = &inputs.data;
     [
         data.organization.as_ref().err(),
-        data.workspaces.as_ref().err(),
+        data.workspaces.error.as_ref(),
         data.projects.as_ref().err(),
-        data.teams.as_ref().err(),
+        data.teams.error.as_ref(),
     ]
     .into_iter()
     .flatten()
@@ -395,22 +398,20 @@ const OWNERS_HIDDEN: &str =
 /// Europe has.
 fn owners_hidden(inputs: &Inputs) -> bool {
     !inputs.in_europe()
-        && inputs
-            .data
-            .teams
-            .as_ref()
-            .is_ok_and(|teams| !teams.iter().any(|team| team.owners))
+        && inputs.data.teams.error.is_none()
+        && !inputs.data.teams.items.iter().any(|team| team.owners)
 }
 
-/// What the run says when a production project may hold more than the token sees.
+/// What the run says when a project may hold production workspaces that the token does not see.
 const PROJECT_PARTLY_VISIBLE: &str =
-    "A production project may hold workspaces the token cannot see.";
+    "A project may hold production workspaces the token cannot see.";
 
 /// What the token does not see although every read succeeded.
 pub fn hidden_part(inputs: &Inputs) -> Option<&'static str> {
     let data = &inputs.data;
-    if let (Ok(workspaces), Ok(projects)) = (&data.workspaces, &data.projects)
-        && projects_incomplete(&inputs.parameters, workspaces, projects)
+    if data.workspaces.error.is_none()
+        && let Ok(projects) = &data.projects
+        && projects_incomplete(&inputs.parameters, &data.workspaces.items, projects)
     {
         Some(PROJECT_PARTLY_VISIBLE)
     } else if owners_hidden(inputs) {
@@ -436,14 +437,8 @@ pub fn permissions_granted(inputs: &Inputs) -> [Option<bool>; 2] {
     };
     let data = &inputs.data;
     // The organization answers a member, but shows the owners team only when that team is visible.
-    let member = granted(&[
-        data.organization.as_ref().err().copied(),
-        data.teams.as_ref().err().copied(),
-    ]);
-    let access = granted(&[
-        data.workspaces.as_ref().err().copied(),
-        data.projects.as_ref().err().copied(),
-    ]);
+    let member = granted(&[data.organization.as_ref().err().copied(), data.teams.error]);
+    let access = granted(&[data.workspaces.error, data.projects.as_ref().err().copied()]);
     [
         if hidden_part(inputs) == Some(PROJECT_PARTLY_VISIBLE) {
             Some(false)
@@ -494,7 +489,9 @@ impl Standing {
         match workspace.execution.as_deref() {
             Some(LOCAL_EXECUTION) => Self::RunsLocally,
             _ if automatic.contains(&Some(true)) => Self::AppliesAutomatically,
-            Some(_) if automatic == [Some(false); 3] => Self::NeedsApproval,
+            Some(REMOTE_EXECUTION | AGENT_EXECUTION) if automatic == [Some(false); 3] => {
+                Self::NeedsApproval
+            }
             _ => Self::NotReported,
         }
     }
@@ -542,6 +539,9 @@ pub struct Assessment {
     pub failing_resources: Vec<FailingResource>,
     /// Production workspaces with their result; empty for the other tests.
     pub workspaces: Vec<WorkspaceResult>,
+    /// Names of production workspaces and projects that match nothing the token sees; empty for
+    /// the other tests.
+    pub unmatched_names: Vec<String>,
     /// Owners and admins; empty for the other tests.
     pub administrators: Vec<Administrator>,
 }
@@ -569,8 +569,8 @@ fn matches(pattern: &str, name: &str) -> bool {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ApprovalFacts {
-    /// Whether every page of workspaces was read, and where a project is named, every project and
-    /// each of its workspaces.
+    /// Whether every page of workspaces was read, and where a project or a part of a name is given,
+    /// every project and each of its workspaces.
     read: bool,
     needs_approval: u32,
     automatic: u32,
@@ -644,7 +644,8 @@ fn judge_two_factor(j: &Judged<'_>) -> Option<ContractOutcome> {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AdminFacts {
-    /// Whether every visible team and its members were read.
+    /// Whether every visible team and its members were read. The people of a part count too: they
+    /// can exceed the limit, but never pass.
     read: bool,
     /// People in the owners team.
     owners: u32,
@@ -664,10 +665,7 @@ impl AdminFacts {
 
 fn judge_admins(j: &Judged<'_>) -> Option<ContractOutcome> {
     let facts: AdminFacts = serde_json::from_value(j.judged.clone()).ok()?;
-    if !j.settings.conforms(PARAMETERS[2].parameters)
-        || facts.owners > facts.people
-        || (!facts.read && facts.people > 0)
-    {
+    if !j.settings.conforms(PARAMETERS[2].parameters) || facts.owners > facts.people {
         return None;
     }
     Some(facts.outcome(j.settings.count(MAX_ADMINS)))
@@ -680,6 +678,7 @@ struct Evaluation {
     coverage: Coverage,
     summary: String,
     workspaces: Vec<WorkspaceResult>,
+    unmatched_names: Vec<String>,
     administrators: Vec<Administrator>,
 }
 
@@ -687,28 +686,47 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// Whether the token may miss a workspace of a named project: a workspace came without its
-/// project, or a named project holds more workspaces than came, or does not say how many.
+/// Whether a name can stand for workspaces the token does not see: every workspace of a project, or
+/// every one that fits a name with `*`. A workspace named in full is there or matches nothing.
+fn names_unseen(parameters: &Parameters) -> bool {
+    !parameters.production_projects.is_empty() || any_pattern(parameters)
+}
+
+fn any_pattern(parameters: &Parameters) -> bool {
+    parameters
+        .production_workspaces
+        .iter()
+        .any(|name| name.contains('*'))
+}
+
+/// Whether the token may miss a production workspace: a workspace came without a project the token
+/// sees, or a project that can hold one has more workspaces than came, or does not say how many.
+/// A named project can hold one, and any project can hold one that fits a name with `*`.
 fn projects_incomplete(
     parameters: &Parameters,
     workspaces: &[Workspace],
     projects: &BTreeMap<String, Project>,
 ) -> bool {
-    if parameters.production_projects.is_empty() {
+    if !names_unseen(parameters) {
         return false;
     }
-    workspaces.iter().any(|w| w.project.is_none())
-        || projects.iter().any(|(id, project)| {
-            let named = parameters
+    let any = any_pattern(parameters);
+    workspaces.iter().any(|w| {
+        w.project
+            .as_ref()
+            .is_none_or(|id| !projects.contains_key(id))
+    }) || projects.iter().any(|(id, project)| {
+        let reached = any
+            || parameters
                 .production_projects
                 .iter()
                 .any(|name| project.name.eq_ignore_ascii_case(name));
-            let seen = workspaces
-                .iter()
-                .filter(|w| w.project.as_ref() == Some(id))
-                .count();
-            named && project.workspaces.is_none_or(|held| held > seen)
-        })
+        let seen = workspaces
+            .iter()
+            .filter(|w| w.project.as_ref() == Some(id))
+            .count();
+        reached && project.workspaces.is_none_or(|held| held > seen)
+    })
 }
 
 /// The production workspaces, and how many of the operator's names match nothing the token sees.
@@ -759,59 +777,59 @@ fn evaluate_approval(inputs: &Inputs) -> Evaluation {
     let no_projects = BTreeMap::new();
     let named =
         !parameters.production_workspaces.is_empty() || !parameters.production_projects.is_empty();
-    let read = match (&inputs.data.workspaces, &inputs.data.projects) {
-        (Err(error), _) => Err((*error, false)),
-        // The project names decide only when the operator named a project.
-        (Ok(_), Err(error)) if !parameters.production_projects.is_empty() => Err((*error, true)),
-        (Ok(workspaces), projects) => Ok((workspaces, projects.as_ref().unwrap_or(&no_projects))),
+    let workspaces = &inputs.data.workspaces.items;
+    let projects = inputs.data.projects.as_ref().unwrap_or(&no_projects);
+    let (selected, unmatched) = production(parameters, workspaces, projects);
+    let rows = rows(&selected, projects);
+    let of = |standing| rows.iter().filter(|row| row.standing == standing).count();
+    // The projects decide only when a name can stand for workspaces the token does not see.
+    let unread = match (inputs.data.workspaces.error, &inputs.data.projects) {
+        (Some(error), _) => Some((error, !workspaces.is_empty())),
+        (None, Err(error)) if names_unseen(parameters) => Some((*error, true)),
+        _ => None,
     };
-    let (rows, summary) = match read {
-        Err((error, partial)) => {
-            coverage = coverage.and(partial, coverage_reason(error));
-            // Without the project names, the workspaces named one by one can still fail.
-            let selected = match &inputs.data.workspaces {
-                Ok(workspaces) => production(parameters, workspaces, &no_projects).0,
-                Err(_) => Vec::new(),
-            };
-            (rows(&selected, &no_projects), source_error_reason(error))
+    let mut unmatched_names = Vec::new();
+    let summary = if let Some((error, partial)) = unread {
+        coverage = coverage.and(partial, coverage_reason(error));
+        let mut summary = source_error_reason(error);
+        // What was read before can still fail.
+        let automatic = of(Standing::AppliesAutomatically);
+        if automatic > 0 {
+            summary.push_str(&format!(
+                " Production workspaces that apply automatically among those read: {automatic}."
+            ));
         }
-        Ok(_) if !named => {
-            facts.read = true;
-            (
-                Vec::new(),
-                "No production workspace is named, so none was checked.".to_owned(),
-            )
+        summary
+    } else if !named {
+        facts.read = true;
+        "No production workspace is named, so none was checked.".to_owned()
+    } else {
+        facts.read = true;
+        facts.unmatched = count(unmatched.len());
+        let mut summary = format!(
+            "{} of {} production workspaces wait for approval; {} apply automatically, {} run locally, {} not reported.",
+            of(Standing::NeedsApproval),
+            rows.len(),
+            of(Standing::AppliesAutomatically),
+            of(Standing::RunsLocally),
+            of(Standing::NotReported),
+        );
+        if projects_incomplete(parameters, workspaces, projects) {
+            facts.read = false;
+            coverage = coverage.and(true, CoverageReason::MissingPermission);
+            summary.push(' ');
+            summary.push_str(PROJECT_PARTLY_VISIBLE);
         }
-        Ok((workspaces, projects)) => {
-            facts.read = true;
-            let (selected, unmatched) = production(parameters, workspaces, projects);
-            facts.unmatched = count(unmatched.len());
-            let rows = rows(&selected, projects);
-            let of = |standing| rows.iter().filter(|row| row.standing == standing).count();
-            let mut summary = format!(
-                "{} of {} production workspaces wait for approval; {} apply automatically, {} run locally, {} not reported.",
-                of(Standing::NeedsApproval),
-                rows.len(),
-                of(Standing::AppliesAutomatically),
-                of(Standing::RunsLocally),
-                of(Standing::NotReported),
-            );
-            if projects_incomplete(parameters, workspaces, projects) {
-                facts.read = false;
-                coverage = coverage.and(true, CoverageReason::MissingPermission);
-                summary.push(' ');
-                summary.push_str(PROJECT_PARTLY_VISIBLE);
-            }
-            if !unmatched.is_empty() {
-                // A name can also be misspelled, so this is no gap in the connection.
-                coverage = coverage.and(true, CoverageReason::NotStated);
-                summary.push_str(&format!(
-                    " No workspace the token can see matches: {}.",
-                    unmatched.join(", ")
-                ));
-            }
-            (rows, summary)
+        if !unmatched.is_empty() {
+            // A name can also be misspelled, so this is no gap in the connection.
+            coverage = coverage.and(true, CoverageReason::NotStated);
+            summary.push_str(&format!(
+                " No workspace the token can see matches: {}.",
+                unmatched.join(", ")
+            ));
+            unmatched_names = unmatched;
         }
+        summary
     };
     for row in &rows {
         match row.standing {
@@ -834,6 +852,7 @@ fn evaluate_approval(inputs: &Inputs) -> Evaluation {
         coverage,
         summary,
         workspaces: rows,
+        unmatched_names,
         administrators: Vec::new(),
     }
 }
@@ -902,6 +921,7 @@ fn evaluate_two_factor(inputs: &Inputs) -> Evaluation {
         coverage,
         summary,
         workspaces: Vec::new(),
+        unmatched_names: Vec::new(),
         administrators: Vec::new(),
     }
 }
@@ -923,46 +943,47 @@ fn evaluate_admins(inputs: &Inputs) -> Evaluation {
     let mut coverage = Coverage::complete();
     let mut facts = AdminFacts::default();
     let mut administrators: BTreeMap<&str, Administrator> = BTreeMap::new();
-    let summary = match &inputs.data.teams {
-        Err(error) => {
-            coverage = coverage.and(false, coverage_reason(*error));
-            source_error_reason(*error)
+    for team in &inputs.data.teams.items {
+        for member in &team.members {
+            let administrator = administrators
+                .entry(&member.id)
+                .or_insert_with(|| Administrator {
+                    user_id: member.id.clone(),
+                    name: member.name.clone(),
+                    owner: false,
+                    teams: Vec::new(),
+                    service_account: member.service_account,
+                });
+            administrator.owner |= team.owners;
+            administrator.teams.push(team.name.clone());
         }
-        Ok(_) if inputs.in_europe() => {
-            coverage = coverage.and(true, CoverageReason::NotStated);
-            "This organization is in HCP Europe, which has groups instead of teams, so Terraform does not state its owners and admins.".to_owned()
+    }
+    let people = administrators.values().filter(|a| !a.service_account);
+    facts.people = count(people.clone().count());
+    facts.owners = count(people.filter(|a| a.owner).count());
+    let found = format!(
+        "People in the owners team: {}. Other people who administer the organization through a visible team: {}.",
+        facts.owners,
+        facts.people - facts.owners
+    );
+    let summary = if let Some(error) = inputs.data.teams.error {
+        coverage = coverage.and(facts.people > 0, coverage_reason(error));
+        // What was read before can still exceed the limit.
+        if facts.people > 0 {
+            format!("{} Read before that: {found}", source_error_reason(error))
+        } else {
+            source_error_reason(error)
         }
-        Ok(teams) => {
-            facts.read = true;
-            for team in teams {
-                for member in &team.members {
-                    let administrator =
-                        administrators
-                            .entry(&member.id)
-                            .or_insert_with(|| Administrator {
-                                user_id: member.id.clone(),
-                                name: member.name.clone(),
-                                owner: false,
-                                teams: Vec::new(),
-                                service_account: member.service_account,
-                            });
-                    administrator.owner |= team.owners;
-                    administrator.teams.push(team.name.clone());
-                }
-            }
-            let people = administrators.values().filter(|a| !a.service_account);
-            facts.people = count(people.clone().count());
-            facts.owners = count(people.filter(|a| a.owner).count());
-            if facts.owners == 0 {
-                coverage = coverage.and(true, CoverageReason::MissingPermission);
-                OWNERS_HIDDEN.to_owned()
-            } else {
-                format!(
-                    "People in the owners team: {}. Other people who administer the organization through a visible team: {}.",
-                    facts.owners,
-                    facts.people - facts.owners
-                )
-            }
+    } else if inputs.in_europe() {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+        "This organization is in HCP Europe, which has groups instead of teams, so Terraform does not state its owners and admins.".to_owned()
+    } else {
+        facts.read = true;
+        if facts.owners == 0 {
+            coverage = coverage.and(true, CoverageReason::MissingPermission);
+            OWNERS_HIDDEN.to_owned()
+        } else {
+            found
         }
     };
     let outcome = facts.outcome(inputs.parameters.max_admins);
@@ -973,6 +994,7 @@ fn evaluate_admins(inputs: &Inputs) -> Evaluation {
         coverage,
         summary,
         workspaces: Vec::new(),
+        unmatched_names: Vec::new(),
         administrators: administrators.into_values().collect(),
     }
 }
@@ -1003,6 +1025,7 @@ impl Inputs {
             reason: e.summary,
             failing_resources: e.failures,
             workspaces: e.workspaces,
+            unmatched_names: e.unmatched_names,
             administrators: e.administrators,
         }
     }

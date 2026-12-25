@@ -85,7 +85,7 @@ impl Config {
             return false;
         };
         let data = collect(&self.terraform, &token, &Parameters::default(), deadline()).await;
-        data.organization.is_ok() && data.workspaces.is_ok()
+        data.organization.is_ok() && data.workspaces.error.is_none()
     }
 
     pub fn workspace(&self) -> &str {

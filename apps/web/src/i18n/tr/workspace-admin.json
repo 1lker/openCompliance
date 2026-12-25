@@ -983,6 +983,7 @@
     "terraformWorkspaces": "Üretim çalışma alanları",
     "terraformProjects": "Üretim projeleri",
     "terraformNamed": "Üretim olarak belirtilenler",
+    "terraformUnmatched": "Görünen hiçbir çalışma alanıyla eşleşmeyenler",
     "terraformRole": {
       "owner": "Sahip",
       "administrator": "Yönetici",
