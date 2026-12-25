@@ -283,8 +283,8 @@ pub async fn retest_ready(
     tell_one(connection, change, kind, &occurrence, tester).await
 }
 
-/// Report `revision` of the finding was recorded and came to `outcome`; `members` assigned the finding or
-/// answer for its fix.
+/// Report `revision` of the finding was recorded and came to `outcome`. Told: `members`, who assigned the
+/// finding or answer for its fix, or everyone who manages the program when there are none.
 pub async fn finding_reported(
     connection: &mut PgConnection,
     change: Change<'_>,
@@ -295,15 +295,21 @@ pub async fn finding_reported(
     members.retain(|member| change.actor != Some(member.as_str()));
     members.sort_unstable();
     members.dedup();
-    if change.workspace == DEMO_WORKSPACE || members.is_empty() {
+    if change.workspace == DEMO_WORKSPACE {
         return Ok(());
     }
+    let scope = if members.is_empty() {
+        RecipientScope::capability(Capability::ProgramManagement)
+    } else {
+        RecipientScope::members(members)
+    };
     let mut payload = Map::new();
     payload.insert(REPORT_OUTCOME.to_owned(), Value::from(outcome));
     let kind = NotificationEventKind::FindingReported;
-    let event = change
-        .event(kind, &format!("report:{revision}"), members)
+    let mut event = change
+        .event(kind, &format!("report:{revision}"), Vec::new())
         .with_payload(payload);
+    event.recipient_scope = scope;
     emit_in_connection(connection, event).await?;
     Ok(())
 }

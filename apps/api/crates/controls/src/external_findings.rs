@@ -1164,7 +1164,7 @@ async fn tell_tester(
 }
 
 /// Tells the member who gave the finding to its tester, and the one who answers for its fix, what the
-/// tester's report came to.
+/// tester's report came to. When neither manages the program any more, everyone who does is told.
 async fn tell_reported(
     connection: &mut PgConnection,
     member: &Member,
@@ -1172,19 +1172,23 @@ async fn tell_reported(
     revision: i32,
     outcome: ReportOutcome,
 ) -> Result<(), AppError> {
-    let assigner: String = sqlx::query_scalar(
-        "SELECT COALESCE(
+    let told: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         WHERE member.workspace_id = $1 AND {}
+           AND member.member_id IN ($5, COALESCE(
              (SELECT edited_by_member_id FROM external_finding_edits
               WHERE (workspace_id, finding_id) = ($1, $2) AND tester_before <> tester_after
                 AND tester_after = $3
               ORDER BY edited_at DESC LIMIT 1),
-             $4)",
-    )
+             $4))",
+        MANAGE_PROGRAM.member_sql("member")
+    )))
     .bind(&member.workspace_id)
     .bind(&finding.id)
     .bind(&finding.tester_member_id)
     .bind(&finding.created_by_member_id)
-    .fetch_one(&mut *connection)
+    .bind(&finding.remediation_owner_member_id)
+    .fetch_all(&mut *connection)
     .await
     .map_err(database_unavailable)?;
     notices::finding_reported(
@@ -1199,7 +1203,7 @@ async fn tell_reported(
         },
         revision,
         outcome.as_str(),
-        vec![assigner, finding.remediation_owner_member_id.clone()],
+        told,
     )
     .await
     .map_err(database_unavailable)

@@ -723,8 +723,8 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
         ]
     );
 
-    // The retest's result reaches who assigned the finding and who answers for its fix, not its tester.
-    let report = json!({
+    // The retest's result reaches who assigned the finding, not its tester nor an owner who may not open it.
+    let mut report = json!({
         "workspaceId": workspace, "memberId": "tara", "requestId": "retest", "assessedOn": "2026-03-01",
         "documentReference": "retest.pdf", "documentDigest": format!("sha256:{}", "e".repeat(64)),
         "summary": "Synthetic retest", "outcome": "still_open",
@@ -734,7 +734,7 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
         Method::POST,
         "/api/external-findings/finding-cara/reports",
         &refused_cookies[5].1,
-        Some(report),
+        Some(report.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -748,7 +748,7 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
     .unwrap();
     assert_eq!(
         reported,
-        (json!({ "outcome": "still_open" }), json!(["cara", "priya"]))
+        (json!({ "outcome": "still_open" }), json!(["priya"]))
     );
 
     // A verified task cannot be sent back.
@@ -762,6 +762,35 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
         )
         .await,
         conflict("remediation_conflict")
+    );
+
+    // Once the member who assigned it has left, the next report reaches those who manage the program.
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'priya'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    report["requestId"] = json!("second-retest");
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/external-findings/finding-cara/reports",
+        &refused_cookies[5].1,
+        Some(report),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let scope: Value = sqlx::query_scalar(
+        "SELECT recipient_scope FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'finding_reported' ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        scope,
+        json!({ "kind": "capability", "name": "program_management" })
     );
 }
 
