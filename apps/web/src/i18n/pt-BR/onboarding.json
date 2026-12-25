@@ -125,6 +125,7 @@
     "role": "Função ao entrar",
     "contributor": "Colaborador",
     "administrator": "Administrador",
+    "administratorAlone": "Para abrir controles e políticas, adicione também Gestor de conformidade em Membros.",
     "emailed": "Quando você terminar, cada pessoa receberá um link de acesso por e-mail.",
     "links": "Quando terminar, você receberá um link de acesso para repassar a cada pessoa.",
     "localLinks": "Ao concluir, você recebe um link de acesso para cada pessoa. Os links só abrem neste computador até que o servidor tenha um endereço acessível aos outros.",

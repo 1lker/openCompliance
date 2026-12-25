@@ -18,11 +18,11 @@ When the scanner later rates a finding differently, the record shows both rating
 
 ## See what is being exploited
 
-A finding is marked **Known exploited**, with the date, when a CVE it names is in the [CISA catalogue of known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). Filter the list by it, or sort by **Known exploited first**. The CSV download says for each finding whether it is listed, not listed or could not be compared. The mark changes neither the severity nor the due date.
+A finding is marked **Known exploited**, with the date, when a CVE it names is in the [CISA catalogue of known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). Filter the list by it, or sort by **Known exploited first**. The CSV download says for each finding whether it is listed, not listed or could not be compared, and with the list of which day. The mark changes neither the severity nor the due date.
 
 - The CVE is read from the title, the scanner's key and the references, not from the description. A finding without one reads **No CVE to compare**. Findings from Qualys VMDR carry no CVE unless you add it to the references.
 - **Not listed** means that CISA's list of the date shown does not have it. It can still be exploited.
-- The list comes with each release and is [read again every day](self-hosting.md#known-exploited-vulnerabilities) when the server may reach the internet. After two weeks without a newer list the record says that it may be out of date. A list with over a tenth of its entries missing is refused, and the server keeps the one it has.
+- The list comes with each release and is [read again every day](self-hosting.md#known-exploited-vulnerabilities) when the server may reach the internet. After two weeks without a newer list the record says that it may be out of date. A list read online with over a tenth of its entries missing is refused, and the server keeps the one it has until a release brings another.
 
 ## Close a finding
 
