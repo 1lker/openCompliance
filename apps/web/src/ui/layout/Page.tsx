@@ -275,8 +275,7 @@ export type PageProps = Partial<PageHeaderProps> & {
   /** Page type deciding frame and `contentWidth` (LAYOUT-SPEC §2). */
   type: PageType;
   /**
-   * A record's own text that is part of its data (a control's objective, a risk statement, a processing purpose, an
-   * incident summary), drawn as the first line of a record page's content. No page draws a description under its
+   * A record's own text that is part of its data (a processing purpose, a privacy request's description), drawn as the first line of a record page's content. No page draws a description under its
    * title (product owner, 16 Dec 2026), so this is ignored on every other page type.
    */
   summary?: string;
@@ -659,7 +658,9 @@ function WorkspacePage({
     return () => observer.disconnect();
   }, [bodyEl, keepsLeadFacts]);
   const showsLeadFacts = narrow || (keepsLeadFacts && areFactsStacked);
-  const phoneLeadFacts = showsLeadFacts && plainFacts && !isHeaderless && facts ? leadFacts : undefined;
+  // An embedded page has no title to put them under; the facts its work depends on stand above its tabs all the same.
+  const hasLeadPlace = !isHeaderless || (keepsLeadFacts && hasTools);
+  const phoneLeadFacts = showsLeadFacts && plainFacts && hasLeadPlace && facts ? leadFacts : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
   const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);

@@ -156,7 +156,7 @@ export default function VendorRegister({
         navigate({ vendorId: null, peekId: vendorId, questionnaire: false });
         vm.reload();
       } else {
-        navigate({ vendorId, peekId: null, tab: "reviews", questionnaire: false });
+        navigate({ vendorId, peekId: null, tab: "reviews", section: null, questionnaire: false });
       }
     } else {
       if (route.vendorId === null) {
@@ -213,8 +213,8 @@ export default function VendorRegister({
   // Any vendor link opens the record, so one that names no vendor says so instead of showing the list.
   if (route.vendorId !== null) {
     const onTab = (tab: VendorTab | "questionnaire") => {
-      if (tab === "questionnaire") navigate({ questionnaire: true, tab: "reviews" });
-      else navigate({ tab, questionnaire: false }, !route.questionnaire);
+      if (tab === "questionnaire") navigate({ questionnaire: true, tab: "reviews", section: null });
+      else navigate({ tab, section: null, questionnaire: false }, !route.questionnaire);
     };
     if (route.questionnaire && canReadReviewQuestions(access)) {
       return (

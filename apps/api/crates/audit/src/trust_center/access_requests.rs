@@ -27,6 +27,7 @@ use crate::{
     access::{self, Member},
     account_mail,
     control_register::policies::pdf::require_printable,
+    email_page::{Drawing, Email, Link, Page},
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
     evidence_retention::{
@@ -41,7 +42,7 @@ use crate::{
     route_guard::MANAGE_PROGRAM,
     valid_id,
     validation::{optional_text, single_line_text, valid_mailbox},
-    workspace_logo::{self, StoredLogo},
+    workspace_logo::{self, PrintLogo, StoredLogo},
 };
 
 pub mod watermark;
@@ -1162,7 +1163,12 @@ pub async fn create(
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let (Some(Extension(mailer)), Some(approval)) = (mailer, approval) {
         let link = access_url(&state.access, &slug, &approval.token);
-        let (subject, body) = LinkMessage {
+        // Decoded only now, with the transaction and its workspace lock gone.
+        let logo = match logo {
+            Some(stored) => stored.print().await,
+            None => None,
+        };
+        let message = LinkMessage {
             language: &approval.language,
             site: &approval.title,
             name: &name,
@@ -1170,14 +1176,9 @@ pub async fn create(
             terms: approval.nda,
             replaces: false,
         }
-        .write(&link);
-        // Decoded only now, with the transaction and its workspace lock gone.
-        let logo = match logo {
-            Some(stored) => stored.print().await,
-            None => None,
-        };
+        .write(&link, logo);
         if mailer
-            .send(&email, &approval.language, subject, body, logo)
+            .send(&email, &approval.language, message)
             .await
             .is_err()
         {
@@ -1453,32 +1454,41 @@ struct LinkMessage<'a> {
 }
 
 impl LinkMessage<'_> {
-    /// The subject and the plain-text body, in the visitor's language.
-    fn write(&self, link: &str) -> (String, String) {
+    /// The email, in the visitor's language.
+    fn write(&self, link: &str, logo: Option<PrintLogo>) -> Email {
         let copy = &mail::mail_words(self.language).access;
         let account = account_mail::words(self.language);
-        let mut about = vec![account_mail::fill(
-            &copy.body,
-            &[
-                ("site", self.site),
-                ("expires", &account.moment(self.expires_at)),
-            ],
-        )];
-        if self.replaces {
-            about.push(copy.replaced.clone());
+        let expires = account.moment(self.expires_at);
+        let values = [("site", self.site), ("expires", &*expires)];
+        let mut about = vec![account_mail::fill(&copy.body, &values)];
+        let mut paragraph = account_mail::fill(&copy.page.text, &values);
+        for (applies, sentence) in [(self.replaces, &copy.replaced), (self.terms, &copy.terms)] {
+            if applies {
+                about.push(sentence.clone());
+                paragraph.push(' ');
+                paragraph.push_str(sentence);
+            }
         }
-        if self.terms {
-            about.push(copy.terms.clone());
-        }
-        (
-            account_mail::fill(&copy.subject, &[("site", self.site)]),
-            format!(
+        Email {
+            subject: account_mail::fill(&copy.subject, &values),
+            text: format!(
                 "{greeting}{about}\n\n{link}\n\n{ignore}\n",
                 greeting = account.greeting(Some(self.name)),
                 about = about.join("\n\n"),
                 ignore = copy.ignore,
             ),
-        )
+            page: Page {
+                drawing: Drawing::Folder,
+                heading: copy.page.heading.clone(),
+                paragraphs: vec![paragraph],
+                button: Some(Link::new(&copy.page.button, link)),
+                note: Some(account_mail::fill(&copy.page.note, &values)),
+                why: Some(account_mail::fill(&copy.page.why, &values)),
+                from: Some(self.site.to_owned()),
+                ..Page::default()
+            },
+            logo,
+        }
     }
 }
 
@@ -1559,7 +1569,11 @@ impl LinkDelivery {
         ) else {
             return LinkEmail::Failed;
         };
-        let (subject, body) = LinkMessage {
+        let logo = match logo {
+            Some(stored) => stored.print().await,
+            None => None,
+        };
+        let message = LinkMessage {
             language: &language,
             site: &site,
             name,
@@ -1567,12 +1581,8 @@ impl LinkDelivery {
             terms: request.nda_version.is_some() && request.nda_accepted_at.is_none(),
             replaces,
         }
-        .write(link);
-        let logo = match logo {
-            Some(stored) => stored.print().await,
-            None => None,
-        };
-        match mailer.send(email, &language, subject, body, logo).await {
+        .write(link, logo);
+        match mailer.send(email, &language, message).await {
             Ok(()) => LinkEmail::Sent,
             Err(_) => LinkEmail::Failed,
         }

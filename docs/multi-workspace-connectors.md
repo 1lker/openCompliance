@@ -1,7 +1,7 @@
 # Connector settings by workspace
 
-The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 56 providers.
-**54 are server-bound**. Each has an administrator form and one workspace selector.
+The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 57 providers.
+**55 are server-bound**. Each has an administrator form and one workspace selector.
 Five of them, [Cloudflare, DigitalOcean, JumpCloud, MongoDB Atlas and
 Render](#design-note-for-connector-groups), can also be connected by each workspace of a shared
 installation with its own account.
@@ -75,6 +75,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | OpenAI | `ORGANIZATION`, `ADMIN_KEY_FILE` | `OPEN_COMPLIANCE_OPENAI_WORKSPACE` | No | Keep the organization ID with its admin key. |
 | Clerk | `INSTANCE_ID`, `SECRET_KEY_FILE` | `OPEN_COMPLIANCE_CLERK_WORKSPACE` | No | Verify the instance ID before collecting administrator MFA. The secret key also permits writes. |
 | Doppler | `WORKPLACE_ID`, `AUDIT_TOKEN_FILE`, optional `SERVICE_ACCOUNT_TOKEN_FILE` | `OPEN_COMPLIANCE_DOPPLER_WORKSPACE` | No | Verify each token's workplace before collecting member MFA and service account tokens. The Audit token is read-only. |
+| Hetzner Cloud | `PROJECT`, `TOKEN_FILE`, optional `PROJECT_2`, `TOKEN_2_FILE` up to `PROJECT_5`, `TOKEN_5_FILE` | `OPEN_COMPLIANCE_HETZNER_WORKSPACE` | No | One API token with the Read permission per Hetzner Cloud project. One run reads every project. |
 | Sentry | `URL`, `ORGANIZATION`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | No | Keep the Sentry address and organization slug with the token. |
 | Slack | `TEAM_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE`. Sealed in DB — user token | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | No | Bind OAuth state and team verification to the initiating workspace. |
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
@@ -138,7 +139,7 @@ that two workspaces can connect different accounts and rotate or disable them in
 | Group | Server-bound connectors | Shared work |
 | --- | --- | --- |
 | Existing sealed connections | DigitalOcean (done), JumpCloud (done), Render (done), MongoDB Atlas (done) | Follow DigitalOcean, JumpCloud where a plain setting goes with the secret, or Render where a second secret is optional. Preserve target checks and optional credentials on reconnect. |
-| Account tokens | Cloudflare (done), Netlify, Supabase, Vercel, Notion, Clerk, Doppler, OpenAI, Anthropic | Follow Cloudflare: build the connector's configuration from the workspace's own settings for each request and run. Pair each token with the chosen account, team or organization. |
+| Account tokens | Cloudflare (done), Netlify, Supabase, Vercel, Notion, Clerk, Doppler, Hetzner, OpenAI, Anthropic | Follow Cloudflare: build the connector's configuration from the workspace's own settings for each request and run. Pair each token with the chosen account, team or organization. |
 | Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |
 | Client credentials | 1Password, Auth0, CrowdStrike Falcon, Jamf Pro, Sophos Central, Tailscale | Bind the client to its tenant and regional endpoint. |

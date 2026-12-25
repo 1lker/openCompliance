@@ -2,11 +2,11 @@ import { i18n } from "../i18n";
 import { testTitle } from "../i18n/testTitles";
 import { accessReviewsHref } from "../access-reviews/route";
 import { listAccessReviews, readAccessReview, type AccessReview } from "../access-reviews/transport";
-import { loadCheckDetail, loadCheckPage, type WorkspaceAccess } from "../api";
+import { loadCheckPage, type WorkspaceAccess } from "../api";
 import { listControlRevisions, listControlsPage } from "../controls/transport";
 import { evidencePageSearch, openCheckSearch } from "../evidence/route";
 import { buildFindingsRouteSearch } from "../external-findings/helpers";
-import { getExternalFinding, listExternalFindings } from "../external-findings/transport";
+import { listExternalFindings } from "../external-findings/transport";
 import { incidentPeekHref, parseIncidentsRegisterRoute } from "../incidents/route";
 import { listIncidents, loadIncidentDetail } from "../incidents/transport";
 import { readAdHocTask } from "../my-work/adHocTasks";
@@ -39,7 +39,11 @@ type Kind = {
   slug: "control" | "risk" | "policy" | "vendor" | "evidence" | "person" | "incident" | "finding" | "access-review" | "task";
   view: "controls" | "risk-register" | "policies" | "vendors" | "evidence" | "people" | "incidents" | "findings" | "access-reviews" | "my-work";
   find: (access: WorkspaceAccess, query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
-  /** One record by its id, as the server gives it to this member now; nothing when there is no longer a reason to list it. */
+  /**
+   * One record by its id, as the server gives it to this member now; nothing when there is no longer a reason to list it.
+   * It runs before the member opens anything, so it must not record a view in Activity: where the record's own route
+   * does, this reads the kind's list, which records none for these requests.
+   */
   read: (access: WorkspaceAccess, id: string, signal: AbortSignal) => Promise<RecordCommand | undefined>;
 };
 
@@ -156,7 +160,12 @@ export const recordKinds: readonly Kind[] = [
     view: "vendors",
     find: async (_access, query, signal) =>
       (await listVendors({ view: "all", search: query }, null, signal)).vendors.slice(0, PER_KIND).map(vendorCommand),
-    read: async (_access, id, signal) => vendorCommand((await loadVendor(id, signal)).vendor),
+    read: async (access, id, signal) => {
+      // A reviewer's read of one vendor is recorded, so theirs comes from the newest page of the register.
+      if (access.role !== "reviewer") return vendorCommand((await loadVendor(id, signal)).vendor);
+      const vendor = (await listVendors({ view: "all", search: "" }, null, signal)).vendors.find((found) => found.id === id);
+      return vendor && vendorCommand(vendor);
+    },
   },
   {
     slug: "evidence",
@@ -167,8 +176,11 @@ export const recordKinds: readonly Kind[] = [
       return page.checks.slice(0, PER_KIND).map(checkCommand);
     },
     read: async (access, id, signal) => {
-      const detail = await loadCheckDetail(id, signal);
-      return detail.access && sameMemberScope(access, detail.access) ? checkCommand(detail.check) : undefined;
+      // A search of the list records no view; opening the list without one does.
+      const page = await loadCheckPage({ findingIds: [id], search: id }, signal);
+      if (!page.access || !sameMemberScope(access, page.access)) return undefined;
+      const check = page.checks.find((found) => found.id === id);
+      return check && checkCommand(check);
     },
   },
   {
@@ -187,7 +199,15 @@ export const recordKinds: readonly Kind[] = [
     view: "incidents",
     find: async (access, query, signal) =>
       (await listIncidents(access, { search: query }, signal)).incidents.slice(0, PER_KIND).map(incidentCommand),
-    read: async (access, id, signal) => incidentCommand((await loadIncidentDetail(access, id, signal)).incident),
+    read: async (access, id, signal) => {
+      // As for vendors: a reviewer's read of one incident is recorded.
+      if (access.role !== "reviewer") return incidentCommand((await loadIncidentDetail(access, id, signal)).incident);
+      // Incidents and exercises are read apart, so neither fills the other's newest page.
+      const pages = await Promise.all((["exclude", "only"] as const).map((exercises) =>
+        listIncidents(access, { search: "", exercises }, signal)));
+      const incident = pages.flatMap((page) => page.incidents).find((found) => found.id === id);
+      return incident && incidentCommand(incident);
+    },
   },
   {
     slug: "finding",
@@ -199,8 +219,11 @@ export const recordKinds: readonly Kind[] = [
       return page.findings.slice(0, PER_KIND).map(findingCommand);
     },
     read: async (access, id, signal) => {
-      const finding = await getExternalFinding(id, undefined, signal);
-      return finding.workspaceId === access.workspaceId ? findingCommand(finding) : undefined;
+      // The list is ordered by id, so the page after all but the id's last character starts at or next to this finding.
+      const page = await listExternalFindings({ after: id.slice(0, -1) }, signal);
+      if (!page.access || !sameMemberScope(access, page.access)) return undefined;
+      const finding = page.findings.find((found) => found.id === id && found.workspaceId === access.workspaceId);
+      return finding && findingCommand(finding);
     },
   },
   {

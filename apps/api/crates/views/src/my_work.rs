@@ -9,6 +9,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::email_page::RowIcon;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -1135,6 +1136,45 @@ pub struct DueItem {
     pub new_hire: bool,
     /// Whether nothing reads what the task is about any more, so it can be closed without proof.
     pub source_gone: bool,
+    /// The picture an email shows before it.
+    pub icon: RowIcon,
+}
+
+/// The picture for a kind of work in an email.
+const fn row_icon(kind: WorkKind) -> RowIcon {
+    use WorkKind as K;
+    match kind {
+        K::EvidenceRequest | K::EvidenceReview | K::SetupEvidence => RowIcon::Upload,
+        K::PolicyAcknowledgement
+        | K::PolicyApproval
+        | K::PolicyAcknowledgementsOverdue
+        | K::PolicyAcknowledgementRenewal
+        | K::PolicyReview
+        | K::PolicyPublication
+        | K::PolicyChanges
+        | K::SetupPolicy
+        | K::DocumentSignature => RowIcon::Document,
+        K::AccessReview | K::OffboardingOverdue | K::LeaverMembership | K::NewHireStep => {
+            RowIcon::People
+        }
+        K::VendorReview
+        | K::VendorCertificate
+        | K::VendorAgreementRenewal
+        | K::VendorSignalChange => RowIcon::Vendor,
+        K::RiskOwner
+        | K::RiskAcceptanceDecision
+        | K::RiskAcceptanceReview
+        | K::RiskOwnerAcceptance
+        | K::RiskTreatmentItem
+        | K::RiskReview => RowIcon::Risk,
+        K::ControlReview | K::ControlOwner | K::FailedCheck | K::InsufficientEvidence => {
+            RowIcon::Check
+        }
+        K::AuditRequest | K::Engagement | K::Finding | K::InternalAudit => RowIcon::Audit,
+        K::ConnectorAttention => RowIcon::Connector,
+        K::Mention => RowIcon::Mention,
+        _ => RowIcon::Task,
+    }
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -1159,6 +1199,7 @@ impl DueWork {
             more += group.total - group.items.len() as i64;
             items.extend(group.items.into_iter().filter_map(|item| {
                 Some(DueItem {
+                    icon: row_icon(item.kind),
                     title: item.title,
                     due_on: item.due_on?,
                     overdue,

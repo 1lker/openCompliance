@@ -894,8 +894,12 @@
     "anthropicResources": "Membri, inviti, workspace e chiavi API",
     "openClerk": "Apri Clerk",
     "openDoppler": "Apri Doppler",
+    "openHetzner": "Apri Hetzner",
     "clerkResources": "Amministratori dell’organizzazione e MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Server, firewall e bilanciatori di carico",
+    "addProject": "Aggiungi un altro progetto",
+    "removeProject": "Rimuovi il progetto {{name}}",
     "openKubernetes": "Apri Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Accesso al cluster, namespace e pod",
@@ -926,6 +930,7 @@
     "openOpenai": "Apri OpenAI",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -2021,6 +2026,42 @@
         "label": "Token dell’account di servizio",
         "hint": "Inizia con dp.sa. Solo per il test dei token; il suo ruolo richiede solo View Service Accounts e View Service Account API Tokens."
       },
+      "HETZNER_PROJECT": {
+        "label": "Nome del progetto",
+        "hint": "Il nome visibile in Hetzner Console. Hetzner non lo invia, quindi i risultati usano il nome inserito qui."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "Token API",
+        "hint": "Creato in questo progetto in Security, API tokens, con il permesso Read."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Nome del progetto 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "Token API del progetto 2",
+        "hint": "Creato in quel progetto, con il permesso Read."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Nome del progetto 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "Token API del progetto 3",
+        "hint": "Creato in quel progetto, con il permesso Read."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Nome del progetto 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "Token API del progetto 4",
+        "hint": "Creato in quel progetto, con il permesso Read."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Nome del progetto 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "Token API del progetto 5",
+        "hint": "Creato in quel progetto, con il permesso Read."
+      },
       "KUBERNETES_URL": {
         "label": "Server API",
         "hint": "Indirizzo HTTPS con nome DNS e porta facoltativa"
@@ -2268,7 +2309,7 @@
       "disconnectAWS": "Disconnettere AWS?",
       "everyRegionEnabledForTheAccount": "Tutte le regioni abilitate per l’account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Finché il connettore AWS non è configurato, è possibile importare i report delle scansioni di sicurezza AWS di Prowler (scanner open source per AWS).",
+      "importAWSSecurityScanReportsFromProwlerOpen": "È possibile importare i report delle scansioni di sicurezza AWS di Prowler (scanner open source per AWS).",
       "leaverGraceDays": "Giorni di tolleranza dopo la cessazione",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Integrazione facoltativa del ruolo predefinito in sola lettura (<code>SecurityAudit</code> e <code>OpenComplianceBackupRestoreReadOnly</code>). Il ruolo predefinito esclude <code>ssm:GetParameter</code> e <code>logs:FilterLogEvents</code> perché leggono i valori dei parametri SSM e il contenuto degli eventi di log di CloudWatch. Collegare questa policy inline ad ambito limitato (<policy/>) a <role/> solo se si abilita il test ISM-1660 sulla registrazione in CloudWatch degli eventi di controllo delle applicazioni.",
@@ -2307,7 +2348,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "I test che richiedono {{v0}} registrano evidenze insufficienti finché al ruolo non vengono concesse le relative autorizzazioni.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Riprovare. Il motivo è indicato nelle impostazioni dell’area di lavoro.",
       "usersAllowedToHoldAdministratorPermissionSets": "Utenti a cui è consentito disporre di set di autorizzazioni da amministratore.",
-      "verifiedRegions": "Regioni verificate"
+      "verifiedRegions": "Regioni verificate",
+      "policyText": "Testo della policy"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Un’identità in sola lettura legge ogni sottoscrizione configurata. Open Compliance non conserva token Azure.",
@@ -3735,7 +3777,9 @@
       "throughAGroup": "Tramite un gruppo",
       "throughAGroup2": "tramite un gruppo",
       "until": "Fino al",
-      "until2": "· Fino al"
+      "until2": "· Fino al",
+      "permissionsAndLicences": "Autorizzazioni e licenze",
+      "otherPermissionsAndLicences": "Altre autorizzazioni e licenze"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Una differenza rispetto all’elenco è ancora da valutare.",

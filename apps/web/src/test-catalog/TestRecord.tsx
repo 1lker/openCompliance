@@ -65,11 +65,15 @@ import {
   cadenceText,
   firstSentence,
   lastCompleteRun,
+  NarrowEntryState,
   restOfChecks,
+  resultReason,
   runReason,
   setupActionLabel,
   versionLabel,
   whyItMatters,
+  withoutUncountedResults,
+  testEntryNotNeeded,
   testEntryResult,
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
@@ -604,19 +608,19 @@ export default function TestRecord({
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
+    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome={tab === "runs"} plainFacts hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
   }
 
   const loadedAt = detail.data!.loadedAt;
   const applicability = applicabilityChanged?.loadedAt === loadedAt ? applicabilityChanged.value : loaded.applicability;
-  const entry = { ...loaded.entry, notApplicable: applicability.notApplicable };
+  const entry = { ...withoutUncountedResults(loaded.entry), notApplicable: applicability.notApplicable };
   const { current } = entry;
-  const summary = firstSentence(current.checks);
   const why = whyItMatters(current);
   const extraChecks = restOfChecks(current.checks);
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
   const activeTab: TestTab = (tab === "settings" && settings.length === 0) ? "runs" : tab;
+  const summary = activeTab === "runs" || activeTab === "details" ? firstSentence(current.checks) : undefined;
   // The Details tab gives it with the rest of the test; a failure needs it first.
   const fix = activeTab === "runs" && testEntryResult(entry) === "failed" ? failureFix(entry.howToFix) : undefined;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
@@ -718,13 +722,33 @@ export default function TestRecord({
     </TabList>
   );
 
-  const settingsHref = activeTab !== "settings" && changesSettings(access) && settings.length > 0
+  const settingsHref = changesSettings(access) && settings.length > 0
     ? testRecordHref(entry.ruleId, "settings", filters)
     : undefined;
 
   const showConnection = entry.state === "disabled" && (!reviewer || entry.scopes.length > 0);
+  // The first tab opens with the result; the others name it beside the page's other facts, so a failure stays in view.
+  const hasNoTarget = entry.scopes.length === 0 || entry.state === "never_run";
+  const isCounted = !entry.notApplicable && !testEntryNotNeeded(entry, reviewer);
+  // Results or runs are recorded but none counts any more, as when the only account it read is gone.
+  const lacksCurrentResult = isCounted && (hasNoTarget
+    ? loaded.runs.length > 0 && (reviewer || entry.state !== "disabled")
+    : testEntryResult(entry) === null);
+  const namesResult = activeTab !== "runs"
+    && (entry.notApplicable || lacksCurrentResult || !(hasNoTarget && (reviewer || entry.state === "disabled")));
+  const exception = isCounted && testEntryResult(entry) === "failed" ? resultReason(entry) : undefined;
   const facts = (
     <Facts placement="page">
+      {namesResult && (
+        <MetadataListItem label={t("tests.latestResult")}>
+          {lacksCurrentResult ? <Text color="secondary">{t("tests.noCurrentResult")}</Text> : exception ? (
+            <TightStack>
+              <NarrowEntryState entry={entry} reviewer={reviewer} />
+              <Text type="supporting" color="secondary">{exception}</Text>
+            </TightStack>
+          ) : <NarrowEntryState entry={entry} reviewer={reviewer} />}
+        </MetadataListItem>
+      )}
       {showConnection && (
         <MetadataListItem label={t("tests.connection")}>
           <ConnectionFact state={entry.connectorHealth} since={loaded.sourceDisconnectedAt} />
@@ -771,27 +795,30 @@ export default function TestRecord({
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("tests.lastCompleteRun")]}
+      leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
+      keepsLeadFacts
       compactOnPhone
     >
-      <TestOutcome
-        access={access}
-        entry={entry}
-        reviewer={reviewer}
-        hasResult={!showConnection || reviewer}
-        hasRuns={loaded.runs.length > 0}
-        primary={!connectorAction}
-        settingsHref={settingsHref}
-        mark={!applicability.notApplicable && entry.scopes.some((scope) => hasUnanswerableGap(scope.coverageReasons))
-          && entry.scopes.every((scope) => scope.result !== "passed" && scope.result !== "failed")
-          ? <MarkNotApplicable access={access} ruleId={entry.ruleId} onChanged={decided} onAccessChange={onAccessChange} /> : undefined}
-        fix={connects && setup.href && !connectorAction ? {
-          href: setup.href,
-          label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
-        } : undefined}
-      />
+      {activeTab === "runs" && (
+        <TestOutcome
+          access={access}
+          entry={entry}
+          reviewer={reviewer}
+          hasResult={!showConnection || reviewer}
+          hasRuns={loaded.runs.length > 0}
+          primary={!connectorAction}
+          settingsHref={settingsHref}
+          mark={!applicability.notApplicable && entry.scopes.some((scope) => hasUnanswerableGap(scope.coverageReasons))
+            && entry.scopes.every((scope) => scope.result !== "passed" && scope.result !== "failed")
+            ? <MarkNotApplicable access={access} ruleId={entry.ruleId} onChanged={decided} onAccessChange={onAccessChange} /> : undefined}
+          fix={connects && setup.href && !connectorAction ? {
+            href: setup.href,
+            label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
+          } : undefined}
+        />
+      )}
       <TestApplicability access={access} ruleId={entry.ruleId} applicability={applicability} onChanged={decided} onAccessChange={onAccessChange} />
-      {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} />}
+      {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} isUnderOutcome={activeTab === "runs"} />}
       {(fix || summary || why) && (
         <ContentStack>
           {fix && (

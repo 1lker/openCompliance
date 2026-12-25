@@ -1,5 +1,7 @@
 import { connectorText } from "../connectors/connectorText";
-import type { EntraEvidence, EntraResult } from "./transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
+import { entraTestRows } from "./EntraResultRegion";
+import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 
 /** The reads a tenant can refuse, each with the permission that unlocks it. */
 const GATED_FACTS = [
@@ -28,4 +30,39 @@ export function notObservedReads(result: EntraResult | null): NotObservedRead[] 
     // A run made before Open Compliance read this fact has no state for it.
     return state === null || state === "read" ? [] : [{ fact, permission, state }];
   });
+}
+
+/** The reasons that say a test's reads did not all come back, not that a setting or a fact is missing. */
+const READ_GAPS: ReadonlySet<CoverageReason> = new Set<CoverageReason>([
+  "missing_permission", "out_of_licence", "pagination_gap", "rate_limit", "source_unavailable", "credential_refused",
+]);
+
+/** A permission some read of the latest run may not have worked with. `state` is there when it is sure to be this one. */
+export type UnreadPermission = { permission: string; state?: NotObservedRead["state"] };
+
+/**
+ * The permissions a connected page must keep in view: those of every test with a read that did not work. A result names
+ * its tests' gaps and not the permission, so a test that reads with several keeps them all. `canFold` is false when too
+ * little is known to fold the others: the tests did not load, or the latest run read nothing or recorded no result.
+ */
+export function unreadPermissions(connection: EntraConnection, catalog: readonly TestCatalogEntry[] | undefined): { unread: UnreadPermission[]; canFold: boolean } {
+  const { lastRun, result } = connection;
+  const readNothing = lastRun && !lastRun.running && lastRun.coverage !== "complete" && lastRun.coverage !== "partial";
+  let canFold = catalog !== undefined && !readNothing && result?.coverage !== "unknown";
+  const unread = new Map<string, UnreadPermission>();
+  for (const { ruleId, coverageReasons = [] } of entraTestRows(connection, catalog)) {
+    const gaps = coverageReasons.filter((reason) => READ_GAPS.has(reason));
+    if (gaps.length === 0) continue;
+    const permissions = catalog?.find((entry) => entry.ruleId === ruleId)?.permissions ?? [];
+    if (permissions.length === 0) canFold = false;
+    const state = permissions.length > 1 ? undefined
+      : gaps.includes("missing_permission") ? "refused"
+      : gaps.some((gap) => gap === "pagination_gap" || gap === "rate_limit" || gap === "source_unavailable") ? "unread"
+      : undefined;
+    for (const permission of permissions) {
+      if (state || !unread.has(permission)) unread.set(permission, { permission, state });
+    }
+  }
+  for (const { permission, state } of notObservedReads(result)) unread.set(permission, { permission, state });
+  return { unread: [...unread.values()], canFold };
 }

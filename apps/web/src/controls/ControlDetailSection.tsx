@@ -137,8 +137,8 @@ function checkSegments(health: ControlHealth, { testsWithoutResult, status }: Co
     { label: translate("failed"), count: health.failedChecks, variant: "error" as const },
     { label: translate("insufficientEvidence"), count: health.insufficientChecks, variant: "info" as const },
     { label: translate("checkNotReported"), count: health.notReportedChecks, variant: "neutral" as const },
-    // Until the tests are read, one without a result can be missing here, so the bar is not green yet.
-    { label: translate("passed"), count: health.passedChecks, variant: status === "ready" ? "success" as const : "neutral" as const },
+    // Not green while a required document is missing, or while the tests are unread and one without a result can be missing here.
+    { label: translate("passed"), count: health.passedChecks, variant: status === "ready" && health.missingRequiredItems === 0 ? "success" as const : "neutral" as const },
     { label: translate("noCurrentResult"), count: testsWithoutResult, variant: "neutral" as const },
   ].filter((segment) => segment.count > 0);
 }

@@ -460,7 +460,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - GitHub connects to GitHub Enterprise at its own address too: Enterprise Cloud with data residency (`example.ghe.com`)
   and your own Enterprise Server, on a private network as well. **Connect GitHub** has two new optional fields, the
   address and your company's certificate authority. **Edit connection** changes these, the App ID, the installation ID and
-  the private key later. Connections to `github.com` work as before. Migration `0750`.
+  the private key later. Connections to `github.com` work as before. Migration `0663`.
 - Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
   can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
@@ -521,8 +521,29 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
 - The search window opens with the work that waits for you and the records you opened last, above the commands.
+  Listing them records no view in Activity.
 - Email sent from an address without a name now shows **Open Compliance** as its sender instead of the part before the @.
   The email settings offer only the ports the chosen provider documents, and say which access a Resend key needs.
+- Several screens now say what is so. A control with a required document missing no longer shows a green bar of passed
+  checks. ISO 27001 gaps call a check with insufficient evidence "Check not passing", not "Failed check". The notification
+  checklists of a data breach mark each step as open or done again. The setup checklist names the company profile as the
+  next step while it is open. The activity log shows "30+ events" while older ones follow.
+- On a phone, the activity log names the record each entry is about, and an asset from AWS shows a missing owner and
+  whether it is in scope, as on a wider screen.
+- Hetzner Cloud is a new connector. With a read-only token for each of up to five projects it checks that SSH and RDP
+  are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
+  and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
+  ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0661_hetzner_connector`.
+- A control added from the starter library now counts the tests that later versions add to it, for example those of a new
+  connector. Until now it kept the tests of the day it was added, so a failed test could show on a framework's requirement
+  while the control read as in order. Controls and framework readiness can drop after the update when such a test fails or
+  lacks evidence, and rise when it passes. Texts, mappings and revisions of controls do not change, nor do earlier days in
+  Trends and audits whose period has ended. Migration `0662_shipped_starter_control_tests`.
+- Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
+  about, one button, and for failed checks and the digest a list with the connection or the due date. The end says why it
+  came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
+  email, so nothing is loaded from a server, and the plain text for other mail programs stays
+  ([Notifications](docs/notifications.md#what-an-email-looks-like)).
 
 ## 0.3.1 (2026-12-24)
 

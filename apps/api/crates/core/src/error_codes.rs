@@ -721,6 +721,7 @@ define_error_codes! {
     OpenaiRunInProgress => "openai_run_in_progress",
     ClerkRunInProgress => "clerk_run_in_progress",
     DopplerRunInProgress => "doppler_run_in_progress",
+    HetznerRunInProgress => "hetzner_run_in_progress",
     KubernetesRunInProgress => "kubernetes_run_in_progress",
     SentryRunInProgress => "sentry_run_in_progress",
     PosthogRunInProgress => "posthog_run_in_progress",

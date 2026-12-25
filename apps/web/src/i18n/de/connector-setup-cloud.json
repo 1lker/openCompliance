@@ -42,6 +42,13 @@
     "scopes": "Geben Sie dem Token einen Namen und ein Ablaufdatum. Wählen Sie Custom Scopes. Welche Scopes zur Auswahl stehen, hängt von Ihrer Teamrolle ab. Wählen Sie nur die unten genannten Lese-Scopes. Lassen Sie insights:read oder microvm:read weg, wenn sie nicht angeboten werden. Vermeiden Sie Read Only und secret:read, denn damit können geheime Werte offengelegt werden.",
     "connect": "Wählen Sie Generate Token und kopieren Sie das Token (dop_v1_…), solange es sichtbar ist. Wählen Sie „DigitalOcean verbinden“, fügen Sie das Token ein und speichern Sie. Wählen Sie dann auf dieser Seite noch einmal „DigitalOcean verbinden“."
   },
+  "hetzner": {
+    "openConsole": "Hetzner Console öffnen",
+    "project": "Melden Sie sich bei Hetzner Console als Owner oder Admin des Projekts an, das gelesen werden soll, und öffnen Sie es.",
+    "createToken": "Öffnen Sie Security > API tokens und wählen Sie Generate API token. Geben Sie eine Beschreibung ein, wählen Sie die Berechtigung Read und kopieren Sie das Token. Hetzner zeigt es nur einmal an.",
+    "connect": "Wählen Sie „Hetzner verbinden“, geben Sie den Projektnamen ein, fügen Sie das Token ein, speichern Sie und führen Sie die Tests aus.",
+    "moreProjects": "Für weitere Projekte wählen Sie im selben Formular „Weiteres Projekt hinzufügen“. Jedes Projekt braucht ein eigenes Token. Sie können bis zu fünf verbinden."
+  },
   "render": {
     "createKey": "Öffnen Sie im Render Dashboard Account Settings > API Keys > Create API key. Geben Sie dem Schlüssel einen Namen und wählen Sie Ihren Workspace aus.",
     "openApiKeys": "API-Schlüssel öffnen",

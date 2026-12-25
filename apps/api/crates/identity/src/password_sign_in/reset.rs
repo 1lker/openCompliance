@@ -17,11 +17,13 @@ use axum::{
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, LocalMethod, ended::AccessEndedRefusal},
-    account_mail, errors, mail_language_sql,
+    account_mail,
+    email_page::{Drawing, Email, Link, Page},
+    errors, mail_language_sql,
     outbound_mail::Mailer,
     server_secret::EncryptionSecret,
     signin_throttle::{MemberTarget, PeerAddr, SignInThrottle},
-    workspace_logo,
+    workspace_logo::{self, PrintLogo},
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -204,30 +206,48 @@ async fn send_link(
         "{}/#reset={token}",
         state.access.origin().trim_end_matches('/')
     );
-    let (subject, body) = message(&recipient, &link);
+    let email = message(&recipient, &link, logo);
     mailer
         .send(
             &recipient.contact_email,
             account_mail::language(&recipient.language),
-            subject,
-            body,
-            logo,
+            email,
         )
         .await
         .map_err(|_| AppError::bad_gateway(ErrorCode::InvitationEmailFailed))
 }
 
-/// The subject and plain-text body of the email; the link is its only way in.
-fn message(recipient: &Recipient, link: &str) -> (String, String) {
+/// The email; the link is its only way in.
+fn message(recipient: &Recipient, link: &str, logo: Option<PrintLogo>) -> Email {
     let words = account_mail::words(&recipient.language);
     let place = words.place(recipient.workspace_name.as_deref());
     let minutes = LINK_MINUTES.to_string();
-    let values = [("place", &*place), ("minutes", &minutes), ("link", link)];
-    (
-        account_mail::fill(&words.reset_subject, &values),
-        words.greeting(recipient.display_name.as_deref())
+    let workspace = recipient
+        .workspace_name
+        .as_deref()
+        .unwrap_or(account_mail::PRODUCT);
+    let values = [
+        ("place", &*place),
+        ("workspace", workspace),
+        ("minutes", &minutes),
+        ("link", link),
+    ];
+    Email {
+        subject: account_mail::fill(&words.reset_subject, &values),
+        text: words.greeting(recipient.display_name.as_deref())
             + &account_mail::fill(&words.reset_body, &values),
-    )
+        page: Page {
+            drawing: Drawing::Key,
+            heading: words.page.reset_heading.clone(),
+            paragraphs: vec![account_mail::fill(&words.page.reset_text, &values)],
+            button: Some(Link::new(&words.page.reset_button, link)),
+            note: Some(account_mail::fill(&words.page.reset_note, &values)),
+            why: Some(words.page.reset_why.clone()),
+            from: recipient.workspace_name.clone(),
+            ..Page::default()
+        },
+        logo,
+    }
 }
 
 #[derive(Deserialize, ToSchema)]

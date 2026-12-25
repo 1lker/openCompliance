@@ -118,7 +118,7 @@ Center decisions as history without reinstating access or publication.
 | Classification and ownership | Tables |
 | --- | --- |
 | Installation level | `_sqlx_migrations`, `connector_settings`, `connector_switches`, `installation_identity`, `notification_channels`, `oauth_clients`, `oidc_session_policy`, `platform_calls` |
-| Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_test_rule_frameworks` |
+| Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_starter_control_tests`, `shipped_test_rule_frameworks` |
 | Never · installation | `company_signup_requests`, `signup_confirmation_mail` |
 | Never · sign-in material | `access_codes`, `api_token_controls`, `api_token_custom_rules`, `api_token_evidence_requests`, `api_tokens`, `embed_links`, `first_setup_token`, `google_workspace_grants` |
 | Never · sign-in material | `identity_invitations`, `member_passkeys`, `member_passwords`, `member_recovery_codes`, `member_sign_in_factors`, `oauth_authorization_codes`, `oauth_grants`, `oauth_used_refresh_tokens`, `oidc_identities` |
@@ -157,7 +157,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `github_collection_runs`, `github_installation_servers`, `github_organization_reads`, `github_repositories`, `github_repository_names`, `github_scheduled_check_run_checks`, `github_scheduled_check_runs`, `github_scope_observations`, `gitlab_collection_windows` |
 | Export · workspace_id | `gitlab_connections`, `gitlab_observed_mrs`, `gitlab_open_emergency_mrs`, `gitlab_project_identities`, `gitlab_projects`, `gitlab_retrospective_approvals`, `gitlab_runs`, `google_admin_accounts` |
 | Export · workspace_id | `google_admin_discoveries`, `google_admin_roster`, `google_cloud_runs`, `google_cloud_schedules`, `google_directory_runs`, `google_roster_decisions`, `google_roster_state`, `google_workspace_schedules` |
-| Export · workspace_id | `governance_revisions`, `handoff_signing_keys`, `hipaa_sra_assessments`, `hipaa_sra_safeguard_answers`, `hipaa_sra_threat_ratings`, `hipaa_sra_versions`, `hr_rosters`, `in_app_notifications` |
+| Export · workspace_id | `governance_revisions`, `handoff_signing_keys`, `hetzner_check_schedules`, `hetzner_runs`, `hipaa_sra_assessments`, `hipaa_sra_safeguard_answers`, `hipaa_sra_threat_ratings`, `hipaa_sra_versions`, `hr_rosters`, `in_app_notifications` |
 | Export · workspace_id | `incident_breach_assessments`, `incident_controls`, `incident_documents`, `incident_exercises`, `incident_follow_ups`, `incident_risks`, `incident_scope_entries`, `incident_timeline_entries` |
 | Export · workspace_id | `incident_workspace_settings`, `incidents`, `internal_audit_findings`, `internal_audit_revision_controls`, `internal_audit_revision_scope_entries`, `internal_audit_revisions`, `internal_audits`, `intune_check_schedules` |
 | Export · workspace_id | `intune_runs`, `isms_objectives`, `isms_register_approvals`, `isms_register_revisions`, `isms_register_suggestion_dismissals`, `iso27001_soa_draft_editors`, `iso27001_soa_entries`, `iso27001_soa_versions`, `jamf_pro_check_schedules` |

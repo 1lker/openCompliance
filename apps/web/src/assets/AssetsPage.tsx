@@ -422,9 +422,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       const [source, region, tag] = sourceFacts(asset);
       const owner = asset.owner
         ? personInSentence(asset.owner)
-        : asset.provider === "aws"
-          ? !narrow && <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />
-          : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />;
+        : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />;
       const scope = scopeText(asset);
       const title = <Link href={assetHref(asset.id, route)}><BreakAtSeparators value={asset.name} /></Link>;
       return (
@@ -441,10 +439,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           status={asset.state === "active" ? undefined : <AssetStateText state={asset.state} />}
           meta={(
             <InlineFacts
-              items={[
-                source, region, tag, owner,
-                (asset.provider !== "aws" || !narrow) && scope,
-              ]}
+              items={[source, region, tag, owner, scope]}
             />
           )}
           date={<RowDate asset={asset} />}
