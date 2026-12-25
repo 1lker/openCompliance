@@ -16,19 +16,23 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { batchTitle, type BatchNotice } from "./batchNotice";
 import type { PdfDoubt } from "./pdfPolicy";
 import { importPolicyFile, type PolicyRevision } from "./transport";
+import type { WordLoss } from "./wordLosses";
 
 /** The server reads `.md` and `.markdown` as Markdown and `.docx` as Word; the text of a `.pdf` is read here first. */
 const PDF = ".pdf";
-const EXTENSIONS = [".md", ".markdown", ".docx", PDF];
+const WORD = ".docx";
+const EXTENSIONS = [".md", ".markdown", WORD, PDF];
 
 /** Why a file did not become a draft. */
 export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "page" | "locked" | "failed" | "unconfirmed";
 export type PolicyImportOutcome = {
   drafts: PolicyRevision[];
   failed: { name: string; reason: ImportFailure; /** The page the reason `page` is about. */ page?: number }[];
-  /** The files whose draft holds text that may not say what the PDF shows. */
-  toCheck: { name: string; doubts: PdfDoubt[] }[];
+  /** The files whose draft does not hold, or may not hold, what the file shows. */
+  toCheck: { name: string; doubts: ImportDoubt[] }[];
 };
+/** What to compare in a draft. A Word file has no fixed pages to name. */
+type ImportDoubt = PdfDoubt | { kind: WordLoss; pages?: undefined };
 
 const FAILURE_LABELS: Record<Exclude<ImportFailure, "page">, string> = {
   get type() { return translate("policies.notAPolicyFile"); },
@@ -40,11 +44,24 @@ const FAILURE_LABELS: Record<Exclude<ImportFailure, "page">, string> = {
   get unconfirmed() { return translate("policies.importNotConfirmed"); },
 };
 
-const DOUBT_LABELS: Record<PdfDoubt["kind"], string> = {
+const DOUBT_LABELS: Record<ImportDoubt["kind"], string> = {
   get letters() { return translate("policies.lettersMayBeWrong"); },
   get struck() { return translate("policies.textMayBeStruck"); },
   get order() { return translate("policies.orderMayBeWrong"); },
   get hidden() { return translate("policies.holdsHiddenText"); },
+  get pictures() { return translate("policies.picturesLeftOut"); },
+  get text_boxes() { return translate("policies.textBoxesLeftOut"); },
+  get footnotes() { return translate("policies.footnotesLeftOut"); },
+  get headers() { return translate("policies.headersLeftOut"); },
+  get comments() { return translate("policies.commentsLeftOut"); },
+  get symbols() { return translate("policies.symbolsLeftOut"); },
+  get tracked() { return translate("policies.trackedChangesAccepted"); },
+  get tables() { return translate("policies.mergedCellsSplit"); },
+  get raised() { return translate("policies.raisedTextLevel"); },
+  get equations() { return translate("policies.equationsFlattened"); },
+  get struck_word() { return translate("policies.struckTextKept"); },
+  get hidden_word() { return translate("policies.holdsHiddenText"); },
+  get unchecked() { return translate("policies.leftOutUnknown"); },
 };
 
 /** `2, 4–6` for the pages 2, 4, 5 and 6. */
@@ -68,7 +85,7 @@ function namedByReason(files: { name: string; reason: string }[]): string {
 
 function doubtsOf({ name, doubts }: PolicyImportOutcome["toCheck"][number]): { name: string; reason: string }[] {
   return doubts.map(({ kind, pages }) => ({
-    name: translate("policies.fileOnPages", { count: pages.length, file: name, pages: pageRanges(pages) }),
+    name: pages ? translate("policies.fileOnPages", { count: pages.length, file: name, pages: pageRanges(pages) }) : name,
     reason: DOUBT_LABELS[kind],
   }));
 }
@@ -116,6 +133,18 @@ function tooLarge(file: File): boolean {
 }
 
 const isPdf = (file: File) => file.name.toLowerCase().endsWith(PDF);
+
+const isWord = (file: File) => file.name.toLowerCase().endsWith(WORD);
+
+/** What the draft of a Word file will not hold. A file that cannot be looked through is named too, never passed as whole. */
+async function lostFrom(word: File): Promise<ImportDoubt[]> {
+  try {
+    const { wordLosses } = await import("./wordLosses");
+    return wordLosses(await word.arrayBuffer()).map((kind) => ({ kind }));
+  } catch {
+    return [{ kind: "unchecked" }];
+  }
+}
 
 /** A PDF's text as a Markdown file of the same name, which the server reads. */
 async function textOf(pdf: File, signal: AbortSignal): Promise<{ file: File; doubts: PdfDoubt[] }> {
@@ -174,7 +203,7 @@ export default function PolicyImportDialog({
     reached.current = outcome;
     for (const chosen of files) {
       let file = chosen;
-      let doubts: PdfDoubt[] = [];
+      let doubts: ImportDoubt[] = [];
       setIsReading(isPdf(chosen));
       if (isPdf(chosen)) {
         try {
@@ -194,6 +223,8 @@ export default function PolicyImportDialog({
       try {
         const requestId = createRequestId("policy-import");
         outcome.drafts.push(await importPolicyFile(access, file, requestId, withRequestTimeout(controller.signal)));
+        if (isWord(chosen)) doubts = await lostFrom(chosen);
+        if (controller.signal.aborted) return;
         if (doubts.length > 0) outcome.toCheck.push({ name: chosen.name, doubts });
       } catch (failure: unknown) {
         if (controller.signal.aborted) return;

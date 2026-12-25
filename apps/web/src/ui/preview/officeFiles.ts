@@ -71,7 +71,7 @@ export class TooLargeToPreviewError extends Error {}
 
 type Parts = Record<string, Uint8Array>;
 
-function readParts(bytes: Uint8Array, wanted: (name: string) => boolean, maxPartBytes = MAX_PART_BYTES): Parts {
+export function readParts(bytes: Uint8Array, wanted: (name: string) => boolean, maxPartBytes = MAX_PART_BYTES): Parts {
   let tooLarge = false;
   let total = 0;
   let parts: Parts;
@@ -94,7 +94,7 @@ function readParts(bytes: Uint8Array, wanted: (name: string) => boolean, maxPart
   return parts;
 }
 
-function xml(parts: Parts, name: string): Document | null {
+export function xml(parts: Parts, name: string): Document | null {
   const part = parts[name];
   if (!part) return null;
   return parseXml(strFromU8(part));
@@ -132,11 +132,11 @@ function children(node: Element, localName: string): Element[] {
   return Array.from(node.children).filter((child) => child.localName === localName);
 }
 
-function descendants(node: Element | Document, localName: string): Element[] {
+export function descendants(node: Element | Document, localName: string): Element[] {
   return Array.from(node.getElementsByTagNameNS("*", localName));
 }
 
-function attribute(node: Element, localName: string): string | null {
+export function attribute(node: Element, localName: string): string | null {
   for (const attr of Array.from(node.attributes)) {
     if (attr.localName === localName) return attr.value;
   }
@@ -147,7 +147,7 @@ function attribute(node: Element, localName: string): string | null {
  * The relationship id an element points through (`r:id`). It is told apart by its namespace: a slide's `sldId` also
  * has a plain `id` (its number), which comes first.
  */
-function relationshipId(node: Element): string | null {
+export function relationshipId(node: Element): string | null {
   for (const attr of Array.from(node.attributes)) {
     if (attr.localName === "id" && attr.namespaceURI !== null) return attr.value;
   }
@@ -155,7 +155,7 @@ function relationshipId(node: Element): string | null {
 }
 
 /** The targets of an Office part's relationships, by relationship id, resolved against the part's folder. */
-function relationships(parts: Parts, relsName: string, folder: string): Map<string, string> {
+export function relationships(parts: Parts, relsName: string, folder: string): Map<string, string> {
   const targets = new Map<string, string>();
   const rels = xml(parts, relsName);
   if (!rels) return targets;

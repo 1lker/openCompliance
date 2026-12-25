@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from "fflate";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -141,6 +142,15 @@ function pdf(content: string): Buffer {
   return Buffer.from(`%PDF-1.4\n${body}trailer\n<< /Root 1 0 R /Size 7 >>\n%%EOF\n`);
 }
 
+/** A Word file of one paragraph with a picture beside its text. */
+function wordWithPicture(): Buffer {
+  const parts = {
+    "word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:body>
+      <w:p><w:r><w:t>Lock your screen.</w:t></w:r><w:r><w:drawing><a:blip/></w:drawing></w:r></w:p></w:body></w:document>`,
+  };
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(parts).map(([name, text]) => [name, strToU8(text)]))));
+}
+
 async function open(page: Page, title: string = draft.title) {
   const row = policyList(page).getByRole("link", { name: title, exact: true });
   await expect(row).toBeVisible();
@@ -270,7 +280,7 @@ test("a new policy drawer names what is missing, restores focus on cancel, and c
   expect(creates).toHaveLength(1);
   await expectOneToastOnly(page);
 
-  // A PDF becomes a draft with the words on its pages, where a note mark must not change a number, and a scan becomes no draft at all.
+  // A picture the draft of a Word file does not hold is named. A PDF becomes a draft with the words on its pages, where a note mark must not change a number, and a scan becomes no draft at all.
   const imports: components["schemas"]["ImportPolicy"][] = [];
   await page.route("**/api/program/policies/import", (route) => {
     imports.push(route.request().postDataJSON());
@@ -283,12 +293,14 @@ test("a new policy drawer names what is missing, restores focus on cancel, and c
   await dialog.locator("input[type=file]").setInputFiles([
     { name: "Vendor access.pdf", mimeType: "application/pdf",
       buffer: pdf("BT /F1 20 Tf 72 760 Td (Vendor access policy) Tj /F1 11 Tf 0 -40 Td (Vendors get access only for) Tj 0 -14 Td (contracted work, for 72) Tj /F1 7 Tf 4 Ts (1) Tj 0 Ts /F1 11 Tf ( hours.) Tj ET") },
+    { name: "Remote work.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: wordWithPicture() },
     { name: "Scanned.pdf", mimeType: "application/pdf", buffer: pdf("q 595 0 0 842 0 0 cm /Im0 Do Q") },
   ]);
-  await dialog.getByRole("button", { name: "Import 2 files" }).click();
+  await dialog.getByRole("button", { name: "Import 3 files" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("main").getByText("Scanned.pdf")).toBeVisible();
-  expect(imports.map(({ fileName, fileContent }) => [fileName, Buffer.from(fileContent, "base64").toString("utf8")])).toEqual([
+  await expect(page.getByRole("main").getByText("Pictures or embedded files were left out: Remote work.docx")).toBeVisible();
+  expect(imports.slice(0, 1).map(({ fileName, fileContent }) => [fileName, Buffer.from(fileContent, "base64").toString("utf8")])).toEqual([
     ["Vendor access.md", "# Vendor access policy\n\nVendors get access only for contracted work, for 72¹ hours."],
   ]);
 });
