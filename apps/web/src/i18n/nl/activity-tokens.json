@@ -930,5 +930,7 @@
   "personDepartment": "Afdeling",
   "personNoValue": "geen",
   "personCorrected": "Gecorrigeerd: {{details}}",
-  "accessReview": "Toegangsbeoordeling"
+  "accessReview": "Toegangsbeoordeling",
+  "writePoliciesHint": "Opstellen, ter beoordeling indienen en uitfaseren; niet goedkeuren.",
+  "manageFrameworksHint": "Alleen normenkaders in- of uitschakelen."
 }

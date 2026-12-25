@@ -161,7 +161,7 @@ export default function OffboardingSetupDrawer({
             </Text>
           ) : <Text color="secondary">{t("offboardingSetupDrawer.loading")}</Text>}
         </PeekBlock>
-        <PeekBlock title={t("offboardingSetupDrawer.connectedCount", { value: inlineCount(connectors.length) })}>
+        <PeekBlock title={t("offboardingSetupDrawer.connectedCount")} count={connectors.length}>
           {connectors.length === 0 ? (
             <Text color="secondary">
               {t("offboardingSetupDrawer.noConnectedSystems")}
@@ -184,7 +184,8 @@ export default function OffboardingSetupDrawer({
           )}
         </PeekBlock>
         <PeekBlock
-          title={t("offboardingSetupDrawer.manualCount", { value: inlineCount(active.length) })}
+          title={t("offboardingSetupDrawer.manualCount")}
+          count={active.length}
           actions={(
             <>
               <Button label={t("offboardingSetupDrawer.addSystem")} variant="secondary" onClick={() => startAdd("system")} />

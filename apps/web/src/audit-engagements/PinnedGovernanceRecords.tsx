@@ -86,7 +86,7 @@ function PinnedAudit({
         {audit.independenceNote && <RecordText label={auditT("independenceNote")}><PinnedText>{audit.independenceNote}</PinnedText></RecordText>}
         {audit.summary && <RecordText label={auditT("summary")}><PinnedText>{audit.summary}</PinnedText></RecordText>}
         {audit.findings.length > 0 && (
-          <RecordText label={auditT("pinnedFindings", { value: inlineCount(audit.findings.length) })}>
+          <RecordText label={auditT("pinnedFindings")} count={audit.findings.length}>
             <Rows aria-label={auditT("pinnedFindingsForTitle", { title: audit.title })}>
               {audit.findings.map((finding) => (
                 <ListItem
@@ -149,7 +149,7 @@ function PinnedReview({
       <RecordTexts>
         {review.summary && <RecordText label={auditT("summary")}><PinnedText>{review.summary}</PinnedText></RecordText>}
         {review.decisions.length > 0 && (
-          <RecordText label={auditT("decisions", { value: inlineCount(review.decisions.length) })}>
+          <RecordText label={auditT("decisions")} count={review.decisions.length}>
             <Rows aria-label={auditT("pinnedDecisionsForTitle", { title: review.title })}>
               {review.decisions.map((decision, idx) => (
                 <ListItem
@@ -162,7 +162,7 @@ function PinnedReview({
           </RecordText>
         )}
         {review.actions.length > 0 && (
-          <RecordText label={auditT("pinnedActions", { value: inlineCount(review.actions.length) })}>
+          <RecordText label={auditT("pinnedActions")} count={review.actions.length}>
             <Rows aria-label={auditT("pinnedActionsForTitle", { title: review.title })}>
               {review.actions.map((action) => (
                 <ListItem
@@ -223,7 +223,7 @@ function PinnedNonconformity({
         {nc.rootCause && <RecordText label={auditT("rootCause")}><PinnedText>{nc.rootCause}</PinnedText></RecordText>}
         {nc.correctiveAction && <RecordText label={auditT("correctiveAction")}><PinnedText>{nc.correctiveAction}</PinnedText></RecordText>}
         {nc.effectivenessReviews.length > 0 && (
-          <RecordText label={auditT("effectivenessReviews", { value: inlineCount(nc.effectivenessReviews.length) })}>
+          <RecordText label={auditT("effectivenessReviews")} count={nc.effectivenessReviews.length}>
             <Rows aria-label={auditT("pinnedEffectivenessReviewsForTitle", { title: nc.title })}>
               {nc.effectivenessReviews.map((review) => (
                 <ListItem

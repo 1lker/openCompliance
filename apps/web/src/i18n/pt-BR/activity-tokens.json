@@ -938,5 +938,7 @@
   "personDepartment": "Departamento",
   "personNoValue": "nenhum",
   "personCorrected": "Corrigido: {{details}}",
-  "accessReview": "Análise de acesso"
+  "accessReview": "Análise de acesso",
+  "writePoliciesHint": "Redige, envia para análise e desativa; não aprova.",
+  "manageFrameworksHint": "Apenas ativa ou desativa referenciais."
 }

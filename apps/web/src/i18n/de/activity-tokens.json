@@ -930,5 +930,7 @@
   "personDepartment": "Abteilung",
   "personNoValue": "keine Angabe",
   "personCorrected": "Korrigiert: {{details}}",
-  "accessReview": "Zugriffsüberprüfung"
+  "accessReview": "Zugriffsüberprüfung",
+  "writePoliciesHint": "Entwerfen, zur Überprüfung einreichen, stilllegen; nicht genehmigen.",
+  "manageFrameworksHint": "Nur Regelwerke aktivieren oder deaktivieren."
 }

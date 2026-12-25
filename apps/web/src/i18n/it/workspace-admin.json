@@ -1574,7 +1574,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "I responsabili possono leggere il rilievo esterno finché l’attività è aperta.",
+    "ownerSeesFinding": "I responsabili ne leggono ambito, gravità e sintesi del rapporto finché l’attività è aperta.",
     "task": {
       "repeat": {
         "none": "Non si ripete",
@@ -2808,7 +2808,7 @@
       "applicability": "Applicabilità",
       "review": "Prossimo riesame",
       "search": "Cerca controlli",
-      "searchHint": "Cerca nel titolo, nell’obiettivo o nell’ambito del controllo. Premere Invio per cercare.",
+      "searchHint": "Cerca nel titolo, nell’obiettivo o nell’ambito del controllo.",
       "noMatch": "Nessun controllo corrisponde alla ricerca."
     },
     "form": {

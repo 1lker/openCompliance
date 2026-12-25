@@ -938,5 +938,7 @@
   "personDepartment": "Service",
   "personNoValue": "aucun",
   "personCorrected": "Corrigé : {{details}}",
-  "accessReview": "Revue des accès"
+  "accessReview": "Revue des accès",
+  "writePoliciesHint": "Rédige, soumet pour examen et retire ; n’approuve pas.",
+  "manageFrameworksHint": "Active ou désactive les référentiels, rien d’autre."
 }

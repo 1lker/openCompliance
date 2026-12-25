@@ -1574,7 +1574,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Os responsáveis podem ler o achado externo enquanto a tarefa estiver aberta.",
+    "ownerSeesFinding": "Os responsáveis leem escopo, gravidade e resumo do relatório enquanto a tarefa estiver aberta.",
     "task": {
       "repeat": {
         "none": "Não se repete",
@@ -2808,7 +2808,7 @@
       "applicability": "Aplicabilidade",
       "review": "Próxima análise",
       "search": "Buscar controle",
-      "searchHint": "Busca por título, objetivo ou escopo do controle. Pressione Enter para pesquisar.",
+      "searchHint": "Busca por título, objetivo ou escopo do controle.",
       "noMatch": "Nenhum controle corresponde a esta busca."
     },
     "form": {

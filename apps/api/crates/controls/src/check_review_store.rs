@@ -417,6 +417,7 @@ pub struct Receipt {
 
 #[derive(FromRow)]
 struct StoredReceipt {
+    check_id: String,
     evidence_revision_digest: String,
     #[sqlx(json)]
     evidence: Value,
@@ -461,17 +462,42 @@ pub async fn receipt(
     check_id: &str,
     digest: &str,
 ) -> Result<Receipt, Error> {
-    let stored: StoredReceipt = sqlx::query_as(
-        "SELECT evidence_revision_digest, evidence, capture_digest, tombstoned_at
+    receipts(tx, member, &[(check_id, digest)])
+        .await?
+        .pop()
+        .ok_or(Error::NotFound)
+}
+
+/// The stored receipts of several `(check, digest)` pairs in one read, each verified against its
+/// digest; an error when one is missing, deleted or altered.
+pub async fn receipts(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    wanted: &[(&str, &str)],
+) -> Result<Vec<Receipt>, Error> {
+    let (checks, digests): (Vec<&str>, Vec<&str>) = wanted.iter().copied().unzip();
+    let stored: Vec<StoredReceipt> = sqlx::query_as(
+        "SELECT check_id, evidence_revision_digest, evidence, capture_digest, tombstoned_at
          FROM review_evidence_receipts
-         WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3",
+         WHERE workspace_id = $1
+           AND (check_id, evidence_revision_digest) IN (SELECT * FROM unnest($2::text[], $3::text[]))
+         ORDER BY check_id, evidence_revision_digest",
     )
     .bind(&member.workspace_id)
-    .bind(check_id)
-    .bind(digest)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
+    .bind(&checks)
+    .bind(&digests)
+    .fetch_all(&mut **tx)
+    .await?;
+    if stored.len() != wanted.len() {
+        return Err(Error::NotFound);
+    }
+    stored
+        .into_iter()
+        .map(|stored| verified(member, stored))
+        .collect()
+}
+
+fn verified(member: &Member, stored: StoredReceipt) -> Result<Receipt, Error> {
     if stored.tombstoned_at.is_some() {
         return Err(Error::Tombstoned);
     }
@@ -486,7 +512,7 @@ pub async fn receipt(
         receipt.capture_digest.as_deref(),
     )?;
     if actual != receipt.evidence_revision_digest
-        || receipt.evidence.get("id").and_then(Value::as_str) != Some(check_id)
+        || receipt.evidence.get("id").and_then(Value::as_str) != Some(stored.check_id.as_str())
     {
         return Err(
             sqlx::Error::Protocol("stored review evidence receipt is invalid".into()).into(),

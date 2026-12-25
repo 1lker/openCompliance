@@ -938,5 +938,7 @@
   "personDepartment": "Departamento",
   "personNoValue": "ninguno",
   "personCorrected": "Corregido: {{details}}",
-  "accessReview": "Revisión de accesos"
+  "accessReview": "Revisión de accesos",
+  "writePoliciesHint": "Redacta, envía a revisión y retira; no aprueba.",
+  "manageFrameworksHint": "Solo activa o desactiva marcos."
 }
