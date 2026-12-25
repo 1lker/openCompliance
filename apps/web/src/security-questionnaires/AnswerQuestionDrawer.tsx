@@ -299,7 +299,6 @@ export default function AnswerQuestionDrawer({
         {choices.length > 0 && (
           <Selector
             label={t("questionnaires.choice")}
-            labelTooltip={t("questionnaires.choiceHint")}
             hasClear
             options={choices.map((option) => ({ value: option, label: option }))}
             value={choice}

@@ -1669,7 +1669,15 @@ mod tests {
                 .into_iter()
                 .filter(|kind| *kind != NotificationEventKind::VendorSignalChanged)
                 .map(|kind| headline(kind.as_str()))
-                .chain(["check_undecided", "revoked", "engagement_invited"].map(headline))
+                .chain(
+                    [
+                        "check_undecided",
+                        "revoked",
+                        "engagement_invited",
+                        "returned_unassigned",
+                    ]
+                    .map(headline),
+                )
                 .chain(
                     [
                         "failed",

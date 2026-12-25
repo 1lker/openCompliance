@@ -235,7 +235,7 @@ export function AttachDrillDrawer({
         records={controlRecords}
         selectedKeys={selectedKeys}
         count={selectedKeys.size}
-        limit={ATTACH_CONTROL_LIMIT}
+        isSingleChoice
         onToggle={(record, checked) => {
           setControlId(checked ? record.key : undefined);
           setError("");

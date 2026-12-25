@@ -426,7 +426,6 @@ export default function InternalAuditsSection({
             ) : list.loaded && hasFilters ? (
               <OcEmptyState variant="no-results"
                 headingLevel={2}
-                hint={t("filterAuditsHint")}
                 action={
                   <Button
                     label={t("clearFilters")}
@@ -439,7 +438,7 @@ export default function InternalAuditsSection({
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={operator
-                  ? t("planYourFirstInternalAuditToRecordScope")
+                  ? undefined
                   : t("internalAuditsSelectedInYourAuditEngagementsAppear")}
                 action={operator ? <Button data-create-action="true" label={t("planInternalAudit")} variant="secondary" onClick={onPlanAudit} /> : undefined}>
                 {operator ? t("noInternalAuditsRecorded") : t("noInternalAuditsShared")}

@@ -631,7 +631,6 @@ function DpiaTab({
                 isCompact
                 headingLevel={3}
                 title={t("processing.noDpiaYet")}
-                description={t("processing.assessmentHint")}
               />
             ) : null}
 
@@ -909,11 +908,6 @@ function ActivityTab({
             isCompact
             headingLevel={3}
             title={page === 1 ? t("processing.noEvents") : t("processing.noOlderEvents")}
-            description={
-              page === 1
-                ? t("processing.eventsHint")
-                : t("processing.newerEvents")
-            }
           />
         ) : (
           <Timeline aria-label={t("processing.events")}>
