@@ -3,17 +3,22 @@
 //! asked for. Each function adds one event to the notification outbox in the caller's transaction, so a
 //! change that rolls back tells nobody. The member who acts is never told.
 
+use serde_json::{Map, Value};
 use sqlx::PgConnection;
 
 use crate::{
     access::DEMO_WORKSPACE,
     canonical_json::sha256_hex,
+    capabilities::Capability,
     notification_events::{
         NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
         emit_in_connection,
     },
     route_guard::Admits,
 };
+
+/// The payload field of work that came back while nobody is there to change it.
+pub const UNASSIGNED: &str = "unassigned";
 
 /// The record that changed, in the workspace and by the member that changed it.
 #[derive(Clone, Copy)]
@@ -212,6 +217,45 @@ pub async fn returned(
     let occurrence = format!("returned:{occurrence}");
     let kind = NotificationEventKind::ReturnedForChanges;
     tell_one(connection, change, kind, &occurrence, submitter).await
+}
+
+/// What was handed in was sent back, and the member who was asked for it has left: those who manage the
+/// program give it to somebody else.
+pub async fn returned_unassigned(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+) -> Result<(), sqlx::Error> {
+    let payload = Map::from_iter([(UNASSIGNED.to_owned(), true.into())]);
+    tell_managers(connection, change, occurrence, payload).await
+}
+
+/// What was handed in was sent back, and anybody who manages the program may change it.
+pub async fn returned_to_managers(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+) -> Result<(), sqlx::Error> {
+    tell_managers(connection, change, occurrence, Map::new()).await
+}
+
+/// Tells those who manage the program that something was sent back.
+async fn tell_managers(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+    payload: Map<String, Value>,
+) -> Result<(), sqlx::Error> {
+    if change.workspace == DEMO_WORKSPACE {
+        return Ok(());
+    }
+    let kind = NotificationEventKind::ReturnedForChanges;
+    let mut event = change
+        .event(kind, &format!("returned:{occurrence}"), Vec::new())
+        .with_payload(payload);
+    event.recipient_scope = RecipientScope::capability(Capability::ProgramManagement);
+    emit_in_connection(connection, event).await?;
+    Ok(())
 }
 
 /// The member the task was given to finished it, and `requester` had asked for it.

@@ -24,7 +24,6 @@ import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { describedItem } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { i18n } from "../i18n";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import {
   apiTokenScopes, listUploadControls, listUploadEvidenceRequests, searchUploadControls, searchUploadEvidenceRequests,
@@ -261,8 +260,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
         status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
       </FormSection>
       <FormSection title={t("access")}>
-      <CheckboxList label={t("scopes")} description={service ? t("serviceLimit", { limit: formatCount(requestsPerMinute) })
-          : i18n.t("automation.scopes", { count: requestsPerMinute })}
+      <CheckboxList label={t("scopes")} description={t("serviceLimit", { limit: formatCount(requestsPerMinute) })}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => {
           setScopes(availableScopes.filter((scope) => next.includes(scope)));
@@ -278,7 +276,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
         ) : (
           // A node, not a string: the list item cuts a string description to one line.
           <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label}
-            description={<>{apiTokenScopes[scope].description}</>} />
+            description={apiTokenScopes[scope].description && <>{apiTokenScopes[scope].description}</>} />
         )))}
       </CheckboxList>
       {pushes && (rulesOutOfScope ? (

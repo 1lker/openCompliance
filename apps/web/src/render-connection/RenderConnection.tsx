@@ -331,7 +331,7 @@ export default function RenderConnection({ access }: {
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.common.disconnect2", { v0: details?.targetName ?? "Render" })}
-          description={t("providers.render.theSealedRenderAPIKeyIsRemovedAnd")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={busy === "disconnect"}
@@ -362,7 +362,6 @@ export default function RenderConnection({ access }: {
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("providers.render.connectVerifiesTheServerSReadOnlyRender")}
           >
             {disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender")}
           </EmptyState>
@@ -372,7 +371,7 @@ export default function RenderConnection({ access }: {
       <Region
         title={t("providers.common.access")}
         description={isConnected
-          ? t("providers.render.readOnlyPermissionsTheScopedAPIKeyNeeds")
+          ? undefined
           : t("providers.render.grantOnlyTheseSpecificReadRowsRatherThan")}
         actions={isConnected ? (
           <Button

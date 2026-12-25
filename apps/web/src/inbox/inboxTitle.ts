@@ -92,6 +92,10 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     const revoked = headline("revoked", title);
     if (revoked) return revoked;
   }
+  if (event === "returned_for_changes") {
+    const unassigned = headline("returned_unassigned", title);
+    if (unassigned) return unassigned;
+  }
   if (event === "engagement_access") {
     // Older stored lines carry the day as 2027-01-05, newer ones as 5 Jan 2027.
     const opens = /^You were invited to an audit that opens on (?:(\d{4}-\d{2}-\d{2})|(\d+ \w+ \d{4}))$/.exec(title);

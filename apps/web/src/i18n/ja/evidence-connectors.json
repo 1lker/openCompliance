@@ -1369,19 +1369,19 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "IntegrationsでDirectoryが表示される場合は開き、OAuth Application > Client credentialsに進みます"
+        "hint": "OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "アプリ作成時に表示されます。付与するのは users.view と audit-events.view のみです"
+        "hint": "users.view, audit-events.viewのみ"
       },
       "AWS_ACCOUNT_ID": {
         "label": "アカウントID",
-        "hint": "12 桁。AWS コンソール右上のアカウントメニューから"
+        "hint": "12桁。アカウントメニューから"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "アクセスキーID",
-        "hint": "IAMユーザーのキー（AKIA...など）。空欄の場合はサーバー自身のAWS IDを使用します"
+        "hint": "空欄の場合はサーバー自身のAWS IDを使用します"
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "シークレットアクセスキー",
@@ -1389,7 +1389,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "読み取り専用ロールのARN",
-        "hint": "引き受けるロール（SecurityAudit付き）。空欄の場合はキー自体で読み取ります"
+        "hint": "SecurityAuditが必要。空欄の場合はキー自体で読み取ります"
       },
       "AWS_EXTERNAL_ID": {
         "label": "外部ID",
@@ -1397,27 +1397,27 @@
       },
       "AWS_REGIONS": {
         "label": "リージョン",
-        "hint": "「eu-west-1,us-east-1」のようにカンマで区切ります。最初のリージョンでサーバーがサインインします"
+        "hint": "サインインするリージョンを先頭に：eu-west-1,us-east-1"
       },
       "AZURE_TENANT_ID": {
         "label": "テナントID",
-        "hint": "Directory (tenant) ID。アプリ登録の Overview ページにあります"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "サブスクリプション",
-        "hint": "カンマ区切りのサブスクリプション ID。az account list -o table から"
+        "hint": "サブスクリプションIDをカンマ区切りで"
       },
       "AZURE_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "Application (client) ID。アプリ登録の Overview ページにあります"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "Certificates & secrets のクライアントシークレットの Value。または下の証明書"
+        "hint": "シークレットのValue、または下の証明書"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
-        "hint": "シークレットの代わりに秘密鍵を含むPEMを使用します"
+        "hint": "秘密鍵を含むPEM。シークレットの代わり"
       },
       "AZURE_DEVOPS_CLIENT_ID": {
         "label": "クライアントID",
@@ -1425,7 +1425,7 @@
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "Microsoft Entra のアプリ登録の［証明書とシークレット］ページから"
+        "hint": "App registration > Certificates & secrets"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1433,7 +1433,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "個人アクセストークン",
-        "hint": "User settings > Personal access tokens から。読み取り専用、1 つの組織。アプリの代わりに使用"
+        "hint": "読み取り専用。アプリの代わり"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "会社のサブドメイン",
@@ -1441,23 +1441,23 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "APIキー",
-        "hint": "閲覧専用ユーザーのアカウントメニュー > API Keys から。または下のアクセストークン"
+        "hint": "閲覧専用ユーザーのもの、または下のトークン"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuthアクセストークン",
-        "hint": "API キーの代わりに、BambooHR の OAuth アプリの Bearer トークン"
+        "hint": "APIキーの代わり"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "スコープ付きAPIトークン",
-        "hint": "id.atlassian.com > Security > API tokens で作るスコープ付き Bitbucket トークン。読み取りスコープのみ"
+        "hint": "読み取り専用。Security > API tokensから"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "アカウントID",
-        "hint": "32 文字。Cloudflare ダッシュボードで Ctrl+K を押して Copy account ID を選びます"
+        "hint": "Ctrl+K > Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "アカウントAPIトークン",
-        "hint": "読み取り専用。Manage account > Settings > Account settings > Access management > Account API tokensで取得します"
+        "hint": "読み取り専用。Manage account > Account API tokensから"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "APIアドレス",
@@ -1465,11 +1465,11 @@
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "Falcon コンソールの Support and resources > API clients and keys から"
+        "hint": "Support and resources > API clients and keys"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "読み取り専用スコープで API クライアントを作成したときに一度だけ表示されます"
+        "hint": "読み取りアクセスのみ"
       },
       "DATADOG_SITE": {
         "label": "サイト",
@@ -1481,15 +1481,15 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "アプリケーションキー",
-        "hint": "4つの読み取り権限を持つ、サービスアカウントのApplication Keyを使います。この欄ではサービスアクセストークンを使えません"
+        "hint": "サービスアクセストークンは使えません"
       },
       "DEEL_TOKEN_FILE": {
         "label": "組織APIトークン",
-        "hint": "Deel の Developer Center で Read-only プリセットを選んだ Organization トークン"
+        "hint": "Read-onlyプリセットで作成"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "読み取り専用トークン",
-        "hint": "dop_v1_ で始まります。カスタムの読み取りスコープで API > Tokens から"
+        "hint": "dop_v1_で始まります"
       },
       "FLEET_URL": {
         "label": "サーバーアドレス",
@@ -1497,7 +1497,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "チームID",
-        "hint": "Fleet 4のチーム番号です。Fleet 5では空欄のままにし、ユーザーのアクセスを対象のフリートに限定します。"
+        "hint": "Fleet 4のみ。空欄ならユーザーに見えるものをすべて読み取ります"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "APIトークン",
@@ -1513,35 +1513,35 @@
       },
       "TAILSCALE_TAILNET": {
         "label": "Tailnet ID",
-        "hint": "Tailscaleの Settings > General からTailnet IDをコピーしてください"
+        "hint": "Settings > General > Tailnet ID"
       },
       "SENTRY_URL": {
         "label": "Sentry のアドレス",
-        "hint": "sentry.io の場合は空欄。セルフホストの場合は https://sentry.example.com のように入力"
+        "hint": "sentry.ioの場合は空欄、それ以外は自社サーバーのアドレス"
       },
       "SENTRY_ORGANIZATION": {
         "label": "組織スラッグ",
-        "hint": "Sentry のアドレスにある名前。example.sentry.io なら example"
+        "hint": "example.sentry.ioの「example」など"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "認証トークン",
-        "hint": "Settings > Custom Integrations から。Member を Read にした内部インテグレーション"
+        "hint": "Member: Readのみ"
       },
       "TERRAFORM_URL": {
         "label": "Terraformのアドレス",
-        "hint": "app.terraform.ioの場合は空欄。ヨーロッパは https://app.eu.terraform.io、または自社のTerraform Enterpriseのアドレス"
+        "hint": "app.terraform.ioの場合は空欄、それ以外はそのhttpsアドレス"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "組織名",
-        "hint": "Terraformのアドレスで /app/ の後の部分。app.terraform.io/app/example なら example"
+        "hint": "app.terraform.io/app/exampleの「example」など"
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "チームAPIトークン",
-        "hint": "読み取り専用のチームのもの。runsはRead、variablesとstateはNo access"
+        "hint": "読み取り専用のチームのもの"
       },
       "TERRAFORM_CA_FILE": {
         "label": "プライベート認証局",
-        "hint": "PEM証明書。公的な認証局の署名がないTerraform Enterpriseサーバーの場合のみ"
+        "hint": "PEM。プライベート認証局の場合のみ"
       },
       "NOTION_NAME": {
         "label": "Notion ワークスペース名",
@@ -1549,23 +1549,23 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "インテグレーショントークン",
-        "hint": "User information with email addressesを選択してから、ConfigurationのAPIトークンをコピーします。"
+        "hint": "User information with email addressesのみ"
       },
       "CONFLUENCE_SITE": {
         "label": "サイト",
-        "hint": "Confluence のアドレスの先頭部分です。example.atlassian.net なら example。アドレスを貼り付けても構いません。"
+        "hint": "example.atlassian.netの「example」など"
       },
       "CONFLUENCE_EMAIL": {
         "label": "アカウントのメール",
-        "hint": "API トークンが属する Atlassian アカウントのもの"
+        "hint": "トークンの所有者のもの"
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API トークン",
-        "hint": "id.atlassian.com > Security > API tokens の従来のトークン。すべてのスペースを閲覧できるアカウントのもの"
+        "hint": "すべてのスペースを閲覧できるアカウントの従来のトークン"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "サブドメイン",
-        "hint": "zendesk.com アドレスの先頭部分（例: example）"
+        "hint": "example.zendesk.comの「example」など"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "OAuthクライアントID",
@@ -1577,7 +1577,7 @@
       },
       "ZENDESK_EMAIL": {
         "label": "管理者のメール",
-        "hint": "既存のトークンを所有する管理者のメールアドレス"
+        "hint": "トークンの所有者のもの"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API トークン",
@@ -1585,11 +1585,11 @@
       },
       "GITHUB_APP_ID": {
         "label": "アプリID",
-        "hint": "GitHub の App 設定ページの About の下"
+        "hint": "App settings > About > App ID"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "インストールID",
-        "hint": "App のインストールページのアドレス末尾の数字"
+        "hint": "/installations/12345678の「12345678」など"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
@@ -1597,39 +1597,39 @@
       },
       "GITHUB_URL": {
         "label": "GitHub のアドレス",
-        "hint": "github.com の場合は空欄。GitHub Enterprise の場合は https://github.example.com や https://example.ghe.com のように入力"
+        "hint": "github.comの場合は空欄、それ以外はhttps://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "認証局",
-        "hint": "GitHub の証明書を自社の認証局が署名している場合のみ：その認証局の PEM 証明書"
+        "hint": "PEM。プライベート認証局の場合のみ"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "アクセストークン",
-        "hint": "read_apiだけを使います。グループまたはプロジェクトの場合はSettings > Access tokensに進みます。個人用トークンの場合はGenerate tokenでLegacy tokenを選びます"
+        "hint": "read_apiのみ"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "組織ID",
-        "hint": "数字。gcloud organizations listで確認できます。これかプロジェクトのどちらか一方を入力します"
+        "hint": "数値。これかプロジェクトのどちらか一方"
       },
       "GCP_PROJECTS": {
         "label": "プロジェクト",
-        "hint": "プロジェクトID（名前ではありません）をカンマ区切りで。gcloud projects listで確認できます。これか組織IDのどちらか一方を入力します"
+        "hint": "IDをカンマ区切りで。これか組織IDのどちらか一方"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "サービスアカウントキー",
-        "hint": "上のコマンドでダウンロードしたkey.jsonを選ぶか、内容をすべて貼り付けます"
+        "hint": "ダウンロードしたkey.jsonを選択するか、内容を貼り付けます"
       },
       "GOOGLE_CUSTOMER": {
         "label": "顧客ID",
-        "hint": "Google管理コンソール > Account > Account settings > Profile。例: C01234567（my_customerではありません）"
+        "hint": "「C01234567」など。my_customerは使えません"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuthクライアントID",
-        "hint": "Google Auth Platform > Clients: 上のリダイレクトアドレスを登録した、種類がWeb applicationのクライアント"
+        "hint": "Google Auth Platform > Clients"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット",
-        "hint": "OAuthクライアントの作成時にクライアントIDとともに表示されます"
+        "hint": "作成時に一度だけ表示されます"
       },
       "JAMF_PRO_URL": {
         "label": "サーバーアドレス",
@@ -1637,11 +1637,11 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "APIクライアントID",
-        "hint": "Jamf ProでSettings > System > API Roles and Clients > API Clientsを開きます"
+        "hint": "System > API Roles and Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "APIクライアントシークレット",
-        "hint": "クライアントシークレットの生成時に表示されます。ロールには読み取り権限のみを付与してください"
+        "hint": "読み取りアクセスのみ"
       },
       "JIRA_CLOUD_ID": {
         "label": "クラウドID",
@@ -1649,19 +1649,19 @@
       },
       "JIRA_TOKEN_FILE": {
         "label": "APIトークンまたはOAuthアクセストークン",
-        "hint": "スコープ付きのAtlassian APIトークン、またはOAuth 2.0（3LO）アクセストークン"
+        "hint": "スコープ付きトークン、またはOAuth 2.0 (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "アカウントのメールアドレス",
-        "hint": "スコープ付きAPIトークンでは必須です。トークン所有者のメールアドレスを入力します。OAuth 2.0では空欄のままにします"
+        "hint": "トークンの所有者のもの。OAuth 2.0の場合は空欄"
       },
       "JIRA_SITE_URL": {
         "label": "サイトアドレス",
-        "hint": "表示専用です。例: https://example.atlassian.net（パス、クエリ、フラグメントは付けません）"
+        "hint": "表示用のみ：https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "管理者APIキー",
-        "hint": "JumpCloud Admin Portal のアカウントメニュー > My API Key から"
+        "hint": "Account menu > My API Key"
       },
       "JUMPCLOUD_REGION": {
         "label": "リージョン",
@@ -1669,11 +1669,11 @@
       },
       "KANDJI_URL": {
         "label": "APIアドレス",
-        "hint": "Settings > Access にある組織の API URL（例: https://example.api.kandji.io）"
+        "hint": "「https://example.api.kandji.io」など"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "APIトークン",
-        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault、必要に応じて Application firewall のみ"
+        "hint": "読み取り専用。Settings > Access > API Tokenから"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting APIのアドレス",
@@ -1681,7 +1681,7 @@
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Reporting APIキー",
-        "hint": "KnowBe4 の Account Settings > Account Integrations > API > Reporting API から"
+        "hint": "Account Integrations > API > Reporting API"
       },
       "LINEAR_ORGANIZATION": {
         "label": "組織",
@@ -1689,27 +1689,27 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuthクライアントID",
-        "hint": "Linear の OAuth アプリを使う場合のみ。クライアントシークレットと一緒に。APIキーを使う場合は空のまま"
+        "hint": "APIキーを使う場合は空欄"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット",
-        "hint": "Client credentials を有効にし、read スコープのみを持つ Linear OAuth アプリのもの"
+        "hint": "Client credentialsを有効にし、readスコープのみ"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "APIキー",
-        "hint": "Linear の Settings > Account > Security & Access から、Read のみで作成。または read スコープの OAuth アクセストークン"
+        "hint": "Read onlyで作成、またはOAuthアクセストークン"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "テナントID",
-        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "Certificates & secretsのシークレットのValue（IDではありません）、または下の証明書"
+        "hint": "シークレットのValue、または下の証明書"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1717,15 +1717,15 @@
       },
       "ENTRA_TENANT_ID": {
         "label": "テナントID",
-        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "ENTRA_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "Certificates & secretsのシークレットのValue（IDではありません）、または下の証明書"
+        "hint": "シークレットのValue、または下の証明書"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1733,15 +1733,15 @@
       },
       "INTUNE_TENANT_ID": {
         "label": "テナントID",
-        "hint": "Microsoft Entra のアプリ登録の［概要］ページにあるディレクトリ (テナント) ID"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "INTUNE_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "同じ［概要］ページにあるアプリケーション (クライアント) ID"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "Certificates & secretsのシークレットのValue（IDではありません）、または下の証明書"
+        "hint": "シークレットのValue、または下の証明書"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "クライアント証明書",
@@ -1753,19 +1753,19 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "サービスアカウントのクライアントID",
-        "hint": "サービスアカウントのもの。Atlas の Identity & Access > Applications から"
+        "hint": "Identity & Access > Applications"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "サービスアカウントのシークレット",
-        "hint": "サービスアカウント作成時に一度だけ表示されます。Organization Read Only を付与してください"
+        "hint": "Organization Read Onlyのみ"
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "チームのスラッグ",
-        "hint": "チームの app.netlify.com アドレスで /teams/ の後に続く名前"
+        "hint": "app.netlify.com/teams/exampleの「example」など"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "個人アクセストークン",
-        "hint": "Netlify の User settings > Applications > Personal access tokens から"
+        "hint": "Applications > Personal access tokens"
       },
       "OKTA_ORG_URL": {
         "label": "組織のアドレス",
@@ -1773,23 +1773,23 @@
       },
       "OKTA_CLIENT_ID": {
         "label": "サービスアプリのクライアントID",
-        "hint": "Okta Admin Console の API Services アプリの General タブ"
+        "hint": "General > Client Credentials > Client ID"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
-        "hint": "PEM秘密鍵: Oktaが生成した鍵（表示は一度だけ）、または独自のRSAかP-256の鍵"
+        "hint": "PEM。Oktaが生成したもの、または自分のRSA/P-256キー"
       },
       "OKTA_KEY_ID": {
         "label": "キーID",
-        "hint": "アプリに複数のキーがある場合に必要です"
+        "hint": "アプリに複数のキーがある場合のみ"
       },
       "PAGERDUTY_REGION": {
         "label": "リージョン",
-        "hint": "us。PagerDuty のアドレスが .eu.pagerduty.com で終わる場合は eu"
+        "hint": "us。.eu.pagerduty.comのアドレスはeu"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "読み取り専用APIキー",
-        "hint": "Integrations > Developer Tools > API Access Keysの読み取り専用キー、または下のOAuthアプリを使います"
+        "hint": "読み取り専用、または下のOAuthアプリ"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "サブドメイン",
@@ -1797,7 +1797,7 @@
       },
       "PAGERDUTY_CLIENT_ID": {
         "label": "OAuthクライアントID",
-        "hint": "PagerDuty の Integrations > App Registration にあるプライベート OAuth アプリのもの"
+        "hint": "Integrations > App Registration"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット",
@@ -1805,11 +1805,11 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "プラットフォーム",
-        "hint": "登録メールに記載されたプラットフォームのURLを確認します。qualysguard.qualys.comならUS1、qualysguard.qualys.euならEU1を入力します。"
+        "hint": "US1、EU1、またはプラットフォームのURL"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "ユーザー名",
-        "hint": "Reader ロールと API アクセスを持つ専用の Qualys ユーザーのもの"
+        "hint": "ReaderロールとAPIアクセスが必要"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
         "label": "パスワード",
@@ -1817,27 +1817,27 @@
       },
       "RENDER_TOKEN_FILE": {
         "label": "APIキー",
-        "hint": "Render Dashboard の Account Settings > API Keys から"
+        "hint": "Account Settings > API Keys"
       },
       "RENDER_ORG_ID": {
         "label": "組織ID",
-        "hint": "Render 組織の ID。監査ログキーと一緒の場合のみ"
+        "hint": "監査ログキーを使う場合のみ"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "監査ログAPIキー",
-        "hint": "Organization Settings > Audit Logs > Audit Log API Keys から。Scale または Enterprise プラン"
+        "hint": "Audit Logs > Audit Log API Keys"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "APIトークン",
-        "hint": "Rippling の Developer > API credentials > New API token から。在籍し続けるアカウントを所有者にします"
+        "hint": "在籍し続けるアカウントが所有するもの"
       },
       "SLACK_TEAM_ID": {
         "label": "チームID",
-        "hint": "app.slack.com/client/… の T で始まる部分。Enterprise 組織では E"
+        "hint": "Tで始まります。Enterpriseの場合はE"
       },
       "SLACK_CLIENT_ID": {
         "label": "アプリのクライアントID",
-        "hint": "アプリの Basic Information > App Credentials から。クライアントシークレットと一緒に。または下にトークン"
+        "hint": "クライアントシークレットと一緒に、または下のトークン"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "アプリのクライアントシークレット",
@@ -1845,15 +1845,15 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "ユーザーOAuthトークン",
-        "hint": "OAuth & Permissions > OAuth Tokens。xoxp-で始まるユーザートークンを使います"
+        "hint": "xoxp-で始まります"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "アカウント識別子",
-        "hint": "SnowsightのアカウントセレクターでView account detailsを選び、myorg-myaccountのような識別子をコピーします"
+        "hint": "「myorg-myaccount」など"
       },
       "SNOWFLAKE_USER": {
         "label": "ユーザー",
-        "hint": "キーペアでサインインするサービスユーザー。例: OPEN_COMPLIANCE_SVC"
+        "hint": "「OPEN_COMPLIANCE_SVC」など"
       },
       "SNOWFLAKE_ROLE": {
         "label": "ロール",
@@ -1861,7 +1861,7 @@
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "ウェアハウス",
-        "hint": "そのロールが使用できるウェアハウス。例: COMPUTE_WH"
+        "hint": "「COMPUTE_WH」など"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
@@ -1873,31 +1873,31 @@
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "サービスアカウントトークン",
-        "hint": "Snyk のグループまたは組織の設定にある、読み取り専用ロールのサービスアカウントのもの"
+        "hint": "読み取りアクセスのみ"
       },
       "SNYK_ORG_ID": {
         "label": "組織ID",
-        "hint": "組織の Settings > General から。空欄ならトークンが届くすべての組織を読みます"
+        "hint": "空欄ならトークンが届くすべての組織を読み取ります"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "APIクライアントID",
-        "hint": "Sophos Fusion AdminでGlobal Settings > Access Control > API Credentialsを開きます"
+        "hint": "Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "APIクライアントシークレット",
-        "hint": "Service Principal Read-Only ロールで資格情報を追加したときに表示されます"
+        "hint": "Service Principal Read-Onlyのみ"
       },
       "SUPABASE_ORG_SLUG": {
         "label": "組織のスラッグ",
-        "hint": "組織の Supabase ダッシュボードのアドレスで /org/ の後に続く名前"
+        "hint": "/org/exampleの「example」など"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "スコープ付きアクセストークン",
-        "hint": "読み取り専用。sbp_fcで始まります。Account Settings > Access Tokensで取得します"
+        "hint": "sbp_fcで始まります"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "アクセスキー",
-        "hint": "Tenable VMでユーザーメニュー > My Profile > API Keysを開きます"
+        "hint": "My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "シークレットキー",
@@ -1909,19 +1909,19 @@
       },
       "VERCEL_TEAM_ID": {
         "label": "チームID",
-        "hint": "team_ で始まります。Vercel の Team Settings > General から"
+        "hint": "team_で始まります"
       },
       "VERCEL_TOKEN_FILE": {
         "label": "チームアクセストークン",
-        "hint": "Vercel の Account Settings > Tokens から。そのチームにスコープを限定します"
+        "hint": "Account Settings > Tokens"
       },
       "AUTH0_DOMAIN": {
         "label": "テナントのドメイン",
-        "hint": "アプリのSettingsタブにあるDomain。例: example.eu.auth0.com。カスタムドメインは不可"
+        "hint": "「example.eu.auth0.com」など。カスタムドメインは使えません"
       },
       "AUTH0_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "Machine to Machineアプリの同じSettingsタブにあります"
+        "hint": "Applications > Settings > Client ID"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1929,11 +1929,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "Marketplace > Connected Integrations のカスタム連携から取得"
+        "hint": "Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
-        "hint": "Employeesの読み取りアクセスを持つカスタム連携のAPIシークレット"
+        "hint": "Employees: Readのみ"
       },
       "HIBOB_SERVICE_USER_ID": {
         "label": "サービスユーザーID",
@@ -1945,7 +1945,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHogのアドレス",
-        "hint": "US Cloudの場合は空欄のままにします。EU Cloudの場合は https://eu.posthog.com、またはご自身の公開HTTPSオリジンを入力してください。アドレスを変更した場合はキーを再入力してください。"
+        "hint": "US Cloudの場合は空欄、それ以外はhttps://eu.posthog.comまたは自社サーバー"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "組織のUUID",
@@ -1957,7 +1957,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "個人APIキー",
-        "hint": "組織、組織メンバー、プロジェクト、アクセス制御の読み取りアクセスのみ"
+        "hint": "読み取りアクセスのみ"
       },
       "OCI_TENANCY": {
         "label": "テナンシーのOCID",
@@ -1985,7 +1985,7 @@
       },
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Admin APIキー",
-        "hint": "Claude ConsoleのAdmin APIキーは組織全体を変更できます。このコネクタはGETリクエストのみを送信します。"
+        "hint": "書き込みも可能ですが、Open Complianceは読み取りのみ行います"
       },
       "OPENAI_ORGANIZATION": {
         "label": "組織ID",
@@ -1993,15 +1993,15 @@
       },
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "管理キー",
-        "hint": "読み取りアクセスのみを持つAPI Platformの組織管理キー"
+        "hint": "読み取りアクセスのみ"
       },
       "CLERK_INSTANCE_ID": {
         "label": "インスタンスID",
-        "hint": "GET /v1/instance が返す ins_ で始まるID。"
+        "hint": "ins_で始まります"
       },
       "CLERK_SECRET_KEY_FILE": {
         "label": "シークレットキー",
-        "hint": "Clerkには読み取り専用のインスタンスキーがありません。シークレットキーでは書き込みも可能です。Open ComplianceはGETリクエストのみを送信します。"
+        "hint": "書き込みも可能ですが、Open Complianceは読み取りのみ行います"
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "ワークプレイス ID",
@@ -2009,19 +2009,19 @@
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Audit トークン",
-        "hint": "dp.audit. で始まります。読み取り専用で、シークレットを見ることも何かを変更することもできません。"
+        "hint": "dp.auditで始まります"
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "サービスアカウントトークン",
-        "hint": "dp.sa. で始まります。トークンのテスト専用です。ロールには View Service Accounts と View Service Account API Tokens だけが必要です。"
+        "hint": "dp.saで始まります。トークンのテスト専用"
       },
       "HETZNER_PROJECT": {
         "label": "プロジェクト名",
-        "hint": "Hetzner Console に表示される名前です。Hetzner からは送られてこないため、結果にはここで入力した名前を使います。"
+        "hint": "結果にはここで入力した名前を使います"
       },
       "HETZNER_TOKEN_FILE": {
         "label": "API トークン",
-        "hint": "このプロジェクトの Security、API tokens で、Read 権限で作成します。"
+        "hint": "読み取り専用。Security > API tokensから"
       },
       "HETZNER_PROJECT_2": {
         "label": "プロジェクト 2 の名前"
@@ -2053,7 +2053,7 @@
       },
       "KUBERNETES_URL": {
         "label": "APIサーバー",
-        "hint": "DNS名と任意のポートを含むHTTPSアドレス"
+        "hint": "DNS名を使ったHTTPSアドレス。ポートは省略可"
       },
       "KUBERNETES_CA_FILE": {
         "label": "クラスターのCA",
@@ -2061,15 +2061,15 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccountのトークン",
-        "hint": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingの一覧だけを許可するClusterRoleに紐付いたもの"
+        "hint": "読み取りアクセスのみ"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuthクライアントID",
-        "hint": "Settings > Trust credentials > Credential > OAuthで作成します"
+        "hint": "Settings > Trust credentials > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuthクライアントシークレット",
-        "hint": "表示は一度だけです。Devices: CoreのReadだけを付与します"
+        "hint": "Devices: Core, Readのみ"
       }
     },
     "frameworkCount": "{{name}} {{number}}件",
@@ -2232,23 +2232,23 @@
         "added": "アカウントを追加しました。次回の実行で取得します。",
         "addedAndScheduled": "アカウントを追加しました。スケジュールが有効になりました: {{interval}}。",
         "alreadyConnected": "このアカウントはすでに接続されています。",
-        "externalIdHint": "ロールの信頼ポリシーに設定した外部IDです。再表示されません。",
+        "externalIdHint": "ロールの信頼ポリシーの値。再表示されません",
         "externalIdInvalid": "ロールの信頼ポリシーに設定した外部IDを入力してください。",
         "failedIn": "不合格のアカウント：{{names}}",
         "limit": "取得できるアカウント数の上限に達しています。追加するには、いずれかを削除してください。",
         "name": "名前",
-        "nameHint": "チェックと証拠では、アカウントをこの名前で表示します（例：Production）。",
+        "nameHint": "「Production」など。チェックと証跡に表示されます",
         "nameInvalid": "{{limit}}文字以内で名前を入力してください。",
         "nameTaken": "この名前は別のアカウントで使用されています。",
         "partly": "アカウントの一部を取得できませんでした",
-        "regionsHint": "カンマ区切りで入力します（例：eu-west-1, us-east-1）。空欄の場合は、アカウントで有効なすべてのリージョンを取得します。",
+        "regionsHint": "「eu-west-1, us-east-1」など。空欄の場合は有効な全リージョンを読み取ります",
         "regionsInvalid": "eu-west-1のようなリージョンをカンマ区切りで入力してください。",
         "remove": "アカウントを削除",
         "removeFailed": "アカウントを削除できませんでした。もう一度お試しください。",
-        "removeHint": "以後の実行ではこのアカウントを取得せず、最新の結果も集計に含めません。記録済みの証拠と履歴は残ります。",
+        "removeHint": "このアカウントは読み取られなくなり、結果も集計されなくなります。証跡と履歴は残ります。",
         "removeTitle": "{{name}}を削除しますか？",
         "removed": "アカウントを削除しました",
-        "roleHint": "最初のアカウントのロールと同じIDを信頼するロールを指定してください。",
+        "roleHint": "最初のアカウントのロールと同じIDを信頼している必要があります",
         "roleInvalid": "ロールのARNを入力してください（例：{{example}}）。",
         "roleRefused": "ロールを引き受けられませんでした。信頼するプリンシパルと外部IDを確認し、もう一度お試しください。",
         "status": "ステータス",
@@ -2273,9 +2273,9 @@
           "alreadyAdded": "追加済み",
           "inactive": "AWSで有効ではありません",
           "roleName": "ロール名",
-          "roleNameHint": "選択したすべてのアカウントに、この名前の読み取り専用ロールが必要です。最初のアカウントのロールと同じIDを信頼している必要があります。",
+          "roleNameHint": "選択した各アカウントにあり、最初のロールのIDを信頼する読み取り専用ロール",
           "roleNameInvalid": "ロールの名前を入力してください（例：{{example}}）。",
-          "externalIdHint": "ロールの信頼ポリシーに設定した外部IDです。空欄の場合は、この接続の外部IDを使用します。再表示されません。",
+          "externalIdHint": "ロールの信頼ポリシーの値。空欄の場合はこの接続の値を使います。再表示されません。",
           "full": "ワークスペースに追加できるアカウントは{{limit}}件までです",
           "fullHint": "別のアカウントを追加するには、いずれかを削除してください。",
           "noneLeft": "追加できるアカウントはほかにありません",
@@ -2313,29 +2313,26 @@
       "awsIsDisconnected2": "AWSは切断されています。",
       "awsPermissions": "AWSの権限",
       "checkTheTrustedPrincipalTheExternalIDAnd": "信頼するプリンシパル、外部ID、認証情報の有効期限を確認し、再度検証してください。原因はワークスペース設定に表示されます。",
-      "connectTheAWSOrganizationsManagementAccountOrA": "選択したリージョンのIdentity Centerの情報を読み取るには、AWS Organizationsの管理アカウントか委任管理者アカウントを接続してください。",
+      "connectTheAWSOrganizationsManagementAccountOrA": "組織の管理アカウントまたは委任管理者アカウントが必要です",
       "couldNotLoadTheAWSAccount": "AWSアカウントを読み込めませんでした",
       "daysAfterAnEndDateBeforeAnEnabled": "退職日の後もアカウントが有効な場合に、不合格とするまでの猶予日数です。",
       "disconnectAWS": "AWSを切断しますか？",
       "everyRegionEnabledForTheAccount": "アカウントで有効なすべてのリージョン",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "オープンソースのAWSスキャナーProwlerからAWSのセキュリティスキャンレポートをインポートできます。",
       "leaverGraceDays": "退職者の猶予日数",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "既定の読み取り専用ロール（<code>SecurityAudit</code>と<code>OpenComplianceBackupRestoreReadOnly</code>）に任意で追加できます。<code>ssm:GetParameter</code>と<code>logs:FilterLogEvents</code>は、SSMパラメータ値とCloudWatchログイベントの本文を読み取るため、既定のロールから除外されています。ISM-1660のCloudWatchアプリケーション制御ログのテストを有効にする場合のみ、この範囲を限定したインラインポリシー（<policy/>）を<role/>にアタッチしてください。",
       "loggingSetup": "<region/>、<account/>、<parameter/>（<code>parameter/</code>の直後にある先頭の<code>/</code>は省略）、<log/>を実際のリソースの値に置き換え、テストの設定ページで<code>cw_app_control_parameter</code>と<code>cw_app_control_event_window_hours</code>を設定してください。",
       "longestAllowedSessionLength1To12Hours": "許可するセッションの最長時間です（1～12時間）。",
       "maximumSessionDuration": "最大セッション時間",
-      "mfaHelp": "AWSのAPIではIdentity CenterのMFA情報を取得できません。フェデレーションを使用している場合は<okta/>、<entra/>、<google/>のいずれかでMFAを確認するか、<evidence>コンソールの証拠を手動でアップロード</evidence>してください。",
+      "mfaHelp": "Identity CenterのMFAは読み取りません。<okta/>、<entra/>、<google/>で確認するか、<evidence>証跡をアップロード</evidence>してください。",
       "missingPermissions_one": "権限が{{amount}}件不足しています",
       "missingPermissions_other": "権限が{{amount}}件不足しています",
       "noAWSRegionIsSet": "AWSリージョンが未設定です",
-      "noNewRunStartsIncludingScheduledRunsEvery": "定期実行を含む新たな実行を停止します。過去の実行、チェック、受領証はすべて引き続き閲覧・エクスポートできます。後で「コネクタ」から再接続できます。",
-      "notCheckedUntilTheirSettingsAreConfiguredOn": "テストの設定ページで設定を行うまでチェックしません。",
+      "notCheckedUntilTheirSettingsAreConfiguredOn": "テストの設定を入力すると確認されます",
       "notCheckedYet": "{{v0}}は未チェックです",
       "notRead": "未取得：",
       "nothingWasReadGrantTheRoleEc2DescribeRegions": "何も取得できませんでした。ロールにec2:DescribeRegionsを付与するか、OPEN_COMPLIANCE_AWS_REGIONSを設定してから再度検証してください。",
-      "openComplianceAssumesAReadOnlyRoleIn": "Open Complianceは実行のたびにこのアカウントの読み取り専用ロールを引き受け、他のアカウントは拒否します。",
       "openISM1660CloudWatchLoggingSettings": "ISM-1660のCloudWatchログ設定を開く",
       "openProwlerScans": "Prowlerのスキャンを開く",
       "optInAWSPermissions": "任意で追加するAWSの権限",
@@ -2353,14 +2350,13 @@
       "theRoleBelongsToAnotherAWSAccountThan": "このロールはOPEN_COMPLIANCE_AWS_ACCOUNT_IDとは異なるAWSアカウントに属します。何も取得していません。",
       "theRoleCouldNotBeAssumed": "ロールを引き受けられませんでした",
       "theServerSOwnCredentials": "サーバー自体の認証情報",
-      "theTestsThatNeedRecordInsufficientEvidenceUntil": "ロールに{{v0}}を付与するまで、これらの権限が必要なテストは証拠不足と記録されます。",
+      "theTestsThatNeedRecordInsufficientEvidenceUntil": "ロールに{{v0}}が付くまで、該当するテストは判定できません。",
       "tryAgainWorkspaceSettingsNamesTheReason": "もう一度お試しください。原因はワークスペース設定に表示されます。",
       "usersAllowedToHoldAdministratorPermissionSets": "管理者権限セットの保持を許可するユーザーです。",
       "verifiedRegions": "検証済みのリージョン",
       "policyText": "ポリシーの本文"
     },
     "azure": {
-      "aReadOnlyIdentityReadsEachConfiguredSubscription": "設定済みの各サブスクリプションを読み取り専用のIDで読み取ります。Open ComplianceはAzureトークンを保存しません。",
       "aRunIsAlreadyInProgressOrThe": "すでに実行中か、コネクタが切断されています。",
       "azureCLILogin": "Azure CLIへのログイン",
       "azureConnectionActions": "Azure接続の操作",
@@ -2376,7 +2372,6 @@
       "couldNotLoadTheAzureConnection": "Azureの接続情報を読み込めませんでした",
       "credentialAccepted": "認証情報が受理されました",
       "disconnectAzure": "Azureを切断しますか？",
-      "eachTestSLatestResultPerSubscriptionA": "サブスクリプションごとの各テストの最新結果です。読み取れなかったサブスクリプションのテストは証拠不足となります。",
       "inAnotherTenantSoItIsNotRead": "別のテナントのため読み取り対象外",
       "itsPermissionsCouldNotBeReadSoThey": "権限を読み取れなかったため、比較していません。",
       "missing": "不足している権限：{{v0}}",
@@ -2569,7 +2564,6 @@
       "theRepositoryOrConnectionWasNotFoundIn": "このワークスペースにリポジトリまたは接続が見つかりませんでした。",
       "theRunStoppedBeforeReadingTheFullOrganisation": "組織全体を読み取る前に実行が停止しました。しばらくしてからもう一度実行してください。",
       "theRunStoppedBeforeReadingTheFullOrganisation2": "組織全体を読み取る前に実行が停止しました。収集を続けるには、もう一度実行してください。",
-      "theSealedCredentialIsWipedAndScheduledRuns": "暗号化された認証情報が消去され、定期実行が停止します。過去の実行、チェック、受領証はすべて引き続き閲覧・エクスポートできます。後で再接続できます。",
       "theServerCouldNotReadTheConfiguredAzure": "サーバーで設定済みのAzure DevOps認証情報ファイルを読み取れませんでした。",
       "thisRepositoryWasNotFoundInTheWorkspace": "このワークスペースにこのリポジトリが見つかりませんでした。",
       "thisWorkspaceIsAlreadyConnectedToOrganisationDisconnect": "このワークスペースは組織{{v0}}に接続済みです。{{v1}}に接続する前に切断してください。",
@@ -2802,7 +2796,6 @@
       "theServerAPITokenFileCouldNotBe": "サーバーのAPIトークンファイルを読み取れないか、有効なスコープ付きAPIトークンが含まれていません。",
       "theServerAPITokenIsMissingOneOf": "サーバーのAPIトークンに必要なBitbucket Cloudのスコープが不足しています。",
       "theServiceWasUnreachableOrDidNotReturn": "サービスに接続できなかったか、完全な応答が返されませんでした。もう一度実行してください。",
-      "theStoredAPITokenIsWipedAndScheduled": "保存済みのAPIトークンが消去され、定期実行が直ちに停止します。過去の実行、チェック、受領証はすべて引き続き閲覧・エクスポートできます。収集を再開するには、ここで再接続してください。",
       "title": "タイトル",
       "undecided": "{{v0}}が未決定",
       "uploadedEvidenceDocument": "アップロード済みの証拠文書",
@@ -3174,7 +3167,9 @@
       "someTestSettingsAreNotSet": "未設定のテスト設定があります。",
       "notEverythingWasRead": "直近の実行ではすべてを読み取れませんでした。",
       "notEverythingWasReadRunAgain": "すべては読み取れていません。再実行してください。",
-      "notEverythingWasReadRunAgainLater": "すべては読み取れていません。後で再実行してください。"
+      "notEverythingWasReadRunAgainLater": "すべては読み取れていません。後で再実行してください。",
+      "disconnectDeletesKey": "実行が停止し、保存済みのキーは削除されます。以前の結果は残ります。",
+      "testsNeedTokenAccess": "トークンにこのアクセス権が付くまで、該当するテストは判定できません。"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "CrowdStrike Falconはすでに実行中です。",
@@ -3478,7 +3473,6 @@
       "collectionStoppedSoEvidenceFromAnotherTeamIs": "別のチームの証拠がこの接続に混在しないよう、収集を停止しました。アカウントを切り替えるにはDigitalOceanに再接続してください。",
       "connectDigitalOcean": "DigitalOceanに接続",
       "connectDigitalOceanBeforeVerifyingTheConnection": "接続を検証する前にDigitalOceanに接続してください。",
-      "connectVerifiesTheServerSCustomScopedRead": "接続時に、サーバー上の読み取り専用の個人用アクセストークン（カスタムスコープ付き）をDigitalOceanチームと照合し、セキュリティ態勢の自動テスト全32件を有効にします。",
       "connected": "接続済み",
       "couldNotLoadTheDigitalOceanConnection": "DigitalOceanの接続情報を読み込めませんでした",
       "digitaloceanAcceptedTheTokenButItLacksThe": "DigitalOceanがトークンを受理しましたが、account:readスコープがありません。account:readを付与し、もう一度お試しください。",
@@ -3537,8 +3531,6 @@
       "nothingWasReadTheTokenMayHaveExpired": "何も取得できませんでした。トークンが期限切れになったか取り消されたか、別のチームのものである可能性があります。トークンファイルを更新し、再接続してください。",
       "nothingWasReadTryRunningAgainConnectionHealth": "何も取得できませんでした。もう一度実行してください。DigitalOceanから応答があると接続状態が更新されます。",
       "onlyOperatorApprovedSSHPublicKeysAreRegistered": "運用担当者が承認したSSH公開鍵のみをチームに登録",
-      "openComplianceReadsDigitalOceanThroughACustomScoped": "Open Complianceはサーバーに保管されている読み取り専用の個人用アクセストークン（カスタムスコープ付き）を使ってDigitalOceanのデータを読み取ります。アカウントへの書き込みは行いません。",
-      "openComplianceReadsTheCustomScopedReadOnly": "Open Complianceはサーバーに保管されている読み取り専用の個人用アクセストークン（カスタムスコープ付き）を読み取り、チームのIDを検証します。",
       "plan": "プラン",
       "planSaved": "プランを保存しました",
       "productionDOKSClustersEnableHighAvailabilityControlPlane": "本番DOKSクラスターで高可用性コントロールプレーンとサージアップグレードを有効化",
@@ -3549,19 +3541,18 @@
       "resourcesTotal_one": "リソース{{amount}}件",
       "resourcesTotal_other": "リソース{{amount}}件",
       "savePlan": "プランを保存",
-      "selectCSPMBasicIfThisTeamSubscribesTo": "チームがDigitalOcean CSPM Basicのワークロード保護を契約している場合は、CSPM Basicを選択してください。有効になっていない有料アドオンは証拠不足となります。",
+      "selectCSPMBasicIfThisTeamSubscribesTo": "このチームが契約している場合のみCSPM Basicを選択してください。契約がないと、該当するテストは証拠不足になります",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "機密性の高いApp Platform環境変数を暗号化したSECRET変数として保存",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Spacesアクセスキーを運用担当者が定めた最長使用期間内にローテーション",
       "spacesAccessKeysAreScopedPerBucketRather": "Spacesアクセスキーに一律のfullaccessを付与せず、バケットごとにスコープを設定",
       "team": "チーム",
       "teamSSHPublicKeysUseApprovedModernKey": "チームのSSH公開鍵で承認済みの最新のアルゴリズムと鍵長を使用",
-      "testsThatNeedMissingCustomReadOnlyScopes": "個人用アクセストークンに「アクセス」に表示されたスコープが含まれるまで、不足しているカスタム読み取り専用スコープが必要なテストは証拠不足と記録されます。",
+      "testsThatNeedMissingCustomReadOnlyScopes": "「アクセス」にあるスコープがトークンに付くまで、該当するテストは判定できません。",
       "theConnectionSettingsWereRejectedCheckYourSelection": "接続設定が拒否されました。選択内容を確認し、もう一度お試しください。",
       "theDigitalOceanConnectionChangedDuringTheRunTry": "実行中にDigitalOceanの接続が変更されました。もう一度お試しください。",
       "theDigitalOceanConnectionCouldNotBeVerified": "DigitalOcean接続を検証できませんでした",
       "theDigitalOceanTestsCouldNotRun": "DigitalOceanのテストを実行できませんでした。",
       "thePersonalAccessTokenCouldNotBeRead": "個人用アクセストークンを読み取れませんでした",
-      "theSealedPersonalAccessTokenIsDeletedAnd": "暗号化された個人用アクセストークンが削除され、定期実行が停止します。過去の実行、チェック、受領証は引き続き閲覧・エクスポートできます。後で再接続できます。",
       "theServerCouldNotReadTheDigitalOceanToken": "サーバーでDigitalOceanのトークンファイルを読み取れませんでした。OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILEを確認し、もう一度お試しください。",
       "theTokenLacksTheAccountReadScope": "トークンにaccount:readスコープがありません",
       "theTokenMayHaveExpiredOrBeenRevoked": "トークンが期限切れになったか取り消された可能性があります。OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILEを更新して再接続してください。",
@@ -3581,7 +3572,7 @@
       "addADomainFirst": "先にドメインを追加してください。",
       "addADomainToCheckItsPublicDNS": "公開DNSレコードをチェックするにはドメインを追加してください。認証情報は不要です。",
       "addDomain": "ドメインを追加",
-      "checksThatAnUnusedParkedDomainAllowsNo": "未使用（パーキング中）のドメインで、すべての送信元を不許可にし（SPF）、なりすましメールを拒否しているか（DMARC）をチェックします。",
+      "checksThatAnUnusedParkedDomainAllowsNo": "送信者を許可せず、なりすましメールを拒否することを確認します。",
       "chooseRunNowToReadEachListedDomain": "登録済みの各ドメインを読み取るには「今すぐ実行」を選択してください。",
       "dkimSelectorsYourDomainSignsMailWithSuch": "このドメインでメールの署名に使うDKIMセレクター（例：google、selector1）を、1行に1つずつ、またはカンマ区切りで入力します。",
       "dnssec": "DNSSEC：{{v0}}",
@@ -3623,7 +3614,7 @@
       "sendsMail": "メール送信あり",
       "signingKeyNames": "署名鍵名",
       "signingKeysDKIM": "署名鍵（DKIM）：{{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "前回の実行で一部の照会が失敗またはタイムアウトしました。以後の実行ですべてのレコードを読み取るまで、該当するチェックは証拠不足となります。",
+      "someLookupsOfTheLastRunFailedOr": "一部の照会に失敗しました。完全に実行されるまで、該当するチェックは証拠不十分となります。",
       "theChangeWasNotSavedTryAgain": "変更を保存できませんでした。もう一度お試しください。",
       "theDomainIsNoLongerCheckedResultsAlready": "このドメインはチェック対象から外れます。記録済みの結果は証拠として保持されます。",
       "theLatestResultsCouldNotBeLoaded": "最新結果を読み込めませんでした。",
@@ -4167,7 +4158,6 @@
       "theResponseFromGitLabCouldNotBeParsed": "GitLabの応答を解析できませんでした。再実行してください。",
       "theRunStoppedBeforeCatchingUpEveryWindow": "すべての期間の収集を終える前に停止しました。次回の実行時に続きから収集します。",
       "theRunStoppedBeforeReadingEveryProjectWait": "全プロジェクトの読み取りが完了する前に停止しました。少し待ってから再実行してください。",
-      "theSealedGitLabTokenIsDeletedAndScheduled": "暗号化済みのGitLabトークンを削除し、定期実行を停止します。過去の実行記録、チェック、受領証はすべて引き続き閲覧、エクスポートできます。後でこのページから再接続できます。",
       "theNewAddressNeedsItsOwnToken": "アドレスが変更されました。「接続を削除」を選び、新しいアドレス用のトークンでGitLabをもう一度設定してください。サーバーの環境でトークンファイルを指定している場合は、代わりにそのファイルに新しいトークンを書き込んでください。",
       "theServerCouldNotReadTheGitLabToken": "サーバーがGitLabトークンファイルを読み取れませんでした。サーバー管理者にファイルのパス、権限、トークンの書式の確認を依頼してください。",
       "theServerGitLabTokenMustHaveOnlyThe": "サーバーのGitLabトークンにはread_apiスコープのみを付与してください。",
@@ -4198,7 +4188,6 @@
       "wholeNumbersFromToWithFewestNoMore": "{{v0}}～{{v1}}の整数で、最小値が最大値以下になるように指定してください。"
     },
     "googleCloud": {
-      "aReadOnlyServiceAccountReadsEachProject": "読み取り専用サービスアカウントで各プロジェクトを読み取ります。「接続を検証」で、すべてのプロジェクトにテストに必要な権限が付与されているかを確認します。",
       "applicationDefaultCredentials": "アプリケーションのデフォルト認証情報",
       "connectionNotVerified": "接続未検証",
       "connectionVerified2": "接続検証済み",
@@ -4226,7 +4215,6 @@
       "projectsWithMissingAccess": "アクセス権が不足しているプロジェクト",
       "runNotStarted": "実行未開始",
       "scheduleDisabled2": "スケジュール無効",
-      "seeAccessBelowForEachProjectThatNeeds": "権限の付与が必要な各プロジェクトは下の「アクセス」で確認してください。",
       "serverHealth": "「<part0/>」でサーバー側の修正点を確認して再検証してください。",
       "serviceAccount": "サービスアカウント",
       "serviceAccount2": "サービスアカウント",
@@ -4267,7 +4255,8 @@
         "scopeRest": "組織内の全プロジェクト（除外対象を除く）",
         "notFound": "組織内に見つかりません",
         "permissionsGranted": "除外対象を除くすべてのプロジェクトで、テストに必要な権限がすべて付与されています。"
-      }
+      },
+      "seeAccessBelowForEachProjectThatNeeds": "下の「アクセス」に、各プロジェクトと不足している権限が表示されます。"
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Googleが読み取りを拒否しました。以下のスコープがすべて付与されていること、OAuthクライアントのGoogle CloudプロジェクトでAdmin SDK、Cloud Identity、Chrome Policy、Chrome ManagementのAPIが有効になっていること、特権管理者が同意したことを確認してください。その後、もう一度実行します。",
@@ -5143,10 +5132,8 @@
       "checkTheClientIDAndServerSecretFile": "クライアントIDとサーバーのシークレットファイルを確認してMongoDB Atlasに再接続し、もう一度検証してください。",
       "checkTheOrganizationIDClientIDAndThat": "組織IDとクライアントIDを確認し、サーバーのシークレットファイルが読み取り可能か確認してください。",
       "checkTheTargetOrganizationIDAndVerifyAgain": "対象の組織IDを確認し、もう一度検証してください。",
-      "checksThatCouldNotReadAllResourcesOr": "すべてのリソースまたは権限を読み取れなかったチェックは「証拠不足」と記録されました。",
       "clientID": "クライアントID",
       "clientIDCannotContainSpacesOrColons": "クライアントIDに空白やコロン（:）は使えません。",
-      "connectAMongoDBAtlasOrganizationUsingARead": "読み取り専用のOAuth 2.0サービスアカウントでMongoDB Atlasの組織に接続します。クライアントシークレットはサーバーのシークレットファイルに保持されます。",
       "connectMongoDBAtlas": "MongoDB Atlasに接続",
       "couldNotLoadTheMongoDBAtlasConnection": "MongoDB Atlasの接続を読み込めませんでした",
       "databaseUsersAvoidUnapprovedStaticSCRAMPasswordsAnd": "データベースユーザーが未承認の固定SCRAMパスワードを使わず、Atlas管理のX.509証明書の期限に余裕がある",
@@ -5162,7 +5149,7 @@
       "enterTheMongoDBAtlasOrganizationID": "MongoDB Atlasの組織IDを入力してください。",
       "everyMongoDBAtlasClusterRunsASupportedNon": "すべてのMongoDB Atlasクラスターがサポート期間内のMongoDBバージョンを使用している",
       "everyPersonRecordedAsHavingLeftHasBeen": "退職者として記録された全員がMongoDB Atlasから外されている",
-      "foundUnderOrganizationSettingsInAtlasLeaveEmpty": "AtlasのOrganization Settingsにあります。空欄にすると、サーバーの既定値（{{v0}}）を使用します。",
+      "foundUnderOrganizationSettingsInAtlasLeaveEmpty": "AtlasのOrganization Settingsにあります。空欄の場合は{{v0}}を使います",
       "mongodbAtlasAccess": "MongoDB Atlasへのアクセス",
       "mongodbAtlasConnected": "MongoDB Atlasに接続しました",
       "mongodbAtlasConnectionActions": "MongoDB Atlasの接続操作",
@@ -5200,7 +5187,6 @@
       "nothingWasReadRunAgainConnectionHealthUpdates": "何も読み取れませんでした。もう一度実行してください。MongoDB Atlasが応答すると接続状態が更新されます。",
       "nothingWasReadTheClientSecretMayHave": "何も読み取れませんでした。クライアントシークレットが期限切れになったか取り消された可能性があります。シークレットファイルを更新して再接続し、もう一度実行してください。",
       "oauth2ServiceAccountSecretsHaveBoundedValidityAnd": "OAuth2サービスアカウントのシークレットに有効期間と更新間隔の上限があり、従来のHTTP Digest APIキーが管理されている",
-      "openComplianceAuthenticatesThroughAStrictlyReadOnly": "Open Complianceは読み取り専用のOAuth 2.0サービスアカウントで認証し、MongoDB Atlasには一切書き込みません。",
       "organizationAtlasResourcePoliciesAreActiveAndReport": "組織のAtlas Resource Policiesが有効で、ポリシー違反のリソースの報告が0件である",
       "organizationEnforcesAtlasUISessionTimeoutsPublicPreview": "組織でAtlas UIのセッションタイムアウト（Public Preview）を必須にし、依頼していないMongoDB Supportのアクセスを制限し、セキュリティ連絡先を設定している",
       "organizationOwnerPrivilegesAreLimitedToApprovedPrincipals": "Organization Owner権限を上限内の承認済みプリンシパルに限定している",
@@ -5215,22 +5201,21 @@
       "securityRelevantMongoDBAtlasAlertsAreEnabledAnd": "セキュリティ関連のMongoDB Atlasアラートが有効で、未解決の重大なアラートに対応している",
       "serviceAccountClientID": "サービスアカウントのクライアントID",
       "serviceAccountClientID2": "サービスアカウントのクライアントID",
-      "the24CharacterOrganizationIDUnderOrganizationSettings": "MongoDB AtlasのOrganization Settingsにある24文字の組織IDです。",
+      "the24CharacterOrganizationIDUnderOrganizationSettings": "24文字。AtlasのOrganization Settingsにあります",
       "theConnectionChangedDuringTheRunTryRunning": "実行中に接続が変更されました。もう一度実行してください。",
       "theMongoDBAtlasConnectionCouldNotBeVerified": "MongoDB Atlasの接続を検証できませんでした",
       "theMongoDBAtlasTestsCouldNotRun": "MongoDB Atlasのテストを実行できませんでした。",
-      "theOAuth20ServiceAccountClientID": "OAuth 2.0サービスアカウントのクライアントIDです。空欄の場合、サーバーの既定値があれば使用します。",
+      "theOAuth20ServiceAccountClientID": "空欄の場合はサーバーのクライアントID（設定済みの場合）を使います",
       "theServiceAccountSecretCouldNotBeOpened": "サービスアカウントのシークレットを開けませんでした",
-      "theStoredServiceAccountConnectionIsDeletedAnd": "保存されたサービスアカウントの接続を削除し、定期実行を停止します。過去の実行、チェック、受領証は引き続き閲覧、エクスポートできます。後で再接続できます。",
       "thisAtlasTierDidNotAllowVerification": "このAtlasプランでは検証が許可されていません",
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "もう一度お試しください。サーバー設定の問題はワークスペース設定で確認できます。",
       "tryVerifyingAgainOnceMongoDBAtlasResponds": "MongoDB Atlasが応答したら、もう一度検証してください。",
       "use1To64LettersNumbersHyphensOr": "英数字、ハイフン、アンダースコアを使い、1～64文字で入力してください。",
-      "verifiesYourServerCredentialAndConnectsThisMongoDB": "サーバーの認証情報を検証し、このMongoDB Atlas組織に接続します。シークレットはサーバー上に保持されます。",
-      "waitAMomentAndVerifyAgain": "しばらくしてからもう一度検証してください。"
+      "waitAMomentAndVerifyAgain": "しばらくしてからもう一度検証してください。",
+      "checksThatCouldNotReadAllResourcesOr": "該当するテストは証拠不足と表示されます。"
     },
     "netlify": {
-      "checksThatNeedMissingRolePermissionsRecordInsufficient": "Team Ownerトークンが設定されるまで、不足しているロール権限が必要なチェックは「証拠不足」と記録されます。",
+      "checksThatNeedMissingRolePermissionsRecordInsufficient": "Team Ownerのトークンを使うまで、該当するテストは判定できません。",
       "everyActiveNetlifySiteEnforcesHTTPS": "有効な全NetlifyサイトでHTTPSを必須にしている",
       "everyNetlifyCustomDomainSiteHasAValid": "カスタムドメインを使う全Netlifyサイトに有効なTLS証明書がある",
       "netlifyBuildTimeSecretScanningIsNotDisabled": "Netlifyのビルド時のシークレットスキャンが無効になっていない",
@@ -5638,12 +5623,11 @@
       "apiKeyFilePath": "APIキーファイルのパス",
       "checkOutboundAccessToRenderAndVerifyAgain": "Renderへの送信アクセスを確認し、もう一度検証してください。",
       "configureTheOrganizationAuditLogAPIKeyFile": "組織IDを設定する前に、組織の監査ログ用APIキーを追加してください。",
-      "confirmTheReadOnlyRenderAPIKeyFile": "接続する前に、サーバーにRenderの読み取り専用APIキーファイルが設定され、読み取り可能なことを確認してください。",
+      "confirmTheReadOnlyRenderAPIKeyFile": "サーバーにファイルがあり、読み取れることを確認してください。",
       "confirmTheWorkspacePlanInRenderOrUpdate": "Renderでワークスペースのプランを確認するか、接続設定を更新してください。",
       "connectRender": "Renderに接続",
       "connectRenderAgainBeforeVerifyingTheConnection": "接続を検証する前にRenderに再接続してください。",
       "connectRenderBeforeVerifyingTheConnection": "接続を検証する前にRenderに接続してください。",
-      "connectVerifiesTheServerSReadOnlyRender": "接続時にサーバー上のRenderの読み取り専用APIキーを検証し、証拠を収集するRenderワークスペースを選択します。",
       "couldNotLoadTheRenderConnection": "Renderの接続を読み込めませんでした",
       "designatedInternalOrRestrictedRenderWebServicesAnd": "社内用またはアクセス制限対象に指定されたRenderのWebサービスと静的サイトで受信IP許可リストを適用している",
       "editRenderConnection": "Renderの接続を編集",
@@ -5658,11 +5642,11 @@
       "everyRenderPersistentDiskHasARecentAutomated": "Renderの全永続ディスクに最近の自動スナップショットがある",
       "flexiblePaidRenderPostgresDatabasesEnableStorageAutoscaling": "Render Postgresの有料Flexibleデータベースで容量不足による停止を防ぐストレージの自動拡張が有効である",
       "gitBackedProductionRenderServicesDoNotAuto": "Gitと連携する本番用RenderサービスではCIチェックも手動承認もないコミットを自動デプロイしない",
-      "grantOnlyTheseSpecificReadRowsRatherThan": "Render DashboardのRead onlyプリセットは使わず、ここに示すRead行のみを付与してください。RenderのWorkspacesのRead行にはView webhooksが含まれますが、Open Complianceがシークレットのエンドポイントを呼び出すことはありません。",
+      "grantOnlyTheseSpecificReadRowsRatherThan": "RenderのRead onlyプリセットではなく、これらのRead行だけを許可してください",
       "grantTheRequiredScopedReadPermissionsOnThe": "RenderのAPIキーに必要な範囲のRead権限を付与し、もう一度検証してください。",
       "hobby": "Hobby",
       "keyFile": "キーファイル",
-      "leaveEmptyToUseTheWorkspaceReturnedBy": "空欄にするとAPIキーで取得したワークスペースを使います。キーで複数のワークスペースを参照できる場合のみ設定してください。",
+      "leaveEmptyToUseTheWorkspaceReturnedBy": "キーに複数のワークスペースが見える場合のみ",
       "noMatchingRenderWorkspaceWasFoundForThis": "このAPIキーに一致するRenderワークスペースが見つかりませんでした。",
       "noRenderConnectionExistsForThisWorkspace": "このワークスペースにはRenderの接続がありません。",
       "noRenderConnectionIsSaved": "Renderの接続が保存されていません",
@@ -5680,7 +5664,6 @@
       "pro": "Pro",
       "productionProjectEnvironmentsAreMarkedProtectedSoOnly": "本番プロジェクト環境を保護対象に設定し、シークレットの読み取りや破壊的な変更を管理者に限定している",
       "projectEnvironmentsBlockCrossEnvironmentPrivateNetworkTraffic": "プロジェクト環境が環境間のプライベートネットワーク通信を遮断している",
-      "readOnlyPermissionsTheScopedAPIKeyNeeds": "スコープ付きAPIキーに必要な読み取り専用権限と、前回の実行時の付与状況です。RenderのWorkspacesのRead行にはView webhooksが含まれますが、Open Complianceがシークレットのエンドポイントを呼び出すことはありません。",
       "reconnectRender": "Renderに再接続",
       "renderAPIKeyFileIsNotReady": "RenderのAPIキーファイルの準備ができていません",
       "renderAccess": "Renderへのアクセス",
@@ -5713,16 +5696,16 @@
       "renderRefusedTheOrganizationAuditLogKey": "Renderが組織の監査ログ用キーを拒否しました",
       "renderRefusedTheStoredAPIKey": "Renderが保存済みのAPIキーを拒否しました",
       "renderRefusedTheWorkspaceAPIKeyFromThe": "RenderがサーバーのキーファイルにあるワークスペースのAPIキーを拒否しました。",
-      "renderSAPIDoesNotReportBillingTiers": "RenderのAPIは料金プランを返しません。プランを申告すると、プランに依存するテストを正確に評価できます。",
+      "renderSAPIDoesNotReportBillingTiers": "一部のテストはプランに左右されますが、RenderのAPIはプランを返しません",
       "renderStaticSitesSetAStrictTransportSecurity": "Renderの静的サイトにStrict-Transport-Security（HSTS）レスポンスヘッダーが設定されている",
       "renderTestsCouldNotRun": "Renderのテストを実行できませんでした。",
       "renderTestsRan": "Renderのテストを実行しました",
       "renderWorkspaceAuditLogsAreAvailableAndRecording": "Renderのワークスペース監査ログが利用可能で、ワークスペースのアクティビティを記録している",
       "renderWorkspaceID": "RenderのワークスペースID",
       "scale": "Scale",
-      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "組織の監査ログ用のScaleまたはEnterpriseの組織IDです。組織の監査ログ用APIキーが必要です。",
+      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "ScaleまたはEnterpriseの組織監査ログ用。専用のAPIキーが必要です",
       "statefulRenderKeyValueInstancesEnableDiskBacked": "ステートフルなRender Key Valueインスタンスでディスクへの永続化が有効である",
-      "testsThatNeedRecordInsufficientEvidenceUntilThose": "{{v0}}が必要なテストは、該当する読み取り専用スコープが付与されるまで「証拠不足」と記録されます。",
+      "testsThatNeedRecordInsufficientEvidenceUntilThose": "キーに{{v0}}が付くまで、該当するテストは判定できません。",
       "theAPIKeyMayHaveBeenRevokedOr": "APIキーが取り消されたか更新された可能性があります。サーバーのキーファイルを更新して再接続してください。",
       "theConnectedRenderWorkspaceCouldNotBeFound": "接続先のRenderワークスペースが見つかりませんでした",
       "theConnectionWasUpdatedWhileVerifyingVerifyAgain": "検証中に接続が更新されました。もう一度検証してください。",
@@ -5735,7 +5718,6 @@
       "theRenderConnectorIsUnavailableInThisWorkspace": "このワークスペースではRenderコネクタを利用できません。",
       "theRenderWorkspacePlanDoesNotIncludeThe": "Renderワークスペースのプランには要求された監査アクセスが含まれていません。",
       "theRenderWorkspacePlanDoesNotIncludeThis": "Renderワークスペースのプランにはこのチェックが含まれていません",
-      "theSealedRenderAPIKeyIsRemovedAnd": "暗号化されたRenderのAPIキーを削除し、定期実行を停止します。過去の実行、チェック、受領証は引き続き閲覧、エクスポートできます。後で再接続できます。",
       "theServerCouldNotSealTheRenderAPI": "サーバーでRenderのAPIキーを暗号化できませんでした。ワークスペース設定を確認し、もう一度お試しください。",
       "theServerSOrganizationAuditLogAPIKey": "サーバーの組織監査ログ用APIキーファイルを読み取れませんでした。ワークスペース設定を確認し、もう一度お試しください。",
       "theServerSRenderAPIKeyFileCould": "サーバーのRender APIキーファイルを読み取れませんでした。ワークスペース設定を確認し、もう一度お試しください。",
@@ -5743,7 +5725,6 @@
       "tryAgainWorkspaceSettingsListsAnyServerConfiguration": "もう一度お試しください。サーバー設定の問題はワークスペース設定で確認できます。",
       "updateTheOrganizationAuditLogAPIKeyFile": "サーバーの組織監査ログ用APIキーファイルを更新して再接続してください。",
       "useLettersNumbersOrSymbolsWithNoSpaces": "空白やスラッシュを除く英数字と記号を使い、128文字以内で入力してください。",
-      "verifiesYourServerCredentialAndConnectsThisRender": "サーバーの認証情報を検証し、このRenderワークスペースに接続します。",
       "waitAMomentAndVerifyTheConnectionAgain": "しばらくしてから接続をもう一度検証してください。",
       "webServicesAndStaticSitesFrontedByVerified": "検証済みカスタムドメインで公開するWebサービスと静的サイトで既定のonrender.comサブドメインを無効にしている",
       "workspacePlan": "ワークスペースのプラン",
