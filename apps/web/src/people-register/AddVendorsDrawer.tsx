@@ -98,7 +98,6 @@ export default function AddVendorsDrawer({ access, record, onClose, onFailure }:
         onToggleAll={toggleMany}
         search={search}
         onSearch={setSearch}
-        liveSearch
         searchLabel={t("leaverVendors.search")}
         loading={listing.isPending || (listing.isFetching && !listing.data)}
         error={listing.isError && !listing.isFetching ? t("leaverVendors.readFailed") : undefined}

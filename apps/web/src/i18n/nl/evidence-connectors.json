@@ -34,8 +34,8 @@
     "requests_other": "{{total}} verzoeken",
     "answered_one": "{{total}} beantwoorde vervolgvraag",
     "answered_other": "{{total}} beantwoorde vervolgvragen",
-    "waiting_one": "{{total}} vervolgvraag wacht op een operator",
-    "waiting_other": "{{total}} vervolgvragen wachten op een operator",
+    "waiting_one": "{{total}} vervolgvraag wacht op het bedrijf",
+    "waiting_other": "{{total}} vervolgvragen wachten op het bedrijf",
     "showing_one": "{{total}} controle, per resultaat de nieuwste eerst",
     "showing_other": "{{total}} controles, per resultaat de nieuwste eerst",
     "unloaded_one": "Kan één auditopdracht niet laden",
@@ -864,6 +864,7 @@
     "openTailscale": "Tailscale openen",
     "openAuth0": "Auth0 openen",
     "openPersonio": "Personio openen",
+    "openHibob": "HiBob openen",
     "openOci": "OCI openen",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API-sleutels, opslag, Audit en Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHog openen",
     "posthogResources": "Organisatie- en projectinstellingen",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "Een van deze instellingen beheer je op de server. Wijzig die instelling daar.",
     "triedAfterSave": "Opslaan vervangt de verbinding die nu in gebruik is. De volgende run laat zien of de nieuwe werkt.",
     "enterTheSecretAgainForTheNewAddress": "Het adres is gewijzigd. Voer het token of de sleutel voor het nieuwe adres opnieuw in.",
+    "hibobNeedsToken": "Elke servicegebruiker heeft een eigen token. Voer ook het token van de nieuwe servicegebruiker in.",
     "enterTheSecretAgainForTheNewCertificate": "De certificeringsinstantie is gewijzigd. Voer het token of de sleutel opnieuw in.",
     "theServerHasNoEncryptionSecretSo": "De server heeft geen versleutelingsgeheim en kan daardoor geen sleutels bewaren. Stel eerst een geheim in op de server.",
     "thisServerDoesNotConnectRealAccounts": "Deze server maakt geen verbinding met echte accounts.",
@@ -1251,7 +1254,7 @@
     "taskClosedByDecision": "Taak bij besluit gesloten",
     "nothingLeftToAssign": "Dit is opgelost of gesloten terwijl je aan het kiezen was. Sluit dit formulier om de huidige stand te zien.",
     "takesNoTask": "Hier valt niets meer toe te wijzen",
-    "takesNoTaskReason": "Mogelijk heeft een nieuwer resultaat dit vervangen of is de oplossing al gesloten.",
+    "takesNoTaskReason": "Mogelijk heeft een nieuwer resultaat dit vervangen, is de oplossing al gesloten of wordt de bron niet meer gelezen.",
     "openedMeanwhile": "Iemand heeft deze taak geopend terwijl je aan het kiezen was. Als je opslaat, gaat de taak naar de persoon die je hebt gekozen.",
     "openedForSameOwner": "Iemand heeft deze taak voor dezelfde persoon geopend terwijl je aan het kiezen was. Er valt niets meer op te slaan.",
     "theDueDateWasFixedWhenThe": "De uiterste datum is bij het vastleggen van de taak bepaald en kan niet worden gewijzigd.",
@@ -1932,6 +1935,14 @@
         "label": "Clientgeheim",
         "hint": "Alleen Employees: Read"
       },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID van servicegebruiker",
+        "hint": "In HiBob onder Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token van servicegebruiker",
+        "hint": "HiBob toont het één keer, bij het maken van de servicegebruiker"
+      },
       "POSTHOG_URL": {
         "label": "PostHog-adres",
         "hint": "Leeg voor US Cloud, anders https://eu.posthog.com of je server"
@@ -2234,7 +2245,7 @@
         "regionsInvalid": "Voer regio’s zoals eu-west-1 in, gescheiden door komma’s.",
         "remove": "Account verwijderen",
         "removeFailed": "Kan het account niet verwijderen. Probeer het opnieuw.",
-        "removeHint": "De resultaten tellen niet meer mee. Bewijs en geschiedenis blijven.",
+        "removeHint": "Runs lezen dit account niet meer en de resultaten tellen niet meer mee. Bewijs en geschiedenis blijven.",
         "removeTitle": "{{name}} verwijderen?",
         "removed": "Account verwijderd",
         "roleHint": "Moet dezelfde identiteit vertrouwen als de rol van het eerste account",
@@ -2314,7 +2325,7 @@
       "loggingSetup": "Vervang <region/>, <account/>, <parameter/> (laat de eerste <code>/</code> na <code>parameter/</code> weg) en <log/> door de waarden van je resources. Stel daarna <code>cw_app_control_parameter</code> en <code>cw_app_control_event_window_hours</code> in op de instellingenpagina van de test.",
       "longestAllowedSessionLength1To12Hours": "Langst toegestane sessieduur (1 tot 12 uur).",
       "maximumSessionDuration": "Maximale sessieduur",
-      "mfaHelp": "De MFA wordt niet gelezen. Controleer die in <okta/>, <entra/> of <google/>, of <evidence>upload bewijs</evidence>.",
+      "mfaHelp": "De MFA van Identity Center wordt niet gelezen. Controleer die in <okta/>, <entra/> of <google/>, of <evidence>upload bewijs</evidence>.",
       "missingPermissions_one": "{{amount}} machtiging ontbreekt",
       "missingPermissions_other": "{{amount}} machtigingen ontbreken",
       "noAWSRegionIsSet": "Geen AWS-regio ingesteld",
@@ -2849,6 +2860,9 @@
       "application": "Toepassing",
       "applicationClientID": "client-ID van de toepassing",
       "approval": "Goedkeuring",
+      "approvalLink": "Link naar de goedkeuring",
+      "approvalLinkHint": "Waar de wijziging is goedgekeurd, zoals een opmerking of een ticket.",
+      "approvalLinkInvalid": "Voer een volledig https-adres in.",
       "approved": "Goedgekeurd",
       "approvedBy": "Goedgekeurd door",
       "approvedBy2": "Goedgekeurd door {{v0}}",
@@ -3004,6 +3018,7 @@
       "on": "via",
       "onTheServerThenRunAgain": "op de server en voer opnieuw uit.",
       "open": "{{v0}} open",
+      "openApproval": "Goedkeuring openen",
       "openCheck": "Controle openen",
       "openConnectors": "Connectors openen",
       "or": "of",
@@ -3250,7 +3265,8 @@
       "theRunStoppedBeforeEveryHostCouldBe": "De uitvoering stopte voordat alle hosts waren opgevraagd en registreerde onvoldoende bewijs. Voer later opnieuw uit.",
       "unmatchedFalconHosts": "Niet-gekoppelde Falcon-hosts",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
-      "withoutSerialAllowed": "Toegestaan zonder serienummer"
+      "withoutSerialAllowed": "Toegestaan zonder serienummer",
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Niet gevonden onder de beheerde computers op de laatste apparatenlijst"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Kan een Datadog-sleutelbestand niet lezen",
@@ -3522,7 +3538,7 @@
       "resourcesTotal_one": "{{amount}} resource",
       "resourcesTotal_other": "{{amount}} resources",
       "savePlan": "Abonnement opslaan",
-      "selectCSPMBasicIfThisTeamSubscribesTo": "Kies CSPM Basic alleen als dit team erop geabonneerd is",
+      "selectCSPMBasicIfThisTeamSubscribesTo": "Kies CSPM Basic alleen als dit team erop geabonneerd is; anders tonen de tests ervan onvoldoende bewijs",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "Gevoelige omgevingsvariabelen van App Platform worden opgeslagen als versleutelde SECRET-variabelen",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Spaces-toegangssleutels worden binnen de door de operator ingestelde maximale geldigheidsduur vervangen",
       "spacesAccessKeysAreScopedPerBucketRather": "Spaces-toegangssleutels zijn beperkt per bucket en krijgen geen algemeen fullaccess-recht",
@@ -3595,7 +3611,7 @@
       "sendsMail": "Verstuurt e-mail",
       "signingKeyNames": "Namen van ondertekeningssleutels",
       "signingKeysDKIM": "Ondertekeningssleutels (DKIM): {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Bij de laatste uitvoering zijn enkele opvragingen mislukt of verlopen. De betrokken controles melden onvoldoende bewijs totdat alle records bij een latere uitvoering zijn uitgelezen.",
+      "someLookupsOfTheLastRunFailedOr": "Sommige opzoekingen zijn mislukt. Betrokken controles houden onvoldoende bewijs tot een volledige uitvoering.",
       "theChangeWasNotSavedTryAgain": "De wijziging is niet opgeslagen. Probeer het opnieuw.",
       "theDomainIsNoLongerCheckedResultsAlready": "De controles stoppen. Vastgelegde resultaten blijven in het bewijs.",
       "theLatestResultsCouldNotBeLoaded": "Kan de laatste resultaten niet laden.",
@@ -3970,6 +3986,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Er worden al gegevens uit GitLab verzameld.",
+      "approverNotNamed": "Goedkeurder niet genoemd",
       "aPrivateCABundleIsCurrentlyStoredOn": "Op de server staat een privé-CA-bundel. Plak de PEM-certificaatbundel opnieuw als je een zelfbeheerde instantie die deze bundel gebruikt, verifieert of opnieuw verbindt.",
       "aSelectedGitLabProjectCouldNotBeReached": "Een geselecteerd GitLab-project is onbereikbaar",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "Al verbonden met {{v0}}. Verbreek de verbinding voordat je verbinding maakt met {{v1}}.",
@@ -4158,7 +4175,6 @@
       "unnamedToken": "Naamloos token",
       "unsetOnGitLab": "Niet ingesteld in GitLab",
       "useCharactersOrFewer": "Gebruik maximaal {{v0}} tekens.",
-      "verifiedApprover": "Geverifieerde goedkeurder",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Controleert direct de toegang met het token en slaat je beslissing over {{v0}} op.",
       "verifiesTheServerManagedReadApiTokenAnd": "Verifieert het read_api-token op de server en zoekt toegankelijke projecten. Dit formulier vraagt geen token.",
       "verifyGitLabConnection": "GitLab-verbinding verifiëren",
@@ -4236,7 +4252,8 @@
         "scopeRest": "Alle projecten in de organisatie die niet zijn weggelaten",
         "notFound": "Niet meer in de organisatie",
         "permissionsGranted": "Elk project dat niet is weggelaten, verleent alle vereiste testmachtigingen."
-      }
+      },
+      "seeAccessBelowForEachProjectThatNeeds": "Onder Toegang staat per project wat ontbreekt."
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Google heeft een leesverzoek geweigerd. Controleer of alle scopes hieronder zijn toegekend, of de API’s Admin SDK, Cloud Identity, Chrome Policy en Chrome Management zijn ingeschakeld in het Google Cloud-project van de OAuth-client en of een superbeheerder toestemming heeft gegeven. Voer de controle daarna opnieuw uit.",
@@ -4415,7 +4432,7 @@
       "signInAndRun": "Aanmelden bij Google en uitvoeren",
       "vendorSuggestions": "Leveranciersvoorstellen",
       "suggestVendors": "Leveranciers voorstellen op basis van apps waarbij mensen inloggen met Google",
-      "suggestVendorsHint": "Leest in de auditrapporten van Google app-namen, nooit wie ze gebruikt",
+      "suggestVendorsHint": "Voegt toestemming toe om de auditrapporten van Google te lezen, alleen voor de namen van apps, nooit voor wie ze gebruikt.",
       "readAuditReports": "Auditrapporten lezen voor leveranciersvoorstellen",
       "turnOnVendorSuggestions": "Inschakelen",
       "turnOnVendorSuggestionsName": "Leveranciersvoorstellen inschakelen",
@@ -4860,7 +4877,9 @@
       "user2": "Gebruiker {{v0}}",
       "users_one": "{{amount}} gebruiker",
       "users_other": "{{amount}} gebruikers",
-      "withinOnboardingGrace": "Binnen de inwerktermijn"
+      "withinOnboardingGrace": "Binnen de inwerktermijn",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Geen actieve KnowBe4-gebruiker of inschrijving heeft hun werk-e-mail",
+      "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Geen actieve persoon op de HR-lijst heeft hun e-mail of aliassen"
     },
     "linear": {
       "aLinearRunIsAlreadyInProgress": "Er loopt al een Linear-uitvoering.",
@@ -5165,7 +5184,8 @@
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "Probeer het opnieuw. Bij de werkruimte-instellingen vind je problemen met de serverconfiguratie.",
       "tryVerifyingAgainOnceMongoDBAtlasResponds": "Probeer de verbinding opnieuw te verifiëren zodra MongoDB Atlas reageert.",
       "use1To64LettersNumbersHyphensOr": "Gebruik 1 tot 64 letters, cijfers, koppeltekens of onderstrepingstekens.",
-      "waitAMomentAndVerifyAgain": "Wacht even en voer de verificatie opnieuw uit."
+      "waitAMomentAndVerifyAgain": "Wacht even en voer de verificatie opnieuw uit.",
+      "checksThatCouldNotReadAllResourcesOr": "Betrokken tests tonen onvoldoende bewijs."
     },
     "netlify": {
       "checksThatNeedMissingRolePermissionsRecordInsufficient": "De bijbehorende tests kunnen pas beslissen met het token van een Team Owner.",

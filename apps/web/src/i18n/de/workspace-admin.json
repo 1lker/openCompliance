@@ -32,7 +32,7 @@
     "removeSaved": "Gespeicherten Schlüssel entfernen",
     "confirmRemove": "Gespeicherten Schlüssel entfernen?",
     "keyNeeded": "Falls das Modell einen Schlüssel benötigt, lassen sich keine Entwürfe mehr erstellen.",
-    "keyNeededEvidence": "Das Lesen neuer Nachweise mit KI wird ausgeschaltet. Falls das Modell einen Schlüssel benötigt, lassen sich auch keine Entwürfe mehr erstellen.",
+    "keyNeededEvidence": "Das Lesen neuer Nachweise endet; Entwürfe auch, wenn das Modell einen Schlüssel braucht.",
     "removeKey": "Schlüssel entfernen",
     "removeFailed": "Schlüssel konnte nicht entfernt werden. Schließen Sie das Fenster und prüfen Sie die aktuellen Einstellungen.",
     "draftSaved": "Entwurfseinstellungen gespeichert",
@@ -87,7 +87,7 @@
     "loadingRoles": "Rollen werden geladen",
     "permissionsTitle": "Rollen und Berechtigungen",
     "custom": "Benutzerdefinierte Rollen",
-    "profileEffect": "Wenn Sie das integrierte Profil eines Operators ändern, entfällt seine benutzerdefinierte Rolle. Die Verwaltung des Arbeitsbereichs gewährt vollen Operatorzugriff, da Administratoren sich selbst jedes Profil zuweisen können.",
+    "profileEffect": "Ein neues integriertes Profil entfernt die benutzerdefinierte Rolle. Administratoren behalten vollen Zugriff.",
     "limit": "Limit von 50 Rollen erreicht",
     "createRole": "Rolle erstellen",
     "deleteRole": "Rolle löschen",
@@ -835,6 +835,39 @@
     "personioDeniedHint": "Keine Daten gelesen. Eventuell wurden die Zugangsdaten gelöscht oder ihr Secret neu erzeugt. Prüfen Sie die Client-ID, aktualisieren Sie das Client-Secret und starten Sie den Lauf erneut.",
     "personioOffline": "Personio war nicht erreichbar",
     "personioOfflineHint": "Keine Daten gelesen. Prüfen Sie, ob api.personio.de von diesem Server aus erreichbar ist, und starten Sie den Lauf erneut.",
+    "hibobPeople": "Personen in HiBob",
+    "hibobTitle": "Personalliste",
+    "hibobPerson": "Person",
+    "hibobStatus": "Status in HiBob",
+    "hibobFailed": "Die Personen konnten beim letzten Lauf nicht gelesen werden.",
+    "hibobLatest": "Personen beim letzten Lauf",
+    "hibobComplete": "Geschäftliche E-Mail erfasst",
+    "hibobMissingEmail": "Keine geschäftliche E-Mail",
+    "hibobWithoutEmail_one": "{{count}} Person hat keine geschäftliche E-Mail",
+    "hibobWithoutEmail_other": "{{count}} Personen haben keine geschäftliche E-Mail",
+    "hibobPersonId": "HiBob-Personen-ID",
+    "hibobHowToFix": "So beheben Sie das",
+    "hibobUndecided": "Nicht entschieden",
+    "hibobNotStarted": "Noch nicht begonnen",
+    "hibobLeft": "Ausgeschieden",
+    "hibobNoPeople": "HiBob hat beim letzten Lauf keine Personen gemeldet.",
+    "hibobNoEmail": "Keine geschäftliche E-Mail",
+    "hibobRule": "HiBob-Personalliste ist vollständig",
+    "hibobServiceUser": "Dienstbenutzer-ID",
+    "hibobNoOneLeft": "Bisher ist niemand ausgeschieden",
+    "hibobSetup": "Erstellen Sie in HiBob einen Dienstbenutzer (Service user). Seine Berechtigungsgruppe darf nur Email, Lifecycle status, Start date und Termination date ansehen, auch bei ausgeschiedenen Personen. Geben Sie hier ID und Token ein. Erlauben Sie niemals Änderungen, Gehalts- oder Gesundheitsdaten.",
+    "hibobAccess": "Felder, die der Dienstbenutzer ansehen können muss, und ob der letzte Lauf sie sah.",
+    "hibobRefused": "Der Test der Personalliste meldet unzureichende Nachweise, bis der Dienstbenutzer diese Felder ansehen darf.",
+    "hibobSecretHint": "Keine Daten gelesen. Prüfen Sie, ob die Token-Datei auf dem Server eine lesbare reguläre Datei mit dem Token des Dienstbenutzers ist, und starten Sie den Lauf erneut.",
+    "hibobDenied": "HiBob hat den Dienstbenutzer abgelehnt",
+    "hibobDeniedHint": "Keine Daten gelesen. Eventuell wurde der Dienstbenutzer gelöscht oder sein Token ersetzt. Prüfen Sie die Dienstbenutzer-ID, aktualisieren Sie das Token und starten Sie den Lauf erneut.",
+    "hibobOffline": "HiBob war nicht erreichbar",
+    "hibobOfflineHint": "Keine Daten gelesen. Prüfen Sie, ob api.hibob.com von diesem Server aus erreichbar ist, und starten Sie den Lauf erneut.",
+    "hibobNoLeavers": "HiBob hat keine ausgeschiedenen Personen gezeigt",
+    "hibobNoLeaversHint": "Es wurde keine Personalliste veröffentlicht. Tests, die nach Konten ausgeschiedener Personen suchen, und Tests zu Hintergrundprüfungen und Schulungen können daher nicht entscheiden.",
+    "hibobNoLongerShown": "HiBob zeigt Personen nicht mehr, die ein früherer Lauf gelesen hat",
+    "hibobNoLongerShownHint": "Sie sind möglicherweise ausgeschieden. Es wurde keine Personalliste veröffentlicht.",
+    "hibobStatusOpenHint": "Sie sind möglicherweise ausgeschieden. Die Personalliste führt sie mit unbekanntem Status, außer jemand anderes hat jetzt ihre geschäftliche E-Mail.",
     "members": "Mitglieder",
     "spaces": "Bereiche",
     "space": "Bereich",
@@ -1335,6 +1368,14 @@
       "status_unknown": "Status nicht erkannt",
       "out_of_scope": "Inaktiv, außerhalb des Umfangs"
     },
+    "hibob_roster": {
+      "complete": "Geschäftliche E-Mail erfasst",
+      "missing_email": "Keine geschäftliche E-Mail erfasst",
+      "email_hidden": "Geschäftliche E-Mail nicht sichtbar",
+      "status_unknown": "Status nicht erkannt",
+      "not_started": "Noch nicht begonnen, außerhalb des Umfangs",
+      "left": "Ausgeschieden, außerhalb des Umfangs"
+    },
     "connector_account": {
       "two_factor": "Zwei-Faktor aktiv",
       "sso": "SSO mit MFA",
@@ -1502,6 +1543,22 @@
       "label": "personio:persons:read",
       "purpose": "Personen über GET /v2/persons auflisten und von jeder Person ID, E-Mail-Adresse und Status behalten, sowie die jeweils letzte Beschäftigung (Status, Beginn, Ende und vorgesetzte Person) über GET /v2/persons/{id}/employments lesen."
     },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Prüfen, ob jede aktive Person eine geschäftliche E-Mail hat, und Personen ihren Konten zuordnen."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Erkennen, wer beschäftigt, abwesend, eingestellt, aber noch nicht gestartet oder ausgeschieden ist."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Wissen, wann jede Person begonnen hat."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Wissen, wann jede Person ausgeschieden ist, damit noch bestehende Konten gefunden werden."
+    },
     "sophos": {
       "label": "Service Principal Read-Only",
       "purpose": "Mandantenidentität lesen (/whoami/v1) und Endgeräte (/endpoint/v1/endpoints) mit Zustand und lastSeenAt auflisten. Enger gefasst als Administratorrollen (Service Principal Audit Log deckt nur Auditprotokolle ab)."
@@ -1528,7 +1585,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Wer eine Aufgabe zur Behebung einer externen Feststellung übernimmt, liest darin, bis sie geschlossen wird, Geltungsbereich, Schweregrad und die Zusammenfassung des neuesten Berichts.",
+    "ownerSeesFinding": "Verantwortliche lesen Geltungsbereich, Schweregrad und Berichtszusammenfassung, solange die Aufgabe offen ist.",
     "task": {
       "repeat": {
         "none": "Keine Wiederholung",
@@ -2015,7 +2072,7 @@
       "name": "Name",
       "expiry": "Ablaufdatum (UTC)",
       "expiryHint": "Der Zugriff endet zu Beginn dieses Tages.",
-      "roleHint": "Ihre Rolle begrenzt die Möglichkeiten des Assistenten. Alle Lesezugriffe und Änderungen werden im Aktivitätsprotokoll erfasst. Kopieren Sie das Token, sobald es erscheint.",
+      "roleHint": "Er handelt im Rahmen Ihrer Rolle; jeder Lese- und Änderungsvorgang wird protokolliert.",
       "new": "Neues Token für KI-Assistenten",
       "done": "Fertig",
       "once": "Dieses Token wird nur einmal angezeigt",
@@ -2027,13 +2084,12 @@
       "stored": "Ich habe dieses Token gespeichert",
       "created": "Token für KI-Assistenten erstellt",
       "revoked": "Token für KI-Assistenten widerrufen",
-      "revokeChanges": "Der Assistent mit diesem Token kann diesen Arbeitsbereich ab sofort weder lesen noch ändern. Seine bisherigen Lesezugriffe und Änderungen bleiben im Aktivitätsprotokoll gespeichert.",
-      "revokeRead": "Der Assistent mit diesem Token kann diesen Arbeitsbereich ab sofort nicht mehr lesen. Seine bisherigen Lesezugriffe bleiben im Aktivitätsprotokoll gespeichert.",
+      "revokeRead": "Der Assistent verliert sofort den Zugriff. Das Aktivitätsprotokoll bleibt.",
       "retry": "Erneut versuchen",
       "revokeToken": "Token widerrufen",
       "title": "Ihre Tokens",
       "empty": "Noch keine Tokens",
-      "emptyHint": "Erstellen Sie für jeden verbundenen Assistenten ein eigenes Token, damit Sie die Tokens einzeln widerrufen können.",
+      "emptyHint": "Eines pro Assistent, damit Sie jedes einzeln widerrufen können.",
       "untilChange": "Bis zum Beginn des Tages <date/> (UTC) liest und ändert der Assistent diesen Arbeitsbereich in Ihrem Namen mit Ihren Berechtigungen.",
       "untilRead": "Bis zum Beginn des Tages <date/> (UTC) liest der Assistent diesen Arbeitsbereich in Ihrem Namen mit Ihren Berechtigungen.",
       "limit": "Mit {{limit}} aktiven Tokens haben Sie die Höchstzahl pro Person erreicht. Widerrufen Sie vor der Erstellung ein nicht mehr benötigtes Token.",
@@ -2054,7 +2110,7 @@
     "turnOn": "Aktivieren",
     "server": "MCP-Server",
     "access": "Zugriff für KI-Assistenten",
-    "accessHint": "Assistenten sehen nur, was die Rolle des jeweiligen Mitglieds erlaubt, und ändern nichts ohne dessen Zustimmung.",
+    "accessHint": "Sie sehen, was ihr Mitglied sieht; Änderungen brauchen dessen Zustimmung.",
     "on": "Ein",
     "off": "Aus",
     "address": "Serveradresse",
@@ -2085,8 +2141,8 @@
       "turnOnAndAllow": "Aktivieren und zulassen",
       "enable": "Nach der Aktivierung kann jedes Mitglied einen eigenen Assistenten verbinden.",
       "enableAdmin": "Ein Administrator dieses Arbeitsbereichs muss die Option zuerst aktivieren.",
-      "revoke": "Alle Lesezugriffe und Änderungen werden im Aktivitätsprotokoll erfasst. Unter „Ihre Tokens“ können Sie den Zugriff jederzeit widerrufen.",
-      "readOnly": "Der Assistent kann nichts ändern. Jeder Lesezugriff wird im Aktivitätsprotokoll erfasst. Sie können die Verbindung hier unter „Ihre Tokens“ jederzeit trennen.",
+      "revoke": "Jeder Lese- und Änderungsvorgang wird protokolliert. Widerruf unter „Ihre Tokens“.",
+      "readOnly": "Er ändert nichts; jeder Lesezugriff wird protokolliert. Trennen unter „Ihre Tokens“.",
       "back": "Zurück zu {{clientName}}",
       "connect": "{{clientName}} verbinden?",
       "redirect": "Rückkehr zu {{returnsTo}}",
@@ -2176,8 +2232,8 @@
     "addMany": "Mitglieder hinzufügen",
     "add": "Mitglied hinzufügen",
     "manyHint": "Jede Person erhält einen eigenen Einladungslink. Er ist 7 Tage lang einmalig gültig.",
-    "linkHint": "Sie erhalten einen Einladungslink zum Weiterleiten. Er ist 7 Tage lang einmalig gültig.",
-    "oidcHint": "Sie erhalten einen Einladungslink zum Weiterleiten. Bei der ersten Anmeldung über Ihren Identitätsanbieter wird das Konto verknüpft.",
+    "linkHint": "Sie erhalten einen Link zum Weiterleiten, einmalig und 7 Tage gültig.",
+    "oidcHint": "Sie erhalten einen Link zum Weiterleiten. Die erste Anmeldung verknüpft das Konto.",
     "howMany": "Anzahl der Personen",
     "one": "Eine Person",
     "many": "Mehrere Personen",
@@ -2204,7 +2260,7 @@
       "address": "Einladungslink für {{name}} ({{email}})",
       "notTried": "Nicht versucht. Fügen Sie die Person erneut hinzu.",
       "notAdded": "Nicht hinzugefügt",
-      "sendHint": "Senden Sie jeder Person ihren Link über einen privaten Kanal. Jeder Link ist 7 Tage lang einmalig gültig."
+      "sendHint": "Senden Sie jeden Link vertraulich. Er gilt einmalig, 7 Tage lang."
     },
     "done": "Fertig",
     "copyLink": "Link kopieren",
@@ -2217,7 +2273,7 @@
     "thisMember": "dieses Mitglied",
     "linkHintOnce": "Er lässt sich später nicht mehr anzeigen. Ein neuer Link ersetzt ihn.",
     "localAddress": "Dieser Link lässt sich nur auf diesem Computer öffnen",
-    "localAddressHint": "Der Server läuft unter einer lokalen Adresse. Geben Sie ihm eine HTTPS-Adresse, bevor Sie Personen einladen, die einen anderen Computer verwenden.",
+    "localAddressHint": "Links auf eine lokale Adresse funktionieren anderswo nicht. Legen Sie zuerst eine HTTPS-Adresse fest.",
     "localAddressGuide": "HTTPS-Adresse einrichten",
     "differentPermissions": "Wählen Sie andere Berechtigungen aus.",
     "changePermissions": "Berechtigungen ändern",
@@ -2242,14 +2298,14 @@
       "invalid": "Geben Sie eine E-Mail-Adresse wie name@example.com ein.",
       "first": "Wenn dieser Server Passwörter anbietet, braucht ein Mitglied eine E-Mail-Adresse, um eines festzulegen.",
       "own": "Ihre anderen Sitzungen und unbenutzten Anmeldelinks enden jetzt.",
-      "invited": "Die an die alte Adresse gesendete Einladung wird ungültig. Senden Sie nach dem Speichern eine neue.",
-      "effect": "{{name}} wird abgemeldet, und unbenutzte Links an die alte Adresse werden ungültig.",
+      "invited": "Die alte Einladung wird ungültig. Senden Sie nach dem Speichern eine neue.",
+      "effect": "{{name}} wird abgemeldet; unbenutzte Links an die alte Adresse werden ungültig.",
       "unlinked": "Ein verknüpftes Konto, etwa von Google, wird getrennt.",
       "saml": "Für {{domains}} ist die Anmeldung mit SAML vorgeschrieben. Mit einer solchen Adresse endet auch diese Sitzung, und Sie melden sich mit SAML an.",
       "taken": "Ein anderes Mitglied oder eine offene Einladung hat diese E-Mail-Adresse bereits."
     },
     "roleNow": "Aktuelle Rolle: {{role}}",
-    "roleEffect": "{{name}} wird abgemeldet und meldet sich mit der neuen Rolle erneut an. Überprüfungsrechte, Zugriffe auf Auditaufträge, zugewiesene Feststellungen und Anfragen zur Richtlinienbestätigung, die der aktuellen Rolle vorbehalten sind, enden jetzt.",
+    "roleEffect": "{{name}} wird abgemeldet. An die alte Rolle gebundene Überprüfungsrechte, Auditzugriffe, Feststellungen und Richtlinienanfragen enden.",
     "refusal": {
       "member_exists": "Diese Person ist bereits Mitglied dieses Arbeitsbereichs oder hat eine offene Einladung.",
       "member_has_more_rights": "Dieses Mitglied hat Berechtigungen, die Sie nicht haben. Wenden Sie sich an einen Administrator, der sie hat.",
@@ -2384,7 +2440,7 @@
     "retentionDue": "Aufbewahrungsfrist fällig",
     "id": "Mitglieds-ID",
     "idLabel": "Mitglieds-ID",
-    "exampleHint": "Beispielmitglieder gehören zu diesem Vorschauarbeitsbereich und können nicht bearbeitet werden. Wechseln Sie die Rolle über das Kontomenü.",
+    "exampleHint": "Beispielmitglieder sind nicht bearbeitbar. Rollen wechseln Sie im Kontomenü.",
     "records": "Datensätze und Aktivität",
     "memberRecords": "Mitgliedsdatensätze und Aktivität",
     "needsAction": "Handlungsbedarf",
@@ -2709,7 +2765,7 @@
       "applicability": "Anwendbarkeit",
       "review": "Nächste Überprüfung",
       "search": "Maßnahmen suchen",
-      "searchHint": "Sucht in Titel, Ziel oder Geltungsbereich der Maßnahme. Drücken Sie zum Suchen die Eingabetaste.",
+      "searchHint": "Sucht in Titel, Ziel oder Geltungsbereich der Maßnahme.",
       "noMatch": "Keine Maßnahmen entsprechen dieser Suche."
     },
     "form": {
@@ -2894,7 +2950,7 @@
       "failed": "Aufbewahrungsregel konnte nicht gespeichert werden. Versuchen Sie es erneut.",
       "title": "{{name}} konfigurieren",
       "save": "Aufbewahrungsregel speichern",
-      "hint": "Aktualisiert geplante Löschtermine für bestehende und künftige Datensätze dieser Klasse. Gesperrte Datensätze werden bis zur Freigabe übersprungen.",
+      "hint": "Verschiebt Löschtermine bestehender und künftiger Datensätze; gesperrte warten.",
       "schedule": "Aufbewahrungsplan",
       "keep": "Unbefristet aufbewahren",
       "delete": "Nach festgelegter Anzahl von Tagen löschen",
@@ -3000,7 +3056,7 @@
       "emptyHint": "Aktive Aufbewahrungssperren schützen betroffene Datensätze vor geplanten Löschungen und Löschersuchen.",
       "releaseQuestion": "Aufbewahrungssperre „{{title}}“ aufheben?",
       "releaseTitle": "Aufbewahrungssperre aufheben",
-      "consequence": "Nach der Aufhebung gelten für die betroffenen Datensätze wieder die Aufbewahrungs- und Löschregeln, sofern keine andere Sperre greift. Zeitpunkt, handelnde Person und Grund der Aufhebung bleiben dokumentiert.",
+      "consequence": "Für die Datensätze gelten wieder Aufbewahrung und Löschung, sofern keine andere Sperre greift.",
       "reason": "Grund für die Aufhebung",
       "reasonPlaceholder": "Begründen Sie, warum diese Aufbewahrungssperre nicht mehr erforderlich ist"
     },
@@ -3036,7 +3092,7 @@
       "source": "Identitätsquelle"
     },
     "deletions": {
-      "missingHint": "Der Beleg befindet sich möglicherweise auf einer anderen Seite oder außerhalb des aktuellen Nachweisklassenfilters.",
+      "missingHint": "Er liegt möglicherweise auf einer anderen Seite oder ist durch den Filter ausgeblendet.",
       "missing": "Dieser Löschbeleg ist nicht auf dieser Seite",
       "subtitle": "{{trigger}} · Gelöscht am <date/>",
       "details": "Details",
@@ -3060,7 +3116,7 @@
       "emptyPage": "Keine Löschungen auf dieser Seite",
       "return": "Kehren Sie zur ersten Seite zurück, um erfasste Löschungen zu sehen.",
       "empty": "Noch keine Löschungen erfasst",
-      "emptyHint": "Überprüfbare Löschbelege erscheinen hier, nachdem geplante oder manuelle Aufbewahrungsläufe oder Löschersuchen gespeicherte Dateien und personenbezogene Angaben entfernt haben."
+      "emptyHint": "Belege erscheinen hier, sobald Dateien oder persönliche Angaben gelöscht wurden."
     },
     "source": {
       "googleAdmin": "Google Workspace-Administrator",
@@ -3131,7 +3187,7 @@
   },
   "areas": {
     "title": "Optionale Bereiche",
-    "hint": "Deaktivieren Sie einen Bereich, den dieser Arbeitsbereich nicht nutzt, dann verschwindet er für alle Mitglieder aus dem Menü. Seine Seiten und Datensätze bleiben erhalten.",
+    "hint": "Deaktivierte Bereiche verschwinden für alle aus dem Menü; ihre Datensätze bleiben.",
     "shown": "{{area}} ist wieder im Menü",
     "hidden": "{{area}} wurde aus dem Menü entfernt",
     "failed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",

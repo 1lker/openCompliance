@@ -38,9 +38,9 @@
     "answered_one": "{{total}} demande de suivi avec réponse",
     "answered_other": "{{total}} demandes de suivi avec réponse",
     "answered_many": "{{total}} demandes de suivi avec réponse",
-    "waiting_one": "{{total}} demande de suivi en attente d’un opérateur",
-    "waiting_other": "{{total}} demandes de suivi en attente d’un opérateur",
-    "waiting_many": "{{total}} demandes de suivi en attente d’un opérateur",
+    "waiting_one": "{{total}} demande de suivi en attente de l’entreprise",
+    "waiting_other": "{{total}} demandes de suivi en attente de l’entreprise",
+    "waiting_many": "{{total}} demandes de suivi en attente de l’entreprise",
     "showing_one": "{{total}} vérification affichée, la plus récente en premier pour chaque résultat",
     "showing_other": "{{total}} vérifications affichées, les plus récentes en premier pour chaque résultat",
     "showing_many": "{{total}} vérifications affichées, les plus récentes en premier pour chaque résultat",
@@ -879,6 +879,7 @@
     "openTailscale": "Ouvrir Tailscale",
     "openAuth0": "Ouvrir Auth0",
     "openPersonio": "Ouvrir Personio",
+    "openHibob": "Ouvrir HiBob",
     "openOci": "Ouvrir OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, clés API, stockage, Audit et Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Ouvrir PostHog",
     "posthogResources": "Paramètres de l’organisation et du projet",
@@ -994,6 +996,7 @@
     "theServerSetsOneOfTheseSettings": "Un de ces paramètres est défini sur le serveur. Modifiez-le sur le serveur.",
     "triedAfterSave": "L’enregistrement remplace la connexion en service. La prochaine exécution montre si la nouvelle fonctionne.",
     "enterTheSecretAgainForTheNewAddress": "L’adresse a changé. Saisissez de nouveau le jeton ou la clé pour la nouvelle adresse.",
+    "hibobNeedsToken": "Chaque utilisateur de service a son propre jeton. Saisissez aussi le jeton du nouvel utilisateur de service.",
     "enterTheSecretAgainForTheNewCertificate": "L’autorité de certification a changé. Saisissez de nouveau le jeton ou la clé.",
     "theServerHasNoEncryptionSecretSo": "Le serveur ne peut pas conserver de clés sans secret de chiffrement. Définissez-en d’abord un sur le serveur.",
     "thisServerDoesNotConnectRealAccounts": "Ce serveur ne permet pas de connecter de comptes réels.",
@@ -1266,7 +1269,7 @@
     "taskClosedByDecision": "Tâche clôturée sur décision",
     "nothingLeftToAssign": "Le problème a été corrigé ou fermé pendant votre choix. Fermez ce formulaire pour voir l’état actuel.",
     "takesNoTask": "Il n’y a plus rien à attribuer ici",
-    "takesNoTaskReason": "Un résultat plus récent a peut-être remplacé celui-ci, ou sa correction est peut-être déjà fermée.",
+    "takesNoTaskReason": "Un résultat plus récent a peut-être remplacé celui-ci, sa correction est peut-être déjà fermée ou sa source n’est peut-être plus lue.",
     "openedMeanwhile": "Quelqu’un a ouvert cette tâche pendant votre choix. L’enregistrement la confie à la personne que vous avez choisie.",
     "openedForSameOwner": "Quelqu’un a ouvert cette tâche pour la même personne pendant votre choix. Il n’y a plus rien à enregistrer.",
     "theDueDateWasFixedWhenThe": "L’échéance a été fixée à l’enregistrement de la tâche et ne peut plus être modifiée.",
@@ -1420,7 +1423,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN du rôle en lecture seule",
-        "hint": "Avec SecurityAudit ; vide lit avec la clé elle-même"
+        "hint": "Avec SecurityAudit ; vide lit avec la clé elle-même"
       },
       "AWS_EXTERNAL_ID": {
         "label": "ID externe",
@@ -1428,7 +1431,7 @@
       },
       "AWS_REGIONS": {
         "label": "Régions",
-        "hint": "Région de connexion en premier : eu-west-1,us-east-1"
+        "hint": "Région de connexion en premier : eu-west-1,us-east-1"
       },
       "AZURE_TENANT_ID": {
         "label": "ID du locataire",
@@ -1528,7 +1531,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "ID de l’équipe",
-        "hint": "Fleet 4 seulement ; vide lit tout ce que voit l’utilisateur"
+        "hint": "Fleet 4 seulement ; vide lit tout ce que voit l’utilisateur"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "Jeton d’API",
@@ -1640,11 +1643,11 @@
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID de l’organisation",
-        "hint": "Numérique ; ceci ou Projets, pas les deux"
+        "hint": "Numérique ; ceci ou Projets, pas les deux"
       },
       "GCP_PROJECTS": {
         "label": "Projets",
-        "hint": "ID séparés par des virgules ; ceci ou ID de l’organisation, pas les deux"
+        "hint": "ID séparés par des virgules ; ceci ou ID de l’organisation, pas les deux"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Clé de compte de service",
@@ -1684,11 +1687,11 @@
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Adresse e-mail du compte",
-        "hint": "Du propriétaire du jeton ; vide pour OAuth 2.0"
+        "hint": "Du propriétaire du jeton ; vide pour OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Adresse du site",
-        "hint": "Pour l’affichage seulement : https://example.atlassian.net"
+        "hint": "Pour l’affichage seulement : https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Clé d’API administrateur",
@@ -1808,7 +1811,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Clé privée",
-        "hint": "PEM : celle d’Okta ou votre clé RSA ou P-256"
+        "hint": "PEM : celle d’Okta ou votre clé RSA ou P-256"
       },
       "OKTA_KEY_ID": {
         "label": "ID de la clé",
@@ -1966,6 +1969,14 @@
         "label": "Secret client",
         "hint": "Uniquement Employees: Read"
       },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID de l’utilisateur de service",
+        "hint": "Dans HiBob, sous Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Jeton de l’utilisateur de service",
+        "hint": "HiBob l’affiche une seule fois, à la création de l’utilisateur de service"
+      },
       "POSTHOG_URL": {
         "label": "Adresse PostHog",
         "hint": "Vide pour US Cloud, sinon https://eu.posthog.com ou votre serveur"
@@ -2008,7 +2019,7 @@
       },
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Clé Admin API",
-        "hint": "Peut aussi écrire ; Open Compliance lit seulement"
+        "hint": "Peut aussi écrire ; Open Compliance lit seulement"
       },
       "OPENAI_ORGANIZATION": {
         "label": "ID de l’organisation",
@@ -2024,7 +2035,7 @@
       },
       "CLERK_SECRET_KEY_FILE": {
         "label": "Clé secrète",
-        "hint": "Peut aussi écrire ; Open Compliance lit seulement"
+        "hint": "Peut aussi écrire ; Open Compliance lit seulement"
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "ID du workplace",
@@ -2036,7 +2047,7 @@
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Jeton de compte de service",
-        "hint": "Commence par dp.sa ; seulement pour le test des jetons"
+        "hint": "Commence par dp.sa ; seulement pour le test des jetons"
       },
       "HETZNER_PROJECT": {
         "label": "Nom du projet",
@@ -2254,7 +2265,7 @@
     },
     "showOnly": "Afficher un seul état",
     "working": "Fonctionne",
-    "inBothLists": "Dans les deux listes : {{names}}",
+    "inBothLists": "Dans les deux listes : {{names}}",
     "nothingIsReadUntilConnected": "Rien n’est lu dans {{name}} tant qu’un administrateur ne l’a pas connecté."
   },
   "providers": {
@@ -2270,20 +2281,20 @@
         "added": "Compte ajouté. La prochaine exécution le lira.",
         "addedAndScheduled": "Compte ajouté. La planification est activée : {{interval}}.",
         "alreadyConnected": "Ce compte est déjà connecté.",
-        "externalIdHint": "Dans la politique de confiance du rôle ; ne sera plus affiché",
+        "externalIdHint": "Dans la politique de confiance du rôle ; ne sera plus affiché",
         "externalIdInvalid": "Saisissez l’ID externe de la politique d’approbation du rôle.",
         "failedIn": "Échec dans {{names}}",
         "limit": "L’espace de travail lit déjà le nombre maximal de comptes. Retirez-en un pour en ajouter un autre.",
         "name": "Nom",
-        "nameHint": "Par exemple Production ; les contrôles et les preuves l’affichent",
+        "nameHint": "Par exemple Production ; les contrôles et les preuves l’affichent",
         "nameInvalid": "Saisissez un nom de {{limit}} caractères au maximum.",
         "nameTaken": "Un autre compte porte ce nom.",
         "partly": "Une partie du compte n’a pas pu être lue",
-        "regionsHint": "Par exemple eu-west-1, us-east-1 ; vide lit toutes les régions activées",
+        "regionsHint": "Par exemple eu-west-1, us-east-1 ; vide lit toutes les régions activées",
         "regionsInvalid": "Saisissez des régions comme eu-west-1, séparées par des virgules.",
         "remove": "Retirer le compte",
         "removeFailed": "Impossible de retirer le compte. Réessayez.",
-        "removeHint": "Ses résultats ne comptent plus. Ses preuves et son historique restent.",
+        "removeHint": "Les exécutions ne lisent plus ce compte et ses résultats ne comptent plus. Ses preuves et son historique restent.",
         "removeTitle": "Retirer {{name}} ?",
         "removed": "Compte retiré",
         "roleHint": "Doit approuver la même identité que le rôle du premier compte",
@@ -2315,7 +2326,7 @@
           "roleName": "Nom du rôle",
           "roleNameHint": "Un rôle en lecture seule dans chaque compte choisi, qui approuve l’identité du premier rôle",
           "roleNameInvalid": "Saisissez le nom du rôle, par exemple {{example}}.",
-          "externalIdHint": "Dans les politiques de confiance des rôles ; vide utilise celui de cette connexion. Ne sera plus affiché.",
+          "externalIdHint": "Dans les politiques de confiance des rôles ; vide utilise celui de cette connexion. Ne sera plus affiché.",
           "full": "Un espace de travail peut compter au maximum {{limit}} comptes ajoutés",
           "fullHint": "Retirez un compte pour en ajouter un autre.",
           "noneLeft": "Aucun autre compte à ajouter",
@@ -2367,7 +2378,7 @@
       "loggingSetup": "Remplacez <region/>, <account/>, <parameter/> (omettez le <code>/</code> initial après <code>parameter/</code>) et <log/> par les valeurs de vos ressources, puis configurez <code>cw_app_control_parameter</code> et <code>cw_app_control_event_window_hours</code> dans les paramètres du test.",
       "longestAllowedSessionLength1To12Hours": "Durée maximale autorisée pour une session (1 à 12 heures).",
       "maximumSessionDuration": "Durée maximale de session",
-      "mfaHelp": "Sa MFA n’est pas lue. Vérifiez-la dans <okta/>, <entra/> ou <google/>, ou <evidence>téléversez une preuve</evidence>.",
+      "mfaHelp": "La MFA d’Identity Center n’est pas lue. Vérifiez-la dans <okta/>, <entra/> ou <google/>, ou <evidence>téléversez une preuve</evidence>.",
       "missingPermissions_one": "{{amount}} autorisation manquante",
       "missingPermissions_other": "{{amount}} autorisations manquantes",
       "missingPermissions_many": "{{amount}} autorisations manquantes",
@@ -2909,6 +2920,9 @@
       "application": "Application",
       "applicationClientID": "ID client de l’application",
       "approval": "Approbation",
+      "approvalLink": "Lien vers l’approbation",
+      "approvalLinkHint": "Où la modification a été approuvée, par exemple dans un commentaire ou un ticket.",
+      "approvalLinkInvalid": "Saisissez une adresse https complète.",
       "approved": "Approuvé",
       "approvedBy": "Approuvé par",
       "approvedBy2": "Approuvé par {{v0}}",
@@ -2975,7 +2989,7 @@
       "emergencyChangeLabelIsSetSetARetrospective": "L’étiquette d’urgence {{v0}} n’a pas de délai d’approbation.",
       "emergencyChangeSettings2": "Paramètres des changements urgents",
       "emergencyChangeSettingsCouldNotBeLoaded": "Impossible de charger les paramètres des changements urgents",
-      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Étiquette d’urgence {{v0}} : approbation sous {{v1}} après la mise en œuvre",
+      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Étiquette d’urgence {{v0}} : approbation sous {{v1}} après la mise en œuvre",
       "enableSchedule": "Activer la planification",
       "enableScheduledCollection": "Activer la collecte planifiée",
       "encrypted": "Chiffré",
@@ -3066,6 +3080,7 @@
       "on": "sur",
       "onTheServerThenRunAgain": "sur le serveur, puis relancez l’exécution.",
       "open": "Écarts ouverts : {{v0}}",
+      "openApproval": "Ouvrir l’approbation",
       "openCheck": "Ouvrir la vérification",
       "openConnectors": "Ouvrir les connecteurs",
       "or": "ou",
@@ -3319,7 +3334,8 @@
       "theRunStoppedBeforeEveryHostCouldBe": "L’exécution s’est arrêtée avant d’avoir répertorié tous les hôtes. Les preuves sont insuffisantes. Relancez l’exécution ultérieurement.",
       "unmatchedFalconHosts": "Hôtes Falcon sans correspondance",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
-      "withoutSerialAllowed": "Ordinateurs sans n° de série autorisés"
+      "withoutSerialAllowed": "Ordinateurs sans n° de série autorisés",
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Introuvables parmi les ordinateurs gérés de la dernière liste d’appareils"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Impossible de lire un fichier de clé Datadog",
@@ -3599,7 +3615,7 @@
       "resourcesTotal_other": "{{amount}} ressources",
       "resourcesTotal_many": "{{amount}} ressources",
       "savePlan": "Enregistrer l’offre",
-      "selectCSPMBasicIfThisTeamSubscribesTo": "Choisissez CSPM Basic seulement si cette équipe y est abonnée",
+      "selectCSPMBasicIfThisTeamSubscribesTo": "Choisissez CSPM Basic seulement si cette équipe y est abonnée ; sinon, ses tests indiquent des preuves insuffisantes",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "Les variables d’environnement sensibles d’App Platform sont stockées comme variables SECRET chiffrées",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Les clés d’accès Spaces sont renouvelées dans le délai maximal fixé par l’opérateur",
       "spacesAccessKeysAreScopedPerBucketRather": "Les autorisations des clés d’accès Spaces sont limitées par compartiment, sans droit fullaccess global",
@@ -3673,7 +3689,7 @@
       "sendsMail": "Envoie des e-mails",
       "signingKeyNames": "Noms des clés de signature",
       "signingKeysDKIM": "Clés de signature (DKIM) : {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Certaines recherches ont échoué ou expiré lors de la dernière exécution. Les vérifications concernées indiquent des preuves insuffisantes jusqu’à la lecture de tous les enregistrements lors d’une prochaine exécution.",
+      "someLookupsOfTheLastRunFailedOr": "Des requêtes ont échoué. Les contrôles concernés restent sans preuve suffisante jusqu’à une exécution complète.",
       "theChangeWasNotSavedTryAgain": "Modification non enregistrée. Réessayez.",
       "theDomainIsNoLongerCheckedResultsAlready": "Les vérifications s’arrêtent. Les résultats enregistrés restent dans les preuves.",
       "theLatestResultsCouldNotBeLoaded": "Impossible de charger les derniers résultats.",
@@ -4054,6 +4070,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Une collecte GitLab est déjà en cours.",
+      "approverNotNamed": "Approbateur non indiqué",
       "aPrivateCABundleIsCurrentlyStoredOn": "Un ensemble de certificats d’autorité privée est stocké sur le serveur. Collez à nouveau les certificats PEM pour vérifier ou reconnecter une instance autogérée qui en dépend.",
       "aSelectedGitLabProjectCouldNotBeReached": "Impossible de joindre un projet GitLab sélectionné",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "Déjà connecté à {{v0}}. Déconnectez-vous avant de vous connecter à {{v1}}.",
@@ -4245,7 +4262,6 @@
       "unnamedToken": "Jeton sans nom",
       "unsetOnGitLab": "Non défini dans GitLab",
       "useCharactersOrFewer": "Utilisez {{v0}} caractères maximum.",
-      "verifiedApprover": "Approbateur vérifié",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Vérifie l’accès du jeton en temps réel et enregistre votre décision pour {{v0}}.",
       "verifiesTheServerManagedReadApiTokenAnd": "Vérifie le jeton read_api conservé sur le serveur et détecte les projets accessibles. Ce formulaire ne demande aucun jeton.",
       "verifyGitLabConnection": "Vérifier la connexion à GitLab",
@@ -4326,7 +4342,8 @@
         "permissionsGranted": "Chaque projet non exclu accorde toutes les autorisations requises par les tests.",
         "unread_many": "{{amount}} projets non lus",
         "scope_many": "Tous les projets de l’organisation, sauf {{amount}} exclus"
-      }
+      },
+      "seeAccessBelowForEachProjectThatNeeds": "La section Accès ci-dessous indique ce qui manque à chaque projet."
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Google a refusé une lecture. Vérifiez que toutes les autorisations ci-dessous sont accordées, que les API Admin SDK, Cloud Identity, Chrome Policy et Chrome Management sont activées dans le projet Google Cloud du client OAuth et qu’un super administrateur a donné le consentement. Relancez ensuite l’exécution.",
@@ -4462,10 +4479,10 @@
       "couldNotStartTheRunTryAgain": "Impossible de lancer l'exécution. Réessayez.",
       "scheduleSaved2": "Planification enregistrée.",
       "scheduledCollection": "Collecte planifiée",
-      "scheduledCollectionIsNotSetUpOnThis": "Aucun jeton n’est conservé : ce serveur n’a pas de collecte planifiée",
+      "scheduledCollectionIsNotSetUpOnThis": "Aucun jeton n’est conservé : ce serveur n’a pas de collecte planifiée",
       "scheduledCollectionsWithoutABrowserCannotRunYet": "Les collectes planifiées sans navigateur ne sont pas encore disponibles.",
       "seededAtUpgrade": "Initialisé lors de la mise à niveau ·",
-      "signInWithAGoogleWorkspaceAdministratorAccount": "Connectez-vous en tant qu’administrateur Google Workspace et approuvez :",
+      "signInWithAGoogleWorkspaceAdministratorAccount": "Connectez-vous en tant qu’administrateur Google Workspace et approuvez :",
       "sourceCoverage": "Couverture des sources",
       "startedThisRosterFromTheRetiredServerAccount": "a initialisé cette liste à partir de l’ancienne liste de comptes du serveur.",
       "stoppedBeingAnAdministratorAfterItWasExcluded": "A perdu son rôle d’administrateur après son exclusion ou son retrait, puis l’a retrouvé.",
@@ -4507,7 +4524,7 @@
       "signInAndRun": "Se connecter à Google et lancer",
       "vendorSuggestions": "Suggestions de fournisseurs",
       "suggestVendors": "Suggérer des fournisseurs à partir des applications utilisées avec la connexion Google",
-      "suggestVendorsHint": "Lit les noms d’applications dans les rapports d’audit de Google, jamais qui les utilise",
+      "suggestVendorsHint": "Ajoute l’autorisation de lire les rapports d’audit de Google, uniquement pour le nom des applications, jamais pour savoir qui les utilise.",
       "readAuditReports": "Lire les rapports d’audit pour les suggestions de fournisseurs",
       "turnOnVendorSuggestions": "Activer",
       "turnOnVendorSuggestionsName": "Activer les suggestions de fournisseurs",
@@ -4647,7 +4664,7 @@
       "accessGrantedStatuses": "Statuts d’octroi d’accès",
       "accessRequestIssueTypes": "Types de tickets de demande d’accès",
       "allIssueTypes": "Tous les types de tickets",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Les approbations nécessitent Jira Service Management ; celles des changements, Premium ou Enterprise.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Les approbations nécessitent Jira Service Management ; celles des changements, Premium ou Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Les statuts d’approbation et d’octroi d’accès se chevauchent",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Chevauchement des statuts d’approbation et d’octroi d’accès lors de la dernière exécution",
       "approvedAndImplementedStatusesOverlap": "Les statuts d’approbation et de mise en œuvre se chevauchent",
@@ -4722,7 +4739,7 @@
       "updateJiraCloudChangeAndAccessRequestTest": "Modifier les paramètres des tests de changement et de demande d’accès Jira Cloud",
       "workflowTransition": "Transition du flux de travail",
       "jiraCloudSiteDidNotAnswer": "Jira Cloud n'a pas répondu",
-      "jiraCloudSiteDidNotAnswerDescription": "Si Jira affiche « Product has been deactivated », réactivez-le dans Atlassian Administration."
+      "jiraCloudSiteDidNotAnswerDescription": "Si Jira affiche « Product has been deactivated », réactivez-le dans Atlassian Administration."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "La MFA est configurée pour les utilisateurs actifs",
@@ -4956,7 +4973,9 @@
       "users_one": "{{amount}} utilisateur",
       "users_other": "{{amount}} utilisateurs",
       "users_many": "{{amount}} utilisateurs",
-      "withinOnboardingGrace": "Délai de grâce à l’embauche en cours"
+      "withinOnboardingGrace": "Délai de grâce à l’embauche en cours",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Aucun utilisateur actif ni inscription KnowBe4 n’a leur e-mail professionnel",
+      "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Aucune personne active de la liste RH n’a leur e-mail ni leurs alias"
     },
     "linear": {
       "aLinearRunIsAlreadyInProgress": "Une exécution Linear est déjà en cours.",
@@ -5201,7 +5220,7 @@
       "enterTheMongoDBAtlasOrganizationID": "Saisissez l’ID de l’organisation MongoDB Atlas.",
       "everyMongoDBAtlasClusterRunsASupportedNon": "Chaque cluster MongoDB Atlas utilise une version de MongoDB encore prise en charge et qui n’a pas atteint sa fin de vie",
       "everyPersonRecordedAsHavingLeftHasBeen": "Toutes les personnes dont le départ est enregistré ont été retirées de MongoDB Atlas",
-      "foundUnderOrganizationSettingsInAtlasLeaveEmpty": "Dans Organization Settings d’Atlas ; vide utilise {{v0}}",
+      "foundUnderOrganizationSettingsInAtlasLeaveEmpty": "Dans Organization Settings d’Atlas ; vide utilise {{v0}}",
       "mongodbAtlasAccess": "Accès à MongoDB Atlas",
       "mongodbAtlasConnected": "MongoDB Atlas connecté",
       "mongodbAtlasConnectionActions": "Actions de connexion MongoDB Atlas",
@@ -5263,7 +5282,8 @@
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "Réessayez. Les paramètres de l’espace de travail recensent les problèmes de configuration du serveur.",
       "tryVerifyingAgainOnceMongoDBAtlasResponds": "Relancez la vérification dès que MongoDB Atlas répond.",
       "use1To64LettersNumbersHyphensOr": "Utilisez entre 1 et 64 caractères parmi les lettres, chiffres, traits d’union et tirets bas.",
-      "waitAMomentAndVerifyAgain": "Patientez un instant et relancez la vérification."
+      "waitAMomentAndVerifyAgain": "Patientez un instant et relancez la vérification.",
+      "checksThatCouldNotReadAllResourcesOr": "Les tests concernés indiquent des preuves insuffisantes."
     },
     "netlify": {
       "checksThatNeedMissingRolePermissionsRecordInsufficient": "Les tests concernés ne peuvent pas conclure sans le jeton d’un Team Owner.",
@@ -5763,7 +5783,7 @@
       "renderWorkspaceAuditLogsAreAvailableAndRecording": "Les journaux d’audit de l’espace de travail Render sont disponibles et consignent son activité",
       "renderWorkspaceID": "ID de l’espace de travail Render",
       "scale": "Scale",
-      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "Pour les journaux d’audit de l’organisation avec Scale ou Enterprise ; nécessite leur propre clé API",
+      "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "Pour les journaux d’audit de l’organisation avec Scale ou Enterprise ; nécessite leur propre clé API",
       "statefulRenderKeyValueInstancesEnableDiskBacked": "Les instances Render Key Value avec état activent la persistance sur disque",
       "testsThatNeedRecordInsufficientEvidenceUntilThose": "Les tests concernés ne peuvent pas conclure tant que la clé n’a pas {{v0}}.",
       "theAPIKeyMayHaveBeenRevokedOr": "La clé d’API a peut-être été révoquée ou renouvelée. Mettez à jour le fichier de clé du serveur et reconnectez-vous.",

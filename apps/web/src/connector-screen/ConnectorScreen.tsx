@@ -98,6 +98,7 @@ function buildTestRows<C extends BaseConnection>(
         ruleId,
         title,
         summary: fromRun.summary,
+        finding: fromRun.finding,
         status: "ready",
         result: fromRun.outcome,
         coverage: COVERAGE_KINDS[fromRun.coverage],

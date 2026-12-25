@@ -137,7 +137,6 @@ export function ProwlerImportDrawer({
         <Banner
           status="warning"
           title={<Heading level={3} accessibilityLevel={2}>{t("prowler.import.noAccount")}</Heading>}
-          description={t("prowler.import.setAccount")}
           endContent={onOpenSettings ? (
             <Button
               type="button"

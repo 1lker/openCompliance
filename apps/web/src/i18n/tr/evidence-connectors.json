@@ -34,8 +34,8 @@
     "requests_other": "{{total}} talep",
     "answered_one": "{{total}} yanıtlanan takip talebi",
     "answered_other": "{{total}} yanıtlanan takip talebi",
-    "waiting_one": "{{total}} operatör bekleyen takip talebi",
-    "waiting_other": "{{total}} operatör bekleyen takip talebi",
+    "waiting_one": "{{total}} şirketin yanıtını bekleyen takip",
+    "waiting_other": "{{total}} şirketin yanıtını bekleyen takip",
     "showing_one": "{{total}} doğrulama gösteriliyor. Her sonuç grubunda en yeni doğrulamalar önce gelir.",
     "showing_other": "{{total}} doğrulama gösteriliyor. Her sonuç grubunda en yeni doğrulamalar önce gelir.",
     "unloaded_one": "Bir denetim yüklenemedi",
@@ -864,6 +864,7 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openHibob": "HiBob sayfasını aç",
     "openOci": "OCI’yi aç",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API anahtarları, depolama, Audit ve Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHog’u aç",
     "posthogResources": "Kuruluş ve proje ayarları",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "Bu ayarlardan birini sunucu belirlediği için değişiklik sunucuda yapılmalıdır.",
     "triedAfterSave": "Kaydedince kullanılan bağlantının yerine geçer. Çalışıp çalışmadığını bir sonraki çalıştırma gösterir.",
     "enterTheSecretAgainForTheNewAddress": "Adres değişti. Yeni adres için belirteci veya anahtarı yeniden girin.",
+    "hibobNeedsToken": "Her hizmet kullanıcısının kendi belirteci vardır. Yeni hizmet kullanıcısının belirtecini de girin.",
     "enterTheSecretAgainForTheNewCertificate": "Sertifika yetkilisi değişti. Belirteci veya anahtarı yeniden girin.",
     "theServerHasNoEncryptionSecretSo": "Sunucuda şifreleme anahtarı olmadığından anahtarlar saklanamıyor. Önce sunucuda bir şifreleme anahtarı belirleyin.",
     "thisServerDoesNotConnectRealAccounts": "Bu sunucu gerçek hesaplara bağlanmaz.",
@@ -1251,7 +1254,7 @@
     "taskClosedByDecision": "Görev kararla kapatıldı",
     "nothingLeftToAssign": "Siz seçim yaparken bu iş düzeltildi veya kapatıldı. Son durumu görmek için bu formu kapatın.",
     "takesNoTask": "Burada atanacak bir iş kalmadı",
-    "takesNoTaskReason": "Yerine daha yeni bir sonuç gelmiş veya düzeltmesi zaten kapatılmış olabilir.",
+    "takesNoTaskReason": "Yerine daha yeni bir sonuç gelmiş, düzeltmesi kapatılmış veya kaynağı artık okunmuyor olabilir.",
     "openedMeanwhile": "Siz seçim yaparken başka biri bu görevi açtı. Kaydederseniz görev sizin seçtiğiniz kişiye geçer.",
     "openedForSameOwner": "Siz seçim yaparken başka biri bu görevi aynı kişi için açtı. Kaydedilecek bir şey kalmadı.",
     "theDueDateWasFixedWhenThe": "Son tarih görev kaydedilirken belirlendi ve değiştirilemez.",
@@ -1539,6 +1542,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Yalnızca Employees: Read"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "Hizmet kullanıcısı kimliği",
+        "hint": "HiBob’da Settings > Integrations > Service users bölümünden"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Hizmet kullanıcısı belirteci",
+        "hint": "HiBob bunu hizmet kullanıcısını oluştururken bir kez gösterir"
       },
       "POSTHOG_URL": {
         "label": "PostHog adresi",
@@ -2234,7 +2245,7 @@
         "regionsInvalid": "Bölgeleri virgülle ayırarak girin. Örneğin: eu-west-1.",
         "remove": "Hesabı kaldır",
         "removeFailed": "Hesap kaldırılamadı. Tekrar deneyin.",
-        "removeHint": "Sonuçları artık sayılmaz. Kanıtları ve geçmişi kalır.",
+        "removeHint": "Çalıştırmalar bu hesabı artık okumaz ve sonuçları sayılmaz. Kanıtları ve geçmişi kalır.",
         "removeTitle": "{{name}} kaldırılsın mı?",
         "removed": "Hesap kaldırıldı",
         "roleHint": "İlk hesabın rolüyle aynı kimliğe güvenmelidir",
@@ -2314,7 +2325,7 @@
       "loggingSetup": "<region/>, <account/>, <parameter/> (<code>parameter/</code> sonrasında baştaki <code>/</code> işaretini çıkarın) ve <log/> yerine kaynak değerlerinizi girin. Ardından testin Ayarlar sayfasında <code>cw_app_control_parameter</code> ve <code>cw_app_control_event_window_hours</code> ayarlarını yapılandırın.",
       "longestAllowedSessionLength1To12Hours": "İzin verilen en uzun oturum süresi (1–12 saat).",
       "maximumSessionDuration": "Azami oturum süresi",
-      "mfaHelp": "MFA durumu okunmaz. <okta/>, <entra/> veya <google/> üzerinden denetleyin ya da <evidence>kanıt yükleyin</evidence>.",
+      "mfaHelp": "Identity Center MFA durumu okunmaz. <okta/>, <entra/> veya <google/> üzerinden denetleyin ya da <evidence>kanıt yükleyin</evidence>.",
       "missingPermissions_one": "{{amount}} izin eksik",
       "missingPermissions_other": "{{amount}} izin eksik",
       "noAWSRegionIsSet": "AWS bölgesi ayarlanmadı",
@@ -2849,6 +2860,9 @@
       "application": "Uygulama",
       "applicationClientID": "uygulama istemci kimliği",
       "approval": "Onay",
+      "approvalLink": "Onayın bağlantısı",
+      "approvalLinkHint": "Değişikliğin onaylandığı yer, örneğin bir yorum ya da talep kaydı.",
+      "approvalLinkInvalid": "https ile başlayan tam bir adres girin.",
       "approved": "Onaylandı",
       "approvedBy": "Onaylayan",
       "approvedBy2": "Onaylayan: {{v0}}",
@@ -3004,6 +3018,7 @@
       "on": "şu bölümde:",
       "onTheServerThenRunAgain": "sunucuda kontrol edip tekrar çalıştırın.",
       "open": "{{v0}} açık",
+      "openApproval": "Onayı aç",
       "openCheck": "Doğrulamayı aç",
       "openConnectors": "Entegrasyonları aç",
       "or": "veya",
@@ -3250,7 +3265,8 @@
       "theRunStoppedBeforeEveryHostCouldBe": "Tüm ana makineler listelenemeden işlem durdu ve yetersiz kanıt kaydedildi. Daha sonra yeniden çalıştırın.",
       "unmatchedFalconHosts": "Eşleşmeyen Falcon ana makineleri",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
-      "withoutSerialAllowed": "Seri numarasız izin verilenler"
+      "withoutSerialAllowed": "Seri numarasız izin verilenler",
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Son cihaz listesindeki yönetilen bilgisayarlar arasında bulunamadı"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Bir Datadog anahtar dosyası okunamadı",
@@ -3522,7 +3538,7 @@
       "resourcesTotal_one": "{{amount}} kaynak",
       "resourcesTotal_other": "{{amount}} kaynak",
       "savePlan": "Planı kaydet",
-      "selectCSPMBasicIfThisTeamSubscribesTo": "CSPM Basic’i yalnızca bu ekip abone ise seçin",
+      "selectCSPMBasicIfThisTeamSubscribesTo": "CSPM Basic’i yalnızca bu ekip abone ise seçin; değilse testleri yetersiz kanıt gösterir",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "Hassas App Platform ortam değişkenleri şifreli SECRET değişkenleri olarak saklanıyor",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Spaces erişim anahtarları operatörün belirlediği azami süre içinde yenileniyor",
       "spacesAccessKeysAreScopedPerBucketRather": "Spaces erişim anahtarlarına tam erişim yerine her depolama alanı için ayrı izin veriliyor",
@@ -3595,7 +3611,7 @@
       "sendsMail": "E-posta gönderiyor",
       "signingKeyNames": "İmzalama anahtarı adları",
       "signingKeysDKIM": "İmzalama anahtarları (DKIM): {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Son çalıştırmadaki bazı sorgular başarısız oldu veya zaman aşımına uğradı. Sonraki bir çalıştırmada tüm kayıtlar okunana kadar ilgili doğrulamaların sonucu yetersiz kanıt olarak kalır.",
+      "someLookupsOfTheLastRunFailedOr": "Bazı sorgular başarısız oldu. Etkilenen kontroller, eksiksiz bir çalıştırmaya kadar yetersiz kanıt gösterir.",
       "theChangeWasNotSavedTryAgain": "Değişiklik kaydedilemedi. Tekrar deneyin.",
       "theDomainIsNoLongerCheckedResultsAlready": "Denetimler durur. Kaydedilen sonuçlar kanıtlarda kalır.",
       "theLatestResultsCouldNotBeLoaded": "Son sonuçlar yüklenemedi.",
@@ -3970,6 +3986,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Bir GitLab veri toplama işlemi zaten sürüyor.",
+      "approverNotNamed": "Onaylayan belirtilmemiş",
       "aPrivateCABundleIsCurrentlyStoredOn": "Sunucuda şu anda özel bir CA paketi saklanıyor. Bu paketi kullanan, kendi yönettiğiniz bir kurulumu doğrularken veya yeniden bağlarken PEM sertifika paketini tekrar yapıştırın.",
       "aSelectedGitLabProjectCouldNotBeReached": "Seçilen GitLab projelerinden birine ulaşılamadı",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "Zaten bağlı: {{v0}}. {{v1}} bağlantısını kurmadan önce mevcut bağlantıyı kesin.",
@@ -4158,7 +4175,6 @@
       "unnamedToken": "Adsız belirteç",
       "unsetOnGitLab": "GitLab üzerinde ayarlanmadı",
       "useCharactersOrFewer": "En fazla {{v0}} karakter kullanın.",
-      "verifiedApprover": "Doğrulanan onaylayan",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Belirteçle canlı erişimi doğrular ve {{v0}} için kararınızı kaydeder.",
       "verifiesTheServerManagedReadApiTokenAnd": "Sunucuda saklanan read_api belirtecini doğrular ve erişilebilir projeleri keşfeder. Bu form belirteç istemez.",
       "verifyGitLabConnection": "GitLab bağlantısını doğrula",
@@ -4236,7 +4252,8 @@
         "scopeRest": "Kuruluştaki projeler, dışarıda bırakılanlar hariç",
         "notFound": "Artık kuruluşta değil",
         "permissionsGranted": "Dışarıda bırakılanlar hariç her proje testlerin gerektirdiği tüm izinleri veriyor."
-      }
+      },
+      "seeAccessBelowForEachProjectThatNeeds": "Aşağıdaki Erişim bölümü her projeyi ve eksiğini listeler."
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Google bir okumayı reddetti. Aşağıdaki izinlerin hepsinin verildiğini, OAuth istemcisinin bulunduğu Google Cloud projesinde Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API'lerinin açık olduğunu ve onayı bir süper yöneticinin verdiğini kontrol edin. Sonra yeniden çalıştırın.",
@@ -4415,7 +4432,7 @@
       "signInAndRun": "Google'a giriş yap ve çalıştır",
       "vendorSuggestions": "Tedarikçi önerileri",
       "suggestVendors": "Google ile oturum açılan uygulamalardan tedarikçi öner",
-      "suggestVendorsHint": "Google denetim raporlarından yalnızca uygulama adları okunur, kimin kullandığı asla okunmaz",
+      "suggestVendorsHint": "Google denetim raporlarını okuma izni ekler; yalnızca uygulama adları için kullanılır, kimin kullandığı istenmez.",
       "readAuditReports": "Tedarikçi önerileri için denetim raporlarını oku",
       "turnOnVendorSuggestions": "Aç",
       "turnOnVendorSuggestionsName": "Tedarikçi önerilerini aç",
@@ -4860,7 +4877,9 @@
       "user2": "Kullanıcı {{v0}}",
       "users_one": "{{amount}} kullanıcı",
       "users_other": "{{amount}} kullanıcı",
-      "withinOnboardingGrace": "İşe uyum ek süresi içinde"
+      "withinOnboardingGrace": "İşe uyum ek süresi içinde",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Hiçbir aktif KnowBe4 kullanıcısı veya eğitim kaydı bu iş e-postalarını taşımıyor",
+      "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "İK listesindeki hiçbir aktif kişi bu e-postayı veya takma adları taşımıyor"
     },
     "linear": {
       "aLinearRunIsAlreadyInProgress": "Bir Linear çalıştırması zaten sürüyor.",
@@ -5165,7 +5184,8 @@
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "Tekrar deneyin. Sunucu kurulum sorunları çalışma alanı ayarlarında listelenir.",
       "tryVerifyingAgainOnceMongoDBAtlasResponds": "MongoDB Atlas yanıt verdiğinde yeniden doğrulamayı deneyin.",
       "use1To64LettersNumbersHyphensOr": "1 ile 64 karakter arasında harf, rakam, kısa çizgi veya alt çizgi kullanın.",
-      "waitAMomentAndVerifyAgain": "Biraz bekleyip tekrar doğrulayın."
+      "waitAMomentAndVerifyAgain": "Biraz bekleyip tekrar doğrulayın.",
+      "checksThatCouldNotReadAllResourcesOr": "Etkilenen testler yetersiz kanıt gösterir."
     },
     "netlify": {
       "checksThatNeedMissingRolePermissionsRecordInsufficient": "Bir Team Owner tokenı kullanılana kadar ilgili testler karar veremez.",

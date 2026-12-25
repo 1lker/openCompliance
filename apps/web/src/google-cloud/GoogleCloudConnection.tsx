@@ -159,6 +159,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={t("providers.googleCloud.someProjectsAreMissingPermissions")}
+        description={t("providers.googleCloud.seeAccessBelowForEachProjectThatNeeds")}
       />
     );
   }

@@ -190,12 +190,6 @@ export default function MyTrainingPeek({
               <WrittenText>{training.description}</WrittenText>
             </PeekBlock>
           )}
-          <PeekBlock title={t("myTrainingPeek.howToCompleteIt")}>
-            <Text color="secondary">
-              {training.materialKind === "text" ? t("catalogue.complete")
-                : training.materialFile ? t("myTrainingPeek.downloadInstructions") : t("myTrainingPeek.openInstructions")}
-            </Text>
-          </PeekBlock>
         </>
       )}
     </PeekPanel>

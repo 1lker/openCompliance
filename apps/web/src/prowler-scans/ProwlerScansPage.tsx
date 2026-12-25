@@ -583,11 +583,6 @@ export function ProwlerScansPage({
                     isCompact
                     headingLevel={3}
                     title={t("prowler.register.empty")}
-                    description={
-                      canManage
-                        ? t("prowler.register.uploadHint")
-                        : t("prowler.register.emptyHint")
-                    }
                   />
                   {canManage && (
                     <Collapsible

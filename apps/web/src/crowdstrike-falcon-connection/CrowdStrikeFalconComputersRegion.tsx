@@ -305,6 +305,7 @@ export default function CrowdStrikeFalconComputersRegion({
           level={3}
           title={t("providers.crowdstrikeFalcon.unmatchedFalconHosts")}
           meta={t("providers.crowdstrikeFalcon.hostsCount", { count: unmatchedHosts.length, amount: connectorCount(unmatchedHosts.length) })}
+          description={t("providers.crowdstrikeFalcon.crowdstrikeFalconHostsThatDidNotMatchAn")}
         >
           <UnmatchedHostsTable hosts={unmatchedHosts} />
         </Region>

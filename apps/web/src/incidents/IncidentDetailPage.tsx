@@ -217,7 +217,6 @@ function TimelineTab({
           isCompact
           headingLevel={2}
           title={t("noTimelineEntriesYet")}
-          description={t("recordDetectionContainmentAssessmentAndRecoveryMilestones")}
           actions={canManage && incident.state !== "closed"
             ? <Button label={t("addTimelineEntry")} variant="secondary" onClick={onAddEntry} />
             : undefined}
@@ -810,7 +809,6 @@ function ActivityTab({
           isCompact
           headingLevel={2}
           title={t("noActivityRecordedYet")}
-          description={t("changesAndAuditReadsForThisIncident")}
         />
       ) : (
         <>
