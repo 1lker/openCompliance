@@ -780,6 +780,7 @@
     "auditRequestMessage": "Bericht bij auditverzoek",
     "auditCompleted": "Audit afgerond",
     "trustCenterProofExpiring": "Bewijs in het Trust Center verloopt binnenkort",
+    "backupOverdue": "Nachtelijke back-up te laat",
     "trustCenterProofExpired": "Bewijs in het Trust Center verlopen",
     "commentReply": "Reactie op een opmerking",
     "requestedTaskFinished": "Gevraagde taak afgerond"
@@ -790,6 +791,8 @@
     "unavailable": "Deze melding is niet meer beschikbaar.",
     "resizePane": "Grootte van het meldingenpaneel wijzigen",
     "openRecord": "Record openen",
+    "openBackupGuide": "Back-uphandleiding openen",
+    "backupCommand": "Voer uit op de server om te zien waarom",
     "viewFailedChecks": "Mislukte controles bekijken",
     "viewChecks": "Controles bekijken",
     "searchLoaded": "Geladen meldingen zoeken",

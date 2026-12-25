@@ -27,6 +27,7 @@ export function CheckResultBadge({ result, size }: { result: CheckResult; size?:
   const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);
   return spec.form === "badge"
     ? <StatusMark form="badge" tone={spec.tone} label={spec.label} size={size} />
+    : result === "not_applicable" ? <StatusMark form="plain" icon="oc:notApplicable" label={spec.label} size={size} />
     : <StatusMark
       form={spec.form}
       label={spec.label}

@@ -2720,6 +2720,16 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
         [(); 5].map(|()| limit.admit_password_reset_mail(&counted)),
         [true, true, true, false, false]
     );
+    let most = limit.settings().source_max_attempts;
+    let address = |n: u32| std::net::IpAddr::from([203, 0, 113, n as u8]);
+    let told = (0..most).filter(|n| {
+        assert_eq!(limit.check_everywhere(&counted), None);
+        limit
+            .record_failure_everywhere(address(*n), &counted)
+            .is_some()
+    });
+    assert_eq!(told.count(), 1);
+    assert!(limit.check_everywhere(&counted).is_some());
     tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_reset_requested").await,
@@ -3195,6 +3205,20 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
         assert!(refused <= LIMIT, "no limit after {refused} wrong passwords");
     }
     assert_eq!(refused, LIMIT, "the limit came early");
+    // Another address keeps its own attempts, up to the wider limit over all addresses.
+    let elsewhere = app
+        .clone()
+        .layer(axum::Extension(axum::extract::ConnectInfo(
+            std::net::SocketAddr::from(([203, 0, 113, 7], 40_000)),
+        )));
+    let (status, _, _) = signed_out(
+        &elsewhere,
+        "/api/sign-in/password",
+        None,
+        json!({"email": email, "password": password}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
 
     // Passkeys. A browser makes none for a bare IP address, so a server at one offers none.

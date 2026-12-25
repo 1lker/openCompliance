@@ -20,5 +20,7 @@ export const READINESS_FORMS: Record<RequirementReadiness, ReadinessForm> = {
 
 export function ReadinessText({ state, detail, size }: { state: RequirementReadiness; detail?: ReactNode; size?: StatusTextSize }) {
   const { label, form }: ReadinessForm = formOf(READINESS_FORMS, state);
-  return <StatusMark form={form} label={label} detail={detail} size={size} />;
+  return state === "not_applicable"
+    ? <StatusMark form="plain" icon="oc:notApplicable" label={label} detail={detail} size={size} />
+    : <StatusMark form={form} label={label} detail={detail} size={size} />;
 }
