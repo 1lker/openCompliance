@@ -67,7 +67,9 @@ use crate::{
 };
 use open_compliance_core::csv_export::CsvSeparator;
 
-const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
+/// Bytes of attached check results, as the database writes them, one package or evidence archive
+/// may load.
+pub(crate) const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
 pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 /// Most feedback events one package carries: 20 for each record an engagement can hold. Feedback
 /// is never deleted, so a lower limit would leave a long review without a package for good.
