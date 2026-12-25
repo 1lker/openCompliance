@@ -40,6 +40,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   token must come from a team that can only read; one that can change something or read the variables or state of a
   workspace is refused. Controls you already added from the starter library count the new tests at once.
   Migration `0668_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
+- **Add from starter list** on an audit's requests has a list for an ISO 27001 certification audit too, beside the one for
+  SOC 2: 66 requests an auditor commonly makes, each tied to the evidence that answers it
+  ([Your first audit](docs/first-audit.md)).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
