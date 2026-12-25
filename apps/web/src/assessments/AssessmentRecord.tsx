@@ -81,9 +81,9 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
   const data = options.data;
   const share = useSelection(access, kind, row.id);
   const f = row.fields;
-  const fact = (key: keyof Fields, value = f[key]) =>
+  const fact = (key: keyof Fields, value = f[key], label = t(`assessment.${key}`)) =>
     value ? (
-      <MetadataListItem key={key} label={t(`assessment.${key}`)}>
+      <MetadataListItem key={key} label={label}>
         <WrittenText>{String(value)}</WrittenText>
       </MetadataListItem>
     ) : null;
@@ -202,7 +202,12 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
       )}
       <Region title={t("assessment.result")} headingId={ASSESSMENT_RESULT_ID} isFocusTarget>
         <Facts placement="page">
-          {fact("outcome", f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"))}
+          {fact(
+            "outcome",
+            f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"),
+            // Until the version is approved, the sentence above calls it proposed, and so does its label.
+            f.outcome && (row.awaitingApproval || f.status !== "approved") ? t("assessment.opening.proposedDecision") : undefined,
+          )}
           {fact("conclusion")}
           {fact("residualRisk")}
         </Facts>
