@@ -192,7 +192,17 @@ impl Config {
         workspace: &str,
     ) -> Result<Option<AccessToken>, sqlx::Error> {
         match &self.serves {
-            Serves::Workspace { token_file, .. } => Ok(read_token_file(token_file).await),
+            Serves::Workspace { token_file, .. } => {
+                saved_settings::credential_or(
+                    executor,
+                    Provider::Digitalocean,
+                    TOKEN_FILE_SETTING,
+                    token_file,
+                    AccessToken::parse,
+                    read_token_file(token_file),
+                )
+                .await
+            }
             Serves::EachWorkspace(secrets) => {
                 secrets
                     .read(

@@ -481,7 +481,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       <OverlayPresence value={deactivatingFamily ?? null}>
         {(entry) => (
           <DeactivateFrameworkDialog name={entry.family.name} isBusy={setFamily.isPending}
-            description={t("turnsOff1YourControlsAndMappingsStay", { value: formatNameList(entry.active.map((member) => member.label)), second: entry.family.name })}
+            description={t("turnsOff1YourControlsAndMappingsStay", { value: formatNameList(entry.active.map((member) => member.label)) })}
             error={setFamily.isError && !isScopeFailure(setFamily.error) ? t("couldNotDeactivate1", { value: entry.family.name }) : undefined}
             onConfirm={() => deactivateFamily(entry)} onCancel={() => { setDeactivatingFamily(undefined); setFamily.reset(); }} />
         )}

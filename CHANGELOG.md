@@ -15,6 +15,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Management, where no role can be activated on demand. Migration `1060_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
+- **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
+  rest are shorter.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
@@ -42,6 +44,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- The ISO/IEC 27001 pages explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Frameworks, program scope, starter sets and applicability statements explain less: helper texts that repeated a label
+  or a button are gone, and the rest are shorter.
 - Controls and control reviews explain less: helper texts that repeated a label or a button are gone, and the rest are
   shorter.
 - Privacy screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
@@ -115,11 +121,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
+- After **Disconnect**, Azure DevOps, Bitbucket Cloud, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas and Render ask for
+  the key again when you connect them. Settings saved in the app for one of them that is disconnected at the update are
+  cleared too. Migration `0692_disconnected_connector_settings` ([Connector setup](docs/connector-setup.md)).
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
   that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
   which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
   in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Vulnerabilities known to be exploited.** A vulnerability that names a CVE from CISA's public catalogue says so, with
+  the date CISA listed it. Filter and sort by it on **Vulnerabilities**; the CSV download has it too. Severity and
+  due date stay as recorded. The list ships with each release, and the server reads the whole of it once a day from
+  CISA's repository on GitHub. Nothing about the installation is sent. `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` turns
+  the reading off. Migration `0693` adds a column to the vulnerabilities table, which takes a moment on a large register.
 - **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
   form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
   address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
@@ -136,9 +150,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
-- Connector pages explain less: the pages of Linear, Jira Cloud, JumpCloud and the cloud services say what is missing
-  in a few words and link to the test it concerns. The setup page of every connector starts with its steps, and the
-  schedule form is one field.
+- Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
+  page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.

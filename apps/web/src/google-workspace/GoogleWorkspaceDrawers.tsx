@@ -68,7 +68,7 @@ export function ConsentDrawer({
       onSubmit={onContinue}
       onClose={onClose}
     >
-      <FormSection title={t("providers.common.access")} description={t("providers.googleWorkspace.googleAsksYouToApproveReadOnlyAccess")}>
+      <FormSection title={t("providers.common.access")}>
         <Text as="p">
           {unattended
             ? t("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom2")
@@ -219,7 +219,7 @@ export function RosterDecisionDrawer({
       <FormSection title={t("providers.common.decision")}
         description={returning
           ? t("providers.googleWorkspace.laterCollectionsCheckThisAdministratorAgainTheDecision")
-          : t("providers.googleWorkspace.savesARosterDecisionKeepsItAndRecords")}>
+          : undefined}>
       {!returning && (
         <RadioList
           label={t("providers.common.decision")}

@@ -16,14 +16,14 @@
   padding-block: calc((var(--size-element-md) - 1lh) / 2);
 }
 
-/* With a note, or under a record's title, the button is as tall as its text, so the name stays on the label's line; its touch target reaches past it. */
+/* With a note, the button is as tall as its text, so the name stays on the label's line; its touch target reaches past it. */
 @media (pointer: coarse), (width < 64rem) {
-  :is(.oc-owner-field:has(.oc-fact), .oc-lead-facts .oc-owner-field) > button {
+  .oc-owner-field:has(.oc-fact) > button {
     position: relative;
     min-block-size: 0;
   }
 
-  :is(.oc-owner-field:has(.oc-fact), .oc-lead-facts .oc-owner-field) > button::after {
+  .oc-owner-field:has(.oc-fact) > button::after {
     content: "";
     position: absolute;
     inset-inline: 0;

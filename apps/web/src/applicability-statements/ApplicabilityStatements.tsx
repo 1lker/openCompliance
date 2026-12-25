@@ -553,9 +553,7 @@ export default function ApplicabilityStatements({
               <>
                 <OcEmptyState variant="no-results"
                   headingLevel={2}
-                  hint={isPaged
-                    ? t("noStatementsOnThisPageMatchYourSearch")
-                    : t("changeOrClearTheSearchToSeeMore")}
+                  hint={isPaged ? t("noStatementsOnThisPageMatchYourSearch") : undefined}
                   action={<Button label={t("clearSearch")} variant="secondary" onClick={clearSearch} />}>
                   {t("noApplicabilityStatementsMatch")}
                 </OcEmptyState>
