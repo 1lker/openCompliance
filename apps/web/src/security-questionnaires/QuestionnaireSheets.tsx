@@ -4,7 +4,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
-import { FoldedRows, NumberedLines } from "../ui/layout";
+import { FoldedRows, ListRow, Rows } from "../ui/layout";
 import type { SheetChoice, SheetPreview } from "./transport";
 
 /** What the server said about a file it could not read, in the words of the field. */
@@ -218,7 +218,9 @@ export function SheetSection({ sheet, fileName, answers, problem, answerProblem,
       </>)}
       {sheet.read && sheet.preview.questions.length > 0 && sheet.questionColumn === sheet.preview.questionColumn?.toString() && (
         <FoldedRows label={t("questionnaires.foundQuestions")} defaultIsOpen isIndented>
-          <NumberedLines aria-label={t("questionnaires.foundQuestions")} lines={sheet.preview.questions} />
+          <Rows kind="log" listStyle="decimal" aria-label={t("questionnaires.foundQuestions")}>
+            {sheet.preview.questions.map((question, at) => <ListRow key={at} title={<span dir="auto">{question}</span>} />)}
+          </Rows>
         </FoldedRows>
       )}
     </FormSection>

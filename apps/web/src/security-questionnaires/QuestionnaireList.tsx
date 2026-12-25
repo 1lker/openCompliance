@@ -219,9 +219,6 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
         <EmptyState
           headingLevel={2}
           title={status === "completed" ? t("questionnaires.noCompleted") : t("questionnaires.noOpen")}
-          description={status === "completed"
-            ? t("questionnaires.noCompletedHint")
-            : t("questionnaires.noOpenHint")}
         />
       ) : items.length > 0 ? (
         <RegisterTable

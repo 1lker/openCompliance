@@ -24,7 +24,7 @@ import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
+import { checkSourceFacts, checkSubjectText } from "./CheckSourceFacts";
 import { checkDetailQuery, CheckScopeError } from "./checkFinding";
 import { CompactObservations } from "./CompactObservations";
 import { PeekNotFound } from "../ui/states";
@@ -216,12 +216,12 @@ export default function CheckPeek({
               {omitRowFacts ? (check.source || check.selfReported) && (
                 <PeekBand title={t("shell-home:shell.properties")}>
                   <Facts placement="stack">
-                    <CheckSourceFacts check={check} access={access} omitSubject />
+                    {checkSourceFacts({ check, access, omitSubject: true })}
                   </Facts>
                 </PeekBand>
               ) : (
                 <Facts placement="peek">
-                  <CheckSourceFacts check={check} access={access} omitSubject />
+                  {checkSourceFacts({ check, access, omitSubject: true })}
                   <MetadataListItem label={t("evidence.checked")}>
                     <DateText value={check.checkedAt} withTime />
                   </MetadataListItem>
