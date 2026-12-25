@@ -4,6 +4,7 @@
 //! sequential offset pagination, tolerant REST v4 wire DTOs, and explicit error classification.
 
 use std::{
+    collections::BTreeSet,
     fmt,
     net::{IpAddr, SocketAddr},
 };
@@ -708,6 +709,10 @@ impl GitLabClient {
     /// Lists merge requests merged into `target_branch` updated at or after `window_from`
     /// (`GET /api/v4/projects/:id/merge_requests`, `https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests`).
     /// Callers filter `merged_at` strictly to `[from, until)`.
+    ///
+    /// Ordered by creation, which never changes. In the order of the last update, a comment on a
+    /// merge request already read moves it to the end and another one onto a page already read,
+    /// so that one is never seen. One that enters the listing meanwhile only repeats a row.
     pub(crate) async fn list_merged_merge_requests(
         &self,
         token: &AccessToken,
@@ -727,22 +732,27 @@ impl GitLabClient {
             ("state", "merged".to_owned()),
             ("target_branch", target_branch.to_owned()),
             ("updated_after", window_from.to_rfc3339()),
-            ("order_by", "updated_at".to_owned()),
+            ("order_by", "created_at".to_owned()),
             ("sort", "asc".to_owned()),
         ];
         let raw: Listing<RawMergeRequest> = self
-            .get_paginated(
+            .get_counted(
                 token,
                 &["projects", &id, "merge_requests"],
                 &query,
                 EndpointKind::Project,
                 deadline,
+                Some(|read: &Vec<RawMergeRequest>| {
+                    read.iter().map(|mr| mr.iid).collect::<BTreeSet<_>>().len()
+                }),
             )
             .await;
+        let mut seen = BTreeSet::new();
         Listing {
             items: raw
                 .items
                 .into_iter()
+                .filter(|mr| seen.insert(mr.iid))
                 .map(GitLabMergeRequest::from)
                 .collect(),
             error: raw.error,
@@ -854,12 +864,15 @@ impl GitLabClient {
             ("sort", "asc".to_owned()),
         ];
         let raw: Listing<RawMrNote> = self
-            .get_paginated(
+            .get_counted(
                 token,
                 &["projects", &pid, "merge_requests", &iid, "notes"],
                 &query,
                 EndpointKind::Project,
                 deadline,
+                // GitLab counts the notes before it leaves out those the token may not read, such
+                // as a mention in a private project, so its total proves nothing here.
+                None,
             )
             .await;
         Listing {
@@ -977,6 +990,23 @@ impl GitLabClient {
         kind: EndpointKind,
         deadline: Option<Instant>,
     ) -> Listing<T> {
+        self.get_counted(token, segments, extra_query, kind, deadline, Some(Vec::len))
+            .await
+    }
+
+    /// Lists every page and compares what `count` finds with the largest total GitLab stated
+    /// (`x-total`, left out above 10,000 records). A record deleted between two pages moves one
+    /// not read yet onto a page already read, and the number of pages may stay the same.
+    async fn get_counted<T: DeserializeOwned>(
+        &self,
+        token: &AccessToken,
+        segments: &[&str],
+        extra_query: &[(&str, String)],
+        kind: EndpointKind,
+        deadline: Option<Instant>,
+        count: Option<fn(&Vec<T>) -> usize>,
+    ) -> Listing<T> {
+        let mut stated_total: Option<usize> = None;
         let mut items = Vec::new();
         let mut page: usize = 1;
         loop {
@@ -1032,6 +1062,11 @@ impl GitLabClient {
                 }
             };
             items.extend(page_items);
+            stated_total = stated_total.max(
+                headers
+                    .get("x-total")
+                    .and_then(|value| value.to_str().ok()?.trim().parse().ok()),
+            );
 
             match next_page_number(&headers, &self.origin, page) {
                 Ok(Some(next)) if next <= MAX_PAGES => page = next,
@@ -1041,7 +1076,15 @@ impl GitLabClient {
                         error: Some(SourceError::PaginationGap),
                     };
                 }
-                Ok(None) => return Listing { items, error: None },
+                Ok(None) => {
+                    let missed = count
+                        .zip(stated_total)
+                        .is_some_and(|(count, total)| count(&items) < total);
+                    return Listing {
+                        items,
+                        error: missed.then_some(SourceError::PaginationGap),
+                    };
+                }
                 Err(()) => {
                     return Listing {
                         items,

@@ -19,6 +19,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Download a list as a CSV file](docs/migrations.md#download-a-list-as-a-csv-file)).
 - The readable summary of an audit package names the exception approved for a failed check and its last day, and the
   HIPAA risk assessment CSV says on every row which version it holds and whether that version was completed.
+- A connector's test no longer passes when a record was missed while a list was being read. When a list gets shorter between
+  pages, Bitbucket, Cloudflare, CrowdStrike Falcon, Datadog, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas, PagerDuty and
+  Supabase read on in an order that cannot skip a record, or report the list as incomplete. An empty list of the people of
+  a Bitbucket workspace, an Azure DevOps organization or a MongoDB Atlas organization is an invalid answer, not a pass.
+  A PagerDuty service or incident, or a CrowdStrike Falcon host or alert, that was read and fails still fails the test when
+  the rest of the list could not be read.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
