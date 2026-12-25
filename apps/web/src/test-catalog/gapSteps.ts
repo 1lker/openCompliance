@@ -14,6 +14,7 @@ const gapSteps: Record<CoverageReason, string> = {
   not_in_use: "tests.gapNotInUse",
   too_early: "tests.gapTooEarly",
   contradictory: "tests.gapContradictory",
+  everything_left_out: "tests.gapEverythingLeftOut",
   out_of_licence: "tests.gapLicense",
 };
 
@@ -48,4 +49,4 @@ export function gapStep(reason: CoverageReason, id?: string): string {
 }
 
 /** Gaps where the source answered, so the connection itself has nothing to repair. */
-export const answeredGaps: ReadonlySet<CoverageReason> = new Set(["not_stated", "not_in_use", "too_early", "contradictory"]);
+export const answeredGaps: ReadonlySet<CoverageReason> = new Set(["not_stated", "not_in_use", "too_early", "contradictory", "everything_left_out"]);

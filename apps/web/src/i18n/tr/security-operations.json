@@ -227,6 +227,7 @@
     "gapNoGoogleBackup": "Yedekleri Google Cloud Backup and DR ile alıyorsanız kaynaklarınızı bir yedekleme planına ekleyin, sonra testi yeniden çalıştırın.",
     "gapTooEarly": "Bağlantı çalışıyor, ancak bu testin beklediği şey henüz gerçekleşmiş olamaz. Testi daha sonra yeniden çalıştırın.",
     "gapContradictory": "Bağlantı çalışıyor, ancak gelen yanıttaki bazı değerler birlikte doğru olamaz. Doğrulama kaydı hangileri olduğunu gösterir; bunları kaynakta düzeltebilirsiniz.",
+    "gapEverythingLeftOut": "Bağlantı çalışıyor, ancak bir yönetici listelenen her şeyi dışarıda bıraktı. Bağlantının sayfasında bir projeyi veya klasörü yeniden okutun.",
     "gapLicense": "Bağlı hesabın aboneliğinin gerekli verilere erişim sağladığını kontrol edin.",
     "gapReconnect": "Geçerli kimlik bilgileriyle kaynağa yeniden bağlanıp testi çalıştırın.",
     "gapScope": "Seçili kaynakları kontrol edin ve entegrasyona bu kaynakları okuma izni verin.",
@@ -557,6 +558,7 @@
     "notInUse": "Bu testin okuduğu özellik kaynakta kullanılmıyor",
     "tooEarly": "Karar vermek için henüz erken",
     "contradictory": "Kaynağın verdiği bilgiler birbiriyle çelişiyor",
+    "everythingLeftOut": "Her şey dışarıda bırakıldı",
     "connect": "{{provider}} bağlantısını kur",
     "version": "Sürüm {{version}}",
     "onRequest": "İstek üzerine",
@@ -2725,6 +2727,8 @@
     "uncounted": "Çalışmaya devam ediyor, sonuçları sayılmıyor.",
     "loadError": "Bu kontrolün dayandığı kararlar yüklenemedi",
     "peopleList": "Kişi listesi",
-    "listConfirmed": "Elle tutuluyor ve onaylandı"
+    "listConfirmed": "Elle tutuluyor ve onaylandı",
+    "leftOut": "Bu testin dışında bırakılanlar",
+    "leftOutHint": "Bir üye bunların test edilmemesine karar verdi. Hiçbiri geçti sayılmaz."
   }
 }

@@ -227,6 +227,7 @@
     "gapNoGoogleBackup": "Wenn Sie mit Google Cloud Backup and DR sichern, nehmen Sie Ihre Ressourcen in einen Sicherungsplan auf und führen Sie den Test erneut aus.",
     "gapTooEarly": "Die Verbindung funktioniert, aber worauf dieser Test wartet, kann noch nicht eingetreten sein. Führen Sie den Test später erneut aus.",
     "gapContradictory": "Die Verbindung funktioniert, aber einige Werte in der Antwort können nicht zusammen stimmen. Der Prüfungsdatensatz zeigt, welche, damit Sie sie in der Quelle korrigieren können.",
+    "gapEverythingLeftOut": "Die Verbindung funktioniert, aber ein Administrator hat alles ausgelassen, was sie auflistet. Lassen Sie auf der Seite der Verbindung ein Projekt oder einen Ordner wieder auslesen.",
     "gapLicense": "Prüfen Sie, ob der Tarif des verbundenen Kontos Zugriff auf die erforderlichen Daten bietet.",
     "gapReconnect": "Verbinden Sie die Quelle erneut mit gültigen Zugangsdaten und wiederholen Sie den Test.",
     "gapScope": "Prüfen Sie die ausgewählten Ressourcen und gewähren Sie dem Konnektor Lesezugriff.",
@@ -557,6 +558,7 @@
     "notInUse": "Die Funktion, die dieser Test liest, wird in der Quelle nicht genutzt",
     "tooEarly": "Für eine Entscheidung ist es noch zu früh",
     "contradictory": "Die Angaben der Quelle widersprechen sich",
+    "everythingLeftOut": "Alles ist ausgelassen",
     "connect": "{{provider}} verbinden",
     "version": "Version {{version}}",
     "onRequest": "Auf Anfrage",
@@ -2725,6 +2727,8 @@
     "uncounted": "Er läuft weiter, seine Ergebnisse zählen nicht.",
     "loadError": "Die Entscheidungen hinter dieser Prüfung konnten nicht geladen werden",
     "peopleList": "Personenliste",
-    "listConfirmed": "Von Hand geführt und bestätigt"
+    "listConfirmed": "Von Hand geführt und bestätigt",
+    "leftOut": "Von diesem Test ausgenommen",
+    "leftOutHint": "Jemand hat entschieden, dass diese nicht getestet werden. Keines davon gilt als bestanden."
   }
 }

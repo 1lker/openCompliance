@@ -227,6 +227,7 @@
     "gapNoGoogleBackup": "Maakt u back-ups met Google Cloud Backup and DR, voeg uw resources dan toe aan een back-upplan en voer de test opnieuw uit.",
     "gapTooEarly": "De verbinding werkt, maar waar deze test op wacht kan nog niet gebeurd zijn. Voer de test later opnieuw uit.",
     "gapContradictory": "De verbinding werkt, maar sommige waarden in het antwoord kunnen niet samen kloppen. Het controlerecord laat zien welke, zodat je ze in de bron kunt corrigeren.",
+    "gapEverythingLeftOut": "De verbinding werkt, maar een beheerder heeft alles weggelaten wat ze weergeeft. Laat op de pagina van de verbinding een project of map weer uitlezen.",
     "gapLicense": "Controleer of het abonnement van het gekoppelde account toegang tot de vereiste gegevens biedt.",
     "gapReconnect": "Koppel de bron opnieuw met geldige inloggegevens en herhaal de test.",
     "gapScope": "Controleer de geselecteerde bronnen en geef de connector leesrechten.",
@@ -557,6 +558,7 @@
     "notInUse": "De functie die deze test leest, wordt in de bron niet gebruikt",
     "tooEarly": "Het is te vroeg om te beslissen",
     "contradictory": "Het antwoord van de bron spreekt zichzelf tegen",
+    "everythingLeftOut": "Alles is weggelaten",
     "connect": "Verbinding maken met {{provider}}",
     "version": "Versie {{version}}",
     "onRequest": "Op aanvraag",
@@ -2725,6 +2727,8 @@
     "uncounted": "De test blijft draaien en de resultaten tellen niet mee.",
     "loadError": "De beslissingen achter deze controle konden niet worden geladen",
     "peopleList": "Personenlijst",
-    "listConfirmed": "Met de hand bijgehouden en bevestigd"
+    "listConfirmed": "Met de hand bijgehouden en bevestigd",
+    "leftOut": "Uitgesloten van deze test",
+    "leftOutHint": "Iemand heeft besloten dat deze niet worden getest. Geen ervan telt als geslaagd."
   }
 }

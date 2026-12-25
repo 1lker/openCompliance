@@ -2284,5 +2284,23 @@
   "scopeSetFor_one": "Toepassingsgebied ingesteld voor {{number}} bedrijfsmiddel.",
   "scopeSetFor_other": "Toepassingsgebied ingesteld voor {{number}} bedrijfsmiddelen.",
   "assetsDownloaded_one": "{{number}} bedrijfsmiddel gedownload.",
-  "assetsDownloaded_other": "{{number}} bedrijfsmiddelen gedownload."
+  "assetsDownloaded_other": "{{number}} bedrijfsmiddelen gedownload.",
+  "assetTests": {
+    "leaveOut": "Uitsluiten van tests",
+    "title": "Tests",
+    "leftOut": "Uitgesloten van tests",
+    "leftOutFact": "Uitgesloten",
+    "back": "Weer in de tests",
+    "testAgain": "Opnieuw testen",
+    "consequence": "Vanaf de volgende uitvoering beoordelen de tests dit niet meer. Het telt nooit als geslaagd: de tests tonen het met uw reden en uw naam.",
+    "consequenceBucket": "Vanaf de volgende uitvoering beoordelen de tests dit niet meer. Het telt nooit als geslaagd: de tests tonen het met uw reden en uw naam. Een bucket die uw instellingen voor back-ups noemen, wordt nog steeds op Object Lock getest, en een bucket met CloudTrail-logboeken op de bescherming daarvan.",
+    "reason": "Reden",
+    "placeholder": "Bijvoorbeeld: dit is een proefserver zonder echte gegevens.",
+    "reasonMissing": "Geef aan waarom het wordt uitgesloten.",
+    "saved": "{{name}} is uitgesloten vanaf de volgende uitvoering.",
+    "savedAgain": "{{name}} wordt vanaf de volgende uitvoering weer getest.",
+    "againTitle": "{{name}} opnieuw testen?",
+    "againBody": "De volgende uitvoering beoordeelt het weer. De beslissing blijft in de geschiedenis.",
+    "alwaysTested": "Het kan nu niet worden uitgesloten, omdat de bron het niet meer vermeldt."
+  }
 }

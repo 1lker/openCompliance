@@ -6,6 +6,7 @@ use std::{collections::BTreeMap, future::Future, time::Duration};
 use chrono::{DateTime, Utc};
 use tokio::time::Instant;
 
+use super::left_out::{self, LeftOut};
 use crate::connector_contract::CoverageReason;
 
 /// Why one provider call returned no usable answer.
@@ -1346,6 +1347,10 @@ pub(crate) struct IdentityCenterGroupMembership {
 
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
+    /// The resources of the account that members left out of the tests.
+    fn left_out(&self) -> &LeftOut {
+        &left_out::NOTHING
+    }
     fn public_access_block(
         &self,
     ) -> impl Future<Output = Result<Option<PublicAccessBlock>, CallError>> + Send;

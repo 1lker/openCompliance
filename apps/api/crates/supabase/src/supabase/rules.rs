@@ -3090,7 +3090,8 @@ fn coverage_reason_priority(reason: CoverageReason) -> u8 {
         | CoverageReason::NotStated
         | CoverageReason::NotInUse
         | CoverageReason::TooEarly
-        | CoverageReason::Contradictory => 3,
+        | CoverageReason::Contradictory
+        | CoverageReason::EverythingLeftOut => 3,
         CoverageReason::UnconfirmedRoster | CoverageReason::NoPeopleRoster => 4,
         CoverageReason::SettingNotSet | CoverageReason::OverlappingSettings => 5,
         CoverageReason::OutOfLicence => 6,

@@ -23,6 +23,7 @@ use super::{
     rules::{self, EssentialEightSettings, RULES},
     run,
     source::{Fetch, RESOURCE_MANAGER, SourceError},
+    subscriptions,
 };
 use crate::{
     access::{AccessPolicy, Member, Role},
@@ -892,6 +893,24 @@ async fn a_subscription_of_another_tenant_is_refused_and_named() {
     // Nothing of the other tenant's subscription is read past its identity.
     assert_eq!(recorded.requested.lock().unwrap().len(), 1);
     assert!(recorded.graph_user_requested.lock().unwrap().is_empty());
+
+    // Nor is it suggested, and a list that Azure cut short is refused.
+    let url = format!(
+        "{RESOURCE_MANAGER}/subscriptions?api-version={}",
+        collect::SUBSCRIPTIONS_API
+    );
+    recorded.set(
+        url.clone(),
+        Ok(json!({ "value": [
+            { "subscriptionId": SUBSCRIPTION, "displayName": "Contoso", "tenantId": OTHER_TENANT, "state": "Enabled" },
+            { "subscriptionId": OTHER_TENANT, "displayName": "Northwind", "tenantId": TENANT, "state": "Enabled" },
+        ] })),
+    );
+    let suggested = subscriptions::found(&recorded, TENANT, &[]).await.unwrap();
+    assert_eq!(suggested.len(), 1);
+    assert_eq!(suggested[0].name, "Northwind");
+    recorded.set(url, Err(SourceError::PermissionDenied));
+    assert!(subscriptions::found(&recorded, TENANT, &[]).await.is_err());
 }
 
 #[test]

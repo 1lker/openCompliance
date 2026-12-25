@@ -221,7 +221,8 @@ pub(crate) fn open_remediations_unless(
            -- A connector removed from Open Compliance (migration 0573) counts as disconnected.
            CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
                 THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
-                      WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END
+                      WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)
+                               AND NOT removed.left_out) END
            ) AS connector_disconnected_at
     FROM remediation_tasks task
     LEFT JOIN checks recorded
@@ -298,7 +299,7 @@ pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str
      WHERE proposal.workspace_id=$1 AND decision.decision='approved'
        AND (record.check_id IS NULL OR test_rule_needed($1,record.provider,record.rule_id))
        AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
-       AND connector_check_fixed_by($1,proposal.check_id) IS NULL
+       AND NOT connector_check_over($1,proposal.check_id)
        AND NOT COALESCE({left},FALSE)
        AND {current_org}
        AND NOT EXISTS (
