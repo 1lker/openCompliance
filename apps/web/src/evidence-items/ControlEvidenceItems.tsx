@@ -707,7 +707,7 @@ export default function ControlEvidenceItems({
           note={(canChange && hasLibraryOffer && offered.data && offerText(offered.data.changes)) || undefined}
           empty={others.status === "error" ? t("couldNotLoadControlTests")
             // The dated evidence behind the health can be a record of its own section further down.
-            : [t(others.health?.evidenceDate ? "evidenceListedBelow" : "nothingInPlace"), items.length === 0 && canChange && !isOneGroup && t("addAnItemOrAttachADocumentCheck")].filter(Boolean).join(" ")}>
+            : t(others.health?.evidenceDate ? "evidenceListedBelow" : "nothingInPlace")}>
           {proof}
         </DecisionGroup>
       )}
@@ -788,7 +788,6 @@ export default function ControlEvidenceItems({
             error={error}
             label={t("linkDocument")}
             subtitle={activeItem.name}
-            note={t("theControlKeepsThisExactVersionAsEvidence", { value: activeItem.name })}
             submitLabel={t("linkDocument")}
             uploadSubmitLabel={t("uploadAndLink")}
             attached={unlinkedPins(activeItem, attached.data)}

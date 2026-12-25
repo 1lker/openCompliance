@@ -98,6 +98,7 @@
   "lastCollection": "Última coleta",
   "expires": "Expira",
   "accountsFailed": "Não foi possível ler as contas",
+  "nobodyHoldsRole": "Ninguém tem uma função",
   "importMethod": "Método de importação",
   "upload": "Enviar CSV",
   "paste": "Colar a lista",
