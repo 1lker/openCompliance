@@ -52806,6 +52806,11 @@ export interface components {
         /** @description Access requests of the workspace: every waiting one, then the most recent others. */
         TrustCenterAccessRequestList: {
             access: components["schemas"]["Member"];
+            /**
+             * Format: int64
+             * @description Unconfirmed requests that join the list once the team has decided on others.
+             */
+            keptCount: number;
             /** Format: int64 */
             pendingCount: number;
             requests: components["schemas"]["TrustCenterAccessRequest"][];

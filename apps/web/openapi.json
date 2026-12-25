@@ -233895,11 +233895,17 @@
         "required": [
           "access",
           "requests",
-          "pendingCount"
+          "pendingCount",
+          "keptCount"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unconfirmed requests that join the list once the team has decided on others."
           },
           "pendingCount": {
             "type": "integer",
