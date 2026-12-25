@@ -381,7 +381,6 @@ export function LegalHoldsTab({
           isCompact
           headingLevel={2}
           title={t("retention.holds.emptyPage")}
-          description={t("retention.holds.return")}
           actions={<Button label={t("retention.firstPage")} variant="secondary" onClick={() => handlePageChange(1)} />}
         />
       ) : holds.length === 0 ? (
@@ -390,7 +389,7 @@ export function LegalHoldsTab({
           headingLevel={2}
           title={status === "released" ? t("retention.holds.noReleased") : t("retention.holds.empty")}
           description={status === "released"
-            ? t("retention.holds.releasedHint")
+            ? undefined
             : t("retention.holds.emptyHint")}
         />
       ) : (
