@@ -271,7 +271,7 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
         crate::members::codes::issue_code(&pool, &workspace, "alice", Role::Tester, None)
             .await
             .unwrap();
-    let (app, clock) = throttled_app(
+    let (app, _) = throttled_app(
         pool.clone(),
         Settings {
             source_max_attempts: 10,
@@ -309,14 +309,16 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
     assert_eq!(body, json!({ "error": "rate_limited" }));
     assert!(retry_after.is_some_and(|seconds| (1..=120).contains(&seconds)));
 
-    // Presenting Alice's real code (without workspaceId/memberId) from yet another IP is also
-    // throttled and does NOT consume the valid code.
-    let alice_ip = unique_test_ip();
-    let (status, retry_after, _, body) =
-        post_session(&app, alice_ip, None, json!({ "code": target_code })).await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(body, json!({ "error": "rate_limited" }));
-    assert!(retry_after.is_some_and(|seconds| (1..=120).contains(&seconds)));
+    // Alice's real code still signs her in, from any address and also when it names her.
+    let (status, _, alice_cookie, body) = post_session(
+        &app,
+        unique_test_ip(),
+        None,
+        json!({ "code": target_code, "workspaceId": workspace, "memberId": "alice" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(alice_cookie.is_some());
 
     // Operator signs in from another IP and inspects Activity: exactly ONE summarized
     // sign_in_throttled event for Alice (ignoring any parallel test's system-scoped source event
@@ -408,12 +410,23 @@ async fn repeated_wrong_codes_targeting_one_member_across_sources_are_throttled_
     assert_eq!(ghost_body, json!({ "error": "rate_limited" }));
     assert!(ghost_retry.is_some());
 
-    // After the window elapses, Alice's valid code succeeds.
-    clock.advance(Duration::from_secs(120));
-    let (status, _, alice_cookie, _) =
-        post_session(&app, alice_ip, None, json!({ "code": target_code })).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(alice_cookie.is_some());
+    // Naming another member with a valid code neither spends the code nor signs anybody in.
+    let bob_code = crate::members::codes::issue_code(&pool, &workspace, "bob", Role::Tester, None)
+        .await
+        .unwrap();
+    for (named, expected) in [
+        ("alice", StatusCode::UNAUTHORIZED),
+        ("bob", StatusCode::NO_CONTENT),
+    ] {
+        let (status, _, _, _) = post_session(
+            &app,
+            unique_test_ip(),
+            None,
+            json!({ "code": bob_code, "workspaceId": workspace, "memberId": named }),
+        )
+        .await;
+        assert_eq!(status, expected, "{named}");
+    }
 }
 
 #[tokio::test]

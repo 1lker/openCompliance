@@ -101,9 +101,9 @@ The server contacts the domains of the vendors in the register, and a public bre
 
 ## Sign-in throttling
 
-`POST /api/session` enforces in-process rate limits on repeated failed access-code attempts per source IP and per targeted workspace member. Once either threshold is reached, further attempts receive `429 Too Many Requests` with a `Retry-After` header (in seconds) and `{"error":"rate_limited"}`.
+`POST /api/session` enforces in-process rate limits on repeated failed access-code attempts per source IP and per targeted workspace member. Once a source reaches its limit, every further attempt from it receives `429 Too Many Requests` with a `Retry-After` header (in seconds) and `{"error":"rate_limited"}`. Once a named member reaches theirs, further wrong codes for that member receive the same answer. A valid, unused code still signs the member in.
 
-Each throttle burst records one summarized `sign_in_throttled` event in Activity (never one event per attempt, and never storing or logging access codes). When the throttle window expires, a valid access code works again. A successful sign-in clears that member's failure counter without resetting the source IP window. When an OIDC policy change invalidates existing preview or prior-generation sessions, the server records an `oidc_policy_invalidated` Activity event.
+Each throttle burst records one summarized `sign_in_throttled` event in Activity (never one event per attempt, and never storing or logging access codes). When a source's window expires, a valid access code works from there again. A successful sign-in clears that member's failure counter without resetting the source IP window. When an OIDC policy change invalidates existing preview or prior-generation sessions, the server records an `oidc_policy_invalidated` Activity event.
 
 ### Throttling settings and defaults
 
