@@ -151,7 +151,13 @@ function renderApprovalDetail(
     return (
       <ItemLines>
         {record.approvedBy ? (
-          <Person person={record.approvedBy} secondary={translate("changes.approver")} inline />
+          <Person
+            person={record.approvedBy}
+            secondary={translate(
+              record.submittedBy?.id === record.approvedBy.id ? "changes.approverSubmitted" : "changes.approver",
+            )}
+            inline
+          />
         ) : (
           <Text color="secondary">{sourceApprovalLabel}</Text>
         )}

@@ -108,6 +108,7 @@
     "passwordEmailShared": "Outro membro tem o mesmo e-mail. Peça a um administrador para corrigi-lo em Membros.",
     "authenticatorUnreadable": "O servidor não consegue verificar os códigos do aplicativo autenticador agora. Peça a quem administra o servidor que restaure o segredo de criptografia.",
     "passwordAlreadySet": "Já existe uma senha definida. Altere-a ou entre com um novo link de um administrador para substituir uma senha esquecida.",
+    "passwordSignInAgain": "Para definir uma senha, saia, entre novamente com sua chave de acesso e defina-a em seguida. Entrar por um provedor como o Google não conta.",
     "passwordUnavailable": "Este espaço de trabalho usa outra forma de acesso.",
     "passwordFailed": "Não foi possível salvar. Tente novamente.",
     "passwordTooShort_one": "Use pelo menos {{count}} caractere.",
@@ -181,15 +182,15 @@
     "removePasskeyEffect": "“{{name}}” deixa de permitir seu acesso, e suas outras sessões são encerradas.",
     "passkeyAddedToast": "Chave de acesso adicionada",
     "passkeyRemovedToast": "Chave de acesso removida",
-    "passkeySignInAgain_one": "Para adicionar uma chave de acesso, saia e entre novamente. É possível adicioná-la no primeiro minuto após entrar.",
-    "passkeySignInAgain_other": "Para adicionar uma chave de acesso, saia e entre novamente. É possível adicioná-la nos primeiros {{count}} minutos após entrar.",
+    "passkeySignInAgain_one": "Para adicionar ou remover uma chave de acesso, saia e entre novamente com uma senha, uma chave de acesso ou um link de acesso. É possível fazer isso no primeiro minuto depois. Entrar por um provedor como o Google não conta.",
+    "passkeySignInAgain_other": "Para adicionar ou remover uma chave de acesso, saia e entre novamente com uma senha, uma chave de acesso ou um link de acesso. É possível fazer isso nos primeiros {{count}} minutos depois. Entrar por um provedor como o Google não conta.",
     "passkeyLimit_one": "Você tem {{count}} chave de acesso, o máximo por conta. Remova-a para adicionar outra.",
     "passkeyLimit_other": "Você tem {{count}} chaves de acesso, o máximo por conta. Remova uma para adicionar outra.",
     "passkeyAlreadyAdded": "Essa chave de acesso já está em uma conta.",
     "passkeyOnDevice": "Este dispositivo já tem uma chave de acesso para sua conta.",
     "passkeyTooSlow": "O dispositivo demorou demais para responder. Tente novamente.",
     "passkeyLimit_many": "Você tem {{count}} chaves de acesso, o máximo por conta. Remova uma para adicionar outra.",
-    "passkeySignInAgain_many": "Para adicionar uma chave de acesso, saia e entre novamente. É possível adicioná-la nos primeiros {{count}} minutos após entrar.",
+    "passkeySignInAgain_many": "Para adicionar ou remover uma chave de acesso, saia e entre novamente com uma senha, uma chave de acesso ou um link de acesso. É possível fazer isso nos primeiros {{count}} minutos depois. Entrar por um provedor como o Google não conta.",
     "passkeyFailed": "Não foi possível salvar. Tente novamente.",
     "passkeyRemoveFailed": "Não foi possível remover. Tente novamente.",
     "codesLabel_other": "{{count}} códigos",
@@ -355,6 +356,7 @@
     "testRetry": "Confira as configurações do provedor de identidade e tente novamente.",
     "testNotFinished": "O teste não foi concluído",
     "testNotFinishedHint": "A conexão não foi alterada. Verifique as configurações do provedor de identidade e tente novamente.",
+    "testServerBusyHint": "A conexão não foi alterada. O servidor estava ocupado ou falhou no caminho. Tente novamente em instantes.",
     "delete": "Excluir conexão",
     "deleteTitle": "Excluir conexão SAML?",
     "deleteWarning": "Todas as sessões SAML serão encerradas, os logins pendentes serão cancelados e a exigência por domínio será removida. Os membros poderão usar o método de login atual do servidor.",
@@ -539,6 +541,14 @@
     "provider_no_member": {
       "title": "Essa conta não pertence a nenhum membro daqui",
       "description": "Peça a um administrador que adicione você com o endereço de e-mail dessa conta, ou entre de outra forma."
+    },
+    "too_many_attempts": {
+      "title": "Tentativas de acesso demais",
+      "description": "Aguarde até meia hora e tente novamente."
+    },
+    "server_busy": {
+      "title": "O servidor não conseguiu concluir essa entrada",
+      "description": "Nada foi alterado. Tente novamente em instantes. Se continuar acontecendo, fale com um administrador."
     }
   },
   "session": {

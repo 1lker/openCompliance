@@ -2140,6 +2140,7 @@
       "back": "Terug naar {{clientName}}",
       "connect": "{{clientName}} koppelen?",
       "redirect": "Keert terug naar {{returnsTo}}",
+      "selfNamed": "Elke app kan zich {{clientName}} noemen. Sta toegang alleen toe als je de koppeling zelf hebt gestart en het adres hierboven kent.",
       "problem": "{{clientName}} heeft een verzoek gestuurd dat deze werkruimte niet kan accepteren",
       "problemHint": "Ga terug naar {{clientName}} en maak opnieuw verbinding. ({{problem}})"
     }
@@ -2241,6 +2242,7 @@
     "oidcSubjectHint": "Alleen als je dit weet. Anders wordt het account bij de eerste aanmelding gekoppeld.",
     "operatorPermissions": "Machtigingen voor operators",
     "choosePermissions": "Kies één of meer opties.",
+    "administratorAlone": "Beheerder alleen opent geen maatregelen, beleid of audits.",
     "copyFailure": "Kan de link niet kopiëren. Selecteer de link en kopieer deze handmatig.",
     "bulk": {
       "added_one": "{{value}} lid toegevoegd",

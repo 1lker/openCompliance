@@ -1552,6 +1552,11 @@
   "administratorAccounts": "管理者アカウント",
   "acknowledgementRosterOfLabel": "{{label}}の確認対象者名簿",
   "administratorAccountsInLabel": "{{label}}の管理者アカウント",
+  "administratorsReadInFull": "{{date}}に全件を取得",
+  "administratorsNotReadInFull": "全件を取得できていません。不足している項目は接続画面で確認できます。",
+  "administratorsNeedRun": "期間の開始後、全件を取得していません。接続を再実行してください。",
+  "openDirectoryConnection": "{{name}} を開く",
+  "noCompleteListOfAdministrators": "管理者の完全な一覧がありません。接続を確認してから再実行してください。",
   "requestNumber": "依頼 R-{{number}}",
   "opensOffboardingRecord": "退職手続きの記録を開きます",
   "plan": {

@@ -34,6 +34,20 @@
       "hint": "Legen Sie fest, wer geschäftliche, technische und sicherheitsbezogene Fragen zu diesem Anbieter beantwortet.",
       "saved": "Ansprechpersonen aktualisiert"
     },
+    "ictContracts": {
+      "title": "IKT-Verträge",
+      "add": "IKT-Vertrag hinzufügen",
+      "edit": "IKT-Vertrag bearbeiten",
+      "empty": "Keine IKT-Verträge erfasst",
+      "saved": "IKT-Verträge aktualisiert"
+    },
+    "ictProvider": {
+      "title": "IKT-Dienstleister",
+      "add": "Angaben zum Dienstleister hinzufügen",
+      "edit": "Angaben zum Dienstleister bearbeiten",
+      "empty": "Keine Angaben zum Dienstleister erfasst",
+      "saved": "Angaben zum Dienstleister aktualisiert"
+    },
     "role": "Rolle",
     "member": "Mitglied des Arbeitsbereichs",
     "responsibility": "Zuständigkeit",
@@ -742,5 +756,6 @@
   "signalsMetLead": "{{met}} von {{total}} Signalen sind erfüllt.",
   "signalsNotMet": "Nicht erfüllt: {{names}}.",
   "signalsPartlyUnread": "Einige Signale nicht abgerufen",
-  "signalNotRead": "Nicht abgerufen"
+  "signalNotRead": "Nicht abgerufen",
+  "doraRegister": "DORA-Register"
 }

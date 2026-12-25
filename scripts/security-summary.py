@@ -80,13 +80,13 @@ def is_open_in(alert: dict, category: str, ref: str) -> bool:
     """Whether the alert is open in this category. One alert can stand in several, such as a flaw in
     the images of both architectures, and the list names only the one reported last."""
     def matches(instance: dict) -> bool:
-        return (instance.get("category") or "").strip("/") == category
+        return (instance.get("category") or "").strip("/") == category and instance.get("state") == "open"
 
     if matches(alert.get("most_recent_instance") or {}):
         return True
     query = urllib.parse.urlencode({"ref": ref, "per_page": 100})
     instances = get_json(f"{API}/repos/{REPO}/code-scanning/alerts/{alert['number']}/instances?{query}", TOKEN)
-    return any(matches(instance) and instance.get("state") == "open" for instance in instances)
+    return any(matches(instance) for instance in instances)
 
 
 def open_alerts(tool: str, category: str | None) -> list[str] | None:

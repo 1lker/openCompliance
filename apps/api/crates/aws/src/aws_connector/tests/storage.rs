@@ -281,4 +281,5 @@ async fn a_replication_group_without_a_settled_encryption_state_is_a_gap_never_a
         replay_eval(&fake, rules::RDS_BACKUPS, evaluation, fake.now_utc).unwrap(),
         Outcome::InsufficientEvidence
     );
+    super::posture::nothing_unread_passes().await;
 }

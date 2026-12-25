@@ -2140,6 +2140,7 @@
       "back": "{{clientName}} uygulamasına dön",
       "connect": "{{clientName}} bağlansın mı?",
       "redirect": "Dönüş adresi {{returnsTo}}",
+      "selfNamed": "Her uygulama kendine {{clientName}} diyebilir. Yalnızca bağlantıyı siz başlattıysanız ve yukarıdaki adresi tanıyorsanız izin verin.",
       "problem": "{{clientName}} bu çalışma alanının kabul edemediği bir istek gönderdi",
       "problemHint": "{{clientName}} uygulamasına dönüp yeniden bağlanın. ({{problem}})"
     }
@@ -2241,6 +2242,7 @@
     "oidcSubjectHint": "Yalnızca biliyorsanız girin. Boş bırakırsanız üyenin hesabı ilk girişte bağlanır.",
     "operatorPermissions": "Operatör izinleri",
     "choosePermissions": "Bir veya daha fazla izin seçin.",
+    "administratorAlone": "Yalnız Yönetici izniyle kontroller, politikalar ve denetimler açılamaz.",
     "copyFailure": "Bağlantı kopyalanamadı. Bağlantıyı seçip elle kopyalayın.",
     "bulk": {
       "added_one": "{{value}} üye eklendi",

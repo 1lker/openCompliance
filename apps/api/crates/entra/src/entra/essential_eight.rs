@@ -501,7 +501,7 @@ fn listed(settings: &Settings, key: &str) -> Option<Vec<String>> {
 
 fn add_gap(coverage: Coverage, observed: bool, error: SourceError, licensed: bool) -> Coverage {
     match error {
-        SourceError::Refused => {
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => {
             let coverage = coverage.and(observed, CoverageReason::MissingPermission);
             if licensed {
                 coverage.and(observed, CoverageReason::OutOfLicence)
@@ -515,7 +515,7 @@ fn add_gap(coverage: Coverage, observed: bool, error: SourceError, licensed: boo
 
 fn read_error_text(error: SourceError, permission: &str, licence: Option<&str>) -> String {
     match error {
-        SourceError::Refused => match licence {
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => match licence {
             Some(licence) => format!(
                 "Not observed: Microsoft Graph refused it. It needs {permission} and {licence}."
             ),

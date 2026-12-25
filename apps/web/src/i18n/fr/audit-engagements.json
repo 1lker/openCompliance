@@ -1598,6 +1598,11 @@
   "administratorAccounts": "Comptes administrateurs",
   "acknowledgementRosterOfLabel": "Liste des accusés de lecture de {{label}}",
   "administratorAccountsInLabel": "Comptes administrateurs dans {{label}}",
+  "administratorsReadInFull": "Lecture complète le {{date}}",
+  "administratorsNotReadInFull": "Pas lue en entier. La connexion indique ce qui manque.",
+  "administratorsNeedRun": "Pas de lecture complète depuis le début de la période. Relancez la connexion.",
+  "openDirectoryConnection": "Ouvrir {{name}}",
+  "noCompleteListOfAdministrators": "Liste des administrateurs incomplète. Vérifiez la connexion, puis relancez-la.",
   "requestNumber": "Demande R-{{number}}",
   "opensOffboardingRecord": "ouvre la fiche de départ",
   "plan": {

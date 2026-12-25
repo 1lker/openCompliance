@@ -13,7 +13,7 @@ use std::{
 
 use sqlx::{FromRow, PgConnection};
 
-use super::collect::Evaluation;
+use super::{collect::Evaluation, sdk::inventory::CLOUDFRONT};
 use crate::{
     asset_inventory,
     connector_contract::{Collection, RuleIdentity, store::LeftOutAsset},
@@ -70,7 +70,7 @@ pub(crate) struct Resource {
 }
 
 /// What the records of failed runs call a resource of each service, before its Region and ID.
-const FAILING_KINDS: [(&str, &[&str]); 7] = [
+const FAILING_KINDS: [(&str, &[&str]); 8] = [
     (SERVERS, &["ec2-instance", "managed-server"]),
     (KUBERNETES, &["EKS"]),
     (FUNCTIONS, &["lambda-function", "function"]),
@@ -78,6 +78,7 @@ const FAILING_KINDS: [(&str, &[&str]); 7] = [
     ("ElastiCache", &["elasticache-replication-group"]),
     ("OpenSearch", &["opensearch-domain"]),
     ("Redshift", &["redshift-cluster"]),
+    (CLOUDFRONT, &["cloudfront-distribution"]),
 ];
 
 impl Resource {
@@ -453,8 +454,9 @@ pub(crate) async fn failed_before(
 }
 
 /// Follows the check `check_id` with the tasks on earlier failures of its test. While such a failure
-/// is over but not proven fixed, because the pass that ended it left resources out, a member may
-/// close its task without proof, also when the test has failed on something else since.
+/// is over but not proven fixed, because the pass that ended it left resources out or did not test
+/// again what had failed ([`super::untested`]), a member may close its task without proof, also when
+/// the test has failed on something else since.
 pub(crate) async fn follow(
     connection: &mut PgConnection,
     workspace: &str,

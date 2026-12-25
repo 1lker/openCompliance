@@ -5,10 +5,11 @@ import type { WorkspaceAccess } from "../api";
 import { ViewTabs } from "../ui/layout";
 import { TabCount } from "../ui/layout/TabCount";
 import { reachesSection } from "../workspace-session/capabilities";
+import { useKeepsDoraRegister } from "./dora/queries";
 import { vendorSuggestionsQuery } from "./queries";
 import { vendorListHref, type VendorListView, type VendorRoute } from "./route";
 
-const VIEWS: readonly VendorListView[] = ["all", "subprocessors", "suggested"];
+const VIEWS: readonly VendorListView[] = ["all", "subprocessors", "suggested", "dora"];
 
 /** What a tab's list opens with: its first page, without the status filter the subprocessors' list has no use for. */
 function viewRoute(route: VendorRoute, view: VendorListView): Partial<VendorRoute> {
@@ -24,16 +25,19 @@ export function VendorTabs({ access, route, onRoute, end }: {
 }) {
   const { t } = useTranslation("vendors");
   const canAdd = reachesSection(access, "manageVendors");
+  const keepsDoraRegister = useKeepsDoraRegister(access);
+  const hidden: readonly VendorListView[] = [...(canAdd ? [] : ["suggested" as const]), ...(keepsDoraRegister ? [] : ["dora" as const])];
   const waiting = useQuery({ ...vendorSuggestionsQuery(access), enabled: canAdd }).data?.suggestions.length;
   const labels: Record<VendorListView, string> = {
     all: t("allVendors"),
     subprocessors: t("subprocessors"),
     suggested: t("suggestions.tab"),
+    dora: t("doraRegister"),
   };
   return (
     <ViewTabs
       label={t("vendorLists")}
-      tabs={VIEWS.filter((view) => view !== "suggested" || canAdd).map((view) => ({
+      tabs={VIEWS.filter((view) => !hidden.includes(view)).map((view) => ({
         id: view,
         label: labels[view],
         href: vendorListHref(route, viewRoute(route, view)),

@@ -217,11 +217,11 @@ pub async fn list(
             {freshness}
             CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE link.result<>'not_applicable') AS total,
-                       count(*) FILTER (WHERE counted.result='passed' AND NOT unreported.value) AS passed,
-                       count(*) FILTER (WHERE counted.result='failed') AS failed,
-                       count(*) FILTER (WHERE counted.result='insufficient_evidence') AS insufficient_evidence,
+                       count(DISTINCT counted.check_id) FILTER (WHERE counted.result='passed' AND NOT unreported.value) AS passed,
+                       count(DISTINCT counted.check_id) FILTER (WHERE counted.result='failed') AS failed,
+                       count(DISTINCT counted.check_id) FILTER (WHERE counted.result='insufficient_evidence') AS insufficient_evidence,
                        count(*) FILTER (WHERE link.result='not_applicable') AS not_applicable,
-                       count(*) FILTER (WHERE counted.result='passed' AND unreported.value) AS not_reported
+                       count(DISTINCT counted.check_id) FILTER (WHERE counted.result='passed' AND unreported.value) AS not_reported
                 FROM control_evidence_links link
                 {counted}
                 CROSS JOIN LATERAL (SELECT {not_reported} AS value) unreported

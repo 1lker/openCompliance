@@ -1135,6 +1135,7 @@
     "noMatchingGroups": "Pas de groupes correspondants",
     "loadMoreGroups": "Charger plus de groupes",
     "selectAllActive": "Sélectionner toutes les personnes actives",
+    "selectAllLeavesOut": "Sans les auditeurs et testeurs externes.",
     "selectedAudience": "Destinataires sélectionnés",
     "initialDistribution": "Diffusion initiale",
     "materialRevision": "Révision majeure",
