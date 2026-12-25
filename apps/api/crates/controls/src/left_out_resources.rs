@@ -18,7 +18,9 @@ pub struct LeftOutResource {
     /// The product it belongs to, such as RDS.
     pub service: String,
     pub region: String,
-    pub reason: String,
+    /// Absent beside a redacted copy of the check, because it can repeat what the copy masks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     #[sqlx(json)]
     pub decided_by: PersonRef,
     pub decided_at: DateTime<Utc>,

@@ -10,7 +10,7 @@ use crate::{
     audit_engagement::team_open,
     control_register::TODAY_UTC,
     errors::{self, conflict, invalid, not_found},
-    evidence_documents::names_as_seen_by,
+    evidence_documents::{names_as_seen_by, require_nameable},
     notices::{self, Change},
     people::{self, PersonRef, owner_json, person_json},
     route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM, OPENS_INCIDENTS},
@@ -335,16 +335,18 @@ pub async fn next_reference(
 }
 
 /// Validates and replaces an incident's linked Program scope entries, controls, risks, and
-/// evidence documents, verifying every ID belongs to `workspace_id` (`404 not_found` otherwise).
+/// evidence documents, verifying every ID belongs to the member's workspace and that they may open
+/// each document they add (`404 not_found` otherwise).
 pub async fn replace_links(
     conn: &mut PgConnection,
-    workspace_id: &str,
+    member: &Member,
     incident_id: i64,
     scope_ids: &[i64],
     control_ids: &[i64],
     risk_ids: &[i64],
     document_ids: &[i64],
 ) -> Result<(), AppError> {
+    let workspace_id = member.workspace_id.as_str();
     sqlx::query("DELETE FROM incident_scope_entries WHERE workspace_id = $1 AND incident_id = $2")
         .bind(workspace_id)
         .bind(incident_id)
@@ -417,12 +419,18 @@ pub async fn replace_links(
         }
     }
 
-    sqlx::query("DELETE FROM incident_documents WHERE workspace_id = $1 AND incident_id = $2")
-        .bind(workspace_id)
-        .bind(incident_id)
-        .execute(&mut *conn)
-        .await
-        .map_err(errors::database_input)?;
+    let linked: Vec<i64> = sqlx::query_scalar(
+        "DELETE FROM incident_documents WHERE workspace_id = $1 AND incident_id = $2
+         RETURNING document_id",
+    )
+    .bind(workspace_id)
+    .bind(incident_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(errors::database_input)?;
+    for &added in document_ids.iter().filter(|id| !linked.contains(id)) {
+        require_nameable(&mut *conn, member, added).await?;
+    }
     if !document_ids.is_empty() {
         crate::evidence_retention::engine::lock_lifecycle_shared(
             &mut *conn,

@@ -34887,7 +34887,8 @@ export interface components {
             decidedAt: string;
             decidedBy: components["schemas"]["PersonRef"];
             name: string;
-            reason: string;
+            /** @description Absent beside a redacted copy of the check, because it can repeat what the copy masks. */
+            reason?: string | null;
             region: string;
             /** @description The product it belongs to, such as RDS. */
             service: string;

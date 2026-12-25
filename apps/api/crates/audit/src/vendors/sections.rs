@@ -102,10 +102,12 @@ fn label(value: &str) -> Result<String, AppError> {
 
 trait Section: 'static + Send + Sync + Unpin + Serialize + DeserializeOwned + Sized {
     const NAME: &'static str;
+    /// Checks the new `items`; `current` are those they replace.
     async fn validate(
         db: &mut PgConnection,
         member: &Member,
         items: &mut [Self],
+        current: &[Self],
     ) -> Result<(), AppError>;
 }
 
@@ -115,6 +117,7 @@ impl Section for VendorService {
         _: &mut PgConnection,
         _: &Member,
         items: &mut [Self],
+        _: &[Self],
     ) -> Result<(), AppError> {
         for item in items {
             item.name = label(&item.name)?;
@@ -130,6 +133,7 @@ impl Section for VendorSubprocessor {
         _: &mut PgConnection,
         _: &Member,
         items: &mut [Self],
+        _: &[Self],
     ) -> Result<(), AppError> {
         for item in items {
             item.name = label(&item.name)?;
@@ -146,6 +150,7 @@ impl Section for VendorStakeholder {
         db: &mut PgConnection,
         member: &Member,
         items: &mut [Self],
+        _: &[Self],
     ) -> Result<(), AppError> {
         let mut roles = BTreeSet::new();
         let mut ids = BTreeSet::new();
@@ -176,6 +181,7 @@ impl Section for VendorAgreement {
         db: &mut PgConnection,
         member: &Member,
         items: &mut [Self],
+        current: &[Self],
     ) -> Result<(), AppError> {
         let now = today(db).await?;
         let mut files = Vec::new();
@@ -191,7 +197,12 @@ impl Section for VendorAgreement {
             }
             files.push(item.file.as_ref());
         }
-        lock_versions_ordered(db, member, &files).await?;
+        let linked = current
+            .iter()
+            .filter_map(|item| item.file.as_ref())
+            .map(|file| file.ids().map(|(document, _)| document))
+            .collect::<Result<Vec<_>, _>>()?;
+        lock_versions_ordered(db, member, &files, &linked).await?;
         Ok(())
     }
 }
@@ -303,7 +314,8 @@ async fn replace<T: Section>(
         if current != input.revision.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        T::validate(&mut tx, &access, &mut input.items).await?;
+        let (_, replaced) = snapshot::<T>(&mut tx, &access, vendor, Some(current)).await?;
+        T::validate(&mut tx, &access, &mut input.items, &replaced).await?;
         sqlx::query(
             "INSERT INTO vendor_section_revisions
             (workspace_id,vendor_id,section,revision,revised_by_member_id,request_id,request_digest,items)
