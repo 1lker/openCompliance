@@ -470,7 +470,7 @@ export default function RemediationTaskDrawer({
   const open = task.status === "open";
   const active = open || task.status === "fixed";
   const operator = meets(access, "any_internal_member");
-  // No run can close a task whose source is gone or whose resource is left out, so a decision with a note does.
+  // While its source is gone or its resource is left out no run may ever close the task, so a decision with a note can.
   const canCloseByDecision = (retrospective || task.connectorDisconnected === true || Boolean(task.resourcesLeftOutAt)) && open && !task.fixDocument && access.role === "operator"
     && reachesSection(access, "assignRemediation");
   // Only sources that close by decision and are not a check may be closed as not relevant.

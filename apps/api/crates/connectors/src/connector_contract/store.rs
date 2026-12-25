@@ -97,7 +97,9 @@ pub async fn record_leaving_out(
 
 /// Notes the resources that earlier runs of the check's test left out and that the run which began
 /// at `started_at` did not list: they are deleted, or their Region is no longer read. When the run
-/// tried their listing and failed it notes nothing, because the resource may still be there.
+/// tried their listing or their account and failed notes nothing, because the resource may still be
+/// there. Nor does one that didn't list the Region of an S3 bucket: the bucket tests read every
+/// Region at once, so it may have tested the bucket.
 async fn note_gone(
     connection: &mut PgConnection,
     workspace: &str,
@@ -115,12 +117,18 @@ async fn note_gone(
            ON (skipped.workspace_id, skipped.check_id) = (earlier.workspace_id, earlier.check_id)
          JOIN assets asset
            ON (asset.workspace_id, asset.id) = (skipped.workspace_id, skipped.asset_id)
-         LEFT JOIN asset_syncs listing
-           ON (listing.workspace_id, listing.provider, listing.source, listing.kind)
-            = (asset.workspace_id, asset.provider, asset.source, asset.kind)
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(bool_or(NOT listing.complete), false) AS failed,
+                    COALESCE(bool_or(listing.complete AND listing.source = asset.source), false) AS listed
+             FROM asset_syncs listing
+             WHERE (listing.workspace_id, listing.provider, listing.kind)
+                 = (asset.workspace_id, asset.provider, asset.kind)
+               AND listing.source IN (asset.source, split_part(asset.source, '/', 1))
+               AND listing.attempted_at >= $3
+         ) listing
          WHERE (run.workspace_id, run.check_id) = ($1, $2) AND NOT skipped.gone
-           AND asset.last_seen_at < $3
-           AND NOT COALESCE(listing.attempted_at >= $3 AND NOT listing.complete, false)
+           AND asset.last_seen_at < $3 AND NOT listing.failed
+           AND (listing.listed OR asset.details->>'service' IS DISTINCT FROM 'S3')
          ORDER BY skipped.asset_id, skipped.event_id DESC
          ON CONFLICT DO NOTHING",
     )

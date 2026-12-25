@@ -89,7 +89,7 @@
     "effectivenessClosure": "Sluit wanneer een onafhankelijke beoordeling de doeltreffendheid van de corrigerende maatregel bevestigt.",
     "decisionClosure": "Sluit met een beslissing en een notitie.",
     "passingClosure": "Sluit wanneer een latere uitvoering van de controle slaagt.",
-    "leftOutClosure": "Sluit bij besluit, of wanneer een latere uitvoering slaagt zonder de resource weg te laten.",
+    "leftOutClosure": "Sluit bij besluit, of wanneer een latere uitvoering slaagt zonder de resource uit te sluiten.",
     "disconnectedClosure": "Sluit bij besluit, of wanneer een latere uitvoering van de controle slaagt.",
     "openCheck": "Controle openen",
     "observations": "Waarnemingen",

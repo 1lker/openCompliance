@@ -199,8 +199,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     : retrospective ? "connectors.closesWithAVerifiedFixDocumentA"
       : byFix ? "security-operations:remediation.documentClosure"
         : task.resourcesLeftOutAt ? "security-operations:remediation.leftOutClosure"
-          : task.connectorDisconnected ? "security-operations:remediation.disconnectedClosure"
-            : outOfScope ? undefined
+          : outOfScope ? (task.connectorDisconnected ? "security-operations:remediation.decisionClosure" : undefined)
+            : task.connectorDisconnected ? "security-operations:remediation.disconnectedClosure"
               : "security-operations:remediation.passingClosure";
   const showAssign = Boolean(mayAssign && !outOfScope && tasks !== undefined && (task === null || failedAgain));
   const openRetrospectiveActions = [

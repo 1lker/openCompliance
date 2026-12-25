@@ -3824,8 +3824,8 @@ mod lease {
 
         // Another database that fails while the first is left out is a new failure, which the
         // exception accepted for the first does not cover and which is told after a pass although
-        // the task on the first is still open. That holds too once the first is deleted or its
-        // Region is no longer read, but not when its listing failed. Once the first is tested
+        // the task on the first is still open. That holds too once the first is deleted. A Region
+        // no longer read keeps the first over as well, a failed listing does not. Once the first is tested
         // again, its own failure was never over.
         let trial = || db_instance("trial-db", Some(false), stored(None, Some(false)));
         let orders = || db_instance("orders-db", Some(false), stored(None, Some(false)));
