@@ -27,7 +27,7 @@ import {
   IDENTITY_PROVIDER_LABELS, MARKET_LABELS, PROFILE_STEPS, suggestedConnectors, suggestedFrameworks,
 } from "../program-profile/options";
 import {
-  EMPTY_ANSWERS, programProfileKeys, programProfileQuery, saveProgramProfile, type ProgramAnswers, type ProgramProfile,
+  EMPTY_ANSWERS, programProfileKeys, programProfileQuery, saveProgramProfile, type ProgramAnswers,
 } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import {
@@ -291,7 +291,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       }
       // Named by the answers, so that an answer corrected after a failed Finish is saved as well.
       await once(`profile:${JSON.stringify(answers)}`, async () => {
-        let revision = queryClient.getQueryData<ProgramProfile | null>(programProfileKeys.read(access))?.revision ?? 0;
+        let revision = (await queryClient.fetchQuery({ ...programProfileQuery(access), staleTime: Infinity }))?.revision ?? 0;
         try {
           for (const profileStep of PROFILE_STEPS) {
             const saved = await saveProgramProfile(access, revision, profileStep, answers, signal());
@@ -300,7 +300,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           }
         } catch (error) {
           // Someone else saved the profile meanwhile: the next try starts from what is saved now.
-          if (apiErrorCode(error) === "revision_changed") await queryClient.refetchQueries({ queryKey: programProfileKeys.read(access), exact: true });
+          if (apiErrorCode(error) === "revision_changed") await queryClient.invalidateQueries({ queryKey: programProfileKeys.read(access), exact: true, refetchType: "none" });
           throw error;
         }
       });
