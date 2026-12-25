@@ -1685,7 +1685,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information y FileVault"
+        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information, FileVault y, de forma opcional, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Dirección de API de informes",

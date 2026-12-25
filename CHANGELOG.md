@@ -25,6 +25,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk
   is accepted, the review date of its acceptance counts. A new or reassessed risk is offered a review in a year; risks
   you already have keep no date until you set one. Upgrade applies migration `0633_program_risk_reviews`.
+- **People > Devices** shows and judges the screen lock, firewall and antivirus too, as far as the device manager
+  reports them (Intune, Jamf Pro, Kandji, JumpCloud), and not only disk encryption. The standing of a device can change
+  at the first run after the update: a setting that is not met needs attention, and a device whose manager can report a
+  setting but does not reads **Partly reported**, which is new. That also happens on Jamf Pro without a list of approved
+  antivirus applications and on Intune without a policy that asks for the setting. Kandji needs one more read
+  permission for the firewall, `Application firewall`; it is optional, and encrypted Macs read **Partly reported**
+  without it ([Kandji setup](docs/kandji-setup.md)). No test result changes, and the new hire step still looks at disk
+  encryption alone.
 - The frozen risk register (**ISO 27001**, **Risks**) downloads as a report to read or print, as PDF or Word, beside
   the JSON file. It lists the risks by rating before and after treatment, those past their review date, unfinished
   treatment work, and each risk in detail, in English.

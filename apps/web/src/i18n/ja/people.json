@@ -266,7 +266,7 @@
     "fromImport": "審査結果の取り込みより",
     "noScreening": "審査の記録なし",
     "noDevice": "デバイスの割り当てなし",
-    "deviceSettings": "セキュリティ設定が未達",
+    "deviceSettings": "ディスクが未暗号化",
     "noPolicySent": "ポリシーの送付なし",
     "noTrainingAssigned": "研修の割り当てなし",
     "noOwner": "担当者なし",

@@ -1651,7 +1651,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "APIトークン",
-        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault のみ"
+        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault、必要に応じて Application firewall のみ"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting APIのアドレス",

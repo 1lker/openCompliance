@@ -18,7 +18,7 @@ pub mod tamper_protection;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, Utc};
 use open_compliance_connectors::device_roster::{self, Setting};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -995,10 +995,16 @@ fn reportable_settings(operating_system: Option<&str>) -> Vec<Setting> {
     }
 }
 
+/// Whether a Microsoft Graph date is year 1 (`0001-01-01T00:00:00Z`), which stands for "never".
+fn never(date: DateTime<Utc>) -> bool {
+    date.year() == 1
+}
+
 /// What the Intune run read about each managed device of [`device_roster`]: its primary user,
 /// encryption, OS version and last sync, what its compliance policies say about its screen lock,
 /// firewall and antivirus, and the Microsoft Defender check's verdict where that check decides it.
-/// When a policy and that check disagree about the antivirus, it is not met.
+/// The antivirus is not met as soon as a policy or that check says so, and met only when neither of
+/// them was asked without an answer.
 pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
     let verdicts: BTreeMap<&str, DiskEncryptionStanding> = receipt
         .disk_encryption
@@ -1033,14 +1039,33 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
             let current = Some(stated)
                 .filter(|_| device_roster::reported_within(synced, observed_at, days))
                 .unwrap_or_default();
-            let policies_outdated = device_roster::reported_before(synced, observed_at, days);
+            let policies_outdated = device_roster::reported_before(synced, observed_at, days)
+                && !synced.is_some_and(never);
             let defender = defender.get(device.id.as_str());
             let defender_outdated = defender.is_some_and(|check| {
                 check.standing == DefenderStanding::ReportStale
                     && check
                         .last_reported_date_time
-                        .is_some_and(|reported| reported <= observed_at)
+                        .is_some_and(|reported| reported <= observed_at && !never(reported))
             });
+            // No report at all (HTTP 404) means Defender is not the antivirus here; a read that
+            // failed or a report that decides nothing leaves the answer open.
+            let defender_unknown = defender.is_some_and(|check| match check.standing {
+                DefenderStanding::ProtectionStateMissing => receipt
+                    .inputs
+                    .protection_state_errors
+                    .contains_key(&device.id),
+                DefenderStanding::ProtectionFieldsUnknown
+                | DefenderStanding::ReportStale
+                | DefenderStanding::OwnerTypeUnknown
+                | DefenderStanding::PlatformUnknown => true,
+                DefenderStanding::Protected
+                | DefenderStanding::ProtectionOff
+                | DefenderStanding::NotDecided
+                | DefenderStanding::OutOfScope => false,
+            });
+            let policy_unknown = stated.antivirus_unknown
+                || (stated.antivirus.is_some() && current.antivirus.is_none());
             let antivirus = device_roster::stricter(
                 match defender.and_then(|check| check.standing.outcome()) {
                     Some(Outcome::Passed) => Some(true),
@@ -1048,7 +1073,8 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                     _ => None,
                 },
                 current.antivirus,
-            );
+            )
+            .filter(|met| !met || !(defender_unknown || policy_unknown));
             device_roster::DevicePosture {
                 device_id: device.id.clone(),
                 user_email: device.user_principal_name.clone(),

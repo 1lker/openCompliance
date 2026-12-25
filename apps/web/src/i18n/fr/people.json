@@ -275,7 +275,7 @@
     "fromImport": "D’après l’import des vérifications",
     "noScreening": "Aucune vérification enregistrée",
     "noDevice": "Aucun appareil attribué",
-    "deviceSettings": "Paramètres de sécurité non respectés",
+    "deviceSettings": "Disque non chiffré",
     "noPolicySent": "Aucune politique envoyée",
     "noTrainingAssigned": "Aucune formation attribuée",
     "noOwner": "Aucun responsable",

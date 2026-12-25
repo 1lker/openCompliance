@@ -825,7 +825,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
                 "API token",
-                "From Settings > Access > API Token, with only Device information and FileVault read permissions"
+                "From Settings > Access > API Token, with only Device information, FileVault and, optionally, Application firewall read permissions"
             ),
         ]
     ),

@@ -266,7 +266,7 @@
     "fromImport": "Uit de screeningimport",
     "noScreening": "Geen screening vastgelegd",
     "noDevice": "Geen apparaat toegewezen",
-    "deviceSettings": "Voldoet niet aan de beveiligingsinstellingen",
+    "deviceSettings": "Schijf niet versleuteld",
     "noPolicySent": "Geen beleid verstuurd",
     "noTrainingAssigned": "Geen training toegewezen",
     "noOwner": "Geen eigenaar",

@@ -275,7 +275,7 @@
     "fromImport": "Dall’importazione delle verifiche",
     "noScreening": "Nessuna verifica registrata",
     "noDevice": "Nessun dispositivo assegnato",
-    "deviceSettings": "Impostazioni di sicurezza non soddisfatte",
+    "deviceSettings": "Disco non cifrato",
     "noPolicySent": "Nessuna policy inviata",
     "noTrainingAssigned": "Nessun corso assegnato",
     "noOwner": "Nessun responsabile",

@@ -266,7 +266,7 @@
     "fromImport": "Aus dem Import der Hintergrundprüfungen",
     "noScreening": "Keine Hintergrundprüfung erfasst",
     "noDevice": "Kein Gerät zugewiesen",
-    "deviceSettings": "Sicherheitseinstellungen nicht erfüllt",
+    "deviceSettings": "Festplatte nicht verschlüsselt",
     "noPolicySent": "Keine Richtlinie gesendet",
     "noTrainingAssigned": "Keine Schulung zugewiesen",
     "noOwner": "Keine verantwortliche Person",

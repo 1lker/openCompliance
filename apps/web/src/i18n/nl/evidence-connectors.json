@@ -1651,7 +1651,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information en FileVault"
+        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information, FileVault en optioneel Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adres van de Reporting API",

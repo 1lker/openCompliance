@@ -266,7 +266,7 @@
     "fromImport": "Tarama içe aktarımından",
     "noScreening": "Kayıtlı tarama yok",
     "noDevice": "Atanmış cihaz yok",
-    "deviceSettings": "Güvenlik ayarları karşılanmıyor",
+    "deviceSettings": "Disk şifrelenmemiş",
     "noPolicySent": "Gönderilen politika yok",
     "noTrainingAssigned": "Atanmış eğitim yok",
     "noOwner": "Sorumlu yok",

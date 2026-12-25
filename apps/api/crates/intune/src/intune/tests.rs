@@ -12,7 +12,7 @@ use serde_json::json;
 
 use super::{
     Config,
-    collect::{managed_devices_url, windows_protection_state_url},
+    collect::{SourceError, managed_devices_url, windows_protection_state_url},
     collect::{setting_device_states_url, setting_summaries_url},
     constants::MANAGED_DEVICES_READ,
     observe_with_fetch,
@@ -236,6 +236,34 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
         Outcome::Passed
     );
     assert_eq!(stated(&collected_null), (None, Some(true), Some(false)));
+    // An answer that could not be read is not the same as a question nobody asked: with one side
+    // met, the antivirus is met only when the other side was not asked.
+    let antivirus = |policy: Option<bool>, policy_unknown: bool, defender_read_failed: bool| {
+        let mut receipt = collected_null.receipt.clone();
+        let device = receipt.defender_protection_state.devices[0].id.clone();
+        let settings = receipt
+            .inputs
+            .compliance_settings
+            .get_mut(&device.to_ascii_lowercase())
+            .unwrap();
+        settings.antivirus = policy;
+        settings.antivirus_unknown = policy_unknown;
+        if policy == Some(true) {
+            receipt.defender_protection_state.devices[0].standing =
+                DefenderStanding::ProtectionStateMissing;
+        }
+        if defender_read_failed {
+            receipt
+                .inputs
+                .protection_state_errors
+                .insert(device, SourceError::RateLimited);
+        }
+        super::rules::device_postures(&receipt)[0].antivirus
+    };
+    assert_eq!(antivirus(None, false, false), Some(true));
+    assert_eq!(antivirus(None, true, false), None);
+    assert_eq!(antivirus(Some(true), false, false), Some(true));
+    assert_eq!(antivirus(Some(true), false, true), None);
 
     // Case B: stale lastSyncDateTime (> 7 days) -> insufficient_evidence even if isEncrypted=true
     let graph_stale = FakeGraph::new()
@@ -330,6 +358,17 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
     assert_eq!(
         collected_sentinel.receipt.disk_encryption.outcome,
         Outcome::InsufficientEvidence
+    );
+    // The setting listing failed, so what the policies say is unknown; a device that never synced
+    // reported nothing that could be too old.
+    assert!(
+        collected_sentinel.receipt.inputs.compliance_settings[&DEV_WIN_STALE.to_ascii_lowercase()]
+            .antivirus_unknown
+    );
+    assert!(
+        super::rules::device_postures(&collected_sentinel.receipt)[0]
+            .outdated
+            .is_empty()
     );
     assert_all_replay("acme", &collected_sentinel);
 }

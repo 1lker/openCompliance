@@ -266,7 +266,7 @@
     "fromImport": "From the screening import",
     "noScreening": "No screening recorded",
     "noDevice": "No device assigned",
-    "deviceSettings": "Security settings not met",
+    "deviceSettings": "Disk not encrypted",
     "noPolicySent": "No policy sent to them",
     "noTrainingAssigned": "No training assigned to them",
     "noOwner": "No owner",

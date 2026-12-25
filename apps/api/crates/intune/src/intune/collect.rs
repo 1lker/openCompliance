@@ -183,6 +183,10 @@ pub struct ComplianceSettings {
     pub screen_lock: Option<bool>,
     pub firewall: Option<bool>,
     pub antivirus: Option<bool>,
+    /// `antivirus` is null because a policy's answer could not be read or decided, not because no
+    /// policy asks for it. The Defender check alone may then not say that the setting is met.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub antivirus_unknown: bool,
 }
 
 /// Everything one Microsoft Intune run read from Microsoft Graph v1.0.
@@ -338,11 +342,11 @@ impl SettingRows {
 /// What each device's compliance policies say about its screen lock, firewall and antivirus, one
 /// listing per setting over every device. A listing that stopped early can still show that a setting
 /// is not met, never that it is. A failed read changes neither the connection's health nor a test,
-/// because only the device register shows these.
+/// because only the device register shows these. Also returns whether every antivirus row was read.
 async fn compliance_settings(
     fetch: &impl Fetch,
     deadline: Instant,
-) -> BTreeMap<String, ComplianceSettings> {
+) -> (BTreeMap<String, ComplianceSettings>, bool) {
     let mut devices: BTreeMap<String, ComplianceSettings> = BTreeMap::new();
     let summaries = list_all_until(fetch, setting_summaries_url(), deadline).await;
     let every_setting = summaries.gap.is_none() && !summaries.deadline_exceeded;
@@ -383,10 +387,14 @@ async fn compliance_settings(
         match setting {
             PostureSetting::ScreenLock => entry.screen_lock = verdict,
             PostureSetting::Firewall => entry.firewall = verdict,
-            PostureSetting::Antivirus => entry.antivirus = verdict,
+            PostureSetting::Antivirus => {
+                entry.antivirus = verdict;
+                entry.antivirus_unknown = verdict.is_none() && (rows.met || rows.undecided);
+            }
         }
     }
-    devices
+    let antivirus_read = every_setting && !partly_read.contains(&PostureSetting::Antivirus);
+    (devices, antivirus_read)
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -804,14 +812,25 @@ pub async fn snapshot(
         .collect();
 
     // Before the reads below, one per Windows device, which can use up the time of a large tenant.
-    let compliance_settings =
+    let (mut compliance_settings, antivirus_read) =
         if deadline_hit || managed_devices.is_empty() || compliance_policies.is_empty() {
-            BTreeMap::new()
+            (
+                BTreeMap::new(),
+                !deadline_hit && compliance_policies_error.is_none(),
+            )
         } else {
             let now = Instant::now();
             let share = deadline.saturating_duration_since(now) / SETTINGS_TIME_SHARE;
             compliance_settings(fetch, now + share).await
         };
+    if !antivirus_read {
+        for device in &managed_devices {
+            let entry = compliance_settings
+                .entry(device.id.to_ascii_lowercase())
+                .or_default();
+            entry.antivirus_unknown = entry.antivirus.is_none();
+        }
+    }
 
     let mut protection_states = BTreeMap::new();
     let mut protection_state_errors = BTreeMap::new();
