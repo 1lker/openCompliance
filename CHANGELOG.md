@@ -43,6 +43,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.
   Choose those where the person had an account; each joins that person's list only. Migration
   `0673_offboarding_vendor_systems` ([People](docs/people.md#record-that-someone-left)).
+- An email relay that is down no longer costs anyone their news. The updates in a daily digest that could not be sent
+  come with the next one, for a little more than four days; before, they were never emailed. Policy links for people
+  without an account and Trust Center messages to subscribers are tried for a little more than four days instead of 15
+  minutes and one hour. An address that the mail server refuses for good ends at once, so the list of a policy shows it
+  without delay ([Notifications](docs/notifications.md#server-settings)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
