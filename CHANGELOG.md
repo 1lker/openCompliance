@@ -52,6 +52,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
   a certificate authority asks for the private key again, and for the token again with Terraform and Kubernetes.
   Migration `0685_organization_results_wait_for_no_repository`.
+- Clerk, Datadog monitors, Doppler, Netlify and PostHog no longer take a list that got shorter while it was read for a
+  complete one. When GitHub's settings and alert lists get shorter, the test is left at insufficient evidence, also when
+  a record already read would fail it. Lists that state no total are read a second time. A Doppler token that fails, and
+  a PagerDuty incident whose own log could be read, count when another part could not be read. PagerDuty priorities named
+  in a test's settings are compared with the priorities of the account: a name the account does not have, or that could
+  not be looked up, leaves the test undecided, or its coverage partial when an incident fails it.
 
 ## 0.4.0 (2026-12-25)
 
