@@ -382,7 +382,7 @@ pub async fn tell_assignee(
 }
 
 /// Tells `told` that the evidence of attempt `attempt` was reviewed, or that the request came back to
-/// them for another try.
+/// them for another try. A request that came back has nobody to tell when its assignee has left.
 pub(super) async fn tell_reviewed(
     connection: &mut PgConnection,
     member: &Member,
@@ -390,13 +390,17 @@ pub(super) async fn tell_reviewed(
     request: i64,
     attempt: i32,
     decision: ReviewDecision,
-    told: &str,
+    told: Option<&str>,
 ) -> Result<(), AppError> {
     let title = notice_title(connection, &member.workspace_id, control, request)
         .await
         .map_err(errors::database_unavailable)?;
     let id = request.to_string();
-    let link = notice_link(control, request);
+    // Its full record is where the managers give it to somebody else.
+    let link = match told {
+        Some(_) => notice_link(control, request),
+        None => format!("/controls?control={control}&request={request}"),
+    };
     let change = Change {
         workspace: &member.workspace_id,
         actor: Some(&member.member_id),
@@ -406,11 +410,12 @@ pub(super) async fn tell_reviewed(
         link: &link,
     };
     let occurrence = attempt.to_string();
-    match decision {
-        ReviewDecision::Returned => notices::returned(connection, change, &occurrence, told).await,
-        ReviewDecision::Accepted | ReviewDecision::FollowUpRequested | ReviewDecision::Rejected => {
-            notices::decided(connection, change, &occurrence, told).await
+    match (decision, told) {
+        (ReviewDecision::Returned, Some(told)) => {
+            notices::returned(connection, change, &occurrence, told).await
         }
+        (_, Some(told)) => notices::decided(connection, change, &occurrence, told).await,
+        (_, None) => notices::returned_unassigned(connection, change, &occurrence).await,
     }
     .map_err(errors::database_unavailable)
 }

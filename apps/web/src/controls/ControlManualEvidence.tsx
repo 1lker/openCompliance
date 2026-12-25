@@ -234,7 +234,6 @@ export default function ControlManualEvidence({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint={t("referenceAFileKeptOutsideOpenCompliance")}
         >
           {t("noManualEvidenceRecorded")}
         </EmptyState>

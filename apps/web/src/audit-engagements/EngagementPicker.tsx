@@ -45,7 +45,7 @@ export function EngagementPicker({ access, selected, onChange }: {
       records={records}
       selectedKeys={new Set(selected ? [selected] : [])}
       count={selected ? 1 : 0}
-      limit={1}
+      isSingleChoice
       onToggle={(record, checked) => onChange(checked ? record.key : null)}
       onToggleAll={(rows, checked) => onChange(checked ? rows[0]?.key ?? null : null)}
       search={search}
