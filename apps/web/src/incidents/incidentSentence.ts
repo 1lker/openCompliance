@@ -68,11 +68,8 @@ export function incidentSentence(incident: IncidentDetail, asOf: string, closeBl
     return { lead: translate("incidentOutcome.deadline", { date: formatDateTime(breach.notificationDeadlineAt) }), rest: now };
   }
   if (breach?.clockState === "unstarted") return { lead: translate("incidentOutcome.clockNotStarted"), rest: translate("incidentOutcome.noAwareness") };
+  const next = closeBlocker ?? openFollowUps
+    ?? (incident.state === "resolved" ? translate("incidentOutcome.notClosed") : incident.containedAt ? translate("incidentOutcome.notResolved") : undefined);
   const result = incident.isExercise ? exerciseResult(incident.exercise) : undefined;
-  if (result) return { lead: result, rest: closeBlocker ?? [now, openFollowUps].filter(Boolean).join(" ") };
-  return {
-    lead: now,
-    rest: closeBlocker ?? openFollowUps
-      ?? (incident.state === "resolved" ? translate("incidentOutcome.notClosed") : incident.containedAt ? translate("incidentOutcome.notResolved") : undefined),
-  };
+  return result ? { lead: result, rest: [now, next].filter(Boolean).join(" ") } : { lead: now, rest: next };
 }
