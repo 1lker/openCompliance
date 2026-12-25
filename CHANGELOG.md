@@ -92,7 +92,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
-  So do the AI notes on new evidence.
+  Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
+  workspaces at the same time too.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
