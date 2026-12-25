@@ -985,7 +985,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "DELETE FROM people_sources WHERE workspace_id = '{workspace}';
          INSERT INTO workspace_member_profiles (workspace_id, member_id, created_at, deactivated_at, tombstoned_at)
              VALUES ('{workspace}', 'skipped', now() - interval '9 days', now() - interval '5 days', now() - interval '1 day');
-         UPDATE policy_directory_people SET display_name = 'Secret Skipped', email = 'skipped-1@example.test', external_ref = 'bamboohr:skipped-1'
+         UPDATE policy_directory_people SET display_name = 'Secret Skipped', email = 'skipped-1@example.test', external_ref = 'hibob:h1'
              WHERE workspace_id = '{workspace}' AND member_id = 'skipped';"
     )))
     .execute(&pool)
@@ -1008,6 +1008,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "peopleError": null,
         "people": [
             { "id": "h1", "email": "Skipped-1@example.test" },
+            { "id": "h5", "email": "skipped-1@example.test", "lifecycleStatus": "Employed" },
             { "id": "h2", "email": "present@example.test", "lifecycleStatus": "Employed" },
             { "id": "h4", "email": "left@example.test", "lifecycleStatus": "Terminated" },
         ],
@@ -1098,13 +1099,18 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             ],
             "{step}"
         );
-        // Later HiBob runs do not carry an erased person over; nobody else is taken off with them.
+        // Later HiBob runs do not carry an erased person over, under either ID they had; nobody else is
+        // taken off with them.
         let forgotten: Vec<String> = sqlx::query_scalar(hibob_erased)
             .bind(&workspace)
             .fetch_one(&pool)
             .await
             .unwrap();
-        let expected: &[&str] = if skipped == "skipped" { &["h1"] } else { &[] };
+        let expected: &[&str] = if skipped == "skipped" {
+            &["h1", "h5"]
+        } else {
+            &[]
+        };
         assert_eq!(forgotten, expected, "{step}");
     }
 
@@ -1137,7 +1143,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(forgotten, ["h1", "h3", "h4"]);
+    assert_eq!(forgotten, ["h1", "h3", "h4", "h5"]);
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
     let (status, replay_ok) = send_json(

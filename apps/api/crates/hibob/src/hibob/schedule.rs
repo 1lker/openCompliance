@@ -9,8 +9,7 @@ use super::{
     Config, Trigger, observe,
     rules::ROSTER_PARAMETERS,
     store::{
-        Claim, RunError, claim_due, erased_people, expected_people, lock_claim, lock_roster,
-        release, write_run,
+        Claim, RunError, claim_due, erased_people, expected_people, lock_claim, release, write_run,
     },
 };
 use crate::{
@@ -68,7 +67,6 @@ pub async fn run(
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
-        lock_roster(&mut tx, config.workspace()).await?;
         let erased = erased_people(&mut tx, config.workspace()).await?;
         let collected = collected.without_erased(&erased);
         let id = write_run(&mut tx, config, trigger, member, collected).await?;

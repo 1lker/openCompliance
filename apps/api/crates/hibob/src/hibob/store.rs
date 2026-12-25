@@ -69,12 +69,11 @@ const LISTED: &str = "listed AS (
          UNION ALL
          SELECT jsonb_array_elements(latest.missing), false) listed)";
 
-/// Takes the lock on HiBob's stored roster that a run and an erasure both hold before they touch
-/// `hibob_erased_people`, so neither waits for the other in turn.
-pub(crate) async fn lock_roster(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<(), sqlx::Error> {
+/// Takes the lock on HiBob's stored roster. A run writes the roster before it touches
+/// `hibob_erased_people`, so an erasure locks them in the same order and neither waits for the
+/// other in turn. Both take the shared `evidence-retention-rule:` lock before the roster: a run
+/// through the roster's trigger, an erasure before it deletes a record.
+async fn lock_roster(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT 1 FROM hr_rosters WHERE workspace_id = $1 AND provider = $2 FOR UPDATE")
         .bind(workspace)
         .bind(Provider::Hibob.as_str())
@@ -118,7 +117,8 @@ pub(crate) async fn erased_people(
 
 /// Takes the person behind an entry in People off the people later runs still expect. Called by an
 /// erasure of someone who left, before it clears the entry. The entry names the person by its
-/// reference to HiBob, or by an email nobody else in People has.
+/// reference to HiBob, and by an email nobody else in People has: somebody who came back can have a
+/// second HiBob ID, which the entry does not hold.
 pub async fn erase_person(
     connection: &mut PgConnection,
     workspace: &str,
@@ -133,8 +133,7 @@ pub async fn erase_person(
          JOIN policy_directory_people entry
            ON entry.workspace_id = $1 AND entry.id = $2 AND NOT entry.active
          WHERE entry.external_ref = 'hibob:' || (listed.person->>'id')
-            OR (split_part(COALESCE(entry.external_ref, ''), ':', 1) <> 'hibob'
-                AND lower(btrim(entry.email)) = lower(btrim(listed.person->>'email'))
+            OR (lower(btrim(entry.email)) = lower(btrim(listed.person->>'email'))
                 AND NOT EXISTS (
                     SELECT 1 FROM policy_directory_people other
                     WHERE other.workspace_id = $1 AND other.id <> entry.id
@@ -228,6 +227,13 @@ pub(crate) async fn write_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
+    hr_roster::record(
+        connection,
+        config.workspace(),
+        Provider::Hibob,
+        &rules::roster(&receipt.inputs),
+    )
+    .await?;
     // Whoever HiBob shows after an erasure without having left works here again, and counts as anybody
     // else. One it still lists as having left stays erased, also once it lists them no more.
     let returned: Vec<&str> = receipt
@@ -245,13 +251,6 @@ pub(crate) async fn write_run(
     .bind(&returned)
     .bind(collected.started_at)
     .execute(&mut *connection)
-    .await?;
-    hr_roster::record(
-        connection,
-        config.workspace(),
-        Provider::Hibob,
-        &rules::roster(&receipt.inputs),
-    )
     .await?;
     if let Some(member) = member {
         access::event(

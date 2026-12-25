@@ -52,7 +52,9 @@ A missing person stays on the list until HiBob shows them again or an administra
 
 Before you erase, check that each missing person is really gone and not only hidden, and that their accounts are closed: the tests no longer look for them afterwards.
 
-The next runs do not carry these people over, unless HiBob shows them as working for you again. Somebody HiBob still lists as having left is on the roster until HiBob removes them, and then goes for good. To recognize them, Open Compliance keeps their HiBob ID and the time of the erasure, and no name, email or date.
+The next runs do not carry these people over, unless HiBob shows them as working for you again. Somebody HiBob still lists as having left is on the roster until HiBob removes them, and then goes for good. To recognize them, Open Compliance keeps a list of their HiBob IDs and the time of the erasure.
+
+The erasure does not change the recorded results of earlier runs. They keep each person's HiBob ID, work email, lifecycle status, and start and termination dates, because they are the evidence of what a run read, and a workspace export contains them.
 
 ## How people are read
 
