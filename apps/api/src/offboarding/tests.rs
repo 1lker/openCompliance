@@ -549,6 +549,14 @@ async fn an_incomplete_run_proves_nothing() {
             assert_eq!(systems, if expected == "on_time" { 1 } else { 2 });
         }
     }
+    // Once a later run cannot judge the account, also one that read only a part, it is back.
+    let facts = [("who-left-1-2001".to_owned(), "Undecided", "Leaver")];
+    let finished = arrived + Duration::hours(2);
+    fixture
+        .connector_run("northwind", finished, false, "okta", OKTA_RULE, &facts)
+        .await;
+    let record = fixture.record(departures[0]).await;
+    assert_eq!(record["state"], "late", "{record}");
 }
 
 #[tokio::test]

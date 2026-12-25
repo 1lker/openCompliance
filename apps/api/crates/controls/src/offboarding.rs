@@ -716,13 +716,19 @@ async fn connectors(
     rules: &[String],
 ) -> Result<Vec<Connector>, AppError> {
     let rows = sqlx::query_as::<_, ConnectorRow>(
-        "SELECT record.provider, record.rule_id, record.target_id,
+        "WITH deleted AS MATERIALIZED (
+             SELECT gone.rule_id, min(run.checked_at) AS first_run_at
+             FROM deleted_connector_results gone
+             JOIN checks run ON (run.workspace_id, run.id) = (gone.workspace_id, gone.check_id)
+             WHERE gone.workspace_id = $1
+             GROUP BY gone.rule_id
+         )
+         SELECT record.provider, record.rule_id, record.target_id,
                 (array_agg(record.target_name ORDER BY run.checked_at DESC))[1] AS target_name,
                 LEAST(min(min(run.checked_at)) OVER (PARTITION BY record.rule_id), (
-                    SELECT min(deleted_run.checked_at) FROM deleted_connector_results deleted
-                    JOIN checks deleted_run ON (deleted_run.workspace_id, deleted_run.id)
-                                               = (deleted.workspace_id, deleted.check_id)
-                    WHERE (deleted.workspace_id, deleted.rule_id) = ($1, record.rule_id)
+                    -- The oldest deleted results do not say which test they are of: any may be.
+                    SELECT min(deleted.first_run_at) FROM deleted
+                    WHERE deleted.rule_id = record.rule_id OR deleted.rule_id IS NULL
                 )) AS first_run_at,
                 max(run.checked_at) AS last_run_at
          FROM connector_check_records record
@@ -1061,13 +1067,15 @@ struct HitRow {
     target_id: String,
     key: String,
     since: DateTime<Utc>,
+    /// Whether the runs read everything.
+    complete: bool,
     first_at: DateTime<Utc>,
     first_check: String,
     last_at: DateTime<Utc>,
 }
 
-/// What the connectors' complete runs on or after each end date say, per rule, target and leaver
-/// key. A removal counts only when no later run finds the account active. Match historical observations without rewriting the content-addressed checks.
+/// What the connectors' runs on or after each end date say, per rule, target and leaver key, apart
+/// for runs that read everything and runs that did not. A removal counts only when no later run finds the account active. Match historical observations without rewriting the content-addressed checks.
 async fn hits(
     connection: &mut PgConnection,
     workspace: &str,
@@ -1166,6 +1174,9 @@ struct Found {
     /// The first run without an active account, per person ID the leaver has.
     removed: Vec<(DateTime<Utc>, String)>,
     last_active: Option<DateTime<Utc>>,
+    /// Whether any run, also one that did not read everything, found the account open or could
+    /// not judge it.
+    unsettled: bool,
 }
 
 /// Everything a set of records is built from.
@@ -1276,6 +1287,11 @@ async fn evidence(
             let entry = found
                 .entry((*departure, (*connector).to_owned()))
                 .or_default();
+            entry.unsettled |= order != 3;
+            // Only a run that read everything says when the account was closed or open.
+            if !hit.complete {
+                continue;
+            }
             match order {
                 3 => entry.removed.push((hit.first_at, hit.first_check.clone())),
                 0 | 2 => {
@@ -1327,10 +1343,12 @@ fn system_applies(system: &SystemRow, departure: &DepartureRow) -> bool {
 struct Timing {
     since: Option<DateTime<Utc>>,
     settled_at: Option<DateTime<Utc>>,
+    /// Whether any run found the account open or could not judge it.
+    unsettled: bool,
 }
 
 /// Leaves out a connected system whose test first ran after the record was finished and whose
-/// very first run already found the account closed: the removal reads as late only because the
+/// very first run already found the account closed, as did every later run that names the person: the removal reads as late only because the
 /// test came later. Whatever is not proven that way stays on the record.
 fn without_later_tests(items: Vec<(OffboardingItem, Timing)>) -> Vec<OffboardingItem> {
     let keep: Vec<bool> = items
@@ -1342,6 +1360,7 @@ fn without_later_tests(items: Vec<(OffboardingItem, Timing)>) -> Vec<Offboarding
             if item.kind != OffboardingSystemKind::Connector
                 || item.state != OffboardingState::Late
                 || item.confirmation.is_some()
+                || timing.unsettled
                 || item.observed_at != Some(first_run_at)
             {
                 return true;
@@ -1410,6 +1429,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
                 OffboardingEvidence::Confirmed => confirmation.map(|row| row.confirmed_at),
                 _ => None,
             },
+            unsettled: found.is_some_and(|found| found.unsettled),
         };
         let item = OffboardingItem {
             key: format!("connector:{}", connector.key),
@@ -1450,6 +1470,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         let timing = Timing {
             since: Some(system.created_at),
             settled_at: confirmation.map(|row| row.confirmed_at),
+            unsettled: false,
         };
         let item = OffboardingItem {
             key: format!("system:{}", system.id),
@@ -1494,6 +1515,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         let timing = Timing {
             since: None,
             settled_at: ended.map(|(at, _)| at),
+            unsettled: false,
         };
         let item = OffboardingItem {
             key: format!("service-account:{}", account.id),
