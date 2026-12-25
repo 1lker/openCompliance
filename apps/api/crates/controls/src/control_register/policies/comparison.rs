@@ -10,7 +10,11 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyTemplateOrigin,
-    pdf::{date, markdown::with_numbered_titles, timestamp},
+    pdf::{
+        date,
+        markdown::{Block, blocks, with_numbered_titles},
+        timestamp,
+    },
     require_policy, revision, revision_number,
     second_text::whole,
     summary,
@@ -31,7 +35,7 @@ pub struct ComparisonQuery {
     to: String,
 }
 
-#[derive(Serialize, ToSchema, PartialEq, Debug)]
+#[derive(Clone, Copy, Serialize, ToSchema, PartialEq, Debug)]
 #[serde(rename_all = "snake_case")]
 enum PolicyTextChangeKind {
     Unchanged,
@@ -182,15 +186,21 @@ fn text_changes(
     }
 }
 
+/// How many times a comparison may read a whole text to tell which blank lines matter. Past it, a blank line counts
+/// as a change: too much is listed, never too little.
+const MAX_READINGS: usize = 64;
+
 /// The lines of `after` that were added to or removed from `before`, in order, as they were written.
 ///
 /// The web editor writes a text it saves in its own way: two spaces before a line break, a mark before a numbered
-/// section title, a blank line before a list. None of these changes how the policy reads, so none is a change here.
+/// section title, a blank line before a list. Those are no changes here. A blank line that changes how the text reads
+/// (between a paragraph and `---`, inside a table) is one, listed with the lines around it.
 fn line_changes(before: &str, after: &str) -> Vec<PolicyTextChange> {
     let before_lines: Vec<&str> = before.split('\n').collect();
     let after_lines: Vec<&str> = after.split('\n').collect();
     let (before_read, after_read) = (with_numbered_titles(before), with_numbered_titles(after));
-    let mut changes: Vec<PolicyTextChange> = Vec::new();
+    // Consecutive lines of the same kind.
+    let mut runs: Vec<(ChangeTag, Vec<&str>)> = Vec::new();
     for change in TextDiff::from_slices(
         &before_read
             .split('\n')
@@ -203,25 +213,107 @@ fn line_changes(before: &str, after: &str) -> Vec<PolicyTextChange> {
     )
     .iter_all_changes()
     {
-        let kind = match change.tag() {
-            ChangeTag::Equal => PolicyTextChangeKind::Unchanged,
-            ChangeTag::Insert => PolicyTextChangeKind::Added,
-            ChangeTag::Delete => PolicyTextChangeKind::Removed,
-        };
         let line = match (change.new_index(), change.old_index()) {
             (Some(index), _) => after_lines[index],
             (None, Some(index)) => before_lines[index],
             (None, None) => continue,
         };
-        push_line(&mut changes, kind, line);
-    }
-    let mut shown: Vec<PolicyTextChange> = Vec::new();
-    for change in changes {
-        if change.kind == PolicyTextChangeKind::Unchanged || !change.text.trim().is_empty() {
-            push_line(&mut shown, change.kind, &change.text);
+        match runs.last_mut() {
+            Some((kind, lines)) if *kind == change.tag() => lines.push(line),
+            _ => runs.push((change.tag(), vec![line])),
         }
     }
-    shown
+    let blank: Vec<usize> = (0..runs.len())
+        .filter(|&index| {
+            let (kind, lines) = &runs[index];
+            *kind != ChangeTag::Equal && lines.iter().all(|line| line.trim().is_empty())
+        })
+        .collect();
+    let mut readings = MAX_READINGS;
+    let unread = blank_lines_without_effect(&runs, &blank, &blocks(after), &mut readings);
+
+    // Every line with whether the earlier and the later text show it as changed.
+    let mut lines: Vec<(ChangeTag, &str, bool)> = Vec::new();
+    let mut marks_next = false;
+    for (index, (kind, run)) in runs.iter().enumerate() {
+        if unread.binary_search(&index).is_ok() {
+            continue;
+        }
+        let is_blank_change = blank.binary_search(&index).is_ok();
+        if is_blank_change {
+            // The line above it reads differently now, so it is part of the change.
+            for (_, text, changed) in lines.iter_mut().rev() {
+                *changed = true;
+                if !text.trim().is_empty() {
+                    break;
+                }
+            }
+        }
+        for line in run {
+            let changed = *kind != ChangeTag::Equal || marks_next;
+            lines.push((*kind, line, changed));
+            if !line.trim().is_empty() {
+                marks_next = false;
+            }
+        }
+        marks_next = marks_next || is_blank_change;
+    }
+
+    let mut changes: Vec<PolicyTextChange> = Vec::new();
+    for group in lines.chunk_by(|a, b| a.2 == b.2) {
+        if !group[0].2 {
+            for (_, line, _) in group {
+                push_line(&mut changes, PolicyTextChangeKind::Unchanged, line);
+            }
+            continue;
+        }
+        for (other, shown) in [
+            (ChangeTag::Insert, PolicyTextChangeKind::Removed),
+            (ChangeTag::Delete, PolicyTextChangeKind::Added),
+        ] {
+            for (kind, line, _) in group {
+                if *kind != other {
+                    push_line(&mut changes, shown, line);
+                }
+            }
+        }
+    }
+    changes
+}
+
+/// Which of the changed blank lines in `candidates`, in order, leave the text reading as `read`: undoing them in the later text
+/// gives the same headings, paragraphs, lists, tables and code.
+fn blank_lines_without_effect(
+    runs: &[(ChangeTag, Vec<&str>)],
+    candidates: &[usize],
+    read: &[Block],
+    readings: &mut usize,
+) -> Vec<usize> {
+    if candidates.is_empty() || *readings == 0 {
+        return Vec::new();
+    }
+    *readings -= 1;
+    let undone = runs
+        .iter()
+        .enumerate()
+        .filter(|(index, (kind, _))| match kind {
+            ChangeTag::Equal => true,
+            ChangeTag::Insert => candidates.binary_search(index).is_err(),
+            ChangeTag::Delete => candidates.binary_search(index).is_ok(),
+        })
+        .flat_map(|(_, (_, lines))| lines.iter().copied())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if blocks(&undone) == read {
+        return candidates.to_vec();
+    }
+    if candidates.len() == 1 {
+        return Vec::new();
+    }
+    let (first, second) = candidates.split_at(candidates.len() / 2);
+    let mut unread = blank_lines_without_effect(runs, first, read, readings);
+    unread.extend(blank_lines_without_effect(runs, second, read, readings));
+    unread
 }
 
 /// Adds `text` to the last change when that is of the same kind, else as a change of its own.
