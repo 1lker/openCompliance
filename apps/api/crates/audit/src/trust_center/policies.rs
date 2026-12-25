@@ -5,7 +5,7 @@
 //! revision, a scheduled one that takes effect and a retirement need nobody to upload a file, and a
 //! draft is never there. Visitors get the text as a PDF without the names of owner and approvers.
 
-use std::time::Duration;
+use std::net::{IpAddr, Ipv4Addr};
 
 use axum::{
     Json,
@@ -18,12 +18,12 @@ use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::{signin_throttle::FormShare, workspace_logo};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
-use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
 use super::{
     PUBLICATION_ID_LEN, Visitor, bind_actor, is_public_sql,
     policy_files::{self, Shown},
+    policy_line,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -46,16 +46,6 @@ const EVENT_POLICY_PUBLISHED: &str = "trust_center_policy_published";
 const EVENT_POLICY_UPDATED: &str = "trust_center_policy_updated";
 const EVENT_POLICY_WITHDRAWN: &str = "trust_center_policy_withdrawn";
 
-/// Policy files written for visitors at a time, so that anonymous downloads never take the
-/// processor from members.
-const PUBLIC_PDFS: usize = 2;
-static PDF_TURNS: Semaphore = Semaphore::const_new(PUBLIC_PDFS);
-/// How long a visitor's download waits for its turn before it is told to try again.
-const PDF_TURN_WAIT: Duration = Duration::from_secs(10);
-/// Downloads that may wait for a turn at the same time. One that waits holds no text, picture or
-/// database connection; any further one is told to try again at once.
-const PDF_LINE_MAX: usize = 100;
-static PDF_LINE: Semaphore = Semaphore::const_new(PDF_LINE_MAX);
 /// One state of the database for everything a file shows, so that it is kept under exactly what it
 /// was made from.
 const ONE_STATE: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
@@ -69,6 +59,15 @@ const EVERY_WORKSPACE: &str = "";
 const WRITTEN_SHARE: FormShare = FormShare {
     per_hour: 300,
     per_day: 1_000,
+};
+/// The name the files are counted under that are written for visitors whose address the server
+/// can't tell. They count together, so their share is larger.
+const WRITTEN_WITHOUT_ADDRESS: &str = "policy_file_without_address";
+/// Stands for all of them in the count. No visitor can have this address.
+const NO_ADDRESS: IpAddr = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
+const SHARE_WITHOUT_ADDRESS: FormShare = FormShare {
+    per_hour: 1_200,
+    per_day: 4_000,
 };
 
 /// SQL: the policy publications `p` that visitors see now, each with its revision in force as
@@ -690,17 +689,16 @@ pub async fn public_download(
         }
     }
 
-    // The text and the connection are given back before the wait.
-    let turn = {
-        let _place = PDF_LINE
-            .try_acquire()
-            .map_err(|_| AppError::too_many_requests(ErrorCode::RateLimited))?;
-        tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .ok_or_else(|| AppError::too_many_requests(ErrorCode::RateLimited))?
+    // Asked before the wait and counted after it, when the file is really written.
+    let (source, name, share) = match visitor.source {
+        Some(source) => (source, WRITTEN_FILE, WRITTEN_SHARE),
+        None => (NO_ADDRESS, WRITTEN_WITHOUT_ADDRESS, SHARE_WITHOUT_ADDRESS),
     };
+    if let Some(throttle) = &visitor.throttle {
+        throttle.check_public_form(source, EVERY_WORKSPACE, name, share)?;
+    }
+    // The text and the connection are given back before the wait.
+    let turn = policy_line::turn(visitor.source).await?;
     // Read again: during the wait the policy may have changed or left the page, or another
     // visitor's request may have written its file.
     let mut tx = state
@@ -715,8 +713,8 @@ pub async fn public_download(
         return Ok(public_file(&file_name, file));
     }
     // Counted before the logo and the pictures are read, which may take several MB.
-    if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
-        throttle.admit_public_form(source, EVERY_WORKSPACE, WRITTEN_FILE, WRITTEN_SHARE)?;
+    if let Some(throttle) = &visitor.throttle {
+        throttle.admit_public_form(source, EVERY_WORKSPACE, name, share)?;
     }
     let logo = workspace_logo::load(&mut tx, &slug)
         .await

@@ -1,5 +1,6 @@
 use std::{net::IpAddr, time::Duration};
 
+use open_compliance_core::validation::seen;
 use reqwest::{Client, Url, redirect::Policy};
 use serde::{Deserialize, Serialize};
 
@@ -219,7 +220,7 @@ impl HttpProvider {
             .choices
             .into_iter()
             .next()
-            .map(|choice| choice.message.content)
+            .map(|choice| seen(&choice.message.content))
             .ok_or(Error::InvalidResponse)?;
         let model = if parsed.model.trim().is_empty() {
             self.model.clone()
@@ -230,7 +231,8 @@ impl HttpProvider {
     }
 }
 
-/// Shared chat transport. The caller supplies a request pinned to its own trust policy.
+/// Shared chat transport. The caller supplies a request pinned to its own trust policy. Of the
+/// prompt the model gets what a reader of it sees.
 pub(crate) async fn chat_body(
     request: reqwest::RequestBuilder,
     model: &str,
@@ -242,6 +244,7 @@ pub(crate) async fn chat_body(
     use open_compliance_core::connector_response_limit::{
         BodyReadError, read_response_body_with_limit,
     };
+    let prompt = seen(prompt);
     let mut request = request.json(&ChatRequest {
         model,
         messages: [
@@ -251,7 +254,7 @@ pub(crate) async fn chat_body(
             },
             ChatMessage {
                 role: "user",
-                content: prompt,
+                content: &prompt,
             },
         ],
         stream: false,

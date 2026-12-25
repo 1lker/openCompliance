@@ -31,10 +31,11 @@ async fn ask(fx: &Fixture, slug: &str, email: &str, documents: &[&str]) -> (Stat
         Method::POST,
         &format!("/api/public/trust-center/{slug}/access-requests"),
         None,
+        // The team reads both names without the characters that are not shown.
         Some(json!({
-            "name": "Ana Lopez",
+            "name": "Ana\u{200b} Lopez\u{202e}",
             "email": email,
-            "organisation": "Example Buyer Ltd",
+            "organisation": "\u{202e}Example Buyer Ltd",
             "purpose": "Vendor security review",
             "documentIds": documents,
         })),
@@ -445,7 +446,7 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
 }
 
 /// Erasing the requester of the accepted request `accepted` reaches their other requests, whatever
-/// the case of the address: open access ends, a waiting request is declined, and only the
+/// the case of the address and in either spelling of its domain: open access ends, a waiting request is declined, and only the
 /// acceptance, its version and its time stay. A legal hold on every people record stops it.
 async fn the_requester_is_erased_from_every_request(
     fx: &Fixture,
@@ -482,6 +483,21 @@ async fn the_requester_is_erased_from_every_request(
     )
     .bind(&fx.workspace)
     .bind(&open)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    // Older requests keep a domain in its own letters, newer ones in ASCII. The database and Rust
+    // disagree on the lower case of the first letter.
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET requester_email = CASE id WHEN $2 THEN '\u{130}lker@xn--mller-kva.example'
+             ELSE '\u{130}LKER@m\u{fc}ller.example' END
+         WHERE workspace_id = $1 AND id = ANY($3)",
+    )
+    .bind(&fx.workspace)
+    .bind(&open)
+    .bind([accepted, &open, &waiting])
     .execute(&fx.pool)
     .await
     .unwrap();

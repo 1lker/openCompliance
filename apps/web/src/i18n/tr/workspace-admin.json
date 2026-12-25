@@ -2137,6 +2137,7 @@
       "back": "{{clientName}} uygulamasına dön",
       "connect": "{{clientName}} bağlansın mı?",
       "redirect": "Dönüş adresi {{returnsTo}}",
+      "selfNamed": "Her uygulama kendine {{clientName}} diyebilir. Yalnızca bağlantıyı siz başlattıysanız ve yukarıdaki adresi tanıyorsanız izin verin.",
       "problem": "{{clientName}} bu çalışma alanının kabul edemediği bir istek gönderdi",
       "problemHint": "{{clientName}} uygulamasına dönüp yeniden bağlanın. ({{problem}})"
     }
