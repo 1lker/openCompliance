@@ -687,7 +687,7 @@ export function EffectivenessReviewDrawer({
           description={reportedDone && reportedDone.by.id !== reportedDone.owner.id
             ? t("independentReviewerReportedForOwner", { reporter: personName(reportedDone.by), owner: personName(reportedDone.owner) })
             : !isOwner ? t("independentReviewerAfterHandover", { name: nc.owner ? personName(nc.owner) : nc.ownerMemberId })
-              : reportedDone && !didIt ? t("independentReviewerGiveBack", { name: personName(reportedDone.owner) })
+              : reportedDone && reportedDone.owner.active !== false && !didIt ? t("independentReviewerGiveBack", { name: personName(reportedDone.owner) })
                 : t("independentReviewerNeeded")}
         />
       )}
