@@ -342,6 +342,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "保管された証拠のスナップショットを取得または検証できませんでした。",
   "dueFromAssessment": "元の報告書の評価日を起算日として既定の期限を設定します。",
   "dueFromRecord": "指摘事項の記録日を起算日として既定の期限を設定します。",
+  "ownerSeesFinding": "責任者は、タスクが終了するまで自分のタスクで、指摘事項の適用範囲、重大度、最新の報告書の概要を読めます。",
   "assignRemediation": "修正を割り当て",
   "recordRegression": "再発を記録",
   "createFinding": "指摘事項を作成",

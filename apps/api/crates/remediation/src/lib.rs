@@ -5,7 +5,7 @@ pub mod remediation_tasks;
 mod routes;
 
 use open_compliance_connectors::checks;
-use open_compliance_controls::{control_register, evidence_documents};
+use open_compliance_controls::{control_register, evidence_documents, external_findings};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, connection_wait, errors, limits,
     notices, people, route_guard, valid_id, validation,
