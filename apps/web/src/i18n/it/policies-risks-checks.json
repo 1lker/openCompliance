@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Alcune lettere potrebbero essere errate",
     "textMayBeStruck": "Parte del testo potrebbe essere barrata",
     "orderMayBeWrong": "L’ordine del testo potrebbe essere errato",
-    "picturesLeftOut": "Immagini o file incorporati non importati",
+    "picturesLeftOut": "Alcune immagini o alcuni file incorporati non importati",
+    "pictureWithoutDescription": "Immagine senza descrizione",
+    "pictureNotShown": "Impossibile mostrare l’immagine: {{description}}",
     "textBoxesLeftOut": "Caselle di testo non importate",
     "footnotesLeftOut": "Note a piè di pagina o di chiusura non importate",
     "headersLeftOut": "Intestazioni o piè di pagina non importati",
@@ -822,7 +824,7 @@
     "effectiveOn": "In vigore il <date/>",
     "supersededOn": "Sostituita il <date/>",
     "approvalBy": "Approvata da <person/>",
-    "draftDetails": "Redatta da <person/> · <date/>",
+    "draftedBy": "Redatta da <person/>",
     "effectiveFromDate": "In vigore dal <date/>",
     "nextReviewDate": "Prossimo riesame il <date/>",
     "acknowledgedAt": "Presa visione il <date/>",
@@ -2366,7 +2368,8 @@
       "notNamed_other": "{{value}} altre risorse con errore non sono indicate, quindi non accetta l’intero esito.",
       "other": "Un’altra eccezione accetta l’esito non superato fino al {{date}}.",
       "onlyNamed": "Ogni altro errore conta ancora.",
-      "passedEnds": "Il test è stato superato in seguito e un errore successivo non è coperto."
+      "passedEnds": "Il test è stato superato in seguito e un errore successivo non è coperto.",
+      "runIncomplete": "L’esecuzione non ha letto tutto, quindi l’eccezione non accetta l’intero esito."
     }
   },
   "status": {

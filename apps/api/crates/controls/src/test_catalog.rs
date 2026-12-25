@@ -793,7 +793,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(gcp::FIREWALL_V1_RULES);
     rules.extend(aws::ALL);
     rules.extend(aws::ESSENTIAL_EIGHT_V1);
-    rules.extend(aws::identity_center_history());
+    rules.extend(aws::permission_history());
     rules.extend(crate::entra::rules::RULES);
     rules.extend(entra::HISTORICAL_RULES);
     rules.extend([

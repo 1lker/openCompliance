@@ -801,6 +801,25 @@ async fn operating_period_engagement_covers_every_version_in_force_and_refuses_d
         })],
     );
 
+    // The preview of a policy names the versions the engagement takes, not only the latest one.
+    let (status, preview) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/period-preview"),
+        &f.operator,
+        Some(json!({
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-07-01",
+            "records": [{"kind": "policy", "policyId": policy_a}],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        preview["records"][0]["policyRevisions"],
+        json!([1, 2]),
+        "{preview}"
+    );
+
     // Valid Type 2 operating-period engagement pins BOTH v1 (started before period, superseded mid-period)
     // and v2 (took effect mid-period).
     let mut good = base_eng("valid-type2");
@@ -1231,12 +1250,21 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     let p1_cookie = f.participant("p1", "Maya Acknowledged").await;
     let _ = f.participant("p2", "Omar Pending").await;
 
+    // The policy shows a picture kept with it, which the package holds beside the text.
+    let picture: &[u8] = b"\x89PNG picture";
+    let picture_digest = hex_lower(Sha256::digest(picture));
+    sqlx::query("INSERT INTO policy_pictures (workspace_id, digest, media_type, bytes) VALUES ($1, $2, 'image/png', $3)")
+        .bind(&f.workspace)
+        .bind(&picture_digest)
+        .bind(picture)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let policy_text = format!(
+        "Critical vulnerabilities are remediated within SLA.\n\n![Flow](picture:{picture_digest}/60x20)"
+    );
     let policy_id = f
-        .publish_v1(
-            "ho-pol",
-            "Vulnerability Management Policy",
-            "Critical vulnerabilities are remediated within SLA.",
-        )
+        .publish_v1("ho-pol", "Vulnerability Management Policy", &policy_text)
         .await;
     let round = f.issue_round(&policy_id, "ho-round", &["p1", "p2"]).await;
     let p1_aid = assignment_for(&round, "p1");
@@ -1344,10 +1372,7 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     let hp = &of("policies", &policy_id);
     assert_eq!(hp["policyId"], policy_id);
     assert_eq!(hp["revision"], 1);
-    assert_eq!(
-        hp["content"],
-        "Critical vulnerabilities are remediated within SLA."
-    );
+    assert_eq!(hp["content"], policy_text);
     assert_eq!(hp["file"], policy_file);
     assert_eq!(hp["approval"]["decision"], "approved");
     let rev_digest = hp["revisionDigest"].as_str().unwrap();
@@ -1368,6 +1393,9 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     assert!(policy_md.contains("Vulnerability Management Policy"));
     assert!(policy_md.contains(rev_digest));
     assert!(policy_md.contains("Critical vulnerabilities are remediated within SLA."));
+    assert!(policy_md.contains(&format!("![Flow](pictures/{picture_digest}.png)")));
+    let picture_file = format!("policies/{policy_id}/r1/pictures/{picture_digest}.png");
+    assert_eq!(read_entry(&picture_file), picture);
 
     let roster_json_artifact: Value =
         serde_json::from_slice(&read_entry(&roster_json_file)).unwrap();

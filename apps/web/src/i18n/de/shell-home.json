@@ -785,7 +785,9 @@
     "backupOverdue": "Nächtliche Sicherung überfällig",
     "trustCenterProofExpired": "Trust-Center-Beleg abgelaufen",
     "commentReply": "Antwort auf einen Kommentar",
-    "requestedTaskFinished": "Angeforderte Aufgabe erledigt"
+    "requestedTaskFinished": "Angeforderte Aufgabe erledigt",
+    "returnedForChanges": "Zur Überarbeitung zurückgegeben",
+    "retestReady": "Bereit für den Wiederholungstest"
   },
   "inbox": {
     "accessEnded": "Sie haben keinen Zugriff mehr auf diesen Eintrag",

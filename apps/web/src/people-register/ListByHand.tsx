@@ -9,7 +9,7 @@ import { inlineCount } from "../i18n/people";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineFacts, Region } from "../ui/layout";
+import { ContentStack, Timeline, InlineFacts, Region } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConfirmationEntry } from "./ConfirmationEntry";
@@ -69,12 +69,14 @@ export function ListByHand({ access, list, onChanged, onScopeError }: {
           t("handList.worksHere", { value: inlineCount(list.people) }),
           list.left > 0 && t("handList.left", { value: inlineCount(list.left) }),
         ]} />
-        {confirmation ? <ConfirmationEntry confirmation={confirmation} title={t("handList.confirmed")} /> : <Text as="p" color="secondary">{t("handList.hint")}</Text>}
+        {confirmation ? (
+          <Timeline><ConfirmationEntry confirmation={confirmation} title={t("handList.confirmed")} /></Timeline>
+        ) : <Text as="p" color="secondary">{t("handList.hint")}</Text>}
         {earlier.length > 0 && (
           <Region title={t("handList.earlier")} level={3}>
-            <DividerRows as="ol">
+            <Timeline>
               {earlier.map((item) => <ConfirmationEntry key={item.id} confirmation={item} title={t("handList.confirmed")} />)}
-            </DividerRows>
+            </Timeline>
           </Region>
         )}
       </ContentStack>

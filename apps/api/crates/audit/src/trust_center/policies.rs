@@ -26,6 +26,7 @@ use crate::{
     access::{self, Member},
     control_register::policies::{
         pdf::{MissingCharacters, Report, isolated, public_report_response, require_printable},
+        pictures,
         second_text::{SecondText, second_text_sql, whole},
     },
     errors::{self, conflict, invalid, not_found},
@@ -604,21 +605,23 @@ pub async fn public_download(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    let logo = workspace_logo::load(&mut connection, &slug)
-        .await
-        .map_err(errors::database_unavailable)?;
-    // Neither waiting for a turn nor writing the file holds a database connection.
-    drop(connection);
-
+    // Counted before the logo and the pictures are read, which may take several MB.
     if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
         throttle.admit_public_form(source, EVERY_WORKSPACE, DOWNLOAD, DOWNLOAD_SHARE)?;
     }
+    let logo = workspace_logo::load(&mut connection, &slug)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let (title, content) = stored.text.whole();
+    let pictures = pictures::load(&mut connection, &slug, [content.as_str()]).await?;
+    // Neither waiting for a turn nor writing the file holds a database connection.
+    drop(connection);
+
     let turn = tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
         .await
         .ok()
         .and_then(Result::ok)
         .ok_or_else(|| AppError::too_many_requests(ErrorCode::RateLimited))?;
-    let (title, content) = stored.text.whole();
     let file_name = format!("{title}.pdf");
     let report = Report {
         footer: format!("{}, revision {}", isolated(&title), stored.revision),
@@ -634,7 +637,7 @@ pub async fn public_download(
     };
     // A revision that became public on its own may hold a character no font carries. It prints as
     // a mark, which serves a visitor better than no file.
-    let mut response = public_report_response(report, &file_name, logo, turn).await?;
+    let mut response = public_report_response(report, pictures, &file_name, logo, turn).await?;
     response.headers_mut().insert(
         route_guard::X_ROBOTS_TAG,
         HeaderValue::from_static(route_guard::NOINDEX),
