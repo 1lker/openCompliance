@@ -66,7 +66,7 @@
     {
       "id": "management-commitment",
       "title": "How management directs and supports security",
-      "detail": "Decisions, budget and people given to security.",
+      "detail": "Decisions, budget and people given to security, and how managers see to it that their staff follow the rules.",
       "kind": "point_in_time",
       "items": [
         "leadership-oversight/leadership-commitment",
@@ -326,7 +326,7 @@
     {
       "id": "user-accounts",
       "title": "Accounts on in-scope systems",
-      "detail": "A complete list with roles, for sampling. Include administrator and service accounts.",
+      "detail": "A complete list with roles and the person or service behind each account, for sampling. Include administrator and service accounts.",
       "kind": "population",
       "items": [
         "access-requests/unique-account-list",
@@ -358,7 +358,7 @@
     {
       "id": "authentication",
       "title": "Sign-in rules and two-step verification settings",
-      "detail": "",
+      "detail": "Include how passwords and other secrets are given out, kept and reset.",
       "kind": "point_in_time",
       "items": [
         "authentication-standard/authentication-standard",
@@ -379,7 +379,7 @@
     {
       "id": "supplier-reviews",
       "title": "Agreements with and reviews of sampled suppliers",
-      "detail": "The security terms agreed, the check before signing and the latest review.",
+      "detail": "The security terms agreed, including those for the supplier's own suppliers, the check before signing and the latest review. For cloud services, also how the company would leave.",
       "kind": "sample",
       "items": [
         "supplier-security/supplier-agreements",
@@ -402,7 +402,7 @@
     {
       "id": "incidents",
       "title": "Reported security events, those treated as incidents, and what was learned",
-      "detail": "A complete list, with who judged each event and why.",
+      "detail": "A complete list, with who judged each event and why, and what was done.",
       "kind": "population",
       "items": [
         "incident-response/incident-register",
@@ -413,7 +413,7 @@
     {
       "id": "continuity",
       "title": "Continuity of security and systems during a disruption",
-      "detail": "The plan and the results of its latest test.",
+      "detail": "The plan, the recovery times it aims for, and the results of its latest test.",
       "kind": "point_in_time",
       "items": [
         "business-continuity/business-continuity-plan",
@@ -456,7 +456,7 @@
     {
       "id": "joiners-and-leavers",
       "title": "People who joined, changed role or left",
-      "detail": "A complete list with dates, for sampling.",
+      "detail": "A complete list with dates, for sampling. For joiners, include the date their background check was completed.",
       "kind": "population",
       "items": [
         "leavers-and-movers/leaver-mover-list",
@@ -497,7 +497,7 @@
     {
       "id": "remote-working",
       "title": "Rules and settings for remote work",
-      "detail": "",
+      "detail": "Include how equipment is protected when it is used or taken outside the company's sites.",
       "kind": "point_in_time",
       "items": [
         "remote-working/remote-working-policy",
@@ -507,7 +507,7 @@
     {
       "id": "physical-security",
       "title": "Physical security of offices and equipment",
-      "detail": "Entry controls, how the premises are watched, the rules for rooms with sensitive work, a clear desk and screen, and the hosting providers' own assurance.",
+      "detail": "The boundaries of each site, entry controls, how the premises are watched, the rules for rooms with sensitive work, a clear desk and screen, and the hosting providers' own assurance.",
       "kind": "point_in_time",
       "items": [
         "physical-access/site-perimeters",
@@ -521,7 +521,7 @@
     {
       "id": "equipment",
       "title": "Protection and upkeep of equipment and utilities",
-      "detail": "Power, cooling and cabling, and the upkeep of equipment. Hosting providers can answer this for what the company does not run.",
+      "detail": "Where equipment stands, protection against fire, water and similar threats, power, cooling and cabling, and maintenance. Hosting providers can answer this for what the company does not run.",
       "kind": "point_in_time",
       "items": [
         "equipment-protection/environmental-protections",
@@ -555,7 +555,7 @@
     {
       "id": "configuration",
       "title": "Secure configurations and operating procedures",
-      "detail": "Include the procedure for changing production systems.",
+      "detail": "Include who may install software on running systems and how, and the procedure for changing production systems.",
       "kind": "point_in_time",
       "items": [
         "configuration-management/configuration-baselines",
@@ -567,7 +567,7 @@
     {
       "id": "deletion",
       "title": "Deletion of information and disposal of media",
-      "detail": "",
+      "detail": "How storage media are handled while in use, and how equipment and media are wiped before they are reused, sold or thrown away.",
       "kind": "sample",
       "items": [
         "deletion-and-disposal/retention-and-deletion-procedure",
@@ -609,7 +609,7 @@
     {
       "id": "logging",
       "title": "Logs, monitoring and how alerts were handled",
-      "detail": "",
+      "detail": "What is logged and how the logs are protected, sampled alerts with what was done, and how the clocks of all systems are kept in step.",
       "kind": "sample",
       "items": [
         "logging-and-monitoring/logging-standard",
@@ -680,7 +680,7 @@
     {
       "id": "environments",
       "title": "How development and test systems, and the data in them, are kept apart from production",
-      "detail": "",
+      "detail": "Include how test data is chosen, protected and removed after use.",
       "kind": "point_in_time",
       "items": [
         "environment-separation/environment-map",
