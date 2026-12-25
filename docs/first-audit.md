@@ -17,7 +17,7 @@ Inspect the pinned records, team and dates before choosing **Release to audit te
 
 To prepare before the audit team sends its own requests, open **Requests** on the engagement and add from a starter list. There is one for a SOC 2 examination and one for an ISO 27001 certification audit, both written by this project. Each request shows how ready the linked evidence is.
 
-**Home** shows the next audit with its days left and the requests waiting on you. To plan the year's audits by framework, scope and dates, use the **Programme** tab in **Audits**.
+**Home** shows the next audit with its days left and the requests waiting on you. To plan the year's audits by framework, scope and dates, use the **Program** tab in **Audits**.
 
 ## Write the SOC 2 documents
 

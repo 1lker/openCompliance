@@ -1249,7 +1249,7 @@
     "ofTotal": "of {{total}}",
     "ofUnit": "of {{total}} {{unit}}",
     "reconnectRun": "No completed run yet. Reconnect {{label}} to read it.",
-    "startRun": "No completed run yet. Choose Run now to read {{label}}.",
+    "noCompletedRun": "No run has completed.",
     "properties": "{{title}} settings",
     "computerUnit": "computers",
     "openUnit": "open",

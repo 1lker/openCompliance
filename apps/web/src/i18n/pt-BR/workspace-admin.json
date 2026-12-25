@@ -1264,7 +1264,7 @@
     "ofTotal": "de {{total}}",
     "ofUnit": "de {{total}} {{unit}}",
     "reconnectRun": "Nenhuma execução concluída ainda. Reconecte {{label}} para ler os dados.",
-    "startRun": "Nenhuma execução concluída ainda. Escolha Executar agora para ler {{label}}.",
+    "noCompletedRun": "Nenhuma execução concluída ainda.",
     "properties": "Configurações de {{title}}",
     "computerUnit": "computadores",
     "openUnit": "em aberto",
