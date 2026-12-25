@@ -7,6 +7,7 @@
 //! secret sealed under the server's encryption secret when it has one, recovery codes as digests.
 
 mod factors;
+mod guessable;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -888,7 +889,7 @@ async fn setup_allowed(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
         (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten", body = ApiError),
-        (status = 422, description = "`password_too_short`", body = ApiError),
+        (status = 422, description = "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's", body = ApiError),
         (status = 429, description = "The server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be kept", body = ApiError)
     )
@@ -916,6 +917,13 @@ pub async fn start(
             .await
             .map_err(errors::database_unavailable)?;
         setup_allowed(&mut connection, &state, &headers, &member).await?;
+        guessable::refuse_guessable(
+            &mut connection,
+            &member.workspace_id,
+            &member.member_id,
+            &input.password,
+        )
+        .await?;
     }
     // The slow work holds no database connection, and a member has one piece of it under way
     // at a time, so one member's burst does not take every other member's turn. Nothing is
@@ -1246,7 +1254,7 @@ pub struct PasswordChange {
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
         (status = 404, description = "No password is set", body = ApiError),
         (status = 409, description = "`sign_in_method_unavailable`", body = ApiError),
-        (status = 422, description = "`credentials_invalid`: the current password is wrong. `password_too_short`", body = ApiError),
+        (status = 422, description = "`credentials_invalid`: the current password is wrong. `password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's", body = ApiError),
         (status = 429, description = "Too many wrong passwords, or the server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be changed", body = ApiError)
     )
@@ -1262,6 +1270,20 @@ pub async fn change(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     if !acceptable_password(&input.new_password) {
         return Err(errors::unprocessable(ErrorCode::PasswordTooShort));
+    }
+    {
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        guessable::refuse_guessable(
+            &mut connection,
+            &member.workspace_id,
+            &member.member_id,
+            &input.new_password,
+        )
+        .await?;
     }
     let attempt = Attempt::new(throttle, peer, &headers);
     let proof = Proof::of(&state, attempt, &member, input.current_password).await?;

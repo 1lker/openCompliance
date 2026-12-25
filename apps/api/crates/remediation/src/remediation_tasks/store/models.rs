@@ -57,7 +57,7 @@ pub struct RemediationTask {
     /// workspace; either way `unowned` says the task needs a new owner.
     #[sqlx(json)]
     pub(super) owner: Option<RemediationPerson>,
-    unowned: bool,
+    pub(super) unowned: bool,
     /// Chosen when the task was opened; absent on GitHub scheduled-check tasks.
     severity: Option<Severity>,
     /// The due date the severity gave by default; absent on GitHub scheduled-check tasks.

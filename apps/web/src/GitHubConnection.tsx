@@ -545,6 +545,7 @@ function ConfiguredView({
       actions={headerActions}
       notice={notice}
       facts={facts}
+      leadFacts={[t("providers.common.repositories"), t("providers.common.coverage"), t("providers.github.lastCompleteRun")]}
       overlays={overlays}
       results={hasResults || disconnected ? {
         rows: hasResults ? rows : [],

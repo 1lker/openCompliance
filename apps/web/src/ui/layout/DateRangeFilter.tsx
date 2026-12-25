@@ -166,7 +166,9 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
           )}
         >
           <Button
-            label={active ? translate("namedFilter", { facet: fieldLabel, value: text }) : fieldLabel}
+            label={active || !isLabelHidden
+              ? translate("namedFilter", { facet: fieldLabel, value: active ? text : translate("dateRangeAny") })
+              : fieldLabel}
             variant="ghost"
             className="oc-filter-date-trigger"
             icon={<Icon icon="calendar" size="sm" />}

@@ -1821,7 +1821,7 @@ export default function PolicyAcknowledgements({
                   <OcEmptyState variant={statusFilter !== "all" || searchQuery.trim() ? "no-results" : "first-use"} keepsFilters
                     hint={
                       statusFilter !== "all" || searchQuery.trim()
-                        ? t("ack.clearRecipientsHint")
+                        ? undefined
                         : t("ack.noRecipients")
                     }
                     action={
