@@ -33,13 +33,15 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
+import { trustCenterHref } from "../trust-center/admin/route";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
 import TemplateComparison from "./TemplateComparison";
 import PolicyControls from "./PolicyControls";
+import PolicyExceptions, { isOpenException, usePolicyExceptions } from "./PolicyExceptions";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import { RevisionSelector } from "./RevisionSelector";
 import PolicyDraftForm from "./PolicyDraftForm";
@@ -62,6 +64,7 @@ import { AwaitingAcknowledgements } from "./AwaitingAcknowledgements";
 import { inForceAcknowledgements, PolicyOutcome } from "./PolicyOutcome";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
+import { TRUST_CENTER_FACT } from "./trustCenterEffect";
 import {
   downloadPolicyRevision,
   hasNewerTemplate,
@@ -243,6 +246,11 @@ export default function PolicyRecord({
     policyLinkKeys.policyControls(access, policy.id),
     (signal) => listPolicyControls(access, policy.id, signal),
   );
+  const canSeeExceptions = reachesSection(access, "policyExceptions");
+  const exceptions = usePolicyExceptions(access, policy.id, undefined, canSeeExceptions).page;
+  // Open exceptions come first, so the count is whole unless they fill the page and go on.
+  const openExceptions = exceptions?.items.filter((exception) => isOpenException(exception, policy)).length ?? 0;
+  const isCountWhole = !exceptions?.nextBefore || openExceptions < exceptions.items.length;
   const distributionRead = useLinkQuery(
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
     (signal) => getPolicyDistribution(access, policy.id, signal),
@@ -375,6 +383,12 @@ export default function PolicyRecord({
       });
     }
   }
+  if (inForceRevision !== null && !retired && meets(access, "program_management:workspace")) {
+    items.push({
+      label: t(policy.trustCenter ? "policies.trustCenter.change" : "policies.trustCenter.open"),
+      href: trustCenterHref({ section: "policies", q: inForceRevision.title }),
+    });
+  }
   if (approved) {
     items.push(
       ...(items.length > 0 ? [{ type: "divider" as const }] : []),
@@ -472,6 +486,10 @@ export default function PolicyRecord({
               value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery]} />,
             }]
             : reviewEvery ? [{ label: t("policies.reviewInterval"), value: reviewEvery }] : []),
+          ...(policy.trustCenter && policy.inForceRevision !== null && !retired ? [{
+            label: t("policies.trustCenter.name"),
+            value: t(TRUST_CENTER_FACT[policy.trustCenter], { value: formatInlineCount(policy.inForceRevision) }),
+          }] : []),
           // The Revision tab's section title names the latest revision while it is open, so the fact would say it twice.
           ...(tab === "revision" && !historical ? [] : [
             { label: t("policies.latestRevision"), value: <Text as="span" hasTabularNumbers>{t("policies.numberedRevision", { value: formatInlineCount(currentRevision.revision) })}</Text> },
@@ -497,6 +515,10 @@ export default function PolicyRecord({
         endContent={<TabCount value={recipients || undefined} />}
       />
       <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length || undefined} />} />
+      {canSeeExceptions && (
+        <Tab id={tabId("exceptions")} panelId={panelId("exceptions")} value="exceptions" label={t("policyExceptions.title")}
+          endContent={<TabCount value={isCountWhole ? openExceptions || undefined : undefined} />} />
+      )}
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("policies.history")} />
       <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount hideZero access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
@@ -800,6 +822,9 @@ export default function PolicyRecord({
           onAccessChange={onAccessChange}
         />
       )}
+      {tab === "exceptions" && canSeeExceptions && (
+        <PolicyExceptions access={access} policy={policy} canWrite={!disabled} onAccessError={vm.rejectScope} />
+      )}
       {tab === "history" && (
         <PolicyHistory
           access={access}
@@ -870,6 +895,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         if (activeAction === "review") {
           return (
             <PolicyReviewForm
+              policy={policy}
               revision={currentRevision}
               busy={writing}
               error={error}
@@ -883,6 +909,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         }
         return (
           <PolicyPublishConfirmation
+            policy={policy}
             revision={currentRevision}
             busy={writing}
             error={error}

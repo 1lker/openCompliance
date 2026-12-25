@@ -42,7 +42,7 @@ import { questionnairesHref } from "./route";
 import {
   completeQuestionnaire, exportQuestionnaire, hasCommentPlace, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
-import { saveBlob } from "../shared/download";
+import { csvSeparator, saveBlob } from "../shared/download";
 import { useBulkDraft } from "./useBulkDraft";
 
 type QuestionTab = "to_review" | "unanswered" | "approved";
@@ -80,7 +80,7 @@ function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boole
  * DESIGN.md pattern 1 (record detail) with pattern 11 (confirm): one questionnaire with the facts the person
  * answering needs (who sent it, when it is due, progress), its questions as list rows under To review, Unanswered
  * and Approved tabs, a row click to answer, Suggest answers (and Draft with AI, when drafting is on) over the unanswered questions, Download answered file (the customer's own file with the approved answers in it, the primary action once complete)
- * and Export CSV as header actions, and Complete as the one
+ * and Download CSV as header actions, and Complete as the one
  * primary action once every answer is approved.
  */
 export default function QuestionnaireRecord({
@@ -298,7 +298,8 @@ export default function QuestionnaireRecord({
     setExporting(format);
     try {
       // Writing the answers into a file takes longer than a read, and each file has its own time.
-      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS));
+      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS),
+        reply ? undefined : csvSeparator());
       const { blob, filename, sent } = await exported(format).then(
         (file) => ({ ...file, sent: format }),
         // An email can always go with the answers as rows.

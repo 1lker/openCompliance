@@ -71,6 +71,7 @@ open-compliance-jamf-pro.workspace = true
 open-compliance-kandji.workspace = true
 open-compliance-fleet.workspace = true
 open-compliance-personio.workspace = true
+open-compliance-hibob.workspace = true
 open-compliance-auth0.workspace = true
 open-compliance-tailscale.workspace = true
 open-compliance-sentinelone.workspace = true
@@ -112,6 +113,8 @@ jsonwebtoken.workspace = true
 open-compliance-oci = { workspace = true, features = ["test-support"] }
 open-compliance-anthropic = { workspace = true, features = ["test-support"] }
 open-compliance-openai = { workspace = true, features = ["test-support"] }
+open-compliance-clerk = { workspace = true, features = ["test-support"] }
+open-compliance-doppler = { workspace = true, features = ["test-support"] }
 open-compliance-kubernetes = { workspace = true, features = ["test-support"] }
 aws-lc-rs.workspace = true
 zip.workspace = true

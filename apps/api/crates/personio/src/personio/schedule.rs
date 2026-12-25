@@ -48,8 +48,10 @@ pub async fn run(
         }
         let settings =
             test_settings::resolve(&mut connection, config.workspace(), &ROSTER_PARAMETERS).await?;
+        let started_at = hr_roster::run_start(&mut connection).await?;
         drop(connection);
-        let collected = observe(config, &settings, deadline).await;
+        let mut collected = observe(config, &settings, deadline).await;
+        collected.started_at = started_at;
         let mut tx = pool.begin().await?;
         if !hr_roster::lock_connected_since(
             &mut tx,
@@ -89,7 +91,7 @@ pub async fn run_logged(
         Ok(_) | Err(RunError::Disconnected) => {}
         Err(RunError::Superseded) => {
             tracing::warn!(
-                "Personio run outlived its lease and a later run took it; it recorded nothing"
+                "Personio run recorded nothing: a later run took its lease, or its people roster was erased while it read"
             );
         }
         Err(RunError::Store) => tracing::error!("Personio run could not be recorded"),

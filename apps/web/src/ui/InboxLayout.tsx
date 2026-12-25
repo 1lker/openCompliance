@@ -1,10 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
-  AtSign, Bell, Building2, CalendarClock, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, KeyRound,
-  ListChecks,
+  AtSign, Bell, Building2, CalendarClock, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, DatabaseBackup, FileText, KeyRound,
+  ListChecks, Undo2,
   MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserPlus, UserRoundCheck, type LucideIcon,
 } from "lucide-react";
+import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
 import { Actions, ActionLink, ListRow, Rows, RowGoEnd } from "./layout";
 import { MarkEmblem } from "./marks/Mark";
@@ -22,11 +23,13 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   mention: { glyph: AtSign, tint: "blue" },
   comment_reply: { glyph: MessageCircleReply, tint: "blue" },
   requested_task_finished: { glyph: CircleCheck, tint: "blue" },
+  retest_ready: { glyph: ClipboardCheck, tint: "blue" },
   access_review_assigned: { glyph: UserRoundCheck, tint: "teal" },
   access_review_overdue: { glyph: UserRoundCheck, tint: "teal" },
   approval_requested: { glyph: Stamp, tint: "violet" },
   policy_approval_requested: { glyph: FileText, tint: "violet" },
   approval_decided: { glyph: CircleCheck, tint: "violet" },
+  returned_for_changes: { glyph: Undo2, tint: "violet" },
   policy_acknowledgement_reminder: { glyph: FileText, tint: "teal" },
   offboarding_overdue: { glyph: UserMinus, tint: "pink" },
   new_hire_overdue: { glyph: UserPlus, tint: "pink" },
@@ -41,6 +44,8 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   audit_completed: { glyph: ClipboardCheck, tint: "blue" },
   trust_center_proof_expiring: { glyph: FileText, tint: "teal" },
   trust_center_proof_expired: { glyph: FileText, tint: "teal" },
+  policy_exception_ending: { glyph: FileText, tint: "teal" },
+  backup_overdue: { glyph: DatabaseBackup, tint: "teal" },
   auditor_resolved: { glyph: CircleCheck, tint: "blue" },
   engagement_access: { glyph: KeyRound, tint: "pink" },
   work_digest: { glyph: ListChecks, tint: "teal" },
@@ -85,16 +90,18 @@ export function InboxList({ children, ...label }: { "aria-label": string; childr
 
 /**
  * One notification: its kind as a tile, the event as the title, the time at the end of the title line, and the kind in
- * words under it. An unread row has an accent dot before the tile and a stronger title. A row that stands for several
+ * words under it. Where no pane reads the notification (`detail`), what follows from the event stands below. An unread row has an accent dot before the tile and a stronger title. A row that stands for several
  * events (`more`) carries the button that lists them; a row listed that way (`isNested`) is one line under its parent.
  */
-export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href, isCurrent, onActivate, more, isNested, linkRef }: {
+export function InboxRow({ tile, title, isUnread, unreadLabel, kind, detail, time, href, isCurrent, onActivate, more, isNested, linkRef }: {
   tile: InboxTileProps;
   title: string;
   isUnread: boolean;
   /** What a screen reader hears before an unread title ("New"). */
   unreadLabel: string;
   kind?: string;
+  /** What follows from the event, only on a list without a reading pane. */
+  detail?: string;
   time: ReactNode;
   href: string;
   isCurrent: boolean;
@@ -118,6 +125,7 @@ export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href,
       title={<UnreadTitle title={title} isUnread={isUnread} label={unreadLabel} />}
       status={<span className="inbox-time">{time}</span>}
       meta={kind}
+      body={detail && <Text type="supporting">{detail}</Text>}
       // The slot is there on every row of two lines, so each time stands on its title's line.
       date={(kind || more) && (
         <span className="inbox-more">

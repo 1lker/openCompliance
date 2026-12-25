@@ -117,14 +117,11 @@ function ExceptionRecord({ proposal, failing, placement }: {
  * The earlier exceptions of the check, newest first: what this one renews. `earlier` is the newest
  * page and `nextBefore` pages through the older ones. A rejected exception, and one that can no
  * longer be decided, has no expiry; the latter says so. A pending one shows the date it asks for.
- * `proposeTarget` (given when the viewer may propose) is the one a new proposal replaces, whose
- * note points to the check's own propose action.
  */
-function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessError }: {
+function RenewalChain({ checkId, earlier, nextBefore, onAccessError }: {
   checkId: string;
   earlier: CheckException[];
   nextBefore: string | null;
-  proposeTarget?: string;
   onAccessError: (failure: ApiError) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
@@ -168,7 +165,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                   {item.decision?.singleOperator && <Text type="supporting" color="secondary">{t("exceptions.noIndependentApprover")}</Text>}
                   {item.state === "undecidable" && (
                     <Text color="secondary">
-                      {item.id === proposeTarget ? t("exceptions.proposeAgain") : t("exceptions.undecidable")}
+                      {t("exceptions.undecidable")}
                     </Text>
                   )}
                 </TightStack>
@@ -268,7 +265,7 @@ function RetestSummary({ retest, placement }: { retest: VerifiedRetest; placemen
 
 export default function ExceptionGovernance({
   access, checkId, checkTitle, digest, historical = false, factsPlacement = "peek", level = 3,
-  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, onSaveRefused, reloadEvidence,
+  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, onSaveRefused, onRead, reloadEvidence,
 }: {
   access: WorkspaceAccess;
   checkId: string;
@@ -283,6 +280,8 @@ export default function ExceptionGovernance({
   onCheckUnavailable: () => void;
   /** Hands a save's 401 or 403 to the session, so an open drawer keeps what was typed. */
   onSaveRefused?: (error: ApiError) => void;
+  /** Gets the exception each time it is read, for what the page says of it elsewhere. */
+  onRead?: (data: ExceptionResponse) => void;
   reloadEvidence: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
@@ -293,6 +292,9 @@ export default function ExceptionGovernance({
   }), [workspaceId, memberId, role, presets, capabilities, checkId, digest, expectedExceptionId, followsUp]);
   const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial, onSaveRefused);
   const proposal = vm.data?.exception;
+  useEffect(() => {
+    if (vm.data) onRead?.(vm.data);
+  }, [onRead, vm.data]);
   const [mode, setMode] = useState<"proposal" | "decision" | "retest">("proposal");
   const canEdit = vm.canPropose || vm.canWithdraw || vm.canDecide || vm.canLinkRetest;
   const showingForm = vm.formOpen && (mode === "retest" ? vm.canLinkRetest : mode === "decision" ? vm.canDecide : vm.canPropose);
@@ -466,7 +468,7 @@ export default function ExceptionGovernance({
         <RenewalChain key={`${checkId}:${vm.data.earlierNextBefore}`} checkId={checkId} nextBefore={vm.data.earlierNextBefore}
           earlier={vm.data.earlier.filter((item) =>
             item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)}
-          proposeTarget={vm.canPropose ? vm.replacedByProposal : undefined} onAccessError={vm.ownerAccessError} />
+          onAccessError={vm.ownerAccessError} />
       )}
       <ConfirmDialog
         isOpen={vm.withdrawOpen}

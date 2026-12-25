@@ -524,6 +524,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         kandji: ConnectorSetup::Disabled,
         fleet: ConnectorSetup::Disabled,
         personio: ConnectorSetup::Disabled,
+        hibob: ConnectorSetup::Disabled,
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
@@ -559,6 +560,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     };
 
@@ -593,8 +595,37 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
     .await;
     assert_eq!(probes.len(), 1);
 
+    let probes =
+        database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::ProwlerWorkspace,
+        Status::Skipped,
+        "database_unavailable",
+    );
+
     let report = run(&target(&existing), Some(&pool), Scope::Workspace(&existing)).await;
-    let ids: Vec<_> = report.probes.iter().map(|probe| probe.id).collect();
+    // The test's database role decides whether the report warns about its rights.
+    let role_is_broad: bool = sqlx::query_scalar(
+        "SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let role = report
+        .probes
+        .iter()
+        .find(|probe| probe.id == ProbeId::DatabaseRole);
+    assert_eq!(
+        role.map(|probe| probe.status),
+        role_is_broad.then_some(Status::Warning)
+    );
+    let ids: Vec<_> = report
+        .probes
+        .iter()
+        .map(|probe| probe.id)
+        .filter(|id| *id != ProbeId::DatabaseRole)
+        .collect();
     assert_eq!(
         ids,
         [
@@ -622,6 +653,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::KandjiConnection,
             ProbeId::FleetConnection,
             ProbeId::PersonioConnection,
+            ProbeId::HibobConnection,
             ProbeId::Auth0Connection,
             ProbeId::TailscaleConnection,
             ProbeId::SentineloneConnection,

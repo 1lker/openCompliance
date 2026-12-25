@@ -960,30 +960,32 @@ pub(crate) async fn record_retrospective_approval(
     merge_request_iid: i64,
     approver_gitlab_username: &str,
     reason: &str,
+    approval_url: Option<&str>,
 ) -> Result<RetrospectiveApprovalReceipt, sqlx::Error> {
     let normalized_username = approver_gitlab_username.trim().to_owned();
     let trimmed_reason = reason.trim();
-    let approver_email: Option<String> = sqlx::query_scalar(
-        "SELECT contact_email FROM workspace_member_profiles
-         WHERE workspace_id = $1 AND member_id = $2",
+    let (approver_email, recorded_by_name): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT contact_email, display_name FROM workspace_member_profiles
+             WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .fetch_optional(&mut *conn)
     .await?
-    .flatten();
+    .unwrap_or_default();
 
     let approved_at: DateTime<Utc> = sqlx::query_scalar(
         "INSERT INTO gitlab_retrospective_approvals
              (workspace_id, project_id, merge_request_iid, approver_member_id,
-              approver_gitlab_username, approver_email, approved_at, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp(), $7)
+              approver_gitlab_username, approver_email, approved_at, reason, approval_url)
+         VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp(), $7, $8)
          ON CONFLICT (workspace_id, project_id, merge_request_iid) DO UPDATE SET
              approver_member_id = EXCLUDED.approver_member_id,
              approver_gitlab_username = EXCLUDED.approver_gitlab_username,
              approver_email = EXCLUDED.approver_email,
              approved_at = statement_timestamp(),
-             reason = EXCLUDED.reason
+             reason = EXCLUDED.reason,
+             approval_url = EXCLUDED.approval_url
          RETURNING approved_at",
     )
     .bind(&member.workspace_id)
@@ -993,6 +995,7 @@ pub(crate) async fn record_retrospective_approval(
     .bind(&normalized_username)
     .bind(&approver_email)
     .bind(trimmed_reason)
+    .bind(approval_url)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -1010,6 +1013,8 @@ pub(crate) async fn record_retrospective_approval(
         approver_email,
         approved_at,
         reason: trimmed_reason.to_owned(),
+        recorded_by_name,
+        approval_url: approval_url.map(str::to_owned),
     })
 }
 
@@ -1028,11 +1033,12 @@ async fn retrospective_approvals_for_project(
             Option<String>,
             DateTime<Utc>,
             String,
+            Option<String>,
         ),
     >(
         "SELECT r.merge_request_iid, r.approver_member_id, r.approver_gitlab_username,
                 COALESCE(r.approver_email, p.contact_email) AS approver_email,
-                r.approved_at, r.reason
+                r.approved_at, r.reason, r.approval_url
          FROM gitlab_retrospective_approvals r
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = r.workspace_id AND p.member_id = r.approver_member_id
@@ -1052,6 +1058,7 @@ async fn retrospective_approvals_for_project(
                 approver_email,
                 approved_at,
                 reason,
+                approval_url,
             )| {
                 (
                     iid,
@@ -1061,6 +1068,8 @@ async fn retrospective_approvals_for_project(
                         approver_email,
                         approved_at,
                         reason,
+                        recorded_by_name: None,
+                        approval_url,
                     },
                 )
             },
@@ -1254,7 +1263,8 @@ fn error_priority(error: SourceError) -> u8 {
         SourceError::ResponseTooLarge => 5,
         SourceError::InvalidResponse => 6,
         SourceError::Unavailable => 7,
-        SourceError::PlanUnavailable => 8,
+        SourceError::BranchNotFound => 8,
+        SourceError::PlanUnavailable => 9,
     }
 }
 

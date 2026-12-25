@@ -628,6 +628,23 @@ pub struct BitlockerVolume {
     pub collection_time: Option<String>,
 }
 
+/// What System Insights reports of one computer's firewall and antivirus: on a Mac the application
+/// firewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says
+/// (`GET /api/v2/systeminsights/windows_security_center`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = JumpcloudSystemProtection)]
+pub struct SystemProtection {
+    pub system_id: String,
+    #[schema(required = true)]
+    pub firewall: Option<bool>,
+    #[schema(required = true)]
+    pub antivirus: Option<bool>,
+    /// When the JumpCloud agent collected these values, as JumpCloud wrote it.
+    #[schema(required = true)]
+    pub collection_time: Option<String>,
+}
+
 /// Everything one run observed and the settings snapshot it judged with: the receipt's inputs.
 /// Contains zero API keys or secret material.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -688,6 +705,10 @@ pub struct Inputs {
     /// Snapshot of `jumpcloud.disk-encryption` operator settings at run start.
     #[serde(default)]
     pub disk_encryption_settings: Vec<Setting>,
+    /// Firewall and antivirus of each computer. No test judges them; the device register shows
+    /// them. Empty when System Insights is not readable and in receipts recorded before they were read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protections: Vec<SystemProtection>,
 }
 
 /// Outcome of one JumpCloud check as stored in receipts and run summaries.
@@ -4339,26 +4360,101 @@ pub(crate) fn device_roster(inputs: &Inputs) -> device_roster::Roster {
     }
 }
 
-/// What the JumpCloud run read about each system of [`device_roster`]: full-disk encryption, OS
-/// version and last contact. The system listing names no assigned user.
+/// What the JumpCloud run read about each system of [`device_roster`]: full-disk encryption,
+/// firewall, antivirus, OS version and last contact. The system listing names no assigned user, and
+/// JumpCloud does not state the screen lock.
 pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
     let verdicts: BTreeMap<String, DiskEncryptionStanding> = assess_disk_encryption(inputs)
         .devices
         .into_iter()
         .map(|device| (device.system_id, device.standing))
         .collect();
+    let days = DiskEncryptionParameters::from_settings(&disk_encryption_settings_of(inputs))
+        .max_days_since_last_checkin;
+    // Both settings come from System Insights, a paid add-on. Without it JumpCloud cannot state them.
+    let licensed = ![inputs.disk_encryption_error, inputs.bitlocker_error]
+        .contains(&Some(SourceError::PaymentRequired));
+    let mut protections: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
+    let mut earlier: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
+    // What JumpCloud stated while the operator has not set the window yet.
+    let mut waiting: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
+    for row in &inputs.protections {
+        // A value collected before the operator's window is no longer current, however recently the
+        // computer itself was in contact.
+        let collected = row
+            .collection_time
+            .as_deref()
+            .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
+            .map(|time| time.to_utc());
+        let target = if device_roster::reported_within(collected, inputs.observed_at, days) {
+            &mut protections
+        } else if device_roster::reported_before(collected, inputs.observed_at, days) {
+            &mut earlier
+        } else if days.is_none() {
+            &mut waiting
+        } else {
+            continue;
+        };
+        let entry = target.entry(row.system_id.as_str()).or_default();
+        entry.0 = device_roster::stricter(entry.0, row.firewall);
+        entry.1 = device_roster::stricter(entry.1, row.antivirus);
+    }
     latest_systems_by_id(&inputs.systems)
         .into_values()
-        .map(|system| device_roster::DevicePosture {
-            device_id: system.id.clone(),
-            disk_encrypted: match verdicts.get(&system.id) {
-                Some(DiskEncryptionStanding::Encrypted) => Some(true),
-                Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
-                _ => None,
-            },
-            os_version: system.os_version.clone(),
-            last_seen_at: system.last_contact,
-            ..Default::default()
+        .map(|system| {
+            let current = protections
+                .get(system.id.as_str())
+                .copied()
+                .unwrap_or_default();
+            let mut old = earlier.get(system.id.as_str()).copied().unwrap_or_default();
+            if device_roster::reported_before(system.last_contact, inputs.observed_at, days) {
+                old = (old.0.or(current.0), old.1.or(current.1));
+            }
+            let (firewall, antivirus) =
+                if device_roster::reported_within(system.last_contact, inputs.observed_at, days) {
+                    current
+                } else {
+                    (None, None)
+                };
+            let waiting = waiting.get(system.id.as_str()).copied().unwrap_or_default();
+            device_roster::DevicePosture {
+                device_id: system.id.clone(),
+                disk_encrypted: match verdicts.get(&system.id) {
+                    Some(DiskEncryptionStanding::Encrypted) => Some(true),
+                    Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
+                    _ => None,
+                },
+                firewall,
+                antivirus,
+                reportable: match system_platform(system) {
+                    _ if !licensed => Vec::new(),
+                    device_roster::Platform::Macos => vec![device_roster::Setting::Firewall],
+                    device_roster::Platform::Windows => vec![
+                        device_roster::Setting::Firewall,
+                        device_roster::Setting::Antivirus,
+                    ],
+                    _ => Vec::new(),
+                },
+                outdated: [
+                    (old.0.is_some() && firewall.is_none())
+                        .then_some(device_roster::Setting::Firewall),
+                    (old.1.is_some() && antivirus.is_none())
+                        .then_some(device_roster::Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                needs_setup: [
+                    waiting.0.map(|_| device_roster::Setting::Firewall),
+                    waiting.1.map(|_| device_roster::Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                os_version: system.os_version.clone(),
+                last_seen_at: system.last_contact,
+                ..Default::default()
+            }
         })
         .collect()
 }

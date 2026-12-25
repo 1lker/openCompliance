@@ -41,8 +41,8 @@ a Kubernetes Secret still creates a copy in the cluster. Pin the version and dis
 automatic replacement of the server secret.
 
 For a direct mount, bind a dedicated service account to the external identity and use the
-provider's integration for [GKE](https://cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component),
-[EKS](https://docs.aws.amazon.com/secretsmanager/latest/userguide/retrieving-secrets_eks.html),
+provider's integration for [GKE](https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component),
+[EKS](https://docs.aws.amazon.com/secretsmanager/latest/userguide/integrate_eks.html),
 [AKS](https://learn.microsoft.com/en-us/azure/aks/csi-secrets-store-driver) or
 [OKE](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengmanagingsecrets.htm).
 For a custom mount replace the chart's secret item and point the file setting at the
@@ -74,7 +74,7 @@ service and mount the referenced files read-only at their container paths.
 | Source | Key ID, ciphertext and credentials | Runtime permission |
 | --- | --- | --- |
 | `aws-kms` | Symmetric key ARN, standard base64 ciphertext blob, `AWS_REGION` in the commercial partition and an [SDK workload role](https://docs.aws.amazon.com/sdk-for-rust/latest/dg/credproviders.html). | [kms:Decrypt](https://docs.aws.amazon.com/kms/latest/APIReference/API_Decrypt.html) |
-| `google-kms` | `projects/PROJECT/locations/LOCATION/keyRings/RING/cryptoKeys/KEY`, symmetric ciphertext in standard base64. Set `OPEN_COMPLIANCE_KMS_ACCESS_TOKEN_FILE` to a Google OAuth access token file. | [cloudkms.cryptoKeyVersions.useToDecrypt](https://cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/decrypt) |
+| `google-kms` | `projects/PROJECT/locations/LOCATION/keyRings/RING/cryptoKeys/KEY`, symmetric ciphertext in standard base64. Set `OPEN_COMPLIANCE_KMS_ACCESS_TOKEN_FILE` to a Google OAuth access token file. | [cloudkms.cryptoKeyVersions.useToDecrypt](https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/decrypt) |
 | `azure-vault` | `VAULT/KEY/VERSION` in public Azure. Use RSA-OAEP-256 wrapped bytes in unpadded base64url. Set `OPEN_COMPLIANCE_KMS_ACCESS_TOKEN_FILE` to an Entra access token file for Key Vault. | [keys/unwrapKey](https://learn.microsoft.com/en-us/rest/api/keyvault/keys/unwrap-key/unwrap-key) |
 | `oracle-vault` | Symmetric key OCID and standard base64 ciphertext. Set `OPEN_COMPLIANCE_KMS_VAULT_PREFIX` and `OPEN_COMPLIANCE_KMS_REGION` from `PREFIX-crypto.kms.REGION.oraclecloud.com`, `OPEN_COMPLIANCE_KMS_SIGNER_ID` to `tenancyOCID/userOCID/fingerprint` and `OPEN_COMPLIANCE_KMS_PRIVATE_KEY_FILE` to the dedicated API signer's unencrypted PKCS#8 RSA PEM file. | [KEY_DECRYPT](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/keypolicyreference.htm) |
 

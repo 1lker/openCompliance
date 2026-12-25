@@ -27,7 +27,7 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
+    google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector, onepassword,
     pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
     snyk, sophos_central, tailscale, tenable_vm,
@@ -125,15 +125,20 @@ enum Listed {
     Unlisted,
 }
 
-/// The one account a connector without a connection of its own reads for `workspace`, if any.
+/// The one account a connector without a connection of its own reads, if any.
+fn one_account<A: TokenAccount>(account: Option<&A>) -> (Provider, Listed) {
+    let read = account.map(|account| account.target().to_owned());
+    (A::PROVIDER, Listed::Only(read.into_iter().collect()))
+}
+
+/// [`one_account`] for `workspace`.
 async fn account_read<A: TokenAccount>(
     connector: &Option<Extension<Arc<token_account::Connector<A>>>>,
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(Provider, Listed), sqlx::Error> {
     let account = token_account::configured_for(connector, connection, workspace).await?;
-    let read = account.map(|account| account.target().to_owned());
-    Ok((A::PROVIDER, Listed::Only(read.into_iter().collect())))
+    Ok(one_account(account.as_deref()))
 }
 
 const ADO_ORGANIZATION_RULES: &[&str] = &[
@@ -181,6 +186,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Kandji => ScopeKind::Tenant,
         Provider::Fleet => ScopeKind::Server,
         Provider::Personio => ScopeKind::Company,
+        Provider::Hibob => ScopeKind::Company,
         Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
@@ -240,6 +246,7 @@ pub(super) struct Configured {
     kandji_decided: BTreeSet<&'static str>,
     fleet_decided: BTreeSet<&'static str>,
     personio_decided: BTreeSet<&'static str>,
+    hibob_decided: BTreeSet<&'static str>,
     auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
@@ -481,6 +488,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Personio, Listed::Only(personio_scopes)));
+        let mut hibob_scopes = BTreeSet::new();
+        let mut hibob_decided = BTreeSet::new();
+        if let Some(config) = hibob::routes::configured_for(&platforms.hibob, workspace) {
+            hibob_scopes.insert(config.scope_id().to_owned());
+            for rule in hibob::rules::RULES {
+                if hibob::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                    .await?
+                {
+                    hibob_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Hibob, Listed::Only(hibob_scopes)));
         let mut auth0_scopes = BTreeSet::new();
         let mut auth0_decided = BTreeSet::new();
         if let Some(config) = auth0::routes::configured_for(&platforms.auth0, workspace) {
@@ -537,10 +557,10 @@ impl Configured {
             }
         }
         listed.push((Provider::Oci, Listed::Only(oci_scopes)));
-        let mut anthropic_scopes = BTreeSet::new();
         let mut anthropic_decided = BTreeSet::new();
-        if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
-            anthropic_scopes.insert(config.target().to_owned());
+        let anthropic =
+            token_account::configured_for(&platforms.anthropic, connection, workspace).await?;
+        if let Some(config) = &anthropic {
             for rule in anthropic::rules::RULES {
                 if anthropic::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -549,11 +569,11 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Anthropic, Listed::Only(anthropic_scopes)));
-        let mut openai_scopes = BTreeSet::new();
+        listed.push(one_account(anthropic.as_deref()));
         let mut openai_decided = BTreeSet::new();
-        if let Some(config) = openai::routes::configured_for(&platforms.openai, workspace) {
-            openai_scopes.insert(config.target().to_owned());
+        let openai =
+            token_account::configured_for(&platforms.openai, connection, workspace).await?;
+        if let Some(config) = &openai {
             for rule in openai::rules::RULES {
                 if openai::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -562,11 +582,10 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Openai, Listed::Only(openai_scopes)));
-        let mut clerk_scopes = BTreeSet::new();
+        listed.push(one_account(openai.as_deref()));
         let mut clerk_decided = BTreeSet::new();
-        if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
-            clerk_scopes.insert(config.target().to_owned());
+        let clerk = token_account::configured_for(&platforms.clerk, connection, workspace).await?;
+        if let Some(config) = &clerk {
             for rule in clerk::rules::RULES {
                 if clerk::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -575,11 +594,11 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Clerk, Listed::Only(clerk_scopes)));
-        let mut doppler_scopes = BTreeSet::new();
+        listed.push(one_account(clerk.as_deref()));
         let mut doppler_decided = BTreeSet::new();
-        if let Some(config) = doppler::routes::configured_for(&platforms.doppler, workspace) {
-            doppler_scopes.insert(config.target().to_owned());
+        let doppler =
+            token_account::configured_for(&platforms.doppler, connection, workspace).await?;
+        if let Some(config) = &doppler {
             for rule in doppler::rules::RULES {
                 if doppler::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -588,7 +607,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Doppler, Listed::Only(doppler_scopes)));
+        listed.push(one_account(doppler.as_deref()));
         let mut hetzner_scopes = BTreeSet::new();
         if let Some(config) = hetzner::routes::configured_for(&platforms.hetzner, workspace) {
             hetzner_scopes.insert(config.target().to_owned());
@@ -1212,6 +1231,7 @@ impl Configured {
             kandji_decided,
             fleet_decided,
             personio_decided,
+            hibob_decided,
             auth0_decided,
             tailscale_decided,
             sentinelone_decided,
@@ -1298,6 +1318,7 @@ impl Configured {
             Provider::Kandji => self.kandji_decided.contains(rule_id),
             Provider::Fleet => self.fleet_decided.contains(rule_id),
             Provider::Personio => self.personio_decided.contains(rule_id),
+            Provider::Hibob => self.hibob_decided.contains(rule_id),
             Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),

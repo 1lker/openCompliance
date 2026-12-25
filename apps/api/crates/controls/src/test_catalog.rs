@@ -35,8 +35,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    hetzner, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector,
+    hetzner, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
     qualys_vmdr, render_connector, rippling, sentinelone, sentry,
@@ -71,7 +71,7 @@ pub const SHIPPED: &[CatalogRule] = &[
                     "A final review can catch risky changes added after an earlier approval.",
                 ),
                 checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged, or is an emergency change that was approved independently afterwards.",
-                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge, or the pull request carries the emergency change label and someone other than its author approved it in Open Compliance within the days set after the merge.",
+                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge, or the pull request carries the emergency change label and an approval by someone other than its author was recorded in Open Compliance within the days set after the merge.",
                 fails_when: "The pull request was merged without an independent approval of its final head and is not an emergency change, a reviewer had requested changes, or an emergency change passed its approval window without an independent approval.",
                 insufficient_when: "Reviews, dismissals or labels could not be read in full, an emergency change still waits inside its approval window, or only one of the two emergency change settings is set and the pull request needs the other.",
             },
@@ -651,6 +651,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     kandji::rules::CATALOG[0],
     fleet::rules::CATALOG[0],
     personio::rules::CATALOG[0],
+    hibob::rules::CATALOG[0],
     auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
@@ -792,7 +793,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(gcp::FIREWALL_V1_RULES);
     rules.extend(aws::ALL);
     rules.extend(aws::ESSENTIAL_EIGHT_V1);
-    rules.extend(aws::identity_center_history());
+    rules.extend(aws::permission_history());
     rules.extend(crate::entra::rules::RULES);
     rules.extend(entra::HISTORICAL_RULES);
     rules.extend([
@@ -812,6 +813,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(kandji::rules::RULES);
     rules.extend(fleet::rules::RULES);
     rules.extend(personio::rules::RULES);
+    rules.extend(hibob::rules::RULES);
     rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
@@ -922,6 +924,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(kandji::rules::PARAMETERS)
         .chain(fleet::rules::PARAMETERS)
         .chain(personio::rules::PARAMETERS)
+        .chain(hibob::rules::PARAMETERS)
         .chain(auth0::rules::PARAMETERS)
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
@@ -972,6 +975,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
     aws::PARAMETER_INPUTS
         .iter()
         .chain(sentry::rules::PARAMETER_INPUTS)
+        .chain(hibob::rules::PARAMETER_INPUTS)
         .chain(aws::IDENTITY_CENTER_PARAMETER_INPUTS)
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
@@ -1052,6 +1056,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(kandji::rules::JUDGES)
         .chain(fleet::rules::JUDGES)
         .chain(personio::rules::JUDGES)
+        .chain(hibob::rules::JUDGES)
         .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)

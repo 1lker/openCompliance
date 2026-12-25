@@ -222,6 +222,7 @@ pub(super) async fn verify(
         Provider::Onepassword => configs.onepassword.is_some(),
         Provider::Kandji => configs.kandji.is_some(),
         Provider::Personio => configs.personio.is_some(),
+        Provider::Hibob => configs.hibob.is_some(),
         Provider::Tailscale => configs.tailscale.is_some(),
         Provider::Sentinelone => configs.sentinelone.is_some(),
         Provider::Fleet => configs.fleet.is_some(),
@@ -426,15 +427,18 @@ pub(super) async fn verify(
             }};
         }
         // The same for a connector without a connection of its own.
+        macro_rules! read_account {
+            ($name:ident) => {{
+                let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+                configured_for(&configs.$name, &mut conn, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .ok_or_else(changed)?
+            }};
+        }
         macro_rules! verify_account {
             ($name:ident) => {{
-                let config = {
-                    let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-                    configured_for(&configs.$name, &mut conn, workspace)
-                        .await
-                        .map_err(errors::database_unavailable)?
-                        .ok_or_else(changed)?
-                };
+                let config = read_account!($name);
                 Box::pin(config.accepts_replacement(value.trim())).await
             }};
         }
@@ -450,10 +454,9 @@ pub(super) async fn verify(
             }};
         }
         let accepted = match provider {
-            Provider::Clerk => verify!(clerk),
+            Provider::Clerk => verify_account!(clerk),
             Provider::Doppler => {
-                let config = crate::doppler::routes::configured_for(&configs.doppler, workspace)
-                    .ok_or_else(changed)?;
+                let config = read_account!(doppler);
                 Box::pin(config.accepts_replacement(key, value.trim())).await
             }
             Provider::Azure => verify_file!(crate::azure::routes::configured_for(
@@ -523,11 +526,12 @@ pub(super) async fn verify(
                 }
                 Box::pin(config.accepts_replacement(value.trim())).await
             }
-            Provider::Anthropic => verify!(anthropic),
-            Provider::Openai => verify!(openai),
+            Provider::Anthropic => verify_account!(anthropic),
+            Provider::Openai => verify_account!(openai),
             Provider::Onepassword => verify!(onepassword),
             Provider::Kandji => verify!(kandji),
             Provider::Personio => verify!(personio),
+            Provider::Hibob => verify!(hibob),
             Provider::Tailscale => verify!(tailscale),
             Provider::Sentinelone => verify!(sentinelone),
             Provider::Fleet => verify!(fleet),

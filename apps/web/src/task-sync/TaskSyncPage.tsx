@@ -63,6 +63,10 @@ function failureMessage(failure: unknown): string {
       return connectorText("connectors.thisServerDoesNotConnectRealAccounts");
     case "invalid_request":
       return connectorText("taskSync.aValueIsMissingOrAlreadyUsed");
+    case "member_has_more_rights":
+      return connectorText("taskSync.aPersonHasMorePermissions");
+    case "connector_secret_required":
+      return connectorText("taskSync.enterTheSigningSecretAgain");
     default:
       return connectorText("taskSync.theChangeWasNotSaved");
   }
@@ -334,6 +338,14 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
           role="status"
           title={t("connectors.aSavedKeyCannotBeRead")}
           description={t("taskSync.enterTheSecretsAgain", { name })}
+        />
+      )}
+      {current?.readable && current.saveAgain && (
+        <Banner
+          status="warning"
+          role="status"
+          title={t("taskSync.saveAgain")}
+          description={t("taskSync.saveAgainDetail")}
         />
       )}
     </>

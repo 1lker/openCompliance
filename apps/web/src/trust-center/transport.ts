@@ -3,7 +3,7 @@ import { ControlScopeError, isControlDate } from "../controls/transport";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isNullableTimestamp, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isNullableTimestamp, isOneOf, isPositiveSafeInteger, isProgramRecordId, isRecord, isTimestamp } from "../shared/decoders";
 import { EMAILED_WRITE_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { ACCESS_LINK_EMAILS, isTrustCenterUpdate } from "./types";
 import type {
@@ -13,11 +13,14 @@ import type {
   PublishDocumentInput,
   PublishTrustCenterUpdate,
   PublishUpdateInput,
+  PublishPolicyInput,
   PublishTrustCenterDocumentBody,
+  PublishTrustCenterPolicyBody,
   TrustCenterDocument,
   TrustCenterDocumentStatus,
   TrustCenterFramework,
   TrustCenterOverview,
+  TrustCenterPolicy,
   TrustCenterSettings,
   TrustCenterUpdate,
   TrustCenterUpdatePage,
@@ -28,6 +31,7 @@ import type {
   CheckCustomDomainBody,
   UnprovenStatus,
   WithdrawTrustCenterDocumentBody,
+  WithdrawTrustCenterPolicyBody,
 } from "./types";
 
 const TRUST_CENTER_PATH = "/api/trust-center";
@@ -62,6 +66,7 @@ function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
     && (value.purpose === null || typeof value.purpose === "string")
     && typeof value.status === "string" && REQUEST_STATUSES.has(value.status)
     && isTimestamp(value.requestedAt)
+    && isNullableTimestamp(value.emailConfirmedAt)
     && isNullableTimestamp(value.decidedAt)
     && (value.decidedBy === null || isPerson(value.decidedBy))
     && isNullableTimestamp(value.expiresAt)
@@ -116,6 +121,7 @@ function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSetting
     links: Array.isArray(settings.links) ? settings.links : [],
     autoApproveDomains: Array.isArray(settings.autoApproveDomains) ? settings.autoApproveDomains : [],
     ndaExempt: Array.isArray(settings.ndaExempt) ? settings.ndaExempt : [],
+    blockedSenders: Array.isArray(settings.blockedSenders) ? settings.blockedSenders : [],
     brandAccent: settings.brandAccent ?? null,
     design: settings.design ?? "classic",
     faviconUrl: typeof settings.faviconUrl === "string" ? settings.faviconUrl : null,
@@ -293,6 +299,7 @@ export async function updateTrustCenterSettings(
     ...(input.autoApproveDomains !== undefined ? { autoApproveDomains: input.autoApproveDomains } : {}),
     ...(input.frameworks !== undefined ? { frameworks: input.frameworks } : {}),
     ...(input.ndaExempt !== undefined ? { ndaExempt: input.ndaExempt } : {}),
+    ...(input.blockedSenders !== undefined ? { blockedSenders: input.blockedSenders } : {}),
     ...(input.brandAccent !== undefined ? { brandAccent: input.brandAccent } : {}),
     ...(input.design !== undefined ? { design: input.design } : {}),
     ...(input.favicon !== undefined ? { favicon: input.favicon } : {}),
@@ -414,6 +421,77 @@ export async function withdrawTrustCenterDocument(
   return payload.document;
 }
 
+function isPolicyStatus(value: unknown): value is TrustCenterPolicy["status"] {
+  return value === "not_public" || value === "public" || value === "waiting_for_revision" || value === "not_in_force";
+}
+
+function isTrustCenterPolicy(value: unknown): value is TrustCenterPolicy {
+  return isRecord(value)
+    && isProgramRecordId(value.policyId)
+    && typeof value.title === "string"
+    && isPolicyStatus(value.status)
+    && (value.inForceRevision === null || isPositiveSafeInteger(value.inForceRevision))
+    && (value.effectiveFrom === null || isControlDate(value.effectiveFrom))
+    && (value.scheduledRevision === null || isPositiveSafeInteger(value.scheduledRevision))
+    && (value.scheduledOn === null || isControlDate(value.scheduledOn))
+    && (value.publishedRevision === null || isPositiveSafeInteger(value.publishedRevision))
+    && (value.automaticUpdates === null || typeof value.automaticUpdates === "boolean")
+    && (value.publicSummary === null || typeof value.publicSummary === "string")
+    && isNullableTimestamp(value.updatedAt)
+    && (value.updatedBy === null || isPerson(value.updatedBy));
+}
+
+/** Loads the policies that can be published on the Trust Center or are, with what visitors see of each. */
+export async function loadTrustCenterPolicies(access: WorkspaceAccess, signal: AbortSignal): Promise<TrustCenterPolicy[]> {
+  const { policies } = await requestJson(`${TRUST_CENTER_PATH}/policies`, access, { method: "GET", signal });
+  if (!Array.isArray(policies) || !policies.every(isTrustCenterPolicy)) {
+    throw new Error("Invalid Trust Center policies response");
+  }
+  return policies;
+}
+
+async function writeTrustCenterPolicy(
+  access: WorkspaceAccess,
+  policyId: string,
+  path: string,
+  method: "PUT" | "POST",
+  body: PublishTrustCenterPolicyBody | WithdrawTrustCenterPolicyBody,
+): Promise<TrustCenterPolicy> {
+  const { policy } = await requestJson(`${TRUST_CENTER_PATH}/policies/${encodeURIComponent(policyId)}${path}`, access, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: new AbortController().signal,
+  });
+  if (!isTrustCenterPolicy(policy) || policy.policyId !== policyId) {
+    throw new Error("Invalid Trust Center policy response");
+  }
+  return policy;
+}
+
+/** Publishes the revision in force as `read` showed it, or changes how the policy is published. */
+export function publishTrustCenterPolicy(
+  access: WorkspaceAccess,
+  read: TrustCenterPolicy & { inForceRevision: number },
+  input: PublishPolicyInput,
+): Promise<TrustCenterPolicy> {
+  return writeTrustCenterPolicy(access, read.policyId, "", "PUT", {
+    ...input,
+    revision: read.inForceRevision,
+    expectedUpdatedAt: read.updatedAt,
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+  });
+}
+
+/** Takes a policy off the public Trust Center immediately. */
+export function withdrawTrustCenterPolicy(access: WorkspaceAccess, policyId: string): Promise<TrustCenterPolicy> {
+  return writeTrustCenterPolicy(access, policyId, "/withdraw", "POST", {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+  });
+}
+
 /** Public anonymous download path for a published Trust Center document. */
 export function publicDocumentDownloadHref(slug: string, id: string): string {
   return `/api/public/trust-center/${encodeURIComponent(slug)}/documents/${encodeURIComponent(id)}/download`;
@@ -429,6 +507,33 @@ export async function loadAccessRequests(
     throw new Error("Invalid Trust Center access request list");
   }
   return payload.requests;
+}
+
+/** The most requests the server declines in one call; more can wait once unconfirmed ones were handed over. */
+const DECLINE_WAITING_MAX = 200;
+
+/** Declines the named requests that still wait and returns how many that were. */
+export async function declineWaitingRequests(
+  access: WorkspaceAccess,
+  requestIds: readonly string[],
+  signal: AbortSignal,
+): Promise<number> {
+  let declined = 0;
+  for (let start = 0; start < requestIds.length; start += DECLINE_WAITING_MAX) {
+    const payload = await requestJson(`${TRUST_CENTER_PATH}/access-requests/decline-waiting`, access, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: access.workspaceId,
+        memberId: access.memberId,
+        requestIds: requestIds.slice(start, start + DECLINE_WAITING_MAX),
+      }),
+      signal,
+    });
+    if (typeof payload.declined !== "number") throw new Error("Invalid declined Trust Center access requests");
+    declined += payload.declined;
+  }
+  return declined;
 }
 
 export type AccessRequestAction = "approve" | "decline" | "revoke" | "link" | "erase-requester";

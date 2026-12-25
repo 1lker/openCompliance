@@ -1,4 +1,9 @@
 use open_compliance_audit::system_accounts;
+use open_compliance_connectors::{
+    ReviewIdentity,
+    connector_contract::Provider,
+    connector_inventory::accounts::{Inventory, Read, Target},
+};
 use std::{
     os::unix::fs::PermissionsExt,
     path::Path,
@@ -2324,11 +2329,13 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         .await
         .unwrap();
     let busy = Fixture {
-        app: router(&pool).layer(axum::Extension(crate::vercel::Config::fixture(
-            &fixture.workspace,
-            "team_a",
-            ORIGIN.parse().unwrap(),
-            "unused".into(),
+        app: router(&pool).layer(axum::Extension(crate::vercel::Connector::of(
+            crate::vercel::Config::fixture(
+                &fixture.workspace,
+                "team_a",
+                ORIGIN.parse().unwrap(),
+                "unused".into(),
+            ),
         ))),
         ..fixture.clone()
     };
@@ -2407,12 +2414,13 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             "sources",
             json!({
                 "source": "csv", "sourceNote": "export.csv",
-                "csv": "\u{feff}E-mail Address [Required];Name;Last seen;Role\r\nDANA@example.com;\"Dana, D.\";today;Owner\r\n;;;\r\n"
+                "csv": "\u{feff}E-mail Address [Required];Name;Last seen;Role\r\nDANA@example.com;\"'=Dana, D.\";today;Owner\r\n;;;\r\n"
             }),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{detail}");
-    assert_eq!(detail["accounts"][0]["displayName"], "Dana, D.");
+    // The apostrophe an exported file puts before a formula is taken off again.
+    assert_eq!(detail["accounts"][0]["displayName"], "=Dana, D.");
     let review = detail["review"]["id"].as_str().unwrap();
     let account = account_id(&detail, "DANA@example.com");
     let (status, _) = fixture
@@ -2949,6 +2957,34 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     assert_eq!(kept["sources"][0]["failed"], true);
     assert_eq!(kept["sources"][0]["readAt"], first["sources"][0]["readAt"]);
 
+    // One that a list did not show, and could not show to have ended, stays with the open ones.
+    sqlx::query(
+        "UPDATE system_accounts
+         SET first_listed_at = first_listed_at - interval '1 day',
+             last_listed_at = last_listed_at - interval '1 day'
+         WHERE workspace_id = $1 AND account = 'gone'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let open = list("open").await;
+    let open = open["accounts"].as_array().unwrap();
+    let gone = open.iter().find(|a| a["account"] == "gone").unwrap();
+    assert_eq!(gone["state"], "unlisted");
+    let gone: i64 = sqlx::query_scalar(
+        "INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account,
+             reach, blocked, first_read_at, last_read_at, unlisted_since)
+         SELECT workspace_id, provider, source.scope, 'gone', 'gone', 'unknown', false,
+                account.last_listed_at, account.last_listed_at, source.read_at
+         FROM system_accounts account JOIN system_account_sources source USING (workspace_id, provider)
+         WHERE workspace_id = $1 AND account.account = 'gone' RETURNING id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+
     // A complete one does, and an account still open for somebody who left is found by name.
     sqlx::query(
         "INSERT INTO policy_directory_people
@@ -2991,6 +3027,10 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     read(state).await;
     let ended = list("ended").await;
     assert_eq!(names(&ended), ["gone"]);
+    let path = format!("{ACCOUNTS}/history/{gone}");
+    let (_, gone) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let ended_at = &gone["entries"][0]["closedAt"];
+    assert_eq!(*ended_at, ended["sources"][0]["readAt"], "{gone}");
     // The history keeps both roles and the reads the change lies between. The failed read left no
     // trace in it, and one that changed nothing only prolonged the entries of the others.
     let month = chrono::Utc::now().format("%Y-%m");
@@ -2998,11 +3038,7 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     let path = format!("{history}?month={month}&show=high_access&q=priya-shah");
     let (status, admins) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
     assert_eq!(status, StatusCode::OK, "{admins}");
-    assert_eq!(
-        (&admins["total"], &admins["unfiltered"]),
-        (&json!(1), &json!(7)),
-        "{admins}"
-    );
+    assert_eq!(admins["total"], 1, "{admins}");
     let latest = &admins["accounts"][0];
     assert_eq!(latest["notBefore"], first["sources"][0]["readAt"]);
     assert_eq!(latest["firstReadAt"], ended["sources"][0]["readAt"]);
@@ -3058,6 +3094,23 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
         (&record["systemAccounts"], &record["sharedEmail"]),
         (&json!([]), &json!(true))
     );
+    // Nor does a past month say whose it was, unless only one of them worked here then.
+    let path = format!("{history}?month={month}&q=tomas-berg");
+    let (_, past) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    assert_eq!(past["accounts"][0]["severalPeople"], true, "{past}");
+    sqlx::query(
+        "UPDATE policy_directory_people
+         SET active = true, left_on = NULL, left_at = NULL,
+             joined_on = current_date + 1, joined_on_known = true
+         WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (_, past) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let holder = &past["accounts"][0]["person"]["displayName"];
+    assert_eq!(holder, "Tomas Berg", "{past}");
     sqlx::query(
         "UPDATE policy_directory_people SET email = NULL
          WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
@@ -3102,6 +3155,135 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     assert_eq!(entry["changedBy"], Value::Null, "{unread}");
     assert_eq!(unread["unread"][0]["since"], entry["unreadSince"]);
     assert_eq!(unread["unread"][0]["accounts"], 1);
+
+    // Everybody in Azure is moved into a group whose members are unknown: nobody's access ended, and
+    // nobody vanishes. Once no such group is left, a missing account is closed, also by an empty list.
+    // The same holds while a project is left out of a Google Cloud organization.
+    let cloud = CloudList::default();
+    let mut extensions = axum::http::Extensions::new();
+    extensions.insert(cloud.clone());
+    let connections = super::live::Connections::of(|e| Box::new(CloudList::of(e)), &extensions);
+    for (target, listed, kept) in [
+        (
+            AZURE,
+            vec!["lena", "omar"],
+            vec![("lena", false), ("omar", false)],
+        ),
+        (
+            AZURE,
+            vec!["group:staff"],
+            vec![("group:staff", false), ("lena", false), ("omar", false)],
+        ),
+        (AZURE, vec!["omar"], vec![("lena", true), ("omar", false)]),
+        (AZURE, vec![], vec![("lena", true), ("omar", true)]),
+        (
+            "organizations/1",
+            vec!["ali", "omar"],
+            vec![("ali", false), ("omar", false)],
+        ),
+        (
+            "organizations/1,projects/trial",
+            vec!["omar"],
+            vec![("ali", false), ("omar", false)],
+        ),
+        (
+            "organizations/1",
+            vec!["omar"],
+            vec![("ali", true), ("omar", false)],
+        ),
+    ] {
+        *cloud.0.lock().unwrap() = (target, listed);
+        let provider = CloudList::provider(target).as_str();
+        sqlx::query(
+            "UPDATE system_account_sources SET next_read_at = statement_timestamp()
+             WHERE workspace_id = $1 AND provider = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(provider)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+        system_accounts::schedule::read_due(state, &connections, Some(&fixture.workspace))
+            .await
+            .unwrap();
+        let rows: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT account, closed_at IS NOT NULL FROM system_accounts
+             WHERE workspace_id = $1 AND provider = $2 ORDER BY account",
+        )
+        .bind(&fixture.workspace)
+        .bind(provider)
+        .fetch_all(&fixture.pool)
+        .await
+        .unwrap();
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(name, closed)| (name.as_str(), *closed))
+            .collect();
+        assert_eq!(rows, kept, "{target}");
+    }
+    // The history tells the same: the group is gone from the list, and only Lena's access and Omar's
+    // later one are known to have ended.
+    let entries: Vec<(String, bool, bool, bool)> = sqlx::query_as(
+        "SELECT account, unlisted_since IS NOT NULL, closed_at IS NOT NULL, unread_since IS NOT NULL
+         FROM system_account_history
+         WHERE workspace_id = $1 AND provider = 'azure' ORDER BY account, first_read_at",
+    )
+    .bind(&fixture.workspace)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        entries,
+        [
+            ("group:staff".to_owned(), true, false, false),
+            ("lena".to_owned(), true, true, false),
+            ("omar".to_owned(), true, false, false),
+            ("omar".to_owned(), false, false, false),
+        ]
+    );
+}
+
+const AZURE: &str = "tenant/subscription";
+
+/// A Google Cloud or Azure connection: what it reads, and the accounts it lists.
+#[derive(Clone, Default)]
+struct CloudList(Arc<std::sync::Mutex<(&'static str, Vec<&'static str>)>>);
+
+impl CloudList {
+    fn of(extensions: &axum::http::Extensions) -> Self {
+        extensions.get().cloned().unwrap_or_default()
+    }
+
+    fn provider(target: &str) -> Provider {
+        if target == AZURE {
+            Provider::Azure
+        } else {
+            Provider::GoogleCloud
+        }
+    }
+}
+
+impl Inventory for CloudList {
+    fn target<'a>(
+        &'a self,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a str,
+        provider: Provider,
+    ) -> Target<'a> {
+        let target = self.0.lock().unwrap().0;
+        let is_connected = provider == Self::provider(target);
+        Box::pin(async move { Ok(is_connected.then(|| target.to_owned())) })
+    }
+
+    fn read<'a>(&'a self, _: &'a PgPool, _: &'a str, _: Provider) -> Read<'a> {
+        let listed = self.0.lock().unwrap().1.clone();
+        let rows = listed.into_iter().map(|account| ReviewIdentity {
+            account: account.to_owned(),
+            members_unnamed: account.starts_with("group:"),
+            ..Default::default()
+        });
+        Box::pin(std::future::ready(Ok(Some(rows.collect()))))
+    }
 }
 
 /// A due schedule starts one review, however often it is looked at; when the accounts cannot be
@@ -3163,6 +3345,32 @@ async fn a_repeating_review_starts_again_with_the_same_systems_and_reviewers(
     let (status, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["schedules"][0]["failedProviders"], json!(["github"]));
+
+    // Nor does a review start in which there is nobody to decide on: it could never be signed off.
+    sqlx::query(
+        "UPDATE access_review_schedules
+         SET providers = '{google_cloud}', system_reviewers = '{}', failed_providers = NULL, failed_at = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let nobody = CloudList::default();
+    nobody.0.lock().unwrap().0 = "organizations/1";
+    let mut extensions = axum::http::Extensions::new();
+    extensions.insert(nobody);
+    let empty = super::live::Connections::of(|e| Box::new(CloudList::of(e)), &extensions);
+    super::schedule::start_due(state, &empty, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    let (_, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
+    assert_eq!(
+        body["schedules"][0]["failedProviders"],
+        json!(["google_cloud"])
+    );
+    let (_, body) = call(&fixture.app, REVIEWS, Some(&fixture.priya), None).await;
+    assert_eq!(body["reviews"].as_array().unwrap().len(), 2);
 
     // A start that fails for any other reason is announced once too: here the database refuses the
     // review of a schedule nobody created.

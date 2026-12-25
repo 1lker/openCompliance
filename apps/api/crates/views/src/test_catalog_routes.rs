@@ -21,9 +21,9 @@ use crate::{
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, fleet,
-    github_inventory as github, gitlab, google_cloud, intune, jamf_pro, jira, jumpcloud_connector,
-    kandji, knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify,
-    okta_connector, onepassword,
+    github_inventory as github, gitlab, google_cloud, hibob, intune, jamf_pro, jira,
+    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
     pagerduty_connector, people, personio, qualys_vmdr, render_connector, rippling, sentinelone,
     snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
@@ -69,14 +69,15 @@ pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
 pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
+pub(crate) type HibobConfig = Option<Extension<Arc<hibob::Config>>>;
 pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
 pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
-pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
-pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
-pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
-pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Config>>>;
+pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Connector>>>;
+pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Connector>>>;
+pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Connector>>>;
+pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Connector>>>;
 pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
 pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
@@ -127,6 +128,7 @@ pub struct PlatformConfigs {
     pub kandji: KandjiConfig,
     pub fleet: FleetConfig,
     pub personio: PersonioConfig,
+    pub hibob: HibobConfig,
     pub auth0: Auth0Config,
     pub tailscale: TailscaleConfig,
     pub sentinelone: SentineloneConfig,
@@ -258,6 +260,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .get::<Arc<personio::Config>>()
                 .cloned()
                 .map(Extension),
+            hibob: parts
+                .extensions
+                .get::<Arc<hibob::Config>>()
+                .cloned()
+                .map(Extension),
             auth0: parts
                 .extensions
                 .get::<Arc<auth0::Config>>()
@@ -280,22 +287,22 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             anthropic: parts
                 .extensions
-                .get::<Arc<anthropic::Config>>()
+                .get::<Arc<anthropic::Connector>>()
                 .cloned()
                 .map(Extension),
             openai: parts
                 .extensions
-                .get::<Arc<openai::Config>>()
+                .get::<Arc<openai::Connector>>()
                 .cloned()
                 .map(Extension),
             clerk: parts
                 .extensions
-                .get::<Arc<clerk::Config>>()
+                .get::<Arc<clerk::Connector>>()
                 .cloned()
                 .map(Extension),
             doppler: parts
                 .extensions
-                .get::<Arc<doppler::Config>>()
+                .get::<Arc<doppler::Connector>>()
                 .cloned()
                 .map(Extension),
             hetzner: parts
@@ -929,6 +936,14 @@ pub(crate) async fn sources(
         "personio_check_schedules",
     )
     .await?;
+    let (hibob, hibob_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Hibob,
+        hibob::routes::configured_for(&platforms.hibob, workspace).is_some(),
+        "hibob_check_schedules",
+    )
+    .await?;
     let (auth0, auth0_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -961,38 +976,14 @@ pub(crate) async fn sources(
         "oci_check_schedules",
     )
     .await?;
-    let (anthropic, anthropic_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Anthropic,
-        anthropic::routes::configured_for(&platforms.anthropic, workspace).is_some(),
-        "anthropic_check_schedules",
-    )
-    .await?;
-    let (openai, openai_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Openai,
-        openai::routes::configured_for(&platforms.openai, workspace).is_some(),
-        "openai_check_schedules",
-    )
-    .await?;
-    let (clerk, clerk_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Clerk,
-        clerk::routes::configured_for(&platforms.clerk, workspace).is_some(),
-        "clerk_check_schedules",
-    )
-    .await?;
-    let (doppler, doppler_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Doppler,
-        doppler::routes::configured_for(&platforms.doppler, workspace).is_some(),
-        "doppler_check_schedules",
-    )
-    .await?;
+    let (anthropic, anthropic_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.anthropic).await?;
+    let (openai, openai_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.openai).await?;
+    let (clerk, clerk_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.clerk).await?;
+    let (doppler, doppler_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.doppler).await?;
     let (hetzner, hetzner_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1643,6 +1634,7 @@ pub(crate) async fn sources(
             (Provider::QualysVmdr, qualys_vmdr),
             (Provider::Fleet, fleet),
             (Provider::Personio, personio),
+            (Provider::Hibob, hibob),
             (Provider::Auth0, auth0),
             (Provider::Tailscale, tailscale),
             (Provider::Sentinelone, sentinelone),
@@ -1702,6 +1694,7 @@ pub(crate) async fn sources(
         qualys_vmdr_interval_hours,
         fleet_interval_hours,
         personio_interval_hours,
+        hibob_interval_hours,
         auth0_interval_hours,
         tailscale_interval_hours,
         sentinelone_interval_hours,

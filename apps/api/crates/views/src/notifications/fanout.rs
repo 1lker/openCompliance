@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 
-use open_compliance_core::{email_page::RowIcon, outcome::Outcome};
+use open_compliance_core::{email_page::RowIcon, notices::UNASSIGNED, outcome::Outcome};
 
 use super::{
     choices,
@@ -23,7 +23,8 @@ use super::{
 use crate::{
     access::{DEMO_WORKSPACE, Member},
     notification_events::{
-        ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind, RecipientScope,
+        ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind,
+        POLICY_EXCEPTION_TARGET, RecipientScope,
     },
 };
 
@@ -328,6 +329,11 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
+/// Whether the work came back while the member who was asked for it has left.
+fn is_unassigned(event: &EventRow) -> bool {
+    event.payload.0.get(UNASSIGNED) == Some(&Value::Bool(true))
+}
+
 /// A day an event carries under `key`, as its headline reads it.
 fn day_in_words(event: &EventRow, key: &str) -> Option<String> {
     let day = payload_text(event, key)?;
@@ -447,12 +453,27 @@ fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
         K::ConnectorAttention if payload_text(event, "state") == Some("revoked") => {
             about("revoked")
         }
+        K::ReturnedForChanges if is_unassigned(event) => about("returned_unassigned"),
         K::EngagementAccess if payload_text(event, "opensOn").is_some() => Said {
             date: day("opensOn"),
             ..Said::new("headline.engagement_invited")
         },
+        K::BackupOverdue => Said {
+            date: day("since"),
+            ..Said::new("headline.backup_overdue")
+        },
         K::TrustCenterProofExpiring | K::TrustCenterProofExpired => Said {
             date: day("validUntil"),
+            ..about(kind.as_str())
+        },
+        K::ApprovalRequested if event.target_kind == POLICY_EXCEPTION_TARGET => {
+            about("policy_exception_asked")
+        }
+        K::ApprovalDecided if event.target_kind == POLICY_EXCEPTION_TARGET => {
+            about("policy_exception_decided")
+        }
+        K::PolicyExceptionEnding => Said {
+            date: day("expiresOn"),
             ..about(kind.as_str())
         },
         _ => about(kind.as_str()),
@@ -604,8 +625,14 @@ fn message_for(
                 None => format!("You were given access to the audit {title}"),
             },
             K::Assignment => format!("You were assigned {title}"),
+            K::ApprovalRequested if first.target_kind == POLICY_EXCEPTION_TARGET => {
+                format!("Your approval is asked for an exception to {title}")
+            }
             K::ApprovalRequested => format!("Your approval is asked for {title}"),
             K::PolicyApprovalRequested => format!("Your approval is asked for the policy {title}"),
+            K::ApprovalDecided if first.target_kind == POLICY_EXCEPTION_TARGET => {
+                format!("A decision was recorded on an exception to {title}")
+            }
             K::ApprovalDecided => format!("A decision was recorded on {title}"),
             K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
             K::OffboardingOverdue => format!("{OFFBOARDING_OVERDUE} for {title}"),
@@ -629,10 +656,23 @@ fn message_for(
                 let day = day_in_words(first, "validUntil").unwrap_or_default();
                 format!("Trust Center proof was valid until {day}: {title}")
             }
+            K::PolicyExceptionEnding => {
+                let day = day_in_words(first, "expiresOn").unwrap_or_default();
+                format!("An exception to {title} ends after {day}")
+            }
+            K::BackupOverdue => {
+                let day = day_in_words(first, "since").unwrap_or_default();
+                format!("No nightly backup has finished since {day}")
+            }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }
             K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
+            K::ReturnedForChanges if is_unassigned(first) => {
+                format!("{title} was sent back and needs a new assignee")
+            }
+            K::ReturnedForChanges => format!("{title} was sent back to you for changes"),
+            K::RetestReady => format!("The fix is verified and ready for your retest: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         let said = event_said(kind, first);

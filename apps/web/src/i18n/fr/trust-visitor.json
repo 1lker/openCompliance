@@ -23,7 +23,7 @@
   "linkFailure": "Impossible de modifier votre abonnement. Réessayez.",
   "subscribe": {
     "title": "S’abonner aux actualités",
-    "emailHint": "Vous recevrez un lien pour confirmer votre adresse. Chaque actualité comporte un lien de désabonnement.",
+    "emailHint": "Vous recevrez un lien de confirmation. Chaque actualité permet de vous désabonner.",
     "submit": "Envoyer la confirmation",
     "sent": "Consultez votre boîte de réception pour confirmer votre abonnement.",
     "unavailable": "Les abonnements par e-mail sont momentanément indisponibles.",
@@ -43,13 +43,26 @@
     "done": "Votre désabonnement aux actualités est confirmé.",
     "invalid": "Si vous avez déjà utilisé ce lien, vous êtes désabonné. Sinon, utilisez le lien de désabonnement du dernier e-mail d’actualité reçu."
   },
+  "request": {
+    "sentTitle": "Consultez votre boîte de réception",
+    "sent": "Ouvrez le lien dans notre e-mail pour confirmer votre demande.",
+    "sentLimit": "Nous envoyons au plus trois e-mails par jour.",
+    "title": "Confirmer votre demande",
+    "description": "L’équipe voit votre demande de documents une fois que vous l’avez confirmée.",
+    "asked": "L’équipe verra ces informations une fois que vous aurez confirmé. Si vous ne les avez pas saisies, ne confirmez pas.",
+    "submit": "Confirmer la demande",
+    "done": "Demande envoyée. Vous recevrez un lien privé si elle est approuvée.",
+    "invalid": "Si vous avez déjà confirmé, votre demande a été envoyée. Sinon, demandez à nouveau les documents pour recevoir un nouveau lien.",
+    "failure": "Impossible de confirmer votre demande. Réessayez.",
+    "purpose": "Motif"
+  },
   "privacy": {
     "title": "Demande d’exercice des droits",
-    "emailHint": "L’équipe chargée de la protection des données vous répondra à cette adresse et pourra vous demander de vérifier votre identité.",
+    "emailHint": "Nous pourrons vous demander de vérifier votre identité.",
     "type": "Type de demande",
     "chooseType": "Choisissez un type de demande",
     "details": "Détails",
-    "detailsHint": "Précisez ce que vous attendez de l’équipe. N’indiquez aucun mot de passe ni numéro de pièce d’identité.",
+    "detailsHint": "N’indiquez aucun mot de passe ni numéro de pièce d’identité.",
     "missingDetails": "Décrivez votre demande.",
     "submit": "Envoyer la demande",
     "sent": "Votre demande a été transmise à l’équipe chargée de la protection des données.",
@@ -69,10 +82,10 @@
     "title": "Envoyer un questionnaire",
     "contact": "Coordonnées",
     "name": "Nom complet",
-    "emailHint": "L’équipe conserve votre nom, votre adresse e-mail et votre fichier pour vous répondre, jusqu’à ce qu’elle les efface ou refuse votre questionnaire.",
+    "emailHint": "Vos coordonnées et votre fichier sont conservés jusqu’à leur effacement ou au refus du questionnaire.",
     "file": "Questionnaire de sécurité",
     "format": "CSV, XLSX, DOCX ou formulaire PDF, jusqu’à {{size}} Mo",
-    "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions. Dans un PDF, chaque champ de formulaire doit indiquer sa question.",
+    "hint": "Une question par ligne ou une colonne « Question », jusqu’à {{limit}}. Les champs d’un formulaire PDF doivent indiquer leur question.",
     "submit": "Envoyer le questionnaire",
     "sent": "Questionnaire envoyé à l’équipe.",
     "invalidName": "Saisissez votre nom en 160 caractères au maximum.",
@@ -90,7 +103,7 @@
   },
   "language": {
     "title": "Langue",
-    "label": "Langue : {{language}}"
+    "label": "Langue : {{language}}"
   },
   "links": {
     "title": "Liens"
@@ -105,5 +118,9 @@
   "commitments": {
     "title": "Engagements de sécurité",
     "other": "Autres"
+  },
+  "download": {
+    "wait": "Trop de politiques sont téléchargées en ce moment. Réessayez plus tard.",
+    "failure": "Impossible de télécharger {{title}}. Réessayez."
   }
 }

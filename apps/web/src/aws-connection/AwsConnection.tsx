@@ -61,7 +61,6 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CountedRows } from "../connectors/countedRows";
 
-const scheduleSubtitleText = () => connectorText("providers.aws.scheduledRunsReadTheAccountAtThisInterval");
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 
 type VerifyFailure = { title: string; description: string };
@@ -407,7 +406,6 @@ export default function AwsConnection({ access }: {
         provider="aws"
         setup={{
           access,
-          consequence: t("providers.aws.awsTestsCannotRunUntilAnAccountIs"),
           permissions: (
             <>
               <IdentityCenterScopeRegion />
@@ -544,7 +542,6 @@ export default function AwsConnection({ access }: {
           intervalHours={intervalHours}
           busy={scheduleBusy}
           error={scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => saveSchedule(hours, true, true)}
           onClose={() => setScheduleOpen(false)}
         />

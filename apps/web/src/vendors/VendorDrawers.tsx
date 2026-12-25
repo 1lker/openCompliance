@@ -240,8 +240,8 @@ type LinkField = (typeof linkFields)[number][0];
  * The form's fields. On add, data shared and processing role start empty until the operator answers; the legal entity
  * and the links are empty text until given.
  */
-type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "legalEntity" | LinkField>
-  & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; legalEntity: string } & Record<LinkField, string>;
+type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "country" | "legalEntity" | LinkField>
+  & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; country: string; legalEntity: string } & Record<LinkField, string>;
 
 /** What the form holds: its fields and the recorded reason for a missing data processing agreement. */
 type FormValues = FormFields & { dpaExemptionReason: string };
@@ -552,8 +552,8 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
       <Selector label={t("dataShared")} status={missingStatus("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
       <Selector label={t("processingRole")} status={missingStatus("processingRole")} value={fields.processingRole} options={processingRoleOptions}
-        labelTooltip={t("subprocessorHint")}
-        onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
+        onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked}
+        description={fields.processingRole === "subprocessor" ? t("subprocessorHint") : undefined} />
       </FieldPair>
       {pick.chosen?.category === "ai-providers" && !fields.dataShared && (
         <Actions>
@@ -757,7 +757,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
         onClose={onClose}
         title={t("setTierTitle", { level: tierLabels[baselineTier] })}
         description={t(baselineRule ? "tierWithInterval" : "tierExplanation", {
-          data: dataSharedLabels[vendor.dataShared],
+          data: vendor.dataShared && dataSharedLabels[vendor.dataShared],
           name: vendor.name,
           level: tierLabels[baselineTier],
           interval: baselineRule && reviewIntervalLabels[baselineRule.reviewInterval].toLocaleLowerCase(i18n.language),
@@ -772,7 +772,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
     );
   }
   return (
-    <Shell task="tier" subtitle={t("tierSubtitle", { name: vendor.name, data: dataSharedLabels[vendor.dataShared] })} busy={write.busy}
+    <Shell task="tier" subtitle={t("tierSubtitle", { name: vendor.name, data: vendor.dataShared && dataSharedLabels[vendor.dataShared] })} busy={write.busy}
       error={write.error} onMissing={showMissing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
       onSubmit={saveTier}>
       <FormSection title={t("questions")}>
@@ -789,7 +789,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
         );
       })}
       </FormSection>
-      <FormSection title={t("result")} description={t("tierScopeHint")}>
+      <FormSection title={t("result")}>
       <Facts
         placement="stack"
         items={[

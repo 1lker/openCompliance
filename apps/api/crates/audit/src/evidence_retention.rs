@@ -23,13 +23,15 @@ pub mod redactions;
 pub mod rules;
 pub mod types;
 
+pub(crate) use engine::shared_accounts;
 pub use engine::{
     DeleteRecordOutcome, DeleteRecordParams, DeletedRecordOutcome, ExecuteRunParams, RunTxOutcome,
     cleanup_unreferenced_blobs, compute_original_digest, delete_record_to_tombstone,
     execute_retention_run, execute_retention_run_in_tx, list_tombstones, preview, run_manual,
 };
 pub use holders::{
-    RecordMeta, evaluate_blockers, lookup_record, lookup_record_for_share, record_status,
+    RecordMeta, document_titles, evaluate_blockers, lookup_record, lookup_record_for_share,
+    record_status,
 };
 pub use legal_holds::{list_holds, place_hold, release_hold};
 pub use rules::{overview, update_rule};
@@ -53,7 +55,10 @@ pub use types::{
 };
 
 /// Whether `member` may read every record in `evidence_class`.
-fn reads_class(member: &crate::access::Member, evidence_class: EvidenceRetentionClass) -> bool {
+pub(crate) fn reads_class(
+    member: &crate::access::Member,
+    evidence_class: EvidenceRetentionClass,
+) -> bool {
     match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => member.reads_workspace_checks(),
         EvidenceRetentionClass::UploadedDocuments => {

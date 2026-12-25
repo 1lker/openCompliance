@@ -15,7 +15,7 @@ import { accessReviewsHref } from "../access-reviews/route";
 import type { ControlReviewOutcome } from "../control-reviews/transport";
 import { memberRoleLabel } from "../members/transport";
 import { peopleHref } from "../people-register/route";
-import { workspaceHref } from "../routes/paths";
+import { assetRecordHref, workspaceHref } from "../routes/paths";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -364,6 +364,8 @@ const labels = new Map<string, () => string>([
   ["fleet_schedule_configured", () => translate("events.fleet_schedule_configured")],
   ["personio_collected", () => translate("events.personio_collected")],
   ["personio_schedule_configured", () => translate("events.personio_schedule_configured")],
+  ["hibob_collected", () => translate("events.hibob_collected")],
+  ["hibob_schedule_configured", () => translate("events.hibob_schedule_configured")],
   ["auth0_collected", () => translate("events.auth0_collected")],
   ["auth0_schedule_configured", () => translate("events.auth0_schedule_configured")],
   ["tailscale_collected", () => translate("events.tailscale_collected")],
@@ -1150,8 +1152,14 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   if (event.programRecord) {
     const { id, displayName: name } = event.programRecord;
-    if (event.kind.startsWith("framework_")) {
+    if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
+    } else if (event.kind.startsWith("asset_")) {
+      named.push({
+        label: translate("asset"),
+        value: name ?? `#${id}`,
+        link: name === null ? null : { href: assetRecordHref(id) },
+      });
     } else {
       named.push(personTarget(id, name));
     }

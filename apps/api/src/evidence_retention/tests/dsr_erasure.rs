@@ -135,6 +135,7 @@ async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempot
         missing_basis["blockedItems"][0]["recordId"],
         format!("{held_doc}:v1")
     );
+    assert_eq!(missing_basis["blockedItems"][0]["documentTitle"], "DsrHeld");
     // Atomic rollback: eligible doc was NOT deleted and blob still exists!
     assert!(store.read(&sha256_hex_bytes(&elig_bytes)).await.is_ok());
 
@@ -814,25 +815,32 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id)
              VALUES ('{workspace}', 'okta', 'operator');
          INSERT INTO people_source_accounts
-             (workspace_id, provider, account_id, email, display_name, state, source_status)
-             VALUES ('{workspace}', 'okta', 'gone', 'secret.hire@example.test', 'Secret Hire', 'deleted', 'DELETED'),
-                    ('{workspace}', 'okta', 'listed', 'secret.hire@example.test', 'Secret Hire', 'suspended', 'SUSPENDED');
-         INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at)
-             VALUES ('{workspace}', 'slack', repeat('0', 64), now());
+             (workspace_id, provider, account_id, email, display_name, state, source_status, created_on, state_since)
+             VALUES ('{workspace}', 'okta', 'gone', 'secret.hire@example.test', 'Secret Hire', 'deleted', 'DELETED', current_date - 9, current_date),
+                    ('{workspace}', 'okta', 'listed', 'secret.hire@example.test', 'Secret Hire', 'suspended', 'SUSPENDED', current_date - 9, current_date),
+                    ('{workspace}', 'okta', 'early', 'secret.hire@example.test', 'New Holder', 'deleted', 'DELETED', current_date + 1, current_date + 2),
+                    ('{workspace}', 'okta', 'undated', 'secret.hire@example.test', NULL, 'deleted', 'DELETED', NULL, NULL);
+         INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at, read_at, scope)
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now(), now() + interval '3 days', repeat('0', 64));
          INSERT INTO system_accounts (workspace_id, provider, account_key, account, email, reach,
                  first_listed_at, last_listed_at, closed_at)
              VALUES ('{workspace}', 'slack', 'closed', 'hire', 'secret.hire@example.test', 'usual', now() - interval '2 days', now() - interval '2 days', now()),
-                    ('{workspace}', 'slack', 'open', 'hire', 'secret.hire@example.test', 'usual', now(), now(), NULL);
+                    ('{workspace}', 'slack', 'open', 'hire', 'secret.hire@example.test', 'usual', now(), now(), NULL),
+                    -- Slack was connected after they left, so an account of theirs may be first listed now.
+                    ('{workspace}', 'slack', 'late', 'hire.late', 'secret.hire@example.test', 'usual',
+                     now() + interval '1 day', now() + interval '3 days', NULL),
+                    ('{workspace}', 'slack', 'early', 'hire.new', 'secret.hire@example.test', 'usual',
+                     now() + interval '1 day', now() + interval '1 day', now() + interval '2 days');
          INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
-                 blocked, first_read_at, last_read_at)
+                 blocked, first_read_at, last_read_at, unlisted_since, closed_at)
              SELECT workspace_id, provider, repeat('0', 64), account_key, account, email, '{{admin}}', 'high', false,
-                    first_listed_at, last_listed_at
+                    first_listed_at, last_listed_at, closed_at - interval '1 hour', closed_at
              FROM system_accounts WHERE workspace_id = '{workspace}';
-         -- The open account under an older address, and before that somebody else's.
+         -- The closed account under an older address, and before that somebody else's.
          INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
                  blocked, first_read_at, last_read_at)
-             VALUES ('{workspace}', 'slack', repeat('0', 64), 'open', 'old', 'secret.maiden@example.test', '{{admin}}', 'high', false, now() - interval '3 days', now() - interval '3 days'),
-                    ('{workspace}', 'slack', repeat('0', 64), 'open', 'namesake', 'namesake@example.test', '{{admin}}', 'high', false, now() - interval '5 days', now() - interval '5 days');
+             VALUES ('{workspace}', 'slack', repeat('0', 64), 'closed', 'old', 'secret.maiden@example.test', '{{admin}}', 'high', false, now() - interval '3 days', now() - interval '3 days'),
+                    ('{workspace}', 'slack', repeat('0', 64), 'closed', 'namesake', 'namesake@example.test', '{{admin}}', 'high', false, now() - interval '5 days', now() - interval '5 days');
          INSERT INTO okta_admin_accounts (workspace_id, user_id, login)
              VALUES ('{workspace}', 'o1', 'secret.admin@example.test');
          INSERT INTO entra_admin_accounts (workspace_id, object_id, display_name)
@@ -868,6 +876,17 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     )
     .bind(&workspace)
     .fetch_one(&pool)
+    .await
+    .unwrap();
+    // Their address goes to somebody who starts in five days. What was over before is not theirs; an account
+    // that still works, one made for them in advance and one without dates may be, and stay.
+    sqlx::query(
+        "INSERT INTO policy_directory_people
+             (workspace_id, display_name, email, active, joined_on, joined_on_known)
+         VALUES ($1, 'New Holder', 'secret.hire@example.test', true, current_date + 5, true)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
     .await
     .unwrap();
     // Notices about their departure and first weeks, beside one about somebody else with the same name.
@@ -941,9 +960,11 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
               + (SELECT 2 - count(*) FROM system_account_history
                  WHERE workspace_id = $1 AND account IS NULL AND email IS NULL AND roles = '{}' AND reach = 'high')
               + (SELECT count(*) FROM system_account_history
-                 WHERE workspace_id = $1 AND account IS NOT NULL
-                   AND (account_key <> 'open' OR erased_person_id IS NULL)
-                   AND account <> 'namesake')
+                 WHERE workspace_id = $1 AND account_key = 'closed' AND account <> 'namesake')
+              -- What may be the later holder's keeps its history too.
+              + (SELECT 2 - count(*) FROM system_account_history
+                 WHERE workspace_id = $1 AND account_key IN ('open', 'early') AND account IS NOT NULL
+                   AND erased_person_id IS NULL)
               + (SELECT 1 - count(*) FROM system_account_history
                  WHERE workspace_id = $1 AND account = 'namesake' AND erased_person_id IS NULL)
               + (SELECT count(*) FROM okta_admin_accounts WHERE workspace_id = $1)
@@ -958,7 +979,30 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(left, 0);
+    assert_eq!(left, 5);
+    // Which were kept is said as People says it. The one the source made after the last day is known to
+    // be somebody else's, so nobody has to decide about it.
+    let request_path = format!("/api/data-subject-requests/{dsr_id}");
+    let (status, request) = send_json(&app, Method::GET, &request_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{request}");
+    let mut kept: Vec<_> = request["request"]["erasureKeptAccounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|account| format!("{} {}", account["provider"], account["state"]).replace('"', ""))
+        .collect();
+    kept.sort();
+    assert_eq!(
+        kept,
+        [
+            "okta closed",
+            "slack closed",
+            "slack open",
+            "slack unlisted"
+        ],
+        "{request}"
+    );
+    assert_eq!(request["request"]["erasureKeptCount"], 4, "{request}");
     // The notices stay under the entry's number, and the namesake's are untouched.
     let named: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT count(*) FILTER (WHERE stored LIKE '%Secret Hire%'),
@@ -1004,7 +1048,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "DELETE FROM people_sources WHERE workspace_id = '{workspace}';
          INSERT INTO workspace_member_profiles (workspace_id, member_id, created_at, deactivated_at, tombstoned_at)
              VALUES ('{workspace}', 'skipped', now() - interval '9 days', now() - interval '5 days', now() - interval '1 day');
-         UPDATE policy_directory_people SET display_name = 'Secret Skipped', email = 'skipped-1@example.test', external_ref = 'bamboohr:skipped-1'
+         UPDATE policy_directory_people SET display_name = 'Secret Skipped', email = 'skipped-1@example.test', external_ref = 'hibob:h1'
              WHERE workspace_id = '{workspace}' AND member_id = 'skipped';"
     )))
     .execute(&pool)
@@ -1017,6 +1061,28 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // HiBob's last run read them and one person who is not in People, and misses a third.
+    sqlx::query(
+        "INSERT INTO hibob_runs (workspace_id, scope_id, trigger, started_at, finished_at, outcome, complete, check_id, receipt)
+         VALUES ($1, 'SERVICE-1', 'scheduled', now(), now(), 'insufficient_evidence', true, 'hibob-1', $2)",
+    )
+    .bind(&workspace)
+    .bind(json!({ "inputs": {
+        "peopleError": null,
+        "people": [
+            { "id": "h1", "email": "Former@example.test" },
+            { "id": "h6", "email": "former@example.test", "lifecycleStatus": "Terminated" },
+            { "id": "h5", "email": "skipped-1@example.test", "lifecycleStatus": "Employed" },
+            { "id": "h2", "email": "present@example.test", "lifecycleStatus": "Employed" },
+            { "id": "h4", "email": "left@example.test", "lifecycleStatus": "Terminated" },
+        ],
+        "noLongerShown": [{ "id": "h3", "email": "missing@example.test" }],
+    } }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let hibob_erased = "SELECT COALESCE(array_agg(person_id ORDER BY person_id), '{}')
+                        FROM hibob_erased_people WHERE workspace_id = $1";
     let hold = "INSERT INTO evidence_legal_holds
                     (workspace_id, evidence_class, record_id, title, reason, placed_by_member_id, request_id)
                 VALUES ($1, 'people_records', 'member:skipped', 'Hold', 'Case', 'operator', 'hold-1')";
@@ -1092,11 +1158,95 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             [
                 ("erased-person".to_owned(), true),
                 (format!("Person {person}"), true),
+                ("New Holder".to_owned(), false),
                 ("Secret Hire".to_owned(), false),
                 (skipped.to_owned(), skipped == "skipped"),
             ],
             "{step}"
         );
+        // Later HiBob runs do not carry an erased person over, under any ID they had; nobody else is
+        // taken off with them.
+        let forgotten: Vec<String> = sqlx::query_scalar(hibob_erased)
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let expected: &[&str] = if skipped == "skipped" {
+            &["h1", "h5", "h6"]
+        } else {
+            &[]
+        };
+        assert_eq!(forgotten, expected, "{step}");
+    }
+
+    // Erasing HiBob's roster settles whom its last run missed or read as having left. Somebody who
+    // still works there stays expected, or a later leave of theirs would go unnoticed.
+    sqlx::query(
+        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, 'hibob', statement_timestamp(), false, '{\"people\": []}')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "erase-hibob-roster",
+            "targets": [{ "evidenceClass": "people_records", "recordId": "hr_roster:hibob" }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    let forgotten: Vec<String> = sqlx::query_scalar(hibob_erased)
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(forgotten, ["h1", "h3", "h4", "h5", "h6"]);
+
+    // An HR run that read before its roster was erased is refused, or it would bring the erased
+    // people back; one that reads afterwards is recorded.
+    use open_compliance_connectors::{connector_contract::Provider, hr_roster};
+    let read_before = Utc::now();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "erase-roster",
+            "targets": [{ "evidenceClass": "people_records", "recordId": "hr_roster:bamboohr" }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    for (started_at, recorded) in [(read_before, false), (Utc::now(), true)] {
+        let mut tx = pool.begin().await.unwrap();
+        let roster = hr_roster::Roster {
+            as_of: Utc::now(),
+            complete: true,
+            people: Vec::new(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        };
+        let answer = hr_roster::record_unless_erased(
+            &mut tx,
+            &workspace,
+            Provider::Bamboohr,
+            &roster,
+            started_at,
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer, recorded);
     }
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
@@ -1202,6 +1352,28 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .await
     .unwrap();
     assert_eq!((drafts_left, events_left), (0, 0));
+
+    // Once the request is anonymised, it no longer shows the address through the accounts.
+    sqlx::query(
+        "UPDATE data_subject_requests
+         SET closed_at = now(), outcome = 'fulfilled', responded_on = current_date,
+             effective_due_on_at_close = current_date, closed_by_member_id = 'operator',
+             anonymised_at = now(), anonymised_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(dsr_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, request) = send_json(&app, Method::GET, &request_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{request}");
+    assert_eq!(
+        request["request"]["erasureKeptAccounts"],
+        json!([]),
+        "{request}"
+    );
+    assert_eq!(request["request"]["erasureKeptCount"], 0, "{request}");
 }
 
 #[tokio::test]
@@ -2350,6 +2522,42 @@ async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete
         2
     );
 
+    // Both accounts are classified by hand, and Activity names them for as long as they exist.
+    for id in [jane, omar] {
+        let path = format!("/api/assets/{id}");
+        let (_, read) = send_json(&app, Method::GET, &path, &operator, None).await;
+        let (status, updated) = send_json(
+            &app,
+            Method::PUT,
+            &path,
+            &operator,
+            Some(json!({
+                "classification": ["confidential"],
+                "expectedChangedAt": read["asset"]["changedAt"],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+    }
+    let named_in_activity = async |name: &str| {
+        let path = format!("/api/workspace/activity?q={name}");
+        let (status, found) = send_json(&app, Method::GET, &path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{found}");
+        let stored: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events event
+             WHERE workspace_id = $1 AND strpos(to_jsonb(event)::text, $2) > 0",
+        )
+        .bind(&workspace)
+        .bind(name)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, 0, "Activity keeps no copy of the name");
+        found["events"].as_array().unwrap().len()
+    };
+    assert_eq!(named_in_activity("jane@northwind.example").await, 1);
+    assert_eq!(named_in_activity("omar@northwind.example").await, 1);
+
     // A 30-day people_records rule dates both accounts from when a sync last listed them, and
     // nothing else in the inventory.
     let (status, rule) = send_json(
@@ -2442,6 +2650,7 @@ async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete
         inventory_rows_naming(&pool, &workspace, "jane").await,
         (0, 0)
     );
+    assert_eq!(named_in_activity("jane@northwind.example").await, 0);
 
     // A data subject erasure deletes Omar's account and both of his names from its history.
     let (status, dsr) = send_json(
@@ -2507,6 +2716,7 @@ async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete
         inventory_rows_naming(&pool, &workspace, "omar").await,
         (0, 0)
     );
+    assert_eq!(named_in_activity("omar@northwind.example").await, 0);
 
     // A later sync that still lists Omar records him as a new account, dated under the rule.
     sync_inventory_accounts(

@@ -32,7 +32,7 @@ use super::{
         AdvSecAlert, AuditLogSample, AuditStream, CompletionOptions, IdentityRef, PullRequest,
         ReviewerVote, SourceError, parse_base_url, valid_organization,
     },
-    constants::VOTE_APPROVED,
+    constants::{DEFAULT_TOP_PAGE_SIZE, VOTE_APPROVED},
     pr_needs_labels,
     routes::{ConnectRequest, RetrospectiveApprovalRequest, ScheduleRequest},
     rules::{
@@ -48,7 +48,7 @@ use super::{
         NotCoveredReason, RepositoryDecision, StoredRepository, not_covered_repositories,
         repo_coverage_judged,
     },
-    test_support::{FakeAdo, ScriptedResponse, TEST_CLIENT_ID, TEST_TENANT_ID},
+    test_support::{FakeAdo, MISSING_BRANCH, ScriptedResponse, TEST_CLIENT_ID, TEST_TENANT_ID},
 };
 use crate::{
     access::AccessPolicy,
@@ -1169,6 +1169,18 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         .expect("an old entry still parses");
     assert_eq!((stale.entry_count, stale.has_more), (0, false));
 
+    // A branch is looked up by its whole name, though the filter is a prefix.
+    for (branch, found) in [
+        ("main", Ok(())),
+        (MISSING_BRANCH, Err(SourceError::BranchNotFound)),
+    ] {
+        let branch = format!("refs/heads/{branch}");
+        let read = client
+            .require_branch("Apps", "repo-1", &branch, deadline)
+            .await;
+        assert_eq!(read, found);
+    }
+
     // Empty object `{}` without expected fields is rejected as InvalidResponse.
     fake.enqueue_path(
         "/northwind/_apis/audit/auditlog",
@@ -1361,5 +1373,25 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
     assert!(matches!(
         client.user_entitlements(deadline).await,
         Err(SourceError::InvalidResponse { .. })
+    ));
+
+    // 3. The projects listing states no total: a project that moved onto a page already read is
+    //    noticed by a second look, and the listing counts as incomplete.
+    let page = |numbers: std::ops::Range<usize>| {
+        let projects: Vec<_> = numbers
+            .map(|n| json!({"id": format!("project-{n}"), "name": format!("Project {n}")}))
+            .collect();
+        ScriptedResponse::ok_json(json!({ "value": projects }))
+    };
+    for response in [
+        page(0..DEFAULT_TOP_PAGE_SIZE),
+        page(0..0),
+        page(1..DEFAULT_TOP_PAGE_SIZE + 1),
+    ] {
+        fake.enqueue_path("/northwind/_apis/projects", response);
+    }
+    assert!(matches!(
+        client.projects(deadline).await,
+        Err(SourceError::PaginationGap { .. })
     ));
 }

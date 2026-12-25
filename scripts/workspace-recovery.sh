@@ -161,6 +161,7 @@ OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE
 OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE
 OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_HIBOB_TOKEN_FILE
 OPEN_COMPLIANCE_PLATFORM_KEY_FILE
 OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE
 OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE
@@ -1775,6 +1776,9 @@ for ref in manifest.get("secretReferences") or []:
     kind = ref.get("kind")
     name = ref.get("name", "")
     if kind == "env":
+        # The bundled database has an address and a password of its own; the backup's old one is not needed.
+        if db_mode == "bundled" and name in ("DATABASE_URL", "DATABASE_URL_FILE"):
+            continue
         if not target_env.get(name, False):
             missing.append(f"env:{name}")
     elif kind == "compose_secret":

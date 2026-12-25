@@ -77,7 +77,6 @@ import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeE
 import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, reasonDescription, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
-import EngagementPlan from "./EngagementPlan";
 import type { PhaseKind } from "./phasesTransport";
 import EngagementPopulations from "./EngagementPopulations";
 import EngagementRequests from "./EngagementRequests";
@@ -1820,10 +1819,7 @@ export function EngagementDetailSheet({
     ? [{
       id: "answered-follow-ups",
       form: operator ? ("progress" as const) : ("attention" as const),
-      label: translate("counts.answeredFollowUp", { count: answeredFollowUpCount, value: inlineCount(answeredFollowUpCount) }),
-      detail: operator
-        ? auditT("respondedWaitingOnReviewerVerification")
-        : auditT("operatorRespondedReviewAndResolve"),
+      label: translate(operator ? "outcome.followUpsWait" : "counts.answeredFollowUp", { count: answeredFollowUpCount, value: inlineCount(answeredFollowUpCount) }),
       section: hasFeedbackSection ? ("feedback" as const) : undefined,
     }]
     : [];
@@ -1882,9 +1878,6 @@ export function EngagementDetailSheet({
         id: "flagged-items",
         form: "attention" as const,
         label: translate("counts.flaggedItem", { count: flaggedCount, value: inlineCount(flaggedCount) }),
-        detail: operator
-          ? auditT("itemsWithAnExceptionNotedOrFollowUpRequested")
-          : auditT("itemsFlaggedDuringReview"),
         section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
@@ -1893,9 +1886,6 @@ export function EngagementDetailSheet({
         id: "waiting-for-review",
         form: "progress" as const,
         label: auditT("quantityWaitingForReview", { quantity: translate("counts.item", { count: waitingForReviewCount, value: inlineCount(waitingForReviewCount) }) }),
-        detail: operator
-          ? auditT("selectedRecordsWithoutARecordedDispositionYet")
-          : auditT("recordsReadyForYourDisposition"),
         section: waitingForReviewSection,
       }]
       : []),
@@ -2527,10 +2517,6 @@ export function EngagementDetailSheet({
               setRaisingException(entry);
             } : undefined}
           />
-        )}
-
-        {showDetails && (
-          <EngagementPlan key={`plan:${engagement.id}`} access={access} engagement={engagement} onAuthFailure={onAuthFailure} />
         )}
 
         {showDetails && (

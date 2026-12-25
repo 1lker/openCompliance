@@ -2,12 +2,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { translate } from "../i18n/people";
+import { DateText } from "../ui/DateText";
 import { formatDate, formatDateTime } from "../ui/format";
-import { ContentStack, DividerRows, PageFailure, TimelineEntry } from "../ui/layout";
+import { PageFailure, Timeline, TimelineEntry, type TimelineEntryProps } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import type { PastAccount } from "./accountsTransport";
+import type { AccountHistoryRecord, PastAccount } from "./accountsTransport";
 import { accountHistoryQuery } from "./queries";
 
 /**
@@ -17,8 +19,6 @@ import { accountHistoryQuery } from "./queries";
 export function AccountHistory({ access, historyId }: { access: WorkspaceAccess; historyId: string }) {
   const { t } = useTranslation("people");
   const query = useQuery(accountHistoryQuery(access, historyId));
-  const entries = query.data?.entries ?? [];
-  const wasRenamed = new Set(entries.filter(({ account }) => account !== null).map(nameText)).size > 1;
   return (
     <PeekBlock title={t("accountHistory.history")}>
       {query.isPending ? (
@@ -27,21 +27,9 @@ export function AccountHistory({ access, historyId }: { access: WorkspaceAccess;
         <PageFailure kind="load" title={t("accountHistory.couldNotLoad")} isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()} />
       ) : (
-        <ContentStack>
-          <DividerRows>
-            {entries.map((entry, index) => (
-              <HistoryEntry key={entry.id} entry={entry} next={entries[index - 1]} previous={entries[index + 1]}
-                wasRenamed={wasRenamed} />
-            ))}
-          </DividerRows>
-          {query.data?.gaps.map(({ from, until }) => (
-            <Text key={from} type="supporting" color="secondary">
-              {until
-                ? t("accountHistory.gap", { from: formatDate(from), until: formatDate(until) })
-                : t("accountHistory.gapSince", { from: formatDate(from) })}
-            </Text>
-          ))}
-        </ContentStack>
+        <Timeline aria-label={t("accountHistory.history")}>
+          {query.data && eventsOf(query.data).map(({ key, props }) => <TimelineEntry key={key} {...props} />)}
+        </Timeline>
       )}
     </PeekBlock>
   );
@@ -56,35 +44,83 @@ function hasSameAccess(one: PastAccount, other: PastAccount): boolean {
   return one.blocked === other.blocked && one.roles.join("\n") === other.roles.join("\n");
 }
 
-/** `next` is the entry after it in time, which tells how it ended when both reads follow each other, and `previous` the one before. */
-function HistoryEntry({ entry, next, previous, wasRenamed }: {
-  entry: PastAccount;
-  next: PastAccount | undefined;
-  previous: PastAccount | undefined;
-  /** Whether the entries of the account name it differently, so each says its own name. */
-  wasRenamed: boolean;
-}) {
-  const { t } = useTranslation("people");
-  const between = entry.notBefore && { from: formatDateTime(entry.notBefore), until: formatDateTime(entry.firstReadAt) };
-  const end = entry.current || (next && next.firstReadAt === entry.changedBy) ? null
-    : entry.unreadSince ? t("accountHistory.unreadSince", { date: formatDateTime(entry.unreadSince) })
-    : entry.changedBy ? t(entry.account === null ? "accountHistory.changedOrNotListed" : "accountHistory.notListed", { date: formatDateTime(entry.changedBy) })
-      : t("accountHistory.connectionChanged", { date: formatDateTime(entry.lastReadAt) });
-  return (
-    <TimelineEntry
-      title={<bdi>{entry.account === null ? t("accountHistory.rolesErased")
-        : entry.roles.length > 0 ? entry.roles.join(", ") : t("accountList.roleUnknown")}</bdi>}
-      status={entry.reach === "high" || entry.blocked ? (
-        <StatusMark form="plain" label={t(entry.blocked ? "accountList.blocked" : "accountList.highAccess")} />
-      ) : undefined}
-      meta={[
-        wasRenamed && entry.account !== null && <bdi key="name">{nameText(entry)}</bdi>,
-        between
-          ? t(previous && hasSameAccess(previous, entry) && previous.changedBy === entry.firstReadAt
-            ? "accountHistory.renamedBetween" : "accountHistory.beganBetween", between)
-          : t(previous ? "accountHistory.readAgain" : "accountHistory.firstRead", { date: formatDateTime(entry.firstReadAt) }),
-        end,
-      ]}
-    />
-  );
+type HistoryEvent = { key: string; time: string; props: TimelineEntryProps };
+
+/**
+ * What the reads say, the latest first: each stretch with the same access, how it ended when no other followed it, and
+ * the time without a read.
+ */
+function eventsOf({ entries, gaps }: AccountHistoryRecord): HistoryEvent[] {
+  // Entries that name the account differently each say its name.
+  const wasRenamed = new Set(entries.filter(({ account }) => account !== null).map(nameText)).size > 1;
+  const events = entries.flatMap((entry, index): HistoryEvent[] => {
+    const next = entries[index - 1];
+    const began = beginningOf(entry, entries[index + 1], wasRenamed);
+    const isOver = !entry.current && !(next && next.firstReadAt === entry.changedBy);
+    return isOver ? [...endsOf(entry), began] : [began];
+  });
+  for (const { from, until } of gaps) {
+    events.push({
+      key: `gap ${from}`,
+      time: from,
+      props: {
+        icon: "oc:evidenceGap",
+        tone: "warning",
+        title: translate("accountHistory.gap"),
+        at: until ? `${formatDate(from)} – ${formatDate(until)}` : translate("accountHistory.gapSince", { date: formatDate(from) }),
+        children: until && <Text as="p" color="secondary">{translate("accountHistory.gapNote")}</Text>,
+      },
+    });
+  }
+  return events.sort((one, other) => Date.parse(other.time) - Date.parse(one.time));
+}
+
+/** `previous` is the entry before it in time. The change happened between two reads, so no moment is said. */
+function beginningOf(entry: PastAccount, previous: PastAccount | undefined, wasRenamed: boolean): HistoryEvent {
+  const { account, blocked, firstReadAt, notBefore, reach, roles } = entry;
+  const isRenamed = previous && previous.changedBy === firstReadAt && hasSameAccess(previous, entry);
+  return {
+    key: entry.id,
+    time: firstReadAt,
+    props: {
+      icon: previous ? "oc:draft" : "oc:add",
+      title: (
+        <bdi>
+          {account === null ? translate("accountHistory.rolesErased")
+            : roles.length > 0 ? roles.join(", ") : translate("accountList.roleUnknown")}
+        </bdi>
+      ),
+      status: (reach === "high" || blocked) && (
+        <StatusMark form="plain" label={translate(blocked ? "accountList.blocked" : "accountList.highAccess")} />
+      ),
+      by: [wasRenamed && account !== null && <bdi key="name">{nameText(entry)}</bdi>],
+      at: <DateText value={firstReadAt} withTime />,
+      children: (
+        <Text as="p" color="secondary">
+          {notBefore
+            ? translate(isRenamed ? "accountHistory.renamedAfter" : "accountHistory.changedAfter", { from: formatDateTime(notBefore) })
+            : translate(previous ? "accountHistory.readAgain" : "accountHistory.firstRead")}
+        </Text>
+      ),
+    },
+  };
+}
+
+/** How the entry was over, the latest first: a read that no longer covered the account, or no longer listed it, with or without knowing whether access remained. */
+function endsOf({ account, changedBy, closedAt, id, lastReadAt, unlistedSince, unreadSince }: PastAccount): HistoryEvent[] {
+  const end = (time: string, title: string, props: Partial<TimelineEntryProps> = {}): HistoryEvent => ({
+    key: `${time} ${id}`, time, props: { icon: "oc:ended", title, at: <DateText value={time} withTime />, ...props },
+  });
+  const ends: HistoryEvent[] = [];
+  if (unreadSince) ends.push(end(unreadSince, translate("accountHistory.noLongerRead"), { icon: "oc:evidenceGap" }));
+  if (closedAt) ends.push(end(closedAt, translate("accountList.closed")));
+  if (unlistedSince) {
+    ends.push(end(unlistedSince, translate("accountList.unlisted"), {
+      icon: "oc:evidenceGap",
+      children: <Text as="p" color="secondary">{translate("accountList.endedUnclear")}</Text>,
+    }));
+  }
+  if (ends.length > 0) return ends;
+  if (!changedBy) return [end(lastReadAt, translate("accountHistory.connectionChanged"), { icon: "oc:notConnected" })];
+  return [end(changedBy, translate(account === null ? "accountHistory.changedOrClosed" : "accountList.closed"))];
 }

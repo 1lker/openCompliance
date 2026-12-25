@@ -774,6 +774,75 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
             json!({"error": "member_has_more_rights"})
         )
     );
+    // A custom role that takes a member beyond the rights of the administrator who issued their
+    // unused link ends it. The link of one who may still manage them stays.
+    sqlx::query(
+        "INSERT INTO workspace_custom_roles (workspace_id, id, name, grants)
+         VALUES ($1, 'program', 'Program',
+             '[{\"capability\": \"program_management\", \"reach\": \"workspace\"}]')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut lee = add_body(&workspace, "owner", "lee", "operator");
+    lee["presets"] = json!(["contributor"]);
+    let (status, added) = call(&app, "POST", "/api/members", &operator, Some(lee)).await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    for (issuer, cookie, action, kept) in [
+        ("desk", &desk, "assign", StatusCode::UNAUTHORIZED),
+        ("owner", &operator, "remove", StatusCode::NO_CONTENT),
+    ] {
+        let (status, issued) = call(
+            &app,
+            "POST",
+            "/api/members/lee/access-code",
+            cookie,
+            Some(binding(&workspace, issuer)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{issued}");
+        let mut change = binding(&workspace, "owner");
+        change["change"] = json!({"action": action, "id": "program", "member": "lee"});
+        let (status, changed) = call(
+            &app,
+            "POST",
+            "/api/workspace/roles",
+            &operator,
+            Some(change),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{changed}");
+        assert_eq!(
+            redeem_status(&app, issued["accessCode"]["code"].as_str().unwrap()).await,
+            kept
+        );
+    }
+    // So do the links a member made for others, once that member may no longer make them.
+    let (status, issued) = call(
+        &app,
+        "POST",
+        "/api/members/lee/access-code",
+        &desk,
+        Some(binding(&workspace, "desk")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let mut change = binding(&workspace, "owner");
+    change["role"] = json!("tester");
+    let (status, changed) = call(
+        &app,
+        "POST",
+        "/api/members/desk/role",
+        &operator,
+        Some(change),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(
+        redeem_status(&app, issued["accessCode"]["code"].as_str().unwrap()).await,
+        StatusCode::UNAUTHORIZED
+    );
     // Both addresses are told, once, in the member's language and without the other address.
     let outbox = std::sync::Arc::new(Outbox::default());
     let mailing = app.clone().layer(axum::Extension(
@@ -2651,6 +2720,16 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
         [(); 5].map(|()| limit.admit_password_reset_mail(&counted)),
         [true, true, true, false, false]
     );
+    let most = limit.settings().source_max_attempts;
+    let address = |n: u32| std::net::IpAddr::from([203, 0, 113, n as u8]);
+    let told = (0..most).filter(|n| {
+        assert_eq!(limit.check_everywhere(&counted), None);
+        limit
+            .record_failure_everywhere(address(*n), &counted)
+            .is_some()
+    });
+    assert_eq!(told.count(), 1);
+    assert!(limit.check_everywhere(&counted).is_some());
     tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
     assert_eq!(
         event_count(&pool, &workspace, "pat", "password_reset_requested").await,
@@ -3126,6 +3205,20 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
         assert!(refused <= LIMIT, "no limit after {refused} wrong passwords");
     }
     assert_eq!(refused, LIMIT, "the limit came early");
+    // Another address keeps its own attempts, up to the wider limit over all addresses.
+    let elsewhere = app
+        .clone()
+        .layer(axum::Extension(axum::extract::ConnectInfo(
+            std::net::SocketAddr::from(([203, 0, 113, 7], 40_000)),
+        )));
+    let (status, _, _) = signed_out(
+        &elsewhere,
+        "/api/sign-in/password",
+        None,
+        json!({"email": email, "password": password}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
 
     // Passkeys. A browser makes none for a bare IP address, so a server at one offers none.

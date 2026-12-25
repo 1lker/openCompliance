@@ -19,7 +19,7 @@ export type PastAccountsQuery = { month: string; q: string; onlyHigh: boolean; s
 export type AccountHistoryRecord = Omit<Schemas["SystemAccountHistory"], "access">;
 export type SystemAccountsPage = Omit<Schemas["SystemAccountPage"], "access">;
 
-const STATES = ["open", "blocked", "closed"] as const satisfies readonly SystemAccount["state"][];
+export const SYSTEM_ACCOUNT_STATES = ["open", "blocked", "unlisted", "closed"] as const satisfies readonly SystemAccount["state"][];
 const REACHES = ["high", "usual", "unknown"] as const satisfies readonly SystemAccount["reach"][];
 
 function isNullableText(value: unknown): boolean {
@@ -41,14 +41,14 @@ export function isSystemAccount(value: unknown): value is SystemAccount {
     && isPerson(value.person) && typeof value.severalPeople === "boolean"
     && Array.isArray(value.roles) && value.roles.every((role) => typeof role === "string")
     && isOneOf(REACHES, value.reach) && (value.mfa === null || typeof value.mfa === "boolean")
-    && isNullableTime(value.lastActivity) && isOneOf(STATES, value.state)
+    && isNullableTime(value.lastActivity) && isOneOf(SYSTEM_ACCOUNT_STATES, value.state)
     && isTimestamp(value.firstListedAt) && isTimestamp(value.lastListedAt) && isNullableTime(value.endedAt)
     && isNullableText(value.historyId);
 }
 
 export function isSystemSource(value: unknown): value is SystemAccountSource {
   return isRecord(value) && isNonBlankString(value.provider) && isNullableTime(value.readAt)
-    && typeof value.failed === "boolean";
+    && typeof value.failed === "boolean" && typeof value.membersUnnamed === "boolean";
 }
 
 function isSummary(value: unknown): value is SystemAccountSummary {
@@ -64,6 +64,7 @@ function isPastAccount(value: unknown): value is PastAccount {
     && isOneOf(REACHES, value.reach) && typeof value.blocked === "boolean" && isNullableTime(value.notBefore)
     && isTimestamp(value.firstReadAt) && isTimestamp(value.lastReadAt) && isNullableTime(value.changedBy)
     && isNullableTime(value.unreadSince)
+    && isNullableTime(value.unlistedSince) && isNullableTime(value.closedAt)
     && typeof value.current === "boolean";
 }
 
@@ -75,8 +76,12 @@ function isKnowledge(value: unknown): value is Schemas["SystemAccountKnowledge"]
   return isRecord(value) && isNonBlankString(value.provider) && isTimestamp(value.since);
 }
 
-function isUnread(value: unknown): value is Schemas["UnreadSystemAccounts"] {
+function isUncertain(value: unknown): value is Schemas["UncertainSystemAccounts"] {
   return isRecord(value) && isNonBlankString(value.provider) && isTimestamp(value.since) && isNonNegativeSafeInteger(value.accounts);
+}
+
+function isAddedAwsAccount(value: unknown): value is Schemas["AddedAwsAccount"] {
+  return isRecord(value) && isNonBlankString(value.id) && isTimestamp(value.since);
 }
 
 /** The body of a read under `/api/program/accounts`, once it is known to be this member's. */
@@ -116,13 +121,15 @@ export async function listPastAccounts(access: WorkspaceAccess, query: PastAccou
   if (query.onlyHigh) params.set("show", "high_access");
   if (query.system) params.set("provider", query.system);
   if (query.page > 1) params.set("page", String(query.page));
-  const { accounts, systems, gaps, unread, total, unfiltered, page, pageSize } = await readScoped(access, `/history?${params}`, signal);
+  const { accounts, systems, awsAccounts, gaps, unread, unlisted, total, unfiltered, page, pageSize } = await readScoped(access, `/history?${params}`, signal);
   if (!Array.isArray(accounts) || !accounts.every(isPastAccount) || !Array.isArray(systems) || !systems.every(isKnowledge)
-    || !Array.isArray(gaps) || !gaps.every(isGap) || !Array.isArray(unread) || !unread.every(isUnread) || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(unfiltered)
+    || !Array.isArray(awsAccounts) || !awsAccounts.every(isAddedAwsAccount)
+    || !Array.isArray(gaps) || !gaps.every(isGap) || !Array.isArray(unread) || !unread.every(isUncertain)
+    || !Array.isArray(unlisted) || !unlisted.every(isUncertain) || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(unfiltered)
     || !isNonNegativeSafeInteger(page) || !isNonNegativeSafeInteger(pageSize)) {
     throw new Error("Invalid past accounts page");
   }
-  return { accounts, systems, gaps, unread, total, unfiltered, page, pageSize };
+  return { accounts, systems, awsAccounts, gaps, unread, unlisted, total, unfiltered, page, pageSize };
 }
 
 /** Everything kept of one account, the latest first. `historyId` is any entry of it. */

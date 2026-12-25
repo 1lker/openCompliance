@@ -19,7 +19,7 @@ A Microsoft Entra administrator performs these steps once in the Microsoft Entra
 | Permission | Graph `v1.0` endpoints called | Why the connector needs it | Licence |
 | --- | --- | --- | --- |
 | `DeviceManagementManagedDevices.Read.All` | `GET /v1.0/deviceManagement/managedDevices` and `GET /v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState` | Reads managed device metadata, disk encryption status (`isEncrypted`), last sync time (`lastSyncDateTime`), owner type, OS/version, and per-device Windows Defender protection state (`malwareProtectionEnabled`, `realTimeProtectionEnabled`, `tamperProtectionEnabled`, `signatureUpdateOverdue`, `productStatus`, `lastReportedDateTime`). | Active standalone Microsoft Intune licence |
-| `DeviceManagementConfiguration.Read.All` | `GET /v1.0/deviceManagement/deviceCompliancePolicies`, `GET /v1.0/deviceManagement/deviceCompliancePolicies/{id}/deviceStatuses`, and `GET /v1.0/deviceManagement/deviceCompliancePolicies/{id}/deviceSettingStateSummaries` | Lists Intune device compliance policies and reads per-device compliance statuses and per-setting compliance summaries for operator-selected Windows anti-malware compliance policies. | Active standalone Microsoft Intune licence |
+| `DeviceManagementConfiguration.Read.All` | `GET /v1.0/deviceManagement/deviceCompliancePolicies`, `GET /v1.0/deviceManagement/deviceCompliancePolicies/{id}/deviceStatuses`, and `GET /v1.0/deviceManagement/deviceCompliancePolicies/{id}/deviceSettingStateSummaries` | Lists Intune device compliance policies and reads per-device compliance statuses and per-setting compliance summaries for operator-selected Windows anti-malware compliance policies. Also reads `GET /v1.0/deviceManagement/deviceCompliancePolicySettingStateSummaries` and, for the inactivity lock, firewall and antivirus settings, `/{id}/deviceComplianceSettingStates`, to show them for each device in **People > Devices**. A setting no compliance policy asks for reads as not reported. | Active standalone Microsoft Intune licence |
 
 > **Read-only permissions only:** Never grant `DeviceManagementManagedDevices.ReadWrite.All`, `DeviceManagementConfiguration.ReadWrite.All`, or any BitLocker/FileVault recovery-key permission (such as `BitlockerKey.Read.All`). The connector never writes to Intune and never collects recovery keys.
 
@@ -32,7 +32,7 @@ If a required permission is missing or lacks admin consent, Microsoft Graph retu
 
 ## Connect the server
 
-Place the client secret or certificate PEM in a server-side file readable only by the application container user (UID `10001`), mounted read-only outside the repository. The server reads the file on each run start, so rotating a secret or certificate file requires no restart. Client secrets, certificate private keys, client assertions, OAuth bearer tokens, and BitLocker/FileVault recovery keys are never stored in PostgreSQL, logged, returned in API responses, or written into receipts.
+Place the client secret or certificate PEM in a server-side file readable only by the application container user (UID `10001`), mounted read-only outside the repository. The server reads the file on each run start, so rotating a secret or certificate file requires no restart. Client secrets, certificate private keys, client assertions, and OAuth bearer tokens are never logged, returned in API responses, or written into receipts, and a secret or key read from a server file is never stored in PostgreSQL. BitLocker and FileVault recovery keys are never requested from Microsoft, so they are never stored either. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 | Setting | Value |
 | --- | --- |
@@ -57,7 +57,7 @@ Replace `deploy/compose/intune.yaml` with `deploy/compose/intune-certificate.yam
 
 - **Read connection:** `GET /api/connectors/intune` returns configuration status, tenant and client IDs, credential type (`client_secret` or `client_certificate`), health state, per-permission grant status from the latest run, current operator parameters, and the latest run's four assessments without calling Microsoft Graph.
 - **Run now:** `POST /api/connectors/intune/runs` starts an on-demand collection run (`202 Accepted`). Only one run per workspace can hold the lease at a time (`409 intune_run_in_progress`).
-- **Schedule:** No scheduled run executes until an operator enables the schedule (`POST /api/connectors/intune/schedule`, interval `1` to `168` hours).
+- **Schedule:** Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables the schedule (`POST /api/connectors/intune/schedule`, interval `1` to `168` hours).
 - **Disconnect:** Disconnecting Microsoft Intune in the connector inventory (`POST /api/connectors/inventory/intune/disconnect`) immediately refuses manual runs (`409 connector_disconnected`), stops scheduled runs, refuses enabling the schedule, and discards any in-flight run before recording while preserving earlier checks and receipts.
 
 ## Configure operator test settings
@@ -148,7 +148,7 @@ Official Microsoft Learn references (re-verified on 2026-12-08):
 - [windowsProtectionState resource type](https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-windowsprotectionstate?view=graph-rest-1.0)
 - [windowsDefenderProductStatus enum](https://learn.microsoft.com/en-us/graph/api/resources/intune-devices-windowsdefenderproductstatus?view=graph-rest-1.0)
 - [Get windowsProtectionState](https://learn.microsoft.com/en-us/graph/api/intune-devices-windowsprotectionstate-get?view=graph-rest-1.0)
-- [Prevent changes to security settings with tamper protection](https://learn.microsoft.com/en-us/defender-endpoint/prevent-changes-to-security-settings-with-tamper-protection)
+- [Prevent changes to security settings with tamper protection](https://learn.microsoft.com/en-us/defender-endpoint/tamper-protection-overview)
 - [Intune device compliance overview](https://learn.microsoft.com/en-us/intune/device-security/compliance/overview)
 - [Microsoft Graph permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference)
 - [Microsoft Graph error responses and resource types](https://learn.microsoft.com/en-us/graph/errors)

@@ -21,20 +21,30 @@ A person's side panel has **Open full record**: what they still owe, and their a
 - **Whose it is.** An account belongs to a person by the workspace member it is linked to or by its email. When it matches nobody, or more than one person, the page says so and does not guess.
 - **What a system does not say.** A second factor or a role that a system does not report shows as unknown. **High access** appears only for roles whose reach the system itself documents, never because of a name such as "admin".
 - **Person left** marks an account that is still open for someone who left.
-- **Access ended** lists accounts the system reports as blocked, and accounts a complete read no longer finds. The date is that of the first read that saw it, so access may have ended up to a day earlier. A failed read never closes an account.
+- **Access ended** lists accounts the system reports as blocked, and accounts a complete read no longer finds, unless the list cannot show every role (**No longer listed**, below). The date is that of the first read that saw it, so access may have ended up to a day earlier. A failed read never closes an account.
 
-An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person.
+**Google Cloud and Azure** list the people who hold a role there, with the access the connectors already have:
+
+- **Google Cloud** reads the allow policies of the connected projects and, when an organization is connected, of the organization and the folders above them. It does not read roles granted on one resource, such as a bucket. When you connect single projects, roles granted on a folder or the organization above them are not read either. Neither are projects and folders you [left out](connectors/google-cloud-setup.md#leave-out-projects-or-folders). A group or domain is one line, such as `group:platform@example.com`, because the policy does not name its members. Somebody who signs in through a workforce pool is listed with the pool, such as `staff/jo`. A role with a condition is listed even when its condition has expired. Access that is open to everyone (`allUsers` or `allAuthenticatedUsers`) is no account and is not listed.
+- **Azure** reads the role assignments of the connected subscriptions, also those on a resource group or one resource. Roles that are only eligible in Privileged Identity Management are not read. When Microsoft Entra ID is connected for the same tenant, a group's members are listed one by one. Otherwise the group is one line with its object ID, and so is a group of another directory, such as a reseller's administrators. Names come from Microsoft Graph with the `User.Read.All` permission of the Azure connector; without it the list cannot be read.
+- **MFA** is unknown for both. For Azure it is taken from the same account in Microsoft Entra ID when that is connected and was read less than seven days ago.
+- **No longer listed** marks an account that is missing from a list that cannot show every role: it names a group whose members are unknown, it reads single Google Cloud projects without the folders and organization above them, or projects or folders were left out of the organization. The person may still have access, so the account stays with the open ones and does not count under **Access ended**. Check it in the system itself. When no open account of a person is known but such a group exists, their full record says that the group may give access.
+
+Service accounts and app registrations are not listed. When nobody else holds a role, the list of that system is empty, and an access review of that system alone does not start.
+
+An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, one that shows as **No longer listed** until a later read shows that its access ended, and longer while a legal hold covers the person. When somebody else has the same email address, only accounts known to have closed before that person's first day go. The others stay, and the privacy request lists them under **Accounts kept** so that you can decide.
 
 ### Who had access in a past month
 
 To see who was an administrator in May, choose that month instead of **Now**, and **High access**. The list shows what each system said about its accounts then. An account whose roles, name or login changed in the month has one entry for each, under the name it had then. **History** in an account's side panel shows all its entries.
 
-- **From when on.** The history starts with the last complete read before the update that added it. No earlier month can be chosen, and a system connected later is known from its own first read.
+- **From when on.** The history starts with the last complete read before the update that added it. No earlier month can be chosen, and a system connected later is known from its own first read. So is an AWS account added to the connection later, and the page names it with that date.
+- **Whose account.** An email address can pass to somebody else. An account is shown as the person's who worked here when it was seen, by their first and last day in **People**. When that fits several people, or a first day is not recorded, the page says that several people match.
 - **What a date means.** The systems are read once a day, so a change lies between two reads, and the panel gives both. An entry says what the reads found, not what was true between them.
-- **Missing reads.** When a system was not read for more than 36 hours, the page names the system and the dates. A month begins with what the last read before it found. Accounts that a system's reads no longer cover, such as those of an AWS account taken out of the connection, are named as not read any more, never as closed.
+- **Missing reads.** When a system was not read for more than 36 hours, the page names the system and the dates. A month begins with what the last read before it found. Accounts that a system's reads no longer cover, such as those of an AWS account taken out of the connection, are named as not read any more, never as closed. An account that shows as **No longer listed** is named too, until a later read shows that its access ended.
 - **After a new connection.** What an earlier connection read stays in the history, also when the system is no longer connected.
 - **How long.** An entry is kept for three years after the last read that found it. An open legal hold on people's records keeps all of them.
-- **Erased people.** Their name, login and roles go from every earlier entry of their accounts at once, also under an older name, and from the present one when the account changes or goes from the list. How far the access reached and when stays, as **Erased person**, so the count of people with high access in a month still holds.
+- **Erased people.** Their name, login and roles go from every earlier entry of their accounts at once, also under an older or a newer name, up to an entry that is or may be somebody else's, and from the present one when the account changes or goes from the list. How far the access reached and when stays, as **Erased person**, so the count of people with high access in a month still holds.
 
 Months are counted in UTC, and a person's name is the one in People today.
 
@@ -42,9 +52,9 @@ Months are counted in UTC, and a person's name is the one in People today.
 
 **New hires** gives everyone who starts one checklist. People who already worked for you when the source was first read are not listed. Use **Add new hire** for someone your source does not list.
 
-Four steps are read from your records: policies acknowledged, trainings completed, background screening, and a device that meets your security settings. Under **Onboarding steps** you choose which of them are tracked and add your own, each with an owner and a due date counted from the start date. The owner finds an open step in **My work**. Nobody marks their own step done.
+Four steps are read from your records: policies acknowledged, trainings completed, background screening, and a device with an encrypted disk. Under **Onboarding steps** you choose which of them are tracked and add your own, each with an owner and a due date counted from the start date. The owner finds an open step in **My work**. Nobody marks their own step done.
 
-**Not a new hire** takes someone off the list, with a reason. **Export CSV** downloads the list.
+**Not a new hire** takes someone off the list, with a reason. **Download CSV** saves the list.
 
 ## Record that someone left
 

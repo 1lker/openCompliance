@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Revizyonun tamamını göster",
+    "showFullNumbered": "{{number}}. revizyonun tamamını göster",
     "changedFields": "Değişen alanlar",
     "was": "Önce",
     "now": "Şimdi",
@@ -122,6 +123,13 @@
     "trust_center_document": {
       "published": "Yayımlandı",
       "withdrawn": "Yayından kaldırıldı"
+    },
+    "trust_center_policy": {
+      "not_public": "Yayımlanmadı",
+      "public": "Yayımlandı",
+      "waiting_for_revision": "Güncelleme bekliyor",
+      "not_in_force": "Artık yürürlükte değil",
+      "page_hidden": "Yayımlandı, sayfa gizli"
     },
     "trust_center_domain": {
       "unverified": "Doğrulanmadı",
@@ -528,7 +536,7 @@
     "sheetPicker": "Sayfa",
     "sheetOf": "{{name}} sayfası, 1 / {{total}}",
     "noText": "Metin yok",
-    "textOnlyWord": "Yalnızca metin. Üst ve alt bilgiler, dipnotlar, yorumlar, düzen ve görseller indirilen dosyada.",
+    "textOnlyWord": "Yalnızca metin. Üst ve alt bilgi, dipnot, yorum, düzen ve görseller için indirin.",
     "textOnlySlides": "Yalnızca metin. Konuşmacı notları, düzen ve görseller indirilen dosyada.",
     "startOnly": "Bu dosyanın yalnızca başı gösteriliyor. Kalanı için dosyayı indirin.",
     "tooLarge": "Bu dosya burada önizlenemeyecek kadar büyük. Açmak için indirin.",

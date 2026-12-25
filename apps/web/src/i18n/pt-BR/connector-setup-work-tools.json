@@ -14,7 +14,7 @@
     "save": "No GitHub, confira as permissões somente leitura e escolha Create GitHub App. De volta aqui, escolha “Salvar na conexão”.",
     "install": "Escolha “Instalar o aplicativo”. No GitHub, selecione sua organização ou conta pessoal, escolha Only select repositories, selecione os repositórios no escopo em Select repositories e escolha Install.",
     "connect": "O GitHub traz você de volta para cá. Uma única instalação se conecta automaticamente. Se for solicitado, escolha “Já instalei, conectar”. Se houver várias instalações, escolha “{{button}}” e informe o ID da instalação deste espaço de trabalho.",
-    "enterprise": "GitHub Enterprise com endereço próprio: crie o App lá manualmente, como o guia descreve. Depois escolha “{{button}}” e informe o ID do App, o ID da instalação, a chave privada e o endereço do GitHub."
+    "enterprise": "GitHub Enterprise com endereço próprio: crie o App lá manualmente, como o guia descreve. Depois escolha “{{button}}” e informe o ID do App, o ID da instalação e a chave privada e, em GitHub Enterprise, o endereço do GitHub."
   },
   "gitlab": {
     "plan": "No GitLab.com, tokens de grupo e de projeto exigem Premium ou Ultimate. As avaliações gratuitas permitem um token de projeto e nenhum token de grupo. No GitLab.com Free, use um usuário dedicado: avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. O Free não inclui regras nem configurações de aprovação de projetos.",
@@ -116,7 +116,7 @@
     "create": "Crie uma ClusterRole que conceda apenas list em namespaces, pods, NetworkPolicies e ClusterRoleBindings.",
     "permissions": "Conceda-a em todos os namespaces com uma ClusterRoleBinding. O conector não lê mais nada, portanto não é preciso acesso a Secrets, ConfigMaps ou logs.",
     "slug": "Da entrada de cluster confiável do kubeconfig, pegue o endereço HTTPS do servidor e o certificado CA em PEM. Decodifique certificate-authority-data de base64 se estiver incorporado.",
-    "connect": "Execute kubectl -n NAMESPACE create token NAME para a conta. Escolha “Conectar Kubernetes” e informe o servidor, a CA e o token. Substitua o token antes que expire."
+    "connect": "Execute kubectl -n NAMESPACE create token NAME --duration=720h para a conta. Escolha “Conectar Kubernetes” e informe o servidor, a CA e o token. O cluster pode dar ao token uma validade menor. Substitua o token antes que expire."
   },
   "sentry": {
     "role": "Você precisa da função Manager ou Owner na organização do Sentry para criar uma integração interna.",

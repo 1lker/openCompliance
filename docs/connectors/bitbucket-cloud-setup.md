@@ -17,7 +17,7 @@ Connected looks like this: the **Bitbucket Cloud** row on **Connectors** reads *
 
 ## Deployment settings and authentication (scoped API token only)
 
-Atlassian ended app password creation on 9 September 2025 and app passwords were permanently removed on 28 July 2026. Open Compliance **does not support app passwords** and never accepts a raw `apiToken` in browser or JSON `connect` request bodies. Because Bitbucket Cloud has no native service-account object for user-based API tokens, create a dedicated Atlassian user account, open **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**, give the token a name and mandatory **expiry date**, choose **Bitbucket** as the app, select only the three scopes below, place the token in an operator-managed regular file on the server, and configure:
+Atlassian ended app password creation on 9 September 2025 and app passwords were permanently removed on 28 July 2026. Open Compliance **does not support app passwords** and never takes the token in the JSON `connect` request: it uses the one saved in the form above or the server file below. Because Bitbucket Cloud has no native service-account object for user-based API tokens, create a dedicated Atlassian user account. For server configuration instead of the form, open **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**, give the token a name and mandatory **expiry date**, choose **Bitbucket** as the app, select only the three scopes below, place the token in an operator-managed regular file on the server, and configure:
 
 | Setting | Purpose |
 | --- | --- |
@@ -34,7 +34,7 @@ Never grant `admin:repository:bitbucket` or any repository or workspace write sc
 | Scope (legacy name) | Access | Used by |
 | --- | --- | --- |
 | `read:pullrequest:bitbucket` (`pullrequest`) | Read + PR comments (GET only) | Merged pull requests, participants, and activity logs (`bitbucket-merged-pr-approved`, using `pagelen=50` on pull request and activity endpoints). Atlassian's `read:pullrequest:bitbucket` scope also permits commenting on pull requests; Open Compliance issues `GET` requests only |
-| `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), and effective repository permissions (`/permissions/repositories`, legacy OAuth `account`) (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
+| `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), whether the production branch exists (`/refs/branches`), and effective repository permissions (`/permissions/repositories`, legacy OAuth `account`) (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
 | `read:workspace:bitbucket` (`account`) | Read-only | Workspace verification, workspace members (batched `q=user.email IN (...)` with `fields=+values.user.email`), and workspace permissions (`/permissions`) (`bitbucket-workspace-admins-approved`, `bitbucket-accounts-linked-to-current-people`, `bitbucket-members-2fa`) |
 
 ## Workspace administrator role, manual evidence, and limits

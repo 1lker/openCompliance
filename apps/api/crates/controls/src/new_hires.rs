@@ -13,8 +13,7 @@
 //!   training tool lists for them;
 //! - background screening: the newest screening import has theirs completed on a day, with an
 //!   outcome the screening test's settings accept;
-//! - device: a device assigned to them meets the settings its device manager reports, and none of
-//!   theirs fails them.
+//! - device: a device assigned to them has its disk encrypted, and none of theirs does not.
 //!
 //! Each is tracked once the workspace has the record it reads, unless the workspace says
 //! otherwise. The team adds its own steps, with an owner and a due date counted from the start
@@ -55,10 +54,7 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
 use open_compliance_connectors::hr_roster;
-use open_compliance_core::{
-    attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
-};
+use open_compliance_core::register_csv_export::{CsvSeparator, RegisterCsv};
 use open_compliance_hr::people_joins::{
     parser::{ScreeningRecord, ScreeningStatus},
     rules::{
@@ -603,6 +599,10 @@ pub struct NewHireExportQuery {
     pub from: Option<NaiveDate>,
     /// People who started on or before this day.
     pub to: Option<NaiveDate>,
+    /// What stands between the cells: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -733,12 +733,42 @@ fn left_between_sql(known: &str, start: &str) -> String {
 
 /// SQL: the first day of `person`: the one their source gives, else a day recorded here that is
 /// known. Null when neither is.
-pub(crate) fn known_start_sql(person: &str) -> String {
+pub fn known_start_sql(person: &str) -> String {
     format!(
         "COALESCE({person}.source_start_on,
                   CASE WHEN {person}.joined_on_known THEN {person}.joined_on END)"
     )
 }
+
+/// SQL: the first day of the person `person`, where one is known. Somebody who came back was here
+/// before the first time they left.
+pub fn first_day_sql(person: &str) -> String {
+    let known = known_start_sql(person);
+    format!(
+        "(CASE WHEN {known} IS NOT NULL THEN LEAST({known}, (
+             SELECT min(departure.left_on) FROM policy_directory_person_departures departure
+             WHERE (departure.workspace_id, departure.person_id) = ({person}.workspace_id, {person}.id)
+               AND departure.undone_at IS NULL)) END)"
+    )
+}
+
+/// SQL: whether an account of an address that `person`, who left, shares with `other` is known to have
+/// been over before `other` came: it `began` by the last day of `person` and `ended` before the first
+/// day of `other` (dates). Whatever is not known leaves it in doubt, and so does a legal hold on `other`.
+pub fn before_other_came_sql(began: &str, ended: &str) -> String {
+    let first_day = first_day_sql("other");
+    format!(
+        "(COALESCE({began} <= person.left_on AND {ended} < {first_day}, false) AND {NOT_HELD_OTHER})"
+    )
+}
+
+/// SQL: whether no open legal hold covers `other`.
+pub const NOT_HELD_OTHER: &str = "NOT EXISTS (
+         SELECT 1 FROM evidence_legal_holds hold
+         WHERE hold.workspace_id = other.workspace_id AND hold.evidence_class = 'people_records'
+           AND hold.released_at IS NULL
+           AND (hold.record_id IS NULL
+                OR hold.record_id IN ('person:' || other.id, 'member:' || other.member_id)))";
 
 /// SQL: new hires of workspace `$1`, dismissed ones too.
 fn hire_select() -> String {
@@ -1884,10 +1914,17 @@ async fn device_evidence(
             .chars()
             .take(DETAIL_MAX)
             .collect();
+        // A laptop is set up once its disk is encrypted. The other settings the register shows are
+        // not part of this step, so a manager that starts to report one reopens nothing.
+        let standing = match device.disk_encrypted {
+            Some(false) => DeviceStanding::Attention,
+            Some(true) if device.source_complete => DeviceStanding::Meets,
+            _ => DeviceStanding::NotReported,
+        };
         by_person
             .entry(person)
             .or_default()
-            .push((device.standing, detail, *read_on));
+            .push((standing, detail, *read_on));
     }
     Ok(DeviceEvidence {
         connected: !sources.is_empty(),
@@ -3878,12 +3915,10 @@ fn evidence_text(step: &NewHireStep) -> String {
 
 /// The new hires of a period as CSV, one row per person and step (one row with no step for a
 /// person without any).
-fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
-    let mut out = CSV_BOM.as_bytes().to_vec();
-    let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    write_row(
-        &mut out,
-        [
+fn render_csv(records: &[NewHireRecord], separator: CsvSeparator) -> Vec<u8> {
+    let mut file = RegisterCsv::new(
+        separator,
+        &[
             "New hire",
             "Email",
             "Department",
@@ -3897,9 +3932,7 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
             "Evidence",
             "Owner",
         ],
-        CRLF,
-    )
-    .map_err(fail)?;
+    );
     for record in records {
         let person = [
             record.person.display_name.clone(),
@@ -3915,7 +3948,7 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
         if record.steps.is_empty() {
             let mut row = person.to_vec();
             row.extend(["No step applies", "", "", "", "", ""].map(str::to_owned));
-            write_row(&mut out, &row, CRLF).map_err(fail)?;
+            file.row(&row);
         }
         for step in &record.steps {
             let mut row = person.to_vec();
@@ -3929,13 +3962,13 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
                 evidence_text(step),
                 step.owner
                     .as_ref()
-                    .map(|owner| owner.display_name.clone())
+                    .map(|owner| owner.name_or_not_set().to_owned())
                     .unwrap_or_default(),
             ]);
-            write_row(&mut out, &row, CRLF).map_err(fail)?;
+            file.row(&row);
         }
     }
-    Ok(out)
+    file.into_bytes()
 }
 
 #[utoipa::path(
@@ -3970,6 +4003,6 @@ pub async fn export(
     Ok(open_compliance_core::attachment::response(
         "text/csv; charset=utf-8",
         &name,
-        render_csv(&records)?,
+        render_csv(&records, query.separator),
     ))
 }

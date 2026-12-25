@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Mostrar revisão completa",
+    "showFullNumbered": "Mostrar revisão completa {{number}}",
     "changedFields": "Campos alterados",
     "was": "Antes",
     "now": "Agora",
@@ -123,6 +124,13 @@
     "trust_center_document": {
       "published": "Publicado",
       "withdrawn": "Retirado"
+    },
+    "trust_center_policy": {
+      "not_public": "Não publicada",
+      "public": "Publicada",
+      "waiting_for_revision": "Atualização pendente",
+      "not_in_force": "Não está mais em vigor",
+      "page_hidden": "Publicada, página oculta"
     },
     "trust_center_domain": {
       "unverified": "Não verificado",
@@ -529,7 +537,7 @@
     "sheetPicker": "Planilha",
     "sheetOf": "Planilha {{name}}, 1 de {{total}}",
     "noText": "Sem texto",
-    "textOnlyWord": "Somente texto. Cabeçalhos, rodapés, notas de rodapé, comentários, layout e imagens estão no arquivo baixado.",
+    "textOnlyWord": "Só texto. Cabeçalhos, rodapés, notas, comentários, layout e imagens: baixe o arquivo.",
     "textOnlySlides": "Somente texto. Anotações do apresentador, layout e imagens estão no arquivo baixado.",
     "startOnly": "Só o início deste arquivo é mostrado. Baixe-o para ler o restante.",
     "tooLarge": "Este arquivo é grande demais para a pré-visualização. Baixe-o para abri-lo.",

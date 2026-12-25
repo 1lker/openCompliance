@@ -12,10 +12,11 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { useTranslation } from "react-i18next";
+import { goToSection } from "../ui/layout/OutcomePanel";
 import { RecordNavigation, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { documentSearch } from "../evidence-documents/route";
@@ -39,6 +40,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  SettingRows,
   TightStack,
   type FactItem,
 } from "../ui/layout";
@@ -52,13 +54,14 @@ import { meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES } from "../workspac
 import { isHttpsLink, vendorMark } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { FindingRemediation } from "./FindingRemediation";
-import { catalogQuery, vendorKeys } from "./queries";
+import { catalogQuery, vendorKeys, vendorSectionQuery } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, vendorRecordHref, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
   listVendors,
   changeVendor,
   dataSharedLabels,
+  lacksDetails,
   decisionLabels,
   dispositionLabels,
   processingRoleLabels,
@@ -80,7 +83,7 @@ import { RecordNotFound } from "../ui/states";
 import { TransferAssessments } from "./TransferAssessments";
 import { sectionNames, type SectionName } from "./sections";
 import { VendorOutcome } from "./VendorOutcome";
-import { VendorSection } from "./VendorSection";
+import { VendorSection, vendorSectionHeadingId } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
 import { documentName } from "../shared/documentName";
@@ -105,6 +108,7 @@ export function primaryTask(
   { canManage, canApprove }: VendorCapabilities = { canManage: true, canApprove: true },
 ): VendorTask | null {
   if (vendor.status === "ended") return null;
+  if (lacksDetails(vendor)) return canManage ? "edit" : null;
   if (canManage) {
     if (!vendor.tier) return "tier";
     if (awaitsFirstReview(vendor)) return "review";
@@ -118,6 +122,7 @@ export function primaryTask(
 
 /** Button labels of the tasks that have one; a typed constant, so a label read by its key is never empty. */
 export const primaryLabels = {
+  get edit() { return translate("addDetails"); },
   get approve() { return translate("approve"); },
   get use() { return translate("markInUse"); },
   get review() { return translate("recordReview"); },
@@ -166,8 +171,8 @@ function vendorDetailItems(
   if (vendor.status === "ended") return [];
   const recordsReview = vendor.tier && (primary !== "review" || startsAtQuestionnaire);
   return [
-    { label: translate("editDetails"), onClick: () => run("edit") },
-    ...(primary !== "tier" ? [{ label: tierTaskLabel(vendor, tiering), onClick: () => run("tier") }] : []),
+    ...(primary !== "edit" ? [{ label: translate("editDetails"), onClick: () => run("edit") }] : []),
+    ...(primary !== "tier" && !lacksDetails(vendor) ? [{ label: tierTaskLabel(vendor, tiering), onClick: () => run("tier") }] : []),
     { label: translate("assessRisk"), onClick: () => run("risk") },
     ...(recordsReview ? [{ label: translate("recordReview"), onClick: () => run("review") }] : []),
   ];
@@ -179,7 +184,7 @@ function vendorTransitions(vendor: Vendor, { canApprove, canManage }: VendorCapa
   });
   if (vendor.status === "ended") return canManage ? [transition("reopen", translate("reopenVendor"))] : [];
   return [
-    ...(canApprove && vendor.status === "proposed" && (vendor.tier || !canManage)
+    ...(canApprove && vendor.status === "proposed" && !lacksDetails(vendor) && (vendor.tier || !canManage)
       ? [transition("approve", primaryLabels.approve)] : []),
     ...(canManage && vendor.tier && vendor.status === "approved" ? [transition("use", primaryLabels.use)] : []),
     ...(canManage ? [transition("offboard", translate("offboard"), "destructive")] : []),
@@ -427,7 +432,7 @@ export function VendorRecord({
         </>
       )}
       {tab === "details" && (
-        <Details onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
+        <Details key={vendor.id} onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
           onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
       )}
       {tab === "signals" && (
@@ -463,18 +468,18 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewI
   if (detail.reviews.length === 0) {
     const ended = detail.vendor.status === "ended";
     const description = ended
-      ? tVendor("endedWithoutReviews")
+      ? undefined
       : detail.vendor.tier
-        ? startsAtQuestionnaire
-          ? tVendor("reviewHint")
-          : tVendor("reviewDescription")
+        ? startsAtQuestionnaire ? tVendor("reviewHint") : undefined
         : canManage
-          ? tVendor(applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierRequiredHint" : "tierScopeHint")
+          // The panel above already says what is missing.
+          ? lacksDetails(detail.vendor) ? undefined
+            : tVendor(applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")
           : tVendor("noTierAnswers");
     const action = !canManage || ended
       ? undefined
       : !detail.vendor.tier
-        ? (primary === "tier" ? undefined : <Button label={tierTaskLabel(detail.vendor, detail.tiering)} variant="secondary" onClick={onRecord} />)
+        ? (primary === "tier" || lacksDetails(detail.vendor) ? undefined : <Button label={tierTaskLabel(detail.vendor, detail.tiering)} variant="secondary" onClick={onRecord} />)
         : primary === "review" && !startsAtQuestionnaire
           ? undefined
           : <Button label={tVendor("recordReview")} variant="secondary" onClick={onRecord} />;
@@ -666,14 +671,15 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
   // A reason recorded while there was no agreement stays on the record after one is given.
   const agreementOnRecord = vendor.dpaReference && vendor.dpaSignedOn
     ? <>{vendor.dpaReference}{tVendor("signedDate")} <DateText value={vendor.dpaSignedOn} /></>
-    : vendor.dpaUrl ? tVendor("linkedBelow") : null;
+    : vendor.dpaUrl && isHttpsLink(vendor.dpaUrl)
+      ? <TextLink href={vendor.dpaUrl} isExternalLink>{tVendor("openAgreement")}</TextLink> : null;
   const agreement = agreementOnRecord
     ? vendor.dpaExemptionReason ? <>{agreementOnRecord}{tVendor("previousReason")} {vendor.dpaExemptionReason}</> : agreementOnRecord
     : vendor.dpaExemptionReason ? tVendor("noneReason", { reason: vendor.dpaExemptionReason }) : tVendor("noAgreementRecorded");
   const serviceItems: FactItem[] = [
-    { label: tVendor("dataShared"), value: dataSharedLabels[vendor.dataShared] },
-    { label: tVendor("processingRole"), value: processingRoleLabels[vendor.processingRole] },
-    { label: tVendor("country"), value: vendor.country },
+    { label: tVendor("dataShared"), value: vendor.dataShared ? dataSharedLabels[vendor.dataShared] : tVendor("notRecorded") },
+    { label: tVendor("processingRole"), value: vendor.processingRole ? processingRoleLabels[vendor.processingRole] : tVendor("notRecorded") },
+    { label: tVendor("country"), value: vendor.country ?? tVendor("notRecorded") },
     { label: tVendor("legalEntity"), value: vendor.legalEntity ?? tVendor("notRecorded") },
   ];
   const agreementItems: FactItem[] = [
@@ -705,6 +711,40 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       }]
       : []),
   ];
+  const keepsSections = reachesSection(access, "manageVendors");
+  const sectionReads = useQueries({
+    queries: sectionNames.map((section) => ({ ...vendorSectionQuery(access, vendor.id, section), enabled: keepsSections })),
+  });
+  // The section whose form or question is open, and whether it was a row then. It stays where it is until that closes,
+  // so a colleague's change that arrives meanwhile cannot take the form down with what was typed.
+  const [held, setHeld] = useState<{ section: SectionName; isRow: boolean; isOpen: boolean }>();
+  // A section with nothing in it is one row of a single list; the one the address names keeps its place and heading.
+  const isWithoutRecords = (section: SectionName) => {
+    const read = sectionReads[sectionNames.indexOf(section)];
+    return section !== linkedSection && !read?.isError && read?.data?.items.length === 0;
+  };
+  const isEmptySection = (section: SectionName) =>
+    held?.isOpen && held.section === section ? held.isRow : isWithoutRecords(section);
+  const vendorRecords = (section: SectionName, isRow: boolean) => (
+    <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access} isRow={isRow}
+      isLinked={section === linkedSection} onAccessChange={onAccessChange}
+      onOpenChange={(isOpen) => setHeld(isOpen ? { section, isRow, isOpen } : (last) => last && { ...last, isOpen })} />
+  );
+  const emptySections = keepsSections ? sectionNames.filter(isEmptySection) : [];
+  const emptyHeadingId = useId();
+  // Once closed, a section with its first record moves up the page, and one without its last moves back. The button that
+  // had the focus goes with the old place, so the focus follows to the new one.
+  const closed = held && !held.isOpen ? held : undefined;
+  const movedTo = !closed || isWithoutRecords(closed.section) === closed.isRow ? undefined
+    : closed.isRow ? vendorSectionHeadingId(vendor.id, closed.section) : emptyHeadingId;
+  useEffect(() => {
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => {
+      if (movedTo) goToSection(movedTo);
+      setHeld(undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [closed, movedTo]);
   // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
   // its agreements, services, subprocessors and stakeholders, how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
@@ -731,10 +771,7 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       <Region title={tVendor("approvalAndContracts")}>
         <Facts placement="pane" aria-label={tVendor("approvalAndContracts")} items={agreementItems} />
       </Region>
-      {reachesSection(access, "manageVendors") && sectionNames.map((section) => (
-        <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access}
-          isLinked={section === linkedSection} onAccessChange={onAccessChange} />
-      ))}
+      {keepsSections && sectionNames.filter((section) => !isEmptySection(section)).map((section) => vendorRecords(section, false))}
       {answers.length > 0 && (
         <Region title={tVendor("tierAnswers")}>
           <Facts placement="stack" aria-label={tVendor("tierAnswers")} items={answers} />
@@ -742,6 +779,11 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       )}
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
+      {emptySections.length > 0 && (
+        <Region title={tVendor("notRecordedYet")} headingId={emptyHeadingId} isFocusTarget>
+          <SettingRows aria-label={tVendor("notRecordedYet")}>{emptySections.map((section) => vendorRecords(section, true))}</SettingRows>
+        </Region>
+      )}
     </>
   );
 }

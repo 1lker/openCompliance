@@ -65,7 +65,11 @@
 //!     after their `google_admin_accounts` (`PR.2`) writes
 //!   - `PR.15`: `okta_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
-//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`
+//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`. Erasing the
+//!     details of an entry first takes `hibob-erasure:` (below).
+//!   - `hibob-erasure:` || ws, an advisory lock: taken before HiBob's `hr_rosters` row (`PR.3`),
+//!     by a run after `L3(S, PR)` and by a deletion of that roster, so a run being recorded never
+//!     writes erased details back
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -108,7 +112,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     control_register::policies::audience::ROSTER_REF_PATTERN,
     errors::{conflict, database_unavailable, invalid, not_found},
-    evidence_store::EvidenceStore,
+    evidence_store::{EvidenceStore, queue_removals},
     limits::TEXT_MAX,
     people::{PersonRef, person_sql},
     valid_id,
@@ -213,7 +217,10 @@ impl From<TombstoneRow> for RetentionTombstone {
 }
 
 use super::types::RetentionBlocker;
-use crate::system_accounts::{PERSON_ACCOUNT as SYSTEM_ACCOUNT, history as system_account_history};
+use crate::new_hires::{NOT_HELD_OTHER, before_other_came_sql};
+use crate::system_accounts::{
+    PERSON_ACCOUNT as SYSTEM_ACCOUNT, history as system_account_history, of_other,
+};
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
     match class {
@@ -1784,8 +1791,12 @@ struct MemberRequestRow {
 
 /// SQL: whether `account`, a row of `people_source_accounts`, is an account of `person`, a row of
 /// `policy_directory_people`: the entry names it, or has its email while neither the entry names another
-/// account of the provider nor anybody else in People has the account or the email.
-const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
+/// account of the provider nor anybody else in People has the account or may have used it under the email.
+fn person_account() -> String {
+    // An account made after an earlier holder of the address left was never theirs.
+    let before_other_came = before_other_came_sql("account.created_on", "account.state_since");
+    format!(
+        "account.workspace_id = person.workspace_id
     AND (person.external_ref = account.provider || ':' || account.account_id
          OR (split_part(COALESCE(person.external_ref, ''), ':', 1) <> account.provider
              AND lower(btrim(person.email)) = lower(btrim(account.email))
@@ -1793,7 +1804,76 @@ const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
                  SELECT 1 FROM policy_directory_people other
                  WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                    AND (other.external_ref = account.provider || ':' || account.account_id
-                        OR lower(btrim(other.email)) = lower(btrim(account.email))))))";
+                        OR (lower(btrim(other.email)) = lower(btrim(account.email))
+                            AND NOT (account.state IN ('deleted', 'suspended') AND {before_other_came})
+                            AND NOT COALESCE(NOT other.active AND other.left_on < account.created_on
+                                             AND {NOT_HELD_OTHER}, false))))))"
+    )
+}
+
+/// The accounts that share the address of a person about to be erased with somebody else and are not
+/// known to be only one of theirs, by number in `system_accounts` and in its history, and by provider
+/// and ID in the people source. An account they once had under another name counts as well, unless that
+/// name is somebody else's in People. A system says when it first listed an account to us, not when the
+/// account was made, so that rules nothing out. Those the erasure takes are still in it; what is left of
+/// them afterwards was kept.
+pub(crate) async fn shared_accounts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    record_id: &str,
+) -> Result<Value, sqlx::Error> {
+    let others = SYSTEM_ACCOUNT.replace("person.", "other.");
+    // The accounts that are or once were the person's come first, so that only those are compared with
+    // everybody else in People.
+    let shared = |table: &str| {
+        format!(
+            "WITH account AS MATERIALIZED (
+                 SELECT account.*, person.id AS person_id, {SYSTEM_ACCOUNT} AS has_address
+                 FROM person JOIN {table} account ON account.workspace_id = $1
+                 WHERE {SYSTEM_ACCOUNT}
+                    OR (account.provider, account.account_key) IN (SELECT provider, account_key FROM own))
+             SELECT jsonb_agg(account.id) FROM account
+             CROSS JOIN LATERAL (
+                 SELECT count(*) AS found,
+                        count(*) FILTER (WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE) AS unlinked
+                 FROM policy_directory_people other
+                 WHERE other.workspace_id = $1 AND other.id <> account.person_id AND {others}) AS other
+             WHERE account.has_address AND other.unlinked > 0
+                OR other.found = 0
+                   AND (account.provider, account.account_key) IN (SELECT provider, account_key FROM own)"
+        )
+    };
+    let (listed, past) = (shared("system_accounts"), shared("system_account_history"));
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH person AS (
+             SELECT * FROM policy_directory_people
+             WHERE workspace_id = $1 AND $2 IN ('person:' || id, 'member:' || member_id)),
+         own AS MATERIALIZED (
+             SELECT DISTINCT account.provider, account.account_key
+             FROM person JOIN system_account_history account ON account.workspace_id = $1 AND {SYSTEM_ACCOUNT})
+         SELECT jsonb_build_object(
+             'listed', COALESCE(({listed}), '[]'),
+             'past', COALESCE(({past}), '[]'),
+             'source', COALESCE((
+                 SELECT jsonb_agg(DISTINCT jsonb_build_array(account.provider, account.account_id))
+                 FROM person
+                 JOIN people_source_accounts account
+                   ON account.workspace_id = person.workspace_id
+                  AND lower(btrim(account.email)) = lower(btrim(person.email))
+                 JOIN policy_directory_people other
+                   ON other.workspace_id = person.workspace_id AND other.id <> person.id
+                  AND lower(btrim(other.email)) = lower(btrim(account.email))
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM policy_directory_people named
+                     WHERE named.workspace_id = person.workspace_id
+                       AND named.external_ref = account.provider || ':' || account.account_id)
+                   AND (account.created_on > person.left_on) IS NOT TRUE), '[]'))"
+    )))
+    .bind(workspace_id)
+    .bind(record_id)
+    .fetch_one(connection)
+    .await
+}
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of
 /// them does, so that an erasure and a read wait for each other in one order.
@@ -1845,11 +1925,15 @@ async fn erase_person_details(
     workspace_id: &str,
     person_id: i64,
 ) -> Result<(), AppError> {
+    open_compliance_hibob::hibob::erase_person(&mut *connection, workspace_id, person_id)
+        .await
+        .map_err(database_unavailable)?;
+    let person_account = person_account();
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM people_source_accounts account
          USING policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND account.state = 'deleted' AND {PERSON_ACCOUNT}"
+           AND account.state = 'deleted' AND {person_account}"
     )))
     .bind(workspace_id)
     .bind(person_id)
@@ -1861,7 +1945,7 @@ async fn erase_person_details(
         "UPDATE people_source_accounts account SET erased_person_id = person.id
          FROM policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND {PERSON_ACCOUNT}
+           AND {person_account}
            AND (person.external_ref = account.provider || ':' || account.account_id
                 OR account.state = 'suspended')"
     )))
@@ -1872,35 +1956,38 @@ async fn erase_person_details(
     .map_err(database_unavailable)?;
     // What the connected systems list of a leaver goes too: at once where the access ended, and an
     // account a system still lists goes once it does not.
-    let of_other = format!(
-        "(other.active OR other.details_erased_at IS NULL) AND {}",
-        SYSTEM_ACCOUNT.replace("person.", "other.")
-    );
-    let accounts = format!(
-        "account.workspace_id = person.workspace_id
+    let accounts = |of_other: &str| {
+        format!(
+            "account.workspace_id = person.workspace_id
          AND person.workspace_id = $1 AND person.id = $2 AND NOT person.active
          AND {SYSTEM_ACCOUNT}
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                AND {of_other})"
-    );
+        )
+    };
     system_account_history::mark_erased(
         &mut *connection,
         workspace_id,
         person_id,
-        &accounts,
-        &of_other,
+        &accounts(&system_account_history::of_other()),
     )
     .await?;
+    let accounts = accounts(&of_other(
+        "account.first_listed_at",
+        "COALESCE(account.closed_at, account.superseded_at)",
+    ));
     for statement in [
         format!(
             "DELETE FROM system_accounts account USING policy_directory_people person
-             WHERE {accounts} AND COALESCE(account.closed_at, account.superseded_at) IS NOT NULL"
+             WHERE account.workspace_id = $1 AND {accounts}
+               AND COALESCE(account.closed_at, account.superseded_at) IS NOT NULL"
         ),
         format!(
             "UPDATE system_accounts account SET erased_person_id = person.id
-             FROM policy_directory_people person WHERE {accounts}"
+             FROM policy_directory_people person
+             WHERE account.workspace_id = $1 AND {accounts}"
         ),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))
@@ -2752,6 +2839,13 @@ pub async fn delete_record_to_tombstone(
                 )))
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
+                let is_hibob = provider
+                    == open_compliance_connectors::connector_contract::Provider::Hibob.as_str();
+                if is_hibob {
+                    open_compliance_hibob::hibob::lock_erasures(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
                 let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
                     "SELECT retention_due_at, statement_timestamp() AS now_ts
                      FROM hr_rosters
@@ -2807,6 +2901,12 @@ pub async fn delete_record_to_tombstone(
                     .execute(&mut *tx)
                     .await
                     .map_err(database_unavailable)?;
+                // Deleting an old roster by age settles nobody; only an erasure is such a decision.
+                if is_hibob && params.trigger == DeletionTrigger::DsrErasure {
+                    open_compliance_hibob::hibob::erase_roster(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
 
                 Ok(DeleteRecordOutcome::Deleted(Box::new(
                     DeletedRecordOutcome {
@@ -4185,6 +4285,9 @@ async fn execute_step_in_tx(
     })?;
 
     let run: RetentionRunSummary = run_row.into();
+    queue_removals(tx, &candidate_digests)
+        .await
+        .map_err(database_unavailable)?;
 
     // Always log Activity on manual runs; log on scheduled runs whenever at least 1 record was deleted.
     if params.trigger == DeletionTrigger::Manual || deleted_count > 0 {

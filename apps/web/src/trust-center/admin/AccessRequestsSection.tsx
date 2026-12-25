@@ -4,9 +4,11 @@ import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../../ui/DateText";
-import { DividerRows, EmptyState as SearchEmpty, FilterBar, InlineFact, InlineFacts, ItemLines, PageFailure, RowWithAction } from "../../ui/layout";
+import { EmptyState as SearchEmpty, FilterBar, InlineFact, InlineFacts, InlineRow, ItemLines, PageFailure, RegisterTable, RowWithAction, TightStack } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { TrustStatus } from "../TrustStatus";
@@ -20,7 +22,12 @@ function onlyWithdrawn(request: TrustCenterAccessRequest): boolean {
   return request.status === "pending" && !request.documents.some((doc) => doc.published);
 }
 
-function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
+/** What was asked for and why: the documents, then the notes about them, then the requester's own words. */
+function AskedDocuments({ request, isLabelled }: {
+  request: TrustCenterAccessRequest;
+  /** Whether the line says "Asked for" itself, because no column heading does. */
+  isLabelled?: boolean;
+}) {
   const { t } = useTranslation("trust-center");
   // A document withdrawn since no longer opens through this request's link, whatever its status says.
   const titles = request.documents
@@ -33,54 +40,61 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
     : t(unstamped.length === 1 ? "requests.unstampedOne" : "requests.unstampedAll");
   return (
     <>
-      <Text color="secondary">{t("requests.titles", { titles })}</Text>
+      <Text color={isLabelled ? "secondary" : undefined}>{isLabelled ? t("requests.titles", { titles }) : titles}</Text>
       {unstamped.length > 0 && <Text color="secondary">{unstampedText}</Text>}
       {onlyWithdrawn(request) && <Text>{t("requests.withdrawn")}</Text>}
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
-      {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (
-        <InlineFacts>
-          {request.autoApprovedDomain && (
-            <InlineFact>
-              <Trans t={t} i18nKey="requests.automatic" components={{ value: <bdi>{request.autoApprovedDomain}</bdi> }} />
-            </InlineFact>
-          )}
-          {request.ndaExemptMatch && (
-            <InlineFact>
-              {request.ndaExemptMatch === ERASED_DETAIL
-                ? t("requests.exemptErased")
-                : <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />}
-            </InlineFact>
-          )}
-          {request.ndaVersion !== null && (
-            <InlineFact>
-              {request.ndaAcceptedAt
-                ? <>{t("requests.accepted")} <DateText value={request.ndaAcceptedAt} /></>
-                : t("requests.pending")}
-            </InlineFact>
-          )}
-          {request.ndaRecordAvailable && (
-            <InlineFact>
-              <Link
-                href={ndaRecordPath(request.id)}
-                download
-                aria-label={t(request.requesterErasedAt ? "requests.downloadRecord" : "requests.download", { name: requesterLabel(request) })}
-              >
-                {t(request.requesterErasedAt ? "requests.record" : "requests.signed")}
-              </Link>
-            </InlineFact>
-          )}
-          <InlineFact>
-            {t("totals.downloads", { count: request.downloadCount, number: formatCount(request.downloadCount) })}
-            {request.lastDownloadedAt && <>{t("requests.last")} <DateText value={request.lastDownloadedAt} /></>}
-          </InlineFact>
-        </InlineFacts>
-      )}
     </>
   );
 }
 
+/** What became of an approved request: how it was approved, the agreement and the downloads. */
+function GrantFacts({ request }: { request: TrustCenterAccessRequest }) {
+  const { t } = useTranslation("trust-center");
+  if (request.status !== "approved" && request.status !== "expired" && request.status !== "revoked") return null;
+  return (
+    <InlineFacts>
+      {request.autoApprovedDomain && (
+        <InlineFact>
+          <Trans t={t} i18nKey="requests.automatic" components={{ value: <bdi>{request.autoApprovedDomain}</bdi> }} />
+        </InlineFact>
+      )}
+      {request.ndaExemptMatch && (
+        <InlineFact>
+          {request.ndaExemptMatch === ERASED_DETAIL
+            ? t("requests.exemptErased")
+            : <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />}
+        </InlineFact>
+      )}
+      {request.ndaVersion !== null && (
+        <InlineFact>
+          {request.ndaAcceptedAt
+            ? <>{t("requests.accepted")} <DateText value={request.ndaAcceptedAt} /></>
+            : t("requests.pending")}
+        </InlineFact>
+      )}
+      {request.ndaRecordAvailable && (
+        <InlineFact>
+          <Link
+            href={ndaRecordPath(request.id)}
+            download
+            type="supporting"
+            aria-label={t(request.requesterErasedAt ? "requests.downloadRecord" : "requests.download", { name: requesterLabel(request) })}
+          >
+            {t(request.requesterErasedAt ? "requests.record" : "requests.signed")}
+          </Link>
+        </InlineFact>
+      )}
+      <InlineFact>
+        {t("totals.downloads", { count: request.downloadCount, number: formatCount(request.downloadCount) })}
+        {request.lastDownloadedAt && <>{t("requests.last")} <DateText value={request.lastDownloadedAt} /></>}
+      </InlineFact>
+    </InlineFacts>
+  );
+}
+
 /**
- * DESIGN.md pattern 18 (Region with rows) and pattern 11 (decisions in a MoreMenu, each confirmed
+ * DESIGN.md pattern 18 (Region with a register) and pattern 11 (decisions in a MoreMenu, each confirmed
  * in a dialog): visitors' requests for documents shared on request, waiting ones first.
  */
 export default function AccessRequestsSection({
@@ -97,6 +111,7 @@ export default function AccessRequestsSection({
   onNewLink,
   onRevoke,
   onErase,
+  onDeclineWaiting,
 }: {
   requests: readonly TrustCenterAccessRequest[] | undefined;
   status: "loading" | "ready" | "error";
@@ -113,20 +128,140 @@ export default function AccessRequestsSection({
   onNewLink: (request: TrustCenterAccessRequest) => void;
   onRevoke: (request: TrustCenterAccessRequest) => void;
   onErase: (request: TrustCenterAccessRequest) => void;
+  /** Declines every waiting request the search shows; `searching` tells that others may be left out. */
+  onDeclineWaiting: (requests: readonly TrustCenterAccessRequest[], searching: boolean) => void;
 }) {
   const { t } = useTranslation("trust-center");
   const search = useListSearch(t("searchRequests"));
   const visible = requests?.filter((request) => search.matches(request.requesterName, request.organisation,
     request.requesterEmail, request.purpose, ...request.documents.map((doc) => doc.title))) ?? [];
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
+  const waiting = visible.filter((request) => request.status === "pending");
   const erase = (request: TrustCenterAccessRequest) => ({
     label: t("requests.erase"), variant: "destructive" as const, isDisabled: busy, onClick: () => onErase(request),
   });
+  const actions = (request: TrustCenterAccessRequest) => request.status === "pending" ? (
+      <>
+        <Button
+          label={t("requests.approve")}
+          variant="secondary"
+          isDisabled={busy || onlyWithdrawn(request)}
+          aria-label={t("requests.approveFor", { name: requesterLabel(request) })}
+          onClick={() => onApprove(request)}
+        />
+        <MoreMenu
+          label={t("requests.more", { name: requesterLabel(request) })}
+          alignment="end"
+          items={[
+            { label: t("requests.decline"), variant: "destructive", isDisabled: busy, onClick: () => onDecline(request) },
+            erase(request),
+          ]}
+        />
+      </>
+    ) : request.status === "approved" ? (
+      <MoreMenu
+        label={t("requests.actions", { name: requesterLabel(request) })}
+        alignment="end"
+        items={[
+          { label: t(emailAvailable ? "requests.newLinkEmail" : "requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
+          { label: t("requests.revoke"), variant: "destructive", isDisabled: busy, onClick: () => onRevoke(request) },
+          erase(request),
+        ]}
+      />
+    ) : request.requesterErasedAt ? undefined : (
+      <MoreMenu
+        label={t("requests.actions", { name: requesterLabel(request) })}
+        alignment="end"
+        items={[erase(request)]}
+      />
+    );
+  const requester = (request: TrustCenterAccessRequest) => request.requesterName ?? t("requests.erased");
+  const state = (request: TrustCenterAccessRequest) => (
+    <TrustStatus
+      kind="trust_center_access"
+      state={request.status}
+      detail={request.status === "approved" && request.expiresAt
+        ? <>{t("requests.until")} <DateText value={request.expiresAt} /></>
+        : undefined}
+    />
+  );
+  const columns: TableColumn<TrustCenterAccessRequest>[] = [
+    {
+      key: "requester",
+      header: t("requests.columnRequester"),
+      width: proportional(1.2),
+      renderCell: (request) => (
+        <ItemLines
+          lead={<Text weight="semibold"><bdi>{requester(request)}</bdi></Text>}
+          supporting={(
+            <InlineFacts>
+              <InlineFact><bdi>{request.organisation}</bdi></InlineFact>
+              {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
+              {request.status === "pending" && !request.emailConfirmedAt && <InlineFact>{t("requests.unconfirmed")}</InlineFact>}
+            </InlineFacts>
+          )}
+        />
+      ),
+    },
+    {
+      key: "documents",
+      header: t("requests.columnDocuments"),
+      width: proportional(1.6),
+      renderCell: (request) => <TightStack><AskedDocuments request={request} /></TightStack>,
+    },
+    {
+      key: "access",
+      header: t("requests.columnAccess"),
+      width: proportional(1.2),
+      renderCell: (request) => <TightStack>{state(request)}<GrantFacts request={request} /></TightStack>,
+    },
+    { key: "asked", header: t("requests.asked"), width: pixel(128), renderCell: (request) => <DateText value={request.requestedAt} /> },
+    { key: "actions", header: <VisuallyHidden>{t("requests.columnActions")}</VisuallyHidden>, width: pixel(184), align: "end", renderCell: (request) => <InlineRow justify="end">{actions(request)}</InlineRow> },
+  ];
+  const narrowColumns: TableColumn<TrustCenterAccessRequest>[] = [{
+    key: "requester",
+    header: t("requests.columnRequester"),
+    width: proportional(1),
+    renderCell: (request) => (
+      <RowWithAction
+        summary={(
+          <ItemLines
+            lead={(
+              // Marks the title, so that a tap on the row does not press the row's first button, which is Approve.
+              <Text weight="semibold" data-oc-row-title=""><bdi>{requester(request)}</bdi>, <bdi>{request.organisation}</bdi></Text>
+            )}
+            supporting={(
+              <InlineFacts>
+                <InlineFact>{state(request)}</InlineFact>
+                {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
+                {request.status === "pending" && !request.emailConfirmedAt && <InlineFact>{t("requests.unconfirmed")}</InlineFact>}
+                <InlineFact>{t("requests.asked")} <DateText value={request.requestedAt} /></InlineFact>
+              </InlineFacts>
+            )}
+            body={<><AskedDocuments request={request} isLabelled /><GrantFacts request={request} /></>}
+          />
+        )}
+        action={actions(request)}
+      />
+    ),
+  }];
   return (
     <Region
       title={t("requests.title")}
       isTitleHidden
       meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
+      actions={waiting.length > 1 ? (
+        <MoreMenu
+          label={t("requests.moreAll")}
+          alignment="end"
+          items={[{
+            label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
+            variant: "destructive",
+            isDisabled: busy,
+            onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
+          }]}
+        />
+      ) : undefined}
     >
       {refreshFailed && (
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
@@ -146,69 +281,16 @@ export default function AccessRequestsSection({
           {t("requests.empty")}
         </OcEmptyState>
       ) : (
-        <DividerRows as="ul" aria-label={t("requests.title")}>
-          {visible.map((request) => (
-            <RowWithAction
-              key={request.id}
-              summary={(
-                <ItemLines
-                  lead={<Text weight="semibold"><bdi>{request.requesterName ?? t("requests.erased")}</bdi>, <bdi>{request.organisation}</bdi></Text>}
-                  supporting={(
-                    <InlineFacts>
-                      <InlineFact>
-                        <TrustStatus
-                          kind="trust_center_access"
-                          state={request.status}
-                          detail={request.status === "approved" && request.expiresAt
-                            ? <>{t("requests.until")} <DateText value={request.expiresAt} /></>
-                            : undefined}
-                        />
-                      </InlineFact>
-                      {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
-                      <InlineFact>{t("requests.asked")} <DateText value={request.requestedAt} /></InlineFact>
-                    </InlineFacts>
-                  )}
-                  body={<RequestDetails request={request} />}
-                />
-              )}
-              action={request.status === "pending" ? (
-                <>
-                  <Button
-                    label={t("requests.approve")}
-                    variant="secondary"
-                    isDisabled={busy || onlyWithdrawn(request)}
-                    aria-label={t("requests.approveFor", { name: requesterLabel(request) })}
-                    onClick={() => onApprove(request)}
-                  />
-                  <MoreMenu
-                    label={t("requests.more", { name: requesterLabel(request) })}
-                    alignment="end"
-                    items={[
-                      { label: t("requests.decline"), variant: "destructive", isDisabled: busy, onClick: () => onDecline(request) },
-                      erase(request),
-                    ]}
-                  />
-                </>
-              ) : request.status === "approved" ? (
-                <MoreMenu
-                  label={t("requests.actions", { name: requesterLabel(request) })}
-                  alignment="end"
-                  items={[
-                    { label: t(emailAvailable ? "requests.newLinkEmail" : "requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
-                    { label: t("requests.revoke"), variant: "destructive", isDisabled: busy, onClick: () => onRevoke(request) },
-                    erase(request),
-                  ]}
-                />
-              ) : request.requesterErasedAt ? undefined : (
-                <MoreMenu
-                  label={t("requests.actions", { name: requesterLabel(request) })}
-                  alignment="end"
-                  items={[erase(request)]}
-                />
-              )}
-            />
-          ))}
-        </DividerRows>
+        <RegisterTable
+          kind="records"
+          aria-label={t("requests.title")}
+          data={visible}
+          idKey="id"
+          verticalAlign="top"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          isOneColumnList
+        />
       )}
     </Region>
   );

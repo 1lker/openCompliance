@@ -9,6 +9,7 @@ import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
 import type { LeaverPeriod, LeaverStateFilter } from "./route";
+import { csvSeparator } from "../shared/download";
 
 type Schemas = components["schemas"];
 type Checklist = {
@@ -324,8 +325,8 @@ export async function exportOffboarding(access: WorkspaceAccess, period: LeaverP
   signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
   if (access.role !== "operator") throw new ControlScopeError();
   const params = periodParams(period);
-  const suffix = params.toString() ? `?${params}` : "";
-  const response = await fetch(`${path}/export${suffix}`, { cache: "no-store", signal });
+  params.set("separator", csvSeparator());
+  const response = await fetch(`${path}/export?${params}`, { cache: "no-store", signal });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => undefined);
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);

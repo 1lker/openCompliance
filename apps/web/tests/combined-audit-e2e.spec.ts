@@ -220,7 +220,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await opPage.getByRole("region", { name: "Reviewer feedback" }).getByRole("button", { name: /View thread/ }).first().click();
     await expect(opPage.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
-    await opPage.getByLabel(/^Operator response/i).fill("Fallback port 8443 enforces TLS 1.3 only.");
+    await opPage.getByLabel(/^Company response/i).fill("Fallback port 8443 enforces TLS 1.3 only.");
     await opPage.getByRole("button", { name: "Send response", exact: true }).click();
     await expect(opPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();
 

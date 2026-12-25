@@ -365,6 +365,25 @@ async fn operator_routes_refuse_anonymous_external_roles_and_non_program_presets
                 "memberId": "priya"
             })),
         ),
+        (Method::GET, "/api/trust-center/policies", None),
+        (
+            Method::PUT,
+            "/api/trust-center/policies/1",
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya",
+                "revision": 1,
+                "automaticUpdates": true
+            })),
+        ),
+        (
+            Method::POST,
+            "/api/trust-center/policies/1/withdraw",
+            Some(json!({
+                "workspaceId": fx.workspace,
+                "memberId": "priya"
+            })),
+        ),
     ];
 
     // Anonymous requests get 401 on every operator route.
@@ -859,6 +878,360 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, b"%PDF-1.7 workspace B confidential bytes");
+
+    public_policies_follow_the_revision_in_force(&fx_a, &workspace_b, &operator_b).await;
+}
+
+/// A small PNG file.
+fn picture() -> Vec<u8> {
+    base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    )
+    .unwrap()
+}
+
+/// Records the next revision of `policy`, approved and taking effect `days` from today; a draft
+/// without `days`.
+async fn policy_revision(pool: &PgPool, workspace: &str, policy: i64, days: Option<i32>) -> i32 {
+    let revision: i32 = sqlx::query_scalar(
+        "INSERT INTO program_policy_revisions
+             (workspace_id, policy_id, revision, title, content, created_by_member_id, request_id)
+         SELECT $1, $2, head.next, 'Access policy ' || head.next, $3, 'noor',
+                CASE WHEN head.next > 1 THEN 'revision-' || head.next END
+         FROM (SELECT COALESCE(max(revision), 0) + 1 AS next FROM program_policy_revisions
+               WHERE workspace_id = $1 AND policy_id = $2) head
+         RETURNING revision",
+    )
+    .bind(workspace)
+    .bind(policy)
+    .bind(format!(
+        "The [runbook](https://intranet.example.com)\n\n![Flow](picture:{}/60x20)",
+        hex_lower(Sha256::digest(picture()))
+    ))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    if let Some(days) = days {
+        approve_policy_revision(pool, workspace, policy, revision, days).await;
+    }
+    revision
+}
+
+async fn approve_policy_revision(
+    pool: &PgPool,
+    workspace: &str,
+    policy: i64,
+    revision: i32,
+    days: i32,
+) {
+    sqlx::query(
+        "INSERT INTO program_policy_reviews
+             (workspace_id, policy_id, revision, decision, reason, reviewed_by_member_id, request_id)
+         VALUES ($1, $2, $3, 'approved', 'Read', 'noor', 'review-' || $3)",
+    )
+    .bind(workspace)
+    .bind(policy)
+    .bind(revision)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO program_policy_publications
+             (workspace_id, policy_id, revision, published_by_member_id, request_id, effective_from)
+         VALUES ($1, $2, $3, 'noor', 'publish-' || $3, {TODAY_UTC} + $4::int)"
+    )))
+    .bind(workspace)
+    .bind(policy)
+    .bind(revision)
+    .bind(days)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// A policy is public only once a member chose it, only in its revision in force, and a later
+/// revision only with the member's word; another workspace neither publishes nor reads it.
+async fn public_policies_follow_the_revision_in_force(
+    fx: &Fixture,
+    workspace: &str,
+    operator: &str,
+) {
+    let policy: i64 = sqlx::query_scalar(
+        "INSERT INTO program_policies (workspace_id, created_by_member_id, request_id, owner_member_id)
+         VALUES ($1, 'noor', 'public-policy', 'noor') RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    // The picture the texts of `policy_revision` name.
+    sqlx::query(
+        "INSERT INTO policy_pictures (workspace_id, digest, media_type, bytes)
+         VALUES ($1, $2, 'image/png', $3)",
+    )
+    .bind(workspace)
+    .bind(hex_lower(Sha256::digest(picture())))
+    .bind(picture())
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let path = format!("/api/trust-center/policies/{policy}");
+    let page = format!("/api/public/trust-center/{workspace}");
+    let publish = async |revision: i32, automatic: bool, seen: &Value| {
+        let body = json!({"workspaceId":workspace,"memberId":"noor","revision":revision,
+            "automaticUpdates":automatic,"expectedUpdatedAt":seen});
+        call_json(&fx.app, Method::PUT, &path, Some(operator), Some(body)).await
+    };
+    let shown = async || {
+        let (status, body) = call_json(&fx.app, Method::GET, &page, None, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["policies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|policy| policy["revision"].as_i64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let changed = async || {
+        let (_, body) = call_json(&fx.app, Method::GET, &page, None, None).await;
+        let at = body["updatedAt"].as_str().unwrap();
+        chrono::DateTime::parse_from_rfc3339(at).unwrap()
+    };
+    let state = async || {
+        let uri = "/api/trust-center/policies";
+        let (status, body) = call_json(&fx.app, Method::GET, uri, Some(operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["policies"][0]["status"].clone()
+    };
+    let scheduled = async || {
+        let uri = "/api/trust-center/policies";
+        let (_, body) = call_json(&fx.app, Method::GET, uri, Some(operator), None).await;
+        body["policies"][0]["scheduledRevision"].clone()
+    };
+
+    let told = async || {
+        let (_, body) = call_json(
+            &fx.app,
+            Method::GET,
+            "/api/program/policies",
+            Some(operator),
+            None,
+        )
+        .await;
+        body["policies"][0]["trustCenter"].clone()
+    };
+
+    // A draft can't be published, and a policy in force is not public until somebody chooses it.
+    let first = policy_revision(&fx.pool, workspace, policy, None).await;
+    let (status, refused) = publish(first, true, &Value::Null).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "policy_revision_not_in_force");
+    approve_policy_revision(&fx.pool, workspace, policy, first, 0).await;
+    assert!(shown().await.is_empty());
+    assert_eq!(state().await, "not_public");
+
+    // What later revisions do is the member's to say: leaving it out is refused.
+    let unsaid = json!({"workspaceId":workspace,"memberId":"noor","revision":first});
+    let (status, _) = call_json(&fx.app, Method::PUT, &path, Some(operator), Some(unsaid)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Another workspace's policy answers like a missing one.
+    let foreign = json!({"workspaceId":fx.workspace,"memberId":"priya","revision":first,
+        "automaticUpdates":true});
+    let missing = "/api/trust-center/policies/999999999";
+    for suffix in ["", "/withdraw"] {
+        let (method, body) = if suffix.is_empty() {
+            (Method::PUT, foreign.clone())
+        } else {
+            let actor = json!({"workspaceId":fx.workspace,"memberId":"priya"});
+            (Method::POST, actor)
+        };
+        let mut answers = Vec::new();
+        for target in [path.as_str(), missing] {
+            let uri = format!("{target}{suffix}");
+            let (status, _, bytes) = send_raw(
+                &fx.app,
+                method.clone(),
+                &uri,
+                Some(&fx.operator),
+                Some(body.clone()),
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+            answers.push(bytes);
+        }
+        assert_eq!(answers[0], answers[1]);
+    }
+
+    // Published by hand: a draft and a scheduled revision change nothing, and a revision that took
+    // effect takes the policy off the page until somebody publishes it.
+    let (status, published) = publish(first, false, &Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{published}");
+    assert_eq!(shown().await, [i64::from(first)]);
+    let (_, body) = call_json(&fx.app, Method::GET, &page, None, None).await;
+    let file = body["policies"][0]["downloadPath"].as_str().unwrap();
+    let (status, headers, bytes) = send_raw(&fx.app, Method::GET, file, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
+    // A link shows its text; the address of an internal page stays inside the workspace.
+    let file_read = lopdf::Document::load_mem(&bytes).unwrap();
+    let printed = file_read.extract_text(&[1]).unwrap();
+    // Its picture is in the file, not only the picture's description.
+    let first_page = file_read.get_pages()[&1];
+    assert_eq!(file_read.get_page_images(first_page).unwrap().len(), 1);
+    assert!(printed.contains("runbook"), "{printed}");
+    assert!(!printed.contains("intranet"), "{printed}");
+    let elsewhere = file.replace(workspace, &fx.workspace);
+    let gone = async |uri: &str| {
+        let (status, _, _) = send_raw(&fx.app, Method::GET, uri, None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+    };
+    gone(&elsewhere).await;
+    let second = policy_revision(&fx.pool, workspace, policy, None).await;
+    assert_eq!(shown().await, [i64::from(first)]);
+    let published_at = changed().await;
+    assert_eq!(told().await, "manual");
+    approve_policy_revision(&fx.pool, workspace, policy, second, 1).await;
+    assert_eq!(shown().await, [i64::from(first)]);
+    assert_eq!(changed().await, published_at);
+    assert_eq!(scheduled().await, second);
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE program_policy_publications SET effective_from = {TODAY_UTC}
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3"
+    )))
+    .bind(workspace)
+    .bind(policy)
+    .bind(second)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    assert!(shown().await.is_empty());
+    assert_eq!(state().await, "waiting_for_revision");
+    assert_eq!(told().await, "waiting");
+    let taken_off_at = changed().await;
+    assert!(taken_off_at > published_at);
+    gone(file).await;
+
+    // A change based on what somebody else changed since is refused.
+    let (status, stale) = publish(second, true, &Value::Null).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(stale["error"], "revision_changed");
+
+    // Published with the word that later revisions follow, the next one is public on its own.
+    let (status, followed) = publish(second, true, &published["policy"]["updatedAt"]).await;
+    assert_eq!(status, StatusCode::OK, "{followed}");
+    let followed_at = changed().await;
+    assert!(followed_at > taken_off_at);
+    let third = policy_revision(&fx.pool, workspace, policy, Some(0)).await;
+    assert_eq!(shown().await, [i64::from(third)]);
+    assert!(changed().await > followed_at);
+    let (status, _, _) = send_raw(&fx.app, Method::GET, file, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Withdrawn, it stays off the page whatever takes effect, and publishing it is a new choice.
+    let actor = json!({"workspaceId":workspace,"memberId":"noor"});
+    let withdraw = format!("{path}/withdraw");
+    let (status, withdrawn) = call_json(
+        &fx.app,
+        Method::POST,
+        &withdraw,
+        Some(operator),
+        Some(actor),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    let withdrawn_at = changed().await;
+    let fourth = policy_revision(&fx.pool, workspace, policy, Some(0)).await;
+    assert!(shown().await.is_empty());
+    assert_eq!(changed().await, withdrawn_at);
+    gone(file).await;
+    let (status, again) = publish(fourth, true, &withdrawn["policy"]["updatedAt"]).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(shown().await, [i64::from(fourth)]);
+    let kinds: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT kind, policy_revision FROM access_events
+         WHERE workspace_id = $1 AND policy_id = $2 ORDER BY id",
+    )
+    .bind(workspace)
+    .bind(policy)
+    .fetch_all(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        kinds,
+        [
+            ("trust_center_policy_published".to_owned(), first),
+            ("trust_center_policy_updated".to_owned(), second),
+            ("trust_center_policy_withdrawn".to_owned(), third),
+            ("trust_center_policy_published".to_owned(), fourth),
+        ]
+    );
+
+    // A retired policy has no text in force, and a closed page serves none of its files.
+    sqlx::query(
+        "UPDATE program_policies SET retired_at = statement_timestamp(),
+             retired_by_member_id = 'noor', retirement_request_id = 'retire'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(policy)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    assert!(shown().await.is_empty());
+    assert_eq!(state().await, "not_in_force");
+    gone(file).await;
+    sqlx::query(
+        "UPDATE program_policies SET retired_at = NULL, retired_by_member_id = NULL,
+             retirement_request_id = NULL
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(policy)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(shown().await, [i64::from(fourth)]);
+
+    // One address has its share of the files the server writes, and leaves the rest to others. A
+    // file that is written already does not count.
+    let from = async |address: [u8; 4]| {
+        let peer = std::net::SocketAddr::from((address, 443));
+        let app = fx
+            .app
+            .clone()
+            .layer(axum::Extension(axum::extract::ConnectInfo(peer)));
+        send_raw(&app, Method::GET, file, None, None).await.0
+    };
+    // The file prints the workspace's name beside its logo, so a new name is a new file.
+    let renamed = async |name: String| {
+        sqlx::query("UPDATE workspaces SET display_name = $2 WHERE id = $1")
+            .bind(workspace)
+            .bind(name)
+            .execute(&fx.pool)
+            .await
+            .unwrap();
+    };
+    for written in 0..300 {
+        renamed(format!("Name {written}")).await;
+        assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
+        assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
+    }
+    renamed("Another name".to_owned()).await;
+    assert_eq!(from([8, 8, 8, 8]).await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(from([9, 9, 9, 9]).await, StatusCode::OK);
+    assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
+
+    assert_eq!(told().await, "automatic");
+    sqlx::query("UPDATE trust_center_settings SET public_visible = false WHERE workspace_id = $1")
+        .bind(workspace)
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    gone(&page).await;
+    gone(file).await;
+    assert_eq!(told().await, "hidden_automatic");
 }
 
 #[tokio::test]

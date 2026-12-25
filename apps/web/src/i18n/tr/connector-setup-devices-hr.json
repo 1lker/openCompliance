@@ -18,6 +18,14 @@
     "scope": "Access rights bölümünde yalnızca Employees için Read iznini seçin (personio:persons:read). Readable employee attributes listesinden kişi kimliği, iş e-postası, kişi durumu, istihdam durumu, işe başlama ve iş bitiş tarihleri, fesih tarihi ve yönetici kimliği için ilgili alanları seçin.",
     "connect": "Client ID ve API secret değerlerini kopyalayın. Personio bağlantısını kur düğmesine basın. Değerleri sırasıyla İstemci kimliği ve İstemci gizli anahtarı alanlarına yapıştırıp Kaydet ve bağlan düğmesine basın."
   },
+  "hibob": {
+    "admin": "HiBob yönetici hesabı gerekir.",
+    "serviceUser": "Settings > Integrations > Service users yolunu izleyip bir hizmet kullanıcısı oluşturun. Adını Open Compliance koyun. Kimliğini ve belirtecini kopyalayın. HiBob belirteci yalnızca bir kez gösterir.",
+    "group": "Settings > Account > Permission groups yolunu izleyip hizmet kullanıcıları için bir grup oluşturun. Yeni hizmet kullanıcısını bu gruba ekleyin.",
+    "leavers": "Access data for bölümünde kişileri koşula göre seçin ve Lifecycle status equals Employed koşulunu kaldırın. Aksi hâlde HiBob ayrılan kişileri gizler.",
+    "fields": "People’s data bölümünde yalnızca View iznini, yalnızca Email, Start date, Lifecycle status ve Termination date alanları için verin. Maaş, sağlık veya başka alanlara izin vermeyin.",
+    "connect": "HiBob bağlantısını kur düğmesine basın. Kimliği Hizmet kullanıcısı kimliği, belirteci Hizmet kullanıcısı belirteci alanına girip Kaydet ve bağlan düğmesine basın."
+  },
   "rippling": {
     "owner": "Şirketinizde Rippling API paketi, cihaz doğrulaması için de Rippling IT gerekir. Create and manage API Tokens izni olan ve tüm çalışanları, departmanları ve cihazları görebilen bir hesapla oturum açın. Tercihen bu işe ayrılmış bir yönetici hesabı kullanın. Hesap sahibi işten ayrıldığında Rippling belirteci iptal eder.",
     "token": "Developer > API credentials > New API token yolunu izleyin. Name, Unique identifier ve API version alanlarını doldurun. Yalnızca şu okuma kapsamlarını seçin:",
@@ -39,7 +47,7 @@
     "admin": "Kandji (Iru)'ya ayrı bir hizmet yöneticisiyle oturum açın: bir yönetici silinince token'ları da silinir.",
     "api": "Kiracınızda API erişimi açık olmalı. İlk okuma 404 dönerse Kandji (Iru) desteğinden açmasını isteyin.",
     "token": "Settings > Access bölümünde ilk belirteç için Add API Token, sonraki belirteçler için Add Token seçeneğini kullanın. Ad olarak Open Compliance yazın, bir açıklama girin ve Create ile oluşturun. Yalnızca bir kez gösterilen belirteci Copy Token ile kopyalayın.",
-    "permissions": "Next ile ilerleyin ve Manage API Permissions altında Configure seçeneğine tıklayın. Prism için yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, atlama kodu veya yazma izni vermeyin. Save ile kaydedip kuruluşunuzun API adresini kopyalayın.",
+    "permissions": "Next ile ilerleyin ve Manage API Permissions altında Configure seçeneğine tıklayın. Prism için yalnızca Device information, FileVault ve her Mac’in güvenlik duvarını görmek isterseniz Application firewall okuma izinlerini verin. Kurtarma anahtarı, atlama kodu veya yazma izni vermeyin. Save ile kaydedip kuruluşunuzun API adresini kopyalayın.",
     "connect": "Kandji (Iru) bağlantısını kur'u seçin, API URL'yi ve token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "fleet": {

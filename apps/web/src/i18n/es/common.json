@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Mostrar revisión completa",
+    "showFullNumbered": "Mostrar revisión {{number}} completa",
     "changedFields": "Campos modificados",
     "was": "Antes",
     "now": "Ahora",
@@ -123,6 +124,13 @@
     "trust_center_document": {
       "published": "Publicado",
       "withdrawn": "Retirado"
+    },
+    "trust_center_policy": {
+      "not_public": "No publicada",
+      "public": "Publicada",
+      "waiting_for_revision": "Actualización pendiente",
+      "not_in_force": "Ya no está en vigor",
+      "page_hidden": "Publicada, página oculta"
     },
     "trust_center_domain": {
       "unverified": "Sin verificar",
@@ -529,7 +537,7 @@
     "sheetPicker": "Hoja",
     "sheetOf": "Hoja {{name}}, 1 de {{total}}",
     "noText": "Sin texto",
-    "textOnlyWord": "Solo texto. Encabezados, pies de página, notas al pie, comentarios, diseño e imágenes están en el archivo descargado.",
+    "textOnlyWord": "Solo texto. Encabezados, pies, notas, comentarios, diseño e imágenes: descargue el archivo.",
     "textOnlySlides": "Solo texto. Notas del orador, diseño e imágenes están en el archivo descargado.",
     "startOnly": "Solo se muestra el principio de este archivo. Descárguelo para leer el resto.",
     "tooLarge": "Este archivo es demasiado grande para la vista previa. Descárguelo para abrirlo.",

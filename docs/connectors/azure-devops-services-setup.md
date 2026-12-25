@@ -17,7 +17,7 @@ Connected looks like this: the **Azure DevOps** row on **Connectors** reads **Co
 
 ## Deployment settings and authentication (no Azure DevOps OAuth)
 
-Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations in April 2025 and scheduled full deprecation in 2026) and is **not supported**. Provider credentials are never sent in browser or JSON `connect` request bodies; instead, configure the owning workspace and **exactly one** credential source in the server environment (checked at startup and via `open-compliance-api check-deployment`):
+Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations in April 2025 and scheduled full deprecation in 2026) and is **not supported**. The JSON `connect` request never carries a credential: it uses the one saved in the form above or in the server environment. For server configuration, set the owning workspace and **exactly one** credential source in the server environment (checked at startup and via `open-compliance-api check-deployment`):
 
 | Setting | Purpose |
 | --- | --- |
@@ -37,7 +37,7 @@ Never grant `vso.tokenadministration`, write scopes, `Project Collection Adminis
 
 | Permission or scope | Access | Used by |
 | --- | --- | --- |
-| `vso.code` | Read-only | Repositories, completed pull requests and labels, and branch policy configurations (`ado-merged-pr-approved`, `ado-min-reviewers-policy`, `ado-creator-vote-not-counted`, `ado-in-scope-repositories-covered`) |
+| `vso.code` | Read-only | Repositories, whether the production branch exists, completed pull requests and labels, and branch policy configurations (`ado-merged-pr-approved`, `ado-min-reviewers-policy`, `ado-creator-vote-not-counted`, `ado-in-scope-repositories-covered`) |
 | `vso.project` | Read-only | Well-formed organisation projects and project visibility (`ado-public-projects-approved`, `ado-in-scope-repositories-covered`) |
 | `vso.graph` | Read-only | Groups, nested Project Collection Administrators membership expansion (including `aadsp.` service principals via `/_apis/graph/serviceprincipals/{descriptor}`), and user descriptors (`ado-collection-admins-approved`, `ado-users-linked-to-current-people`) |
 | `vso.memberentitlementmanagement` | Read-only | User entitlements from `/_apis/userentitlements`, access levels, and account identifiers for HR roster linking (`ado-users-linked-to-current-people`; excludes Microsoft Entra service principal entitlements under `/_apis/serviceprincipalentitlements`, while PCA service principals are checked by `ado-collection-admins-approved`) |

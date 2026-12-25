@@ -6,11 +6,14 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -20,17 +23,19 @@ use self::{
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
+    saved_settings,
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_DOPPLER_WORKSPACE";
@@ -49,12 +54,14 @@ pub const SETTINGS: [&str; 4] = [
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "doppler_collected";
 
-/// The Doppler connection settings of this installation. Each token is read from its file when
-/// each run starts, so a rotated token needs no restart; it never prints.
+/// The Doppler workplace of one workspace. Each token is read when each run starts, so a rotated
+/// token needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    token_file: PathBuf,
+    token: TokenSource,
+    /// The file of the installation's service account token, if the settings name one. A workspace
+    /// with settings of its own saves that token among them.
     service_account_token_file: Option<PathBuf>,
     doppler: Doppler,
 }
@@ -69,6 +76,58 @@ impl fmt::Debug for Config {
     }
 }
 
+/// The Doppler connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Doppler;
+
+    const PROVIDER: Provider = Provider::Doppler;
+    const ACCOUNT: &'static str = WORKPLACE;
+    const TOKEN: &'static str = AUTH_TOKEN_FILE;
+    const ORIGIN: &'static str = API_ORIGIN;
+
+    fn client(origin: Url) -> Option<Doppler> {
+        Doppler::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        client::valid_doppler_id(account)
+    }
+
+    fn new(workspace: String, target: String, token: TokenSource, doppler: Doppler) -> Self {
+        Self {
+            workspace,
+            target,
+            token,
+            service_account_token_file: None,
+            doppler,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The expected workplace ID, verified before each collection.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Read from the connected workplace with a proposed token, without recording evidence or
     /// changing health. `setting` names which of the two tokens is being replaced.
@@ -79,7 +138,7 @@ impl Config {
             };
             return self
                 .doppler
-                .collect_service_accounts(&token, self.target(), deadline())
+                .collect_service_accounts(&token, self.target(), deadline(), &mut Vec::new())
                 .await
                 .is_ok();
         }
@@ -98,23 +157,26 @@ impl Config {
         Self {
             workspace: workspace.into(),
             target: "example".into(),
-            token_file,
+            token: TokenSource::File(token_file),
             service_account_token_file: None,
             doppler: Doppler::new(Url::parse(&format!("http://{address}")).unwrap()).unwrap(),
         }
     }
 
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// Where the Audit token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
+    /// The service account token as it stands now: `None` when the connection has none, and
+    /// `Some(None)` when it cannot be read.
+    async fn service_account_token(&self) -> Option<Option<AuthToken>> {
+        let (key, parse) = (SERVICE_ACCOUNT_TOKEN_FILE, AuthToken::service_account);
+        match &self.token {
+            TokenSource::File(_) => {
+                let file = self.service_account_token_file.as_ref()?;
+                Some(saved_settings::credential(Self::PROVIDER, key, file, parse).await)
+            }
+            TokenSource::Saved { pool, secrets } => secrets
+                .read_optional(pool, &self.workspace, Self::PROVIDER, key, parse)
+                .await
+                .unwrap_or(Some(None)),
+        }
     }
 
     /// Reads the settings at startup. `None` when no Doppler setting is present. Refuses to start
@@ -146,10 +208,9 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let origin = Url::parse(API_ORIGIN).map_err(io::Error::other)?;
         let workplace = read(WORKPLACE)
             .map(|id| id.trim().to_owned())
-            .filter(|id| client::valid_doppler_id(id))
+            .filter(|id| Self::valid_account(id))
             .ok_or_else(|| invalid_setting(WORKPLACE, "must be the Doppler workplace ID"))?;
         let token_file = read(AUTH_TOKEN_FILE)
             .map(|file| file.trim().to_owned())
@@ -165,14 +226,12 @@ impl Config {
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from);
-        let doppler =
-            Doppler::new(origin).map_err(|_| io::Error::other("no HTTPS client for Doppler"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             target: workplace,
-            token_file,
+            token: TokenSource::File(token_file),
             service_account_token_file,
-            doppler,
+            doppler: Self::production()?,
         })))
     }
 }
@@ -269,13 +328,7 @@ pub async fn observe(
         tokens_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Doppler,
-        AUTH_TOKEN_FILE,
-        &config.token_file,
-        AuthToken::audit,
-    )
-    .await;
+    let token = config.read_token(AuthToken::audit).await;
 
     let failure = match token {
         None => {
@@ -296,24 +349,20 @@ pub async fn observe(
         }
     };
 
-    if let Some(file) = &config.service_account_token_file {
-        let token = open_compliance_connectors::saved_settings::credential(
-            crate::connector_contract::Provider::Doppler,
-            SERVICE_ACCOUNT_TOKEN_FILE,
-            file,
-            AuthToken::service_account,
-        )
-        .await;
+    if let Some(token) = config.service_account_token().await {
         match token {
             None => inputs.tokens_error = Some(SourceError::SecretUnreadable),
-            Some(token) => match config
-                .doppler
-                .collect_service_accounts(&token, config.target(), deadline)
-                .await
-            {
-                Ok(accounts) => inputs.data.service_accounts = Some(accounts),
-                Err(error) => inputs.tokens_error = Some(error),
-            },
+            Some(token) => {
+                let mut accounts = Vec::new();
+                inputs.tokens_error = config
+                    .doppler
+                    .collect_service_accounts(&token, config.target(), deadline, &mut accounts)
+                    .await
+                    .err();
+                if inputs.tokens_error.is_none() || !accounts.is_empty() {
+                    inputs.data.service_accounts = Some(accounts);
+                }
+            }
         }
     }
 

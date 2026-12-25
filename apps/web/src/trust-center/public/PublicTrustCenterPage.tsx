@@ -3,14 +3,16 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { useActionToast } from "../../ui/feedback";
+import { InfoDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Clock, Mail, ShieldCheck } from "lucide-react";
 import { DateText } from "../../ui/DateText";
-import { EmptyState, PageFailure, PublicMeta, PublicMetaItem, PublicPortalFrame, PublicTrustCenterFrame, TextLink, type PublicNavItem } from "../../ui/layout";
+import { EmptyState, PageFailure, PublicMeta, PublicMetaItem, PublicPortalFrame, PublicTrustCenterFrame, TextLink, TightStack, type PublicNavItem } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
 import { PublicDocumentsSection } from "./PublicDocumentsSection";
+import { PublicPoliciesSection } from "./PublicPoliciesSection";
 import { PublicCommitmentsSection } from "./PublicCommitmentsSection";
 import { PublicFaqSection } from "./PublicFaqSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
@@ -50,6 +52,8 @@ export function PublicTrustCenterPage({
   const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState<VisitorRequest | null>(null);
   const [requesting, setRequesting] = useState<readonly string[] | null>(null);
+  /** The address that must confirm the request just sent. It stays on screen, because the visitor has a step to take. */
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const toast = useActionToast();
   const ready = state.kind === "ready" ? state.data : null;
   const isReady = ready !== null;
@@ -102,10 +106,13 @@ export function PublicTrustCenterPage({
   const summary = data.summary?.trim() || null;
   const showsUpdates = data.updates.length > 0 || data.emailEnabled;
   const showsSubprocessors = data.subprocessorsEnabled && data.subprocessors.length > 0;
+  // An empty document list says that nothing is published, which policies would contradict.
+  const showsDocuments = data.documents.length > 0 || data.policies.length === 0;
   const onRequest = data.documents.filter((doc) => doc.access === "on_request");
   const nav: PublicNavItem[] = [
     data.frameworks.length > 0 && { href: `#${PUBLIC_SECTIONS.frameworks}`, label: tc("framework.title"), count: data.frameworks.length },
-    { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents"), count: data.documents.length },
+    showsDocuments && { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents"), count: data.documents.length },
+    data.policies.length > 0 && { href: `#${PUBLIC_SECTIONS.policies}`, label: tc("visitor.policies"), count: data.policies.length },
     data.commitments.length > 0 && { href: `#${PUBLIC_SECTIONS.security}`, label: t("nav.security"), count: data.commitments.length },
     showsUpdates && { href: `#${PUBLIC_SECTIONS.updates}`, label: t("updates.title"), count: data.updates.length },
     data.faqs.length > 0 && { href: `#${PUBLIC_SECTIONS.questions}`, label: t("nav.questions"), count: data.faqs.length },
@@ -175,7 +182,8 @@ export function PublicTrustCenterPage({
       ) : undefined}
     >
       {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} onRequestAccess={setRequesting} />}
-      <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />
+      {showsDocuments && <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />}
+      {data.policies.length > 0 && <PublicPoliciesSection policies={data.policies} />}
       {data.commitments.length > 0 && <PublicCommitmentsSection commitments={data.commitments} />}
 
       <PublicUpdatesSection
@@ -211,11 +219,23 @@ export function PublicTrustCenterPage({
             initialSelection={selection}
             ndaRequired={data.ndaRequired}
             onClose={() => setRequesting(null)}
-            onSent={() => {
+            onSent={(confirmByEmail, email) => {
               setRequesting(null);
-              toast.done(t("requestSent"));
+              if (confirmByEmail) setUnconfirmed(email);
+              else toast.done(t("requestSent"));
             }}
           />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={unconfirmed}>
+        {(email) => (
+          <InfoDialog title={t("request.sentTitle")} closeLabel={t("close")} onClose={() => setUnconfirmed(null)}>
+            <TightStack>
+              <Text weight="semibold" wordBreak="break-word"><bdi>{email}</bdi></Text>
+              <Text>{t("request.sent")}</Text>
+              <Text color="secondary">{t("request.sentLimit")}</Text>
+            </TightStack>
+          </InfoDialog>
         )}
       </OverlayPresence>
 

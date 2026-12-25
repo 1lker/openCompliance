@@ -567,6 +567,7 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::Bamboohr => "BambooHR",
         Provider::Deel => "Deel",
         Provider::Personio => "Personio",
+        Provider::Hibob => "HiBob",
         Provider::GoogleWorkspace => "Google Workspace",
         Provider::Okta => "Okta",
         Provider::Entra => "Microsoft Entra ID",
@@ -1215,7 +1216,11 @@ pub fn compose(rows: Vec<(Provider, bool, Roster)>) -> Latest {
 pub fn is_provider(provider: Provider) -> bool {
     matches!(
         provider,
-        Provider::Rippling | Provider::Bamboohr | Provider::Deel | Provider::Personio
+        Provider::Rippling
+            | Provider::Bamboohr
+            | Provider::Deel
+            | Provider::Personio
+            | Provider::Hibob
     )
 }
 
@@ -1385,6 +1390,44 @@ pub async fn record(
     Ok(())
 }
 
+/// When a run begins, for [`record_unless_erased`]: the earlier of this server's clock and the
+/// database's, whose clock dates an erasure. Read before the HR system is.
+pub async fn run_start(connection: &mut PgConnection) -> Result<DateTime<Utc>, sqlx::Error> {
+    let database: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+        .fetch_one(connection)
+        .await?;
+    Ok(database.min(Utc::now()))
+}
+
+/// [`record`] for a run that began reading the HR system at `started_at`. False when the
+/// workspace's roster of `provider` was erased since: the run would bring the erased people back,
+/// so the caller must roll back everything the run wrote, its receipt included.
+///
+/// The tombstone an erasure leaves is looked up after the write, never before it: an erasure
+/// holds the roster's row until it commits, so the write waits for it and the next statement sees
+/// its tombstone.
+pub async fn record_unless_erased(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    roster: &Roster,
+    started_at: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    record(&mut *connection, workspace, provider, roster).await?;
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+             SELECT FROM evidence_retention_tombstones
+             WHERE workspace_id = $1 AND evidence_class = 'people_records'
+               AND record_id = 'hr_roster:' || $2 AND deleted_at >= $3
+         )",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(started_at)
+    .fetch_one(connection)
+    .await
+}
+
 /// Reads the active HR people roster state for `workspace` in one MVCC snapshot query, accounting
 /// for `configured` HR providers that have not yet recorded their first roster or
 /// `connector_inventory` row.
@@ -1453,7 +1496,7 @@ async fn read_hr(
                ON ci.workspace_id = r.workspace_id
               AND ci.provider = r.provider
              WHERE r.workspace_id = $1
-               AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+               AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
                AND ci.disconnected_at IS NULL
                AND r.connection_generation = COALESCE(ci.connection_generation, 0)
          ),
@@ -1461,13 +1504,13 @@ async fn read_hr(
              SELECT ci.provider, ci.updated_at AS as_of
              FROM connector_inventory ci
              WHERE ci.workspace_id = $1
-               AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+               AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
                AND ci.disconnected_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = ci.provider)
              UNION
              SELECT cfg.provider, statement_timestamp() AS as_of
              FROM unnest($2::text[]) AS cfg(provider)
-             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = cfg.provider)
                AND NOT EXISTS (
                    SELECT 1 FROM connector_inventory ci

@@ -3,6 +3,7 @@ import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as FirstUse } from "../ui/states/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -38,6 +39,8 @@ import {
   Rows,
   TabPanel,
   TechnicalDetails,
+  Timeline,
+  TimelineEntry,
 } from "../ui/layout";
 import { OutcomeSection } from "../ui/layout/OutcomePanel";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -81,6 +84,7 @@ import {
   CHANGE_CATEGORY_SHORT_LABEL_KEYS,
   CHANGE_CHECKLIST_KEYS,
   CHANGE_HISTORY_ACTION_LABEL_KEYS,
+  CHANGE_HISTORY_ACTION_SIGNS,
   CHANGE_SOURCE_LABEL_KEYS,
   CHANGE_STATE_LABEL_KEYS,
   CHANGE_TYPE_LABEL_KEYS,
@@ -298,24 +302,19 @@ function renderImplementationApproval(record: ChangeRecord) {
 
 function HistoryEntry({ event }: { event: ChangeHistoryEvent }) {
   const { t } = useTranslation("security-operations");
-  const actor = event.actor ? personName(event.actor) : t("changes.unknownMember");
-  const transition = event.fromState && event.toState && event.fromState !== event.toState
-    ? t("changes.transition", { from: t(CHANGE_STATE_LABEL_KEYS[event.fromState]), to: t(CHANGE_STATE_LABEL_KEYS[event.toState]) })
-    : null;
+  const changes = event.fromState && event.toState && event.fromState !== event.toState
+    ? [{ key: "state", label: t("changes.state"), before: t(CHANGE_STATE_LABEL_KEYS[event.fromState]), after: t(CHANGE_STATE_LABEL_KEYS[event.toState]) }]
+    : undefined;
   return (
-    <ListItem
-      label={<Text weight="semibold">{t(CHANGE_HISTORY_ACTION_LABEL_KEYS[event.action])}</Text>}
-      description={(
-        <ItemLines>
-          <InlineFacts>
-            <InlineFact>{actor}</InlineFact>
-            <InlineFact><DateText value={event.occurredAt} withTime /></InlineFact>
-            {transition && <InlineFact>{transition}</InlineFact>}
-          </InlineFacts>
-          {event.note && <WrittenText>{event.note}</WrittenText>}
-        </ItemLines>
-      )}
-    />
+    <TimelineEntry
+      {...CHANGE_HISTORY_ACTION_SIGNS[event.action]}
+      title={t(CHANGE_HISTORY_ACTION_LABEL_KEYS[event.action])}
+      at={<DateText value={event.occurredAt} withTime />}
+      by={[event.actor ? <Person key="by" person={event.actor} inline /> : t("changes.unknownMember")]}
+      changes={changes}
+    >
+      {event.note && <WrittenText as="p">{event.note}</WrittenText>}
+    </TimelineEntry>
   );
 }
 
@@ -492,6 +491,10 @@ export default function ChangeRecordPage({
   useEffect(() => {
     if (change?.id) headingRef.current?.focus();
   }, [change?.id]);
+  // An action takes its own button away once the new state is read: go on from the title.
+  useEffect(() => {
+    if (document.activeElement === document.body) headingRef.current?.focus({ preventScroll: true });
+  }, [change?.state]);
 
   function handleTabChange(nextTab: string) {
     const target: ChangeRecordTab = nextTab === "implementation" || nextTab === "history" ? nextTab : "overview";
@@ -900,11 +903,11 @@ export default function ChangeRecordPage({
                 )}
               </Facts>
             ) : (
-              <Text color="secondary">
-                {canImplement
-                  ? t("changes.implementationHelp")
-                  : t("changes.notImplemented")}
-              </Text>
+              <FirstUse variant="first-use" action={canImplement
+                ? <Button label={t("changes.recordImplementation")} variant="secondary" onClick={() => setActiveAction("implement")} />
+                : undefined}>
+                {t("changes.notImplemented")}
+              </FirstUse>
             )}
           </Region>
 
@@ -936,11 +939,11 @@ export default function ChangeRecordPage({
           <Region title={t("changes.auditTimeline")} meta={historyMeta}>
             {historyCount > 0 ? (
               <ContentStack>
-                <Rows aria-label={t("changes.changeHistory")}>
+                <Timeline aria-label={t("changes.changeHistory")}>
                   {detail.history.map((event) => (
                     <HistoryEntry key={event.id} event={event} />
                   ))}
-                </Rows>
+                </Timeline>
                 {historyPaginated && (
                   <Pager
                     label={t("changes.historyPages")}
@@ -958,7 +961,6 @@ export default function ChangeRecordPage({
                 isCompact
                 headingLevel={3}
                 title={t("changes.noHistory")}
-                description={t("changes.noHistoryHelp")}
               />
             )}
           </Region>

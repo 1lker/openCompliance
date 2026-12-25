@@ -321,10 +321,14 @@ pub(crate) fn limit_fields(
                             | "audit_requests_added"
                             | "trust_center_proof_expiring"
                             | "trust_center_proof_expired"
-                            | "requested_task_finished",
+                            | "policy_exception_ending"
+                            | "requested_task_finished"
+                            | "returned_for_changes"
+                            | "retest_ready",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",
+                        Some("backup_overdue") => "No nightly backup has finished in time",
                         Some("mention") => "You were mentioned in a comment",
                         Some("comment_reply") => "There is a reply in your comment thread",
                         Some("break_glass_sign_in") => {
@@ -1076,7 +1080,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_risks",
         title: "Risks",
-        description: "The risk register: each risk's rating, treatment, owner and status.",
+        description: "The risk register: each risk's rating, treatment, owner and status. Where suggested is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
         path: "/program/risks",
         arguments: &[
             text("query", "q", "Text the risk's title or statement contains."),
@@ -1124,7 +1128,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "get_risk",
         title: "Risk",
-        description: "One risk with its assessment, treatment and acceptance.",
+        description: "One risk with its assessment, treatment and acceptance. Where suggested is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
         path: "/program/risks/{id}",
         arguments: &[path("id", "The risk's ID from list_risks.")],
     },

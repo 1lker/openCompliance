@@ -1,5 +1,6 @@
 use std::{io, path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
 use serde::Serialize;
 
 use super::{DATABASE_CHECK_TIMEOUT, check_pool, live};
@@ -188,6 +189,16 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+    pub(super) async fn hibob(result: io::Result<Option<Arc<crate::hibob::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::hibob::secret_readable(Path::new(&config.secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 
     pub(super) async fn auth0(result: io::Result<Option<Arc<crate::auth0::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
@@ -243,7 +254,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::anthropic::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::anthropic::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid
@@ -254,7 +267,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::openai::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::openai::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid
@@ -265,7 +280,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::clerk::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::clerk::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid
@@ -276,7 +293,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::doppler::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::doppler::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid

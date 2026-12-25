@@ -9,6 +9,8 @@ CREATE TABLE system_account_reads (
     -- The digest of what was read, such as the organization, as in `system_account_sources`.
     scope text NOT NULL CHECK (length(scope) = 64),
     read_at timestamptz NOT NULL,
+    -- The AWS accounts it covered, since one can be added or taken out while the connection stays.
+    aws_accounts text[],
     PRIMARY KEY (workspace_id, provider, read_at),
     FOREIGN KEY (workspace_id, provider)
         REFERENCES system_account_sources (workspace_id, provider) ON DELETE CASCADE
@@ -38,6 +40,10 @@ CREATE TABLE system_account_history (
     -- The next read when it did not cover the account, such as one of an AWS account taken out since. It
     -- says nothing about whether the account was still there.
     unread_since timestamptz,
+    -- The next read when it covered the account and did not list it, but could not say that access ended,
+    -- and the later read that could.
+    unlisted_since timestamptz,
+    closed_at timestamptz,
     -- The person whose details were erased while the system still listed the account like this.
     erased_person_id bigint,
     PRIMARY KEY (workspace_id, id),
@@ -45,6 +51,9 @@ CREATE TABLE system_account_history (
         REFERENCES system_account_sources (workspace_id, provider) ON DELETE CASCADE,
     CHECK (last_read_at >= first_read_at),
     CHECK (unread_since > last_read_at),
+    CHECK (unlisted_since > last_read_at),
+    CHECK (closed_at > unlisted_since),
+    CHECK (closed_at IS NULL OR unlisted_since IS NOT NULL),
     CHECK (account IS NOT NULL
            OR (user_name IS NULL AND display_name IS NULL AND email IS NULL
                AND linked_members = '{}' AND roles = '{}'))
@@ -54,8 +63,14 @@ CREATE INDEX system_account_history_account
 
 -- The history starts with the last complete read of each system. Its roles were not kept before, so
 -- nothing is said about an earlier day.
-INSERT INTO system_account_reads (workspace_id, provider, scope, read_at)
-SELECT workspace_id, provider, scope, read_at FROM system_account_sources WHERE read_at IS NOT NULL;
+INSERT INTO system_account_reads (workspace_id, provider, scope, read_at, aws_accounts)
+SELECT workspace_id, provider, scope, read_at,
+       CASE WHEN provider = 'aws' THEN ARRAY(
+           SELECT DISTINCT split_part(account.account_key, '/', 1) FROM system_accounts account
+           WHERE (account.workspace_id, account.provider, account.last_listed_at)
+                 = (source.workspace_id, source.provider, source.read_at)
+             AND position('/' IN account.account_key) > 0) END
+FROM system_account_sources source WHERE read_at IS NOT NULL;
 
 INSERT INTO system_account_history
     (workspace_id, provider, scope, account_key, account, user_name, display_name, email,

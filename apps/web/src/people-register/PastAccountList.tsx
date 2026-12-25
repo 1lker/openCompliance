@@ -8,11 +8,12 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { listText, systemName } from "../access-reviews/accountText";
+import { listText, systemName, unnamedMembers } from "../access-reviews/accountText";
 import { inlineCount, translate } from "../i18n/people";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
+import { Identifier } from "../ui/Identifier";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
@@ -50,8 +51,13 @@ const EVERY_SYSTEM = "all";
 /** What a past month can be narrowed to: the other filters ask about today. */
 const PAST_FILTERS = ["open", "high_access"] as const satisfies readonly AccountFilter[];
 
+/** The group or domain the account stands for, whose members the system does not name. */
+function groupOf({ account, provider }: PastAccount) {
+  return account === null ? null : unnamedMembers({ account, provider });
+}
+
 function pastTitle(account: PastAccount): string {
-  return account.person?.displayName ?? account.displayName ?? account.account ?? translate("accountHistory.erased");
+  return account.person?.displayName ?? groupOf(account)?.kind ?? account.displayName ?? account.account ?? translate("accountHistory.erased");
 }
 
 function rolesText({ account, roles }: PastAccount): string {
@@ -68,15 +74,17 @@ function SeenText({ account }: { account: PastAccount }) {
   return from === until ? t("accountHistory.seenOn", { date: from }) : t("accountHistory.seenBetween", { from, until });
 }
 
-/** What the month's list cannot say: systems first read later, and times without a complete read. Systems with the same dates share a line. */
+/** What the month's list cannot say: systems and AWS accounts first read later, and times without a complete read. Those with the same dates share a line. */
 function unknownTimes(page: PastAccountsPage, month: string): { systems: number; gaps: string[]; since: string[] } {
-  type Lines = Map<string, { providers: string[]; line: (systems: string) => string }>;
+  type Lines = Map<string, { names: Set<string>; line: (systems: string) => string }>;
   const missing: Lines = new Map();
   const first: Lines = new Map();
-  const add = (lines: Lines, key: string, provider: string, line: (systems: string) => string) => {
+  const providers = new Set<string>();
+  const add = (lines: Lines, key: string, provider: string, line: (systems: string) => string, name = systemName(provider)) => {
+    providers.add(provider);
     const known = lines.get(key);
-    if (known) known.providers.push(provider);
-    else lines.set(key, { providers: [provider], line });
+    if (known) known.names.add(name);
+    else lines.set(key, { names: new Set([name]), line });
   };
   for (const { provider, from, until } of page.gaps) {
     const start = formatDate(from);
@@ -85,25 +93,25 @@ function unknownTimes(page: PastAccountsPage, month: string): { systems: number;
       ? translate("accountHistory.notRead", { from: start, until: end, systems })
       : translate("accountHistory.notReadSince", { from: start, systems })));
   }
-  for (const { provider, since, accounts } of page.unread) {
-    const date = formatDate(since);
-    add(missing, `unread ${provider} ${since}`, provider, (systems) => translate("accountHistory.accountsUnread", {
-      count: accounts, value: inlineCount(accounts), date, systems,
-    }));
+  for (const [key, uncertain] of [["accountsUnread", page.unread], ["accountsUnlisted", page.unlisted]] as const) {
+    for (const { provider, since, accounts } of uncertain) {
+      add(missing, `${key} ${provider} ${since}`, provider, (systems) => translate(`accountHistory.${key}`, {
+        count: accounts, value: inlineCount(accounts), date: formatDate(since), systems,
+      }));
+    }
   }
+  const starts = [
+    ...page.systems.map(({ provider, since }) => ({ provider, since, name: systemName(provider) })),
+    ...page.awsAccounts.map(({ id, since }) => ({ provider: "aws", since, name: translate("accountHistory.awsAccount", { id }) })),
+  ];
   // The latest first read last: about those systems the month says the least.
-  for (const { provider, since } of [...page.systems].sort((one, other) => one.since.localeCompare(other.since))) {
+  for (const { provider, since, name } of starts.sort((one, other) => one.since.localeCompare(other.since))) {
     if (since <= `${month}-01T00:00:00Z`) continue;
     const date = formatDate(since);
-    add(first, `since ${date}`, provider, (systems) => translate("accountHistory.knownFrom", { date, systems }));
+    add(first, date, provider, (systems) => translate("accountHistory.knownFrom", { date, systems }), name);
   }
-  const texts = (lines: Lines) => [...lines.values()]
-    .map(({ providers, line }) => line(listText([...new Set(providers)].map(systemName))));
-  return {
-    systems: new Set([...missing.values(), ...first.values()].flatMap(({ providers }) => providers)).size,
-    gaps: texts(missing),
-    since: texts(first),
-  };
+  const texts = (lines: Lines) => [...lines.values()].map(({ names, line }) => line(listText([...names])));
+  return { systems: providers.size, gaps: texts(missing), since: texts(first) };
 }
 
 /**
@@ -152,7 +160,7 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
               open(account.id);
             }}
           >
-            {account.person ? <PersonTitle name={pastTitle(account)} /> : <bdi>{pastTitle(account)}</bdi>}
+            <PersonTitle name={pastTitle(account)} plain={account.person ? undefined : groupOf(account) ? "group" : "person"} />
           </Link>
         )}
         status={account.blocked ? <StatusMark form="plain" label={t("accountList.blocked")} /> : null}
@@ -296,9 +304,10 @@ function PastAccountPeek({ access, account, loading, onClose, onPrevious, onNext
   hasNavigation: boolean;
 }) {
   const { t } = useTranslation("people");
+  const group = account && groupOf(account);
   return (
     <PeekPanel
-      title={account ? account.account ?? t("accountHistory.erased") : t("accountList.account")}
+      title={account ? group?.kind ?? account.account ?? t("accountHistory.erased") : t("accountList.account")}
       subtitle={account && systemName(account.provider)}
       isOpen
       wholeTimes
@@ -326,6 +335,11 @@ function PastAccountPeek({ access, account, loading, onClose, onPrevious, onNext
                   : account.severalPeople ? "accountList.severalPeople" : "accountList.nobody")}</Text>
               )}
             </MetadataListItem>
+            {group && (
+              <MetadataListItem label={t("accountList.account")}>
+                {group.isId ? <Identifier value={group.name} label={t("accountList.groupId")} /> : <Text wordBreak="break-word">{group.name}</Text>}
+              </MetadataListItem>
+            )}
             {account.email && account.email !== account.account && (
               <MetadataListItem label={t("accountList.email")}><Text wordBreak="break-word">{account.email}</Text></MetadataListItem>
             )}

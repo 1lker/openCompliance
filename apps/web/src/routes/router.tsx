@@ -704,6 +704,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("personio", () => import("./screens/PersonioScreen")),
   });
+  const hibobRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.hibob,
+    validateSearch: searchParams(),
+    ...screenOptions("hibob", () => import("./screens/HibobScreen")),
+  });
   const auth0Route = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.auth0,
@@ -1165,6 +1171,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       snykRoute,
       fleetRoute,
       personioRoute,
+      hibobRoute,
       auth0Route,
       tailscaleRoute,
       sentineloneRoute,

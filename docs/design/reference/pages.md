@@ -35,6 +35,9 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   Reserve the shell bar for navigation. Prefer the nearest parent, omit distant ancestors first and keep
   breadcrumbs on one line. Check at 360 px in English, Turkish and a longer translation. Check the last
   row and keyboard focus above the action bar.
+  The bar appears only when the page has an action with a label, a button or a link. When the "…" is the only
+  action it stands at the end of the title's row, and there is no bar and no space kept for one. `PageHeader` decides
+  this from what the page shows, so a screen passes its actions as usual.
 
 - The ancestors joined by `›` (`Breadcrumbs`) sit in the shell's top row, after the workspace's name, on every page
   (`TopBarTrail`; `Page` puts them there, a screen only passes `breadcrumbs`). Never a trail above the title in the
@@ -127,7 +130,7 @@ On the page of a test or a check the result opens the page as an `OutcomePanel` 
 | Audits / an engagement | `New engagement` / `Export handoff` | `Revoke access` in the menu. Reviewer: `Record disposition` on the item |
 | Findings / a finding | `New finding` (operator) / `Record report` (tester, by state); operator, by remediation state: `Assign remediation`, `Record fix` or `Verify fix`, the same in the finding's peek | `Edit finding` secondary (operator). `Send back` and `Replace fix` beside the Remediation region, `Change owner` in its menu |
 | A finding's Remediation tab | the record's header primary, by remediation state: `Assign remediation`, `Record fix` or `Verify fix` | The tab adds no primary of its own. `Send back` and `Replace fix` beside the Remediation region's heading, `Change owner` in its menu |
-| Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` in the `⋯` menu (product owner, 23 Dec 2026). The `Map control` inside the requirement panel is secondary |
+| Frameworks / a framework | `Add starter controls` / `Map control` | `Export evidence` is the secondary, and moves into the `⋯` menu while `Add starter controls` stands beside `Map control`, and on a phone beside ISO 27001's long primary. `Import custom pack` in the `⋯` menu (product owner, 23 Dec 2026). The `Map control` inside the requirement panel is secondary |
 | Tests register | none | Result actions belong to the opened test. |
 | Test record or peek | `Open check` for a failure with an accessible check, or the relevant recovery action for a gap | Keep `Propose exception` secondary. If the header already has a primary, use secondary result actions. The record shows its result card on the first tab only (product owner, 24 Dec 2026); its other tabs name the result among the facts, as `Latest result`. |
 | Members | `Add member` | |

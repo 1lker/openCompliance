@@ -18,6 +18,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -160,7 +161,7 @@ export default function OffboardingSetupDrawer({
             </Text>
           ) : <Text color="secondary">{t("offboardingSetupDrawer.loading")}</Text>}
         </PeekBlock>
-        <PeekBlock title={t("offboardingSetupDrawer.connectedCount", { value: inlineCount(connectors.length) })}>
+        <PeekBlock title={t("offboardingSetupDrawer.connectedCount")} count={connectors.length}>
           {connectors.length === 0 ? (
             <Text color="secondary">
               {t("offboardingSetupDrawer.noConnectedSystems")}
@@ -170,7 +171,12 @@ export default function OffboardingSetupDrawer({
               {connectors.map((connector) => (
                 <ListRow
                   key={connector.key}
-                  title={<Text><bdi>{connector.name} · {connector.targetName}</bdi></Text>}
+                  title={(
+                    <Mark kind="connector" id={connector.provider} inline lazy>
+                      <bdi>{connector.name}</bdi>
+                      <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{connector.targetName}</bdi></Text>
+                    </Mark>
+                  )}
                   meta={<InlineFacts items={[<Fragment key="run">{t("offboardingSetupDrawer.lastLeaverCheck")} <DateText value={connector.lastRunAt} withTime /></Fragment>]} />}
                 />
               ))}
@@ -178,7 +184,8 @@ export default function OffboardingSetupDrawer({
           )}
         </PeekBlock>
         <PeekBlock
-          title={t("offboardingSetupDrawer.manualCount", { value: inlineCount(active.length) })}
+          title={t("offboardingSetupDrawer.manualCount")}
+          count={active.length}
           actions={(
             <>
               <Button label={t("offboardingSetupDrawer.addSystem")} variant="secondary" onClick={() => startAdd("system")} />
@@ -256,7 +263,7 @@ export default function OffboardingSetupDrawer({
                 label={t("offboardingSetupDrawer.owner")} status={missingStatus("owner")} value={ownerMemberId} onChange={setOwner} onAuthFailure={onScopeError} isRequired isDisabled={busy} />
               <TextInput label={t("offboardingSetupDrawer.daysAfterTheEndDate")} status={missingStatus("days")} inputMode="numeric" value={offset} onChange={setOffset}
                 labelTooltip={t("offboardingSetupDrawer.enter0ForTheEndDateItself")} isDisabled={busy} />
-              <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")} description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
+              <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")}
                 value={required} onChange={setRequired} isDisabled={busy} />
               <Text color="secondary">{t("offboardingSetupDrawer.newDepartureHint")}</Text>
             </>

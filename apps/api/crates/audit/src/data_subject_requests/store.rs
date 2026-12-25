@@ -17,9 +17,9 @@ use super::{
     types::{
         DataSubjectRequestDetail, DataSubjectRequestSummary, DsrAffectedSystem, DsrArt19Status,
         DsrAuditEvent, DsrClockPause, DsrErasureBlockedError, DsrErasureBlockedItem,
-        DsrErasureRetainedItem, DsrEventKind, DsrExportRow, DsrIntakeChannel, DsrOutcome,
-        DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts, DsrQueueState,
-        DsrRequesterType, DsrRightType, DsrSettings, DsrSystemExecutionStatus,
+        DsrErasureRetainedItem, DsrEventKind, DsrExportRow, DsrIntakeChannel, DsrKeptAccount,
+        DsrOutcome, DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts,
+        DsrQueueState, DsrRequesterType, DsrRightType, DsrSettings, DsrSystemExecutionStatus,
         DsrSystemExecutionUpdate, DsrTimelinessSummary, DsrVerificationStatus, DsrWorkflowSteps,
         ErasureTarget, ListDsrQuery, RequesterDetails, RequesterDetailsInput,
         RetainedLegalBasisInput, deadline_error, optional_text, validate_date,
@@ -38,9 +38,9 @@ use crate::{
         activity::{
             EVENT_DSR_ERASURE_EXECUTED, LifecycleEvent, TARGET_DSR_ERASURE, record_lifecycle_event,
         },
-        compute_original_digest, delete_record_to_tombstone,
+        compute_original_digest, delete_record_to_tombstone, document_titles,
         engine::{TombstoneRow, lock_lifecycle_exclusive, lock_rule_shared},
-        evaluate_blockers, lookup_record,
+        evaluate_blockers, lookup_record, reads_class, shared_accounts,
         types::{CanonicalLockKey, EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
     },
     limits::TEXT_MAX,
@@ -1017,6 +1017,16 @@ pub async fn load_detail(
     let erasure_tombstones = load_dsr_tombstones(connection, &member.workspace_id, dsr_id).await?;
     let erasure_retained_items =
         load_dsr_retained_items(connection, &member.workspace_id, dsr_id).await?;
+    // An address can be the requester's, so an anonymised request names no account.
+    let mut erasure_kept_accounts = if member.has_privacy() && base.anonymised_at.is_none() {
+        load_dsr_kept_accounts(connection, &member.workspace_id, dsr_id).await?
+    } else {
+        Vec::new()
+    };
+    let erasure_kept_count = erasure_kept_accounts.len();
+    if !reads_class(member, EvidenceRetentionClass::PeopleRecords) {
+        erasure_kept_accounts.clear();
+    }
 
     let mut detail = DataSubjectRequestDetail {
         base,
@@ -1051,6 +1061,8 @@ pub async fn load_detail(
         requester_details,
         erasure_tombstones,
         erasure_retained_items,
+        erasure_kept_accounts,
+        erasure_kept_count,
     };
     people::as_seen_by(member.role, [&mut detail]);
     Ok(detail)
@@ -3203,6 +3215,83 @@ struct DsrErasureRunRow {
     response: Value,
 }
 
+/// Fills in what the held documents are called now, for a member who may open them.
+async fn name_blocked_documents(
+    connection: &mut PgConnection,
+    member: &Member,
+    items: &mut [DsrErasureBlockedItem],
+) -> Result<(), AppError> {
+    let titles = document_titles(
+        connection,
+        member,
+        items
+            .iter()
+            .filter(|item| item.evidence_class == EvidenceRetentionClass::UploadedDocuments)
+            .map(|item| item.record_id.as_str()),
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    for item in items {
+        if item.evidence_class == EvidenceRetentionClass::UploadedDocuments {
+            item.document_title = titles.get(&item.record_id).cloned();
+        }
+    }
+    Ok(())
+}
+
+/// The accounts of a shared address that the erasures under a request left in place, as they are now.
+async fn load_dsr_kept_accounts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    dsr_id: i64,
+) -> Result<Vec<DsrKeptAccount>, AppError> {
+    sqlx::query_as(
+        "WITH shared AS (
+             SELECT accounts
+             FROM dsr_erasure_runs run
+             CROSS JOIN LATERAL jsonb_array_elements(run.response->'sharedAccounts') AS accounts
+             WHERE run.workspace_id = $1 AND run.dsr_id = $2)
+         SELECT 'listed:' || account.id AS id, account.provider, account.account,
+                CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
+                     WHEN account.blocked THEN 'blocked'
+                     WHEN account.last_listed_at < source.read_at THEN 'unlisted' ELSE 'open' END AS state
+         FROM system_accounts account
+         JOIN system_account_sources source USING (workspace_id, provider)
+         WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
+           AND account.superseded_at IS NULL
+           AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'listed' @> to_jsonb(account.id))
+         UNION ALL
+         -- Accounts that only their history still names.
+         SELECT * FROM (
+             SELECT DISTINCT ON (account.provider, account.account_key)
+                    'past:' || account.id, account.provider, account.account,
+                    CASE WHEN account.closed_at IS NOT NULL THEN 'closed' ELSE 'unlisted' END
+             FROM system_account_history account
+             WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
+               AND account.account IS NOT NULL
+               AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'past' @> to_jsonb(account.id))
+               AND NOT EXISTS (
+                   SELECT 1 FROM system_accounts kept
+                   WHERE (kept.workspace_id, kept.provider, kept.account_key)
+                         = ($1, account.provider, account.account_key) AND kept.superseded_at IS NULL)
+             ORDER BY account.provider, account.account_key, account.last_read_at DESC) AS past
+         UNION ALL
+         SELECT 'source:' || account.provider || ':' || account.account_id, account.provider,
+                COALESCE(account.email, account.account_id),
+                CASE account.state WHEN 'deleted' THEN 'closed' WHEN 'suspended' THEN 'blocked' ELSE 'open' END
+         FROM people_source_accounts account
+         WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
+           AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'source'
+                       @> jsonb_build_array(jsonb_build_array(account.provider, account.account_id)))
+         ORDER BY provider, account, id",
+    )
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_erasure(
     connection: &mut PgConnection,
@@ -3379,6 +3468,7 @@ pub async fn execute_erasure(
             missing_legal_basis.push(DsrErasureBlockedItem {
                 evidence_class: target.evidence_class,
                 record_id: target.record_id.clone(),
+                document_title: None,
                 blockers,
             });
             continue;
@@ -3392,6 +3482,7 @@ pub async fn execute_erasure(
     }
 
     if !missing_legal_basis.is_empty() {
+        name_blocked_documents(&mut *connection, member, &mut missing_legal_basis).await?;
         return Err(AppError::with_payload(
             StatusCode::CONFLICT,
             ErrorCode::RetentionLegalBasisRequired,
@@ -3408,6 +3499,8 @@ pub async fn execute_erasure(
     let mut retained_items = Vec::new();
     let mut retained_item_ids: Vec<i64> = Vec::new();
     let mut candidate_digests = Vec::new();
+    // By reference only, so that no name or address outlives the account here.
+    let mut shared = Vec::new();
 
     // Sort targets by the shared CanonicalLockKey (class -> table -> raw DB PK tuple in
     // COLLATE "C" / numeric ascending order) documented in `evidence_retention::engine`, so
@@ -3479,6 +3572,16 @@ pub async fn execute_erasure(
                 .map_err(errors::database_unavailable)?;
                 locked_rule_class = Some(plan.target.evidence_class);
             }
+            if plan.target.evidence_class == EvidenceRetentionClass::PeopleRecords {
+                let accounts = shared_accounts(
+                    &mut *connection,
+                    &member.workspace_id,
+                    &plan.target.record_id,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+                shared.push(accounts);
+            }
             let outcome = match delete_record_to_tombstone(
                 &mut *connection,
                 DeleteRecordParams {
@@ -3500,16 +3603,19 @@ pub async fn execute_erasure(
                     return Err(conflict(ErrorCode::EvidenceTombstoned));
                 }
                 DeleteRecordOutcome::Held(blockers) => {
+                    let mut blocked = [DsrErasureBlockedItem {
+                        evidence_class: plan.target.evidence_class,
+                        record_id: plan.target.record_id,
+                        document_title: None,
+                        blockers,
+                    }];
+                    name_blocked_documents(&mut *connection, member, &mut blocked).await?;
                     return Err(AppError::with_payload(
                         StatusCode::CONFLICT,
                         ErrorCode::RetentionLegalBasisRequired,
                         DsrErasureBlockedError {
                             error: ErrorCode::RetentionLegalBasisRequired,
-                            blocked_items: vec![DsrErasureBlockedItem {
-                                evidence_class: plan.target.evidence_class,
-                                record_id: plan.target.record_id,
-                                blockers,
-                            }],
+                            blocked_items: blocked.into(),
                         },
                     ));
                 }
@@ -3528,6 +3634,7 @@ pub async fn execute_erasure(
         "retainedItemIds": retained_item_ids,
         "tombstones": &tombstones,
         "retainedItems": &retained_items,
+        "sharedAccounts": shared,
     });
 
     sqlx::query(
@@ -3567,6 +3674,10 @@ pub async fn execute_erasure(
     )
     .await
     .map_err(errors::database_unavailable)?;
+
+    crate::evidence_store::queue_removals(connection, &candidate_digests)
+        .await
+        .map_err(errors::database_unavailable)?;
 
     Ok(ExecuteErasureOutcome {
         tombstones,

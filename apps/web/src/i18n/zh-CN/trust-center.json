@@ -23,7 +23,7 @@
   },
   "fullName": "姓名",
   "grant": {
-    "accept": "接受后即可下载文件。系统会记录您的姓名和时间。",
+    "accept": "接受时，系统会记录您的姓名和时间。",
     "after": "接受之后",
     "agree": "我已阅读并接受本协议",
     "ask": "请打开信任中心并重新申请访问。",
@@ -44,7 +44,7 @@
     "shared": "共享给 {{name}}（{{organisation}}）的文件。",
     "sign": "请输入您的姓名以签署。",
     "title": "共享的文件",
-    "withdrawn": "共享给您的文件已被撤回。信任中心会列出该组织目前共享的内容。",
+    "withdrawn": "共享给您的文件已被撤回。",
     "nameCharacters": "PDF 记录无法显示您姓名中的这些字符：{{characters}}。请用拉丁字母输入您的姓名。",
     "pageTitle": "{{title}}：共享文件"
   },
@@ -89,7 +89,6 @@
     "emailHint": "请输入您的工作邮箱，例如 name@company.com。",
     "empty": "尚未发布任何内容",
     "failed": "无法发送您的请求，请重试。",
-    "hint": "该组织共享的安全文件将显示在这里。",
     "name": "请输入您的姓名。",
     "nda": "下载前需要您接受保密协议。",
     "onRequest": "<title/>，按申请提供",
@@ -102,7 +101,10 @@
     "standards": "该组织据以管理其控制措施的标准。",
     "unavailable": "所选文件已不再按申请提供。请刷新页面后重试。",
     "updated": "最近更新",
-    "vendors": "代表该组织处理数据的供应商。"
+    "policies": "政策",
+    "revision": "第 {{value}} 版",
+    "effective": "生效日期",
+    "pdf": "PDF"
   },
   "document": {
     "column": {
