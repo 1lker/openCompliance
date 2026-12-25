@@ -364,6 +364,8 @@
     "auth0_schedule_configured": "Pianificazione Auth0 aggiornata",
     "personio_collected": "Verifica Personio eseguita",
     "personio_schedule_configured": "Pianificazione Personio aggiornata",
+    "hibob_collected": "Verifica HiBob eseguita",
+    "hibob_schedule_configured": "Pianificazione HiBob aggiornata",
     "oci_collected": "Verifica OCI eseguita",
     "anthropic_collected": "Verifica Anthropic eseguita",
     "openai_collected": "Verifica OpenAI eseguita",

@@ -879,6 +879,7 @@
     "openTailscale": "Apri Tailscale",
     "openAuth0": "Apri Auth0",
     "openPersonio": "Apri Personio",
+    "openHibob": "Apri HiBob",
     "openOci": "Apri OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, chiavi API, storage, Audit e Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Apri PostHog",
     "posthogResources": "Impostazioni dell’organizzazione e del progetto",
@@ -994,6 +996,7 @@
     "theServerSetsOneOfTheseSettings": "Una di queste impostazioni è gestita dal server e va modificata sul server.",
     "triedAfterSave": "Il salvataggio sostituisce la connessione in uso. La prossima esecuzione mostra se la nuova funziona.",
     "enterTheSecretAgainForTheNewAddress": "L’indirizzo è cambiato. Inserisci di nuovo il token o la chiave per il nuovo indirizzo.",
+    "hibobNeedsToken": "Ogni utente di servizio ha un proprio token. Inserire anche il token del nuovo utente di servizio.",
     "enterTheSecretAgainForTheNewCertificate": "L’autorità di certificazione è cambiata. Inserisci di nuovo il token o la chiave.",
     "theServerHasNoEncryptionSecretSo": "Il server non dispone di un segreto di crittografia e non può conservare le chiavi. Configurare prima un segreto sul server.",
     "thisServerDoesNotConnectRealAccounts": "Questo server non consente di connettere account reali.",
@@ -1966,6 +1969,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Segreto client",
         "hint": "Secret API dell’integrazione personalizzata con accesso in lettura a Employees"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID utente di servizio",
+        "hint": "In HiBob, in Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token utente di servizio",
+        "hint": "HiBob lo mostra una volta, alla creazione dell’utente di servizio"
       },
       "POSTHOG_URL": {
         "label": "Indirizzo PostHog",

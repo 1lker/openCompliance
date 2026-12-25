@@ -88,6 +88,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
   finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
   owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
+- HiBob is a new connector under **Connectors**. It reads the people of your company with a read-only service user
+  that sees four fields: work email, lifecycle status, start date and termination date. Its test finds active people
+  without a work email, and its people list feeds People sync and the tests that look for accounts of people who left.
+  HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
+  erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
+  starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name

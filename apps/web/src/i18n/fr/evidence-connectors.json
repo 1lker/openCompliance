@@ -879,6 +879,7 @@
     "openTailscale": "Ouvrir Tailscale",
     "openAuth0": "Ouvrir Auth0",
     "openPersonio": "Ouvrir Personio",
+    "openHibob": "Ouvrir HiBob",
     "openOci": "Ouvrir OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, clés API, stockage, Audit et Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Ouvrir PostHog",
     "posthogResources": "Paramètres de l’organisation et du projet",
@@ -994,6 +996,7 @@
     "theServerSetsOneOfTheseSettings": "Un de ces paramètres est défini sur le serveur. Modifiez-le sur le serveur.",
     "triedAfterSave": "L’enregistrement remplace la connexion en service. La prochaine exécution montre si la nouvelle fonctionne.",
     "enterTheSecretAgainForTheNewAddress": "L’adresse a changé. Saisissez de nouveau le jeton ou la clé pour la nouvelle adresse.",
+    "hibobNeedsToken": "Chaque utilisateur de service a son propre jeton. Saisissez aussi le jeton du nouvel utilisateur de service.",
     "enterTheSecretAgainForTheNewCertificate": "L’autorité de certification a changé. Saisissez de nouveau le jeton ou la clé.",
     "theServerHasNoEncryptionSecretSo": "Le serveur ne peut pas conserver de clés sans secret de chiffrement. Définissez-en d’abord un sur le serveur.",
     "thisServerDoesNotConnectRealAccounts": "Ce serveur ne permet pas de connecter de comptes réels.",
@@ -1966,6 +1969,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Secret client",
         "hint": "Secret API de l’intégration personnalisée avec accès en lecture à Employees"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID de l’utilisateur de service",
+        "hint": "Dans HiBob, sous Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Jeton de l’utilisateur de service",
+        "hint": "HiBob l’affiche une seule fois, à la création de l’utilisateur de service"
       },
       "POSTHOG_URL": {
         "label": "Adresse PostHog",

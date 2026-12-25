@@ -1762,6 +1762,7 @@
   "tailscaleTailnet": "Tailscaleのtailnet",
   "auth0Tenant": "Auth0テナント",
   "personioAccount": "Personioアカウント",
+  "hibobAccount": "HiBobアカウント",
   "posthogProject": "PostHogの組織とプロジェクト",
   "ociTenancy": "OCIテナンシー",
   "anthropicOrganization": "Anthropicの組織",

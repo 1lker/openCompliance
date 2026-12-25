@@ -864,6 +864,7 @@
     "openTailscale": "Tailscaleを開く",
     "openAuth0": "Auth0を開く",
     "openPersonio": "Personioを開く",
+    "openHibob": "HiBobを開く",
     "openOci": "OCIを開く",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM、APIキー、ストレージ、Audit、Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHogを開く",
     "posthogResources": "組織とプロジェクトの設定",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "一部の項目はサーバーで設定されているため、サーバー側で変更してください。",
     "triedAfterSave": "保存すると、使用中の接続が置き換えられます。新しい接続が機能するかどうかは次回の実行で確認できます。",
     "enterTheSecretAgainForTheNewAddress": "アドレスが変更されました。新しいアドレス用のトークンまたはキーをもう一度入力してください。",
+    "hibobNeedsToken": "サービスユーザーごとに専用のトークンがあります。新しいサービスユーザーのトークンも入力してください。",
     "enterTheSecretAgainForTheNewCertificate": "認証局が変更されました。トークンまたはキーをもう一度入力してください。",
     "theServerHasNoEncryptionSecretSo": "サーバーに暗号化用シークレットがないためキーを保存できません。先にサーバーで設定してください。",
     "thisServerDoesNotConnectRealAccounts": "このサーバーでは実際のアカウントに接続できません。",
@@ -1932,6 +1935,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
         "hint": "Employeesの読み取りアクセスを持つカスタム連携のAPIシークレット"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "サービスユーザーID",
+        "hint": "HiBobの Settings > Integrations > Service users で確認"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "サービスユーザートークン",
+        "hint": "サービスユーザーの作成時に一度だけ表示されます"
       },
       "POSTHOG_URL": {
         "label": "PostHogのアドレス",

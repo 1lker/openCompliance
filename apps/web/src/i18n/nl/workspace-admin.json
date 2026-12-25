@@ -840,6 +840,40 @@
     "personioDeniedHint": "Er is niets uitgelezen. De credential is mogelijk verwijderd of het geheim is opnieuw gegenereerd. Controleer de client-ID, werk het clientgeheim bij en voer opnieuw uit.",
     "personioOffline": "Kan Personio niet bereiken",
     "personioOfflineHint": "Er is niets uitgelezen. Controleer of api.personio.de vanaf deze server bereikbaar is en voer opnieuw uit.",
+    "hibobPeople": "Personen in HiBob",
+    "hibobTitle": "Personeelslijst",
+    "hibobPerson": "Persoon",
+    "hibobStatus": "Status in HiBob",
+    "hibobFailed": "De personen konden bij de laatste uitvoering niet worden uitgelezen.",
+    "hibobLatest": "Personen bij de laatste uitvoering",
+    "hibobComplete": "Zakelijk e-mailadres vastgelegd",
+    "hibobMissingEmail": "Geen zakelijk e-mailadres",
+    "hibobWithoutEmail_one": "{{count}} persoon heeft geen zakelijk e-mailadres",
+    "hibobWithoutEmail_other": "{{count}} mensen hebben geen zakelijk e-mailadres",
+    "hibobPersonId": "HiBob-persoons-ID",
+    "hibobHowToFix": "Zo lost u dit op",
+    "hibobUndecided": "Nog niet beslist",
+    "hibobNotStarted": "Nog niet begonnen",
+    "hibobLeft": "Uit dienst",
+    "hibobNoPeople": "HiBob meldde geen personen bij de laatste uitvoering.",
+    "hibobNoEmail": "Geen zakelijk e-mailadres",
+    "hibobRule": "HiBob-personeelslijst is volledig",
+    "hibobServiceUser": "ID van servicegebruiker",
+    "hibobNoOneLeft": "Nog niemand is uit dienst",
+    "hibobSetup": "Maak in HiBob een servicegebruiker (service user) waarvan de rechtengroep alleen Email, Lifecycle status, Start date en Termination date mag bekijken, ook van mensen die uit dienst zijn. Voer hier de ID en het token in. Sta nooit wijzigingen, salaris- of gezondheidsgegevens toe.",
+    "hibobAccess": "De velden die de servicegebruiker moet kunnen bekijken en of dat bij de laatste uitvoering lukte.",
+    "hibobRefused": "De personeelslijsttest meldt onvoldoende bewijs totdat de servicegebruiker deze velden kan bekijken.",
+    "hibobRequired": "De personeelslijstcontrole kan pas worden uitgevoerd als een beheerder HiBob met een servicegebruiker koppelt.",
+    "hibobSecretHint": "Er is niets uitgelezen. Controleer of het tokenbestand op de server een leesbaar gewoon bestand is met het token van de servicegebruiker en voer opnieuw uit.",
+    "hibobDenied": "HiBob heeft de servicegebruiker geweigerd",
+    "hibobDeniedHint": "Er is niets uitgelezen. De servicegebruiker is mogelijk verwijderd of het token is vervangen. Controleer de ID van de servicegebruiker, werk het token bij en voer opnieuw uit.",
+    "hibobOffline": "Kan HiBob niet bereiken",
+    "hibobOfflineHint": "Er is niets uitgelezen. Controleer of api.hibob.com vanaf deze server bereikbaar is en voer opnieuw uit.",
+    "hibobNoLeavers": "HiBob toonde niemand die uit dienst is",
+    "hibobNoLeaversHint": "Er is geen personeelslijst gepubliceerd. Tests die zoeken naar accounts van mensen die uit dienst zijn, en tests over screening en training, kunnen daarom niet beslissen.",
+    "hibobNoLongerShown": "HiBob toont mensen niet meer die een eerdere uitvoering las",
+    "hibobNoLongerShownHint": "Ze zijn mogelijk uit dienst. Er is geen personeelslijst gepubliceerd.",
+    "hibobStatusOpenHint": "Ze zijn mogelijk uit dienst. De personeelslijst vermeldt ze met een onbekende status, tenzij iemand anders nu hun zakelijke e-mailadres heeft.",
     "members": "Leden",
     "spaces": "Spaces",
     "space": "Space",
@@ -1358,6 +1392,14 @@
       "status_unknown": "Status niet herkend",
       "out_of_scope": "Inactief, buiten bereik"
     },
+    "hibob_roster": {
+      "complete": "Zakelijk e-mailadres vastgelegd",
+      "missing_email": "Geen zakelijk e-mailadres vastgelegd",
+      "email_hidden": "Zakelijk e-mailadres niet zichtbaar",
+      "status_unknown": "Status niet herkend",
+      "not_started": "Nog niet begonnen, buiten bereik",
+      "left": "Uit dienst, buiten bereik"
+    },
     "connector_account": {
       "two_factor": "Tweestaps aan",
       "sso": "SSO met MFA",
@@ -1524,6 +1566,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "Personen opvragen via GET /v2/persons en van elke persoon de ID, het e-mailadres en de status bewaren, en het laatste dienstverband van elke persoon (status, begindatum, einddatum en leidinggevende) lezen via GET /v2/persons/{id}/employments."
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Controleren of elke actieve persoon een zakelijk e-mailadres heeft en personen aan hun accounts koppelen."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Zien wie in dienst is, met verlof is, is aangenomen maar nog niet begonnen of uit dienst is."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Weten wanneer elke persoon is begonnen."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Weten wanneer elke persoon uit dienst ging, zodat resterende accounts worden gevonden."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

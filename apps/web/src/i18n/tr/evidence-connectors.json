@@ -864,6 +864,7 @@
     "openTailscale": "Tailscale sayfasını aç",
     "openAuth0": "Auth0 sayfasını aç",
     "openPersonio": "Personio sayfasını aç",
+    "openHibob": "HiBob sayfasını aç",
     "openOci": "OCI’yi aç",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API anahtarları, depolama, Audit ve Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHog’u aç",
     "posthogResources": "Kuruluş ve proje ayarları",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "Bu ayarlardan birini sunucu belirlediği için değişiklik sunucuda yapılmalıdır.",
     "triedAfterSave": "Kaydedince kullanılan bağlantının yerine geçer. Çalışıp çalışmadığını bir sonraki çalıştırma gösterir.",
     "enterTheSecretAgainForTheNewAddress": "Adres değişti. Yeni adres için belirteci veya anahtarı yeniden girin.",
+    "hibobNeedsToken": "Her hizmet kullanıcısının kendi belirteci vardır. Yeni hizmet kullanıcısının belirtecini de girin.",
     "enterTheSecretAgainForTheNewCertificate": "Sertifika yetkilisi değişti. Belirteci veya anahtarı yeniden girin.",
     "theServerHasNoEncryptionSecretSo": "Sunucuda şifreleme anahtarı olmadığından anahtarlar saklanamıyor. Önce sunucuda bir şifreleme anahtarı belirleyin.",
     "thisServerDoesNotConnectRealAccounts": "Bu sunucu gerçek hesaplara bağlanmaz.",
@@ -1540,6 +1543,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "İstemci gizli anahtarı",
         "hint": "Employees için okuma izni olan özel entegrasyonun API secret değeri"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "Hizmet kullanıcısı kimliği",
+        "hint": "HiBob’da Settings > Integrations > Service users bölümünden"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Hizmet kullanıcısı belirteci",
+        "hint": "HiBob bunu hizmet kullanıcısını oluştururken bir kez gösterir"
       },
       "POSTHOG_URL": {
         "label": "PostHog adresi",
