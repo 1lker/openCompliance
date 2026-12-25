@@ -2333,5 +2333,23 @@
   "scopeSetFor_other": "Alcance definido para {{number}} activos.",
   "assetsDownloaded_one": "{{number}} activo descargado.",
   "assetsDownloaded_many": "{{number}} activos descargados.",
-  "assetsDownloaded_other": "{{number}} activos descargados."
+  "assetsDownloaded_other": "{{number}} activos descargados.",
+  "assetTests": {
+    "leaveOut": "Excluir de las pruebas",
+    "title": "Pruebas",
+    "leftOut": "Excluido de las pruebas",
+    "leftOutFact": "Excluido",
+    "back": "De nuevo en las pruebas",
+    "testAgain": "Volver a probar",
+    "consequence": "A partir de la próxima ejecución, las pruebas dejan de evaluarlo. Nunca cuenta como superado: las pruebas lo muestran con su motivo y su nombre.",
+    "consequenceBucket": "A partir de la próxima ejecución, las pruebas dejan de evaluarlo. Nunca cuenta como superado: las pruebas lo muestran con su motivo y su nombre. Un bucket que su configuración indica para copias de seguridad se sigue probando en cuanto a Object Lock, y uno que guarda registros de CloudTrail, en cuanto a su protección.",
+    "reason": "Motivo",
+    "placeholder": "Por ejemplo, es un servidor de prueba sin datos reales.",
+    "reasonMissing": "Indique por qué se excluye.",
+    "saved": "{{name}} queda excluido desde la próxima ejecución.",
+    "savedAgain": "{{name}} se vuelve a probar desde la próxima ejecución.",
+    "againTitle": "¿Volver a probar {{name}}?",
+    "againBody": "La próxima ejecución lo evalúa de nuevo. La decisión permanece en el historial.",
+    "alwaysTested": "Ahora no se puede excluir, porque su fuente ya no lo muestra."
+  }
 }

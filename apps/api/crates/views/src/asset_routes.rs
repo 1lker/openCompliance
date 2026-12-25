@@ -44,6 +44,7 @@ macro_rules! scoped_on_github {
 pub mod bulk;
 pub mod export;
 pub mod import;
+pub mod tests;
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "asset_inventory::routes";
@@ -377,7 +378,8 @@ pub struct Event {
     id: String,
     at: DateTime<Utc>,
     /// appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,
-    /// scope_assigned, classified, described, review_scheduled or retired.
+    /// scope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again
+    /// or retired.
     event: String,
     #[schema(value_type = Option<Object>)]
     before: Option<SqlJson<Value>>,
@@ -394,6 +396,9 @@ pub struct Event {
 pub struct Detail {
     access: Member,
     asset: Asset,
+    /// Whether the tests of its source judge it; null when it can't be left out of them.
+    #[schema(required = true)]
+    tests: Option<tests::Tests>,
     history: Vec<Event>,
 }
 
@@ -783,9 +788,11 @@ async fn detail(
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    let tests = tests::of_asset(connection, &member.workspace_id, &asset).await?;
     Ok(Detail {
         access: member,
         asset,
+        tests,
         history,
     })
 }

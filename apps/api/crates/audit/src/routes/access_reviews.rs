@@ -1,4 +1,4 @@
-//! Route registrations for dated user access reviews.
+//! Route registrations for dated user access reviews and the list of accounts they read.
 
 use axum::extract::DefaultBodyLimit;
 use open_compliance_connectors::connector_inventory::accounts::Registry;
@@ -6,7 +6,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{self, ANY_INTERNAL_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
-use crate::access_reviews;
+use crate::{access_reviews, system_accounts};
 
 pub(super) fn routes(registry: Registry) -> ApiRoutes {
     ApiRoutes::new()
@@ -20,6 +20,11 @@ pub(super) fn routes(registry: Registry) -> ApiRoutes {
         .route(
             "/access-reviews/sources",
             route_guard::get(Members(MANAGE_PROGRAM), access_reviews::sources)
+                .layer(axum::Extension(registry)),
+        )
+        .route(
+            "/program/accounts",
+            route_guard::get(Members(MANAGE_PROGRAM), system_accounts::list)
                 .layer(axum::Extension(registry)),
         )
         .route(

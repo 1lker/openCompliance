@@ -487,6 +487,7 @@ pub async fn open_for_workspace(
            AND NOT EXISTS (
                SELECT 1 FROM remediation_tasks task
                WHERE task.workspace_id = $1 AND {same_subject} AND {TASK_OPEN}
+                 AND NOT {earlier}
            )
          ORDER BY latest.rule_id, latest.check_id",
         left = crate::checks::left_behind(
@@ -498,6 +499,7 @@ pub async fn open_for_workspace(
         names = crate::checks::names_check("latest.check_id"),
         same_subject = crate::checks::follows_check_subject("latest.check_id"),
         TASK_OPEN = crate::checks::TASK_OPEN,
+        earlier = crate::checks::on_earlier_failure("task", "latest.check_id"),
     )))
     .bind(workspace)
     .fetch_all(&mut *connection)

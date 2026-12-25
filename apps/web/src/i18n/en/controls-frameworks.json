@@ -1715,6 +1715,7 @@
   "notInUse": "the feature this test reads isn’t in use in the source",
   "tooEarly": "it’s too early to decide",
   "contradictory": "the source’s answer contradicts itself",
+  "everythingLeftOut": "everything is left out",
   "selfReported": "Self-reported",
   "subject": "Subject",
   "selfReportedThroughTheAPIToken": "Self-reported through the API token",

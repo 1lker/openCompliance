@@ -8,9 +8,12 @@ use super::Failure;
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, redshift, regional};
-use crate::aws_connector::source::{
-    CallError, DaxCluster, Domain, DomainDetails, FileSystem, RecoveryPoint, RedshiftCluster,
-    ReplicationGroup, Source,
+use crate::aws_connector::{
+    rules,
+    source::{
+        CallError, DaxCluster, Domain, DomainDetails, FileSystem, RecoveryPoint, RedshiftCluster,
+        ReplicationGroup, Source,
+    },
 };
 
 const FILE_SYSTEMS_CALL: &str = "EFS DescribeFileSystems";
@@ -105,7 +108,15 @@ pub(crate) async fn file_systems_encrypted<S: Source>(
             deadline,
             all_pages(|token| source.file_systems(region, token)),
         )
-        .await;
+        .await
+        .map(|listed| {
+            source.left_out().keep(
+                &[rules::EFS_ENCRYPTED],
+                ("EFS", region),
+                listed,
+                |file_system| &file_system.id,
+            )
+        });
         let file_systems = found.listed(FILE_SYSTEMS_CALL, listing);
         for listed in &file_systems {
             let name = file_system(listed);
@@ -185,7 +196,15 @@ pub(crate) async fn replication_groups_encrypted<S: Source>(
             deadline,
             all_pages(|token| source.replication_groups(region, token)),
         )
-        .await;
+        .await
+        .map(|listed| {
+            source.left_out().keep(
+                &[rules::ELASTICACHE_ENCRYPTED],
+                ("ElastiCache", region),
+                listed,
+                |group| &group.id,
+            )
+        });
         let groups = found.listed(REPLICATION_GROUPS_CALL, listing);
         for group in &groups {
             let name = with_engine(
@@ -234,7 +253,14 @@ pub(crate) async fn read_domains<S: Source>(
 ) -> RegionalDomains {
     let mut out = Vec::with_capacity(regions.len());
     for region in regions {
-        let listing = by(deadline, source.domains(region)).await;
+        let listing = by(deadline, source.domains(region)).await.map(|listed| {
+            source.left_out().keep(
+                &[rules::OPENSEARCH_ENCRYPTED, rules::OPENSEARCH_IN_VPC],
+                ("OpenSearch", region),
+                listed,
+                |domain| &domain.name,
+            )
+        });
         let region_read = match listing {
             Err(error) => Err(error),
             Ok(domains) => {

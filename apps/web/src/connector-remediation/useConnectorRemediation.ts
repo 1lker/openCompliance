@@ -36,6 +36,15 @@ export function openTaskOf<T extends Pick<RemediationTask, "status">>(tasks: rea
   return tasks.find((task) => task.status === "open") ?? null;
 }
 
+/**
+ * The tasks with the check's own first. A task on an earlier failure of the test can be open beside it; one an auditor's
+ * disposition opened closes by its own rules, so it keeps its place.
+ */
+export function ownTaskFirst<T extends Pick<RemediationTask, "checkId" | "sourceKind">>(tasks: readonly T[], checkId: string | undefined): T[] {
+  const isOwn = (task: T) => task.checkId === checkId && task.sourceKind !== "review_disposition";
+  return [...tasks.filter(isOwn), ...tasks.filter((task) => !isOwn(task))];
+}
+
 export function failureOf(error: unknown): WriteFailure {
   if (!(error instanceof ApiError)) return "failed";
   if (error.code === "revision_changed") return "changed";
@@ -164,7 +173,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
   /** The check's open task as it is now, read for a form whose save was refused; undefined when it cannot be read. */
   const readOpenTask = useCallback(async (): Promise<RemediationTask | null | undefined> => {
     try {
-      return openTaskOf(await loadCheckTasks(checkId));
+      return openTaskOf(ownTaskFirst(await loadCheckTasks(checkId), checkId));
     } catch (error) {
       authFailure(error);
       return undefined;

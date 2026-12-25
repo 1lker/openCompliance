@@ -5,6 +5,8 @@
 //! observations, and delegates email matching, grace-day evaluation, judged-input replay, roster
 //! facts, and 64 KiB export fitting here so every connector judges leavers by the same rules.
 
+pub mod directory;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Days, NaiveDate, Utc};

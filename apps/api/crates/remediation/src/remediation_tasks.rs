@@ -552,7 +552,7 @@ async fn upload_scope(
     params(("id" = String, Path, description = "Remediation task ID")),
     request_body = CloseRemediationTask,
     responses(
-        (status = 200, description = "Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note", body = RemediationTask),
+        (status = 200, description = "Task closed by decision (or without proof while its connector is disconnected or its test passed with resources left out) with the note, or replayed with the same note", body = RemediationTask),
         (status = 400, description = "Invalid request or a missing note", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),

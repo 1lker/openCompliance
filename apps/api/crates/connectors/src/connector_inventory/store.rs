@@ -277,6 +277,24 @@ pub(crate) async fn resource_name(
     Ok(name.filter(|name| !name.contains(resource)))
 }
 
+/// Whether anything is left out of the Google Cloud organization `resources` name. A list of
+/// projects names no organization, so nothing is left out of it.
+pub(crate) async fn part_left_out(
+    connection: &mut PgConnection,
+    workspace: &str,
+    resources: &[String],
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM google_cloud_exclusions
+             WHERE workspace_id = $1 AND organization_id = ANY($2) AND removed_at IS NULL)",
+    )
+    .bind(workspace)
+    .bind(resources)
+    .fetch_one(connection)
+    .await
+}
+
 #[derive(Default, sqlx::FromRow)]
 pub(crate) struct RunTimes {
     pub(crate) last_attempt_at: Option<DateTime<Utc>>,

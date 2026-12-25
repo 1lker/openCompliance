@@ -925,11 +925,23 @@ pub(super) async fn issuer(acr: &'static [&'static str]) -> Issuer {
     Issuer { base, task }
 }
 
+/// The address of a server that hangs up on every connection without an answer. The port stays
+/// taken until the test process ends: a released one could go to another test running at the same
+/// time, which would then receive the request meant to fail.
+fn address_that_hangs_up() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            drop(connection);
+        }
+    });
+    address
+}
+
 #[test]
 fn a_wrong_issuer_fails_the_live_check_with_the_discovery_reason_and_prints_no_secret() {
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", closed.local_addr().unwrap());
-    drop(closed);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
@@ -967,10 +979,7 @@ async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
                 })),
             )
         }
-        None => {
-            let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-            (closed.local_addr().unwrap().to_string(), None)
-        }
+        None => (address_that_hangs_up(), None),
     };
     let exit = tokio::task::spawn_blocking(move || {
         run(&["healthcheck"], None, &[("APP_BIND", bind.as_str())]).0
@@ -1262,9 +1271,7 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
 
 #[test]
 fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -1616,9 +1623,7 @@ fn ec_certificate_pem() -> String {
 
 #[test]
 fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -1854,9 +1859,7 @@ fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets()
 
 #[test]
 fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2011,9 +2014,7 @@ fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking
 
 #[test]
 fn platform_connectors_deployment_checks_report_states_without_leaking_secrets() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2263,9 +2264,7 @@ fn platform_connectors_deployment_checks_report_states_without_leaking_secrets()
 
 #[test]
 fn render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2427,9 +2426,7 @@ fn render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_files() 
 
 #[test]
 fn kandji_deployment_checks_report_states_without_leaking_token() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -2511,9 +2508,7 @@ fn kandji_deployment_checks_report_states_without_leaking_token() {
 
 #[test]
 fn knowbe4_offline_check_validates_settings_and_api_key_file_without_leaking_secret() {
-    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
-    drop(provider);
+    let issuer = format!("http://{}/realms/fixture", address_that_hangs_up());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let directory = tempfile::tempdir().unwrap();

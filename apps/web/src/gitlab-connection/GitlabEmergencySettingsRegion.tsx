@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import {
+  labelInPhrase,
   MAX_WHOLE_NUMBER,
   originText,
   valueText,
@@ -121,7 +122,7 @@ function GitlabSettingDialogInner({
     <FormDialog
       isOpen
       onClose={onClose}
-      title={t("providers.common.change", { v0: setting.label.toLowerCase() })}
+      title={t("providers.common.change", { v0: labelInPhrase(setting.label) })}
       subtitle={setting.description}
       onSubmit={submit}
       submitLabel={t("providers.common.saveSetting")}
@@ -239,7 +240,7 @@ export function GitlabEmergencySettingsRegion({
 
   function menuItems(row: SettingRow): DropdownMenuOption[] {
     const options: DropdownMenuOption[] = [{
-      label: t("providers.common.change", { v0: row.setting.label.toLowerCase() }),
+      label: t("providers.common.change", { v0: labelInPhrase(row.setting.label) }),
       isDisabled: busy,
       onClick: () => onEdit(row),
     }];
@@ -269,7 +270,7 @@ export function GitlabEmergencySettingsRegion({
 
   const menuCell = (row: SettingRow) => (
     <MoreMenu
-      label={t("providers.common.actionsFor", { v0: row.setting.label.toLowerCase() })}
+      label={t("providers.common.actionsFor", { v0: labelInPhrase(row.setting.label) })}
       alignment="end"
       items={menuItems(row)}
     />

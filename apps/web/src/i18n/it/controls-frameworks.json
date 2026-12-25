@@ -1723,6 +1723,7 @@
   "notInUse": "la funzionalità letta da questo test non è in uso nella fonte",
   "tooEarly": "è troppo presto per decidere",
   "contradictory": "la risposta della fonte si contraddice",
+  "everythingLeftOut": "tutto è escluso",
   "selfReported": "Autodichiarato",
   "subject": "Soggetto",
   "selfReportedThroughTheAPIToken": "Autodichiarato tramite il token API",

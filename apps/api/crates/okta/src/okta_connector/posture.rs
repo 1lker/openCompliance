@@ -1,6 +1,6 @@
-//! The five checks on how the whole org signs in, beside the administrator multi-factor rule:
-//! password policies, session limits, multi-factor for every user ([`policies`]), unused accounts
-//! and the number of super administrators ([`accounts`]).
+//! The six checks on the whole org, beside the administrator multi-factor rule: password policies,
+//! session limits, multi-factor for every user ([`policies`]), unused accounts and the number of
+//! super administrators ([`accounts`]), and the accounts of people who left ([`leavers`]).
 //!
 //! They need no scope beyond the four `okta.admin-mfa` already asks for. Each part of the org is
 //! read on its own: a part that was refused or stopped early makes only the checks that need it
@@ -8,6 +8,7 @@
 //! settings, so a record replays offline.
 
 pub mod accounts;
+pub mod leavers;
 pub mod policies;
 
 use std::time::Duration;
@@ -28,6 +29,7 @@ use crate::{
         catalog::CatalogRule,
         portable::{self, Judge, Judged},
     },
+    hr_roster::Latest,
     test_settings::{self, Parameter, RuleParameterInput, RuleParameters, Settings},
 };
 
@@ -37,30 +39,33 @@ const COLLECTOR_VERSION: &str = "okta-posture-collector@1";
 /// keep the run from recording `okta.admin-mfa`.
 const BUDGET: Duration = Duration::from_secs(120);
 
-pub const RULES: [RuleIdentity; 5] = [
+pub const RULES: [RuleIdentity; 6] = [
     policies::USERS_MFA,
     policies::PASSWORD,
     policies::SESSION,
     accounts::INACTIVE,
     accounts::SUPER_ADMINS,
+    leavers::LEAVERS,
 ];
 
 /// Earlier versions whose records still replay.
 pub const HISTORICAL_RULES: [RuleIdentity; 1] = [policies::PASSWORD_V1];
 
-pub const CATALOG: [CatalogRule; 5] = [
+pub const CATALOG: [CatalogRule; 6] = [
     policies::USERS_MFA_CATALOG,
     policies::PASSWORD_CATALOG,
     policies::SESSION_CATALOG,
     accounts::INACTIVE_CATALOG,
     accounts::SUPER_ADMINS_CATALOG,
+    leavers::LEAVERS_CATALOG,
 ];
 
-pub const PARAMETERS: [RuleParameters; 4] = [
+pub const PARAMETERS: [RuleParameters; 5] = [
     policies::PASSWORD_PARAMETERS,
     policies::SESSION_PARAMETERS,
     accounts::INACTIVE_PARAMETERS,
     accounts::SUPER_ADMINS_PARAMETERS,
+    leavers::LEAVERS_PARAMETERS,
 ];
 
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
@@ -73,7 +78,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     accounts::SUPER_ADMINS_INPUT,
 ];
 
-pub const JUDGES: [Judge; 6] = [
+pub const JUDGES: [Judge; 7] = [
     Judge {
         rule_id: policies::USERS_MFA.id,
         rule_version: policies::USERS_MFA.version,
@@ -104,6 +109,11 @@ pub const JUDGES: [Judge; 6] = [
         rule_version: accounts::SUPER_ADMINS.version,
         judge: accounts::judge_super_admins,
     },
+    Judge {
+        rule_id: leavers::LEAVERS.id,
+        rule_version: leavers::LEAVERS.version,
+        judge: leavers::judge,
+    },
 ];
 
 /// The settings each check judges with, read before the run.
@@ -112,6 +122,7 @@ pub struct RuleSettings {
     pub session: Settings,
     pub inactive: Settings,
     pub super_admins: Settings,
+    pub leavers: Settings,
 }
 
 impl RuleSettings {
@@ -122,6 +133,7 @@ impl RuleSettings {
             session: Settings::defaults(policies::SESSION_PARAMETERS.parameters),
             inactive: Settings::defaults(accounts::INACTIVE_PARAMETERS.parameters),
             super_admins: Settings::defaults(accounts::SUPER_ADMINS_PARAMETERS.parameters),
+            leavers: Settings::defaults(leavers::LEAVERS_PARAMETERS.parameters),
         }
     }
 
@@ -142,6 +154,8 @@ impl RuleSettings {
                 &accounts::SUPER_ADMINS_PARAMETERS,
             )
             .await?,
+            leavers: test_settings::resolve(connection, workspace, &leavers::LEAVERS_PARAMETERS)
+                .await?,
         })
     }
 }
@@ -237,6 +251,25 @@ impl Run<'_> {
         }
     }
 
+    pub(super) fn collection(&self, rule: RuleIdentity, coverage: Coverage) -> Collection {
+        Collection {
+            rule,
+            target: Target {
+                id: self.org.to_owned(),
+                name: format!("Okta {}", self.org),
+            },
+            run: CollectionRun {
+                requested_scope: vec![self.org.to_owned()],
+                window_from: None,
+                as_of: self.finished_at,
+                collector_version: COLLECTOR_VERSION,
+                started_at: self.started_at,
+                finished_at: self.finished_at,
+            },
+            coverage,
+        }
+    }
+
     pub(super) fn record(
         &self,
         rule: RuleIdentity,
@@ -244,22 +277,7 @@ impl Run<'_> {
         verdict: Verdict,
     ) -> CheckResult {
         CheckResult::new(
-            Collection {
-                rule,
-                target: Target {
-                    id: self.org.to_owned(),
-                    name: format!("Okta {}", self.org),
-                },
-                run: CollectionRun {
-                    requested_scope: vec![self.org.to_owned()],
-                    window_from: None,
-                    as_of: self.finished_at,
-                    collector_version: COLLECTOR_VERSION,
-                    started_at: self.started_at,
-                    finished_at: self.finished_at,
-                },
-                coverage: verdict.coverage,
-            },
+            self.collection(rule, verdict.coverage),
             verdict.outcome,
             verdict.facts,
             verdict.description,
@@ -358,6 +376,7 @@ pub(super) fn results(
     run: &Run<'_>,
     readings: &Readings,
     administrators: &rules::Inputs,
+    roster: &Latest,
     settings: &RuleSettings,
 ) -> Vec<CheckResult> {
     vec![
@@ -366,6 +385,7 @@ pub(super) fn results(
         policies::session_result(run, readings, &settings.session),
         accounts::inactive_result(run, readings, &settings.inactive),
         accounts::super_admins_result(run, administrators, &settings.super_admins),
+        leavers::result(run, readings, roster, &settings.leavers),
     ]
 }
 

@@ -81,6 +81,7 @@ const healthReasons: readonly HealthReason[] = [
   "not_in_use",
   "too_early",
   "contradictory",
+  "everything_left_out",
 ];
 
 function isCollectionState(value: unknown): value is ConnectorCollectionState {
@@ -94,6 +95,7 @@ function isConnector(value: unknown): value is Connector {
     && healthStates.includes(value.health as ConnectorHealth)
     && (value.healthReason === null || healthReasons.includes(value.healthReason as HealthReason))
     && isStringArray(value.resources)
+    && typeof value.partLeftOut === "boolean"
     && isRecord(value.secretReference) && typeof value.secretReference.reference === "string"
     && (value.secretReference.source === "file" || value.secretReference.source === "setting")
     && isNullableString(value.previousSecretReference)

@@ -1715,6 +1715,7 @@
   "notInUse": "このテストが読み取る機能は取得元で使われていません",
   "tooEarly": "判定するにはまだ早すぎます",
   "contradictory": "取得元の回答に矛盾があります",
+  "everythingLeftOut": "すべて除外されています",
   "selfReported": "自己申告",
   "subject": "対象",
   "selfReportedThroughTheAPIToken": "APIトークン経由の自己申告",
