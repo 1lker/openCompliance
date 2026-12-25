@@ -15,6 +15,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
   `0682_questionnaire_import_undo`
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
+  policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
+  verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
 
 ## 0.4.0 (2026-12-25)
 
