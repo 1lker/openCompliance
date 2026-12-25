@@ -15,6 +15,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   their country stay open until someone states them, which their tier and approval need
   ([Installation](docs/install.md)). In the API, `dataShared`, `processingRole` and `country` of a vendor can be null
   while it is proposed. Upgrade applies migration `0820_drafts_from_setup`.
+- A risk that is still a draft from the starter library reads as not assessed and without a treatment in new risk
+  snapshots, the risk assessment report, audit packages, past ratings and the ISO 27001 page.
+- **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
@@ -566,6 +570,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)). A
   person Snowflake could not judge, because an active user there has no email address, no longer reads as removed: such an
   offboarding can turn late or overdue until a run proves the removal or you confirm it.
+- On GitHub, an emergency change can be approved after the merge. Set the label that marks one and how many days the
+  approval may take on the change approval test's page under **Settings**; the GitHub page then lists the changes that
+  wait, and an operator records who approved each. With neither setting, nothing changes. The App needs no new permission
+  ([GitHub App](docs/connectors/github-app-setup.md#emergency-changes-approved-after-the-merge)). Migration
+  `0670_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
