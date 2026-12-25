@@ -1,19 +1,33 @@
 #!/usr/bin/env python3
-"""Writes findings as SARIF for GitHub code scanning, which only maintainers can read.
+"""Findings as SARIF, and their upload to GitHub code scanning, which only maintainers can read.
+
+    findings.py upload SARIF CATEGORY
 
 This repository is public, and so are its job logs, run summaries and artifacts. A finding may be
-an unfixed hole, so the nightly scans say in public only how many there are. Stdlib only.
+an unfixed hole, so the nightly scans say in public only how many there are. The upload goes to the
+API and not through github/codeql-action/upload-sarif, which prints warnings with the file, line and
+fingerprint of a result into the job log. Stdlib only.
 """
 
+import base64
 import functools
+import gzip
 import hashlib
+import http.client
 import json
 import os
+import sys
+import time
+import urllib.error
+import urllib.request
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OPENAPI = "apps/web/openapi.json"
 # CVSS-like scores that code scanning shows as "High" and "Medium".
 HIGH, MEDIUM = 8.0, 5.0
+# How often and how long to ask whether GitHub has read the upload.
+POLL_SECONDS, POLL_TIMES = 5, 36
+API_TIMEOUT_SECONDS = 60
 
 
 @functools.cache
@@ -35,12 +49,13 @@ def at_operation(method, path):
 def write_sarif(out, tool, rules, found):
     """`rules` maps a rule id to (title, score). Each finding holds rule, subject, file, line, detail.
 
-    One result per rule and subject, with a fingerprint made from both: an alert stays the same
-    alert, open or dismissed, from night to night.
+    One result per rule, subject and, where a subject can have several faults, `place`, with a
+    fingerprint made from them: an alert stays the same alert, open or dismissed, from night to
+    night, and a new fault never lands on a dismissed one.
     """
     results = {}
     for item in found:
-        key = f"{item['rule']} {item['subject']}"
+        key = " ".join(filter(None, (item["rule"], item["subject"], item.get("place"))))
         if key in results:
             continue
         results[key] = {
@@ -77,7 +92,7 @@ def write_sarif(out, tool, rules, found):
     return len(results)
 
 
-def public_summary(title, count, tool, lines):
+def public_summary(title, count, tool, lines, complete=True):
     """The part anyone may read: what ran, and how many results wait where maintainers see them."""
     out = [f"### {title}", "", *lines, ""]
     if count:
@@ -85,5 +100,49 @@ def public_summary(title, count, tool, lines):
         link = f"https://github.com/{repository}/security/code-scanning?query=is%3Aopen+tool%3A%22{tool.replace(' ', '+')}%22"
         out.append(f"**{count} to review.** Maintainers: open them in the [Security tab]({link}).")
     else:
-        out.append("Nothing to review.")
+        out.append("Nothing to review." if complete else "Nothing found, but part of the scan is missing.")
     return "\n".join(out)
+
+
+def upload(path, category):
+    """Sends the SARIF file and waits until GitHub has read it. Errors name an HTTP status only."""
+    with open(path, encoding="utf-8") as handle:
+        sarif = json.load(handle)
+    for run in sarif["runs"]:
+        run["automationDetails"] = {"id": f"{category}/"}
+    base = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/code-scanning/sarifs"
+
+    def call(url, body=None):
+        request = urllib.request.Request(url, data=body and json.dumps(body).encode(), headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+        })
+        with urllib.request.urlopen(request, timeout=API_TIMEOUT_SECONDS) as response:
+            return json.load(response)
+
+    try:
+        sent = call(base, {
+            "commit_sha": os.environ["GITHUB_SHA"],
+            "ref": os.environ["GITHUB_REF"],
+            "sarif": base64.b64encode(gzip.compress(json.dumps(sarif).encode())).decode(),
+        })
+        for _ in range(POLL_TIMES):
+            state = call(f"{base}/{sent['id']}")["processing_status"]
+            if state != "pending":
+                break
+            time.sleep(POLL_SECONDS)
+    except urllib.error.HTTPError as error:
+        state = f"HTTP {error.code}"
+    except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+        state = type(error).__name__
+    if state != "complete":
+        print(f"::error::Code scanning did not take the results ({state}). Run the scan again.")
+        return 1
+    print("Code scanning has the results.")
+    return 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4 or sys.argv[1] != "upload":
+        raise SystemExit(__doc__)
+    sys.exit(upload(*sys.argv[2:]))

@@ -32,7 +32,7 @@ docker run --rm --network host --volume "$root/apps/web/openapi.json:/openapi.js
   "$SCHEMATHESIS_IMAGE" --config-file /out/schemathesis.toml run /openapi.json --url "$target" \
   --header "Cookie: $cookie" --header "Origin: $target" \
   --exclude-path-regex '^/api/(session|example|platform|sign-in|workspace-exports|members/.*/(remove|revoke))' \
-  --checks not_a_server_error --phases fuzzing --mode all --workers 4 --continue-on-failure \
+  --checks not_a_server_error --phases fuzzing --mode all --workers 4 --max-redirects 0 --continue-on-failure \
   --max-examples "${EXAMPLES_PER_OPERATION:-10}" --max-time "${MAX_SECONDS:-120}" ${SEED:+--seed "$SEED"} \
   --warnings off --report json --report-json-path /out/report.json > "$out/output.txt" 2>&1 || status=$?
 # 1 means that it found failures, which the report holds.

@@ -11,9 +11,11 @@ The target is a throwaway approval example on loopback. The script:
    past validation where that is possible;
 3. has that administrator send every write whose body names a record or a workspace, naming
    records of the first workspace;
-4. compares the first workspace's database rows before and after, and looks for the marker in
+4. reads its own lists and settings before and after all that, which shows that it was signed in
+   and the app was answering, so that its refusals mean something;
+5. compares the first workspace's database rows before and after, and looks for the marker in
    every answer the second workspace got;
-5. signs in as each narrower role and opens each record its own list does not show.
+6. signs in as each narrower role and opens each record its own list does not show.
 
 Environment: OC_SCAN_TARGET_URL, OC_SCAN_ORIGIN, OC_SCAN_OPENAPI, OC_SCAN_OUT_FILE,
 OC_SCAN_PSQL (a command that reads SQL on stdin, for example `docker compose exec -T db psql ...`)
@@ -358,7 +360,7 @@ class Scan:
     # Database rows
 
     def rows(self):
-        """One digest per table over the first workspace's rows."""
+        """One digest per table over the first workspace's rows; empty for a table without any."""
         tables = self.sql(
             "SELECT table_name FROM information_schema.columns c JOIN information_schema.tables t "
             "USING (table_schema, table_name) WHERE table_schema = 'public' AND column_name = 'workspace_id' "
@@ -419,8 +421,10 @@ class Scan:
             body = self.body_for(op, INTRUDER, INTRUDER_MEMBER, victims=False)
             status, answer = self.as_intruder(op["method"], path, body, op["path"])
             other_status, other_answer = self.as_intruder(op["method"], made_up, body)
+            if 0 in (status, other_status):
+                continue  # no answer to compare; dynamic_gate.py reads how often that happened
             self.counts["cross_workspace"] += 1
-            if status in (404, 403, 409):
+            if status in (200, 201, 204, 404, 409):
                 self.counts["cross_workspace_reached_lookup"] += 1
             if status != other_status or comparable(answer) != comparable(other_answer):
                 self.report(
@@ -435,8 +439,9 @@ class Scan:
                 continue
             path = re.sub(PARAM, MISSING_UUID, op["path"])
             named = self.body_for(op, INTRUDER, INTRUDER_MEMBER, victims=True)
-            self.as_intruder(op["method"], path, named, op["path"])
-            self.counts["bodies_naming_records"] += 1
+            status, _ = self.as_intruder(op["method"], path, named, op["path"])
+            # Only an answer that comes after sign-in, throttling and role shows that the body was read.
+            self.counts["bodies_naming_records"] += 200 <= status < 500 and status not in (401, 403, 429)
             if isinstance(named, dict) and "workspaceId" in named:
                 claimed = self.body_for(op, VICTIM, VICTIM_MEMBER, victims=True)
                 status, _ = self.as_intruder(op["method"], path, claimed, op["path"])
@@ -465,7 +470,7 @@ class Scan:
                 if value in shown:
                     continue
                 status, _ = self.call(cookie, "GET", f"{real_listing}/{urllib.parse.quote(value, safe='')}")
-                self.counts["beyond_own_list"] += 1
+                self.counts["beyond_own_list"] += status in (200, 403, 404)
                 if status == 200:
                     self.report("record-beyond-role", "GET", template,
                                 f"{label} opened a record by id that their own list does not show.")
@@ -506,7 +511,10 @@ class Scan:
         # Ids the product ships, such as the names of its tests, are the same in every workspace.
         shared = set()
         for path in plain_reads:
-            shared.update(str(value) for _, value in walk(as_json(self.as_intruder("GET", path)[1])))
+            status, answer = self.as_intruder("GET", path)
+            self.counts["own_reads_before"] += status == 200
+            shared.update(str(value) for _, value in walk(as_json(answer)))
+        self.counts["marked_answers"] = sum(MARKER.encode() in self.call(victim, "GET", path)[1] for path in plain_reads)
         before = self.rows()
 
         self.cross_workspace(shared)
@@ -518,12 +526,14 @@ class Scan:
                 self.report("other-workspace-write", "WRITE", table,
                             "Rows of the first workspace changed while only another workspace's member sent requests.")
         for path in plain_reads:
-            self.as_intruder("GET", path)
+            self.counts["own_reads_after"] += self.as_intruder("GET", path)[0] == 200
 
         return {
             "findings": self.findings,
             "counts": dict(self.counts),
+            "unanswered": self.client.unanswered,
             "tables_compared": len(before),
+            "tables_with_rows": sum(1 for digest in before.values() if digest),
             "uncovered": self.uncovered,
         }
 
@@ -536,8 +546,8 @@ def main():
     result = scan.run()
     with open(os.environ["OC_SCAN_OUT_FILE"], "w", encoding="utf-8") as handle:
         json.dump(result, handle, indent=2)
-    # Counts only: the job log is public.
-    print(f"Access attacks done: {result['counts']}, {result['tables_compared']} tables compared")
+    # No counts: the job log is public, and the report has them.
+    print("Access attacks done")
     return 0
 
 
