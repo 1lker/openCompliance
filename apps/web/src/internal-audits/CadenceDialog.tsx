@@ -201,7 +201,7 @@ export default function CadenceDialog({
         <SavedChangesNotice changes={savedChanges}
           lastChange={read?.updatedBy ? { by: read.updatedBy, at: read.updatedAt ?? undefined } : undefined} />
       )}
-      <FormSection title={t("internalAudits")} description={t("intervalsStayUnsetUntilYourTeamSetsThem")}>
+      <FormSection title={t("internalAudits")}>
         <FieldPair>
           <TextInput
             label={t("internalAuditIntervalMonths")}

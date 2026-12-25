@@ -419,9 +419,7 @@ export default function AwsConnection({ access }: {
             level={2}
             title={t("providers.aws.prowlerAWSReportImport")}
             actions={<ActionLink href={views["prowler-scans"].href} label={t("providers.aws.openProwlerScans")} />}
-          >
-            <Text color="secondary">{t("providers.aws.importAWSSecurityScanReportsFromProwlerOpen")}</Text>
-          </Region>
+          />
         )}
       </ConnectorScreen>
     );
@@ -550,7 +548,7 @@ export default function AwsConnection({ access }: {
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.aws.disconnectAWS")}
-          description={t("providers.aws.noNewRunStartsIncludingScheduledRunsEvery")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
           actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
@@ -676,7 +674,6 @@ export default function AwsConnection({ access }: {
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.aws.openComplianceAssumesAReadOnlyRoleIn")}
         actions={(
           <Button
             label={t("providers.common.verifyConnection")}

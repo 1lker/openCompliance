@@ -330,7 +330,7 @@ export default function DigitalOceanConnection({ access }: {
         <ConfirmDialog
           onClose={state.closeDisconnect}
           title={details?.targetName ? t("providers.digitalocean.disconnect2", { v0: details.targetName }) : t("providers.digitalocean.disconnectDigitalOcean")}
-          description={t("providers.digitalocean.theSealedPersonalAccessTokenIsDeletedAnd")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={state.disconnecting}
@@ -376,7 +376,6 @@ export default function DigitalOceanConnection({ access }: {
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("providers.digitalocean.connectVerifiesTheServerSCustomScopedRead")}
           >
             {disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean")}
           </EmptyState>
@@ -385,7 +384,6 @@ export default function DigitalOceanConnection({ access }: {
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.digitalocean.openComplianceReadsDigitalOceanThroughACustomScoped")}
         actions={isConnected ? (
           <Button
             label={t("providers.common.verifyConnection")}
