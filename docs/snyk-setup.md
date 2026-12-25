@@ -153,7 +153,7 @@ Evaluates open vulnerability issues filtered client-side to project-scoped activ
 
 Inside each run's write transaction, Open Compliance feeds all open active-project non-license vulnerability findings (`critical`, `high`, `medium`, and `low`; **license issues** where `type: license` and `info` severity are excluded) across **all accessible Snyk organizations** into the workspace's single vulnerabilities register (`/vulnerabilities`, `source = 'scanner_import'`, `scanner_name = 'Snyk'`, deterministic `external_key = snyk:{org_id}:{issue_id}`). Feeding is intentionally decoupled from `in_scope_repositories` so editing the test parameter never silently closes out-of-scope repository vulnerabilities as `fixed`.
 
-Every IAN-121 register invariant is enforced:
+The register keeps its own rules:
 
 - **Immutable due dates & sticky late closure:** New findings receive `due_date = found_at + policy_days` once from the workspace vulnerability policy (`vulnerability_policies`, defaulting to FedRAMP POA&M 30/30/90/180 days). Subsequent Snyk runs update metadata only on `open` / `in_progress` rows and never alter `due_date`, `found_at`, `severity`, `policy_days_at_recording`, or `ever_closed_late`.
 - **Dual-control dispositions preserved:** Rows marked `accepted` (unexpired) or `false_positive` in Open Compliance keep their disposition (expired acceptances are automatically re-opened as `open` with an `acceptance_expired` history entry and Activity event). Only unexpired `accepted` and `false_positive` dispositions take a finding out of `snyk.critical-high-within-sla@1`.
