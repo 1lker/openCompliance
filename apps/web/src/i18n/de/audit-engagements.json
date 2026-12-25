@@ -729,7 +729,6 @@
   "showRequests": "Anfragen anzeigen",
   "noRequestsHere": "Hier gibt es keine Anfragen.",
   "noOwner": "Niemand verantwortlich",
-  "openValueTitle": "{{value}} {{title}} öffnen",
   "requestRecorded": "Anfrage erfasst",
   "requestSent": "Anfrage gesendet",
   "quantityAdded": "{{quantity}} hinzugefügt",
