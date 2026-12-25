@@ -34,6 +34,20 @@ pub fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/connectors/aws/organization/accounts/find",
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                aws_connector::organization::find_accounts,
+            ),
+        )
+        .route(
+            "/connectors/aws/organization/accounts",
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                aws_connector::organization::add_accounts,
+            ),
+        )
+        .route(
             "/connectors/aws/schedule",
             route_guard::post(
                 DirectMembers(ADMINISTER),

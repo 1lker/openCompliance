@@ -41,6 +41,7 @@ RUN cargo build --locked --release -p open-compliance-api \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 COPY apps/web/src/languages.json apps/web/src/
+COPY apps/web/src/access-reviews/role-reach.json apps/web/src/access-reviews/
 COPY apps/web/src/i18n/en/notices.json apps/web/src/i18n/en/test-titles.json apps/web/src/i18n/en/trust-mail.json apps/web/src/i18n/en/
 COPY apps/web/src/i18n/tr/notices.json apps/web/src/i18n/tr/test-titles.json apps/web/src/i18n/tr/trust-mail.json apps/web/src/i18n/tr/
 COPY apps/web/src/i18n/de/notices.json apps/web/src/i18n/de/test-titles.json apps/web/src/i18n/de/trust-mail.json apps/web/src/i18n/de/

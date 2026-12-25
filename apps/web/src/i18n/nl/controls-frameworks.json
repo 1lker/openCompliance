@@ -1715,6 +1715,7 @@
   "notInUse": "de functie die deze test leest, wordt in de bron niet gebruikt",
   "tooEarly": "het is te vroeg om te beslissen",
   "contradictory": "het antwoord van de bron spreekt zichzelf tegen",
+  "everythingLeftOut": "alles is weggelaten",
   "selfReported": "Zelf gemeld",
   "subject": "Onderwerp",
   "selfReportedThroughTheAPIToken": "Zelf gemeld via het API-token",

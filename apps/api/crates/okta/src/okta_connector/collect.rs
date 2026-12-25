@@ -548,6 +548,7 @@ pub async fn review_accounts(
             let display_name = user.profile.as_mut().and_then(|p| p.display_name.take());
             let email = user.profile.as_mut().and_then(|p| p.email.take());
             let last_activity = user.last_login;
+            let blocked = matches!(user.status.as_str(), "SUSPENDED" | "DEPROVISIONED");
             let details = client
                 .details(user, engine, token, deadline, true)
                 .await
@@ -566,6 +567,7 @@ pub async fn review_accounts(
                 roles: details.group_ids,
                 mfa,
                 last_activity,
+                blocked,
             })
         })
         .buffered(6)

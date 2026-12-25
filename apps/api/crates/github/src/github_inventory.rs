@@ -768,7 +768,8 @@ pub(crate) fn settings_run_health(
         | CoverageReason::NotStated
         | CoverageReason::NotInUse
         | CoverageReason::TooEarly
-        | CoverageReason::Contradictory => {
+        | CoverageReason::Contradictory
+        | CoverageReason::EverythingLeftOut => {
             if reached {
                 HealthState::Degraded
             } else {

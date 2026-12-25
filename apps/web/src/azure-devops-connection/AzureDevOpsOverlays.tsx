@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_INTERVAL_HOURS, isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
-import { MAX_WHOLE_NUMBER, type ParameterValue, type TestSetting } from "../test-catalog/settings";
+import { labelInPhrase, MAX_WHOLE_NUMBER, type ParameterValue, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useLeftFields } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
@@ -590,7 +590,7 @@ export function EmergencySettingDialog({
   return (
     <FormDialog
       isOpen
-      title={t("providers.common.change", { v0: setting.label.toLowerCase() })}
+      title={t("providers.common.change", { v0: labelInPhrase(setting.label) })}
       subtitle={setting.description}
       submitLabel={t("providers.common.saveSetting")}
       isSubmitting={busy}

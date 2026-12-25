@@ -12,6 +12,7 @@ import type { CoverageReason } from "./transport";
 type Schemas = components["schemas"];
 export type Applicability = Schemas["TestApplicability"];
 export type CheckBasis = Schemas["CheckBasis"];
+export type LeftOutResource = Schemas["LeftOutResource"];
 
 /** Gaps no setting or permission closes, so a member can decide that the test does not apply. The API refuses it for any other. */
 const UNANSWERABLE_GAPS: ReadonlySet<CoverageReason> = new Set(["out_of_licence", "not_in_use", "not_stated"]);
@@ -47,11 +48,18 @@ export async function decideApplicability(access: WorkspaceAccess, ruleId: strin
 
 export const checkBasisKey = (access: WorkspaceAccess, checkId: string) => ["check-basis", ...sessionScopeKey(access), checkId] as const;
 
+export function isLeftOutResource(value: unknown): value is LeftOutResource {
+  return isRecord(value) && isNonBlankString(value.assetId) && isNonBlankString(value.name) && typeof value.service === "string"
+    && typeof value.region === "string" && isNonBlankString(value.reason) && isTimestamp(value.decidedAt)
+    && isRecord(value.decidedBy) && typeof value.decidedBy.id === "string" && isPersonOf(value.decidedBy, value.decidedBy.id);
+}
+
 /** What members decided that a check's result stands on. */
 export function decodeCheckBasis(value: unknown): CheckBasis {
   if (!isRecord(value) || !(value.ruleId === null || isNonBlankString(value.ruleId))
     || !(value.peopleList === null || (isRecord(value.peopleList) && isListConfirmation(value.peopleList.confirmation)
-      && Array.isArray(value.peopleList.others) && value.peopleList.others.every(isListConfirmation)))) {
+      && Array.isArray(value.peopleList.others) && value.peopleList.others.every(isListConfirmation)))
+    || !Array.isArray(value.leftOut) || !value.leftOut.every(isLeftOutResource)) {
     throw new Error("Invalid check basis");
   }
   if (value.applicability !== null) decodeApplicability(value.applicability);
