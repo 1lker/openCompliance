@@ -3,6 +3,7 @@ import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -310,12 +311,9 @@ export function ProwlerExpectedScopeRegion({
           </FilterBar>
 
           {visibleRows.length === 0 ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={t("prowler.scope.noMatches")}
-              description={t("prowler.scope.clearHint")}
-              actions={(
+            <OcEmptyState variant="no-results"
+              hint={t("prowler.scope.clearHint")}
+              action={(
                 <Button
                   label={t("prowler.clearFilters")}
                   variant="secondary"
@@ -324,8 +322,9 @@ export function ProwlerExpectedScopeRegion({
                     setKindFilter(null);
                   }}
                 />
-              )}
-            />
+              )}>
+              {t("prowler.scope.noMatches")}
+            </OcEmptyState>
           ) : (
             <RegisterTable<ProwlerScopeAssessmentView>
               kind="records"

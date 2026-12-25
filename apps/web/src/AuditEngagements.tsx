@@ -6,6 +6,7 @@ import { AuditProgramme } from "./audit-engagements/AuditProgramme";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "./ui/states/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -525,13 +526,12 @@ export default function AuditEngagements({
   }
 
   const filteredEmptyState = (
-    <EmptyState
-      isCompact
+    <OcEmptyState variant="no-results"
       headingLevel={2}
-      title={auditT("noMatchingEngagements")}
-      description={auditT("noAuditEngagementsMatchYourCurrentSearchOrStatus")}
-      actions={<Button label={auditT("clearFilters")} variant="secondary" onClick={clearFilters} />}
-    />
+      hint={auditT("noAuditEngagementsMatchYourCurrentSearchOrStatus")}
+      action={<Button label={auditT("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+      {auditT("noMatchingEngagements")}
+    </OcEmptyState>
   );
 
   const closedEmptyState = (
