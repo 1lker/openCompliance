@@ -28,6 +28,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,
   workspaces and GitHub captures deleted before the update cannot be found. Migration `0680_evidence_object_removals`
   ([Privacy](docs/privacy.md)).
+- A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
+  the next read is due within the hour.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new

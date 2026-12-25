@@ -3,14 +3,14 @@
 
 use std::{sync::Arc, time::Duration};
 
+use chrono::Utc;
 use sqlx::PgPool;
 
 use super::{
     Config, Trigger, observe,
     rules::ROSTER_PARAMETERS,
     store::{
-        Claim, RunError, claim_due, expected_people, lock_claim, read_again, release,
-        write_run,
+        Claim, RunError, claim_due, expected_people, lock_claim, read_again, release, write_run,
     },
 };
 use crate::{
