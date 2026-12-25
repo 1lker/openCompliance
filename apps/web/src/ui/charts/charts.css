@@ -404,3 +404,14 @@
     forced-color-adjust: none;
   }
 }
+
+/* A phone at 200% text (see large-text.css): one figure to a line, and only the oldest and the newest day named. */
+@media (width < 17rem) {
+  .oc-chart-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-chart-tick:not([data-second]):has(> span) ~ .oc-chart-tick:not(:last-child) > span {
+    visibility: hidden;
+  }
+}

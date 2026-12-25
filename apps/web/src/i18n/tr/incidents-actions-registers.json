@@ -1720,7 +1720,7 @@
   "metric_soa_approved_count": "Onaylı bildirge sürümleri",
   "metric_objectives_met": "Ulaşılan BGYS hedefleri",
   "metric_evidence_documents_total": "Kanıt belgeleri",
-  "metric_policy_acknowledgements_completed": "Tamamlanan politika teyitleri",
+  "metric_policy_acknowledgements_completed": "Tamamlanan okundu onayları",
   "metric_controls_with_owner": "Etkin sorumlusu olan kontroller",
   "metric_treatment_items_open": "Açık plan öğeleri",
   "metric_treatment_items_overdue": "Süresi geçmiş plan öğeleri",

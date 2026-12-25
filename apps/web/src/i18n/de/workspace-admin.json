@@ -1246,7 +1246,7 @@
     "ofTotal": "von {{total}}",
     "ofUnit": "von {{total}} {{unit}}",
     "reconnectRun": "Noch kein Lauf abgeschlossen. Verbinden Sie {{label}} erneut, um die Daten zu lesen.",
-    "startRun": "Noch kein Lauf abgeschlossen. Wählen Sie „Jetzt ausführen“, um {{label}} zu lesen.",
+    "noCompletedRun": "Noch kein Lauf abgeschlossen.",
     "properties": "Einstellungen für {{title}}",
     "computerUnit": "Computer",
     "openUnit": "offen",
