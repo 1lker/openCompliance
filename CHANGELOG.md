@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
+  fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
   approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last

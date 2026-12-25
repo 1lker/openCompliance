@@ -143,10 +143,10 @@ function SubmitForApprovalDialogContent({
 
   const isStandard = record.changeType === "standard";
   const detailText = isStandard
-    ? t("changes.submitStandardHelp", { title: record.title })
+    ? t("changes.submitStandardHelp")
     : record.changeType === "emergency"
-      ? t("changes.submitEmergencyHelp", { title: record.title })
-      : t("changes.submitHelp", { title: record.title });
+      ? t("changes.submitEmergencyHelp")
+      : t("changes.submitHelp");
 
   async function confirm() {
     if (busy || stale) return;
@@ -885,18 +885,13 @@ function CloseChangeDialogContent({
           title={closingSoloEmergency
             ? t("changes.closingWithoutApproval")
             : t("changes.approvalRequired")}
-          description={closingSoloEmergency
-            ? t("changes.noApproverHelp")
-            : t("changes.approvalRequiredHelp")}
+          description={closingSoloEmergency ? t("changes.noApproverHelp") : undefined}
         />
       )}
-      <Text>
-        {t("changes.closeHelp")}
-      </Text>
+      {!blockedByEmergencyApproval && <Text>{t("changes.closeHelp")}</Text>}
       <FormLayout defaultOptionality="required">
         <TextArea
           label={t("changes.closureNote")}
-          labelTooltip={t("changes.closureNoteHelp")}
           isOptional
           value={note}
           rows={3}
