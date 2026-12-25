@@ -554,6 +554,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   judged. An old departure that read **Nothing to check** changes the same way
   ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
+- **People > Accounts** lists the accounts people hold in the connected systems, read once a day: whose each one is, its
+  role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
+  does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
+  `0664_system_accounts`.
+- Access reviews name a Google Workspace account by its email address instead of its numeric ID.
 
 ## 0.3.1 (2026-12-24)
 
