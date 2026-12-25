@@ -19,6 +19,7 @@ use super::{
     ACKNOWLEDGEMENT_LINK_DAYS,
     acknowledgements::revision_digest,
     bind_session,
+    pictures::{self, PolicyPicture},
     second_text::{self, SecondText, second_text_sql},
 };
 use crate::control_register::{PAGE_SIZE, text};
@@ -375,6 +376,8 @@ pub struct PublicPolicy {
     /// The same policy in a second language; absent for a policy with one text.
     #[serde(skip_serializing_if = "Option::is_none")]
     second_text: Option<SecondText>,
+    /// The pictures the text names.
+    pictures: Vec<PolicyPicture>,
 }
 
 async fn resolve(
@@ -453,6 +456,9 @@ pub async fn read(
             .fetch_one(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
+    let second = row.second_text.as_ref().map(|text| text.content.as_str());
+    let texts = [row.content.as_str()].into_iter().chain(second);
+    let pictures = pictures::load(&mut tx, &workspace, texts).await?.sent();
     tx.commit().await.map_err(errors::database_unavailable)?;
     let workspace_logo = if let Some(at) = updated_at {
         let mut db = state
@@ -475,6 +481,7 @@ pub async fn read(
         title: row.title,
         content: row.content,
         second_text: row.second_text,
+        pictures,
     }))
 }
 

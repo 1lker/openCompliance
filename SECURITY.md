@@ -22,6 +22,10 @@ Include what you can of:
 - We fix confirmed problems in `main` first, publish a release and a GitHub security advisory, and credit you unless you ask us not to.
 - We ask that you keep the details private until the advisory is published, or until 90 days after your report, whichever comes first.
 
+## Thanks
+
+[Valiente Technologies](https://valiente.com.tr/) and [otuva](https://github.com/otuva) contribute security research to Open Compliance. Thank you for your work and your care.
+
 ## Supported versions
 
 Open Compliance is self-hosted. We fix security problems in the latest release and in `main`. Update to the latest release to receive fixes. To hear about one, choose **Watch > Custom** on the repository and tick **Releases** and **Security alerts**. The [hardening checklist](docs/hardening.md) lists what to set on your own server.

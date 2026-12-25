@@ -210,10 +210,11 @@ function RevisionEntry({ risk, previous, handoverReason, review }: {
       by={[risk.revision === 1 && t("risks.created"), actor]}
       changes={risk.revision > 1 && previous ? changes : undefined}
       noChanges={risk.revision > 1 && previous ? t("risks.noChanges") : undefined}
+      revision={risk.revision}
       full={<FullRevisionFacts risk={risk} />}
     >
-      {review?.nextReviewOn && <Text as="p" color="secondary"><NextReview date={review.nextReviewOn} /></Text>}
       {handoverReason !== undefined && <WrittenText as="p">{handoverReason}</WrittenText>}
+      {review?.nextReviewOn && <Text as="p" color="secondary"><NextReview date={review.nextReviewOn} /></Text>}
 
       {hasAcceptanceFacts && (
         <Facts placement="stack" aria-label={t("risks.acceptanceActivity")}>
@@ -293,12 +294,12 @@ function ReviewEntry({ review }: { review: RiskReviewRecord }) {
       icon={review.kind === "reviewed" ? "oc:inReview" : "oc:factDate"}
       title={review.kind === "reviewed" ? t("risks.reviewedEvent") : t("risks.reviewDateEvent")}
       at={<DateText value={review.recordedAt} withTime />}
-      by={[
-        review.kind === "reviewed" ? t("risks.reviewedByPerson", { person }) : t("risks.reviewDateBy", { person }),
-        review.nextReviewOn ? <NextReview key="next" date={review.nextReviewOn} /> : t("risks.noReviewDate"),
-      ]}
+      by={[review.kind === "reviewed" ? t("risks.reviewedByPerson", { person }) : t("risks.reviewDateBy", { person })]}
     >
       {review.note && <WrittenText as="p">{review.note}</WrittenText>}
+      <Text as="p" color="secondary">
+        {review.nextReviewOn ? <NextReview date={review.nextReviewOn} /> : t("risks.noReviewDate")}
+      </Text>
     </TimelineEntry>
   );
 }

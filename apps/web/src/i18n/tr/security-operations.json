@@ -742,7 +742,8 @@
       "prowler_workspace": "Prowler içe aktarma çalışma alanı",
       "tls_certificate": "HTTPS sertifikası",
       "evidence_directory": "Belge depolama",
-      "clock_skew": "Veritabanı saati"
+      "clock_skew": "Veritabanı saati",
+      "database_role": "Veritabanı yetkileri"
     },
     "connection": "{{provider}} bağlantısı",
     "connectorWorkspace": "{{provider}} entegrasyonunun çalışma alanı",
@@ -2729,6 +2730,8 @@
     "database_unavailable": "Veritabanı okunamadı. Önce veritabanı bağlantısını düzeltin.",
     "clock_skew_invalid_setting": "OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS için saniye sayısını tam sayı olarak girin.",
     "clock_skew_exceeded": "Veritabanı saatiyle bu sunucunun saati arasındaki fark belirlenen sınırı aşıyor. Her ikisini de bir zaman sunucusuyla eşitleyin.",
+    "database_role_bundled_superuser": "Uygulama, birlikte gelen PostgreSQL'e süper kullanıcı olarak bağlanıyor; yeni kurulumlar artık böyle bağlanmıyor. Yedek aldıktan sonra uygulamayı durdurun, sunucuda scripts/restrict-database-role.sh komutunu çalıştırın ve uygulamayı yeniden başlatın. Veriler ve parola aynı kalır. Adımlar ve geri dönüş yolu self-hosting kılavuzundadır.",
+    "database_role_broad": "Uygulamanın veritabanı rolü süper kullanıcı ya da başka roller oluşturabiliyor; uygulamanın buna ihtiyacı yok. Uygulama, kendi veritabanının sahibi olan ve güncelleme öncesi kopya için veritabanı oluşturmak dışında ek yetkisi olmayan bir rolle bağlansın.",
     "clock_in_sync": "Sınır belirlenmediği için ölçülen fark bilgi amaçlı gösteriliyor.",
     "public_demo": "Herkese açık demoda giriş yapılmadığı için kontrol edilecek operatör yok.",
     "no_active_operator": "Operatör bulunmadığı için kimse çalışma alanını açamıyor. Erişim vermek için şu komutu çalıştırın: open-compliance-api issue-access <workspace> <member> operator",

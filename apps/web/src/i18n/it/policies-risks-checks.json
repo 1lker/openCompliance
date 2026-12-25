@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Alcune lettere potrebbero essere errate",
     "textMayBeStruck": "Parte del testo potrebbe essere barrata",
     "orderMayBeWrong": "L’ordine del testo potrebbe essere errato",
-    "picturesLeftOut": "Immagini o file incorporati non importati",
+    "picturesLeftOut": "Alcune immagini o alcuni file incorporati non importati",
+    "pictureWithoutDescription": "Immagine senza descrizione",
+    "pictureNotShown": "Impossibile mostrare l’immagine: {{description}}",
     "textBoxesLeftOut": "Caselle di testo non importate",
     "footnotesLeftOut": "Note a piè di pagina o di chiusura non importate",
     "headersLeftOut": "Intestazioni o piè di pagina non importati",
@@ -944,7 +946,10 @@
       "waiting": "Ora non è sulla pagina: la revisione {{value}} attende la pubblicazione",
       "approveWaiting": "Il Trust Center ora non mostra questa politica. Anche questa revisione attende che qualcuno la pubblichi.",
       "batchWaiting": "Non sul Trust Center finché qualcuno non pubblica la revisione in vigore: {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Pubblicata, ma il Trust Center è nascosto",
+      "approveHidden": "Il Trust Center ora è nascosto. I visitatori vedranno questo testo quando sarà in vigore e il Trust Center sarà visibile.",
+      "batchHidden": "Diventa pubblico quando il Trust Center è visibile: {{titles}}."
     }
   },
   "ack": {
@@ -2363,7 +2368,8 @@
       "notNamed_other": "{{value}} altre risorse con errore non sono indicate, quindi non accetta l’intero esito.",
       "other": "Un’altra eccezione accetta l’esito non superato fino al {{date}}.",
       "onlyNamed": "Ogni altro errore conta ancora.",
-      "passedEnds": "Il test è stato superato in seguito e un errore successivo non è coperto."
+      "passedEnds": "Il test è stato superato in seguito e un errore successivo non è coperto.",
+      "runIncomplete": "L’esecuzione non ha letto tutto, quindi l’eccezione non accetta l’intero esito."
     }
   },
   "status": {

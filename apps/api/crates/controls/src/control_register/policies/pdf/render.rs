@@ -1,7 +1,7 @@
 //! Lays policy documents out on A4 pages and writes them as one PDF, in the bundled faces of
 //! [`super::faces`]. A character no face carries prints as U+FFFD and is reported with the file.
 
-use std::io::Write;
+use std::{collections::BTreeMap, io::Write, sync::Arc};
 
 use flate2::{Compression, write::ZlibEncoder};
 use open_compliance_core::workspace_logo::PrintLogo;
@@ -11,6 +11,7 @@ use pdf_writer::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::super::pictures::{Picture, Pictures, Reference};
 use super::{
     Rendered, direction,
     faces::{
@@ -30,6 +31,8 @@ const LOGO_KEY: &[u8] = b"L0";
 pub(crate) const PAGE_WIDTH: f32 = 595.28;
 pub(crate) const PAGE_HEIGHT: f32 = 841.89;
 pub(crate) const MARGIN: f32 = 56.69;
+/// Points in one CSS pixel.
+const POINTS_PER_CSS_PIXEL: f32 = 0.75;
 const FOOTER_BASELINE: f32 = 28.35;
 const TOP: f32 = PAGE_HEIGHT - MARGIN;
 const BOTTOM: f32 = MARGIN;
@@ -77,6 +80,8 @@ pub(in crate::control_register::policies) struct Document {
     pub(in crate::control_register::policies) title: String,
     pub(in crate::control_register::policies) facts: Vec<(&'static str, String)>,
     pub(in crate::control_register::policies) content: String,
+    /// The pictures the text names. One that is not among them prints as its description.
+    pub(in crate::control_register::policies) pictures: Pictures,
     pub(in crate::control_register::policies) footer: String,
     /// Whether the text's links print their addresses beside them.
     pub(in crate::control_register::policies) link_addresses: bool,
@@ -125,6 +130,15 @@ pub(crate) enum Op {
         y: f32,
         width: f32,
         height: f32,
+    },
+    /// A picture of the text, with its lower left corner at `x`, `y`.
+    Picture {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        digest: String,
+        picture: Arc<Picture>,
     },
 }
 
@@ -440,6 +454,7 @@ struct Composer<'f> {
     y: f32,
     /// The lowest point text may reach.
     bottom: f32,
+    pictures: Pictures,
 }
 
 impl<'f> Composer<'f> {
@@ -449,6 +464,7 @@ impl<'f> Composer<'f> {
             pages: vec![Vec::new()],
             y: TOP,
             bottom: BOTTOM,
+            pictures: Pictures::default(),
         }
     }
 
@@ -538,11 +554,12 @@ impl<'f> Composer<'f> {
         let y = self.y;
         self.rule(MARGIN, MARGIN + CONTENT_WIDTH, y);
         self.y -= FACT_GAP;
-        let blocks = if document.link_addresses {
-            markdown::blocks(&document.content)
-        } else {
-            markdown::blocks_without_addresses(&document.content)
-        };
+        self.pictures = document.pictures.clone();
+        let blocks = markdown::blocks_with(
+            &document.content,
+            &document.pictures,
+            document.link_addresses,
+        );
         self.blocks(&blocks);
     }
 
@@ -592,8 +609,8 @@ impl<'f> Composer<'f> {
         }
     }
 
-    /// Moves headings to a new page with the table they introduce, and the one short paragraph
-    /// between them, when the page has no room for them and the table's first rows. What does not
+    /// Moves headings to a new page with the table or picture they introduce, and the one short
+    /// paragraph between them, when the page has no room for them and the table's first rows. What does not
     /// fit on one page stays where it is.
     fn keep_with_table(&mut self, blocks: &[Block]) {
         let page = TOP - self.bottom;
@@ -620,6 +637,13 @@ impl<'f> Composer<'f> {
             needed += lines as f32 * line_height(BODY_SIZE) + PARAGRAPH_GAP;
             rest = after;
         }
+        if let [Block::Picture { depth, picture }, ..] = rest {
+            needed += self.picture_size(*depth, picture).1;
+            if needed <= page {
+                self.ensure(needed);
+            }
+            return;
+        }
         let [
             Block::Table {
                 depth,
@@ -637,6 +661,17 @@ impl<'f> Composer<'f> {
                 self.ensure(needed);
             }
         }
+    }
+
+    /// The width and height a picture takes: as the text shows it, but never wider than the text or
+    /// taller than a page.
+    fn picture_size(&self, depth: u16, picture: &Reference) -> (f32, f32) {
+        let width = picture.width as f32 * POINTS_PER_CSS_PIXEL;
+        let height = picture.height as f32 * POINTS_PER_CSS_PIXEL;
+        let scale = ((CONTENT_WIDTH - f32::from(depth) * INDENT) / width)
+            .min((TOP - self.bottom) / height)
+            .clamp(0.0, 1.0);
+        (width * scale, height * scale)
     }
 
     /// A heading's size and its wrapped lines.
@@ -717,6 +752,23 @@ impl<'f> Composer<'f> {
                 header,
                 rows,
             } => self.table(f32::from(*depth) * INDENT, header, rows),
+            Block::Picture { depth, picture } => {
+                let Some(file) = self.pictures.get(&picture.digest).cloned() else {
+                    return;
+                };
+                let (width, height) = self.picture_size(*depth, picture);
+                self.ensure(height);
+                let y = self.y - height;
+                self.page().push(Op::Picture {
+                    x: MARGIN + f32::from(*depth) * INDENT,
+                    y,
+                    width,
+                    height,
+                    digest: picture.digest.clone(),
+                    picture: file,
+                });
+                self.y = y - PARAGRAPH_GAP;
+            }
             Block::Rule => {
                 self.ensure(PARAGRAPH_GAP * 2.0);
                 let y = self.y - PARAGRAPH_GAP;
@@ -884,6 +936,7 @@ pub(crate) fn flow(
         pages: std::mem::take(pages),
         y,
         bottom,
+        pictures: Pictures::default(),
     };
     composer.blocks(blocks);
     *pages = composer.pages;
@@ -955,6 +1008,7 @@ impl PlainTable {
             pages: std::mem::take(pages),
             y,
             bottom,
+            pictures: Pictures::default(),
         };
         composer.draw_table(MARGIN, &self.0);
         *pages = composer.pages;
@@ -1099,6 +1153,8 @@ pub(crate) fn write(
 ) -> Result<Rendered, RenderError> {
     let mut subsets = Subsets::default();
     let mut placed_logo = false;
+    // Each picture is embedded once, however often the pages show it.
+    let mut placed: BTreeMap<&str, &Picture> = BTreeMap::new();
     let mut contents = Vec::with_capacity(pages.len());
     for page in pages {
         let mut content = Content::new();
@@ -1180,6 +1236,20 @@ pub(crate) fn write(
                         content.restore_state();
                     }
                 }
+                Op::Picture {
+                    x,
+                    y,
+                    width,
+                    height,
+                    digest,
+                    picture,
+                } => {
+                    placed.insert(digest, picture);
+                    content.save_state();
+                    content.transform([*width, 0.0, 0.0, *height, *x, *y]);
+                    content.x_object(Name(digest.as_bytes()));
+                    content.restore_state();
+                }
             }
         }
         contents.push(deflate(&content.finish())?);
@@ -1207,6 +1277,10 @@ pub(crate) fn write(
     let logo_refs = logo
         .filter(|_| placed_logo)
         .map(|logo| (logo, next.bump(), next.bump()));
+    let placed: BTreeMap<&str, (&Picture, Ref)> = placed
+        .into_iter()
+        .map(|(digest, picture)| (digest, (picture, next.bump())))
+        .collect();
 
     let mut pdf = Pdf::new();
     pdf.catalog(catalog).pages(tree);
@@ -1214,7 +1288,7 @@ pub(crate) fn write(
         .kids(page_refs.iter().map(|(page, _)| *page))
         .count(i32::try_from(page_refs.len()).unwrap_or(i32::MAX));
     pdf.document_info(info).title(TextStr(title));
-    for ((page_ref, content_ref), content) in page_refs.iter().zip(&contents) {
+    for (((page_ref, content_ref), content), ops) in page_refs.iter().zip(&contents).zip(pages) {
         {
             let mut page = pdf.page(*page_ref);
             page.media_box(Rect::new(0.0, 0.0, PAGE_WIDTH, PAGE_HEIGHT))
@@ -1228,8 +1302,23 @@ pub(crate) fn write(
                 }
             }
             drop(font_dict);
-            if let Some((_, picture, _)) = logo_refs {
-                resources.x_objects().pair(Name(LOGO_KEY), picture);
+            let shown: BTreeMap<&str, Ref> = ops
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Picture { digest, .. } => placed
+                        .get(digest.as_str())
+                        .map(|(_, at)| (digest.as_str(), *at)),
+                    _ => None,
+                })
+                .collect();
+            if logo_refs.is_some() || !shown.is_empty() {
+                let mut objects = resources.x_objects();
+                if let Some((_, picture, _)) = logo_refs {
+                    objects.pair(Name(LOGO_KEY), picture);
+                }
+                for (digest, picture) in shown {
+                    objects.pair(Name(digest.as_bytes()), picture);
+                }
             }
         }
         pdf.stream(*content_ref, content)
@@ -1300,6 +1389,26 @@ pub(crate) fn write(
             );
         }
     }
+    for (picture, at) in placed.values() {
+        // A JPEG file stands in a PDF as it is; a PNG is written as its pixels.
+        let pixels = picture.decode().ok_or(RenderError)?;
+        let (width, height) = (
+            i32::try_from(pixels.width()).map_err(|_| RenderError)?,
+            i32::try_from(pixels.height()).map_err(|_| RenderError)?,
+        );
+        let written;
+        let (data, filter) = if picture.is_jpeg() {
+            (picture.bytes(), Filter::DctDecode)
+        } else {
+            written = deflate(&pixels)?;
+            (written.as_slice(), Filter::FlateDecode)
+        };
+        let mut image = pdf.image_xobject(*at, data);
+        image.filter(filter);
+        image.width(width).height(height).bits_per_component(8);
+        image.color_space().device_rgb();
+    }
+
     if let Some((logo, picture, opacity)) = logo_refs {
         let (width, height) = (
             i32::try_from(logo.width()).map_err(|_| RenderError)?,

@@ -283,6 +283,33 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
 
+    // Activity names the asset each event is about.
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let named: Vec<(&str, &str, &str)> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"].as_str().unwrap().starts_with("asset_"))
+        .map(|event| {
+            let record = &event["programRecord"];
+            (
+                event["kind"].as_str().unwrap(),
+                record["id"].as_str().unwrap(),
+                record["displayName"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("asset_retired", web.as_str(), "northwind/web"),
+            ("asset_updated", system.as_str(), "Payroll spreadsheet"),
+            ("asset_recorded", system.as_str(), "Payroll spreadsheet"),
+            ("asset_updated", api.as_str(), "northwind/api"),
+        ]
+    );
+
     let mut tx = pool.begin().await.unwrap();
     let source = Source {
         provider: Provider::Aws,

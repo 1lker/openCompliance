@@ -261,6 +261,7 @@ export default function PolicyHistory({
                         person: <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi>,
                       }} />,
                     ]}
+                    revision={revision.revision}
                     full={(
                       <ContentStack as="section" aria-label={t("policies.policyRevision", { value: formatInlineCount(revision.revision) })}>
                         <PolicyRevisionView

@@ -59,10 +59,10 @@ export function EvidenceRequestStatus({ request }: { request: EvidenceRequest })
 }
 
 /** A review decision in the status kit: an acceptance or follow-up is a disposition; a return or rejection ends that submission. */
-function ReviewDecision({ decision, reviewer }: { decision: Review["decision"]; reviewer?: string }) {
-  if (decision === "returned") return <LifecycleText kind="evidence_request" state="returned" detail={reviewer} />;
-  if (decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" detail={reviewer} />;
-  return <DispositionText disposition={decision} reviewer={reviewer} />;
+function ReviewDecision({ decision }: { decision: Review["decision"] }) {
+  if (decision === "returned") return <LifecycleText kind="evidence_request" state="returned" />;
+  if (decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" />;
+  return <DispositionText disposition={decision} />;
 }
 
 export function ReviewFacts({ review }: { review: Review }) {
@@ -70,7 +70,7 @@ export function ReviewFacts({ review }: { review: Review }) {
   return (
     <TightStack>
       <InlineRow>
-        <ReviewDecision decision={review.decision} reviewer={review.reviewedBy?.displayName} />
+        <ReviewDecision decision={review.decision} />
         {review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
       </InlineRow>
       <RecordedBy label={t("reviewed")} person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />
