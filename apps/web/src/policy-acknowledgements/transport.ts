@@ -35,6 +35,7 @@ import {
   trimProgramText,
 } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
+import { csvSeparator } from "../shared/download";
 
 type Schemas = components["schemas"];
 type Acknowledge = paths["/api/policy-acknowledgements/{id}/acknowledge"]["post"]["requestBody"]["content"]["application/json"];
@@ -1524,6 +1525,7 @@ export async function exportPolicyDistributionRound(
 ): Promise<DownloadedExport> {
   if (access.role !== "operator") throw new ControlScopeError();
   const params = new URLSearchParams({ format });
+  if (format === "csv") params.set("separator", csvSeparator());
   const response = await fetch(
     `/api/program/policies/${encodeURIComponent(policyId)}/distribution/rounds/${encodeURIComponent(roundId)}/export?${params}`,
     { method: "GET", cache: "no-store", signal },

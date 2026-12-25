@@ -18,6 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
+use open_compliance_core::csv_export::unguarded;
 use serde::Deserialize;
 
 use super::document;
@@ -589,10 +590,7 @@ fn each_sheet(
     if text.contains('\0') {
         return Err(ParseFailure::Unreadable);
     }
-    let mut reader = csv::ReaderBuilder::new()
-        .has_headers(false)
-        .flexible(true)
-        .from_reader(text.as_bytes());
+    let mut reader = csv_reader(text, csv_separator(text));
     let mut rows = Vec::new();
     // A CSV file is read as far as a workbook sheet is: its first `ROWS_MAX` rows.
     for (number, record) in (1..).zip(
@@ -604,16 +602,58 @@ fn each_sheet(
         if visitor && (record.len() > COLUMNS_MAX as usize || rows.len() >= ROWS_MAX as usize) {
             return Err(ParseFailure::Unreadable);
         }
-        let row: Row = record
-            .iter()
-            .enumerate()
-            .filter(|(_, cell)| !cell.trim().is_empty())
-            .filter_map(|(column, cell)| Some((u32::try_from(column).ok()?, cell.to_owned())))
-            .filter(|(column, _)| *column < COLUMNS_MAX)
-            .collect();
-        rows.push((number, row));
+        rows.push((number, csv_row(&record)));
     }
     read("", Some(&rows), About::default())
+}
+
+/// How a questionnaire's cells can be separated; the first of them when equal.
+const CSV_SEPARATORS: [u8; 2] = [b',', b';'];
+
+fn csv_reader(text: &str, separator: u8) -> csv::Reader<&[u8]> {
+    csv::ReaderBuilder::new()
+        .delimiter(separator)
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(text.as_bytes())
+}
+
+/// The filled cells of one CSV record.
+fn csv_row(record: &csv::StringRecord) -> Row {
+    record
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| !cell.trim().is_empty())
+        .filter_map(|(column, cell)| {
+            Some((u32::try_from(column).ok()?, unguarded(cell).into_owned()))
+        })
+        .filter(|(column, _)| *column < COLUMNS_MAX)
+        .collect()
+}
+
+/// The separator under which a row heads questions and answers, or else the one that splits the
+/// most rows: Excel in Turkish or German writes semicolons, and any text may hold either mark.
+fn csv_separator(text: &str) -> u8 {
+    let fit = |separator: u8| {
+        let mut is_headed = false;
+        let mut split = 0;
+        for record in csv_reader(text, separator)
+            .into_records()
+            .take(ROWS_MAX as usize)
+            .flatten()
+            .filter(|record| record.len() > 1)
+        {
+            split += 1;
+            is_headed = is_headed || heads_questions(&csv_row(&record));
+        }
+        (is_headed, split)
+    };
+    let [comma, semicolon] = CSV_SEPARATORS;
+    if fit(semicolon) > fit(comma) {
+        semicolon
+    } else {
+        comma
+    }
 }
 
 /// Where a sheet's questions are: under a question header, or in a plain list, whose answers go
@@ -2152,6 +2192,15 @@ mod tests {
         assert_eq!(
             places("Question,Answer,Follow-up question,Answer\nA?,,Which one is it?,\n"),
             [(2, 2, Some(3))]
+        );
+        // Excel in Turkish or German writes semicolons, below a title and beside commas in the text.
+        assert_eq!(
+            places("Security, part 1\nQuestion;Answer\nA, B or C?;\nD, or E?;\n"),
+            [(3, 0, Some(1)), (4, 0, Some(1))]
+        );
+        assert_eq!(
+            parse(b"Question,Answer\n'=A?,\n".to_vec()).unwrap()[0].question,
+            "=A?"
         );
         assert_eq!(
             places("Answer,Question,Answer,Question\n,A?,,Which one is it?\n"),

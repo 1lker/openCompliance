@@ -20,7 +20,7 @@ use open_compliance_core::{
     attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
     capabilities::Preset,
-    csv_export::{LF, write_row},
+    csv_export::{CsvSeparator, LF, write_row},
     errors::unprocessable,
     people::PersonRef,
 };
@@ -231,6 +231,7 @@ fn serialize_json_envelope(
 pub(crate) struct ActivityExportEncoder<'a> {
     workspace_id: &'a str,
     format: ActivityExportFormat,
+    separator: CsvSeparator,
     filters: &'a ParsedActivityFilters,
     limit: usize,
     event_count: usize,
@@ -241,6 +242,7 @@ impl<'a> ActivityExportEncoder<'a> {
     pub(crate) fn new(
         workspace_id: &'a str,
         format: ActivityExportFormat,
+        separator: CsvSeparator,
         filters: &'a ParsedActivityFilters,
         limit: usize,
     ) -> Result<Self, AppError> {
@@ -248,7 +250,7 @@ impl<'a> ActivityExportEncoder<'a> {
             ActivityExportFormat::Csv => {
                 let mut writer = CappedWriter::new(limit);
                 if writer.write_all(CSV_BOM.as_bytes()).is_err()
-                    || write_row(&mut writer, CSV_HEADER, LF).is_err()
+                    || write_row(&mut writer, CSV_HEADER, separator, LF).is_err()
                 {
                     return Err(writer_error(&writer));
                 }
@@ -268,6 +270,7 @@ impl<'a> ActivityExportEncoder<'a> {
         Ok(Self {
             workspace_id,
             format,
+            separator,
             filters,
             limit,
             event_count: 0,
@@ -279,7 +282,7 @@ impl<'a> ActivityExportEncoder<'a> {
         match self.format {
             ActivityExportFormat::Csv => {
                 for event in events {
-                    if write_csv_event(&mut self.writer, event).is_err() {
+                    if write_csv_event(&mut self.writer, event, self.separator).is_err() {
                         return Err(writer_error(&self.writer));
                     }
                     self.event_count += 1;
@@ -353,7 +356,8 @@ pub(crate) fn render_export_with_limit(
     events: &[ActivityEvent],
     limit: usize,
 ) -> Result<RenderedActivityExport, AppError> {
-    let mut encoder = ActivityExportEncoder::new(workspace_id, format, filters, limit)?;
+    let mut encoder =
+        ActivityExportEncoder::new(workspace_id, format, CsvSeparator::Comma, filters, limit)?;
     encoder.push_batch(events)?;
     encoder.finish()
 }
@@ -395,7 +399,11 @@ fn event_action(event: &ActivityEvent) -> &'static str {
     event_label(&event.kind)
 }
 
-fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()> {
+fn write_csv_event(
+    out: &mut impl Write,
+    event: &ActivityEvent,
+    separator: CsvSeparator,
+) -> io::Result<()> {
     let recorded_at = event
         .recorded_at
         .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
@@ -432,6 +440,7 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
             engagement_title,
             &summary,
         ],
+        separator,
         LF,
     )
 }

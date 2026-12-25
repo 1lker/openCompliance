@@ -3691,7 +3691,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -36357,7 +36357,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -52059,6 +52059,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -52557,7 +52571,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -66273,6 +66287,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -68587,6 +68615,20 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -69523,6 +69565,20 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
             }
           }
         ],
@@ -73299,6 +73355,20 @@
                 "json"
               ]
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -75489,6 +75559,20 @@
               "enum": [
                 "csv",
                 "json"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
               ]
             }
           }
@@ -77924,7 +78008,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -88784,6 +88868,20 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
             }
           }
         ],
@@ -101143,7 +101241,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -105603,7 +105701,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -108193,6 +108291,20 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
             }
           }
         ],

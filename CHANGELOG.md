@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The other CSV downloads open as columns in Excel in Turkish and German too: leavers, new hires, processing activities,
+  policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
+  CSV files now guard a formula inside a cell as well as at its start. A security questionnaire saved as CSV with
+  semicolons, as Excel does in those languages, can be uploaded.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new

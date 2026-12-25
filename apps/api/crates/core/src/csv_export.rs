@@ -5,6 +5,9 @@ use std::{
     io::{self, Write},
 };
 
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
 /// Line ending of RFC 4180, for new exports.
 pub const CRLF: &str = "\r\n";
 
@@ -12,18 +15,46 @@ pub const CRLF: &str = "\r\n";
 /// same bytes.
 pub const LF: &str = "\n";
 
+/// What stands between the cells. Excel splits a file only at the separator of the computer's
+/// region: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that
+/// is kept as evidence or packed for an audit always has commas.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CsvSeparator {
+    #[default]
+    Comma,
+    /// Numbers are then written with a decimal comma.
+    Semicolon,
+}
+
+impl CsvSeparator {
+    fn mark(self) -> &'static str {
+        match self {
+            Self::Comma => ",",
+            Self::Semicolon => ";",
+        }
+    }
+}
+
 /// Writes one CSV row. Every cell reaches a spreadsheet as text or as a plain number, never as a
 /// formula, so a caller passes values as they are.
-pub fn write_row<I>(out: &mut impl Write, cells: I, line_end: &str) -> io::Result<()>
+pub fn write_row<I>(
+    out: &mut impl Write,
+    cells: I,
+    separator: CsvSeparator,
+    line_end: &str,
+) -> io::Result<()>
 where
     I: IntoIterator<Item: AsRef<str>>,
 {
     for (index, cell) in cells.into_iter().enumerate() {
         if index > 0 {
-            out.write_all(b",")?;
+            out.write_all(separator.mark().as_bytes())?;
         }
-        let cell = safe_cell(cell.as_ref());
-        if cell.contains([',', '"', '\n', '\r']) {
+        let cell = safe_parts(cell.as_ref());
+        // Both separators are quoted in either file. Where a program splits at the other one all
+        // the same, `safe_parts` has made each part safe.
+        if cell.contains([',', ';', '"', '\t', '\n', '\r']) {
             write!(out, "\"{}\"", cell.replace('"', "\"\""))?;
         } else {
             out.write_all(cell.as_bytes())?;
@@ -36,10 +67,8 @@ where
 /// does not begin with one.
 const CELL_ENDS: [char; 5] = [',', ';', '\t', '\r', '\n'];
 
-/// What a cell of a downloaded file held before [`write_row`] or [`RegisterCsv`] guarded it, so
-/// that an import of the file finds the record under its own name.
-///
-/// [`RegisterCsv`]: crate::register_csv_export::RegisterCsv
+/// What a cell of a downloaded file held before [`write_row`] guarded it, so that an import of the
+/// file finds the record under its own name.
 pub fn unguarded(cell: &str) -> Cow<'_, str> {
     let cell = cell
         .strip_prefix('\'')
@@ -54,7 +83,7 @@ pub fn unguarded(cell: &str) -> Cow<'_, str> {
 
 /// The cell with a `'` before each part a spreadsheet could read as a formula, also when it splits
 /// the file at another separator than the file uses: `note;=1+1` is then two cells.
-pub(crate) fn safe_parts(value: &str) -> Cow<'_, str> {
+fn safe_parts(value: &str) -> Cow<'_, str> {
     let inner = map_inner_parts(value, |part, is_last| {
         is_inner_formula(part, is_last).then(|| Cow::Owned(format!("'{part}")))
     });
@@ -98,7 +127,7 @@ fn is_inner_formula(part: &str, is_last: bool) -> bool {
 }
 
 /// The cell with a leading `'` when a spreadsheet could read it as a formula.
-pub(crate) fn safe_cell(value: &str) -> Cow<'_, str> {
+fn safe_cell(value: &str) -> Cow<'_, str> {
     let is_negative_number = value
         .strip_prefix('-')
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
@@ -123,6 +152,7 @@ mod tests {
             [
                 "=1+1", "+1", "-1+1", "@SUM(1)", " =1", "\t=1", "\n=1", "=a,\"b\"", "-5", "a-b", "",
             ],
+            CsvSeparator::Comma,
             CRLF,
         )
         .unwrap();
@@ -151,7 +181,7 @@ mod tests {
         }
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "'=1+1,'+1,'-1+1,'@SUM(1),' =1,'\t=1,\"'\n=1\",\"'=a,\"\"b\"\"\",-5,a-b,\r\n"
+            "'=1+1,'+1,'-1+1,'@SUM(1),' =1,\"'\t'=1\",\"'\n'=1\",\"'=a,\"\"b\"\"\",-5,a-b,\r\n"
         );
     }
 }

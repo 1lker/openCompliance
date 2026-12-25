@@ -39,7 +39,7 @@ import {
   type ActivityRecordType,
 } from "./filters";
 import { vendorReadEventLabels } from "./vendorEventLabels";
-import { parseFilename } from "../shared/download";
+import { csvSeparator, parseFilename } from "../shared/download";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 export type RecordKind = components["schemas"]["ActivityCommentKind"];
@@ -1454,6 +1454,7 @@ export async function exportActivity(
 ): Promise<DownloadedActivityExport> {
   const params = activityApiQueryParams(filters, null);
   params.set("format", format);
+  if (format === "csv") params.set("separator", csvSeparator());
   const response = await fetch(`/api/workspace/activity/export?${params.toString()}`, {
     method: "GET",
     cache: "no-store",

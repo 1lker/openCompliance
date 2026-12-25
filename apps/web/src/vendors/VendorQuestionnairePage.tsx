@@ -27,7 +27,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { useQuery } from "@tanstack/react-query";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { logoSource, workspaceBrandQuery, workspaceLogoDataQuery } from "../settings/workspaceBrand";
-import { saveCsv } from "../shared/download";
+import { saveCsvRows } from "../shared/download";
 import { TEXT_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -65,7 +65,7 @@ import {
   reviewDocumentUploadTitles,
 } from "./DocumentField";
 import {
-  buildQuestionnaireCsv,
+  questionnaireRows,
   buildQuestionnaireJson,
   downloadTextFile,
   printQuestionnaireDocument,
@@ -580,8 +580,7 @@ function LoadedQuestionnairePage({
 
   function handleExportCsv() {
     if (!vm.data || actionsBlocked) return;
-    const csv = buildQuestionnaireCsv(vm.data, vm.answers);
-    saveCsv(csv, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`);
+    saveCsvRows(questionnaireRows(vm.data, vm.answers), `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`);
     toast.done(tVendor("questionnaireCSVDownloaded"));
   }
 
