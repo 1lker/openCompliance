@@ -1064,7 +1064,7 @@
     "leaveBeforeStart": "記録上の入社日は{{date}}です。入社前の辞退でなければ、日付を確認してください。",
     "markLeftHint": "未確認の項目は不要として終了し、確認済みの記録は残ります。",
     "closeMembership": "アプリのメンバーシップも終了する",
-    "closeMembershipHint": "{{account}}はサインアウトされ、以後サインインできません。",
+    "closeMembershipHint": "{{account}}はサインアウトされ、以後サインインできません。後で取り消すとロールは復元されますが、監査への参加と割り当て済みのレビューは復元されません。",
     "keepMembershipHint": "引き続きサインインできます。",
     "membershipForAdministrator": "引き続きアプリにサインインできます。メンバーシップの終了が、管理者の「自分の作業」に依頼されます。",
     "membershipLastAdministrator": "このワークスペースの管理者がほかにいないため、引き続きサインインできます。先に別の人を管理者にしてから、「メンバー」でこのメンバーシップを終了してください。",

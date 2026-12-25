@@ -1104,7 +1104,7 @@
     "leaveBeforeStart": "Su primer día registrado es {{date}}. Compruebe la fecha, salvo que la persona no llegara a empezar.",
     "markLeftHint": "Los acuses pendientes se cierran como no obligatorios; los registrados se conservan.",
     "closeMembership": "Cerrar también su acceso a la aplicación",
-    "closeMembershipHint": "Se cierra la sesión de {{account}} y ya no puede entrar.",
+    "closeMembershipHint": "Se cierra la sesión de {{account}} y ya no puede entrar. Deshacerlo después restablece el rol, pero no los accesos a auditorías ni las revisiones asignadas.",
     "keepMembershipHint": "Todavía puede iniciar sesión.",
     "membershipForAdministrator": "Todavía puede iniciar sesión en la aplicación. En Mi trabajo se pide a un administrador que cierre este acceso.",
     "membershipLastAdministrator": "Todavía puede iniciar sesión, porque nadie más administra este espacio de trabajo. Nombre primero a otro administrador y después cierre este acceso en Miembros.",

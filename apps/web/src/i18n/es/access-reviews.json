@@ -102,7 +102,7 @@
   "upload": "Subir CSV",
   "paste": "Pegar lista",
   "accountList": "Lista de cuentas",
-  "csvColumns": "Columnas: «account» o «email»; «name» y «role» son opcionales.",
+  "csvColumns": "La primera fila nombra las columnas: «account» o «email»; «name» y «role» son opcionales.",
   "csvSample": "Descargar archivo de ejemplo",
   "csvNotUtf8": "Se han perdido algunas letras de este archivo. Guárdelo como «CSV UTF-8» y selecciónelo de nuevo.",
   "csvNoAccountColumn": "La primera fila no nombra ninguna columna de cuenta. Llame a una «account» o «email».",

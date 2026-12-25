@@ -101,7 +101,7 @@
   "upload": "CSV uploaden",
   "paste": "Lijst plakken",
   "accountList": "Accountlijst",
-  "csvColumns": "Kolommen: \"account\" of \"email\"; \"name\" en \"role\" zijn optioneel.",
+  "csvColumns": "De eerste rij benoemt de kolommen: \"account\" of \"email\"; \"name\" en \"role\" zijn optioneel.",
   "csvSample": "Voorbeeldbestand downloaden",
   "csvNotUtf8": "Sommige letters in dit bestand zijn verloren gegaan. Sla het op als \"CSV UTF-8\" en kies het opnieuw.",
   "csvNoAccountColumn": "De eerste rij noemt geen accountkolom. Noem er een \"account\" of \"email\".",

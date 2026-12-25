@@ -1064,7 +1064,7 @@
     "leaveBeforeStart": "De vastgelegde eerste werkdag is {{date}}. Controleer de datum, tenzij de persoon nooit is begonnen.",
     "markLeftHint": "Open bevestigingen sluiten als niet vereist; vastgelegde blijven.",
     "closeMembership": "Ook het app-lidmaatschap sluiten",
-    "closeMembershipHint": "{{account}} wordt uitgelogd en kan niet meer inloggen.",
+    "closeMembershipHint": "{{account}} wordt uitgelogd en kan niet meer inloggen. Later ongedaan maken herstelt de rol, maar niet de auditplaatsen of toegewezen beoordelingen.",
     "keepMembershipHint": "Inloggen blijft mogelijk.",
     "membershipForAdministrator": "Inloggen in de app blijft mogelijk. Een beheerder krijgt in Mijn werk de vraag om het lidmaatschap te sluiten.",
     "membershipLastAdministrator": "Inloggen blijft mogelijk, omdat niemand anders deze werkruimte beheert. Maak eerst iemand anders beheerder en sluit dit lidmaatschap daarna onder Leden.",
