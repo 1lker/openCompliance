@@ -210,7 +210,7 @@ async fn administrators_are_listed_only_from_a_full_read(
     .unwrap();
     generate["memberId"] = json!("operator");
     generate["directory"] = json!("entra");
-    let (status, created) = call(app, populations, operator, Some(generate)).await;
+    let (status, created) = call(app, populations, operator, Some(generate.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["population"]["rowCount"], 3);
     let path = format!(
@@ -224,6 +224,26 @@ async fn administrators_are_listed_only_from_a_full_read(
     assert_eq!(facts(0)["roles"], role("group", true));
     assert_eq!(facts(1)["accountType"], "guest");
     assert_eq!(facts(2)["accountType"], "application");
+    let no_licence = "no licence for Privileged Identity Management";
+    let rule = |population: &Value| {
+        population["population"]["rule"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(!rule(&created).contains(no_licence));
+    // A tenant without the licence has no eligible holders, and the rule says so.
+    sqlx::query(
+        "UPDATE entra_runs SET evidence = evidence || '{\"eligibleAssignments\":\"refused\"}'
+         WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    let (status, created) = call(app, populations, operator, Some(generate)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert!(rule(&created).contains(no_licence));
 }
 
 /// The ordinals `sha256-rank-v1` takes, computed here independently of the server.

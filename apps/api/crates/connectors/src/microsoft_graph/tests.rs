@@ -741,6 +741,33 @@ async fn non_json_and_close_delimited_truncated_graph_error_bodies_return_unavai
     handle.join().unwrap();
     assert_eq!(err, Err(SourceError::Unavailable));
 
+    // Only a 400 to a list of eligible holders says that the tenant has no
+    // Privileged Identity Management; a 403, and every other address, stays a refusal.
+    let eligible_url = format!(
+        "{GRAPH}/roleManagement/directory/roleEligibilityScheduleInstances?$expand=principal"
+    );
+    let licence_body = r#"{"error":{"code":"AadPremiumLicenseRequired","message":"No licence"}}"#;
+    for (status, url, expected) in [
+        (
+            "400 Bad Request",
+            &eligible_url,
+            SourceError::NoPrivilegedIdentityManagement,
+        ),
+        ("403 Forbidden", &eligible_url, SourceError::Refused),
+        ("400 Bad Request", &user_url, SourceError::Refused),
+    ] {
+        let (origin, handle) = spawn_raw_http_once(format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{licence_body}",
+            licence_body.len()
+        ));
+        let graph = Graph::new(http_client().unwrap(), "graph-tok".to_owned())
+            .with_v1_base(&origin)
+            .with_deadline(Instant::now() + Duration::from_secs(5));
+        let err = graph.get(url.clone()).await;
+        handle.join().unwrap();
+        assert_eq!(err, Err(expected), "{status} {url}");
+    }
+
     // Close-delimited truncated JSON 403 must return Unavailable, not Refused.
     let close_delimited_403 = concat!(
         "HTTP/1.1 403 Forbidden\r\n",

@@ -114,7 +114,7 @@ In an audit, **Samples** > **Generate population** offers **Administrator accoun
 - **What is not covered:** Azure subscription roles, and roles kept inside other Microsoft services such as Exchange.
 - **What it does not show:** who held a role at other times in the period. The population therefore reads **Incomplete**, with the period named as a gap.
 
-It needs no permission beyond those above, but all of these must answer: `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `PrivilegedEligibilitySchedule.Read.AzureADGroup` (when a group holds a role) and `User.Read.All`. Microsoft answers the two eligibility lists only with a licence for Privileged Identity Management. Without it nobody can tell whether a role can be activated on demand, so the list is refused.
+It needs no permission beyond those above, but all of these must answer: `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `PrivilegedEligibilitySchedule.Read.AzureADGroup` (when a group holds a role) and `User.Read.All`. A tenant without a licence for Privileged Identity Management needs none of its lists: Microsoft [removes eligible assignments](https://learn.microsoft.com/en-us/entra/id-governance/licensing-fundamentals) there, so the active assignments are the whole list, and the rule says so. This holds only when Microsoft answers that the licence is missing. When a permission is missing, the list is refused and the **Microsoft Entra ID** page shows what could not be read.
 
 ## People who left
 

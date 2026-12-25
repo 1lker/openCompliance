@@ -15,10 +15,11 @@ import { readSampledNewHire } from "../people-register/newHiresTransport";
 import { readSampledOffboarding } from "../people-register/offboardingTransport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ActionLink, Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -114,6 +115,12 @@ function sourceDescription(source: PopulationSource) {
   return source.readAt
     ? translate("administratorsReadInFull", { date: formatDateTime(source.readAt) })
     : translate("administratorsNotReadInFull");
+}
+
+/** The connection that says why its administrators were not read in full; undefined when they were. */
+function unreadConnectionHref(source: PopulationSource) {
+  if (source.kind !== "administrator_accounts" || source.readAt) return undefined;
+  return source.directory === "okta" || source.directory === "entra" ? workspaceHref(source.directory) : undefined;
 }
 
 function CompletenessDetail({ population }: { population: PopulationSummary }) {
@@ -223,6 +230,14 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
             isDisabled={item.kind === "administrator_accounts" && !item.readAt} />
         ))}
       </RadioList>
+      {sources.some(unreadConnectionHref) && (
+        <Actions isFlush>
+          {sources.map((item) => {
+            const href = unreadConnectionHref(item);
+            return href && <ActionLink key={sourceKey(item)} href={href} label={auditT("openDirectoryConnection", { name: item.label })} />;
+          })}
+        </Actions>
+      )}
       {controls.length > 0 && (
         <Selector
           label={auditT("controlItTests")}

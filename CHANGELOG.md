@@ -11,7 +11,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
   that was not read to its end is refused, never shortened. No new permission is needed. An Entra ID list is offered
-  after the first complete run that follows the update. Migration `1060_administrator_populations`
+  after the first complete run that follows the update, also in a tenant without a licence for Privileged Identity
+  Management, where no role can be activated on demand. Migration `1060_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in

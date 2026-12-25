@@ -1606,8 +1606,9 @@
   "acknowledgementRosterOfLabel": "Liste des accusés de lecture de {{label}}",
   "administratorAccountsInLabel": "Comptes administrateurs dans {{label}}",
   "administratorsReadInFull": "Lecture complète le {{date}}",
-  "administratorsNotReadInFull": "Pas encore lue en entier. Relancez la connexion.",
-  "noCompleteListOfAdministrators": "Liste des administrateurs incomplète. Relancez la connexion, puis générez à nouveau.",
+  "administratorsNotReadInFull": "Pas lue en entier. La connexion indique ce qui manque.",
+  "openDirectoryConnection": "Ouvrir {{name}}",
+  "noCompleteListOfAdministrators": "Liste des administrateurs incomplète. La connexion indique ce qui manque.",
   "requestNumber": "Demande R-{{number}}",
   "opensOffboardingRecord": "ouvre la fiche de départ",
   "plan": {

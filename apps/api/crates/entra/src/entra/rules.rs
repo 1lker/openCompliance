@@ -497,6 +497,12 @@ pub struct Evidence {
 }
 
 impl Evidence {
+    /// Whether a run that read every administrator did so in a tenant without the licence for
+    /// Privileged Identity Management: only then does such a run lack the eligible assignments.
+    pub fn privileged_identity_management_missing(&self) -> bool {
+        self.eligible_assignments != ReadState::Read
+    }
+
     /// Derives open roster differences from stored evidence that predates the persisted
     /// `differences` field.
     pub fn derived_differences(&self) -> Vec<Difference> {
@@ -526,7 +532,9 @@ impl Evidence {
 fn read_state<T>(read: &Read<T>) -> ReadState {
     match &read.value {
         Ok(_) => ReadState::Read,
-        Err(SourceError::Refused) => ReadState::Refused,
+        Err(SourceError::Refused | SourceError::NoPrivilegedIdentityManagement) => {
+            ReadState::Refused
+        }
         Err(_) => ReadState::Unread,
     }
 }
@@ -812,6 +820,8 @@ fn snapshot_observed(snapshot: &Snapshot) -> bool {
 /// When the run had read every holder of a directory role, or `None` when any of them may be
 /// missing: a role listing, a group, the role names or a holder's account was not read in full, or
 /// Microsoft Graph left out what a holder is, which may be a group whose members were not read.
+/// A tenant without the licence for Privileged Identity Management has no eligible holder, so its
+/// active assignments are the whole list ([`Evidence::privileged_identity_management_missing`]).
 fn administrators_read_at(snapshot: &Snapshot, holdings: &[&Holding]) -> Option<DateTime<Utc>> {
     let lists = [
         &snapshot.active,
@@ -819,7 +829,15 @@ fn administrators_read_at(snapshot: &Snapshot, holdings: &[&Holding]) -> Option<
         &snapshot.via_groups,
         &snapshot.eligible_via_groups,
     ];
-    if lists.iter().any(|read| read.value.is_err())
+    let unlicensed =
+        |read: &Read<Vec<Holding>>| read.value == Err(SourceError::NoPrivilegedIdentityManagement);
+    // The licence covers both lists, so one that was read contradicts the other's answer.
+    let none_eligible = unlicensed(&snapshot.eligible);
+    if snapshot.active.value.is_err()
+        || snapshot.via_groups.value.is_err()
+        || (snapshot.eligible.value.is_err() && !none_eligible)
+        || (snapshot.eligible_via_groups.value.is_err()
+            && !(none_eligible && unlicensed(&snapshot.eligible_via_groups)))
         || snapshot.roles.value.is_err()
         || holdings
             .iter()
@@ -1138,7 +1156,9 @@ pub fn evaluate_with_roster(
         }
     };
     let gap = |coverage: Coverage, error: SourceError, licensed: bool| match error {
-        SourceError::Refused => refused(coverage, licensed),
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => {
+            refused(coverage, licensed)
+        }
         error => coverage.and(observed, error.reason()),
     };
     for (read, licensed) in [
@@ -1253,7 +1273,7 @@ fn first_error<'a, T: 'a>(reads: impl IntoIterator<Item = &'a Read<T>>) -> Optio
 fn refusal(error: Option<SourceError>, permission: &str, licence: Option<&str>) -> String {
     match error {
         None => "Read".to_owned(),
-        Some(SourceError::Refused) => match licence {
+        Some(SourceError::Refused | SourceError::NoPrivilegedIdentityManagement) => match licence {
             Some(licence) => format!(
                 "Not observed: Microsoft Graph refused it. It needs {permission} and {licence}."
             ),

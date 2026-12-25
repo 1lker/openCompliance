@@ -219,12 +219,24 @@ pub(super) async fn build(
             okta_rows(connection, workspace, &read).await?,
         )
     } else {
+        let evidence = entra_evidence(connection, workspace, &read).await?;
+        let (or_could, ways) = if evidence.privileged_identity_management_missing() {
+            (
+                "",
+                "held directly or through a group; each row says which. Microsoft answered that the tenant has no licence for Privileged Identity Management, without which no role can be activated on demand, so there are none to list.",
+            )
+        } else {
+            (
+                ", or could activate one,",
+                "held directly, through a group, or on demand through Privileged Identity Management; each row says which.",
+            )
+        };
         (
             format!("entra:{organization}"),
             format!(
-                "Every member, guest and application that held a directory role in the Microsoft Entra tenant {organization}, or could activate one, in {when}. Built-in and custom directory roles count, for the whole directory or a part of it, held directly, through a group, or on demand through Privileged Identity Management; each row says which. Disabled accounts are listed as such. A group that gives a role is listed as its members. Azure subscription roles and roles kept inside other Microsoft services, such as Exchange, are not covered. {moment}"
+                "Every member, guest and application that held a directory role in the Microsoft Entra tenant {organization}{or_could} in {when}. Built-in and custom directory roles count, for the whole directory or a part of it, {ways} Disabled accounts are listed as such. A group that gives a role is listed as its members. Azure subscription roles and roles kept inside other Microsoft services, such as Exchange, are not covered. {moment}"
             ),
-            entra_rows(connection, workspace, &read).await?,
+            entra_rows(evidence, &read),
         )
     };
     Ok(built(
@@ -353,11 +365,11 @@ async fn okta_rows(
         .collect())
 }
 
-async fn entra_rows(
+async fn entra_evidence(
     connection: &mut PgConnection,
     workspace: &str,
     read: &FullRead,
-) -> Result<Vec<NewRow>, AppError> {
+) -> Result<Evidence, AppError> {
     let Json(evidence) = sqlx::query_scalar::<_, Json<Evidence>>(
         "SELECT evidence FROM entra_runs WHERE workspace_id = $1 AND id = $2",
     )
@@ -366,6 +378,10 @@ async fn entra_rows(
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
+    Ok(evidence)
+}
+
+fn entra_rows(evidence: Evidence, read: &FullRead) -> Vec<NewRow> {
     let row = |id: String,
                name: Option<String>,
                login: Option<String>,
@@ -421,7 +437,7 @@ async fn entra_rows(
                 holder.roles,
             )
         });
-    Ok(selected.chain(others).collect())
+    selected.chain(others).collect()
 }
 
 fn held(role: &RoleHolding) -> Value {
