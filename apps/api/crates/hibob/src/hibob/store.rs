@@ -2,6 +2,8 @@
 //! connector contract, updates connection health, records run receipts, and manages fenced
 //! schedule claims.
 
+use std::collections::BTreeSet;
+
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool, types::Json};
 
@@ -49,26 +51,101 @@ pub(crate) fn run_complete(collected: &Collected, check: &CheckResult) -> bool {
     collected.failure.is_none() && check.collection().coverage.complete_for_connection()
 }
 
-/// The people the next run should still see, as they were last read: those of the workspace's
-/// latest run that read everyone, and those it already missed. The service user of that run does
-/// not matter, because the confirmation that nobody has left holds for the workspace, not for one
-/// service user. A run that stopped early or was shown nobody is passed over, as
-/// [`super::observe`] does not compare one, so it cannot make the next one forget anyone.
+/// SQL: the people of workspace `$1`'s latest run that read everyone, as `person` in `listed`: those
+/// it was shown, and those it already missed. The service user of that run does not matter, because
+/// the confirmation that nobody has left holds for the workspace, not for one service user. A run
+/// that stopped early or was shown nobody is passed over, as [`super::observe`] does not compare
+/// one, so it cannot make the next one forget anyone.
+const LISTED: &str = "listed AS (
+     SELECT jsonb_array_elements(latest.people || latest.missing) AS person
+     FROM (SELECT receipt #> '{inputs,people}' AS people,
+                  receipt #> '{inputs,noLongerShown}' AS missing
+           FROM hibob_runs
+           WHERE workspace_id = $1 AND receipt #>> '{inputs,peopleError}' IS NULL
+             AND receipt #> '{inputs,people}' <> '[]'
+           ORDER BY id DESC LIMIT 1) latest)";
+
+/// The people the next run should still see, as they were last read, without those whose details
+/// were erased here.
 pub(crate) async fn expected_people(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<Person>, sqlx::Error> {
-    let expected = sqlx::query_scalar::<_, Json<Vec<Person>>>(
-        "SELECT (receipt #> '{inputs,people}') || (receipt #> '{inputs,noLongerShown}')
-         FROM hibob_runs
-         WHERE workspace_id = $1 AND receipt #>> '{inputs,peopleError}' IS NULL
-           AND receipt #> '{inputs,people}' <> '[]'
-         ORDER BY id DESC LIMIT 1",
-    )
+    let expected = sqlx::query_scalar::<_, Json<Person>>(sqlx::AssertSqlSafe(format!(
+        "WITH {LISTED}
+         SELECT person FROM listed
+         WHERE NOT EXISTS (SELECT 1 FROM hibob_erased_people erased
+                           WHERE erased.workspace_id = $1 AND erased.person_id = person->>'id')"
+    )))
     .bind(workspace)
-    .fetch_optional(connection)
+    .fetch_all(connection)
     .await?;
-    Ok(expected.map_or_else(Vec::new, |expected| expected.0))
+    Ok(expected.into_iter().map(|Json(person)| person).collect())
+}
+
+/// The IDs of the people whose details were erased here.
+pub(crate) async fn erased_people(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    Ok(
+        sqlx::query_scalar("SELECT person_id FROM hibob_erased_people WHERE workspace_id = $1")
+            .bind(workspace)
+            .fetch_all(connection)
+            .await?
+            .into_iter()
+            .collect(),
+    )
+}
+
+/// Takes the person behind an entry in People off the people later runs still expect. Called by an
+/// erasure of someone who left, before it clears the entry. The entry names the person by its
+/// reference to HiBob, or by an email nobody else in People has.
+pub async fn erase_person(
+    connection: &mut PgConnection,
+    workspace: &str,
+    entry: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH {LISTED}
+         INSERT INTO hibob_erased_people (workspace_id, person_id)
+         SELECT DISTINCT $1, listed.person->>'id'
+         FROM listed
+         JOIN policy_directory_people entry
+           ON entry.workspace_id = $1 AND entry.id = $2 AND NOT entry.active
+         WHERE entry.external_ref = 'hibob:' || (listed.person->>'id')
+            OR (split_part(COALESCE(entry.external_ref, ''), ':', 1) <> 'hibob'
+                AND lower(btrim(entry.email)) = lower(btrim(listed.person->>'email'))
+                AND NOT EXISTS (
+                    SELECT 1 FROM policy_directory_people other
+                    WHERE other.workspace_id = $1 AND other.id <> entry.id
+                      AND (other.external_ref = 'hibob:' || (listed.person->>'id')
+                           OR lower(btrim(other.email)) = lower(btrim(entry.email)))))
+         ON CONFLICT (workspace_id, person_id) DO UPDATE SET erased_at = EXCLUDED.erased_at"
+    )))
+    .bind(workspace)
+    .bind(entry)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Takes everyone read so far off the people later runs still expect, because the whole roster was
+/// erased. Whoever HiBob still shows comes back with the next run.
+pub async fn erase_roster(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH {LISTED}
+         INSERT INTO hibob_erased_people (workspace_id, person_id)
+         SELECT DISTINCT $1, person->>'id' FROM listed
+         ON CONFLICT (workspace_id, person_id) DO UPDATE SET erased_at = EXCLUDED.erased_at"
+    )))
+    .bind(workspace)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 /// Persists a run's check, health, receipt, and optional manual Activity event in
@@ -118,6 +195,22 @@ pub(crate) async fn write_run(
     .bind(&check_id)
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
+    .await?;
+    // Whoever HiBob shows after an erasure works or worked here again, and counts as anybody else.
+    let shown: Vec<&str> = receipt
+        .inputs
+        .people
+        .iter()
+        .map(|person| person.id.as_str())
+        .collect();
+    sqlx::query(
+        "DELETE FROM hibob_erased_people
+         WHERE workspace_id = $1 AND person_id = ANY($2) AND erased_at < $3",
+    )
+    .bind(config.workspace())
+    .bind(&shown)
+    .bind(collected.started_at)
+    .execute(&mut *connection)
     .await?;
     hr_roster::record(
         connection,

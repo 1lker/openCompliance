@@ -412,8 +412,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - HiBob is a new connector under **Connectors**. It reads the people of your company with a read-only service user
   that sees four fields: work email, lifecycle status, start date and termination date. Its test finds active people
   without a work email, and its people list feeds People sync and the tests that look for accounts of people who left.
-  HiBob hides people who left unless you allow them, so the test says so instead of passing. Controls you already added
-  from the starter library count the new test at once. Upgrade applies migration `0663_hibob_connector`.
+  HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
+  erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
+  starter library count the new test at once. Upgrade applies migration `0663_hibob_connector`.
 - The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
   Until now they offered only the newest 30.
 - An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can

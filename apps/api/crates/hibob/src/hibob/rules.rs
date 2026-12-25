@@ -292,7 +292,7 @@ pub struct Inputs {
 
 /// The people in `expected` that `people` lacks. HiBob drops a person its permission group hides
 /// without an error, so each of them may have left. Someone leaves the list only when they are
-/// read again.
+/// read again or their details are erased here ([`super::store::erase_person`]).
 pub(crate) fn no_longer_shown(expected: &[Person], people: &[Person]) -> Vec<Person> {
     let shown = latest_people_by_id(people);
     latest_people_by_id(expected)
@@ -554,7 +554,7 @@ const NO_LEAVERS_REASON: &str = "HiBob showed no one who left. It hides people w
 fn no_longer_shown_reason(count: usize) -> String {
     let people = people_count(count);
     format!(
-        "HiBob no longer shows {people} an earlier run read, and showed no one who left, so they may have left. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed, which hides people on leave too. If a record was deleted in HiBob, the result stays like this until HiBob shows someone who left. No people roster was published."
+        "HiBob no longer shows {people} an earlier run read, and showed no one who left, so they may have left. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed, which hides people on leave too. If a record was deleted in HiBob, erase that person's details here from a data subject request. No people roster was published."
     )
 }
 
@@ -603,26 +603,45 @@ fn work_email(person: &Person) -> Option<String> {
         .filter(|email| !email.is_empty())
 }
 
-/// The people no longer shown whose account can still be theirs. A work email somebody who is
-/// shown has now is that person's, as after a duplicate record was deleted.
-fn missing_with_account(inputs: &Inputs) -> impl Iterator<Item = &Person> {
+/// The people no longer shown, parted by whether somebody who is shown has their work email now. Such
+/// an address is that person's, as after a duplicate record was deleted.
+fn missing_by_address(inputs: &Inputs) -> (Vec<&Person>, Vec<&Person>) {
     let taken: BTreeSet<String> = inputs.people.iter().filter_map(work_email).collect();
     inputs
         .no_longer_shown
         .iter()
-        .filter(move |person| work_email(person).is_none_or(|email| !taken.contains(&email)))
+        .partition(|person| work_email(person).is_some_and(|email| taken.contains(&email)))
+}
+
+/// The people no longer shown whose account can still be theirs.
+fn missing_with_account(inputs: &Inputs) -> Vec<&Person> {
+    missing_by_address(inputs).1
+}
+
+/// Whether HiBob showed anybody who left, which proves that its default condition is gone.
+fn shows_leavers(inputs: &Inputs) -> bool {
+    inputs
+        .people
+        .iter()
+        .any(|person| person.lifecycle() == Lifecycle::Terminated)
+}
+
+/// The people the roster leaves out because somebody who is shown has their work email now.
+fn address_taken(inputs: &Inputs) -> Vec<&Person> {
+    if shows_leavers(inputs) {
+        missing_by_address(inputs).0
+    } else {
+        Vec::new()
+    }
 }
 
 /// The people no longer shown who may have left without HiBob saying so. While nobody who left is
 /// read, that is each of them. A leaver who is shown proves that the default condition is gone;
 /// then someone last read as having left is settled, because only their record is gone.
 fn may_have_left(inputs: &Inputs) -> Vec<&Person> {
-    let shows_leavers = inputs
-        .people
-        .iter()
-        .any(|person| person.lifecycle() == Lifecycle::Terminated);
-    if shows_leavers {
+    if shows_leavers(inputs) {
         missing_with_account(inputs)
+            .into_iter()
             .filter(|person| person.lifecycle() != Lifecycle::Terminated)
             .collect()
     } else {
@@ -690,7 +709,7 @@ pub fn roster(inputs: &Inputs) -> hr_roster::Roster {
             let source_status = person.lifecycle_status.clone().unwrap_or_default();
             roster_person(person, status, source_status)
         });
-        let missing = missing_with_account(inputs).map(|person| {
+        let missing = missing_with_account(inputs).into_iter().map(|person| {
             let status = match person.lifecycle() {
                 Lifecycle::Terminated => hr_roster::Status::Leaver,
                 Lifecycle::Hired | Lifecycle::Active | Lifecycle::Unknown => {
@@ -934,6 +953,46 @@ fn judge_roster(judged: &Judged<'_>) -> Option<ContractOutcome> {
 /// How many people HiBob no longer shows a recorded check names; the receipt holds all of them.
 const NO_LONGER_SHOWN_LISTED: usize = 20;
 
+/// Names the first of `people` HiBob no longer shows, and says how many there are when some are left
+/// out.
+fn missing_observations(
+    people: &[&Person],
+    key: &str,
+    detail: &str,
+    finished_at: DateTime<Utc>,
+) -> Vec<Observation> {
+    let fact = |key: String, label: String, detail: String| Observation {
+        key,
+        label,
+        detail,
+        source: format!("{SOURCE} (POST {PEOPLE_PATH})"),
+        observed_at: finished_at,
+    };
+    let mut facts: Vec<Observation> = people
+        .iter()
+        .take(NO_LONGER_SHOWN_LISTED)
+        .map(|person| {
+            fact(
+                format!("{key}-{}", person.id),
+                format!("Person {}", person.email.as_deref().unwrap_or(&person.id)),
+                detail.to_owned(),
+            )
+        })
+        .collect();
+    if people.len() > NO_LONGER_SHOWN_LISTED {
+        facts.push(fact(
+            format!("{key}-not-listed"),
+            "Not listed".to_owned(),
+            format!(
+                "The same goes for {} in all. {} of them are not listed here; the run's receipt holds each of them.",
+                people_count(people.len()),
+                people.len() - NO_LONGER_SHOWN_LISTED
+            ),
+        ));
+    }
+    facts
+}
+
 fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observation> {
     let mut facts = Vec::new();
     let hidden = hidden_fields(inputs);
@@ -964,29 +1023,18 @@ fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observ
             observed_at: finished_at,
         });
     }
-    let missing = may_have_left(inputs);
-    for person in missing.iter().take(NO_LONGER_SHOWN_LISTED) {
-        facts.push(Observation {
-            key: format!("no-longer-shown-{}", person.id),
-            label: format!("Person {}", person.email.as_deref().unwrap_or(&person.id)),
-            detail: "An earlier run read this person, and HiBob no longer shows them.".to_owned(),
-            source: format!("{SOURCE} (POST {PEOPLE_PATH})"),
-            observed_at: finished_at,
-        });
-    }
-    if missing.len() > NO_LONGER_SHOWN_LISTED {
-        facts.push(Observation {
-            key: "no-longer-shown-not-listed".to_owned(),
-            label: "Not listed".to_owned(),
-            detail: format!(
-                "HiBob no longer shows {} an earlier run read. {} of them are not listed here; the run's receipt holds each of them.",
-                people_count(missing.len()),
-                missing.len() - NO_LONGER_SHOWN_LISTED
-            ),
-            source: format!("{SOURCE} (POST {PEOPLE_PATH})"),
-            observed_at: finished_at,
-        });
-    }
+    facts.extend(missing_observations(
+        &may_have_left(inputs),
+        "no-longer-shown",
+        "HiBob no longer shows this person, whom an earlier run read.",
+        finished_at,
+    ));
+    facts.extend(missing_observations(
+        &address_taken(inputs),
+        "address-taken",
+        "HiBob no longer shows this person, whom an earlier run read. Somebody it shows has their work email now, so the people roster leaves them out.",
+        finished_at,
+    ));
     if let Some(error) = inputs.people_error {
         facts.push(Observation {
             key: "collection-error".to_owned(),

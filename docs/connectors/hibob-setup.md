@@ -36,10 +36,21 @@ HiBob answers without an error when the service user may not see something, so t
 - **HiBob showed the service user no people.** The service user is not in a permission group yet, or **Access data for** selects nobody.
 - **HiBob did not show these fields.** The permission group lacks **View** for one of the four fields. The connector page shows which one.
 - **HiBob showed no one who left.** Either the condition in step 3 is still there, or nobody has left your company yet. Remove the condition first, because it hides people on leave too. Then, if nobody has left, open the settings of the roster test and set **Nobody has left yet** to **True**. Once HiBob shows someone who left, the setting makes no difference.
-- **HiBob no longer shows people an earlier run read.** With the condition in step 3 still in place, HiBob drops a person who leaves without saying so. While HiBob shows no one who left, **Nobody has left yet** then does not count, on this run and the next ones, also after you change the service user or connect again. Remove the condition: people on leave come back and the ones who left are shown. If a record was deleted in HiBob, or you connected a different company, the result stays insufficient evidence until HiBob shows the first person who left. After that the test can pass, and the roster still lists each missing person: as a leaver if they were last read as one, and otherwise with an unknown status. The leaver tests of other connectors then stay at insufficient evidence until that person is shown again. No setting in Open Compliance settles this today. A person whose work email belongs to someone who is shown is left off, because the account is that person's. The recorded check names up to 20 of the missing people and gives the total.
+- **HiBob no longer shows people an earlier run read.** With the condition in step 3 still in place, HiBob drops a person who leaves without saying so. While HiBob shows no one who left, **Nobody has left yet** then does not count, on this run and the next ones, also after you change the service user or connect again. Remove the condition: people on leave come back and the ones who left are shown. If somebody is still missing because their record was deleted in HiBob, see [A record that was deleted in HiBob](#a-record-that-was-deleted-in-hibob).
 - **A lifecycle status the check does not recognize.** The check knows the statuses HiBob documents: Hired, Employed, Leave, Parental leave, Garden leave and Terminated.
 
-In these cases no roster is published for that run, with two exceptions: a person with an unrecognized status, and, once HiBob shows someone who left, a person who is no longer shown. Both are published as neither active nor left. Tests that need the roster then record insufficient evidence instead of deciding on part of the people.
+In these cases no roster is published for that run, with two exceptions: a person with an unrecognized status, and, once HiBob shows someone who left, a person who is no longer shown. The roster lists both with an unknown status. A missing person who was last read as having left stays a leaver.
+
+While somebody has an unknown status, or no roster is published, the tests that need it record insufficient evidence instead of deciding on part of the people. These are the tests for accounts of people who left, for screening of new hires and for annual training. The recorded check names up to 20 of the missing people and gives the total. A missing person whose work email now belongs to someone HiBob shows is left off the roster, because the account is that person's. The recorded check names them too.
+
+## A record that was deleted in HiBob
+
+A missing person stays on the list until HiBob shows them again or an administrator has their details erased here. So for a record that is gone from HiBob for good, such as a withdrawn offer, a test profile or an erased person, open a request under **Privacy → Data subject requests** and use **Execute evidence erasure**:
+
+- **The person is in People.** Record there first that they left. Then erase their entry in People.
+- **The person is not in People.** Erase the HR roster `hibob`. This settles everybody HiBob does not show at that moment, so first check that each of the missing people is really gone and not only hidden. Do the same when you connected a different company.
+
+The next runs do not bring these people back, unless HiBob shows them again. To recognize them, Open Compliance keeps their HiBob ID and the time of the erasure, and no name, email or date.
 
 ## How people are read
 

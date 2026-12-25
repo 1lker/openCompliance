@@ -292,14 +292,15 @@ impl Hibob {
         Ok(ids.into_iter().collect())
     }
 
-    /// The roster's fields of the people named by `ids`. Every one of them must come back, and
-    /// nobody else.
+    /// Adds the roster's fields of the people named by `ids` to `read`. Every one of them must come
+    /// back, and nobody else; an error keeps those that did, because one of them can already fail.
     async fn batch(
         &self,
         token: &ServiceToken,
         ids: &[String],
         deadline: Instant,
-    ) -> Result<Vec<Person>, SourceError> {
+        read: &mut Vec<Person>,
+    ) -> Result<(), SourceError> {
         let fields: Vec<&str> = std::iter::once(ID_FIELD)
             .chain(Field::ALL.map(Field::id))
             .collect();
@@ -309,21 +310,34 @@ impl Hibob {
             "filters": [{ "fieldPath": ID_FIELD, "operator": "equals", "values": ids }],
         });
         let mut people = BTreeMap::new();
+        let mut unusable = None;
         for raw in self.search(token, &body, deadline).await? {
-            let id = person_id(&raw)?;
-            if ids.binary_search(&id).is_err() {
-                return Err(SourceError::InvalidResponse);
+            let usable = person_id(&raw).and_then(|id| {
+                if ids.binary_search(&id).is_err() {
+                    return Err(SourceError::InvalidResponse);
+                }
+                person(id, &raw)
+            });
+            match usable {
+                Ok(person) => {
+                    people.insert(person.id.clone(), person);
+                }
+                Err(error) => {
+                    unusable.get_or_insert(error);
+                }
             }
-            people.insert(id.clone(), person(id, &raw)?);
         }
-        if people.len() != ids.len() {
-            return Err(SourceError::IncompleteListing);
+        let complete = people.len() == ids.len();
+        read.extend(people.into_values());
+        match unusable {
+            Some(error) => Err(error),
+            None if complete => Ok(()),
+            None => Err(SourceError::IncompleteListing),
         }
-        Ok(people.into_values().collect())
     }
 
-    /// Reads every person the service user may see. An error after the first batch keeps the
-    /// people already read and names the gap.
+    /// Reads every person the service user may see. An error keeps the people already
+    /// read and names the gap.
     pub async fn list_people(&self, token: &ServiceToken, deadline: Instant) -> Listing {
         let mut people: Vec<Person> = Vec::new();
         let ids = match self.person_ids(token, deadline).await {
@@ -336,20 +350,17 @@ impl Hibob {
             }
         };
         for ids in ids.chunks(BATCH_SIZE) {
-            match self.batch(token, ids, deadline).await {
-                Ok(read) => people.extend(read),
-                Err(error) => {
-                    let error = match error {
-                        SourceError::Unavailable if !people.is_empty() => {
-                            SourceError::IncompleteListing
-                        }
-                        other => other,
-                    };
-                    return Listing {
-                        people,
-                        error: Some(error),
-                    };
-                }
+            if let Err(error) = self.batch(token, ids, deadline, &mut people).await {
+                let error = match error {
+                    SourceError::Unavailable if !people.is_empty() => {
+                        SourceError::IncompleteListing
+                    }
+                    other => other,
+                };
+                return Listing {
+                    people,
+                    error: Some(error),
+                };
             }
         }
         Listing {

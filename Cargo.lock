@@ -3743,6 +3743,7 @@ dependencies = [
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-google",
+ "open-compliance-hibob",
  "open-compliance-identity",
  "open-compliance-okta",
  "open-compliance-parsers",

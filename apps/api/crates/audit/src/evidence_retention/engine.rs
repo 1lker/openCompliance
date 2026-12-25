@@ -1837,6 +1837,9 @@ async fn erase_person_details(
     workspace_id: &str,
     person_id: i64,
 ) -> Result<(), AppError> {
+    open_compliance_hibob::hibob::erase_person(&mut *connection, workspace_id, person_id)
+        .await
+        .map_err(database_unavailable)?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM people_source_accounts account
          USING policy_directory_people person
@@ -2758,6 +2761,15 @@ pub async fn delete_record_to_tombstone(
                     .execute(&mut *tx)
                     .await
                     .map_err(database_unavailable)?;
+                // Deleting an old roster by age settles nobody; only an erasure is such a decision.
+                if params.trigger == DeletionTrigger::DsrErasure
+                    && provider
+                        == open_compliance_connectors::connector_contract::Provider::Hibob.as_str()
+                {
+                    open_compliance_hibob::hibob::erase_roster(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
 
                 Ok(DeleteRecordOutcome::Deleted(Box::new(
                     DeletedRecordOutcome {

@@ -8,7 +8,9 @@ use sqlx::PgPool;
 use super::{
     Config, Trigger, observe,
     rules::ROSTER_PARAMETERS,
-    store::{Claim, RunError, claim_due, expected_people, lock_claim, release, write_run},
+    store::{
+        Claim, RunError, claim_due, erased_people, expected_people, lock_claim, release, write_run,
+    },
 };
 use crate::{
     connector_contract::{
@@ -65,6 +67,8 @@ pub async fn run(
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
+        let erased = erased_people(&mut tx, config.workspace()).await?;
+        let collected = collected.without_erased(&erased);
         let id = write_run(&mut tx, config, trigger, member, collected).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;

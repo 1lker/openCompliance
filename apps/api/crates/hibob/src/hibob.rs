@@ -8,7 +8,7 @@ pub mod rules;
 pub mod schedule;
 pub mod store;
 
-use std::{fmt, io, path::PathBuf, sync::Arc};
+use std::{collections::BTreeSet, fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::saved_settings::Change;
@@ -21,7 +21,7 @@ use self::{
 };
 pub use self::{
     schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided},
+    store::{Claim, RunError, claim_due, erase_person, erase_roster, rule_scope_decided},
 };
 use crate::{
     access,
@@ -198,6 +198,18 @@ pub struct Collected {
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
+}
+
+impl Collected {
+    /// Drops the missing people whose details were erased while the run read.
+    pub(crate) fn without_erased(mut self, erased: &BTreeSet<String>) -> Self {
+        let mut inputs = self.receipt.inputs;
+        inputs
+            .no_longer_shown
+            .retain(|person| !erased.contains(&person.id));
+        self.receipt = Receipt::new(inputs);
+        self
+    }
 }
 
 /// Connection health after a run: a refused service user revokes the connection; an unreadable
