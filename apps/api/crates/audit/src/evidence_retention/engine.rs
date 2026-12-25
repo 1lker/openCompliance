@@ -2562,6 +2562,19 @@ pub async fn delete_record_to_tombstone(
                 if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
                     return Ok(DeleteRecordOutcome::NoLongerDue);
                 }
+                // Locked before the holds are read, so that nobody puts one on an approval in between.
+                sqlx::query(
+                    "SELECT 1 FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL
+                     ORDER BY project_id, merge_request_iid
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
                 if params.check_blockers {
                     let blockers = evaluate_blockers(
                         tx,

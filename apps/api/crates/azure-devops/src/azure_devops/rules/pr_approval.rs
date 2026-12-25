@@ -661,7 +661,7 @@ fn evaluate_pr_with_compact(
         return (receipt, None);
     }
 
-    let compact_retro =
+    let mut compact_retro =
         observed
             .retrospective_approval
             .as_ref()
@@ -672,18 +672,36 @@ fn evaluate_pr_with_compact(
                 approved_at: retro.approved_at,
             });
 
-    let (verdict, matched_label, deadline) = evaluate_unapproved_path(
-        &creator.id,
-        creator.unique_name.as_deref(),
-        closed_date,
-        &labels,
-        has_creator_approval,
-        has_container_approval,
-        compact_retro.as_ref(),
-        emergency_label.as_deref(),
-        retro_days,
-        observed_at,
-    );
+    let judge = |retro: Option<&CompactRetroApproval>| {
+        evaluate_unapproved_path(
+            &creator.id,
+            creator.unique_name.as_deref(),
+            closed_date,
+            &labels,
+            has_creator_approval,
+            has_container_approval,
+            retro,
+            emergency_label.as_deref(),
+            retro_days,
+            observed_at,
+        )
+    };
+    let (verdict, matched_label, deadline) = judge(compact_retro.as_ref());
+
+    // The resolved ID names an approver recorded by address, so evidence keeps the address only
+    // where the verdict rests on it.
+    if let Some(retro) = &mut compact_retro
+        && retro.approver_resolved_id.is_some()
+        && let Some(address) = retro.approver_ado_id.take_if(|id| id.contains('@'))
+    {
+        if judge(Some(retro)).0 == verdict {
+            if let Some(recorded) = &mut receipt.retrospective_approval {
+                recorded.approver_ado_id = None;
+            }
+        } else {
+            retro.approver_ado_id = Some(address);
+        }
+    }
 
     receipt.emergency_label_matched = matched_label;
     receipt.retrospective_deadline = deadline;
