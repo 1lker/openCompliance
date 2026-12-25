@@ -1,6 +1,6 @@
--- Disconnect deleted the copy of a key that the connection of these connectors keeps, and left the
--- settings an administrator had typed to connect it, the key among them. It deletes both now. This
--- deletes what earlier disconnects left, unless someone has saved the settings again since.
+-- Disconnect of these connectors clears the settings typed in the app together with the connection's
+-- own copy of the key. This does the same for those disconnected before the update, unless someone
+-- has saved the settings again since.
 WITH saved AS (
     SELECT provider, workspace_id, max(updated_at) AS saved_at,
            -- The installation's own settings name the workspace they connect, unless the server's
