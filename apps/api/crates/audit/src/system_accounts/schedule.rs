@@ -245,8 +245,10 @@ async fn fail(
 /// Brings the kept list in line with a complete one. An account missing from it lost its access
 /// between the two reads, but only when both read the same scope: otherwise the new list says nothing
 /// about the accounts of the earlier one, and they are superseded. A list that names no account of
-/// the earlier one could come from anywhere, so it closes nothing either. While somebody may hold a role
-/// that the list does not show, a missing account stays as it is: no longer listed, but not closed.
+/// the earlier one could come from anywhere, so it closes nothing either, except from Google Cloud and
+/// Azure, whose scope names the projects or subscriptions that were read. While somebody may hold a role
+/// that the list does not show, a missing account stays as it is: no longer listed, but not closed. A
+/// missing group of Azure goes: its members are listed one by one now, or it holds no role any more.
 async fn keep(
     db: &mut PgConnection,
     workspace: &str,
@@ -323,10 +325,11 @@ async fn keep(
            AND (NOT $4
                 OR ($2 = 'aws' AND position('/' IN account_key) > 0
                     AND split_part(account_key, '/', 1) <> ALL ($5))
-                OR NOT EXISTS (
+                OR ($2 = 'azure' AND starts_with(account, 'group:'))
+                OR ($2 NOT IN ('google_cloud', 'azure') AND NOT EXISTS (
                     SELECT 1 FROM system_accounts still
                     WHERE (still.workspace_id, still.provider) = ($1, $2)
-                      AND still.last_listed_at = $3 AND still.first_listed_at < $3))",
+                      AND still.last_listed_at = $3 AND still.first_listed_at < $3)))",
     )
     .bind(workspace)
     .bind(provider.as_str())

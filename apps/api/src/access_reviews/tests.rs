@@ -1,4 +1,9 @@
 use open_compliance_audit::system_accounts;
+use open_compliance_connectors::{
+    ReviewIdentity,
+    connector_contract::Provider,
+    connector_inventory::accounts::{Inventory, Read, Target},
+};
 use std::{
     os::unix::fs::PermissionsExt,
     path::Path,
@@ -3044,6 +3049,80 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     read(state).await;
     assert_eq!(list("open").await["total"], 5);
     assert_eq!(names(&list("ended").await), ["gone"]);
+
+    // Everybody in Azure is moved into a group whose members are unknown: nobody's access ended, and
+    // nobody vanishes. Once no such group is left, a missing account is closed, also by an empty list.
+    let azure = AzureLists::default();
+    let mut extensions = axum::http::Extensions::new();
+    extensions.insert(azure.clone());
+    let connections = super::live::Connections::of(|e| Box::new(AzureLists::of(e)), &extensions);
+    for (listed, kept) in [
+        (vec!["lena", "omar"], vec![("lena", false), ("omar", false)]),
+        (
+            vec!["group:staff"],
+            vec![("group:staff", false), ("lena", false), ("omar", false)],
+        ),
+        (vec!["omar"], vec![("lena", true), ("omar", false)]),
+        (vec![], vec![("lena", true), ("omar", true)]),
+    ] {
+        *azure.0.lock().unwrap() = listed;
+        sqlx::query(
+            "UPDATE system_account_sources SET next_read_at = statement_timestamp()
+             WHERE workspace_id = $1 AND provider = 'azure'",
+        )
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+        system_accounts::schedule::read_due(state, &connections, Some(&fixture.workspace))
+            .await
+            .unwrap();
+        let rows: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT account, closed_at IS NOT NULL FROM system_accounts
+             WHERE workspace_id = $1 AND provider = 'azure' ORDER BY account",
+        )
+        .bind(&fixture.workspace)
+        .fetch_all(&fixture.pool)
+        .await
+        .unwrap();
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(name, closed)| (name.as_str(), *closed))
+            .collect();
+        assert_eq!(rows, kept);
+    }
+}
+
+/// An Azure connection that lists these accounts.
+#[derive(Clone, Default)]
+struct AzureLists(Arc<std::sync::Mutex<Vec<&'static str>>>);
+
+impl AzureLists {
+    fn of(extensions: &axum::http::Extensions) -> Self {
+        extensions.get().cloned().unwrap_or_default()
+    }
+}
+
+impl Inventory for AzureLists {
+    fn target<'a>(
+        &'a self,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a str,
+        provider: Provider,
+    ) -> Target<'a> {
+        let azure = provider == Provider::Azure;
+        Box::pin(async move { Ok(azure.then(|| "tenant/subscription".to_owned())) })
+    }
+
+    fn read<'a>(&'a self, _: &'a PgPool, _: &'a str, _: Provider) -> Read<'a> {
+        let listed = self.0.lock().unwrap().clone();
+        let rows = listed.into_iter().map(|account| ReviewIdentity {
+            account: account.to_owned(),
+            members_unnamed: account.starts_with("group:"),
+            ..Default::default()
+        });
+        Box::pin(std::future::ready(Ok(Some(rows.collect()))))
+    }
 }
 
 /// A due schedule starts one review, however often it is looked at; when the accounts cannot be

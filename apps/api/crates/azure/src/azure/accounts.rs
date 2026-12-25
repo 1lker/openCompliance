@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use super::{
     Config, auth,
     collect::{PERMISSIONS_API, subscription, subscription_all_role_assignments_url},
-    groups::{GroupContext, GroupDirectory, GroupMemberKind, GroupResolutionError, GroupRun},
+    groups::{GroupDirectory, GroupMemberKind, GroupResolutionError, GroupRun},
     run::entra_group_context,
     schedule,
     source::{Arm, Fetch, GRAPH, RESOURCE_MANAGER, SourceError, list_all},
@@ -193,21 +193,9 @@ fn text(value: &Value) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// What tells the subscriptions `config` reads from others, and whether their groups can be opened:
-/// an account the next list lacks lost its access only when both lists cover the same.
-pub async fn scope(
-    db: &mut sqlx::PgConnection,
-    config: &Config,
-    entra_groups: Option<&dyn GroupDirectory>,
-) -> Result<String, sqlx::Error> {
-    let context = entra_group_context(db, &config.workspace, entra_groups).await?;
-    let groups = match context {
-        GroupContext::Connected { .. } => "groups opened",
-        GroupContext::NotConfigured | GroupContext::Disconnected => "groups closed",
-    };
-    Ok(format!(
-        "{}/{}/{groups}",
-        config.tenant_id,
-        config.subscriptions.join(",")
-    ))
+/// What tells the subscriptions `config` reads from others: an account the next list lacks lost its
+/// access only when both lists cover the same ones. Whether their groups can be opened is no part of it:
+/// the subscriptions stay the same, and a group that cannot be opened is a line of its own.
+pub fn scope(config: &Config) -> String {
+    format!("{}/{}", config.tenant_id, config.subscriptions.join(","))
 }

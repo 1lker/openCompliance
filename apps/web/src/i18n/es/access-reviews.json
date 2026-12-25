@@ -228,7 +228,7 @@
   "providerFetched": "Datos obtenidos de {{system}}",
   "notRead": "No leído de {{system}}",
   "notReadFrom": {
-    "google_cloud": "Roles en un solo recurso, como un bucket, roles por encima de proyectos conectados uno a uno y quién está en un grupo",
+    "google_cloud": "Roles en un solo recurso, como un bucket, roles por encima de proyectos conectados uno a uno, quién está en un grupo y el acceso abierto a todos",
     "azure": "Roles que solo son aptos en Privileged Identity Management y quién está en un grupo mostrado como una línea"
   },
   "unlinked": "Confirme que estas cuentas sin identidad asociada en el espacio de trabajo deben conservar el acceso: {{accounts}}. El visto bueno fija la revisión como evidencia.",

@@ -85,12 +85,15 @@ pub async fn accounts(
             .into_iter()
             .map(|(holder, roles)| ReviewIdentity {
                 email: match &holder {
-                    Holder::User(login) if login.contains('@') => Some(login.clone()),
+                    Holder::User(login) | Holder::Workforce(_, login) if login.contains('@') => {
+                        Some(login.clone())
+                    }
                     _ => None,
                 },
                 members_unnamed: matches!(holder, Holder::Several(_)),
                 account: match holder {
                     Holder::User(name) | Holder::Several(name) => name,
+                    Holder::Workforce(pool, subject) => format!("{pool}/{subject}"),
                 },
                 roles: roles.into_iter().collect(),
                 ..Default::default()
@@ -102,6 +105,8 @@ pub async fn accounts(
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Holder {
     User(String),
+    /// A workforce pool and the subject in it. Two pools may give two people the same subject.
+    Workforce(String, String),
     /// A group or domain, as the policy writes it.
     Several(String),
 }
@@ -116,7 +121,7 @@ fn holder(member: &str) -> Option<Holder> {
         "principal" => name
             .strip_prefix(WORKFORCE_POOLS)?
             .split_once("/subject/")
-            .map(|(_, subject)| Holder::User(subject.to_owned())),
+            .map(|(pool, subject)| Holder::Workforce(pool.to_owned(), subject.to_owned())),
         "principalSet" if name.starts_with(WORKFORCE_POOLS) => {
             Some(Holder::Several(member.to_owned()))
         }

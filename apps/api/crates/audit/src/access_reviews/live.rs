@@ -360,8 +360,10 @@ impl Connections {
         let Some(rows) = rows else {
             return Ok(None);
         };
+        // Service accounts alone may hold every role in a project or subscription.
+        let may_be_empty = matches!(source, Provider::GoogleCloud | Provider::Azure);
         let mut seen = BTreeSet::new();
-        if rows.is_empty()
+        if (rows.is_empty() && !may_be_empty)
             || rows.iter().any(|r| {
                 !seen.insert(&r.account)
                     || validation::single_line_text(&r.account, TEXT_MAX).as_ref()

@@ -903,9 +903,16 @@ async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() 
     ));
     source.set(
         format!("{RM}/organizations/1234:getIamPolicy"),
-        Ok(json!({ "bindings": [{ "role": "roles/owner", "members": ["user:former-admin@northwind.example"] }] })),
+        Ok(json!({ "bindings": [
+            { "role": "roles/owner", "members": ["user:former-admin@northwind.example"] },
+            { "role": "roles/viewer", "members": [
+                "principal://iam.googleapis.com/locations/global/workforcePools/staff/subject/jo",
+                "principal://iam.googleapis.com/locations/global/workforcePools/partners/subject/jo"
+            ] }
+        ] })),
     );
-    // An account review lists that owner and the folder's group, and no service account.
+    // An account review lists that owner and the folder's group, and no service account. The same
+    // subject of two workforce pools is two people.
     let scope = Scope::Organization("1234".into());
     let held = accounts(&source, &scope, &[]).await.unwrap();
     let held: Vec<_> = held
@@ -928,6 +935,9 @@ async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() 
         "roles/compute.viewer".to_owned(),
         true
     )));
+    for account in ["staff/jo", "partners/jo"] {
+        assert!(held.contains(&(account, "roles/viewer".to_owned(), false)));
+    }
     assert!(
         !held
             .iter()

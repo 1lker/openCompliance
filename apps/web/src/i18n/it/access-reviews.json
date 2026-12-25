@@ -228,7 +228,7 @@
   "providerFetched": "Dati di {{system}} acquisiti",
   "notRead": "Non letto da {{system}}",
   "notReadFrom": {
-    "google_cloud": "Ruoli su una singola risorsa, come un bucket, ruoli al di sopra di progetti collegati uno per uno e chi fa parte di un gruppo",
+    "google_cloud": "Ruoli su una singola risorsa, come un bucket, ruoli al di sopra di progetti collegati uno per uno, chi fa parte di un gruppo e l'accesso aperto a tutti",
     "azure": "Ruoli solo idonei in Privileged Identity Management e chi fa parte di un gruppo mostrato come una riga"
   },
   "unlinked": "Confermare il mantenimento dell’accesso per questi account senza identità corrispondente nell’area di lavoro: {{accounts}}. La convalida rende il riesame un’evidenza immodificabile.",

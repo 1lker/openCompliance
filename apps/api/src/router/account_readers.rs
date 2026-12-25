@@ -60,14 +60,7 @@ impl Inventory for Configs {
                     Some(config) => Some(google_cloud::accounts::scope(db, config).await?),
                     None => None,
                 },
-                Provider::Azure => match self.azure(workspace) {
-                    Some(config) => {
-                        let groups = self.entra_groups();
-                        let groups = groups.as_ref().map(|groups| groups as &dyn GroupDirectory);
-                        Some(azure::accounts::scope(db, config, groups).await?)
-                    }
-                    None => None,
-                },
+                Provider::Azure => self.azure(workspace).map(azure::accounts::scope),
                 _ => self.bound_target(workspace, provider),
             })
         })

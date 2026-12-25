@@ -223,7 +223,7 @@
   "providerFetched": "{{system}} fetched",
   "notRead": "Not read from {{system}}",
   "notReadFrom": {
-    "google_cloud": "Roles on a single resource, such as a bucket, roles above projects that were connected one by one, and who is in a group",
+    "google_cloud": "Roles on a single resource, such as a bucket, roles above projects that were connected one by one, who is in a group, and access that is open to everyone",
     "azure": "Roles that are only eligible in Privileged Identity Management, and who is in a group shown as one line"
   },
   "unlinked": "Confirm continued access for these accounts without a workspace identity match — {{accounts}}. Sign-off locks the review as evidence.",
