@@ -43,6 +43,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
+- After **Disconnect**, Azure DevOps, Bitbucket Cloud, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas and Render ask for
+  the key again when you connect them. Settings saved in the app for one of them that is disconnected at the update are
+  cleared too. Migration `1010_disconnected_connector_settings` ([Connector setup](docs/connector-setup.md)).
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
   that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
