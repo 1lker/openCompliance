@@ -70,8 +70,8 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   access: {
     grants: (connection: C) => readonly AccessGrant[];
     noun: "permission" | "grant" | "role";
-    setupDescription: string;
-    connectedDescription: string;
+    setupDescription?: string;
+    connectedDescription?: string;
     /** The connected description carries a caution the member must keep seeing, so it never folds away. */
     cautionInDescription?: boolean;
     /** What a refused permission costs, when the server recorded no more specific reason. */

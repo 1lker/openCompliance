@@ -159,7 +159,6 @@ function PageNotice({
         status="warning"
         role="status"
         title={t("providers.googleCloud.someProjectsAreMissingPermissions")}
-        description={t("providers.googleCloud.seeAccessBelowForEachProjectThatNeeds")}
       />
     );
   }
@@ -432,7 +431,6 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.googleCloud.aReadOnlyServiceAccountReadsEachProject")}
         actions={(
           <Button
             label={t("providers.common.verifyConnection")}
