@@ -45,9 +45,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   certificate of your own instead. Existing installs keep what they have
   ([Automatic certificate](docs/self-hosting.md#automatic-certificate)).
 - `scripts/setup.sh --nightly-backup /mnt/backups/open-compliance` backs up a Docker Compose install every night: the
-  database and every uploaded document, into a folder you choose. It keeps the newest 14, and administrators get a notice
-  when no backup finishes in time. The encryption secret is left out on purpose, so keep your own copy of it
-  ([Back up every night](docs/workspace-recovery.md#back-up-every-night)). Migration `0674_backup_overdue_notice`.
+  database and every uploaded document, into a folder you choose. It keeps the newest 14, administrators get a notice when
+  no backup finishes in time, and **Setup check** shows the last one. The encryption secret is left out on purpose, so
+  keep your own copy of it ([Back up every night](docs/workspace-recovery.md#back-up-every-night)). Migration `0674_backup_overdue_notice`.
+- In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
+  is beside it, when you open the notice.
 - When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.
   Choose those where the person had an account; each joins that person's list only. Migration
   `0673_offboarding_vendor_systems` ([People](docs/people.md#record-that-someone-left)).
