@@ -349,6 +349,7 @@ pub async fn observe(
         expected_total_filevault: None,
         filevault: Vec::new(),
         filevault_error: None,
+        firewall: Vec::new(),
     };
 
     let token = open_compliance_connectors::saved_settings::credential(
@@ -395,6 +396,12 @@ pub async fn observe(
                 inputs.expected_total_filevault = filevault_listing.expected_total;
                 inputs.filevault = filevault_listing.items;
                 inputs.filevault_error = filevault_listing.error;
+
+                // Only the device register shows the firewall, so a token that may not read it
+                // leaves the connection's health and its test as they are.
+                if inputs.device_information_error.is_none() && inputs.filevault_error.is_none() {
+                    inputs.firewall = config.kandji.list_firewall(&token, deadline).await.items;
+                }
 
                 if inputs.device_information_error == Some(SourceError::Authentication)
                     || inputs.filevault_error == Some(SourceError::Authentication)

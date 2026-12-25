@@ -1572,6 +1572,36 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     .execute(&pool)
     .await
     .unwrap();
+    // They connect Slack for members they may manage, never for one with more permissions.
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role, presets) VALUES
+            ($1, 'helper', 'operator', ARRAY['contributor']::member_preset[]),
+            ($1, 'lead', 'operator', ARRAY['administrator']::member_preset[])",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (mapped, refused) in [("lead", true), ("helper", false)] {
+        let connection = json!({"team": "T1", "secret": "synthetic-signing-secret",
+            "users": [{"remote": "U1", "memberId": mapped}]});
+        let answer = send(
+            &app,
+            Method::PUT,
+            "/api/task-sync-settings/slack",
+            Credentials::Session(&cookie),
+            Some(connection),
+        )
+        .await;
+        if refused {
+            assert_eq!(answer.status, StatusCode::CONFLICT);
+            assert_eq!(answer.error(), "member_has_more_rights");
+        } else if answer.status != StatusCode::OK {
+            // The fixture need not have a server encryption secret. This check follows permission.
+            assert_eq!(answer.status, StatusCode::CONFLICT);
+            assert_eq!(answer.error(), "encryption_not_configured");
+        }
+    }
     let (_, value) = create(&app, &cookie, "Operations").await;
     let token = Credentials::Token(&value);
     let response = send(&app, Method::GET, STATUS, token, None).await;

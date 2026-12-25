@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { assessmentKeys } from "../assessments/keys";
@@ -15,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { WrittenText } from "../ui/WrittenText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFacts, ListRow, PageFailure, Region, Rows, TextLink, TightStack } from "../ui/layout";
+import { InlineFacts, ListRow, PageFailure, Region, Rows, SettingRow, TextLink, TightStack } from "../ui/layout";
 import { goToSection } from "../ui/layout/OutcomePanel";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { EmptyState } from "../ui/states/EmptyState";
@@ -59,7 +59,11 @@ type Props = {
   section: SectionName;
   /** The page was opened at this section. */
   isLinked: boolean;
+  /** The section holds nothing: one row of the list of what is not recorded yet, with its button, not a headed section. */
+  isRow?: boolean;
   onAccessChange: (error?: ApiError) => void;
+  /** Its form or its question opened or closed: the page leaves the section where it is while one is open. */
+  onOpenChange: (isOpen: boolean) => void;
 };
 
 // Rows have no IDs. Keep their original positions and revision together across background reads.
@@ -83,14 +87,21 @@ function placeIn(action: Action, saved: Section, item?: Item) {
 /** What shows that the reader is already using the page, so a late arrival must not move it. */
 const readerMoves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
+/** The heading of a vendor's section, for the page to take the reader there. */
+export const vendorSectionHeadingId = (vendorId: string, section: SectionName) => `vendor-${vendorId}-${section}`;
+
 /** One kind of record on the vendor's details tab, with the button that adds to it. */
-export function VendorSection({ access, vendor, section, isLinked, onAccessChange }: Props) {
+export function VendorSection({ access, vendor, section, isLinked, isRow, onAccessChange, onOpenChange }: Props) {
   const { t } = useTranslation("vendors");
   const client = useQueryClient();
   const toast = useActionToast();
   const [action, setAction] = useState<Action>();
+  const close = () => {
+    setAction(undefined);
+    onOpenChange(false);
+  };
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
-  const headingId = useId();
+  const headingId = vendorSectionHeadingId(vendor.id, section);
   // The page goes there once, after the vendor's records and the assessments above the section have come, unless the
   // reader has started to move on their own.
   const vendorReads = useIsFetching({ queryKey: vendorKeys.all(access) });
@@ -146,7 +157,7 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
       if (section === "agreements" && [...base.items, ...updated.items].some(row => "renewalOn" in row && row.renewalOn)) {
         void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_agreement_renewal"]));
       }
-      setAction(undefined);
+      close();
       toast.done(t(`records.${section}.saved`));
     },
     onError: (error, { item, ...sent }) => {
@@ -175,6 +186,7 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
   function open(base: Section, index: number, remove?: string) {
     save.reset();
     setAction({ base, index, remove, requestId: createRequestId("vendor") });
+    onOpenChange(true);
   }
   const add = canAdd ? <Button variant="secondary" label={t(`records.${section}.add`)}
     onClick={() => open(data, data.items.length)} /> : undefined;
@@ -184,7 +196,6 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
     const due = (row: Item) => "renewalOn" in row && row.renewalOn ? row.renewalOn : "z";
     rows.sort((a, b) => due(a.row).localeCompare(due(b.row)));
   }
-  const close = () => setAction(undefined);
   const code = apiErrorCode(save.error);
   const error = !save.isError ? undefined
     : action?.problem ? t(`records.${action.problem}`)
@@ -193,7 +204,7 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
           : (code && reasonMessages[code]) || t("writeFailed");
   return (
     <>
-      <Region title={title} headingId={headingId} isFocusTarget actions={add}>
+      {isRow ? <SettingRow label={title} description={t(`records.${section}.hint`)} value={add} /> : <Region title={title} headingId={headingId} isFocusTarget actions={add}>
         {query.isError && failure}
         {rows.length === 0 ? (
           <EmptyState variant="first-use" hint={t(`records.${section}.hint`)}>
@@ -210,7 +221,7 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
             ))}
           </Rows>
         )}
-      </Region>
+      </Region>}
       {editable && action && (action.remove ? (
         <ConfirmDialog title={t("records.confirm", { name: action.remove })}
           description={t(section === "agreements" ? "records.removeAgreement" : "records.removeRow", { name: vendor.name })}
