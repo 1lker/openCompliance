@@ -1002,6 +1002,37 @@
       "duplicate_project": "Gleiches Projekt wie ein anderes Token",
       "incomplete": "Nicht vollständig gelesen"
     },
+    "terraformApprovalRule": "Freigabe für Terraform-Änderungen in der Produktion",
+    "terraformTwoFactorRule": "Zwei-Faktor-Pflicht in Terraform",
+    "terraformAdminRule": "Anzahl der Terraform-Inhaber und -Administratoren",
+    "terraformSso": "Single Sign-on",
+    "terraformVisible": "Für das Token sichtbare Workspaces",
+    "terraformSetup": "Das Token gehört zu einem Team, das nur lesen darf. Ein Token, das etwas ändern oder Variablen oder State eines Workspace lesen kann, wird abgelehnt.",
+    "terraformRefused": "Prüfen Sie den Organisationsnamen und den Zugriff des Teams und führen Sie die Tests erneut aus.",
+    "terraformRequired": "Verbinden Sie eine Terraform-Organisation, um Produktionsfreigaben, Zwei-Faktor-Anmeldung und Administratorzugriff zu prüfen.",
+    "terraformWorkspaces": "Produktions-Workspaces",
+    "terraformProjects": "Produktionsprojekte",
+    "terraformNamed": "Als Produktion benannt",
+    "terraformUnmatched": "Kein sichtbarer Workspace passt",
+    "terraformRole": {
+      "owner": "Inhaber",
+      "administrator": "Administrator",
+      "service_account": "Token-Konto"
+    },
+    "terraformMaxAdmins": "Maximale Anzahl Inhaber und Administratoren",
+    "terraformWorkspace": "Workspace",
+    "terraformProject": "Projekt",
+    "terraformWorkspaceUnit": "Workspaces",
+    "terraformApprovalLatest": "Freigabe im letzten Lauf",
+    "terraformWorkspacesFailed": "Im letzten Lauf konnten die Workspaces nicht gelesen werden.",
+    "terraformNoWorkspaces": "Im letzten Lauf wurde kein Produktions-Workspace gefunden.",
+    "terraformAdmins": "Inhaber und Administratoren",
+    "terraformAdminsLatest": "Inhaber und Administratoren im letzten Lauf",
+    "terraformPeople": "Personen",
+    "terraformTokenAccounts": "Token-Konten, nicht gezählt",
+    "terraformTeams": "Teams",
+    "terraformAdminsFailed": "Im letzten Lauf konnten die Teams nicht gelesen werden.",
+    "terraformNoAdmins": "Im letzten Lauf war kein Inhaber oder Administrator sichtbar.",
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin-Bindungen",
     "kubernetesPolicies": "NetworkPolicies in jedem Namespace",
@@ -1379,6 +1410,12 @@
       "not_read": "Berechtigungen nicht gelesen",
       "excluded": "Ausgeschlossen"
     },
+    "terraform_workspace": {
+      "needs_approval": "Wartet auf Freigabe",
+      "applies_automatically": "Wird automatisch angewendet",
+      "runs_locally": "Läuft lokal",
+      "not_reported": "Nicht gemeldet"
+    },
     "sophos_central_computer": {
       "covered": "Abgedeckt",
       "unhealthy": "Fehlerhaft",
@@ -1482,6 +1519,14 @@
     "hetzner": {
       "label": "Berechtigung Read für das Projekt",
       "purpose": "Liest Server, Firewalls, Load Balancer und Zertifikate des Projekts, in dem das Token erstellt wurde. Ein Read-Token kann nichts ändern."
+    },
+    "terraformWorkspaces": {
+      "label": "Projektzugriff: Read, runs auf Read",
+      "purpose": "Listet Workspaces mit ihren Apply-Einstellungen und Projekte auf. Geben Sie dem Team des Tokens Custom-Zugriff: runs auf Read, variables und state auf No access."
+    },
+    "terraformMember": {
+      "label": "Mitglied der Organisation",
+      "purpose": "Liest die Anmelderichtlinie der Organisation und die sichtbaren Teams mit ihren Mitgliedern. Jedes Team hat dieses Recht; stellen Sie das Team owners auf Visible."
     },
     "fleet": {
       "label": "Observer",

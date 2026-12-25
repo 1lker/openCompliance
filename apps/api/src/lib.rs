@@ -95,6 +95,7 @@ mod microsoft_defender_endpoint;
 mod mongodb_atlas_connector;
 mod my_work;
 mod netlify;
+mod terraform;
 use open_compliance_controls::new_hires;
 mod hibob;
 mod notifications;

@@ -49,6 +49,7 @@ fn base_report() -> Report {
         clerk: OptionalConfiguration::Disabled,
         doppler: OptionalConfiguration::Disabled,
         hetzner: OptionalConfiguration::Disabled,
+        terraform: OptionalConfiguration::Disabled,
         kubernetes: OptionalConfiguration::Disabled,
         sentry: OptionalConfiguration::Disabled,
         posthog: OptionalConfiguration::Disabled,

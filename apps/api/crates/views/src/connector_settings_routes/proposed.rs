@@ -75,6 +75,7 @@ pub(super) fn refusal(
         Provider::Supabase => refused!(supabase),
         Provider::Tailscale => refused!(tailscale),
         Provider::TenableVm => refused!(tenable_vm),
+        Provider::Terraform => refused!(terraform),
         Provider::Vercel => refused!(vercel),
         Provider::Zendesk => refused!(zendesk),
         _ => None,

@@ -1002,6 +1002,37 @@
       "duplicate_project": "Same project as another token",
       "incomplete": "Not read in full"
     },
+    "terraformApprovalRule": "Terraform production applies need approval",
+    "terraformTwoFactorRule": "Terraform two-factor sign-in required",
+    "terraformAdminRule": "Terraform owners and admins within the limit",
+    "terraformSso": "Single sign-on",
+    "terraformVisible": "Workspaces the token sees",
+    "terraformSetup": "The token belongs to a team that can only read. A token that can change something, or read the variables or state of a workspace, is refused.",
+    "terraformRefused": "Check the organization name and the team's access, then run the tests again.",
+    "terraformRequired": "Connect a Terraform organization to check production approvals, two-factor sign-in and admin access.",
+    "terraformWorkspaces": "Production workspaces",
+    "terraformProjects": "Production projects",
+    "terraformNamed": "Named as production",
+    "terraformUnmatched": "Match no visible workspace",
+    "terraformRole": {
+      "owner": "Owner",
+      "administrator": "Admin",
+      "service_account": "Token account"
+    },
+    "terraformMaxAdmins": "Maximum owners and admins",
+    "terraformWorkspace": "Workspace",
+    "terraformProject": "Project",
+    "terraformWorkspaceUnit": "workspaces",
+    "terraformApprovalLatest": "Approval in the latest run",
+    "terraformWorkspacesFailed": "Workspaces could not be read in the latest run.",
+    "terraformNoWorkspaces": "No production workspace was found in the latest run.",
+    "terraformAdmins": "Owners and admins",
+    "terraformAdminsLatest": "Owners and admins in the latest run",
+    "terraformPeople": "People",
+    "terraformTokenAccounts": "Token accounts, not counted",
+    "terraformTeams": "Teams",
+    "terraformAdminsFailed": "Teams could not be read in the latest run.",
+    "terraformNoAdmins": "No owner or admin was visible in the latest run.",
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Cluster-admin bindings",
     "kubernetesPolicies": "NetworkPolicies in each namespace",
@@ -1379,6 +1410,12 @@
       "not_read": "Permissions not read",
       "excluded": "Excluded"
     },
+    "terraform_workspace": {
+      "needs_approval": "Waits for approval",
+      "applies_automatically": "Applies automatically",
+      "runs_locally": "Runs locally",
+      "not_reported": "Not reported"
+    },
     "sophos_central_computer": {
       "covered": "Covered",
       "unhealthy": "Unhealthy",
@@ -1482,6 +1519,14 @@
     "hetzner": {
       "label": "Read permission on the project",
       "purpose": "Read servers, firewalls, Load Balancers and certificates of the project the token was made in. A Read token cannot change anything."
+    },
+    "terraformWorkspaces": {
+      "label": "Project access: Read, with runs Read",
+      "purpose": "List workspaces with their apply settings, and projects. Give the token's team custom access: runs Read, variables and state No access."
+    },
+    "terraformMember": {
+      "label": "Organization member",
+      "purpose": "Read the organization's sign-in policy, and the visible teams with their members. Every team has this; set the owners team to Visible."
     },
     "fleet": {
       "label": "Observer",

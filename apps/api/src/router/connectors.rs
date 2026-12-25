@@ -41,6 +41,7 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_clerk::routes())
         .merge(open_compliance_doppler::routes())
         .merge(open_compliance_hetzner::routes())
+        .merge(open_compliance_terraform::routes())
         .merge(open_compliance_kubernetes::routes())
         .merge(open_compliance_sentry::routes())
         .merge(open_compliance_posthog::routes())

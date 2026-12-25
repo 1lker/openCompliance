@@ -40,6 +40,7 @@ export const INVENTORY_PROVIDERS = [
   "clerk",
   "doppler",
   "hetzner",
+  "terraform",
   "kubernetes",
   "sentry",
   "posthog",

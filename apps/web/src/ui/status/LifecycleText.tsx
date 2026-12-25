@@ -537,6 +537,12 @@ export const LIFECYCLES = {
     get not_read() { return attention(adminText("lifecycle.confluence_space.not_read")); },
     get excluded() { return plain(adminText("lifecycle.confluence_space.excluded")); },
   },
+  terraform_workspace: {
+    get needs_approval() { return done(adminText("lifecycle.terraform_workspace.needs_approval")); },
+    get applies_automatically() { return attention(adminText("lifecycle.terraform_workspace.applies_automatically")); },
+    get runs_locally() { return attention(adminText("lifecycle.terraform_workspace.runs_locally")); },
+    get not_reported() { return attention(adminText("lifecycle.terraform_workspace.not_reported")); },
+  },
   sophos_central_computer: {
     get covered() { return done(adminText("lifecycle.sophos_central_computer.covered")); },
     get unhealthy() { return attention(adminText("lifecycle.sophos_central_computer.unhealthy")); },

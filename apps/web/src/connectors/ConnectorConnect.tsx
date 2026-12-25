@@ -17,6 +17,7 @@ import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  certificateSettings,
   readAgainAfterConnectorReload,
   readAgainNow,
   connectorSettingsKey,
@@ -201,14 +202,12 @@ function movedSecretsOf(fields: readonly ConnectorSettingField[], draft: Draft, 
 /** Public identifiers that are replaced together with the key they belong to. */
 const PAIRED_IDENTIFIERS: ReadonlySet<string> = new Set(["OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "OPEN_COMPLIANCE_OCI_FINGERPRINT"]);
 
-const PUBLIC_CERTIFICATE = "OPEN_COMPLIANCE_KUBERNETES_CA_FILE";
-
 /**
  * Whether these changes only replace saved keys of the same account. The server tries those before it saves them; the
  * provider is first asked about any other change by the run after the save.
  */
 function onlyReplacesKeys(fields: readonly ConnectorSettingField[], changes: readonly ConnectorSettingChange[]): boolean {
-  const isSavedKey = (key: string) => key !== PUBLIC_CERTIFICATE
+  const isSavedKey = (key: string) => !certificateSettings.has(key)
     && fields.some((field) => field.key === key && field.secret && field.source === "app");
   return changes.some((change) => isSavedKey(change.key))
     && changes.every((change) => change.value !== null && (isSavedKey(change.key) || PAIRED_IDENTIFIERS.has(change.key)));

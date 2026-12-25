@@ -887,6 +887,8 @@
     "hetznerResources": "Server, Firewalls und Load Balancer",
     "addProject": "Weiteres Projekt hinzufügen",
     "removeProject": "Projekt {{name}} entfernen",
+    "openTerraform": "Terraform öffnen",
+    "terraformResources": "Organisation",
     "openKubernetes": "Kubernetes öffnen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clusterzugriff, Namespaces und Pods",
@@ -919,6 +921,7 @@
     "clerk": "Clerk",
     "doppler": "Doppler",
     "hetzner": "Hetzner",
+    "terraform": "Terraform",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1531,6 +1534,22 @@
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth-Token",
         "hint": "Aus Settings > Custom Integrations: eine interne Integration mit Member auf Read"
+      },
+      "TERRAFORM_URL": {
+        "label": "Terraform-Adresse",
+        "hint": "Für app.terraform.io leer lassen; https://app.eu.terraform.io für Europa oder Ihre eigene Terraform-Enterprise-Adresse"
+      },
+      "TERRAFORM_ORGANIZATION": {
+        "label": "Name der Organisation",
+        "hint": "Der Teil nach /app/ in Ihrer Terraform-Adresse, etwa example in app.terraform.io/app/example"
+      },
+      "TERRAFORM_TOKEN_FILE": {
+        "label": "Team-API-Token",
+        "hint": "Von einem Team, das nur lesen darf: runs auf Read, variables und state auf No access"
+      },
+      "TERRAFORM_CA_FILE": {
+        "label": "Private Zertifizierungsstelle",
+        "hint": "PEM-Zertifikat, nur für einen Terraform-Enterprise-Server ohne Zertifikat einer öffentlichen Stelle"
       },
       "NOTION_NAME": {
         "label": "Name des Notion-Workspace",

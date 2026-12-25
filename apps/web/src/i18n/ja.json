@@ -298,6 +298,7 @@
     "clerk": "サインインしてClerkを表示",
     "doppler": "Doppler を表示するにはサインインしてください",
     "hetzner": "Hetzner を表示するにはサインインしてください",
+    "terraform": "Terraform を表示するにはサインインしてください",
     "kubernetes": "サインインしてKubernetesを表示",
     "sentry": "サインインしてSentryを表示",
     "posthog": "サインインしてPostHogを表示",

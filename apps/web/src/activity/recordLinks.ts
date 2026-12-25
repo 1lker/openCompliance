@@ -74,6 +74,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "clerk_",
   "doppler_",
   "hetzner_",
+  "terraform_",
   "kubernetes_",
   "sentry_",
   "posthog_",

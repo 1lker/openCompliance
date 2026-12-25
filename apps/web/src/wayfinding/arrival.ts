@@ -132,6 +132,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   clerk: "connectors",
   doppler: "connectors",
   hetzner: "connectors",
+  terraform: "connectors",
   kubernetes: "connectors",
   sentry: "connectors",
   posthog: "connectors",

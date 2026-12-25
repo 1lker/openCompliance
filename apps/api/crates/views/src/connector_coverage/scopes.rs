@@ -17,7 +17,7 @@ use sqlx::PgConnection;
 use super::ScopeKind;
 use crate::{
     anthropic, azure_devops::rules::project_list_target, clerk, confluence, doppler, hetzner,
-    kubernetes, notion, oci, openai, posthog, sentry, zendesk,
+    kubernetes, notion, oci, openai, posthog, sentry, terraform, zendesk,
 };
 use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
@@ -179,6 +179,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Clerk => ScopeKind::Server,
         Provider::Doppler => ScopeKind::Server,
         Provider::Hetzner => ScopeKind::Server,
+        Provider::Terraform => ScopeKind::Server,
         Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Posthog => ScopeKind::Server,
@@ -237,6 +238,7 @@ pub(super) struct Configured {
     openai_decided: BTreeSet<&'static str>,
     clerk_decided: BTreeSet<&'static str>,
     doppler_decided: BTreeSet<&'static str>,
+    terraform_decided: BTreeSet<&'static str>,
     kubernetes_decided: BTreeSet<&'static str>,
     sentry_decided: BTreeSet<&'static str>,
     posthog_decided: BTreeSet<&'static str>,
@@ -628,6 +630,19 @@ impl Configured {
             hetzner_scopes.insert(config.target().to_owned());
         }
         listed.push((Provider::Hetzner, Listed::Only(hetzner_scopes)));
+        let mut terraform_scopes = BTreeSet::new();
+        let mut terraform_decided = BTreeSet::new();
+        if let Some(config) = terraform::routes::configured_for(&platforms.terraform, workspace) {
+            terraform_scopes.insert(config.target().to_owned());
+            for rule in terraform::rules::RULES {
+                if terraform::rule_scope_decided(connection, workspace, config.target(), rule.id)
+                    .await?
+                {
+                    terraform_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Terraform, Listed::Only(terraform_scopes)));
         let mut kubernetes_scopes = BTreeSet::new();
         let mut kubernetes_decided = BTreeSet::new();
         if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {
@@ -1242,6 +1257,7 @@ impl Configured {
             openai_decided,
             clerk_decided,
             doppler_decided,
+            terraform_decided,
             kubernetes_decided,
             sentry_decided,
             posthog_decided,
@@ -1328,6 +1344,7 @@ impl Configured {
             Provider::Openai => self.openai_decided.contains(rule_id),
             Provider::Clerk => self.clerk_decided.contains(rule_id),
             Provider::Doppler => self.doppler_decided.contains(rule_id),
+            Provider::Terraform => self.terraform_decided.contains(rule_id),
             Provider::Kubernetes => self.kubernetes_decided.contains(rule_id),
             Provider::Sentry => self.sentry_decided.contains(rule_id),
             Provider::Posthog => self.posthog_decided.contains(rule_id),

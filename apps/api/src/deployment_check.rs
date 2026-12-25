@@ -73,6 +73,7 @@ pub(crate) struct Report {
     clerk: OptionalConfiguration,
     doppler: OptionalConfiguration,
     hetzner: OptionalConfiguration,
+    terraform: OptionalConfiguration,
     kubernetes: OptionalConfiguration,
     sentry: OptionalConfiguration,
     posthog: OptionalConfiguration,
@@ -145,6 +146,7 @@ impl Report {
             && self.clerk.valid()
             && self.doppler.valid()
             && self.hetzner.valid()
+            && self.terraform.valid()
             && self.kubernetes.valid()
             && self.sentry.valid()
             && self.posthog.valid()
@@ -317,6 +319,7 @@ pub(crate) async fn inspect() -> Report {
         clerk,
         doppler,
         hetzner,
+        terraform,
         kubernetes,
         sentry,
         posthog,
@@ -471,6 +474,7 @@ pub(crate) async fn inspect() -> Report {
         clerk,
         doppler,
         hetzner,
+        terraform,
         kubernetes,
         sentry,
         posthog,

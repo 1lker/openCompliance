@@ -9,6 +9,8 @@ const grantKeys = new Map([
   ["Doppler Audit token", "dopplerAudit"],
   ["Service account token: View Service Accounts and their API tokens", "dopplerServiceAccounts"],
   ["Read permission on the project", "hetzner"],
+  ["Terraform project access: Read, with runs Read", "terraformWorkspaces"],
+  ["Terraform organization member", "terraformMember"],
   ["Observer", "fleet"],
   ["personio:persons:read", "personio"],
   ["root.email", "hibobEmail"],

@@ -241,6 +241,7 @@
     "clerk": "Connectez-vous pour consulter Clerk",
     "doppler": "Connectez-vous pour voir Doppler",
     "hetzner": "Connectez-vous pour voir Hetzner",
+    "terraform": "Connectez-vous pour voir Terraform",
     "kubernetes": "Connectez-vous pour consulter Kubernetes",
     "sentry": "Connectez-vous pour consulter Sentry",
     "posthog": "Connectez-vous pour consulter PostHog",

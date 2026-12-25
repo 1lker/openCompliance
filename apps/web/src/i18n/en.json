@@ -298,6 +298,7 @@
     "clerk": "Sign in to view Clerk",
     "doppler": "Sign in to view Doppler",
     "hetzner": "Sign in to view Hetzner",
+    "terraform": "Sign in to view Terraform",
     "kubernetes": "Sign in to view Kubernetes",
     "sentry": "Sign in to view Sentry",
     "posthog": "Sign in to view PostHog",

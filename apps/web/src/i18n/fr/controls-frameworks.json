@@ -1774,6 +1774,7 @@
   "clerkInstance": "Instance Clerk",
   "dopplerWorkplace": "Workplace Doppler",
   "hetznerSource": "Hetzner Cloud",
+  "terraformOrganization": "Organisation Terraform",
   "kubernetesCluster": "Cluster Kubernetes",
   "sentryOrganization": "Organisation Sentry",
   "notionWorkspace": "Espace de travail Notion",

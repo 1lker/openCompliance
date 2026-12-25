@@ -54,6 +54,7 @@ open-compliance-openai.workspace = true
 open-compliance-clerk.workspace = true
 open-compliance-doppler.workspace = true
 open-compliance-hetzner.workspace = true
+open-compliance-terraform.workspace = true
 open-compliance-kubernetes.workspace = true
 open-compliance-sentry.workspace = true
 open-compliance-posthog.workspace = true

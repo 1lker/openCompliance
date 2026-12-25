@@ -1012,6 +1012,37 @@
       "duplicate_project": "Même projet qu’un autre jeton",
       "incomplete": "Lecture incomplète"
     },
+    "terraformApprovalRule": "Approbation des changements de production dans Terraform",
+    "terraformTwoFactorRule": "Authentification à deux facteurs obligatoire dans Terraform",
+    "terraformAdminRule": "Nombre de propriétaires et d’administrateurs Terraform",
+    "terraformSso": "Authentification unique",
+    "terraformVisible": "Workspaces visibles par le jeton",
+    "terraformSetup": "Le jeton appartient à une équipe qui ne peut que lire. Un jeton qui peut modifier quelque chose, ou lire les variables ou le state d'un workspace, est refusé.",
+    "terraformRefused": "Vérifiez le nom de l’organisation et l’accès de l’équipe, puis relancez les tests.",
+    "terraformRequired": "Connectez une organisation Terraform pour vérifier les approbations de production, l’authentification à deux facteurs et les accès administrateur.",
+    "terraformWorkspaces": "Workspaces de production",
+    "terraformProjects": "Projets de production",
+    "terraformNamed": "Désignés comme production",
+    "terraformUnmatched": "Sans workspace visible correspondant",
+    "terraformRole": {
+      "owner": "Propriétaire",
+      "administrator": "Administrateur",
+      "service_account": "Compte de jeton"
+    },
+    "terraformMaxAdmins": "Nombre maximal de propriétaires et d’administrateurs",
+    "terraformWorkspace": "Workspace",
+    "terraformProject": "Projet",
+    "terraformWorkspaceUnit": "workspaces",
+    "terraformApprovalLatest": "Approbation lors de la dernière exécution",
+    "terraformWorkspacesFailed": "Les workspaces n’ont pas pu être lus lors de la dernière exécution.",
+    "terraformNoWorkspaces": "Aucun workspace de production n’a été trouvé lors de la dernière exécution.",
+    "terraformAdmins": "Propriétaires et administrateurs",
+    "terraformAdminsLatest": "Propriétaires et administrateurs lors de la dernière exécution",
+    "terraformPeople": "Personnes",
+    "terraformTokenAccounts": "Comptes de jeton, non comptés",
+    "terraformTeams": "Équipes",
+    "terraformAdminsFailed": "Les équipes n’ont pas pu être lues lors de la dernière exécution.",
+    "terraformNoAdmins": "Aucun propriétaire ni administrateur n’était visible lors de la dernière exécution.",
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Liaisons cluster-admin",
     "kubernetesPolicies": "NetworkPolicies dans chaque namespace",
@@ -1400,6 +1431,12 @@
       "not_read": "Autorisations non lues",
       "excluded": "Exclu"
     },
+    "terraform_workspace": {
+      "needs_approval": "Attend une approbation",
+      "applies_automatically": "Appliqué automatiquement",
+      "runs_locally": "Exécuté localement",
+      "not_reported": "Non communiqué"
+    },
     "sophos_central_computer": {
       "covered": "Couvert",
       "unhealthy": "Défaillant",
@@ -1503,6 +1540,14 @@
     "hetzner": {
       "label": "Autorisation Read sur le projet",
       "purpose": "Lit les serveurs, pare-feu, répartiteurs de charge et certificats du projet dans lequel le jeton a été créé. Un jeton Read ne peut rien modifier."
+    },
+    "terraformWorkspaces": {
+      "label": "Accès aux projets : Read, avec runs sur Read",
+      "purpose": "Liste les workspaces avec leurs réglages d’apply, et les projets. Donnez à l’équipe du jeton un accès Custom : runs sur Read, variables et state sur No access."
+    },
+    "terraformMember": {
+      "label": "Membre de l’organisation",
+      "purpose": "Lit la politique de connexion de l’organisation et les équipes visibles avec leurs membres. Toutes les équipes y ont droit ; mettez l’équipe owners sur Visible."
     },
     "fleet": {
       "label": "Observer",

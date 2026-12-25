@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
+  for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
+  token must come from a team that can only read; one that can change something or read the variables or state of a
+  workspace is refused. Controls you already added from the starter library count the new tests at once.
+  Migration `0668_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -414,7 +419,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   without a work email, and its people list feeds People sync and the tests that look for accounts of people who left.
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
-  starter library count the new test at once. Upgrade applies migration `0668_hibob_connector`.
+  starter library count the new test at once. Upgrade applies migration `0690_hibob_connector`.
 - The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
   Until now they offered only the newest 30.
 - An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can

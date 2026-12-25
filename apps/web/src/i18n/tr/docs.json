@@ -24,6 +24,7 @@
   "connectors/clerk-setup": "Clerk kurulumu",
   "connectors/doppler-setup": "Doppler kurulumu",
   "connectors/hetzner-setup": "Hetzner kurulumu",
+  "connectors/terraform-setup": "Terraform kurulumu",
   "connectors/cloudflare-setup": "Cloudflare kurulumu",
   "connectors/confluence-setup": "Confluence kurulumu",
   "connectors/crowdstrike-falcon-setup": "CrowdStrike Falcon kurulumu",

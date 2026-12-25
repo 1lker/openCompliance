@@ -78,6 +78,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Doppler | `WORKPLACE_ID`, `AUDIT_TOKEN_FILE`, optional `SERVICE_ACCOUNT_TOKEN_FILE` | `OPEN_COMPLIANCE_DOPPLER_WORKSPACE` | No | Verify each token's workplace before collecting member MFA and service account tokens. The Audit token is read-only. |
 | Hetzner Cloud | `PROJECT`, `TOKEN_FILE`, optional `PROJECT_2`, `TOKEN_2_FILE` up to `PROJECT_5`, `TOKEN_5_FILE` | `OPEN_COMPLIANCE_HETZNER_WORKSPACE` | No | One API token with the Read permission per Hetzner Cloud project. One run reads every project. |
 | Sentry | `URL`, `ORGANIZATION`, `AUTH_TOKEN_FILE` | `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | No | Keep the Sentry address and organization slug with the token. |
+| Terraform | `URL`, `ORGANIZATION`, `TOKEN_FILE`, optional `CA_FILE` | `OPEN_COMPLIANCE_TERRAFORM_WORKSPACE` | No | Keep the Terraform address, its certificate authority and the organization name with the token. |
 | Slack | `TEAM_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE`. Sealed in DB — user token | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | No | Bind OAuth state and team verification to the initiating workspace. |
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
 | Snyk | `REGION`, `API_TOKEN_FILE`, `ORG_ID` | `OPEN_COMPLIANCE_SNYK_WORKSPACE` | No | Limit repository matching to this workspace's source-control connections. |
@@ -141,7 +142,7 @@ that two workspaces can connect different accounts and rotate or disable them in
 | --- | --- | --- |
 | Existing sealed connections | DigitalOcean (done), JumpCloud (done), Render (done), MongoDB Atlas (done) | Follow DigitalOcean, JumpCloud where a plain setting goes with the secret, or Render where a second secret is optional. Preserve target checks and optional credentials on reconnect. |
 | Account tokens | Cloudflare (done), Netlify, Supabase, Vercel, Notion, Clerk, Doppler, Hetzner, OpenAI, Anthropic | Follow Cloudflare: build the connector's configuration from the workspace's own settings for each request and run. Pair each token with the chosen account, team or organization. |
-| Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
+| Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, Terraform, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |
 | Client credentials | 1Password, Auth0, CrowdStrike Falcon, Jamf Pro, Sophos Central, Tailscale | Bind the client to its tenant and regional endpoint. |
 | HR sources | BambooHR, Deel, HiBob, Personio, Rippling | Isolate roster joins and source failures. |

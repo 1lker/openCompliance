@@ -25,6 +25,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) clerk: OptionalConfiguration,
     pub(super) doppler: OptionalConfiguration,
     pub(super) hetzner: OptionalConfiguration,
+    pub(super) terraform: OptionalConfiguration,
     pub(super) kubernetes: OptionalConfiguration,
     pub(super) sentry: OptionalConfiguration,
     pub(super) posthog: OptionalConfiguration,
@@ -74,6 +75,7 @@ impl AsyncConnectorChecks {
             clerk: state,
             doppler: state,
             hetzner: state,
+            terraform: state,
             kubernetes: state,
             sentry: state,
             posthog: state,
@@ -131,6 +133,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     clerk,
                     doppler,
                     hetzner,
+                    terraform,
                     kubernetes,
                     sentry,
                     posthog,
@@ -242,6 +245,10 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc
                     )),
+                    OptionalConfiguration::terraform(crate::terraform::Config::load(
+                        &runtime.policy,
+                        oidc
+                    )),
                     OptionalConfiguration::kubernetes(crate::kubernetes::Config::load(
                         &runtime.policy,
                         oidc,
@@ -340,6 +347,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     clerk,
                     doppler,
                     hetzner,
+                    terraform,
                     kubernetes,
                     sentry,
                     posthog,
