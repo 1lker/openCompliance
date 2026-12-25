@@ -16,8 +16,9 @@
 // - a statement that only selects or returns `workspace_id`;
 // - a wrong value bound to the condition;
 // - a join, subquery or alternative that lacks the condition while another part has it;
-// - what a statement put together at run time leaves out, beyond the constants and local variables
-//   that are plain text, which it follows. It wants an entry for anything else.
+// - every form of a statement put together at run time. It follows the constants, macros and
+//   local variables that are plain text, and reads "{…} WHERE …" whatever its start names; a condition
+//   chosen between texts, or added with `push_str`, it judges by the parts it can read.
 // The test `every_example_role_starts_with_assigned_content_and_no_other_workspace_reads_it` reads
 // the example's records from a second workspace and covers part of that.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -41,8 +42,13 @@ const NAMED_TABLES = new RegExp(`\\b(?:FROM|JOIN|UPDATE|INTO|USING)\\s+(?:ONLY\\
 const LISTED_TABLE = new RegExp(`(?:^|,)\\s*${NAME}`, "gi");
 const SQL_COMMENT = /--[^\n]*|\/\*[\s\S]*?\*\//g;
 const WORKSPACE = /\bworkspace_id\b|\bworkspaces\b/i;
-/** The constant or local variable whose text starts here. */
-const VALUE_NAME = /(?:const (\w+): &(?:'static )?str|let (\w+)) =\s*(?:format!\(\s*)?$/;
+/** The constant, macro without arguments or local variable whose text starts here. */
+const VALUE_NAME = /(?:const (\w+): &(?:'static )?str =|macro_rules! (\w+) \{\s*\(\) => \{|let (\w+) =)\s*(?:format!\(\s*)?$/;
+/**
+ * The shared start of a statement: `{REVIEW_FIELDS} WHERE …`, `{} WHERE …`. A workspace named in
+ * there belongs to its joins, so the condition has to stand in the rest.
+ */
+const SHARED_START = /^\s*\{\w*\}(?=\s+WHERE\b)/;
 /** How far before its text a name is looked for. */
 const NAME_REACH = 160;
 /** How many names deep a text is followed. */
@@ -141,7 +147,7 @@ function shippedSources() {
   return sources;
 }
 
-/** The string literals of a source; those joined by one `concat!` count as one text. */
+/** The string literals of a source; those joined by one `concat!` count as one text, a macro in it as `{its_name}`. */
 function* texts(source) {
   let end = 0;
   let depth = 0;
@@ -149,7 +155,7 @@ function* texts(source) {
   let joined = null;
   for (const token of [...source.matchAll(RUST_TOKEN), null]) {
     const between = source.slice(end, token?.index);
-    for (const mark of between.matchAll(/\bconcat!\s*\(|[()]/g)) {
+    for (const mark of between.matchAll(/\bconcat!\s*\(|\b(\w+)!\s*\(|[()]/g)) {
       if (mark[0] === ")") {
         depth -= 1;
         if (joined && depth === joined.depth) {
@@ -157,7 +163,8 @@ function* texts(source) {
           joined = null;
         }
       } else {
-        if (mark[0] !== "(" && !joined) joined = { index: end + mark.index, text: "", depth };
+        if (joined && mark[1]) joined.text += ` {${mark[1]}} `;
+        else if (mark[0].startsWith("concat!") && !joined) joined = { index: end + mark.index, text: "", depth };
         depth += 1;
       }
     }
@@ -174,7 +181,7 @@ const crateOf = (file) => file.split("/src/")[0];
 
 const tables = workspaceTables();
 const literals = [];
-/** The texts a name stands for, by where it is known: its file, and for a constant its crate and everywhere. */
+/** The texts a name stands for, by where it is known: its file, and for a constant or macro its crate and everywhere. */
 const values = new Map();
 for (const [path, source] of shippedSources()) {
   const file = relative(root, path).replaceAll("\\", "/");
@@ -182,9 +189,10 @@ for (const [path, source] of shippedSources()) {
     const text = literal.replace(SQL_COMMENT, " ").replace(/\\"/g, '"');
     const named = VALUE_NAME.exec(source.slice(Math.max(0, index - NAME_REACH), index));
     if (named) {
-      const scopes = named[1] ? [file, crateOf(file), ""] : [file];
+      const shared = named[1] ?? named[2];
+      const scopes = shared ? [file, crateOf(file), ""] : [file];
       for (const scope of scopes) {
-        const key = `${scope}:${named[1] ?? named[2]}`;
+        const key = `${scope}:${shared ?? named[3]}`;
         values.set(key, [...(values.get(key) ?? []), text]);
       }
     }
@@ -192,26 +200,34 @@ for (const [path, source] of shippedSources()) {
   }
 }
 
+/** The texts each `{name}` in a text can stand for, nearest scope first; none for a name not known. */
+const inserted = (file, text) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) =>
+  values.get(`${file}:${name}`) ?? values.get(`${crateOf(file)}:${name}`) ?? values.get(`:${name}`) ?? []);
+
 /** Whether a text names the workspace itself or through every text one of its `{names}` stands for. */
 const mentionsWorkspace = (file, text, depth = 0) => WORKSPACE.test(text) || (depth < MAX_DEPTH
-  && [...text.matchAll(/\{(\w+)\}/g)].some(([, name]) => {
-    const known = values.get(`${file}:${name}`) ?? values.get(`${crateOf(file)}:${name}`) ?? values.get(`:${name}`) ?? [];
-    return known.length > 0 && known.every((value) => mentionsWorkspace(file, value, depth + 1));
-  }));
+  && inserted(file, text).some((known) => known.length > 0
+    && known.every((value) => mentionsWorkspace(file, value, depth + 1))));
 
-const namedTables = (text) => [...text.matchAll(NAMED_TABLES)]
-  .flatMap((match) => [...match[1].matchAll(LISTED_TABLE)].map((listed) => listed[1].toLowerCase()))
-  .filter((name) => tables.has(name));
+/** The workspace's tables a text names, itself or through a text one of its `{names}` stands for. */
+const namedTables = (file, text, depth = 0) => [
+  ...[...text.matchAll(NAMED_TABLES)]
+    .flatMap((match) => [...match[1].matchAll(LISTED_TABLE)].map((listed) => listed[1].toLowerCase()))
+    .filter((name) => tables.has(name)),
+  ...(depth < MAX_DEPTH
+    ? inserted(file, text).flat().flatMap((value) => namedTables(file, value, depth + 1))
+    : []),
+];
 
 const allowed = JSON.parse(readFileSync(join(root, ALLOWED), "utf8"));
 const used = new Set();
 const failures = [];
 let statements = 0;
 for (const { file, source, index, text } of literals) {
-  const named = namedTables(text);
-  if (named.length === 0) continue;
+  const named = namedTables(file, text);
+  if (named.length === 0 && !SHARED_START.test(text)) continue;
   statements += 1;
-  if (mentionsWorkspace(file, text)) continue;
+  if (mentionsWorkspace(file, text.replace(SHARED_START, ""))) continue;
   const words = text.replace(/\\\n/g, " ").replace(/\s+/g, " ").trim();
   const entry = allowed.statements.find((item) => item.file === file && item.statement === words);
   if (entry) {
@@ -219,7 +235,7 @@ for (const { file, source, index, text } of literals) {
     continue;
   }
   const line = source.slice(0, index).split("\n").length;
-  failures.push(`${file}:${line}: names ${[...new Set(named)].join(", ")} without a workspace: ${words}`);
+  failures.push(`${file}:${line}: names ${[...new Set(named)].join(", ") || "a table through its shared start"} without a workspace: ${words}`);
 }
 for (const entry of allowed.statements) {
   if (!used.has(entry)) failures.push(`${ALLOWED}: nothing needs "${entry.statement}" in ${entry.file}, remove it`);

@@ -81,6 +81,16 @@
       "reason": "The worker gives up what stalled, in every workspace."
     },
     {
+      "file": "apps/api/crates/controls/src/prowler_imports/store.rs",
+      "statement": "{SCAN_SUMMARY_SELECT} WHERE ($2::timestamptz IS NULL OR (observed_at, ranked.id) < ($2, $3)) ORDER BY observed_at DESC, ranked.id DESC LIMIT $4",
+      "reason": "The shared start reads the scans of one workspace only, in the subquery this condition narrows."
+    },
+    {
+      "file": "apps/api/crates/controls/src/prowler_imports/store.rs",
+      "statement": "{SCAN_SUMMARY_SELECT} WHERE ranked.id = $2",
+      "reason": "The shared start reads the scans of one workspace only, in the subquery this condition narrows."
+    },
+    {
       "file": "apps/api/crates/core/src/access/sessions.rs",
       "statement": "SELECT authentication_method = 'preview' AND embedded_origin IS NULL AND local_method IS DISTINCT FROM 'provider' AND started_at > statement_timestamp() - make_interval(mins => $2) FROM sessions WHERE digest = $1",
       "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
@@ -158,7 +168,7 @@
     {
       "file": "apps/api/crates/identity/src/embedding.rs",
       "statement": "DELETE FROM embed_links WHERE challenge=$1",
-      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+      "reason": "Deletes the one link just found and locked by its challenge, which is unique on the installation; its workspace was read from that row."
     },
     {
       "file": "apps/api/crates/identity/src/oidc_routes.rs",
@@ -198,7 +208,7 @@
     {
       "file": "apps/api/crates/identity/src/password_sign_in/providers.rs",
       "statement": "DELETE FROM provider_sign_ins WHERE state_digest IN ( SELECT state_digest FROM provider_sign_ins WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
-      "reason": "Limits the sign-ins started on the installation, before a workspace is known."
+      "reason": "Removes sign-ins that ran out, in every workspace."
     },
     {
       "file": "apps/api/crates/identity/src/password_sign_in/providers.rs",
