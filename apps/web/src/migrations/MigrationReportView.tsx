@@ -76,7 +76,11 @@ export default function MigrationReportView({
   if (!importId || vm.status === "not_found") {
     return (
       <Page type="record" title={t("migrations.report")} breadcrumbs={breadcrumbs}>
-        <RecordNotFound title={t("migrations.notFound")} description={t("migrations.notHere")} />
+        <RecordNotFound
+          title={t("migrations.notFound")}
+          description={t("migrations.notHere")}
+          back={{ href: migrationHref({ kind: "list" }), label: t("migrations.backToImport") }}
+        />
       </Page>
     );
   }

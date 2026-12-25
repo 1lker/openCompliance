@@ -797,8 +797,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   border-block-start: 1px solid transparent;
 }
 
-/* The group fill and the choice hover extend one inset beyond the shared text edge. */
-.oc-setup-group-heading,
+/* The choice hover extends one inset beyond the shared text edge; the heading above rows stays on that edge. */
 .oc-setup-group-heading + .astryx-checkbox-list,
 .oc-selection-footer {
   margin-inline: calc(-1 * var(--spacing-2));
