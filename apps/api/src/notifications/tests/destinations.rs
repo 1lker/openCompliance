@@ -1008,6 +1008,46 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
     assert_eq!(stored["updates"][1]["text"], "A new hire step is overdue");
 }
 
+/// Adds a webhook destination at `host` and `count` messages for it that are due now.
+async fn queue_test_messages(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    session: &str,
+    host: &str,
+    count: i64,
+) {
+    let (status, created) = call_method(
+        app,
+        Method::POST,
+        DESTINATIONS,
+        Some(session),
+        Some(json!({
+            "name": host,
+            "kind": "webhook",
+            "url": format!("https://{host}/hook"),
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let destination = created["destination"]["id"].as_str().unwrap();
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         SELECT $1, 'test', 'webhook', $2, $3, $3 || number, '{\"event\":\"test\"}'::jsonb, 'pending'
+         FROM generate_series(1, $4::bigint) number",
+    )
+    .bind(workspace)
+    .bind(destination.parse::<i64>().unwrap())
+    .bind(host)
+    .bind(count)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worker() {
@@ -1144,32 +1184,7 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
             (&workspace, &admin, "slow.northwind.example"),
             (&other, &neighbour, "quick.northwind.example"),
         ] {
-            let (status, created) = call_method(
-                &app,
-                Method::POST,
-                DESTINATIONS,
-                Some(session),
-                Some(json!({
-                    "name": host,
-                    "kind": "webhook",
-                    "url": format!("https://{host}/hook"),
-                    "events": ["connector_health"],
-                })),
-            )
-            .await;
-            assert_eq!(status, StatusCode::CREATED, "{created}");
-            sqlx::query(
-                "INSERT INTO notification_deliveries
-                     (workspace_id, event, channel, destination_id, destination_name_snapshot,
-                      dedupe_key, message, status)
-                 VALUES ($1, 'test', 'webhook', $2::bigint, $3, $3, '{\"event\":\"test\"}'::jsonb, 'pending')",
-            )
-            .bind(workspace)
-            .bind(created["destination"]["id"].as_str().unwrap().parse::<i64>().unwrap())
-            .bind(host)
-            .execute(&pool)
-            .await
-            .unwrap();
+            queue_test_messages(&pool, &app, workspace, session, host, 1).await;
         }
         let (receiver, _) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
         let under_way = Arc::new(tokio::sync::Notify::new());
@@ -1199,6 +1214,43 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
             let last = deliveries(&pool, workspace).await.pop().unwrap();
             assert_eq!((last.2.as_str(), last.3), ("sent", 1), "{workspace}");
         }
+
+        // Destinations that answer late take every turn once, then the quick one goes first although
+        // its message is the newest.
+        let mut late = Vec::new();
+        for number in 0..4 {
+            let workspace = unique("ws-late");
+            member(&pool, &workspace, "priya", Role::Operator, None).await;
+            let session = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+            late.push((workspace, session, format!("late{number}.northwind.example")));
+        }
+        for (workspace, session, host) in &late {
+            queue_test_messages(&pool, &app, workspace, session, host, 2).await;
+        }
+        queue_test_messages(&pool, &app, &other, &neighbour, "prompt.northwind.example", 1).await;
+        let (receiver, _) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let hosts = asked.clone();
+        let hooks = DestinationTestHooks {
+            dns_lookup: Arc::new(move |host, port| {
+                hosts.lock().unwrap().push(host.to_owned());
+                let is_late = host.starts_with("late");
+                Box::pin(async move {
+                    if is_late {
+                        tokio::time::sleep(Duration::from_millis(1_200)).await;
+                    }
+                    Ok(vec![SocketAddr::new("93.184.216.34".parse().unwrap(), port)])
+                })
+            }),
+            forward_to: Some(receiver),
+        };
+        let attempted =
+            worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), None, Some(&hooks))
+                .await
+                .unwrap();
+        assert_eq!(attempted, 9);
+        let asked = asked.lock().unwrap().clone();
+        assert_eq!(asked[4], "prompt.northwind.example", "{asked:?}");
 
         // Pause installation -> worker halts and post_collecting routes return 409 collection_paused.
         let (_, created) = call_method(
