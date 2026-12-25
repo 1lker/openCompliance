@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}",
     "backup_overdue": "{{date}} tarihinden beri tamamlanan bir gece yedeği yok",
     "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi",
-    "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}"
+    "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}",
+    "returned_for_changes": "{{title}} değişiklik için size geri gönderildi",
+    "retest_ready": "Düzeltme doğrulandı, yeniden test edebilirsiniz: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir.",

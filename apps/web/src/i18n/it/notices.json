@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} è valido fino al {{date}}",
     "backup_overdue": "Nessun backup notturno è stato completato dal {{date}}",
     "trust_center_proof_expired": "{{title}} era valido fino al {{date}}",
-    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}"
+    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}",
+    "returned_for_changes": "{{title}} le è stato rinviato per modifiche",
+    "retest_ready": "La correzione è verificata, può ripetere il test: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra solo il nome del framework.",

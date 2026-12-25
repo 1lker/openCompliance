@@ -308,28 +308,47 @@ struct Known {
     is_archived: bool,
 }
 
+/// Leaves out what an undone import had added: it is as good as never added.
+macro_rules! counts_sql {
+    () => {
+        "NOT (archived_at IS NOT NULL AND EXISTS (
+             SELECT 1 FROM questionnaire_answer_imports import
+             WHERE (import.workspace_id, import.id) = (entry.workspace_id, entry.import_id)
+               AND import.undone_at IS NOT NULL))"
+    };
+}
+
 /// Every entry, the latest change first.
 async fn known(connection: &mut PgConnection, workspace: &str) -> Result<Vec<Known>, AppError> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "SELECT id, revision, question, answer, archived_at IS NOT NULL AS is_archived
-         FROM questionnaire_answers
+         FROM questionnaire_answers entry
          WHERE workspace_id = $1
-         ORDER BY updated_at DESC, id DESC",
-    )
+           AND ",
+        counts_sql!(),
+        "
+         ORDER BY updated_at DESC, id DESC"
+    ))
     .bind(workspace)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
 }
 
-/// Every entry with its revision, which any change to it raises: the same list is the same library.
+/// The entries `known` reads, each with its revision, which any change to it raises: the same list
+/// is the same library.
 async fn state_of(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<(i64, i32)>, AppError> {
-    sqlx::query_as(
-        "SELECT id, revision FROM questionnaire_answers WHERE workspace_id = $1 ORDER BY id",
-    )
+    sqlx::query_as(concat!(
+        "SELECT id, revision FROM questionnaire_answers entry
+         WHERE workspace_id = $1
+           AND ",
+        counts_sql!(),
+        "
+         ORDER BY id"
+    ))
     .bind(workspace)
     .fetch_all(connection)
     .await
@@ -563,7 +582,7 @@ pub async fn preview(
 }
 
 /// The day the answers were given: not after today, with a day's room for time zones ahead of UTC.
-fn valid_day(day: NaiveDate) -> bool {
+pub(super) fn valid_day(day: NaiveDate) -> bool {
     let today = Utc::now().date_naive();
     day <= today.succ_opt().unwrap_or(today)
         && NaiveDate::from_ymd_opt(FIRST_YEAR, 1, 1).is_some_and(|first| day >= first)
@@ -766,6 +785,25 @@ pub async fn import(
         .iter()
         .map(|(_, _, item)| item.answer.as_str())
         .collect();
+    // What is replaced is kept, so that the import can be undone.
+    sqlx::query(
+        "INSERT INTO questionnaire_answer_replacements (
+             workspace_id, import_id, answer_id, answer, previous_import_id,
+             previous_import_revision, was_edited
+         )
+         SELECT workspace_id, $2, id, answer, import_id, import_revision,
+                coalesce(revision > import_revision, false)
+         FROM questionnaire_answers
+         WHERE workspace_id = $1 AND id = ANY($3)
+         ORDER BY id
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(import)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
     let changed = sqlx::query(
         "UPDATE questionnaire_answers entry
          SET answer = item.answer, revision = entry.revision + 1, import_id = $2,

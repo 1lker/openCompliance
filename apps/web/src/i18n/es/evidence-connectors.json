@@ -7,7 +7,6 @@
     "filesCount": "Archivos {{countText}}",
     "requiredCount": "Requeridos {{countText}}",
     "uploadNamedItem": "Subir {{name}}",
-    "versionUploadedAt": "Fecha de carga",
     "versionRetention": "Conservación",
     "uploadForItem": "Subir",
     "finding": {
@@ -190,7 +189,6 @@
     "rBACAccessReviewMatrix": "Matriz de control de acceso basado en roles (RBAC) y revisión de accesos",
     "heldBy": "Retenido por",
     "version": "Versión {{version}}",
-    "uploadedBy": "Subida por",
     "deletedUnderRetention": "Eliminado según la política de conservación",
     "downloadNotAvailable": "Descarga no disponible",
     "retentionDue": "Fin del plazo de conservación",

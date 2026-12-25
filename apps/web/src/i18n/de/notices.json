@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} ist gültig bis {{date}}",
     "backup_overdue": "Seit dem {{date}} ist keine nächtliche Sicherung fertig geworden",
     "trust_center_proof_expired": "{{title}} war gültig bis {{date}}",
-    "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}"
+    "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}",
+    "returned_for_changes": "{{title}} wurde zur Überarbeitung an Sie zurückgegeben",
+    "retest_ready": "Die Behebung ist verifiziert, der Wiederholungstest kann beginnen: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Danach zeigt Ihr Trust Center nur den Namen des Regelwerks.",

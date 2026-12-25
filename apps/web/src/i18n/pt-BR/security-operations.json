@@ -1799,7 +1799,6 @@
     "peekSummary": "Mudança nº {{id}} · {{type}}",
     "recordSummary": "Mudança nº {{id}} · Tipo {{type}} · {{category}}",
     "moreActions": "Mais ações para {{title}}",
-    "transition": "{{from}} → {{to}}",
     "sourceWithName": "{{source}} · {{name}}",
     "checklistCompleted": "{{done}} de {{total}} concluídas",
     "checklistProgress_one": "{{done}} de {{total}} etapa",

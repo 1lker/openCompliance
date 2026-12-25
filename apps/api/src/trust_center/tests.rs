@@ -882,13 +882,22 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     public_policies_follow_the_revision_in_force(&fx_a, &workspace_b, &operator_b).await;
 }
 
+/// A small PNG file.
+fn picture() -> Vec<u8> {
+    base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    )
+    .unwrap()
+}
+
 /// Records the next revision of `policy`, approved and taking effect `days` from today; a draft
 /// without `days`.
 async fn policy_revision(pool: &PgPool, workspace: &str, policy: i64, days: Option<i32>) -> i32 {
     let revision: i32 = sqlx::query_scalar(
         "INSERT INTO program_policy_revisions
              (workspace_id, policy_id, revision, title, content, created_by_member_id, request_id)
-         SELECT $1, $2, head.next, 'Access policy ' || head.next, 'The [runbook](https://intranet.example.com)', 'noor',
+         SELECT $1, $2, head.next, 'Access policy ' || head.next, $3, 'noor',
                 CASE WHEN head.next > 1 THEN 'revision-' || head.next END
          FROM (SELECT COALESCE(max(revision), 0) + 1 AS next FROM program_policy_revisions
                WHERE workspace_id = $1 AND policy_id = $2) head
@@ -896,6 +905,10 @@ async fn policy_revision(pool: &PgPool, workspace: &str, policy: i64, days: Opti
     )
     .bind(workspace)
     .bind(policy)
+    .bind(format!(
+        "The [runbook](https://intranet.example.com)\n\n![Flow](picture:{}/60x20)",
+        hex_lower(Sha256::digest(picture()))
+    ))
     .fetch_one(pool)
     .await
     .unwrap();
@@ -950,6 +963,17 @@ async fn public_policies_follow_the_revision_in_force(
     )
     .bind(workspace)
     .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    // The picture the texts of `policy_revision` name.
+    sqlx::query(
+        "INSERT INTO policy_pictures (workspace_id, digest, media_type, bytes)
+         VALUES ($1, $2, 'image/png', $3)",
+    )
+    .bind(workspace)
+    .bind(hex_lower(Sha256::digest(picture())))
+    .bind(picture())
+    .execute(&fx.pool)
     .await
     .unwrap();
     let path = format!("/api/trust-center/policies/{policy}");
@@ -1051,10 +1075,11 @@ async fn public_policies_follow_the_revision_in_force(
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
     // A link shows its text; the address of an internal page stays inside the workspace.
-    let printed = lopdf::Document::load_mem(&bytes)
-        .unwrap()
-        .extract_text(&[1])
-        .unwrap();
+    let file_read = lopdf::Document::load_mem(&bytes).unwrap();
+    let printed = file_read.extract_text(&[1]).unwrap();
+    // Its picture is in the file, not only the picture's description.
+    let first_page = file_read.get_pages()[&1];
+    assert_eq!(file_read.get_page_images(first_page).unwrap().len(), 1);
     assert!(printed.contains("runbook"), "{printed}");
     assert!(!printed.contains("intranet"), "{printed}");
     let elsewhere = file.replace(workspace, &fx.workspace);
@@ -1168,6 +1193,23 @@ async fn public_policies_follow_the_revision_in_force(
     .await
     .unwrap();
     assert_eq!(shown().await, [i64::from(fourth)]);
+
+    // One address has its share of the files, and leaves the rest to others.
+    let from = async |address: [u8; 4]| {
+        let peer = std::net::SocketAddr::from((address, 443));
+        let app = fx
+            .app
+            .clone()
+            .layer(axum::Extension(axum::extract::ConnectInfo(peer)));
+        send_raw(&app, Method::GET, file, None, None).await.0
+    };
+    for _ in 0..60 {
+        assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
+    }
+    assert_eq!(from([8, 8, 8, 8]).await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(from([9, 9, 9, 9]).await, StatusCode::OK);
+
+    assert_eq!(told().await, "automatic");
     sqlx::query("UPDATE trust_center_settings SET public_visible = false WHERE workspace_id = $1")
         .bind(workspace)
         .execute(&fx.pool)
@@ -1175,6 +1217,7 @@ async fn public_policies_follow_the_revision_in_force(
         .unwrap();
     gone(&page).await;
     gone(file).await;
+    assert_eq!(told().await, "hidden_automatic");
 }
 
 #[tokio::test]

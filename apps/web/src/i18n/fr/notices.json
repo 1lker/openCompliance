@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} est valable jusqu’au {{date}}",
     "backup_overdue": "Aucune sauvegarde nocturne n’a abouti depuis le {{date}}",
     "trust_center_proof_expired": "{{title}} était valable jusqu’au {{date}}",
-    "requested_task_finished": "La tâche que vous avez demandée est terminée : {{title}}"
+    "requested_task_finished": "La tâche que vous avez demandée est terminée : {{title}}",
+    "returned_for_changes": "{{title}} vous a été renvoyé pour modification",
+    "retest_ready": "La correction est vérifiée, vous pouvez retester : {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Ensuite, votre Trust Center n’affiche que le nom du référentiel.",

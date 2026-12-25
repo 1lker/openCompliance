@@ -1762,7 +1762,6 @@
     "peekSummary": "Değişiklik #{{id}} · {{type}}",
     "recordSummary": "Değişiklik #{{id}} · {{type}} değişiklik · {{category}}",
     "moreActions": "{{title}} için diğer işlemler",
-    "transition": "{{from}} → {{to}}",
     "sourceWithName": "{{source}} · {{name}}",
     "checklistCompleted": "{{total}} adımdan {{done}} tanesi tamamlandı",
     "checklistProgress_one": "{{total}} adımdan {{done}} tanesi",

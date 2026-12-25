@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です",
     "backup_overdue": "{{date}}以降、夜間バックアップが完了していません",
     "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした",
-    "requested_task_finished": "依頼したタスクが完了しました: {{title}}"
+    "requested_task_finished": "依頼したタスクが完了しました: {{title}}",
+    "returned_for_changes": "{{title}}が修正のため差し戻されました",
+    "retest_ready": "修正が検証されました。再テストできます: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "その後、Trust Center にはフレームワークの名前だけが表示されます。",

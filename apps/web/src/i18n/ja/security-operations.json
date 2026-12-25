@@ -1762,7 +1762,6 @@
     "peekSummary": "変更 #{{id}} · {{type}}",
     "recordSummary": "変更 #{{id}} · {{type}}変更 · {{category}}",
     "moreActions": "{{title}}のその他の操作",
-    "transition": "{{from}} → {{to}}",
     "sourceWithName": "{{source}} · {{name}}",
     "checklistCompleted": "全{{total}}件中{{done}}件完了",
     "checklistProgress_one": "全{{total}}手順中{{done}}手順",

@@ -12,6 +12,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
+import { StatementOutcome } from "../applicability-statements/StatementOutcome";
+import type { StatementStanding } from "../applicability-statements/transport";
 import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
@@ -87,6 +89,18 @@ const ENTRY_FILTER_OPTIONS = [
   { value: "needs_justification", get label() { return translate("needsJustification"); } },
   { value: "suggested_exclusion", get label() { return translate("suggestedExclusion"); } },
 ];
+
+/** Where the Annex A controls of a version stand. The server counts a status only for a control that applies. */
+function soaStanding(version: Iso27001SoaHeader): StatementStanding {
+  const { applicableCount, excludedCount, implementedCount, inProgressCount, notImplementedCount } = version;
+  return {
+    excluded: excludedCount,
+    implemented: implementedCount,
+    inProgress: inProgressCount,
+    notImplemented: notImplementedCount,
+    notRecorded: applicableCount - implementedCount - inProgressCount - notImplementedCount,
+  };
+}
 
 function NewDraftDialog({
   access,
@@ -757,8 +771,9 @@ export default function SoaSection({
           {t("noISO27001StatementOfApplicabilityYet")}</EmptyState>
       ) : (
         <>
+          {currentVersion && <StatementOutcome standing={soaStanding(currentVersion)} />}
           <Region
-            title={t("activeVersion")}
+            title={t("versionColumn")}
             description={t("everyVersionRecordsAll93ISOIEC")}
             actions={
               (canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted) || (canManageSoa && currentVersion?.status === "approved") ? (

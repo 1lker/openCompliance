@@ -1,13 +1,12 @@
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useTranslation } from "react-i18next";
 import { isTrimmedText, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
-import { ContentStack, DividerRows, Facts, InlineRow } from "../ui/layout";
+import { ContentStack, InlineRow, RecordText, RecordTexts, TightStack } from "../ui/layout";
 import { MAX_SCENARIOS, type Scenario } from "./transport";
 
 const fields = ["threat", "vulnerability", "asset"] as const;
@@ -15,17 +14,23 @@ const fields = ["threat", "vulnerability", "asset"] as const;
 export function Scenarios({ scenarios }: { scenarios: Scenario[] }) {
   const { t } = useTranslation();
   return (
-    <DividerRows aria-label={t("riskHistory.scenarios")}>
-      {scenarios.map((scenario, index) => (
-        <Facts key={index} placement="stack" aria-label={t("riskHistory.scenario", { number: formatInlineCount(index + 1) })}>
-          {fields.map((field) => (
-            <MetadataListItem key={field} label={t(`riskHistory.${field}`)}>
-              <Text>{scenario[field]}</Text>
-            </MetadataListItem>
-          ))}
-        </Facts>
-      ))}
-    </DividerRows>
+    <ContentStack>
+      {scenarios.map((scenario, index) => {
+        const name = t("riskHistory.scenario", { number: formatInlineCount(index + 1) });
+        return (
+          <TightStack key={index}>
+            <Text weight="semibold">{name}</Text>
+            <RecordTexts aria-label={name}>
+              {fields.map((field) => (
+                <RecordText key={field} label={t(`riskHistory.${field}`)}>
+                  <Text>{scenario[field]}</Text>
+                </RecordText>
+              ))}
+            </RecordTexts>
+          </TightStack>
+        );
+      })}
+    </ContentStack>
   );
 }
 
