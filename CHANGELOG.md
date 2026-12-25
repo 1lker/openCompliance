@@ -34,6 +34,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- The ISO/IEC 27001 pages explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
 - Frameworks, program scope, starter sets and applicability statements explain less: helper texts that repeated a label
   or a button are gone, and the rest are shorter.
 - Controls and control reviews explain less: helper texts that repeated a label or a button are gone, and the rest are
