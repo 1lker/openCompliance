@@ -812,7 +812,7 @@
     "resizePane": "Redimensionner le volet des notifications",
     "openRecord": "Ouvrir la fiche",
     "openBackupGuide": "Ouvrir le guide de sauvegarde",
-    "backupReason": "Sur le serveur, cette commande en indique la raison :",
+    "backupCommand": "À exécuter sur le serveur pour en voir la raison",
     "viewFailedChecks": "Voir les vérifications en échec",
     "viewChecks": "Voir les vérifications",
     "searchLoaded": "Rechercher dans les notifications chargées",

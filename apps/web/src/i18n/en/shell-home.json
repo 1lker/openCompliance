@@ -792,7 +792,7 @@
     "resizePane": "Resize notification pane",
     "openRecord": "Open record",
     "openBackupGuide": "Open the backup guide",
-    "backupReason": "On the server, this command shows why:",
+    "backupCommand": "Run on the server to see why",
     "viewFailedChecks": "View failed checks",
     "viewChecks": "View checks",
     "searchLoaded": "Search loaded notifications",

@@ -157,5 +157,21 @@
     "recordsChanged": "Your records changed after this was written. Close this and reload the page to compare them.",
     "periodOpen": "The time this document covers is not over yet, so it cannot be approved.",
     "failed": "This could not be saved. Try again."
+  },
+  "opening": {
+    "gaps_one": "{{value}} gap is left to fill.",
+    "gaps_other": "{{value}} gaps are left to fill.",
+    "changed_one": "Records changed for {{value}} section.",
+    "changed_other": "Records changed for {{value}} sections.",
+    "noGaps": "No gaps are left.",
+    "notApproved": "It is not approved yet.",
+    "approvableFrom": "It can be approved from {{date}}.",
+    "noSignedCopy": "The signed copy is not added yet.",
+    "signedCopy": "The signed copy is added.",
+    "approvedOn": "The text was approved on {{date}}.",
+    "steps": "Steps of this document",
+    "stepText": "Text complete",
+    "stepApproved": "Approved",
+    "stepSigned": "Signed copy added"
   }
 }

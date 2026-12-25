@@ -1165,8 +1165,8 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
  * the card's content line and the fill reaches `--oc-row-reach` past it, the hairlines staying under the text. Both
  * are painted on the cells; Astryx's own outward reach (the container's whole padding) is taken back here. A filled
  * row hides the hairline above and below it, so the box reads as one shape. As with Astryx's own row hover, the
- * empty-state row (one cell alone in its row, spanning every column) takes no hover fill; in a table with column names other cells
- * span columns too.
+ * empty-state row (one cell alone in its row, spanning every column) takes no hover fill. A record whose summary spans every
+ * column (`.oc-list-row-summary`) is such a cell too, and keeps the fill.
  */
 /*
  * No line between rows, in any list or table (owner's decision, 17 Dec 2026; widened the same day to tables with
@@ -1184,14 +1184,14 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 }
 
 @media (hover: hover) {
-  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child))):hover {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child)), :has(> td[colspan]:only-child > .oc-list-row-summary)):hover {
     --oc-row-fill: var(--color-overlay-hover);
     --oc-row-radius: var(--radius-element);
     --oc-row-radius-delay: 0s;
     --oc-row-divider: transparent;
   }
 
-  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child))):hover + tr {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]:only-child)), :has(> td[colspan]:only-child > .oc-list-row-summary)):hover + tr {
     --oc-row-divider: transparent;
   }
 }

@@ -792,7 +792,7 @@
     "resizePane": "Größe des Benachrichtigungsbereichs ändern",
     "openRecord": "Datensatz öffnen",
     "openBackupGuide": "Anleitung zur Sicherung öffnen",
-    "backupReason": "Den Grund zeigt auf dem Server dieser Befehl:",
+    "backupCommand": "Für den Grund auf dem Server ausführen",
     "viewFailedChecks": "Fehlgeschlagene Prüfungen anzeigen",
     "viewChecks": "Prüfungen anzeigen",
     "searchLoaded": "Geladene Benachrichtigungen durchsuchen",

@@ -11,7 +11,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { InboxMessage, InboxMessages } from "../ui/InboxLayout";
-import { Facts, PageFailure, PaneProperties, TightStack } from "../ui/layout";
+import { Facts, PageFailure, PaneProperties } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -94,21 +94,25 @@ function FollowUpPreview({ access, engagement, followUp }: { access: WorkspaceAc
 /** Shows on the server why the nightly backup does not finish. */
 const BACKUP_LOG_COMMAND = "docker compose logs backup";
 
+/** The command that says why no backup finished: the reason is on the server, not in the app. */
 function BackupPreview() {
   const { t } = useTranslation("shell-home");
   return (
-    <TightStack>
-      <Text>{t("inbox.backupReason")}</Text>
-      <CodeBlock code={BACKUP_LOG_COMMAND} isWrapped />
-    </TightStack>
+    <PaneProperties>
+      <Facts
+        placement="stack"
+        items={[{ label: t("inbox.backupCommand"), value: <CodeBlock code={BACKUP_LOG_COMMAND} isWrapped /> }]}
+      />
+    </PaneProperties>
   );
 }
 
 /** What the notification is about, read from its record, so the pane answers more than the row did. */
 export function InboxPreview({ access, item }: { access: WorkspaceAccess; item: InboxItem }) {
   if (item.accessEnded) return null;
+  if (item.event === "backup_overdue") return <BackupPreview />;
   const consequence = inboxConsequence(item);
-  if (consequence) return item.event === "backup_overdue" ? <BackupPreview /> : <Text>{consequence}</Text>;
+  if (consequence) return <Text>{consequence}</Text>;
   const provider = INVENTORY_PROVIDERS.find((known) => known === inboxConnector(item));
   if (provider && !lacksViewCapability(access, "connectors")) return <ConnectorPreview access={access} provider={provider} />;
   const thread = followUpOf(item);

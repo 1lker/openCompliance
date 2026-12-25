@@ -1071,8 +1071,6 @@
     "permissionsItNeeds": "Autorisations requises",
     "adminConnect": "Un administrateur établit la connexion ici. Les clés sont chiffrées sur le serveur et ne seront plus affichées.",
     "setItUpOnTheServerInstead": "Configurer sur le serveur",
-    "degradedRateLimitedOrPartial": "Dégradé : débit limité ou lecture partielle",
-    "failingAccessRefusedOrUnreachable": "Échec : accès refusé ou source inaccessible",
     "noRepositorySelected": "Aucun dépôt sélectionné",
     "validatedOnly": "{{repositories}}, validation uniquement",
     "collectedValidatedOnly": "Collecte pour {{repository}}, validation seule pour {{others}}",

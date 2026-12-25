@@ -126,13 +126,7 @@ pub(super) fn policy_links_email(
 
     let first = deliveries.iter().min_by_key(|delivery| delivery.due_on)?;
     let copy = POLICY_MAIL.get(language).unwrap_or(&POLICY_MAIL["en"]);
-    let date = |on: NaiveDate| {
-        if language == "en" {
-            format_date(on)
-        } else {
-            on.to_string()
-        }
-    };
+    let date = |on: NaiveDate| notice_mail::words(language).date(on);
     let workspace = sanitize_single_line(first.workspace_name.as_deref().unwrap_or(PRODUCT));
     let due = date(first.due_on);
     let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
@@ -569,6 +563,18 @@ impl Message {
         }
     }
 
+    /// The title of the message in the inbox. The backup's leaves out the command, which the reading pane shows.
+    pub(crate) fn inbox_title(&self) -> String {
+        match self {
+            Self::Update {
+                kind: NotificationEventKind::BackupOverdue,
+                headline,
+                ..
+            } => headline.clone(),
+            _ => self.digest_line(),
+        }
+    }
+
     /// The record the message is about, for the inbox: its kind and id, or the message's own key
     /// when it is about no one record.
     pub(crate) fn target(&self, key: &str) -> (String, String) {
@@ -753,9 +759,9 @@ impl Message {
                 overdue,
                 ..
             } => {
-                let state = if *overdue { "overdue" } else { "due" };
+                let state = if *overdue { "was due" } else { "is due" };
                 format!(
-                    "Please review and acknowledge {policy_title} (version {revision}), which is {state} on {}.",
+                    "Please review and acknowledge {policy_title} (version {revision}), which {state} on {}.",
                     format_date(*due_on)
                 )
             }
@@ -764,14 +770,14 @@ impl Message {
                 kind,
                 headline,
                 items,
-                more,
                 ..
             } => {
                 if items.is_empty() {
                     format!("{}.", full_line(*kind, headline))
                 } else {
+                    let (items, more) = self.listed(UNTRANSLATED);
                     let mut listed = items.join(", ");
-                    if *more > 0 {
+                    if more > 0 {
                         listed.push_str(&format!(" and {more} more"));
                     }
                     format!("{headline}: {listed}.")
@@ -942,7 +948,6 @@ impl Message {
                 kind,
                 headline,
                 items,
-                more,
                 ..
             } => {
                 let told = told.map_or_else(
@@ -952,11 +957,12 @@ impl Message {
                 body.push_str(&format!("{told}\n"));
                 if !items.is_empty() {
                     body.push('\n');
-                    for index in 0..items.len() {
-                        body.push_str(&format!("- {}\n", self.item(index, language)));
+                    let (items, more) = self.listed(language);
+                    for item in items {
+                        body.push_str(&format!("- {item}\n"));
                     }
-                    if *more > 0 {
-                        body.push_str(&format!("- {}\n", words.more(*more)));
+                    if more > 0 {
+                        body.push_str(&format!("- {}\n", words.more(more)));
                     }
                 }
             }
@@ -1211,6 +1217,41 @@ impl Message {
             },
             Self::Record { .. } => plain,
         }
+    }
+
+    /// What a batch names as text, in `language`, and how many more there are. Failed checks are named by
+    /// test, as the page does: one test that failed for many targets must not hide the others.
+    fn listed(&self, language: &str) -> (Vec<String>, i64) {
+        let Self::Update {
+            items,
+            more,
+            failures,
+            more_failures,
+            ..
+        } = self
+        else {
+            return (Vec::new(), 0);
+        };
+        if failures.is_empty() {
+            let items = (0..items.len()).map(|index| self.item(index, language));
+            return (items.collect(), *more);
+        }
+        let words = &notice_mail::words(language).page;
+        let tests = failures.iter().map(|failure| {
+            let title = test_title_search::translated(&failure.title, language)
+                .unwrap_or_else(|| failure.title.clone());
+            let results = if failure.undecided {
+                &words.results_undecided
+            } else {
+                &words.results_failed
+            };
+            if failure.count > 1 {
+                format!("{title} ({})", results.of(failure.count))
+            } else {
+                title
+            }
+        });
+        (tests.collect(), *more_failures)
     }
 
     /// One of the records a batch names, in `language`.
@@ -1684,6 +1725,36 @@ mod tests {
                 assert!(said.text(language).is_some(), "{language} {said:?}");
                 assert!(said.subject(language).is_some(), "{language} {said:?}");
             }
+        }
+
+        // One test that failed for many targets leaves the other failed tests in sight, in the email and in chat.
+        let failed = |title: &str, count| Failures {
+            title: title.to_owned(),
+            count,
+            undecided: false,
+            provider: None,
+            icon: RowIcon::Check,
+        };
+        let batch = Message::Update {
+            kind: NotificationEventKind::CheckFailed,
+            category: NotificationCategory::FailedChecks,
+            headline: "14 checks failed".to_owned(),
+            said: None,
+            items: vec!["Public storage".to_owned(); 10],
+            items_said: Vec::new(),
+            failures: vec![failed("Public storage", 13), failed("Root sign-in", 1)],
+            more_failures: 0,
+            at: None,
+            more: 4,
+            target_kind: "check".to_owned(),
+            target_id: "1".to_owned(),
+            link_path: "/evidence?result=failed".to_owned(),
+        };
+        let (_, body) = batch.email("https://app.example", UNTRANSLATED);
+        let chat = String::from_utf8(batch.slack("https://app.example", "acme")).unwrap();
+        assert_eq!(body.matches("Public storage").count(), 1, "{body}");
+        for sent in [body, chat] {
+            assert!(sent.contains("13 results did not pass") && sent.contains("Root sign-in"));
         }
 
         let long_title = "A".repeat(400);

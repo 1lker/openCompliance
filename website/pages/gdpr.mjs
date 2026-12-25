@@ -10,7 +10,7 @@ export default guide({
   eyebrow: "GDPR",
   h1: "GDPR compliance, in practice",
   lead: "The General Data Protection Regulation applies to almost every company that handles personal data of people in the EU. This guide turns its main duties into the records and routines you actually need.",
-  updated: "2026-12-14",
+  updated: "2026-12-25",
   facts: [
     ["Law", "Regulation (EU) 2016/679, applying since 25 May 2018"],
     ["Who it applies to", "Controllers and processors in the EU, and those outside it that offer goods or services to, or monitor, people in the EU"],
@@ -72,8 +72,10 @@ export default guide({
     intro: `<p>Open Compliance ships GDPR as a framework pack and has a Privacy area built for the records GDPR asks you to keep. It is self-hosted, so the personal data in your requests never leaves your servers.</p>`,
     points: [
       "Keep your record of processing activities with purposes, lawful basis, data categories, recipients and retention.",
+      "Record impact assessments (DPIAs) and transfer assessments, each with its approver.",
       "Track data subject requests with their due dates so the one-month deadline is never missed.",
       "Log personal data breaches as incidents and keep the 72-hour notification decision on record.",
+      "Publish a cookie banner on your website and keep a record of each consent.",
       "Review processors and other vendors, with their contracts and security reviews.",
       "Publish data protection, retention, breach response, data subject rights and transfer policies from templates.",
       "Reuse the same controls for UK GDPR, CCPA and CPRA, and KVKK.",

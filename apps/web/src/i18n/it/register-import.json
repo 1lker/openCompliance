@@ -138,5 +138,34 @@
   "step": {
     "file": "Passaggio 1 di 2 · File",
     "review": "Passaggio 2 di 2 · Riesamina {{name}}"
+  },
+  "export": {
+    "download": "Scarica CSV",
+    "done": "Elenco scaricato.",
+    "counted": {
+      "risks_one": "{{number}} rischio scaricato.",
+      "risks_many": "{{number}} rischi scaricati.",
+      "risks_other": "{{number}} rischi scaricati.",
+      "controls_one": "{{number}} controllo scaricato.",
+      "controls_many": "{{number}} controlli scaricati.",
+      "controls_other": "{{number}} controlli scaricati.",
+      "vendors_one": "{{number}} fornitore scaricato.",
+      "vendors_many": "{{number}} fornitori scaricati.",
+      "vendors_other": "{{number}} fornitori scaricati.",
+      "incidents_one": "{{number}} incidente scaricato.",
+      "incidents_many": "{{number}} incidenti scaricati.",
+      "incidents_other": "{{number}} incidenti scaricati.",
+      "exercises_one": "{{number}} esercitazione scaricata.",
+      "exercises_many": "{{number}} esercitazioni scaricate.",
+      "exercises_other": "{{number}} esercitazioni scaricate.",
+      "vulnerabilities_one": "{{number}} vulnerabilità scaricata.",
+      "vulnerabilities_many": "{{number}} vulnerabilità scaricate.",
+      "vulnerabilities_other": "{{number}} vulnerabilità scaricate.",
+      "assets_one": "{{number}} risorsa scaricata.",
+      "assets_many": "{{number}} risorse scaricate.",
+      "assets_other": "{{number}} risorse scaricate."
+    },
+    "tooLarge": "Questo elenco è troppo lungo per un solo file. Filtrarlo e scaricarlo di nuovo.",
+    "failed": "Impossibile scaricare l’elenco. Riprovare."
   }
 }

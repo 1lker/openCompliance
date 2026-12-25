@@ -2195,6 +2195,19 @@
           "description": "Malicious software installed from a download or attachment spies on or steals data."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} of {{total}} safeguards has no answer.",
+      "safeguardsOpen_other": "{{value}} of {{total}} safeguards have no answer.",
+      "safeguardsDone": "Every safeguard is answered.",
+      "gaps_one": "{{value}} safeguard is partly or not implemented.",
+      "gaps_other": "{{value}} safeguards are partly or not implemented.",
+      "threatsOpen_one": "{{value}} of {{total}} threats is not rated.",
+      "threatsOpen_other": "{{value}} of {{total}} threats are not rated.",
+      "threatsDone": "Every threat is rated.",
+      "highRisks_one": "{{value}} threat is rated as a high risk.",
+      "highRisks_other": "{{value}} threats are rated as high risks.",
+      "noHighRisks": "No rated threat is a high risk."
     }
   },
   "questionnaires": {
@@ -2529,6 +2542,16 @@
     "fillFailed": "Could not fill in the customer's file. Export the answers as CSV instead.",
     "originalFile": "Customer's file",
     "messageFile": "Please find our answers in the attached copy of your file.",
-    "messageBoth": "Please find our answers in the attached copy of your file. The CSV file has every answer in full, including those your file has no place for."
+    "messageBoth": "Please find our answers in the attached copy of your file. The CSV file has every answer in full, including those your file has no place for.",
+    "opening": {
+      "late": "The answers were due on {{date}}.",
+      "toReview_one": "{{value}} answer waits for review.",
+      "toReview_other": "{{value}} answers wait for review.",
+      "unanswered_one": "{{value}} question has no answer.",
+      "unanswered_other": "{{value}} questions have no answer.",
+      "allApproved": "Every answer is approved.",
+      "notComplete": "The questionnaire is not marked complete yet.",
+      "completedOn": "The questionnaire was completed on {{date}}."
+    }
   }
 }
