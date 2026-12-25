@@ -429,7 +429,7 @@ export function VendorRecord({
         </>
       )}
       {tab === "details" && (
-        <Details onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
+        <Details key={vendor.id} onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
           onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
       )}
       {tab === "signals" && (
@@ -711,30 +711,36 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
   const sectionReads = useQueries({
     queries: sectionNames.map((section) => ({ ...vendorSectionQuery(access, vendor.id, section), enabled: keepsSections })),
   });
+  // The section whose form or question is open, and whether it was a row then. It stays where it is until that closes,
+  // so a colleague's change that arrives meanwhile cannot take the form down with what was typed.
+  const [held, setHeld] = useState<{ section: SectionName; isRow: boolean; isOpen: boolean }>();
   // A section with nothing in it is one row of a single list; the one the address names keeps its place and heading.
-  const isEmptySection = (section: SectionName) => {
+  const isWithoutRecords = (section: SectionName) => {
     const read = sectionReads[sectionNames.indexOf(section)];
     return section !== linkedSection && !read?.isError && read?.data?.items.length === 0;
   };
+  const isEmptySection = (section: SectionName) =>
+    held?.isOpen && held.section === section ? held.isRow : isWithoutRecords(section);
   const vendorRecords = (section: SectionName, isRow: boolean) => (
     <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access} isRow={isRow}
       isLinked={section === linkedSection} onAccessChange={onAccessChange}
-      onMove={() => setMovedSection(section === linkedSection ? undefined : section)} />
+      onOpenChange={(isOpen) => setHeld(isOpen ? { section, isRow, isOpen } : (last) => last && { ...last, isOpen })} />
   );
   const emptySections = keepsSections ? sectionNames.filter(isEmptySection) : [];
   const emptyHeadingId = useId();
-  // A first record moves its section up the page, and removing the last one moves it back. The button that had the focus
-  // goes with the old place, so the focus follows to the new one.
-  const [movedSection, setMovedSection] = useState<SectionName>();
-  const isMovedEmpty = movedSection !== undefined && emptySections.includes(movedSection);
+  // Once closed, a section with its first record moves up the page, and one without its last moves back. The button that
+  // had the focus goes with the old place, so the focus follows to the new one.
+  const closed = held && !held.isOpen ? held : undefined;
+  const movedTo = !closed || isWithoutRecords(closed.section) === closed.isRow ? undefined
+    : closed.isRow ? vendorSectionHeadingId(vendor.id, closed.section) : emptyHeadingId;
   useEffect(() => {
-    if (!movedSection) return;
+    if (!closed) return;
     const frame = requestAnimationFrame(() => {
-      goToSection(isMovedEmpty ? emptyHeadingId : vendorSectionHeadingId(vendor.id, movedSection));
-      setMovedSection(undefined);
+      if (movedTo) goToSection(movedTo);
+      setHeld(undefined);
     });
     return () => cancelAnimationFrame(frame);
-  }, [movedSection, isMovedEmpty, emptyHeadingId, vendor.id]);
+  }, [closed, movedTo]);
   // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
   // its agreements, services, subprocessors and stakeholders, how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (

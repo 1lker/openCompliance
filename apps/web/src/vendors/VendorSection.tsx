@@ -62,8 +62,8 @@ type Props = {
   /** The section holds nothing: one row of the list of what is not recorded yet, with its button, not a headed section. */
   isRow?: boolean;
   onAccessChange: (error?: ApiError) => void;
-  /** A save put the first record in the section or took the last one out, which moves it on the page. */
-  onMove: () => void;
+  /** Its form or its question opened or closed: the page leaves the section where it is while one is open. */
+  onOpenChange: (isOpen: boolean) => void;
 };
 
 // Rows have no IDs. Keep their original positions and revision together across background reads.
@@ -91,11 +91,15 @@ const readerMoves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 export const vendorSectionHeadingId = (vendorId: string, section: SectionName) => `vendor-${vendorId}-${section}`;
 
 /** One kind of record on the vendor's details tab, with the button that adds to it. */
-export function VendorSection({ access, vendor, section, isLinked, isRow, onAccessChange, onMove }: Props) {
+export function VendorSection({ access, vendor, section, isLinked, isRow, onAccessChange, onOpenChange }: Props) {
   const { t } = useTranslation("vendors");
   const client = useQueryClient();
   const toast = useActionToast();
   const [action, setAction] = useState<Action>();
+  const close = () => {
+    setAction(undefined);
+    onOpenChange(false);
+  };
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
   const headingId = vendorSectionHeadingId(vendor.id, section);
   // The page goes there once, after the vendor's records and the assessments above the section have come, unless the
@@ -153,8 +157,7 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
       if (section === "agreements" && [...base.items, ...updated.items].some(row => "renewalOn" in row && row.renewalOn)) {
         void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_agreement_renewal"]));
       }
-      setAction(undefined);
-      if ((base.items.length === 0) !== (updated.items.length === 0)) onMove();
+      close();
       toast.done(t(`records.${section}.saved`));
     },
     onError: (error, { item, ...sent }) => {
@@ -183,6 +186,7 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
   function open(base: Section, index: number, remove?: string) {
     save.reset();
     setAction({ base, index, remove, requestId: createRequestId("vendor") });
+    onOpenChange(true);
   }
   const add = canAdd ? <Button variant="secondary" label={t(`records.${section}.add`)}
     onClick={() => open(data, data.items.length)} /> : undefined;
@@ -192,7 +196,6 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
     const due = (row: Item) => "renewalOn" in row && row.renewalOn ? row.renewalOn : "z";
     rows.sort((a, b) => due(a.row).localeCompare(due(b.row)));
   }
-  const close = () => setAction(undefined);
   const code = apiErrorCode(save.error);
   const error = !save.isError ? undefined
     : action?.problem ? t(`records.${action.problem}`)
