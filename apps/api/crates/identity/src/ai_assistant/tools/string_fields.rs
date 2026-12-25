@@ -109,7 +109,7 @@ const NON_PERSONAL: &[&str] = &[
     "notMeasuredReason", "note", "notes", "notificationDeadlineAt", "objective", "obligationKind", "observationId",
     "observedAt", "observedCheckId", "observedFrom", "occurredAt", "ocsfSchemaVersion",
     "oktaRosterDecision", "oktaRosterExpiresOn", "oktaRosterReason", "openRemediationDueOn",
-    "openedAt", "operator", "options", "organisationRole", "origin", "originalDigest", "originalName", "originalProblem", "osVersion", "outcome", "outdatedLanguage",
+    "openedAt", "operator", "options", "organisationRole", "origin", "originalDigest", "originalName", "originalProblem", "osVersion", "outcome", "outdated", "outdatedLanguage",
     "overlappingSettings", "oversight", "ownerMemberId", "ownerRole", "packId", "packageDigest", "parentId",
     "partialReasons", "partialRunReason", "passedAt", "passesWhen", "pausedOn", "performedAt",
     "performedByMemberId", "periodFrom", "periodId", "periodState", "periodUntil", "permission", "permissions",
