@@ -1792,6 +1792,139 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(sibling.status, StatusCode::BAD_REQUEST);
+    // A refused write names the field to correct and never repeats what was sent.
+    let control = json!({
+        "title": "Access", "objective": "Review access", "scope": "Production",
+        "ownerMemberId": "admin", "applicability": "applicable", "nextReviewOn": "2030-03-01"
+    });
+    let vendor = json!({
+        "name": "Hosting", "service": "Static hosting", "ownerMemberId": "admin",
+        "country": "US", "dataShared": "none", "processingRole": "none"
+    });
+    let risk = json!({
+        "title": "Restore", "riskStatement": "Backups may fail", "ownerMemberId": "admin"
+    });
+    for (scope, valid, key, value, field, problem) in [
+        (
+            "write_controls",
+            &control,
+            "title",
+            None,
+            "title",
+            "missing",
+        ),
+        (
+            "write_controls",
+            &control,
+            "secretField",
+            Some(json!("s3cret")),
+            "secretField",
+            "unknown",
+        ),
+        (
+            "write_controls",
+            &control,
+            "applicability",
+            Some(json!("s3cret")),
+            "applicability",
+            "invalid",
+        ),
+        (
+            "write_controls",
+            &control,
+            "nextReviewOn",
+            Some(json!("s3cret")),
+            "nextReviewOn",
+            "invalid",
+        ),
+        (
+            "write_controls",
+            &control,
+            "evidenceInterval",
+            Some(json!("monthly")),
+            "evidenceInterval",
+            "invalid",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "impactScore",
+            Some(json!(9)),
+            "impactScore",
+            "invalid",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "impact",
+            Some(json!("s3cret")),
+            "impact",
+            "invalid",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "treatment",
+            Some(json!({"strategy": "accept"})),
+            "treatment.rationale",
+            "missing",
+        ),
+        (
+            "write_risks",
+            &risk,
+            "treatment",
+            Some(json!({"strategy": "s3cret", "rationale": "R"})),
+            "treatment.strategy",
+            "invalid",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "website",
+            Some(json!("http://s3cret")),
+            "website",
+            "invalid",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "dataShared",
+            Some(json!("s3cret")),
+            "dataShared",
+            "invalid",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "dpaReference",
+            Some(json!("s3cret")),
+            "dpaSignedOn",
+            "invalid",
+        ),
+    ] {
+        let at = routes.iter().position(|route| route.0 == scope).unwrap();
+        let mut body = valid.clone();
+        match value {
+            Some(value) => body[key] = value,
+            None => {
+                body.as_object_mut().unwrap().remove(key);
+            }
+        }
+        let refused = send_with_key(
+            &app,
+            Method::POST,
+            routes[at].2,
+            Credentials::Token(&values[at]),
+            Some(body),
+            Some("names-the-field"),
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{field}");
+        assert_eq!(
+            refused.body,
+            json!({"error": "invalid_request", "field": field, "problem": problem})
+        );
+    }
     // A control's manual evidence reads through the token, and only in its own workspace.
     let evidence_path = format!("/api/v1/records?kind=evidence&controlId={id}");
     let listed = send(&app, Method::GET, &evidence_path, read, None).await;

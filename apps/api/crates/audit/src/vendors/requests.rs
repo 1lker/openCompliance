@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Extension;
 use chrono::{Datelike, NaiveDate};
+use open_compliance_core::invalid_field::{InField, invalid_field};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
@@ -119,30 +120,33 @@ pub(super) struct VendorContactInput {
 
 impl VendorContactInput {
     fn normalize(&mut self) -> Result<(), AppError> {
-        self.name = single_line_text(&self.name, TITLE_MAX).ok_or_else(invalid)?;
+        self.name = single_line_text(&self.name, TITLE_MAX)
+            .ok_or_else(|| invalid_field("contacts.name"))?;
         for field in [&mut self.role, &mut self.email, &mut self.phone] {
             if field.as_ref().is_some_and(|s| s.trim().is_empty()) {
                 *field = None;
             }
         }
         if let Some(role) = &mut self.role {
-            *role = single_line_text(role, TITLE_MAX).ok_or_else(invalid)?;
+            *role =
+                single_line_text(role, TITLE_MAX).ok_or_else(|| invalid_field("contacts.role"))?;
         }
         if let Some(email) = &mut self.email {
-            *email = valid_email(email).ok_or_else(invalid)?;
+            *email = valid_email(email).ok_or_else(|| invalid_field("contacts.email"))?;
         }
         if let Some(phone) = &mut self.phone {
-            *phone = single_line_text(phone, VENDOR_PHONE_MAX).ok_or_else(invalid)?;
+            *phone = single_line_text(phone, VENDOR_PHONE_MAX)
+                .ok_or_else(|| invalid_field("contacts.phone"))?;
             let number = phone.strip_prefix('+').unwrap_or(phone);
             if !number
                 .bytes()
                 .all(|b| b.is_ascii_digit() || b" ()-.".contains(&b))
                 || number.bytes().filter(u8::is_ascii_digit).count() < 3
             {
-                return Err(invalid());
+                return Err(invalid_field("contacts.phone"));
             }
         } else if self.email.is_none() {
-            return Err(invalid());
+            return Err(invalid_field("contacts.email"));
         }
         Ok(())
     }
@@ -250,20 +254,20 @@ pub(super) struct VendorRiskInput {
 impl VendorRiskInput {
     /// Refuses a score outside 1-5 and a level that disagrees with the scores sent with it.
     fn normalize(&self) -> Result<(), AppError> {
-        for (level, scores) in [
-            (self.inherent, self.inherent_scores),
-            (self.residual, self.residual_scores),
+        for (level, scores, field) in [
+            (self.inherent, self.inherent_scores, "risk.inherentScores"),
+            (self.residual, self.residual_scores, "risk.residualScores"),
         ] {
             if let Some(Some(scores)) = scores
                 && (!scores.valid() || level.is_some_and(|level| level != Some(scores.band())))
             {
-                return Err(invalid());
+                return Err(invalid_field(field));
             }
             if matches!(
                 (level, scores),
                 (Some(Some(_)), Some(None)) | (Some(None), Some(Some(_)))
             ) {
-                return Err(invalid());
+                return Err(invalid_field(field));
             }
         }
         Ok(())
@@ -302,21 +306,21 @@ pub(crate) struct VendorFields {
     pub(super) service: String,
     pub(super) owner_member_id: String,
     /// Leave out, like `processingRole` and `country`, while it is not known. An approved vendor needs all three.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "data_shared")]
     pub(super) data_shared: Option<DataShared>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "processing_role")]
     pub(super) processing_role: Option<ProcessingRole>,
     /// Country where the vendor processes data, up to 160 characters.
     #[serde(default)]
     pub(super) country: Option<String>,
     #[serde(default)]
     pub(super) contract_reference: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "contract_signed_on")]
     pub(super) contract_signed_on: Option<NaiveDate>,
     /// Data processing agreement reference.
     #[serde(default)]
     pub(super) dpa_reference: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "dpa_signed_on")]
     pub(super) dpa_signed_on: Option<NaiveDate>,
     /// The legal entity the organisation contracts with, up to 160 characters.
     #[serde(default)]
@@ -334,12 +338,29 @@ pub(crate) struct VendorFields {
     #[serde(default)]
     pub(super) subprocessors_url: Option<String>,
     /// Replace all contacts, at most one primary. Omit to preserve, send [] to clear.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "contacts",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[schema(max_items = 50)]
     pub(super) contacts: Option<Vec<VendorContactInput>>,
     /// Operator assessment, independent of the computed tier.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "risk",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub(super) risk: Option<VendorRiskInput>,
+}
+
+open_compliance_core::named_fields! {
+    data_shared: Option<DataShared> = "dataShared",
+    processing_role: Option<ProcessingRole> = "processingRole",
+    contract_signed_on: Option<NaiveDate> = "contractSignedOn",
+    dpa_signed_on: Option<NaiveDate> = "dpaSignedOn",
+    contacts: Option<Vec<VendorContactInput>> = "contacts",
+    risk: Option<VendorRiskInput> = "risk",
 }
 
 impl VendorFields {
@@ -351,40 +372,60 @@ impl VendorFields {
             if contacts.len() > VENDOR_CONTACTS_MAX
                 || contacts.iter().filter(|c| c.primary).count() > 1
             {
-                return Err(invalid());
+                return Err(invalid_field("contacts"));
             }
             for contact in contacts {
                 contact.normalize()?;
             }
         }
-        self.name = text(&self.name, TITLE_MAX)?;
-        self.service = text(&self.service, TEXT_MAX)?;
-        self.country = optional_text(self.country.as_deref(), TITLE_MAX)?;
-        self.contract_reference = optional_text(self.contract_reference.as_deref(), TITLE_MAX)?;
-        self.dpa_reference = optional_text(self.dpa_reference.as_deref(), TITLE_MAX)?;
-        self.legal_entity = optional_text(self.legal_entity.as_deref(), TITLE_MAX)?;
-        for link in [
-            &mut self.website,
-            &mut self.trust_page_url,
-            &mut self.security_page_url,
-            &mut self.dpa_url,
-            &mut self.subprocessors_url,
+        self.name = text(&self.name, TITLE_MAX).in_field("name")?;
+        self.service = text(&self.service, TEXT_MAX).in_field("service")?;
+        self.country = optional_text(self.country.as_deref(), TITLE_MAX).in_field("country")?;
+        self.contract_reference = optional_text(self.contract_reference.as_deref(), TITLE_MAX)
+            .in_field("contractReference")?;
+        self.dpa_reference =
+            optional_text(self.dpa_reference.as_deref(), TITLE_MAX).in_field("dpaReference")?;
+        self.legal_entity =
+            optional_text(self.legal_entity.as_deref(), TITLE_MAX).in_field("legalEntity")?;
+        for (link, field) in [
+            (&mut self.website, "website"),
+            (&mut self.trust_page_url, "trustPageUrl"),
+            (&mut self.security_page_url, "securityPageUrl"),
+            (&mut self.dpa_url, "dpaUrl"),
+            (&mut self.subprocessors_url, "subprocessorsUrl"),
         ] {
-            *link = optional_text(link.as_deref(), TEXT_MAX)?;
+            *link = optional_text(link.as_deref(), TEXT_MAX).in_field(field)?;
             if link
                 .as_deref()
                 .is_some_and(|url| !catalog::is_https_link(url))
             {
-                return Err(invalid());
+                return Err(invalid_field(field));
             }
         }
-        if !valid_id(&self.owner_member_id)
-            || self.contract_reference.is_some() != self.contract_signed_on.is_some()
-            || self.dpa_reference.is_some() != self.dpa_signed_on.is_some()
-            || !valid_date(self.contract_signed_on)
-            || !valid_date(self.dpa_signed_on)
-        {
-            return Err(invalid());
+        if !valid_id(&self.owner_member_id) {
+            return Err(invalid_field("ownerMemberId"));
+        }
+        // A reference and its date go together: the one left out is the one to correct.
+        for (reference, signed_on, reference_field, date_field) in [
+            (
+                &self.contract_reference,
+                self.contract_signed_on,
+                "contractReference",
+                "contractSignedOn",
+            ),
+            (
+                &self.dpa_reference,
+                self.dpa_signed_on,
+                "dpaReference",
+                "dpaSignedOn",
+            ),
+        ] {
+            if reference.is_none() && signed_on.is_some() {
+                return Err(invalid_field(reference_field));
+            }
+            if reference.is_some() != signed_on.is_some() || !valid_date(signed_on) {
+                return Err(invalid_field(date_field));
+            }
         }
         Ok(())
     }
@@ -605,7 +646,7 @@ pub(super) fn optional_catalog_vendor_id(value: Option<&str>) -> Result<Option<S
     };
     let normalized = trimmed.to_ascii_lowercase();
     if !catalog::valid_slug(&normalized) {
-        return Err(invalid());
+        return Err(invalid_field("catalogVendorId"));
     }
     Ok(Some(normalized))
 }

@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -353,38 +354,51 @@ impl CreateProgramRisk {
         if self.member_id != member.member_id {
             return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
-        if !valid_id(&self.request_id)
-            || !valid_id(&self.owner_member_id)
-            || self.scope_entry_ids.len() > PAGE_SIZE
-            || self.annex_a_codes.len() > super::iso27001_soa::annex_a_controls().len()
-        {
+        if !valid_id(&self.request_id) {
             return Err(invalid());
         }
-        self.title = text(&self.title, limits::TITLE_MAX)?;
+        if !valid_id(&self.owner_member_id) {
+            return Err(invalid_field("ownerMemberId"));
+        }
+        if self.scope_entry_ids.len() > PAGE_SIZE {
+            return Err(invalid_field("scopeEntryIds"));
+        }
+        if self.annex_a_codes.len() > super::iso27001_soa::annex_a_controls().len() {
+            return Err(invalid_field("annexACodes"));
+        }
+        self.title = text(&self.title, limits::TITLE_MAX).in_field("title")?;
         if self.scenarios.len() > 10 {
-            return Err(invalid());
+            return Err(invalid_field("scenarios"));
         }
         for scenario in &mut self.scenarios {
-            scenario.threat = text(&scenario.threat, limits::TITLE_MAX)?;
-            scenario.vulnerability = text(&scenario.vulnerability, limits::TITLE_MAX)?;
-            scenario.asset = text(&scenario.asset, limits::TITLE_MAX)?;
+            scenario.threat =
+                text(&scenario.threat, limits::TITLE_MAX).in_field("scenarios.threat")?;
+            scenario.vulnerability = text(&scenario.vulnerability, limits::TITLE_MAX)
+                .in_field("scenarios.vulnerability")?;
+            scenario.asset =
+                text(&scenario.asset, limits::TITLE_MAX).in_field("scenarios.asset")?;
         }
-        self.risk_statement = text(&self.risk_statement, limits::TEXT_MAX)?;
-        settle_rating(&mut self.likelihood, &mut self.likelihood_score)?;
-        settle_rating(&mut self.impact, &mut self.impact_score)?;
+        self.risk_statement =
+            text(&self.risk_statement, limits::TEXT_MAX).in_field("riskStatement")?;
+        settle_rating(&mut self.likelihood, &mut self.likelihood_score)
+            .in_field("likelihoodScore")?;
+        settle_rating(&mut self.impact, &mut self.impact_score).in_field("impactScore")?;
         settle_rating(
             &mut self.residual_likelihood,
             &mut self.residual_likelihood_score,
-        )?;
-        settle_rating(&mut self.residual_impact, &mut self.residual_impact_score)?;
+        )
+        .in_field("residualLikelihoodScore")?;
+        settle_rating(&mut self.residual_impact, &mut self.residual_impact_score)
+            .in_field("residualImpactScore")?;
         if let Some(treatment) = &mut self.treatment {
-            treatment.rationale = text(&treatment.rationale, limits::TEXT_MAX)?;
+            treatment.rationale =
+                text(&treatment.rationale, limits::TEXT_MAX).in_field("treatment.rationale")?;
         }
         let mut codes: Vec<String> = Vec::with_capacity(self.annex_a_codes.len());
         for raw in &self.annex_a_codes {
             let trimmed = raw.trim();
             if !super::iso27001_soa::is_valid_annex_a_code(trimmed) {
-                return Err(invalid());
+                return Err(invalid_field("annexACodes"));
             }
             codes.push(trimmed.to_owned());
         }
@@ -395,7 +409,8 @@ impl CreateProgramRisk {
             .scope_entry_ids
             .iter()
             .map(|id| positive_id(id))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()
+            .in_field("scopeEntryIds")?;
         ids.sort_unstable();
         ids.dedup();
         Ok(ids)
@@ -1101,7 +1116,7 @@ pub async fn create(
     payload: Result<Json<CreateProgramRisk>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ProgramRiskResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     let scope_ids = input.normalize(&member)?;
     let existing = by_request(&mut tx, &member, &input.request_id).await?;
     let (status, mut risk) = if let Some(existing) = existing {
