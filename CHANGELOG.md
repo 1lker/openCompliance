@@ -7,20 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
-  least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
-  **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
-  controls when a database or a key does not meet them
-  ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).
-- Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
-  permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
-  account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
-  Entra ID can lose readiness on those controls when it has no people list, or when an account is open and the grace days
-  are not set. Under **People**, **Offboarding**, every recorded departure gets the new system after its first run, also
-  one that was finished: it is late when the deadline has passed by then, and overdue while the account is open or not
-  judged. An old departure that read **Nothing to check** changes the same way
-  ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
-  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -550,10 +536,24 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   lacks evidence, and rise when it passes. Texts, mappings and revisions of controls do not change, nor do earlier days in
   Trends and audits whose period has ended. Migration `0662_shipped_starter_control_tests`.
 - Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
-  about, one button, and for failed checks and the digest a list with the source or the due date. The end says why it
+  about, one button, and for failed checks and the digest a list with the connection or the due date. The end says why it
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
   email, so nothing is loaded from a server, and the plain text for other mail programs stays
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
+- Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
+  least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
+  **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
+  controls when a database or a key does not meet them
+  ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).
+- Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
+  permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
+  account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
+  Entra ID can lose readiness on those controls when it has no people list, or when an account is open and the grace days
+  are not set. Under **People**, **Offboarding**, every recorded departure gets the new system after its first run, also
+  one that was finished: it is late when the deadline has passed by then, and overdue while the account is open or not
+  judged. An old departure that read **Nothing to check** changes the same way
+  ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
 
 ## 0.3.1 (2026-12-24)
 
