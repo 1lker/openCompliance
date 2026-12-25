@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Small faults in forms and dialogs: email sending no longer sends a password whose field is hidden, nor asks to discard
+  changes nobody made. A document whose file was deleted can no longer be chosen for a review, a control or a request, and
+  the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
+  own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
+  a repository.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
