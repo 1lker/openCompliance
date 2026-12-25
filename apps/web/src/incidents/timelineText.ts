@@ -64,6 +64,9 @@ const SENTENCES: readonly [RegExp, (parts: string[]) => string][] = [
   [/^Incident closed with closing review and (\d+) follow-up items?\.$/, ([count]) =>
     translate("timelineText.closedWithItems", { count: Number(count), total: formatCount(Number(count)) })],
   [/^Follow-up item completed$/, () => translate("timelineText.followUpCompleted")],
+  [/^Owner changed$/, () => translate("ownerChanged")],
+  [/^The previous owner handed it over\.$/, () => translate("timelineText.ownerHandedOver")],
+  [/^Someone other than the previous owner changed it\.$/, () => translate("timelineText.ownerChangedByOther")],
   [/^Exercise record added$/, () => translate("timelineText.exerciseAdded")],
   [/^Exercise record updated$/, () => translate("timelineText.exerciseUpdated")],
   [/^Exercise approved$/, () => translate("timelineText.exerciseApproved")],

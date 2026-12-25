@@ -47,6 +47,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
   `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
 - The summary of an audit package names each risk's treatment. The column was always empty.
+- The plan of a new audit engagement ends its follow-ups on the last day of the audit team's access. They used to start
+  after it, when the auditor could no longer resolve them. Access that ends before the audited period does leaves no such
+  day, so set those dates by hand. A plan whose dates were saved keeps them.
+- **Leavers** says **Nothing tracked** where no system or item applies to somebody, in place of **Nothing to check**, and
+  the side panel names the accounts still to check, as the person's own page does.
+- Suggested evidence that a control does not have reads **Not added** instead of **Missing**, since the control does not
+  require it. **Select all active people** leaves out external auditors and testers. Inviting somebody as an
+  administrator alone says that they cannot open controls, policies or audits.
 - In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
@@ -116,12 +124,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
   own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
   a repository.
+- When the directory (SCIM) gives an administrator another email address, the old and the new address both get an email
+  about it. Adding a password to an account that already signs in with a passkey, or removing a passkey, asks to sign
+  in again first when the last sign-in is more than ten minutes old ([Sign-in and access](docs/sign-in-and-access.md)).
 - While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
   the approved exception that is still in force.
 - An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
   after it was refused. The page of the check showed only the renewal.
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
+- A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
+  complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
+  settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser
+  ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -135,6 +150,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
+- Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
+  a corrective action when it was reported done, or reported it, cannot record its effectiveness review, also after
+  handing it over. The form says so at once and how two people get on: its owner reports the action done, and the other
+  one reviews it. The timeline of an incident or exercise says who changed its owner. **Activity** says who copied somebody's personal link
+  to acknowledge a policy, and who changed the deadline for removing leavers' access, from how many days to how many.
+  Migration `0699_personal_link_and_access_deadline_activity` ([Changes](docs/changes.md#record-a-change),
+  [People](docs/people.md)).
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
 - After **Disconnect**, Azure DevOps, Bitbucket Cloud, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas and Render ask for
@@ -166,6 +188,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Fixed: a linked test result could count twice.** A failed result linked to a control stayed counted beside the
+  newer result of the same test on the same resource, so one resource read as two failed checks. A linked result now
+  counts with the latest one of its test on that resource. A later pass replaces a linked failure only when it proves
+  it fixed. Counts of failed checks can go down after the update, and a control whose linked failure was fixed since
+  no longer reads failed. A failure that was proven fixed does not come back: once the pass is too old to count, the
+  control lacks evidence instead. A run that found the test not applicable no longer hides a later failure either: a
+  linked pass that failed since reads failed until a run passes. Trends reads past days the same way, so earlier days
+  can change after the update too. Closed audit periods, signed statements and results imported from Prowler keep what
+  was linked.
+- **Fixed: a pass no longer closes a failure it did not test again.** In AWS, a task was verified as fixed although the
+  server that had failed was only stopped, although monitoring was still off in a Region where no server runs any more, or
+  although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
+  passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
+  `0700_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
 - Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
   page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
@@ -181,20 +217,35 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 - **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
-  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
+  requirements without one, and why. Accept or dismiss them one by one or together, and Activity lists each decision
+  (#2609). Migration `0698_control_suggestion_activity`.
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Vendors > DORA register**, where DORA is one of your active frameworks: the facts about ICT contracts that Article 28(3)
+  asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
+  still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
+  package. Migration `0696_dora_register`
+  ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 - **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
   before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
-  remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
-  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
-  for security log groups names prefixes that match no log group in an account; its result stays the same.
+  remove it on the test's Settings page. The states and statuses that mean "approved" are looked up too, so a ticket that
+  fails because of a misspelled one says which. A ticket that fails still fails the test, without a complete list. Names
+  now match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings
+  spell them. GitHub's test for security issues does the same for its label. The AWS test for security log groups names
+  prefixes that match no log group in an account; its result stays the same.
 - A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
   or signs at its end, one short piece typed over and over, or little more than the member's own email, the
   workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
   Passwords members already have keep working.
+- Five new AWS tests: KMS keys rotate automatically, every VPC in use has a working flow log, certificates in use are not
+  about to expire (30 days unless you change it), and CloudFront distributions require HTTPS and have a web application
+  firewall. They run with the next run of a connected AWS account and may fail there. The AWS managed `SecurityAudit`
+  policy already covers what they read; a narrower role needs `kms:GetKeyRotationStatus`, `ec2:DescribeVpcs`,
+  `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
+  **Assets**, where one that needs no firewall can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
 
 ## 0.4.0 (2026-12-25)
 

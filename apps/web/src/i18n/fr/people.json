@@ -479,6 +479,7 @@
     "saveDeadline": "Enregistrer la date limite",
     "daysAfterTheEndDate": "Jours après la date de fin",
     "zeroDaysHint": "Indiquez 0 pour exiger le retrait avant la fin du jour du départ. La plupart des politiques d’accès prévoient 1 jour.",
+    "deadlineEffect": "Le nouveau délai s’applique aussi aux départs précédents.",
     "addASystem": "Ajouter un système",
     "checklistItemAdded": "Élément ajouté à la liste de contrôle.",
     "systemAdded": "Système ajouté.",
@@ -1172,14 +1173,14 @@
       "late": "Retrait tardif",
       "open": "En attente",
       "overdue": "En retard",
-      "nothing_to_check": "Rien à vérifier"
+      "nothing_to_check": "Rien de suivi"
     },
     "offboarding_checklist": {
       "on_time": "Dans les délais",
       "late": "Terminé en retard",
       "open": "En attente",
       "overdue": "En retard",
-      "nothing_to_check": "Rien à vérifier"
+      "nothing_to_check": "Rien de suivi"
     },
     "new_hire": {
       "in_progress": "En cours",

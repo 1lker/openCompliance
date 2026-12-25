@@ -29,6 +29,7 @@ use super::{
         PublicAccessBlock, RecorderLastStatus, S3Bucket, Source, SsmAssociation, StandardStatus,
         Trail, TrailStatus,
     },
+    untested,
 };
 use crate::{
     connector_contract::{
@@ -40,16 +41,20 @@ use crate::{
 };
 
 mod account_security_contact;
+mod certificates;
+mod cloudfront;
 mod cloudtrail_log_protection;
 mod cloudwatch_log_group_protection;
 mod cloudwatch_server_logs;
-mod critical;
+pub(super) mod critical;
 mod ec2;
 mod essential_eight;
 mod essential_eight_backup;
+mod flow_logs;
 mod guardduty_runtime;
 mod iam;
 pub(super) mod identity_center;
+mod key_rotation;
 mod log_iam_guard;
 mod policy;
 pub(crate) mod policy_match;
@@ -670,6 +675,9 @@ pub(crate) struct Evaluation {
     /// Every resource a failed test failed on; `None` when any failure names no resource or any
     /// part could not be judged.
     pub(crate) failing_resources: Option<Vec<FailingResource>>,
+    /// What the test did not judge although it still exists, as failing resources are named or the
+    /// leading part of such names; never recorded as evidence.
+    pub(crate) passed_over: Vec<String>,
     /// What the account's reads say about its organization's Identity Center; only on the three
     /// Identity Center tests, and never recorded.
     pub(crate) organization: Option<identity_center::OrganizationView>,
@@ -735,6 +743,7 @@ impl Evaluation {
             judged: None,
             finding: None,
             failing_resources: None,
+            passed_over: Vec::new(),
         }
     }
 
@@ -778,6 +787,7 @@ impl Evaluation {
             judged: None,
             finding: None,
             failing_resources: None,
+            passed_over: Vec::new(),
         }
     }
 
@@ -1088,6 +1098,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
             },
         )),
         failing_resources: resources.filter(|_| outcome == Outcome::Failed && unread.is_empty()),
+        passed_over: Vec::new(),
         outcome,
         coverage,
         facts,
@@ -1158,6 +1169,7 @@ fn account_findings(
     Evaluation {
         finding: None,
         failing_resources: listed.resources().filter(|_| outcome == Outcome::Failed),
+        passed_over: Vec::new(),
         outcome,
         coverage,
         facts: vec![Fact {
@@ -1562,6 +1574,7 @@ pub(crate) fn password_policy(
                 judged: None,
                 finding: None,
                 failing_resources: None,
+                passed_over: Vec::new(),
             };
         }
     }
@@ -1905,8 +1918,8 @@ async fn test_by(deadline: Instant, test: impl Future<Output = Evaluation>) -> E
 /// Runs every test by the deadline and returns each with its rule (in [`rules::ALL`] order)
 /// alongside the single `finished_at` timestamp minted after all provider reads complete so
 /// time-sensitive evaluations and offline replay judges observe the exact same UTC instant.
-/// The credential report is requested first and read last, so IAM generates it while the
-/// other tests read.
+/// The credential report is requested first and read near the end, so IAM generates it while
+/// the other tests read.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_all<S: Source>(
     source: &S,
@@ -2152,12 +2165,28 @@ pub(crate) async fn run_all<S: Source>(
     let msk_public = critical::msk_not_public(source, regions, deadline).await;
     let sagemaker_direct_internet =
         critical::sagemaker_notebook_no_direct_internet(source, regions, deadline).await;
+    // Read beside the credential report: an account with many keys must not use up the time the
+    // report needs, nor a slow report the time of these reads.
+    let (report, (key_rotation, flow_logs, certificates, distributions)) =
+        tokio::join!(report_when_ready(source, requested, deadline), async {
+            (
+                key_rotation::enabled(source, regions, deadline).await,
+                flow_logs::enabled(source, regions, deadline).await,
+                certificates::read(source, regions, deadline).await,
+                cloudfront::read(source, deadline).await,
+            )
+        });
     let iam = IamFacts {
-        report: report_when_ready(source, requested, deadline).await,
+        report,
         summary,
         authorization,
     };
     let finished_at = source.utc_now().max(started_at);
+    let certificates_valid = certificates::not_expiring(
+        &certificates,
+        &essential_eight.certificate_expiry,
+        finished_at,
+    );
     let access_keys = iam::access_keys_rotated(&iam, &essential_eight.access_key_age, finished_at);
     let cw_log_group_protection_eval =
         cloudwatch_log_group_protection::cloudwatch_log_group_protection(
@@ -2380,8 +2409,20 @@ pub(crate) async fn run_all<S: Source>(
         ),
         (rules::RDS_BACKUPS, rds_backups),
         (rules::ACCESS_KEYS_ROTATED, access_keys),
+        (rules::KMS_KEY_ROTATION, key_rotation),
+        (rules::VPC_FLOW_LOGS, flow_logs),
+        (rules::ACM_CERTIFICATES, certificates_valid),
+        (
+            rules::CLOUDFRONT_HTTPS,
+            cloudfront::https_only(&distributions),
+        ),
+        (
+            rules::CLOUDFRONT_WAF,
+            cloudfront::waf_enabled(&distributions),
+        ),
     ];
     source.left_out().describe(&mut evaluations);
+    untested::note(&ec2_instances, &mut evaluations);
     (evaluations, finished_at)
 }
 

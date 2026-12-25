@@ -5426,6 +5426,9 @@
         "aws-redshift-encrypted-at-rest@1",
         "aws-dax-encryption@1",
         "aws-backup-recovery-points-encrypted@1",
+        "aws-kms-key-rotation-enabled@1",
+        "aws-acm-certificates-not-expiring@1",
+        "aws-cloudfront-https-only@1",
         "rippling.device-disk-encryption@2",
         "google-cloud.kms-key-not-public@1",
         "azure-sql-tde-enabled@1",
@@ -6455,6 +6458,7 @@
         "aws-cloudwatch-log-group-protection@1",
         "google-cloud.logging-bucket-and-sink-immutability@1",
         "aws-cloudwatch-server-log-forwarding-and-alerts@1",
+        "aws-vpc-flow-logs-enabled@1",
         "google-cloud.logging-sinks-and-alerts@1",
         "azure-monitor-dcr-windows-event-logging@1",
         "azure-monitor-server-log-collection-and-alerts@1",
@@ -6879,7 +6883,8 @@
         "aws-emr-block-public-access@1",
         "aws-opensearch-in-vpc@1",
         "aws-msk-not-public@1",
-        "aws-sagemaker-notebook-no-direct-internet@1"
+        "aws-sagemaker-notebook-no-direct-internet@1",
+        "aws-cloudfront-https-only@1"
       ],
       "mappings": [
         {
@@ -12735,6 +12740,7 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "aws-cloudfront-waf-enabled@1",
         "cloudflare-waf-managed-rules-enabled@2",
         "vercel-waf-enabled@2",
         "digitalocean-app-platform-tls-and-threat-control@1"
@@ -12861,7 +12867,8 @@
         "digitalocean-certificates-valid-and-not-expiring@1",
         "hetzner.certificates-valid@1",
         "netlify-site-tls-certificate-valid@1",
-        "vercel-tls-certificates-valid@1"
+        "vercel-tls-certificates-valid@1",
+        "aws-acm-certificates-not-expiring@1"
       ],
       "mappings": [
         {
