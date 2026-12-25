@@ -331,7 +331,8 @@ export default function MigrationReportView({
               return items.length > 0 && (
                 // On one page of several the group's rows are only part of it, so its count is the import's own.
                 <RowSection key={group.key} label={t(group.label)} count={summary.counts[group.key]}>
-                  <FindingsTable items={items} ariaLabel={t(group.label)} showCategory isBusy={vm.loadingUnresolved} />
+                  {/* A group of one category has it as its heading, so its rows do not repeat it. */}
+                  <FindingsTable items={items} ariaLabel={t(group.label)} showCategory={group.categories.length > 1} isBusy={vm.loadingUnresolved} />
                 </RowSection>
               );
             })}
