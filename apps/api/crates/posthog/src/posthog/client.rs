@@ -4,6 +4,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::Utc;
 use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_core::validation::hides_or_reorders;
 const BACKOFF_DOUBLINGS: u32 = 2;
 use reqwest::{
     Client, StatusCode,
@@ -357,26 +358,13 @@ fn settings(
 /// within the 256 characters a failing resource's name may have.
 const NAME_MAX: usize = 200;
 
-/// Characters that change how text around them reads without showing themselves: zero-width
-/// characters, bidirectional embeddings, overrides and isolates, and the byte-order mark.
-fn hides_or_reorders(c: char) -> bool {
-    matches!(
-        c,
-        '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-    )
-}
-
 /// A name PostHog reported, when it is one people can read.
 fn readable(value: &Value) -> Option<&str> {
     value
         .as_str()
         .map(str::trim)
         .filter(|name| !name.is_empty() && name.chars().count() <= NAME_MAX)
-        .filter(|name| !name.chars().any(|c| c.is_control() || hides_or_reorders(c)))
+        .filter(|name| !name.chars().any(char::is_control) && !hides_or_reorders(name))
 }
 
 /// "Project Web app": the resource under the name PostHog reports for it, else under its ID.
