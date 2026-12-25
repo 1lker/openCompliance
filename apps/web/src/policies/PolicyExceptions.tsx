@@ -15,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions, ContentStack, DividerRows, EmptyState, PageFailure, RecordPages, Region, TimelineEntry,
+  Actions, ContentStack, EmptyState, InlineFacts, PageFailure, RecordPages, Region, Timeline, TimelineEntry,
 } from "../ui/layout";
 import { DecisionFlags, DecisionGroup, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -61,9 +61,9 @@ export function usePolicyExceptions(
   );
 }
 
-/** Whether the exception waits for a decision or is in force. */
-export function isOpenException({ state }: PolicyException) {
-  return state === "pending" || state === "approved";
+/** Whether the exception waits for a decision or is in force. A retired policy leaves nothing to be exempt from. */
+export function isOpenException({ state }: PolicyException, { retiredAt }: Pick<Policy, "retiredAt">) {
+  return retiredAt === null && (state === "pending" || state === "approved");
 }
 
 function PersonOn({ i18nKey, person, date }: { i18nKey: string; person: PersonRecord; date: string }) {
@@ -75,10 +75,15 @@ function PersonOn({ i18nKey, person, date }: { i18nKey: string; person: PersonRe
 
 /** Where an exception stands for its reader: it waits, it is in force, or it is over. */
 const GROUPS = [
-  { key: "waiting", title: "policyExceptions.waitingGroup", holds: ({ state }: PolicyException) => state === "pending" },
-  { key: "inForce", title: "policyExceptions.inForceGroup", holds: ({ state }: PolicyException) => state === "approved" },
-  { key: "ended", title: "policyExceptions.endedGroup", holds: (exception: PolicyException) => !isOpenException(exception) },
+  { key: "waiting", title: "policyExceptions.waitingGroup" },
+  { key: "inForce", title: "policyExceptions.inForceGroup" },
+  { key: "ended", title: "policyExceptions.endedGroup" },
 ] as const;
+
+function groupOf(exception: PolicyException, policy: Policy): (typeof GROUPS)[number]["key"] {
+  if (!isOpenException(exception, policy)) return "ended";
+  return exception.state === "pending" ? "waiting" : "inForce";
+}
 
 /** The last thing somebody did about the exception, and when. */
 function LastStep({ exception }: { exception: PolicyException }) {
@@ -107,31 +112,33 @@ function warnings({ decision, decidableAs, subject }: PolicyException): string[]
   ];
 }
 
-/** The course of an exception: its proposal, the decision with its reason, and its early end. */
+/** The course of an exception, newest first: its early end, the decision with its reason, and its proposal. */
 function Course({ exception }: { exception: PolicyException }) {
   const { t } = useTranslation("policies-risks-checks");
   const { decision, end } = exception;
-  const by = (person: PersonRecord, at: string) => [
-    <MemberPerson key="who" person={person} inline />, <DateText key="at" value={at} withTime />,
-  ];
+  const isApproval = decision?.decision === "approved";
   return (
-    <DividerRows aria-label={t("policyExceptions.title")}>
-      <TimelineEntry title={t("policyExceptions.proposed")} isMetaInline meta={[
-        ...by(exception.proposedBy, exception.proposedAt),
-        t("policies.atRevision", { value: formatInlineCount(exception.policyRevision) }),
-        <Fragment key="until">{t("exceptions.requestedUntil")} <DateText value={exception.expiresOn} /></Fragment>,
-      ]} />
+    <Timeline aria-label={t("policyExceptions.title")}>
+      {end && (
+        <TimelineEntry icon="oc:withdrawn"
+          title={t(exception.state === "withdrawn" ? "policyExceptions.withdrawn" : "policyExceptions.ended")}
+          at={<DateText value={end.endedAt} withTime />} by={[<MemberPerson key="who" person={end.endedBy} inline />]} />
+      )}
       {decision && (
-        <TimelineEntry title={t(decision.decision === "approved" ? "policyExceptions.approved" : "policyExceptions.rejected")}
-          isMetaInline meta={by(decision.decidedBy, decision.decidedAt)}>
+        <TimelineEntry icon={isApproval ? "oc:approved" : "oc:withdrawn"} tone={isApproval ? "success" : "warning"}
+          title={t(isApproval ? "policyExceptions.approved" : "policyExceptions.rejected")}
+          at={<DateText value={decision.decidedAt} withTime />} by={[<MemberPerson key="who" person={decision.decidedBy} inline />]}>
           <WrittenText as="p">{decision.reason}</WrittenText>
         </TimelineEntry>
       )}
-      {end && (
-        <TimelineEntry title={t(exception.state === "withdrawn" ? "policyExceptions.withdrawn" : "policyExceptions.ended")}
-          isMetaInline meta={by(end.endedBy, end.endedAt)} />
-      )}
-    </DividerRows>
+      <TimelineEntry icon="oc:add" title={t("policyExceptions.proposed")}
+        at={<DateText value={exception.proposedAt} withTime />} by={[<MemberPerson key="who" person={exception.proposedBy} inline />]}>
+        <InlineFacts items={[
+          t("policies.atRevision", { value: formatInlineCount(exception.policyRevision) }),
+          <Fragment key="until">{t("exceptions.requestedUntil")} <DateText value={exception.expiresOn} /></Fragment>,
+        ]} />
+      </TimelineEntry>
+    </Timeline>
   );
 }
 
@@ -260,7 +267,8 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
   /** One exception. Where a row of its group has a decision to record, each keeps the room for the button. */
   function row(exception: PolicyException, hasDecision: boolean) {
     const { state, subject } = exception;
-    const dateLabel = state === "expired" ? null : expiryLabel(state);
+    const overByRetirement = retired && (state === "pending" || state === "approved");
+    const dateLabel = state === "expired" || overByRetirement ? null : expiryLabel(state);
     return (
       <DecisionRow
         key={exception.id}
@@ -274,6 +282,7 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
             {(state === "expired" || state === "lapsed") && (
               <ExceptionStateText state={state} expiresAt={exception.expiresOn} />
             )}
+            {overByRetirement && <DecisionValue>{t("policies.thisPolicyIsRetired")}</DecisionValue>}
             <DecisionValue><LastStep exception={exception} /></DecisionValue>
             <DecisionFlags reasons={warnings(exception)} />
           </>
@@ -308,8 +317,8 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
             {t("policyExceptions.none")}
           </EmptyState>
         )}
-        {exceptions && GROUPS.map(({ key, title, holds }) => {
-          const rows = exceptions.filter(holds);
+        {exceptions && GROUPS.map(({ key, title }) => {
+          const rows = exceptions.filter((exception) => groupOf(exception, policy) === key);
           return rows.length > 0 && (
             <DecisionGroup key={key} title={t(title)} count={records.pageNumber > 1 || records.hasNext ? undefined : rows.length}>
               {rows.map((exception) => row(exception, rows.some(mayDecide)))}
@@ -342,7 +351,7 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
           return (
             <ConfirmDialog isOpen
               title={pending ? t("exceptions.withdrawTitle") : t("policyExceptions.endTitle", { name: exception.subject.name })}
-              description={pending ? t("exceptions.withdrawHint") : t("policyExceptions.endHint")}
+              description={pending ? t("exceptions.withdrawHint") : t("policyExceptions.endHint", { name: exception.subject.name })}
               actionLabel={pending ? t("exceptions.withdraw") : t("policyExceptions.end")}
               actionVariant="destructive" isBusy={busy} error={error || undefined}
               onClose={() => { if (!busy) show(null); }} onConfirm={() => void submit({ kind: "end", exception })} />

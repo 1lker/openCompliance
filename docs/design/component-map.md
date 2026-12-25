@@ -56,7 +56,8 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | A part-to-whole picture | `SegmentedBar` (≤ 4 parts) | A pie, a ring on new screens |
 | Results or progress over time | `ResultColumns`, `ProgressTrend` with a `ChartTable` of the same figures | A chart library, a floating tooltip, a gap drawn as zero |
 | A single ratio | `ProgressBar` with `max`, or `StatTile progress` | A ring or donut |
-| History | `TimelineEntry` in `DividerRows` | A table of revisions |
+| History | `TimelineEntry` in `Timeline` | A table of revisions, `DividerRows` |
+| What a record says in words, several parts | `RecordTexts` | Labels stacked over paragraphs |
 | A date / age | `DateText`; `RelativeTime` only in lists read by recency | Raw ISO, a relative phrase standing alone |
 | A person | `Person`, `PersonFact` | A member ID |
 | A value people copy | `Identifier` (Details tabs, receipts), `MachineText` in rows | A `Code` chip in a list row |
@@ -222,7 +223,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `ResultColumns`, `ResultSpark`, `ProgressTrend`, `ProgressTrendGrid`, `ChartTable` | `ui/charts` | Recorded history by day, week or month: result columns, one progress line per framework on its own soft tile, a small picture for a row, and the figures as a table. The plot is a slider whose value is the step read above it. | trends | Empty slot for a gap. No chart library. |
 | `SeverityGrid`, `SeverityCell`, `SeverityLegend` | `ui/layout/SeverityGrid.tsx`, `ui/layout/SeverityCell.tsx` | The only severity tint: empty faintest, low gray, medium warning, high error; dark: empty outlined, medium/high at 40%; both axes named (`columnAxis`, lint); legend in words. | 1 · risk-register | No other severity colour. |
 | `RegisterOverview` | `ui/layout/RegisterOverview.tsx`, `register-overview.css` | What a register adds up to, above its rows: one or two `SegmentedBar` figures on one soft surface, and one button that unfolds the detail behind them. | risk register | One per page; the detail is folded until asked for, and the choice is remembered. |
-| `TimelineEntry` | `ui/layout/TimelineEntry.tsx` | In `DividerRows`, one rail with a node per entry; changes as label beside value, `old → new`. | 15 · 9 | No revision tables. |
+| `TimelineEntry` | `ui/layout/TimelineEntry.tsx` | In `Timeline`, one rail with a round mark per entry; changes as label beside value, `old → new`. | 15 · 9 | No revision tables. |
 | `Stepper`, `Step` (A) | `@astryxdesign/core/Stepper` | 3–6 steps of one or two words; horizontal only (lint); below 40rem `Step 2 of 4 · <name>`; two steps use a subtitle instead. | 6 · 5 | Never `SegmentedControl` for steps. |
 | `PhasePlan` | `ui/layout/PhasePlan.tsx` | A dated plan in phases: one row of bars over name, dates, `PhaseStatusText` and one waiting line from 46rem of its container, a list on one rail below; a phase in progress is filled as far as the server's day, a late one in the danger fill. | 1 · audit engagement | Never a `Stepper` for a dated plan; no tick box for done. |
 | `RelativeTime` | `ui/DateText.tsx` | Only in lists read by recency (Inbox, latest check, latest run): `8 min ago`, `3 h ago`, `2 d ago`, then the date; exact time as title. | 4 · home, inbox, test-catalog | `DateText` everywhere else. |

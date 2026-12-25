@@ -64,6 +64,7 @@ import { AwaitingAcknowledgements } from "./AwaitingAcknowledgements";
 import { inForceAcknowledgements, PolicyOutcome } from "./PolicyOutcome";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
+import { TRUST_CENTER_FACT } from "./trustCenterEffect";
 import {
   downloadPolicyRevision,
   hasNewerTemplate,
@@ -248,7 +249,7 @@ export default function PolicyRecord({
   const canSeeExceptions = reachesSection(access, "policyExceptions");
   const exceptions = usePolicyExceptions(access, policy.id, undefined, canSeeExceptions).page;
   // Open exceptions come first, so the count is whole unless they fill the page and go on.
-  const openExceptions = exceptions?.items.filter(isOpenException).length ?? 0;
+  const openExceptions = exceptions?.items.filter((exception) => isOpenException(exception, policy)).length ?? 0;
   const isCountWhole = !exceptions?.nextBefore || openExceptions < exceptions.items.length;
   const distributionRead = useLinkQuery(
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
@@ -487,7 +488,7 @@ export default function PolicyRecord({
             : reviewEvery ? [{ label: t("policies.reviewInterval"), value: reviewEvery }] : []),
           ...(policy.trustCenter && policy.inForceRevision !== null && !retired ? [{
             label: t("policies.trustCenter.name"),
-            value: t(`policies.trustCenter.${policy.trustCenter}`, { value: formatInlineCount(policy.inForceRevision) }),
+            value: t(TRUST_CENTER_FACT[policy.trustCenter], { value: formatInlineCount(policy.inForceRevision) }),
           }] : []),
           // The Revision tab's section title names the latest revision while it is open, so the fact would say it twice.
           ...(tab === "revision" && !historical ? [] : [

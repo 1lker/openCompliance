@@ -785,7 +785,7 @@
     "effectiveOn": "Effective <date/>",
     "supersededOn": "Superseded <date/>",
     "approvalBy": "Approved by <person/>",
-    "draftDetails": "Drafted by <person/> · <date/>",
+    "draftedBy": "Drafted by <person/>",
     "effectiveFromDate": "Effective from <date/>",
     "nextReviewDate": "Next review <date/>",
     "acknowledgedAt": "Acknowledged <date/>",
@@ -904,7 +904,10 @@
       "waiting": "Not on the page now: revision {{value}} waits to be published",
       "approveWaiting": "The Trust Center does not show this policy now. This revision also waits until someone publishes it.",
       "batchWaiting": "Not on the Trust Center until someone publishes the revision in force: {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Published, but the Trust Center is hidden",
+      "approveHidden": "The Trust Center is hidden now. Visitors see this text once it is in force and the Trust Center is visible.",
+      "batchHidden": "Becomes public once the Trust Center is visible: {{titles}}."
     }
   },
   "ack": {
@@ -2293,7 +2296,7 @@
     "withdrawInstead": "You cannot reject it alone. Whoever proposed it, or an administrator, can withdraw the proposal.",
     "end": "End exception",
     "endTitle": "End the exception for {{name}}?",
-    "endHint": "The policy applies again from now on. The exception stays on record, and you cannot undo this.",
+    "endHint": "This exception stops now, and the policy applies again unless another exception for {{name}} is in force. It stays on record, and you cannot undo this.",
     "endedToast": "Exception ended",
     "endFailed": "Could not end the exception. Try again.",
     "changed": "The exception or its policy changed in the meantime. Check the list and try again.",

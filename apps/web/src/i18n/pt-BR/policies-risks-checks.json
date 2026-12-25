@@ -822,7 +822,7 @@
     "effectiveOn": "Em vigor desde <date/>",
     "supersededOn": "Substituída em <date/>",
     "approvalBy": "Aprovação de <person/>",
-    "draftDetails": "Elaboração de <person/> · <date/>",
+    "draftedBy": "Elaboração de <person/>",
     "effectiveFromDate": "Em vigor desde <date/>",
     "nextReviewDate": "Próxima análise em <date/>",
     "acknowledgedAt": "Ciência confirmada em <date/>",
@@ -944,7 +944,10 @@
       "waiting": "Fora da página no momento: a revisão {{value}} aguarda publicação",
       "approveWaiting": "A Central de Confiança não mostra esta política no momento. Esta revisão também aguarda até que alguém a publique.",
       "batchWaiting": "Fora da Central de Confiança até que alguém publique a revisão em vigor: {{titles}}.",
-      "name": "Central de Confiança"
+      "name": "Central de Confiança",
+      "hidden": "Publicada, mas a Central de Confiança está oculta",
+      "approveHidden": "A Central de Confiança está oculta no momento. Os visitantes verão este texto quando ele estiver em vigor e a Central de Confiança estiver visível.",
+      "batchHidden": "Fica público quando a Central de Confiança estiver visível: {{titles}}."
     }
   },
   "ack": {
@@ -2393,7 +2396,7 @@
     "withdrawInstead": "Você não pode rejeitá-la sem outro aprovador. Quem a propôs ou um administrador pode retirar a proposta.",
     "end": "Encerrar exceção",
     "endTitle": "Encerrar a exceção para {{name}}?",
-    "endHint": "A política volta a valer a partir de agora. A exceção continua registrada e esta ação não pode ser desfeita.",
+    "endHint": "Esta exceção termina agora. A política volta a valer, a menos que outra exceção para {{name}} esteja em vigor. A exceção continua registrada e esta ação não pode ser desfeita.",
     "endedToast": "Exceção encerrada",
     "endFailed": "Não foi possível encerrar a exceção. Tente novamente.",
     "changed": "A exceção ou a política mudou nesse meio-tempo. Confira a lista e tente novamente.",

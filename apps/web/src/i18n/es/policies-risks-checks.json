@@ -822,7 +822,7 @@
     "effectiveOn": "En vigor el <date/>",
     "supersededOn": "Sustituida el <date/>",
     "approvalBy": "Aprobada por <person/>",
-    "draftDetails": "Redactada por <person/> · <date/>",
+    "draftedBy": "Redactada por <person/>",
     "effectiveFromDate": "En vigor desde el <date/>",
     "nextReviewDate": "Próxima revisión el <date/>",
     "acknowledgedAt": "Recepción confirmada el <date/>",
@@ -944,7 +944,10 @@
       "waiting": "Ahora no está en la página: la revisión {{value}} espera a que se publique",
       "approveWaiting": "El Centro de confianza no muestra ahora esta política. Esta revisión también esperará hasta que alguien la publique.",
       "batchWaiting": "No aparece en el Centro de confianza hasta que alguien publique la revisión en vigor: {{titles}}.",
-      "name": "Centro de confianza"
+      "name": "Centro de confianza",
+      "hidden": "Publicada, pero el Centro de confianza está oculto",
+      "approveHidden": "El Centro de confianza está oculto ahora. Los visitantes verán este texto cuando esté en vigor y el Centro de confianza sea visible.",
+      "batchHidden": "Será público cuando el Centro de confianza sea visible: {{titles}}."
     }
   },
   "ack": {
@@ -2393,7 +2396,7 @@
     "withdrawInstead": "No puede rechazarla sin otro aprobador. Quien la propuso o un administrador puede retirar la propuesta.",
     "end": "Terminar excepción",
     "endTitle": "¿Terminar la excepción para {{name}}?",
-    "endHint": "La política vuelve a aplicarse desde ahora. La excepción queda registrada y esta acción no se puede deshacer.",
+    "endHint": "Esta excepción termina ahora. La política vuelve a aplicarse, salvo que otra excepción para {{name}} esté en vigor. La excepción queda registrada y esta acción no se puede deshacer.",
     "endedToast": "Excepción terminada",
     "endFailed": "No se pudo terminar la excepción. Inténtelo de nuevo.",
     "changed": "La excepción o su política cambió entretanto. Revise la lista e inténtelo de nuevo.",

@@ -1,27 +1,34 @@
 import { Text } from "@astryxdesign/core/Text";
 import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
-import { DividerRows, InlineFacts, ListRow, Rows, TightStack, TimelineEntry } from "../ui/layout";
-import { Person, type PersonRecord } from "../ui/Person";
+import { InlineFacts, ListRow, Rows, TightStack, Timeline, TimelineEntry } from "../ui/layout";
+import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import type { AuditedPolicyException } from "./assurance";
 
-/** When an exception was proposed, approved and ended early, and by whom. */
+/** When an exception ended early, was approved and was proposed, and by whom, newest first. */
 function Course({ exception }: { exception: AuditedPolicyException }) {
   const { t } = useTranslation("audit-engagements");
-  const by = (person: PersonRecord, at: string) => [
-    <Person key="who" person={person} inline />, <DateText key="at" value={at} withTime />,
-  ];
+  const { end } = exception;
   return (
-    <DividerRows aria-label={t("policyExceptions.title")}>
-      <TimelineEntry title={t("policyExceptions.proposed")} isMetaInline meta={by(exception.proposedBy, exception.proposedAt)} />
-      <TimelineEntry title={t("policyExceptions.approved")} isMetaInline meta={by(exception.approvedBy, exception.approvedAt)}>
+    <Timeline aria-label={t("policyExceptions.title")}>
+      {end && (
+        <TimelineEntry icon="oc:withdrawn" title={t("policyExceptions.ended")}
+          at={<DateText value={end.endedAt} withTime />} by={[<Person key="who" person={end.endedBy} inline />]} />
+      )}
+      <TimelineEntry icon="oc:approved" tone="success" title={t("policyExceptions.approved")}
+        at={<DateText value={exception.approvedAt} withTime />} by={[<Person key="who" person={exception.approvedBy} inline />]}>
         {exception.approvalReason && <WrittenText as="p">{exception.approvalReason}</WrittenText>}
       </TimelineEntry>
-      {exception.end && (
-        <TimelineEntry title={t("policyExceptions.ended")} isMetaInline meta={by(exception.end.endedBy, exception.end.endedAt)} />
-      )}
-    </DividerRows>
+      <TimelineEntry icon="oc:add" title={t("policyExceptions.proposed")}
+        at={<DateText value={exception.proposedAt} withTime />} by={[<Person key="who" person={exception.proposedBy} inline />]}>
+        {end && (
+          <Text color="secondary">
+            <Trans ns="audit-engagements" i18nKey="policyExceptions.until" components={{ date: <DateText value={exception.expiresOn} /> }} />
+          </Text>
+        )}
+      </TimelineEntry>
+    </Timeline>
   );
 }
 

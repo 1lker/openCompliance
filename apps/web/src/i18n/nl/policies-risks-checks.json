@@ -785,7 +785,7 @@
     "effectiveOn": "Van kracht op <date/>",
     "supersededOn": "Vervangen op <date/>",
     "approvalBy": "Goedgekeurd door <person/>",
-    "draftDetails": "Opgesteld door <person/> · <date/>",
+    "draftedBy": "Opgesteld door <person/>",
     "effectiveFromDate": "Van kracht vanaf <date/>",
     "nextReviewDate": "Volgende beoordeling <date/>",
     "acknowledgedAt": "Bevestigd op <date/>",
@@ -904,7 +904,10 @@
       "waiting": "Nu niet op de pagina: versie {{value}} wacht op publicatie",
       "approveWaiting": "Het Trust Center toont dit beleidsdocument nu niet. Ook deze versie wacht tot iemand die publiceert.",
       "batchWaiting": "Niet in het Trust Center totdat iemand de versie die van kracht is publiceert: {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Gepubliceerd, maar het Trust Center is verborgen",
+      "approveHidden": "Het Trust Center is nu verborgen. Bezoekers zien deze tekst zodra die van kracht is en het Trust Center zichtbaar is.",
+      "batchHidden": "Wordt openbaar zodra het Trust Center zichtbaar is: {{titles}}."
     }
   },
   "ack": {
@@ -2293,7 +2296,7 @@
     "withdrawInstead": "Je kunt haar niet alleen afwijzen. Wie haar heeft voorgesteld of een beheerder kan het voorstel terugtrekken.",
     "end": "Uitzondering beëindigen",
     "endTitle": "Uitzondering voor {{name}} beëindigen?",
-    "endHint": "Het beleidsdocument geldt vanaf nu weer. De uitzondering blijft vastgelegd en je kunt dit niet ongedaan maken.",
+    "endHint": "Deze uitzondering stopt nu. Het beleidsdocument geldt weer, tenzij er een andere uitzondering voor {{name}} van kracht is. De uitzondering blijft vastgelegd en je kunt dit niet ongedaan maken.",
     "endedToast": "Uitzondering beëindigd",
     "endFailed": "Kon de uitzondering niet beëindigen. Probeer het opnieuw.",
     "changed": "De uitzondering of het beleidsdocument is intussen gewijzigd. Bekijk de lijst en probeer het opnieuw.",

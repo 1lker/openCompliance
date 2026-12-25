@@ -834,14 +834,21 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
     assert_eq!(status, StatusCode::OK, "{alone}");
     assert_eq!(alone["exception"]["decision"]["singleOperator"], true);
 
-    // Told once before the last day, over by itself after it.
+    // Told once before the last day unless the person has left, over by itself after it.
     use open_compliance_controls::control_register::policies::exceptions::ending::sweep;
     let mut told = Vec::new();
-    for (proposed, ends, state) in [
-        (0, 20, "approved"),
-        (-15, 5, "approved"),
-        (-25, -1, "expired"),
+    for (proposed, ends, state, active) in [
+        (0, 20, "approved", true),
+        (-15, 4, "approved", false),
+        (-15, 5, "approved", true),
+        (-25, -1, "expired", true),
     ] {
+        sqlx::query("UPDATE policy_directory_people SET active = $2 WHERE id = $1::bigint")
+            .bind(&person)
+            .bind(active)
+            .execute(pool)
+            .await
+            .unwrap();
         // What was recorded cannot be moved in time, so each stage is a copy with its own days.
         let copy: String = sqlx::query_scalar(
             "WITH copy AS (
@@ -883,7 +890,7 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
         .unwrap();
         told.push(events);
     }
-    assert_eq!(told, [0, 1, 1]);
+    assert_eq!(told, [0, 0, 1, 1]);
 
     // What was decided stays as it was.
     let changed = sqlx::query(

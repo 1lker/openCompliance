@@ -785,7 +785,7 @@
     "effectiveOn": "Gültig ab <date/>",
     "supersededOn": "Ersetzt am <date/>",
     "approvalBy": "Genehmigt von <person/>",
-    "draftDetails": "Entwurf von <person/> · <date/>",
+    "draftedBy": "Entwurf von <person/>",
     "effectiveFromDate": "Gültig ab <date/>",
     "nextReviewDate": "Nächste Überprüfung am <date/>",
     "acknowledgedAt": "Bestätigt am <date/>",
@@ -904,7 +904,10 @@
       "waiting": "Derzeit nicht auf der Seite: Version {{value}} wartet auf die Veröffentlichung",
       "approveWaiting": "Das Trust Center zeigt diese Richtlinie derzeit nicht. Auch diese Version wartet, bis jemand sie veröffentlicht.",
       "batchWaiting": "Nicht im Trust Center, bis jemand die geltende Version veröffentlicht: {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Veröffentlicht, aber das Trust Center ist ausgeblendet",
+      "approveHidden": "Das Trust Center ist derzeit ausgeblendet. Besucher sehen diesen Text, sobald er in Kraft und das Trust Center sichtbar ist.",
+      "batchHidden": "Wird öffentlich, sobald das Trust Center sichtbar ist: {{titles}}."
     }
   },
   "ack": {
@@ -2293,7 +2296,7 @@
     "withdrawInstead": "Sie können sie nicht allein ablehnen. Wer sie vorgeschlagen hat oder eine Administratorin oder ein Administrator kann den Vorschlag zurückziehen.",
     "end": "Ausnahme beenden",
     "endTitle": "Ausnahme für {{name}} beenden?",
-    "endHint": "Die Richtlinie gilt ab jetzt wieder. Die Ausnahme bleibt erfasst, und Sie können dies nicht rückgängig machen.",
+    "endHint": "Diese Ausnahme endet jetzt. Die Richtlinie gilt wieder, sofern keine andere Ausnahme für {{name}} in Kraft ist. Die Ausnahme bleibt erfasst, und Sie können dies nicht rückgängig machen.",
     "endedToast": "Ausnahme beendet",
     "endFailed": "Die Ausnahme konnte nicht beendet werden. Versuchen Sie es erneut.",
     "changed": "Die Ausnahme oder ihre Richtlinie hat sich inzwischen geändert. Prüfen Sie die Liste und versuchen Sie es erneut.",

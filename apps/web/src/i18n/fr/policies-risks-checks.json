@@ -787,7 +787,7 @@
     "effectiveOn": "En vigueur le <date/>",
     "supersededOn": "Remplacée le <date/>",
     "approvalBy": "Approuvée par <person/>",
-    "draftDetails": "Rédigée par <person/> · <date/>",
+    "draftedBy": "Rédigée par <person/>",
     "effectiveFromDate": "En vigueur à partir du <date/>",
     "nextReviewDate": "Prochain examen le <date/>",
     "acknowledgedAt": "Lecture confirmée le <date/>",
@@ -944,7 +944,10 @@
       "waiting": "Absente de la page pour le moment : la révision {{value}} attend d’être publiée",
       "approveWaiting": "Le Trust Center n’affiche pas cette politique pour le moment. Cette révision attendra aussi que quelqu’un la publie.",
       "batchWaiting": "Absentes du Trust Center jusqu’à ce que quelqu’un publie la révision en vigueur : {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Publiée, mais le Trust Center est masqué",
+      "approveHidden": "Le Trust Center est actuellement masqué. Les visiteurs verront ce texte dès qu’il sera en vigueur et que le Trust Center sera visible.",
+      "batchHidden": "Devient public dès que le Trust Center est visible : {{titles}}."
     }
   },
   "ack": {
@@ -2393,7 +2396,7 @@
     "withdrawInstead": "Vous ne pouvez pas la rejeter sans autre approbateur. La personne qui l’a proposée ou un administrateur peut retirer la proposition.",
     "end": "Mettre fin à la dérogation",
     "endTitle": "Mettre fin à la dérogation pour {{name}} ?",
-    "endHint": "La politique s’applique de nouveau dès maintenant. La dérogation reste enregistrée et cette action est irréversible.",
+    "endHint": "Cette dérogation prend fin maintenant. La politique s’applique de nouveau, sauf si une autre dérogation pour {{name}} est en vigueur. La dérogation reste enregistrée et cette action est irréversible.",
     "endedToast": "Dérogation interrompue",
     "endFailed": "Impossible de mettre fin à la dérogation. Réessayez.",
     "changed": "La dérogation ou sa politique a changé entre-temps. Vérifiez la liste et réessayez.",
