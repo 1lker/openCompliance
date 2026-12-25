@@ -20,7 +20,7 @@
     },
     "subprocessors": {
       "title": "Weitere Auftragsverarbeiter",
-      "add": "Weiteren Auftragsverarbeiter hinzufügen",
+      "add": "Weiteren Verarbeiter hinzufügen",
       "edit": "Weiteren Auftragsverarbeiter bearbeiten",
       "empty": "Keine weiteren Auftragsverarbeiter aufgeführt",
       "hint": "Führen Sie die Unternehmen auf, die Daten für diesen Anbieter verarbeiten, und wo sie tätig sind.",
@@ -302,7 +302,7 @@
   "noneRecorded": "Keine erfasst",
   "catalogReference": "Katalogverweis",
   "notAnswered": "Nicht beantwortet",
-  "linkedBelow": "Unten verlinkt",
+  "openAgreement": "Vertrag öffnen",
   "previousReason": ". Früherer Grund für das Fehlen:",
   "noAgreementRecorded": "Keine Vereinbarung erfasst",
   "notRecorded": "Nicht erfasst",

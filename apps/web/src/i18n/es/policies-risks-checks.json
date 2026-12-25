@@ -2367,7 +2367,8 @@
       "notNamed_other": "No nombra otros {{value}} recursos que fallaron, así que no acepta todo el resultado.",
       "other": "Otra excepción acepta el resultado fallido hasta el {{date}}.",
       "onlyNamed": "Cualquier otro fallo sigue contando.",
-      "passedEnds": "La prueba se superó después, y un fallo posterior no queda cubierto."
+      "passedEnds": "La prueba se superó después, y un fallo posterior no queda cubierto.",
+      "runIncomplete": "La ejecución no leyó todo, así que la excepción no acepta todo el resultado."
     }
   },
   "status": {

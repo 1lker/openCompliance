@@ -29578,6 +29578,12 @@ export interface components {
              *     with it.
              */
             maximumMonths?: number | null;
+            /**
+             * @description Whether what `exception` names covers everything this run failed on. False when a failing
+             *     resource is not named, and also when the run did not read everything, because named
+             *     resources never accept incomplete evidence. Null without an exception.
+             */
+            namesEveryFailure: boolean | null;
             partlyAccepted: components["schemas"]["PartlyAccepted"] | null;
             /**
              * @description The exception, proposed on another run of the check's rule and target, that a proposal or
@@ -29884,6 +29890,8 @@ export interface components {
             recurrences?: components["schemas"]["FindingRecurrence"][];
             reportFileLimits: components["schemas"]["DocumentLimits"] | null;
             reports: components["schemas"]["Report"][];
+            /** @description Whether the finding waits for its tester's retest: it is not resolved and its verified fix stands. */
+            waitsForRetest: boolean;
         };
         FindingInput: {
             description?: string | null;
