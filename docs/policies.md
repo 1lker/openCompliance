@@ -6,6 +6,18 @@ In **Policies**, choose **New policy**. Start with a template or write the team'
 
 When a release changes a template, a policy started from an earlier version says that a newer one is available and shows the changes to compare. Nothing changes in the policy until you add the parts you want to a new draft revision.
 
+## Import policies you already have
+
+In **Policies**, open the menu beside **New policy** and choose **Import policies**. Each Markdown (`.md`), Word (`.docx`) or PDF file becomes a draft, titled by its first heading or else by its file name. A policy holds up to 16,000 characters; a longer file is not imported.
+
+A PDF only says where its letters stand, so headings, paragraphs, lists and tables are worked out from the size and place of the text. Compare the draft with the PDF before you submit it. Pictures, links, bold and italic text, page numbers, and headers and footers that repeat on the pages are left out. When you have the Word file, import that instead.
+
+Your browser reads the text of the PDF and sends only that text. The PDF itself is not kept with the policy. If you need it, add it under [evidence documents](evidence-documents.md). A PDF is imported whole or not at all. The app names each file it did not import and says why:
+
+- **Has pages without readable text, such as scans.** A page is a picture, or its letters have no readable meaning. Run text recognition (OCR) on the file, or import the Word file.
+- **Protected by a password.** Save a copy without the password.
+- **Could not be read.** The file is damaged, is a kind of form that keeps its text apart from its pages, or is written from right to left or from top to bottom.
+
 ## Keep a policy in two languages
 
 On the draft, choose **Add a second language**. Name the language of each text, write the second one and choose which text prevails if the two differ. Nothing is translated for you. Both texts are submitted, approved, signed and published together, as one revision. A policy already in force gets a second language through a new draft revision and its approval.

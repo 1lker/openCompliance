@@ -15,21 +15,24 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
 import { importPolicyFile, type PolicyRevision } from "./transport";
 
-/** The extensions the server reads: `.md` and `.markdown` as Markdown, `.docx` as Word. */
-const EXTENSIONS = [".md", ".markdown", ".docx"];
+/** The server reads `.md` and `.markdown` as Markdown and `.docx` as Word; the text of a `.pdf` is read here first. */
+const PDF = ".pdf";
+const EXTENSIONS = [".md", ".markdown", ".docx", PDF];
 
 /** Why a file did not become a draft. */
-export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "failed" | "unconfirmed";
+export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "no_text" | "locked" | "failed" | "unconfirmed";
 export type PolicyImportOutcome = {
   drafts: PolicyRevision[];
   failed: { name: string; reason: ImportFailure }[];
 };
 
 const FAILURE_LABELS: Record<ImportFailure, string> = {
-  get type() { return translate("policies.notAMarkdownOrWordFile"); },
+  get type() { return translate("policies.notAPolicyFile"); },
   get unreadable() { return translate("policies.couldNotBeRead"); },
   get too_large() { return translate("policies.tooLargeToImport"); },
   get empty() { return translate("policies.noTextToImport"); },
+  get no_text() { return translate("policies.pagesWithoutText"); },
+  get locked() { return translate("policies.passwordProtected"); },
   get failed() { return translate("policies.couldNotBeSaved"); },
   get unconfirmed() { return translate("policies.importNotConfirmed"); },
 };
@@ -70,8 +73,21 @@ function tooLarge(file: File): boolean {
   return 4 * Math.ceil(file.size / 3) > BODY_LIMIT_2M;
 }
 
+/** The file the server reads: a PDF's text as a Markdown file of the same name, and any other file as it is. */
+async function readable(file: File, signal: AbortSignal): Promise<File> {
+  if (!file.name.toLowerCase().endsWith(PDF)) return file;
+  const { pdfPolicyMarkdown } = await import("./pdfPolicy");
+  return new File([await pdfPolicyMarkdown(file, signal)], `${file.name.slice(0, -PDF.length)}.md`, { type: "text/markdown" });
+}
+
+/** Why a PDF's text was not read. The reader's own code may also fail to load, which says nothing about the file. */
+function pdfFailure(failure: unknown): ImportFailure {
+  const reason = failure instanceof Error && "reason" in failure ? failure.reason : null;
+  return reason === "locked" || reason === "no_text" || reason === "too_large" || reason === "unreadable" ? reason : "failed";
+}
+
 /**
- * Imports existing policies: each chosen Markdown or Word file becomes a new draft, titled by its first heading or
+ * Imports existing policies: each chosen Markdown, Word or PDF file becomes a new draft, titled by its first heading or
  * else by its file name. Files go one at a time, and a file that cannot be read is reported, never dropped.
  */
 export default function PolicyImportDialog({
@@ -99,9 +115,18 @@ export default function PolicyImportDialog({
     inflight.current = controller;
     setBusy(true);
     const outcome: PolicyImportOutcome = { drafts: [], failed: [] };
-    for (const file of files) {
+    for (const chosen of files) {
+      let file: File;
+      try {
+        file = await readable(chosen, controller.signal);
+      } catch (failure: unknown) {
+        if (controller.signal.aborted) return;
+        outcome.failed.push({ name: chosen.name, reason: pdfFailure(failure) });
+        continue;
+      }
+      if (controller.signal.aborted) return;
       if (tooLarge(file)) {
-        outcome.failed.push({ name: file.name, reason: "too_large" });
+        outcome.failed.push({ name: chosen.name, reason: "too_large" });
         continue;
       }
       try {
@@ -116,7 +141,7 @@ export default function PolicyImportDialog({
           onAccessChange(refused ? failure : undefined);
           return;
         }
-        outcome.failed.push({ name: file.name, reason: failureOf(file, failure) });
+        outcome.failed.push({ name: chosen.name, reason: failureOf(file, failure) });
       }
     }
     inflight.current = null;
@@ -137,7 +162,7 @@ export default function PolicyImportDialog({
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <FilesField
-        label={t("policies.markdownOrWordFiles")}
+        label={t("policies.policyFiles")}
         labelTooltip={t("policies.eachBecomesADraft")}
         accept={EXTENSIONS.join(",")}
         files={files}

@@ -2,7 +2,7 @@ import { GlobalWorkerOptions, getDocument, version, type PDFDocumentProxy } from
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
 /**
- * PDF.js, loaded only when a PDF is previewed (this module is imported lazily). It parses the file in its own worker
+ * PDF.js, loaded only when a PDF is previewed or its text is imported (this module is imported lazily). It parses the file in its own worker
  * and paints each page onto a canvas: the bytes never become a document of the app's origin, no script in the PDF
  * runs, and nothing loads from another origin. The fonts, character maps, image decoders and colour profiles PDF.js fetches by itself
  * are served from the app's own `/assets` (the `pdfjs-resources` plugin in `vite.config.ts` copies them there under
@@ -16,8 +16,11 @@ const RESOURCE_BASE = `/assets/pdfjs-${version}/`;
 
 export type { PDFDocumentProxy };
 
-/** Opens a PDF from bytes the caller keeps: PDF.js takes its own copy, since it hands the buffer to its worker. */
-export function openPdf(bytes: ArrayBuffer): { promise: Promise<PDFDocumentProxy>; destroy: () => Promise<void> } {
+/**
+ * Opens a PDF from bytes the caller keeps: PDF.js takes its own copy, since it hands the buffer to its worker. A page
+ * that is damaged in part shows what can be read of it, unless `isWhole` asks for all of it or an error.
+ */
+export function openPdf(bytes: ArrayBuffer, { isWhole = false } = {}): { promise: Promise<PDFDocumentProxy>; destroy: () => Promise<void> } {
   const task = getDocument({
     data: new Uint8Array(bytes.slice(0)),
     cMapUrl: `${RESOURCE_BASE}cmaps/`,
@@ -28,7 +31,7 @@ export function openPdf(bytes: ArrayBuffer): { promise: Promise<PDFDocumentProxy
     wasmUrl: `${RESOURCE_BASE}wasm/`,
     iccUrl: `${RESOURCE_BASE}iccs/`,
     enableXfa: false,
-    stopAtErrors: false,
+    stopAtErrors: isWhole,
   });
   return { promise: task.promise, destroy: () => task.destroy() };
 }
