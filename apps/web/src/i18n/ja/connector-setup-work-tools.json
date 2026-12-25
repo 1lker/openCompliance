@@ -14,7 +14,7 @@
     "save": "GitHub で読み取り専用の権限を確認し、Create GitHub App を選びます。ここに戻ったら「接続に保存」を選びます。",
     "install": "「アプリをインストール」を選びます。GitHubで組織または個人アカウントを選び、Only select repositoriesを選んで、Select repositoriesで対象のリポジトリを選択し、Installを選びます。",
     "connect": "GitHubからこのページに戻ります。インストールが1つなら自動的に接続されます。求められた場合は「インストール済み、接続する」を選びます。インストールが複数ある場合は「{{button}}」を選び、このワークスペースのインストールIDを入力します。",
-    "enterprise": "独自のアドレスを持つGitHub Enterpriseの場合は、ガイドに従ってそこでAppを手動で作成します。その後「{{button}}」を選び、App ID、インストールID、秘密鍵、GitHubのアドレスを入力します。"
+    "enterprise": "独自のアドレスを持つGitHub Enterpriseの場合は、ガイドに従ってそこでAppを手動で作成します。その後「{{button}}」を選び、App ID、インストールID、秘密鍵を入力し、「GitHub Enterprise」の中にGitHubのアドレスを入力します。"
   },
   "gitlab": {
     "plan": "GitLab.comのグループトークンとプロジェクトトークンには、PremiumまたはUltimateが必要です。トライアルではプロジェクトトークンを1つ作成でき、グループトークンは作成できません。GitLab.com Freeでは専用ユーザーを使います。アバター > Edit profile > Access > Personal access tokens > Generate token > Legacy tokenを選びます。Freeにはプロジェクトの承認ルールと承認設定がありません。",

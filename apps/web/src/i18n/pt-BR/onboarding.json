@@ -97,6 +97,26 @@
     "hrSystems": "RH",
     "deviceManagement": "Dispositivos"
   },
+  "start": {
+    "title": "Comece com rascunhos prontos",
+    "lede": "Selecionados com base nas suas respostas. Altere agora ou depois.",
+    "controls": "Controles",
+    "controlsDetail": "Adicionados juntos para seus referenciais, com você como responsável. Altere depois.",
+    "policies": "Políticas",
+    "policiesDetail": "Rascunhos com os dados da sua empresa. Nada é publicado.",
+    "risks": "Riscos",
+    "risksDetail": "Riscos comuns com avaliações sugeridas para você conferir.",
+    "vendors": "Fornecedores",
+    "vendorsDetail": "Das ferramentas escolhidas, adicionados como propostos.",
+    "selected": "Selecionados: {{selected}} de {{total}}",
+    "choose": "Escolher",
+    "showAll": "Mostrar tudo ({{total}})",
+    "without": "Começar sem rascunhos",
+    "loading": "Carregando os rascunhos…",
+    "failed": "Não foi possível carregar os rascunhos.",
+    "retry": "Tentar novamente",
+    "nothingLeft": "Tudo o que sugeriríamos já está no seu espaço de trabalho."
+  },
   "team": {
     "title": "Quem vai configurar tudo com você?",
     "lede": "Pessoas responsáveis por controles, políticas ou evidências. Você pode pular esta etapa e convidá-las depois.",
@@ -124,6 +144,8 @@
     "title": "Configuração de {{name}} concluída",
     "lede": "Três passos até a primeira evidência.",
     "next": "Próximas etapas",
+    "leftovers": "Ainda no seu espaço de trabalho, embora não estejam mais selecionados",
+    "leftoversDetail": "Uma tentativa anterior já os havia adicionado. Remova do registro o que não for necessário.",
     "connect": "Conectar {{name}}",
     "connectDetail": "Importa registros e executa as primeiras verificações.",
     "connectors": "Conectar a primeira ferramenta",
@@ -135,7 +157,13 @@
     "policies": "Começar com modelos de políticas",
     "policiesDetail": "As políticas previstas nos seus referenciais.",
     "policiesAction": "Abrir",
-    "open": "Abrir espaço de trabalho"
+    "open": "Abrir espaço de trabalho",
+    "risks": "Conferir seus riscos",
+    "risksDetail": "As avaliações são sugestões. Ajuste-as à sua empresa.",
+    "ownControls": "Conferir seus controles",
+    "ownControlsDetail": "Passe cada um para a pessoa que o executa.",
+    "drafts": "Concluir os rascunhos de políticas",
+    "draftsDetail": "Preencha o que falta e envie para aprovação."
   },
   "preview": {
     "caption": "Seu espaço de trabalho conforme você responde",
@@ -147,11 +175,13 @@
     "evidence": "Evidência",
     "connectors": "Conectores",
     "people": "Pessoas",
-    "controlsReady": "Controles iniciais disponíveis para adoção"
+    "controlsReady": "Controles iniciais disponíveis para adoção",
+    "program": "Seu programa"
   },
   "resume": {
     "title": "Concluir configuração",
-    "body": "Dados da empresa, referenciais, ferramentas e equipe em poucas etapas.",
+    "body": "Dados da empresa, referenciais, ferramentas, primeiros rascunhos e equipe em poucas etapas.",
+    "cutShort": "A configuração parou antes de adicionar tudo. Continue para adicionar o restante.",
     "start": "Iniciar configuração",
     "continue": "Continuar configuração",
     "hide": "Ocultar"

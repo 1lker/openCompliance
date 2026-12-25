@@ -419,19 +419,22 @@ impl Api<'_> {
         use SourceError::{InvalidResponse as invalid, PaginationGap as gap};
         let mut seen = BTreeSet::new();
         let mut owner = false;
+        // Another count means that a row may have been missed. The pages are read to their end all
+        // the same, so that a row which fails still counts, and the gap is reported then.
+        let mut changed = false;
         for _ in 0..500 {
             let page = self
                 .get(&format!("{path}?limit=100&offset={}", seen.len()))
                 .await?;
             let count = page["count"].as_u64().ok_or(gap)?;
-            if expected.replace(count).is_some_and(|v| v != count) {
-                return Err(gap);
-            }
+            changed |= expected.replace(count).is_some_and(|v| v != count);
             let rows = page["results"].as_array().ok_or(invalid)?;
+            let seen_before = seen.len();
             for row in rows {
                 let id = row["id"].as_str().and_then(super::uuid).ok_or(invalid)?;
                 if !seen.insert(id.clone()) {
-                    return Err(gap);
+                    changed = true;
+                    continue;
                 }
                 let (label, enabled) = if members {
                     let role = match row["level"].as_u64() {
@@ -464,15 +467,16 @@ impl Api<'_> {
                 facts.push(Fact { id, label, enabled });
             }
             match page.get("next") {
-                Some(Value::Null) if seen.len() as u64 == count => {
-                    return if members && !owner {
+                Some(Value::Null) => {
+                    return if changed || seen.len() as u64 != count {
+                        Err(gap)
+                    } else if members && !owner {
                         Err(invalid)
                     } else {
                         Ok(())
                     };
                 }
-                Some(Value::String(next))
-                    if !next.is_empty() && !rows.is_empty() && (seen.len() as u64) < count => {}
+                Some(Value::String(next)) if !next.is_empty() && seen.len() > seen_before => {}
                 _ => return Err(gap),
             }
         }

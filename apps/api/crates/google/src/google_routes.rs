@@ -1139,6 +1139,7 @@ async fn granted_accounts(
                 email: u.primary_email,
                 mfa: Some(u.enrolled),
                 last_activity: u.last_login_time.filter(|t| t.timestamp() > 0),
+                ..Default::default()
             })
             .collect(),
     )

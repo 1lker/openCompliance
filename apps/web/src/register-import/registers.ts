@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
-import { saveCsvTemplate } from "../shared/download";
+import { saveCsvRows } from "../shared/download";
 
 /** Look up the current language when a formatter or event handler runs. */
 export const translate = i18n.getFixedT(null, "register-import");
@@ -111,7 +111,7 @@ export function downloadTemplate(register: ImportRegister) {
   const example = columns.map(({ example: cell }) => (
     cell === undefined ? "" : typeof cell === "string" ? cell : translate(cell.key)
   ));
-  saveCsvTemplate([columns.map((column) => column.header), example], template);
+  saveCsvRows([columns.map((column) => column.header), example], template);
 }
 
 /** The file and the values that stand in where a row has none, as the preview and the import both send them. */

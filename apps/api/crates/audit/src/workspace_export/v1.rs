@@ -2551,7 +2551,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(starter_risk_adoptions, Export(Workspace),
         Export(Portable) => [workspace_id, id, library_version, owner_member_id,
-            recorded_by_member_id, request_id, recorded_at],
+            recorded_by_member_id, request_id, recorded_at, as_drafts],
         Never(Operational) => [request_digest],
     ),
     table!(supabase_check_schedules, Export(Workspace),
