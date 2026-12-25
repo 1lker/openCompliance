@@ -147351,6 +147351,7 @@
         "required": [
           "evidenceClass",
           "recordId",
+          "documentTitle",
           "blockers"
         ],
         "properties": {
@@ -147359,6 +147360,13 @@
             "items": {
               "$ref": "#/components/schemas/RetentionBlocker"
             }
+          },
+          "documentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the held document, or `null` when the record is no document or the member\nmay not open it."
           },
           "evidenceClass": {
             "$ref": "#/components/schemas/EvidenceRetentionClass"
@@ -173330,6 +173338,7 @@
           "id",
           "evidenceClass",
           "recordId",
+          "documentTitle",
           "title",
           "reason",
           "placedBy",
@@ -173339,6 +173348,13 @@
           "releaseReason"
         ],
         "properties": {
+          "documentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the held document, or `null` when the record is no document, its version\nis deleted or the reader may not open it."
+          },
           "evidenceClass": {
             "$ref": "#/components/schemas/EvidenceRetentionClass"
           },

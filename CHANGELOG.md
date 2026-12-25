@@ -153,6 +153,8 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
 **Everything that changed**
 
+- **Legal holds** and the erasure of a data subject request name the document beside its number, for whoever may open
+  that document.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library
