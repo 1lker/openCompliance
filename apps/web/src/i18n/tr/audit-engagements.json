@@ -1785,5 +1785,6 @@
   "keptControls": "Kontroller",
   "chooseWhoLeadsTheAuditTeam": "Denetim ekibine kimin liderlik edeceğini seçin.",
   "theEarlierLeadIsNotTakenOver": "Önceki baş denetçi aktarılmadı. Denetim ekibine kimin liderlik edeceğini seçin.",
-  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Yeni denetim ekibi bu taleplerin metnini olduğu gibi okur. Görmemesi gerekenleri çıkarın."
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Yeni denetim ekibi bu taleplerin metnini olduğu gibi okur. Görmemesi gerekenleri çıkarın.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Bir denetçi, seçilen bir kayıt veya önceki denetimin bir talebi artık kullanılamıyor. Önceki denetimi yeniden seçin."
 }

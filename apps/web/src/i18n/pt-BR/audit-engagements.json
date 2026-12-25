@@ -1850,5 +1850,6 @@
   "keptControls": "Controles",
   "chooseWhoLeadsTheAuditTeam": "Escolha quem lidera a equipe de auditoria.",
   "theEarlierLeadIsNotTakenOver": "O revisor líder anterior não é trazido. Escolha quem lidera a equipe de auditoria.",
-  "theNewAuditTeamReadsTheirTextsAsTheyStand": "A nova equipe de auditoria lê os textos como estão. Deixe de fora o que ela não deve ver."
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "A nova equipe de auditoria lê os textos como estão. Deixe de fora o que ela não deve ver.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Um revisor, um registro selecionado ou uma solicitação da auditoria anterior não está mais disponível. Escolha a auditoria anterior novamente."
 }

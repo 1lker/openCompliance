@@ -1785,5 +1785,6 @@
   "keptControls": "Maßnahmen",
   "chooseWhoLeadsTheAuditTeam": "Wählen Sie, wer das Auditteam leitet.",
   "theEarlierLeadIsNotTakenOver": "Der bisherige leitende Prüfer wird nicht übernommen. Wählen Sie, wer das Auditteam leitet.",
-  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Das neue Auditteam liest die Texte unverändert. Lassen Sie weg, was es nicht sehen soll."
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Das neue Auditteam liest die Texte unverändert. Lassen Sie weg, was es nicht sehen soll.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Ein Prüfer, ein ausgewählter Datensatz oder eine Anfrage des früheren Audits ist nicht mehr verfügbar. Wählen Sie das frühere Audit erneut aus."
 }

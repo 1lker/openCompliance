@@ -31,7 +31,7 @@ import { personName } from "../ui/personName";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
 import { CarriedRequestsSection } from "./CarriedRequestsSection";
-import { carriedValues, EMPTY_CARRIED_FORM, mergeCarried, readCarryOver, type CarriedForm } from "./carryOver";
+import { carriedValues, EMPTY_CARRIED_FORM, fillForm, handEdits, NO_HAND_EDITS, readCarryOver, takenCounts, type CarriedForm } from "./carryOver";
 import { AsOfDateContext, dayAfter, inScopeText, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import { EarlierEngagementPicker, type EarlierEngagement } from "./EarlierEngagementPicker";
 import CreateEngagementWindow from "./CreateEngagementWindow";
@@ -367,27 +367,36 @@ function CreateEngagementForm({
     else if (failure instanceof ControlScopeError) guardAccess();
   }, [guardAccess]);
 
-  // What the form holds now, for the moment a read ends, and what an earlier engagement last filled in.
+  // What the form holds now, for the moment a read ends, what it held after it was last filled in, and what the
+  // operator changed by hand since the drawer opened.
   const formNowRef = useRef<CarriedForm>(EMPTY_CARRIED_FORM);
   formNowRef.current = {
-    title, assurance, period: periodDates, leadMemberId, otherReviewerIds, restrictedExportClasses,
-    controls: pinned.controls, policies: pinned.policies, vendors: selectedVendors,
+    title, type: assurance.type, period: periodDates, firm: assurance.firm, pack: assurance.pack,
+    scopeEntry: assurance.scopeEntries, lead: leadMemberId, otherReviewers: otherReviewerIds,
+    exportRestrictions: restrictedExportClasses, control: pinned.controls, policy: pinned.policies, vendor: selectedVendors,
   };
-  const filledRef = useRef<CarriedForm>(EMPTY_CARRIED_FORM);
-  /** Fills in the fields the operator has not changed by hand, and answers which ones were kept. */
+  const shownRef = useRef<CarriedForm>(EMPTY_CARRIED_FORM);
+  const editsRef = useRef(NO_HAND_EDITS);
+  /** Fills the form in under what the operator changed by hand, and answers which fields that made a difference to. */
   const fillIn = useCallback((carried: CarriedForm) => {
-    const { form: values, kept } = mergeCarried(formNowRef.current, filledRef.current, carried);
+    editsRef.current = handEdits(formNowRef.current, shownRef.current, editsRef.current);
+    const { form: values, kept } = fillForm(formNowRef.current, editsRef.current, carried);
     formNowRef.current = values;
-    filledRef.current = carried;
+    shownRef.current = values;
     setTitle(values.title);
-    setAssurance(values.assurance);
+    setAssurance({
+      firm: values.firm,
+      scopeEntries: values.scopeEntry,
+      ...(values.type ? { type: values.type } : {}),
+      ...(values.pack ? { pack: values.pack } : {}),
+    });
     setPeriodFrom(values.period.from);
     setPeriodUntil(values.period.until);
-    setLeadMemberId(values.leadMemberId);
-    setOtherReviewerIds(values.otherReviewerIds);
-    setRestrictedExportClasses(values.restrictedExportClasses);
-    setPinned((prev) => ({ ...prev, controls: values.controls, policies: values.policies }));
-    setSelectedVendors(values.vendors);
+    setLeadMemberId(values.lead);
+    setOtherReviewerIds(values.otherReviewers);
+    setRestrictedExportClasses(values.exportRestrictions);
+    setPinned((prev) => ({ ...prev, controls: values.control, policies: values.policy }));
+    setSelectedVendors(values.vendor);
     return kept;
   }, [setPeriodFrom, setPeriodUntil]);
   /** Takes back what an earlier engagement filled in, so none of its people or records stay unseen. What the operator entered stays. */
@@ -412,9 +421,11 @@ function CreateEngagementForm({
         staleTime: 0,
       });
       if (own.signal.aborted) return;
-      const kept = fillIn(carriedValues(source));
+      const carried = carriedValues(source);
+      const kept = fillIn(carried);
+      const taken = takenCounts(carried, editsRef.current);
       setCarriedRequestIds(source.requests.map((request) => request.id));
-      setEarlier({ id, title: name, status: "ready", source, kept });
+      setEarlier({ id, title: name, status: "ready", source, kept, taken });
     } catch (failure: unknown) {
       if (own.signal.aborted) return;
       setEarlier({ id, title: name, status: "error" });
@@ -953,7 +964,7 @@ function CreateEngagementForm({
             setRefusal({ period: `${periodFrom}/${periodUntil}`, records: error.refused });
             requestAnimationFrame(() => refusalBannerRef.current?.focus());
           } else {
-            setSubmitError(auditT("theReviewerOrASelectedEvidenceRecordIsUnavailable"));
+            setSubmitError(auditT(carriedRequests ? "aReviewerRecordOrEarlierRequestIsUnavailable" : "theReviewerOrASelectedEvidenceRecordIsUnavailable"));
           }
         } else if (error.code === "scope_entry_not_in_scope" && error.refusedScopeEntries.length > 0) {
           setScopeRefusal({ period: `${periodFrom}/${periodUntil}`, entries: error.refusedScopeEntries });

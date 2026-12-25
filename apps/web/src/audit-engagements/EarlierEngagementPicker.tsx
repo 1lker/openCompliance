@@ -10,7 +10,7 @@ import { ContentStack, InlineFacts, PageFailure, TightStack } from "../ui/layout
 import { personName } from "../ui/personName";
 import { describedItem, SearchPicker } from "../ui/pickers/SearchPicker";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import type { CarriedField, EngagementCarryOver } from "./carryOver";
+import type { CarriedField, EngagementCarryOver, takenCounts } from "./carryOver";
 import { dayBefore } from "./helpers";
 import { listAuditEngagements } from "./transport";
 import type { AuditEngagement } from "./types";
@@ -21,21 +21,23 @@ export type EarlierEngagement = {
   title: string;
   status: "loading" | "error" | "ready";
   source?: EngagementCarryOver;
-  /** The fields that keep what the operator entered instead of what this engagement holds. */
+  /** The fields that keep what the operator changed by hand instead of what this engagement holds. */
   kept?: readonly CarriedField[];
+  /** How many entries of each list this engagement brought. */
+  taken?: ReturnType<typeof takenCounts>;
 };
 
-function dates({ asOfOn, periodFrom, periodUntil }: AuditEngagement) {
-  return asOfOn ? formatDate(asOfOn) : `${formatDate(periodFrom)} – ${formatDate(dayBefore(periodUntil))}`;
+function dates({ asOfOn, periodFrom, periodUntil, revokedAt }: AuditEngagement) {
+  const period = asOfOn ? formatDate(asOfOn) : `${formatDate(periodFrom)} – ${formatDate(dayBefore(periodUntil))}`;
+  return revokedAt ? `${period} · ${translate("revoked")}` : period;
 }
 
-/** What was taken over, as counts of the kinds the earlier engagement holds, without those the operator chose instead. */
-function takenOver({ scopeEntries, controls, policies, vendors, requests }: EngagementCarryOver, kept: ReadonlySet<string>): string[] {
+/** What was taken over, as counts of the kinds the earlier engagement brought. */
+function takenOver({ source, taken }: EarlierEngagement): string[] {
   return ([
-    ["scopeEntry", scopeEntries.length], ["control", controls.length], ["policy", policies.length],
-    ["vendor", vendors.length], ["request", requests.length],
-  ] as const).filter(([kind, count]) => count > 0 && !kept.has(kind))
-    .map(([kind, count]) => translate(`counts.${kind}`, { count, value: inlineCount(count) }));
+    ["scopeEntry", taken?.scopeEntry], ["control", taken?.control], ["policy", taken?.policy],
+    ["vendor", taken?.vendor], ["request", source?.requests.length],
+  ] as const).flatMap(([kind, count]) => (count ? [translate(`counts.${kind}`, { count, value: inlineCount(count) })] : []));
 }
 
 const listed = (items: string[]) => new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);
@@ -86,7 +88,7 @@ export function EarlierEngagementPicker({ access, value, disabled, onChoose, onR
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const kept = value?.kept ?? [];
-  const taken = value?.source ? takenOver(value.source, new Set(kept)) : [];
+  const taken = value ? takenOver(value) : [];
   const left = value?.source ? notTakenOver(value.source) : [];
   return (
     <ContentStack>

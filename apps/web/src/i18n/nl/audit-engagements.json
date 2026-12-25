@@ -1760,7 +1760,7 @@
     "found_late": "Geen onboardingchecklist: pas meer dan 90 dagen na de start vermeld"
   },
   "startFromAnEarlierAudit": "Beginnen vanuit een eerdere audit",
-  "fillsInItsScopeTeamAndRequests": "Neemt het toepassingsgebied, het team en de verzoeken van die audit over, die u hier kunt wijzigen.",
+  "fillsInItsScopeTeamAndRequests": "Neemt het toepassingsgebied, het team en de verzoeken van die audit over, die je hier kunt wijzigen.",
   "noEarlierAuditMatches": "Geen audit komt overeen met deze zoekopdracht",
   "searchByTitleToSeeMoreAudits": "Zoek op titel om meer audits te zien.",
   "earlierAuditsCouldNotBeLoaded": "De audits konden niet worden geladen",
@@ -1785,5 +1785,6 @@
   "keptControls": "Maatregelen",
   "chooseWhoLeadsTheAuditTeam": "Kies wie het auditteam leidt.",
   "theEarlierLeadIsNotTakenOver": "De eerdere hoofdbeoordelaar wordt niet overgenomen. Kies wie het auditteam leidt.",
-  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Het nieuwe auditteam leest de teksten zoals ze zijn. Laat weg wat het niet mag zien."
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Het nieuwe auditteam leest de teksten zoals ze zijn. Laat weg wat het niet mag zien.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Een beoordelaar, een geselecteerd record of een verzoek van de eerdere audit is niet meer beschikbaar. Kies de eerdere audit opnieuw."
 }

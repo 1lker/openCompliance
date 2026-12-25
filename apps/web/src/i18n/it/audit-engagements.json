@@ -1850,5 +1850,6 @@
   "keptControls": "Controlli",
   "chooseWhoLeadsTheAuditTeam": "Scegliere chi guida il gruppo di audit.",
   "theEarlierLeadIsNotTakenOver": "Il revisore principale precedente non viene ripreso. Scegliere chi guida il gruppo di audit.",
-  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Il nuovo gruppo di audit legge i testi così come sono. Escludere ciò che non deve vedere."
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Il nuovo gruppo di audit legge i testi così come sono. Escludere ciò che non deve vedere.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un revisore, un record selezionato o una richiesta dell’audit precedente non è più disponibile. Scegliere di nuovo l’audit precedente."
 }

@@ -1785,5 +1785,6 @@
   "keptControls": "管理策",
   "chooseWhoLeadsTheAuditTeam": "監査チームの主任を選択してください。",
   "theEarlierLeadIsNotTakenOver": "以前の主任レビュー担当者は引き継がれません。監査チームの主任を選択してください。",
-  "theNewAuditTeamReadsTheirTextsAsTheyStand": "新しい監査チームには依頼の本文がそのまま表示されます。見せたくないものは外してください。"
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "新しい監査チームには依頼の本文がそのまま表示されます。見せたくないものは外してください。",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "レビュー担当者、選択した記録、または以前の監査の依頼が利用できなくなりました。以前の監査を選び直してください。"
 }

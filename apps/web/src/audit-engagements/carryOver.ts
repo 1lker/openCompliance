@@ -20,36 +20,51 @@ export type EngagementCarryOver = components["schemas"]["EngagementCarryOver"];
 export type CarriedReviewer = components["schemas"]["CarriedReviewer"];
 export type CarriedRequest = components["schemas"]["CarriedRequest"];
 
-/** The fields of the create form an earlier engagement fills in. */
+/** The values of the create form an earlier engagement fills in, in the order of the form. */
 export type CarriedForm = {
   title: string;
-  assurance: AssuranceInput;
+  type: AssuranceInput["type"];
   period: { from: string; until: string };
-  leadMemberId: string | undefined;
-  otherReviewerIds: string[];
-  restrictedExportClasses: RestrictedExportClass[];
-  controls: EvidenceSelectionBundle["controls"];
-  policies: EvidenceSelectionBundle["policies"];
-  vendors: ChosenVendor[];
+  firm: string;
+  pack: string | undefined;
+  scopeEntry: AssuranceInput["scopeEntries"];
+  lead: string | undefined;
+  otherReviewers: string[];
+  exportRestrictions: RestrictedExportClass[];
+  control: EvidenceSelectionBundle["controls"];
+  policy: EvidenceSelectionBundle["policies"];
+  vendor: ChosenVendor[];
 };
+export type CarriedField = keyof CarriedForm;
 
-/** A field of `CarriedForm`, in the order of the form. */
-export type CarriedField =
-  | "title" | "type" | "period" | "firm" | "pack" | "scopeEntry" | "lead" | "otherReviewers" | "exportRestrictions"
-  | "control" | "policy" | "vendor";
+const VALUE_FIELDS = ["title", "type", "period", "firm", "pack", "lead"] as const;
+const LIST_FIELDS = ["scopeEntry", "otherReviewers", "exportRestrictions", "control", "policy", "vendor"] as const;
+type ValueField = (typeof VALUE_FIELDS)[number];
+type ListField = (typeof LIST_FIELDS)[number];
 
 /** The form before anything is entered. */
 export const EMPTY_CARRIED_FORM: CarriedForm = {
   title: "",
-  assurance: { firm: "", scopeEntries: [] },
+  type: undefined,
   period: { from: "", until: "" },
-  leadMemberId: undefined,
-  otherReviewerIds: [],
-  restrictedExportClasses: [],
-  controls: [],
-  policies: [],
-  vendors: [],
+  firm: "",
+  pack: undefined,
+  scopeEntry: [],
+  lead: undefined,
+  otherReviewers: [],
+  exportRestrictions: [],
+  control: [],
+  policy: [],
+  vendor: [],
 };
+
+/** What the operator did by hand: the values they entered, and the entries they added to and took off each list. */
+export type HandEdits = {
+  values: Partial<Pick<CarriedForm, ValueField>>;
+  added: Partial<Record<ListField, ReadonlySet<string>>>;
+  removed: Partial<Record<ListField, ReadonlySet<string>>>;
+};
+export const NO_HAND_EDITS: HandEdits = { values: {}, added: {}, removed: {} };
 
 const LEFT_OUT_KINDS: ReadonlySet<unknown> = new Set(["scope_entry", "control", "policy", "vendor"]);
 const AVAILABILITIES: ReadonlySet<unknown> = new Set(["available", "removed", "no_access"]);
@@ -138,72 +153,82 @@ export function carriedValues(source: EngagementCarryOver): CarriedForm {
   // The as-of date is the auditor's to set, so only an operating period is proposed.
   const period = isPointInTime(type) ? undefined : nextPeriod(engagement);
   const available = source.reviewers.filter(({ availability }) => availability === "available");
-  const assurance: AssuranceInput = {
-    firm: engagement.auditorFirm ?? "",
-    scopeEntries: source.scopeEntries.map(({ id, kind, name }) => ({ id, kind: kind as ScopeSelectionItem["kind"], name })),
-    ...(type ? { type } : {}),
-    ...(engagement.frameworkPack ? { pack: packKey(engagement.frameworkPack) } : {}),
-  };
   return {
     title: nextTitle(engagement, period ? yearsBetween(engagement.periodFrom, period.from) : 1),
-    assurance,
+    type,
     period: period ?? { from: "", until: "" },
-    leadMemberId: available.find(({ lead }) => lead)?.person.id,
-    otherReviewerIds: available.filter(({ lead }) => !lead).map(({ person }) => person.id),
-    restrictedExportClasses: engagement.restrictedExportClasses ?? [],
-    controls: source.controls,
-    policies: source.policies,
-    vendors: source.vendors.map(({ id, title }) => ({ id, label: title })),
+    firm: engagement.auditorFirm ?? "",
+    pack: engagement.frameworkPack ? packKey(engagement.frameworkPack) : undefined,
+    scopeEntry: source.scopeEntries.map(({ id, kind, name }) => ({ id, kind: kind as ScopeSelectionItem["kind"], name })),
+    lead: available.find(({ lead }) => lead)?.person.id,
+    otherReviewers: available.filter(({ lead }) => !lead).map(({ person }) => person.id),
+    exportRestrictions: engagement.restrictedExportClasses ?? [],
+    control: source.controls,
+    policy: source.policies,
+    vendor: source.vendors.map(({ id, title }) => ({ id, label: title })),
   };
 }
 
-/** Each field as a text that is equal when its value is, whatever the order of a list. */
-function fieldKeys(form: CarriedForm): Record<CarriedField, string> {
-  const ids = (items: readonly { id: string }[]) => items.map(({ id }) => id).sort().join();
-  return {
-    title: form.title.trim(),
-    type: form.assurance.type ?? "",
-    period: `${form.period.from}/${form.period.until}`,
-    firm: form.assurance.firm.trim(),
-    pack: form.assurance.pack ?? "",
-    scopeEntry: ids(form.assurance.scopeEntries),
-    lead: form.leadMemberId ?? "",
-    otherReviewers: [...form.otherReviewerIds].sort().join(),
-    exportRestrictions: [...form.restrictedExportClasses].sort().join(),
-    control: ids(form.controls),
-    policy: ids(form.policies),
-    vendor: ids(form.vendors),
+/** A value as a text that is equal when the value is, and empty when nothing is entered. */
+function valueKey(form: CarriedForm, field: ValueField): string {
+  if (field === "period") return [form.period.from, form.period.until].filter(Boolean).join("/");
+  return (form[field] ?? "").trim();
+}
+
+type Entry = string | { id: string };
+const entryId = (entry: Entry) => (typeof entry === "string" ? entry : entry.id);
+const entriesOf = (form: CarriedForm, field: ListField): readonly Entry[] => form[field];
+const idsOf = (form: CarriedForm, field: ListField) => new Set(entriesOf(form, field).map(entryId));
+
+/**
+ * The operator's edits so far: `edits` with what changed since the form was last filled in as `shown`. A value they
+ * emptied counts as not entered, so an earlier engagement may fill it in again.
+ */
+export function handEdits(current: CarriedForm, shown: CarriedForm, edits: HandEdits): HandEdits {
+  const values = { ...edits.values };
+  const keep = <Field extends ValueField>(field: Field) => {
+    const key = valueKey(current, field);
+    if (key === "") delete values[field];
+    else if (key !== valueKey(shown, field)) values[field] = current[field];
   };
+  VALUE_FIELDS.forEach(keep);
+  const added: HandEdits["added"] = {};
+  const removed: HandEdits["removed"] = {};
+  for (const field of LIST_FIELDS) {
+    const [now, before] = [idsOf(current, field), idsOf(shown, field)];
+    added[field] = new Set([...now].filter((id) => !before.has(id) || edits.added[field]?.has(id)));
+    removed[field] = new Set([...before, ...(edits.removed[field] ?? [])].filter((id) => !now.has(id)));
+  }
+  return { values, added, removed };
 }
 
 /**
- * The form after taking over an earlier engagement. A field the operator changed by hand, so that it no longer holds
- * what the form last filled in, stays as it is and is named in `kept` when the earlier engagement has another value.
+ * The form after taking over `carried`, with the operator's edits on top: an entered value stays, an added entry stays,
+ * and one they took off does not come back. Everything else an earlier engagement had filled in goes. `kept` names the
+ * fields where the edits make a difference to what `carried` holds.
  */
-export function mergeCarried(
-  current: CarriedForm, filled: CarriedForm, carried: CarriedForm,
-): { form: CarriedForm; kept: CarriedField[] } {
-  const [now, before, next] = [fieldKeys(current), fieldKeys(filled), fieldKeys(carried)];
-  const from = (field: CarriedField) => (now[field] === before[field] ? carried : current);
-  const { type } = from("type").assurance;
-  const { pack } = from("pack").assurance;
-  return {
-    form: {
-      title: from("title").title,
-      assurance: {
-        firm: from("firm").assurance.firm,
-        scopeEntries: from("scopeEntry").assurance.scopeEntries,
-        ...(type ? { type } : {}),
-        ...(pack ? { pack } : {}),
-      },
-      period: from("period").period,
-      leadMemberId: from("lead").leadMemberId,
-      otherReviewerIds: from("otherReviewers").otherReviewerIds,
-      restrictedExportClasses: from("exportRestrictions").restrictedExportClasses,
-      controls: from("control").controls,
-      policies: from("policy").policies,
-      vendors: from("vendor").vendors,
-    },
-    kept: (Object.keys(now) as CarriedField[]).filter((field) => now[field] !== before[field] && now[field] !== next[field]),
+export function fillForm(current: CarriedForm, edits: HandEdits, carried: CarriedForm): { form: CarriedForm; kept: CarriedField[] } {
+  const form = { ...carried };
+  const kept = new Set<CarriedField>();
+  const fillValue = <Field extends ValueField>(field: Field) => {
+    if (!(field in edits.values)) return;
+    form[field] = edits.values[field] as CarriedForm[Field];
+    if (valueKey(form, field) !== valueKey(carried, field)) kept.add(field);
   };
+  VALUE_FIELDS.forEach(fillValue);
+  const fillList = <Field extends ListField>(field: Field) => {
+    const [added, removed, offered] = [edits.added[field], edits.removed[field], idsOf(carried, field)];
+    const taken = entriesOf(carried, field).filter((entry) => !removed?.has(entryId(entry)));
+    const own = entriesOf(current, field).filter((entry) => added?.has(entryId(entry)) && !offered.has(entryId(entry)));
+    form[field] = [...taken, ...own] as CarriedForm[Field];
+    if (own.length > 0 || taken.length < offered.size) kept.add(field);
+  };
+  LIST_FIELDS.forEach(fillList);
+  return { form, kept: (Object.keys(EMPTY_CARRIED_FORM) as CarriedField[]).filter((field) => kept.has(field)) };
+}
+
+/** How many entries of each list `carried` brought, without those the operator took off. */
+export function takenCounts(carried: CarriedForm, { removed }: HandEdits): Record<ListField, number> {
+  return Object.fromEntries(LIST_FIELDS.map((field) =>
+    [field, [...idsOf(carried, field)].filter((id) => !removed[field]?.has(id)).length])) as Record<ListField, number>;
 }

@@ -705,9 +705,39 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     .await;
     assert_eq!(missing.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&app, &carry_over, &foreign, None).await, missing);
+    // The earlier audit pinned two controls; one was retired before its period ended.
+    sqlx::query(
+        "WITH made AS (
+             INSERT INTO program_controls
+                 (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
+                  created_by_member_id,created_at,request_id,
+                  retired_at,retired_by_member_id,retirement_request_id)
+             SELECT $1,title,'Objective','Scope','operator','applicable','2027-01-01',
+                    'operator','2026-01-01T00:00:00Z',title,
+                    retired_at::timestamptz,CASE WHEN retired_at IS NOT NULL THEN 'operator' END,
+                    CASE WHEN retired_at IS NOT NULL THEN title END
+             FROM (VALUES ('Kept control',NULL),('Old control','2026-01-02T00:00:00Z'))
+                  AS control (title,retired_at)
+             RETURNING id)
+         INSERT INTO audit_engagement_controls
+             (workspace_id,engagement_id,control_id,control_revision,selected_by_member_id)
+         SELECT $1,$2,id,1,'operator' FROM made",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
     set_presets("{control_owner}").await;
     let (status, offer) = call(&app, &carry_over, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{offer}");
+    let controls = offer["controls"].as_array().unwrap();
+    assert_eq!(controls.len(), 1, "{offer}");
+    assert_eq!(controls[0]["title"], "Kept control");
+    assert_eq!(
+        offer["leftOut"],
+        json!([{"kind":"control","title":"Old control"}])
+    );
     let offered = offer["requests"].as_array().unwrap();
     assert_eq!(offered.len(), 2, "a withdrawn request is not offered");
     assert_eq!(offered[0]["owner"]["id"], "second");

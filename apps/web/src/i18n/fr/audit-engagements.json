@@ -1850,5 +1850,6 @@
   "keptControls": "Mesures",
   "chooseWhoLeadsTheAuditTeam": "Choisissez qui dirige l’équipe d’audit.",
   "theEarlierLeadIsNotTakenOver": "L’examinateur principal précédent n’est pas repris. Choisissez qui dirige l’équipe d’audit.",
-  "theNewAuditTeamReadsTheirTextsAsTheyStand": "La nouvelle équipe d’audit lit les textes tels quels. Écartez ce qu’elle ne doit pas voir."
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "La nouvelle équipe d’audit lit les textes tels quels. Écartez ce qu’elle ne doit pas voir.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un examinateur, un enregistrement sélectionné ou une demande de l’audit antérieur n’est plus disponible. Choisissez à nouveau l’audit antérieur."
 }

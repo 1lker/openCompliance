@@ -62,7 +62,7 @@ export function EngagementOutcome({ access, engagement, facts, summary, hasReque
 
   const isOpen = !engagement.revokedAt && engagement.state !== "completed" && !engagement.completedAt;
   // A draft's requests wait for nobody: the audit team sees them with the release, which the sentence counts them for.
-  const isDraft = engagement.state === "draft";
+  const isDraft = !engagement.releasedAt;
   const open = isOpen && !isDraft ? requests.data?.requests ?? [] : [];
   const unansweredRequests = open.filter(isWaitingOnOrganization);
   const answeredRequests = open.filter((request) => request.state === "submitted");
