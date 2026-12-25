@@ -144,17 +144,27 @@ fn unescaped(text: &str) -> String {
 }
 
 /// Puts a table back together whose answers are all empty: of "Question" beside "Answer" only the
-/// two names are left, then the questions, one below the other.
+/// two names are left, then the questions, one below the other. A title above the one the table
+/// stands under ends it, so that the text of the next chapter is not read as questions.
 fn regrouped(parts: Vec<Part>) -> Vec<Part> {
     let mut whole: Vec<Part> = Vec::new();
     let mut parts = parts.into_iter().peekable();
     let mut is_open = false;
+    // The level of the last title outside such a table: the one the table stands under.
+    let mut title = None;
     while let Some(part) = parts.next() {
         let Part::Line(line) = part else {
             is_open = false;
             whole.push(part);
             continue;
         };
+        if is_open
+            && line
+                .level
+                .is_some_and(|level| title.is_some_and(|above| level < above))
+        {
+            is_open = false;
+        }
         if heads_question(&line.text)
             && let Some(Part::Line(next)) = parts.peek()
             && names_answer(&next.text)
@@ -174,6 +184,7 @@ fn regrouped(parts: Vec<Part>) -> Vec<Part> {
                 vec![line.text, String::new()]
             });
         } else {
+            title = line.level.or(title);
             whole.push(Part::Line(line));
         }
     }
