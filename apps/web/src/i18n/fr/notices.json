@@ -28,11 +28,15 @@
     "audit_request_message": "Nouveau message sur la demande d’audit {{title}}",
     "audit_completed": "L’auditeur a terminé l’audit {{title}}",
     "trust_center_proof_expiring": "{{title}} est valable jusqu’au {{date}}. Ensuite, votre Trust Center n’affiche que le nom du référentiel, sans « Conformité déclarée ».",
+    "backup_overdue": "Aucune sauvegarde nocturne n’a abouti depuis le {{date}}",
     "trust_center_proof_expired": "{{title}} était valable jusqu’au {{date}}. Votre Trust Center n’affiche plus que le nom du référentiel, sans « Conformité déclarée ».",
     "policy_exception_ending": "Une dérogation à {{title}} prend fin après le {{date}}",
     "requested_task_finished": "La tâche que vous avez demandée est terminée : {{title}}",
     "policy_exception_asked": "Votre approbation est demandée pour une dérogation à {{title}}",
     "policy_exception_decided": "Une décision a été enregistrée sur une dérogation à {{title}}"
+  },
+  "consequence": {
+    "backup_overdue": "Sur le serveur, « docker compose logs backup » en indique la raison."
   },
   "mention": {
     "control": "{{author}} vous a mentionné dans un commentaire sur la mesure {{title}}.",

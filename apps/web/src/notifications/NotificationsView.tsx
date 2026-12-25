@@ -101,6 +101,7 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get mention() { return t("notifications.mention"); },
   get comment_reply() { return t("notifications.commentReply"); },
   get requested_task_finished() { return t("notifications.requestedTaskFinished"); },
+  get backup_overdue() { return t("notifications.backupOverdue"); },
   get test() { return t("notifications.testMessage"); },
 };
 

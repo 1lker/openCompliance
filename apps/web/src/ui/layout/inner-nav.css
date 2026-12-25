@@ -322,6 +322,18 @@
   flex: none;
 }
 
+/* On a phone the long current tab, the menu and the record switcher share one line: the switcher's own touch area is
+ * the space between them. */
+@media (width < 40rem) {
+  .oc-record-navigation {
+    gap: 0;
+  }
+
+  .oc-record-navigation .oc-tabs-more .astryx-button {
+    padding-inline: var(--spacing-2);
+  }
+}
+
 .oc-view-tabs > .oc-area-nav {
   inline-size: auto;
   flex: 0 1 auto;

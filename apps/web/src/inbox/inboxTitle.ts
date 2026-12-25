@@ -128,7 +128,11 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
   }
   if (event === "policy_exception_ending") {
     const match = /^An exception to (.+) ends after (\d+ \w+ \d{4})$/.exec(title);
-    if (match) return notice(`headline.${event}`, { title: match[1], date: formatDate(new Date(`${match[2]} UTC`).toISOString()) });
+    if (match) return notice(`headline.${event}`, { title: match[1], date: formatDate(isoDay(match[2]!)) });
+  }
+  if (event === "backup_overdue") {
+    const match = /^No nightly backup has finished since (\d+ \w+ \d{4})$/.exec(title);
+    if (match) return notice("headline.backup_overdue", { date: formatDate(isoDay(match[1]!)) });
   }
   if (event === "work_digest") {
     const match = /^(\d+) items? due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);

@@ -7,6 +7,7 @@
   "embedRedeemed": "Gömülü oturum açma bağlantısı kullanıldı",
   "recordWritten": "API anahtarıyla kayıt değiştirildi",
   "framework": "Çerçeve",
+  "asset": "Varlık",
   "manageFrameworks": "Çerçeveleri yönet",
   "manageFrameworksHint": "Bu çalışma alanındaki çerçeveleri etkinleştirin veya devre dışı bırakın.",
   "writeControls": "Kontrolleri yönet",

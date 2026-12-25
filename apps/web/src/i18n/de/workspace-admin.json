@@ -1551,6 +1551,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Wer eine Aufgabe zur Behebung einer externen Feststellung übernimmt, liest darin, bis sie geschlossen wird, Geltungsbereich, Schweregrad und die Zusammenfassung des neuesten Berichts.",
     "task": {
       "repeat": {
         "none": "Keine Wiederholung",
@@ -1723,7 +1724,6 @@
       "devices": "Ihre Geräte",
       "unnamed": "Unbenanntes Gerät",
       "encrypted": "Verschlüsselt",
-      "notEncrypted": "Nicht verschlüsselt",
       "notReported": "Nicht gemeldet",
       "completed": "{{done}} von {{total}}",
       "incomplete": "{{source}} · Letzte Synchronisierung unvollständig"

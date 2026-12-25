@@ -131,6 +131,8 @@ pub enum NotificationEventKind {
     PolicyExceptionEnding,
     /// The owner of a task finished it; the member who asked for it is told.
     RequestedTaskFinished,
+    /// No nightly backup of the installation has finished in time.
+    BackupOverdue,
 }
 
 impl NotificationEventKind {
@@ -164,6 +166,7 @@ impl NotificationEventKind {
         Self::TrustCenterProofExpired,
         Self::PolicyExceptionEnding,
         Self::RequestedTaskFinished,
+        Self::BackupOverdue,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -197,6 +200,7 @@ impl NotificationEventKind {
             Self::TrustCenterProofExpired => "trust_center_proof_expired",
             Self::PolicyExceptionEnding => "policy_exception_ending",
             Self::RequestedTaskFinished => "requested_task_finished",
+            Self::BackupOverdue => "backup_overdue",
         }
     }
 
@@ -231,6 +235,7 @@ impl NotificationEventKind {
             "trust_center_proof_expired" => Some(Self::TrustCenterProofExpired),
             "policy_exception_ending" => Some(Self::PolicyExceptionEnding),
             "requested_task_finished" => Some(Self::RequestedTaskFinished),
+            "backup_overdue" => Some(Self::BackupOverdue),
             _ => None,
         }
     }
@@ -251,6 +256,7 @@ impl NotificationEventKind {
             | Self::TrustCenterProofExpiring
             | Self::TrustCenterProofExpired
             | Self::PolicyExceptionEnding
+            | Self::BackupOverdue
             | Self::VendorSignalChanged => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals

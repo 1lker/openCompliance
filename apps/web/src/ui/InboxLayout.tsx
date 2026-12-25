@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
-  AtSign, Bell, Building2, CalendarClock, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, KeyRound,
+  AtSign, Bell, Building2, CalendarClock, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, DatabaseBackup, FileText, KeyRound,
   ListChecks,
   MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserPlus, UserRoundCheck, type LucideIcon,
 } from "lucide-react";
@@ -42,6 +42,7 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   trust_center_proof_expiring: { glyph: FileText, tint: "teal" },
   trust_center_proof_expired: { glyph: FileText, tint: "teal" },
   policy_exception_ending: { glyph: FileText, tint: "teal" },
+  backup_overdue: { glyph: DatabaseBackup, tint: "teal" },
   auditor_resolved: { glyph: CircleCheck, tint: "blue" },
   engagement_access: { glyph: KeyRound, tint: "pink" },
   work_digest: { glyph: ListChecks, tint: "teal" },

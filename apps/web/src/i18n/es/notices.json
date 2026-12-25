@@ -28,11 +28,15 @@
     "audit_request_message": "Hay un mensaje nuevo en la solicitud de auditoría {{title}}",
     "audit_completed": "El auditor completó la auditoría {{title}}",
     "trust_center_proof_expiring": "{{title}} es válido hasta el {{date}}. Después, su Trust Center solo muestra el nombre del marco, sin «Cumplimiento declarado».",
+    "backup_overdue": "Ninguna copia de seguridad nocturna ha finalizado desde el {{date}}",
     "trust_center_proof_expired": "{{title}} fue válido hasta el {{date}}. Su Trust Center ahora solo muestra el nombre del marco, sin «Cumplimiento declarado».",
     "policy_exception_ending": "Una excepción a {{title}} termina después del {{date}}",
     "requested_task_finished": "La tarea que solicitó está terminada: {{title}}",
     "policy_exception_asked": "Se solicita su aprobación para una excepción a {{title}}",
     "policy_exception_decided": "Se registró una decisión sobre una excepción a {{title}}"
+  },
+  "consequence": {
+    "backup_overdue": "En el servidor, «docker compose logs backup» muestra el motivo."
   },
   "mention": {
     "control": "{{author}} le mencionó en un comentario sobre el control {{title}}.",

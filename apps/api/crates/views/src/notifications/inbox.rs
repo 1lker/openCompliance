@@ -54,7 +54,7 @@ pub(crate) async fn record(
     .bind(category.as_str())
     .bind(message.event())
     .bind(key)
-    .bind(message.digest_line())
+    .bind(message.inbox_title())
     .bind(target_kind)
     .bind(target_id)
     .bind(message.link_path())

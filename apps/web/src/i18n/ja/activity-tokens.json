@@ -7,6 +7,7 @@
   "embedRedeemed": "埋め込みサインイン用リンクを使用",
   "recordWritten": "APIトークンで記録を変更",
   "framework": "フレームワーク",
+  "asset": "資産",
   "manageFrameworks": "フレームワークを管理",
   "manageFrameworksHint": "このワークスペースのフレームワークを有効または無効にします。",
   "writeControls": "管理策を管理",
