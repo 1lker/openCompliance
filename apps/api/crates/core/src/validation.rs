@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer};
 
 use crate::{
     errors::{AppError, ErrorCode, invalid, invalid_code},
-    limits::{EMAIL_MAX, ID_MAX, PAGE_SIZE},
+    limits::{APPROVAL_LINK_BYTES, EMAIL_MAX, ID_MAX, PAGE_SIZE},
 };
 
 /// Validates a workspace ID, member ID, or request ID: 1 to [`ID_MAX`] ASCII lowercase letters,
@@ -65,6 +65,26 @@ pub fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<Strin
         None | Some("") => Ok(None),
         Some(trimmed) => text(trimmed, maximum).map(Some),
     }
+}
+
+/// The `https` address of the comment or ticket where a change was approved after its merge, as
+/// written. `None` when it was left empty. A browser opens it; the server never does.
+pub fn approval_link(value: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let valid = value.len() <= APPROVAL_LINK_BYTES
+        && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+        && url::Url::parse(value).is_ok_and(|url| {
+            url.scheme() == "https"
+                && url.host_str().is_some_and(|host| !host.is_empty())
+                && url.username().is_empty()
+                && url.password().is_none()
+        });
+    if !valid {
+        return Err(invalid_code(ErrorCode::InvalidRetrospectiveApprovalLink));
+    }
+    Ok(Some(value.to_owned()))
 }
 
 /// Trims required multiline text and rejects empty strings, values longer than `maximum` Unicode
