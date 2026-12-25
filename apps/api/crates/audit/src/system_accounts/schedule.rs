@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use axum::http::Extensions;
+use chrono::{DateTime, Utc};
 use open_compliance_connectors::{
     connector_contract::{Provider, schedule::POLL_INTERVAL},
     connector_inventory::accounts::{self, READERS},
@@ -147,7 +148,7 @@ async fn read_one(
     {
         Source::Connected(reader) => reader,
         Source::NotConnected => {
-            remove_dropped(&mut tx, workspace, provider, false).await?;
+            remove_dropped(&mut tx, workspace, provider, None).await?;
             return tx.commit().await.map_err(database_unavailable);
         }
         Source::Unreadable => {
@@ -243,9 +244,9 @@ async fn fail(
 
 /// Brings the kept list in line with a complete one. An account missing from it lost its access
 /// between the two reads, but only when both read the same scope: otherwise the new list says nothing
-/// about the accounts of the earlier one, and they are superseded. So they are while the list names a
-/// group whose members it does not. A list that names no account of
-/// the earlier one could come from anywhere, so it closes nothing either.
+/// about the accounts of the earlier one, and they are superseded. A list that names no account of
+/// the earlier one could come from anywhere, so it closes nothing either. While somebody may hold a role
+/// that the list does not show, a missing account stays as it is: no longer listed, but not closed.
 async fn keep(
     db: &mut PgConnection,
     workspace: &str,
@@ -270,8 +271,8 @@ async fn keep(
     let Some((same_scope, false)) = current else {
         return Ok(());
     };
-    // Somebody the list lacks may now hold the same access through a group it does not open.
-    let can_close = same_scope && !snapshot.rows.iter().any(|row| row.members_unnamed);
+    let can_close =
+        snapshot.reader.reads_above() && !snapshot.rows.iter().any(|row| row.members_unnamed);
     let linked = snapshot.linked(&mut *db, workspace).await?;
     let reach: Vec<&str> = snapshot
         .rows
@@ -330,7 +331,7 @@ async fn keep(
     .bind(workspace)
     .bind(provider.as_str())
     .bind(snapshot.fetched_at)
-    .bind(can_close)
+    .bind(same_scope)
     .bind(&connection.aws_accounts)
     .execute(&mut *db)
     .await
@@ -338,15 +339,16 @@ async fn keep(
     sqlx::query(
         "UPDATE system_accounts SET closed_at = $3
          WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND superseded_at IS NULL
-           AND last_listed_at < $3",
+           AND last_listed_at < $3 AND $4",
     )
     .bind(workspace)
     .bind(provider.as_str())
     .bind(snapshot.fetched_at)
+    .bind(can_close)
     .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    remove_dropped(&mut *db, workspace, provider, true).await?;
+    remove_dropped(&mut *db, workspace, provider, Some(snapshot.fetched_at)).await?;
     sqlx::query(
         "UPDATE system_account_sources
          SET scope = $3, read_at = $4, failed = false,
@@ -365,14 +367,14 @@ async fn keep(
 }
 
 /// Removes the superseded accounts, and those an erasure marked while their system still listed them
-/// once it no longer does or is no longer connected. Somebody who works here again, or to whom the
+/// once it no longer does, as of `read_at`, or is no longer connected (`None`). Somebody who works here again, or to whom the
 /// account was given since, keeps a marked one. An open legal hold keeps either until a look after
 /// its release.
 async fn remove_dropped(
     db: &mut PgConnection,
     workspace: &str,
     provider: Provider,
-    is_connected: bool,
+    read_at: Option<DateTime<Utc>>,
 ) -> Result<(), AppError> {
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE system_accounts account SET erased_person_id = NULL
@@ -392,7 +394,7 @@ async fn remove_dropped(
          WHERE (account.workspace_id, account.provider) = ($1, $2)
            AND (account.superseded_at IS NOT NULL
                 OR (account.erased_person_id IS NOT NULL
-                    AND (account.closed_at IS NOT NULL OR NOT $3)))
+                    AND COALESCE(account.last_listed_at < $3, true)))
            AND NOT EXISTS (
                SELECT 1 FROM evidence_legal_holds hold
                WHERE hold.workspace_id = account.workspace_id
@@ -405,7 +407,7 @@ async fn remove_dropped(
     )))
     .bind(workspace)
     .bind(provider.as_str())
-    .bind(is_connected)
+    .bind(read_at)
     .execute(db)
     .await
     .map_err(database_unavailable)?;

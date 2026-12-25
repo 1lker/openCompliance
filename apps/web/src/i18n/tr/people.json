@@ -1330,6 +1330,8 @@
     "noneOpenUnread": "Bilinen açık hesabı yok, ancak bağlı sistemlerin hepsi okunamadı.",
     "removedStillListed_one": "{{value}} hesabın kaldırıldığı kaydedildi, ancak son okumada hâlâ listedeydi.",
     "removedStillListed_other": "{{value}} hesabın kaldırıldığı kaydedildi, ancak son okumada hâlâ listedeydi.",
+    "unlisted_one": "{{value}} hesabı artık listede yok, ancak erişimi sürüyor olabilir.",
+    "unlisted_other": "{{value}} hesabı artık listede yok, ancak erişimi sürüyor olabilir.",
     "reviewedOnly_one": "Son erişim incelemelerinde {{value}} hesap daha var.",
     "reviewedOnly_other": "Son erişim incelemelerinde {{value}} hesap daha var.",
     "removalStillListed": "İncelemeye göre {{removed}} tarihinde kaldırıldı, {{read}} tarihli son okumada hâlâ listede",
@@ -1399,6 +1401,7 @@
     "personLeft": "Kişi ayrıldı",
     "blocked": "Engellendi",
     "closed": "Kapandı",
+    "unlisted": "Artık listede yok",
     "couldNotLoad": "Hesaplar yüklenemedi.",
     "couldNotRefresh": "Hesaplar yenilenemedi.",
     "loading": "Hesaplar yükleniyor",
@@ -1431,6 +1434,7 @@
     "lastListed": "Burada son görülme",
     "endedOn": "Erişimin sona ermesi",
     "endedBefore": "İlk okumada zaten engelliydi",
+    "endedUnclear": "Belirsiz: bir grup veya üst düzeydeki bir rol hâlâ erişim verebilir",
     "missing": "Bu hesap listenin bu sayfasında yer almıyor.",
     "leftOn": "Ayrılış"
   }

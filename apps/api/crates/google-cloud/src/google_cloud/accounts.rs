@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use futures_util::{StreamExt, TryStreamExt};
 use open_compliance_connectors::ReviewIdentity;
 use sqlx::PgPool;
 
@@ -18,6 +19,10 @@ use super::{
 /// The pools whose members are people of an outside identity provider:
 /// https://docs.cloud.google.com/iam/docs/principal-identifiers
 const WORKFORCE_POOLS: &str = "//iam.googleapis.com/locations/global/workforcePools/";
+
+/// How many policies are read at the same time, as many as Okta's reader asks for: one after another, a
+/// few hundred projects would take longer than an access review waits for a system.
+const POLICIES_AT_ONCE: usize = 6;
 
 /// Every user the allow policies name, and each group or domain, whose members Google Cloud does not
 /// list. `None` when a policy could not be read, an error when our own database could not.
@@ -55,8 +60,16 @@ pub async fn accounts(
         })
         .collect();
     let mut holders = BTreeMap::<Holder, BTreeSet<String>>::new();
-    for resource in &resources {
-        let policy = allow_policy(fetch, resource).await.ok()?;
+    let reads: Vec<_> = resources
+        .iter()
+        .map(|resource| allow_policy(fetch, resource))
+        .collect();
+    let policies: Vec<_> = futures_util::stream::iter(reads)
+        .buffered(POLICIES_AT_ONCE)
+        .try_collect()
+        .await
+        .ok()?;
+    for policy in &policies {
         // A policy without bindings leaves the field out.
         for binding in policy["bindings"].as_array().into_iter().flatten() {
             let role = binding["role"].as_str()?;

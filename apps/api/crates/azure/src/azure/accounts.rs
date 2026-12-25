@@ -58,6 +58,7 @@ pub async fn accounts(
 ) -> Option<Vec<ReviewIdentity>> {
     let mut users = Roles::new();
     let mut groups = Roles::new();
+    let mut foreign = Roles::new();
     for id in subscriptions {
         if subscription(fetch, id, tenant).await.1.is_some() {
             return None;
@@ -86,10 +87,10 @@ pub async fn accounts(
             let kind = properties["principalType"].as_str()?;
             let holders = if kind.eq_ignore_ascii_case("User") {
                 &mut users
-            } else if kind.eq_ignore_ascii_case("Group")
-                || kind.eq_ignore_ascii_case("ForeignGroup")
-            {
+            } else if kind.eq_ignore_ascii_case("Group") {
                 &mut groups
+            } else if kind.eq_ignore_ascii_case("ForeignGroup") {
+                &mut foreign
             } else {
                 continue;
             };
@@ -102,7 +103,8 @@ pub async fn accounts(
         }
     }
 
-    let mut rows = Vec::new();
+    // Another directory holds the members of a foreign group, such as a reseller's administrators.
+    let mut rows: Vec<_> = foreign.into_iter().map(unnamed_group).collect();
     let ids = groups.keys().cloned().collect();
     let mut resolved = group_run.resolve_for_subscription(tenant, &ids).await;
     for (group, roles) in groups {
@@ -125,13 +127,7 @@ pub async fn accounts(
                 | GroupResolutionError::EntraDisconnected
                 | GroupResolutionError::DifferentTenant
                 | GroupResolutionError::ReadFailed(SourceError::PermissionDenied),
-            ) => rows.push(ReviewIdentity {
-                account: format!("group:{group}"),
-                subject: Some(group),
-                roles: roles.into_iter().collect(),
-                members_unnamed: true,
-                ..Default::default()
-            }),
+            ) => rows.push(unnamed_group((group, roles))),
             Some(GroupResolutionError::ReadFailed(_)) => return None,
         }
     }
@@ -160,6 +156,16 @@ pub async fn accounts(
         });
     }
     Some(rows)
+}
+
+fn unnamed_group((group, roles): (String, BTreeSet<String>)) -> ReviewIdentity {
+    ReviewIdentity {
+        account: format!("group:{group}"),
+        subject: Some(group),
+        roles: roles.into_iter().collect(),
+        members_unnamed: true,
+        ..Default::default()
+    }
 }
 
 fn users_url(ids: &[&String]) -> String {

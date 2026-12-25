@@ -30,6 +30,9 @@ export function AboutReview({ id, detail }: { id?: string; detail: AccessReviewD
         {fetched.map(([provider, at]) => (
           <MetadataListItem key={provider} label={t("providerFetched", { system: systemLabel(provider) })}><DateText value={at} withTime /></MetadataListItem>
         ))}
+        {fetched.map(([provider]) => (provider === "google_cloud" || provider === "azure") && (
+          <MetadataListItem key={`${provider}-not-read`} label={t("notRead", { system: systemLabel(provider) })}>{t(`notReadFrom.${provider}`)}</MetadataListItem>
+        ))}
         {isOpen && review.repeat && <MetadataListItem label={t("repeat")}>{t(`repeats.${review.repeat.interval}`)}</MetadataListItem>}
         {isOpen && review.repeat && <MetadataListItem label={t("nextReview")}><DateText value={review.repeat.nextOn} /></MetadataListItem>}
         {review.signedOffAt && (

@@ -1330,6 +1330,8 @@
     "noneOpenUnread": "Er is geen open account bekend, maar niet elk verbonden systeem kon worden gelezen.",
     "removedStillListed_one": "Van {{value}} account is de verwijdering vastgelegd, maar het stond bij de laatste lezing nog in de lijst.",
     "removedStillListed_other": "Van {{value}} accounts is de verwijdering vastgelegd, maar ze stonden bij de laatste lezing nog in de lijst.",
+    "unlisted_one": "{{value}} account wordt niet meer vermeld, maar de toegang kan nog bestaan.",
+    "unlisted_other": "{{value}} accounts worden niet meer vermeld, maar de toegang kan nog bestaan.",
     "reviewedOnly_one": "De laatste toegangsbeoordelingen vermelden nog {{value}} ander account.",
     "reviewedOnly_other": "De laatste toegangsbeoordelingen vermelden nog {{value}} andere accounts.",
     "removalStillListed": "Volgens de beoordeling verwijderd op {{removed}}, stond bij de laatste lezing op {{read}} nog in de lijst",
@@ -1399,6 +1401,7 @@
     "personLeft": "Persoon vertrokken",
     "blocked": "Geblokkeerd",
     "closed": "Gesloten",
+    "unlisted": "Niet meer vermeld",
     "couldNotLoad": "Kan accounts niet laden.",
     "couldNotRefresh": "Kan accounts niet vernieuwen.",
     "loading": "Accounts laden",
@@ -1431,6 +1434,7 @@
     "lastListed": "Hier voor het laatst gezien",
     "endedOn": "Toegang beëindigd",
     "endedBefore": "Al geblokkeerd bij de eerste keer lezen",
+    "endedUnclear": "Onduidelijk: een groep of een rol op een hoger niveau kan nog toegang geven",
     "missing": "Dit account staat niet op deze pagina van de lijst.",
     "leftOn": "Vertrokken"
   }

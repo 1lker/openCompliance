@@ -15,7 +15,7 @@ export type AccountFilter = "open" | "left" | "high_access" | "no_mfa" | "mfa_un
 export type SystemAccountsQuery = { q: string; show: AccountFilter; system: string | null; page: number };
 export type SystemAccountsPage = Omit<Schemas["SystemAccountPage"], "access">;
 
-const STATES = ["open", "blocked", "closed"] as const satisfies readonly SystemAccount["state"][];
+const STATES = ["open", "blocked", "unlisted", "closed"] as const satisfies readonly SystemAccount["state"][];
 const REACHES = ["high", "usual", "unknown"] as const satisfies readonly SystemAccount["reach"][];
 
 function isNullableText(value: unknown): boolean {

@@ -226,6 +226,11 @@
   "reviewerName": "Revisor {{name}}",
   "actions": "Ações de {{name}}",
   "providerFetched": "Dados de {{system}} coletados",
+  "notRead": "Não lido de {{system}}",
+  "notReadFrom": {
+    "google_cloud": "Funções em um único recurso, como um bucket, funções acima de projetos conectados um a um e quem está em um grupo",
+    "azure": "Funções apenas qualificadas no Privileged Identity Management e quem está em um grupo mostrado como uma linha"
+  },
   "unlinked": "Confirme a manutenção do acesso destas contas sem identidade correspondente no espaço de trabalho — {{accounts}}. A assinatura torna a análise imutável como evidência.",
   "scope": "Escopo",
   "reviewSection": "Análise",

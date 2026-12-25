@@ -1543,6 +1543,7 @@ async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_wo
         json!([
             assignment("User", OWNER_USER),
             assignment("Group", BACKUP_GROUP_ID),
+            assignment("ForeignGroup", NESTED_BACKUP_GROUP_ID),
             assignment("ServicePrincipal", BACKUP_ADMIN),
         ]),
     );
@@ -1571,9 +1572,12 @@ async fn entra_group_directory_scopes_tenant_lookup_and_resolution_to_its_own_wo
         })
         .collect();
     let group = format!("group:{BACKUP_GROUP_ID}");
+    // Its members are in another directory, so it is never looked up in this one.
+    let foreign = format!("group:{NESTED_BACKUP_GROUP_ID}");
     assert_eq!(
         rows,
         [
+            (foreign.as_str(), "Owner".to_owned(), false, true),
             (group.as_str(), "Owner".to_owned(), false, true),
             ("owner@northwind.example", "Owner".to_owned(), true, false),
         ]

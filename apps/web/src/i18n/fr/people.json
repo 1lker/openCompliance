@@ -1364,6 +1364,9 @@
     "removedStillListed_one": "{{value}} compte a une suppression enregistrée, mais figurait encore dans la liste à la dernière lecture.",
     "removedStillListed_many": "{{value}} comptes ont une suppression enregistrée, mais figuraient encore dans la liste à la dernière lecture.",
     "removedStillListed_other": "{{value}} comptes ont une suppression enregistrée, mais figuraient encore dans la liste à la dernière lecture.",
+    "unlisted_one": "{{value}} compte n'est plus listé, mais l'accès peut subsister.",
+    "unlisted_many": "{{value}} comptes ne sont plus listés, mais l'accès peut subsister.",
+    "unlisted_other": "{{value}} comptes ne sont plus listés, mais l'accès peut subsister.",
     "reviewedOnly_one": "Les dernières revues des accès listent {{value}} autre compte.",
     "reviewedOnly_many": "Les dernières revues des accès listent {{value}} autres comptes.",
     "reviewedOnly_other": "Les dernières revues des accès listent {{value}} autres comptes.",
@@ -1440,6 +1443,7 @@
     "personLeft": "Personne partie",
     "blocked": "Bloqué",
     "closed": "Fermé",
+    "unlisted": "N'est plus listé",
     "couldNotLoad": "Impossible de charger les comptes.",
     "couldNotRefresh": "Impossible de rafraîchir les comptes.",
     "loading": "Chargement des comptes",
@@ -1472,6 +1476,7 @@
     "lastListed": "Vu ici pour la dernière fois",
     "endedOn": "Fin de l’accès",
     "endedBefore": "Déjà bloqué à la première lecture",
+    "endedUnclear": "Incertain : un groupe ou un rôle de niveau supérieur peut encore donner accès",
     "missing": "Ce compte n’est pas sur cette page de la liste.",
     "leftOn": "Départ"
   }

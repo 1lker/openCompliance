@@ -2947,6 +2947,22 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     assert_eq!(kept["sources"][0]["failed"], true);
     assert_eq!(kept["sources"][0]["readAt"], first["sources"][0]["readAt"]);
 
+    // One that a list did not show, and could not show to have ended, stays with the open ones.
+    sqlx::query(
+        "UPDATE system_accounts
+         SET first_listed_at = first_listed_at - interval '1 day',
+             last_listed_at = last_listed_at - interval '1 day'
+         WHERE workspace_id = $1 AND account = 'gone'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let open = list("open").await;
+    let open = open["accounts"].as_array().unwrap();
+    let gone = open.iter().find(|a| a["account"] == "gone").unwrap();
+    assert_eq!(gone["state"], "unlisted");
+
     // A complete one does, and an account still open for somebody who left is found by name.
     sqlx::query(
         "INSERT INTO policy_directory_people

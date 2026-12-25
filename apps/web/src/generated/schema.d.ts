@@ -49266,7 +49266,7 @@ export interface components {
          * @description Whether an account still works.
          * @enum {string}
          */
-        SystemAccountState: "open" | "blocked" | "closed";
+        SystemAccountState: "open" | "blocked" | "unlisted" | "closed";
         /**
          * @description Counts over every account of the list, before any filter. All but `ended` leave out accounts
          *     whose access ended.

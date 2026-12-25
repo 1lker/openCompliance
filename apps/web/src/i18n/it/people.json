@@ -1364,6 +1364,9 @@
     "removedStillListed_one": "{{value}} account ha una rimozione registrata, ma era ancora in elenco all'ultima lettura.",
     "removedStillListed_many": "{{value}} account hanno una rimozione registrata, ma erano ancora in elenco all'ultima lettura.",
     "removedStillListed_other": "{{value}} account hanno una rimozione registrata, ma erano ancora in elenco all'ultima lettura.",
+    "unlisted_one": "{{value}} account non è più elencato, ma l'accesso può essere ancora attivo.",
+    "unlisted_many": "{{value}} account non sono più elencati, ma l'accesso può essere ancora attivo.",
+    "unlisted_other": "{{value}} account non sono più elencati, ma l'accesso può essere ancora attivo.",
     "reviewedOnly_one": "Gli ultimi riesami degli accessi elencano {{value}} altro account.",
     "reviewedOnly_many": "Gli ultimi riesami degli accessi elencano {{value}} altri account.",
     "reviewedOnly_other": "Gli ultimi riesami degli accessi elencano {{value}} altri account.",
@@ -1440,6 +1443,7 @@
     "personLeft": "Persona uscita",
     "blocked": "Bloccato",
     "closed": "Chiuso",
+    "unlisted": "Non più elencato",
     "couldNotLoad": "Impossibile caricare gli account.",
     "couldNotRefresh": "Impossibile aggiornare gli account.",
     "loading": "Caricamento account",
@@ -1472,6 +1476,7 @@
     "lastListed": "Visto qui l’ultima volta",
     "endedOn": "Fine dell’accesso",
     "endedBefore": "Già bloccato alla prima lettura",
+    "endedUnclear": "Non chiaro: un gruppo o un ruolo superiore può ancora dare accesso",
     "missing": "L’account non si trova in questa pagina dell’elenco.",
     "leftOn": "Uscita"
   }

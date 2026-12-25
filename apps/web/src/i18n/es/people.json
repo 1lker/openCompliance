@@ -1364,6 +1364,9 @@
     "removedStillListed_one": "{{value}} cuenta tiene la eliminación registrada, pero seguía en la lista en la última lectura.",
     "removedStillListed_many": "{{value}} cuentas tienen la eliminación registrada, pero seguían en la lista en la última lectura.",
     "removedStillListed_other": "{{value}} cuentas tienen la eliminación registrada, pero seguían en la lista en la última lectura.",
+    "unlisted_one": "{{value}} cuenta ya no aparece, pero el acceso puede seguir activo.",
+    "unlisted_many": "{{value}} cuentas ya no aparecen, pero el acceso puede seguir activo.",
+    "unlisted_other": "{{value}} cuentas ya no aparecen, pero el acceso puede seguir activo.",
     "reviewedOnly_one": "Las últimas revisiones de accesos muestran {{value}} cuenta más.",
     "reviewedOnly_many": "Las últimas revisiones de accesos muestran {{value}} cuentas más.",
     "reviewedOnly_other": "Las últimas revisiones de accesos muestran {{value}} cuentas más.",
@@ -1440,6 +1443,7 @@
     "personLeft": "La persona se fue",
     "blocked": "Bloqueada",
     "closed": "Cerrada",
+    "unlisted": "Ya no aparece",
     "couldNotLoad": "No se pudieron cargar las cuentas.",
     "couldNotRefresh": "No se pudieron actualizar las cuentas.",
     "loading": "Cargando cuentas",
@@ -1472,6 +1476,7 @@
     "lastListed": "Vista aquí por última vez",
     "endedOn": "Fin del acceso",
     "endedBefore": "Ya estaba bloqueada en la primera lectura",
+    "endedUnclear": "No está claro: un grupo o un rol superior aún puede dar acceso",
     "missing": "La cuenta no figura en esta página de la lista.",
     "leftOn": "Baja"
   }

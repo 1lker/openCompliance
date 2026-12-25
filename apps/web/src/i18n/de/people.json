@@ -1330,6 +1330,8 @@
     "noneOpenUnread": "Es ist kein offenes Konto bekannt, aber nicht jedes verbundene System konnte gelesen werden.",
     "removedStillListed_one": "Für {{value}} Konto ist die Entfernung erfasst, beim letzten Lesen war es aber noch aufgeführt.",
     "removedStillListed_other": "Für {{value}} Konten ist die Entfernung erfasst, beim letzten Lesen waren sie aber noch aufgeführt.",
+    "unlisted_one": "{{value}} Konto ist nicht mehr aufgeführt, der Zugriff kann aber noch bestehen.",
+    "unlisted_other": "{{value}} Konten sind nicht mehr aufgeführt, der Zugriff kann aber noch bestehen.",
     "reviewedOnly_one": "Die letzten Zugriffsüberprüfungen führen {{value}} weiteres Konto auf.",
     "reviewedOnly_other": "Die letzten Zugriffsüberprüfungen führen {{value}} weitere Konten auf.",
     "removalStillListed": "Laut Überprüfung am {{removed}} entfernt, beim letzten Lesen am {{read}} noch aufgeführt",
@@ -1399,6 +1401,7 @@
     "personLeft": "Person ausgetreten",
     "blocked": "Gesperrt",
     "closed": "Geschlossen",
+    "unlisted": "Nicht mehr aufgeführt",
     "couldNotLoad": "Konten konnten nicht geladen werden.",
     "couldNotRefresh": "Konten konnten nicht aktualisiert werden.",
     "loading": "Konten werden geladen",
@@ -1431,6 +1434,7 @@
     "lastListed": "Hier zuletzt gesehen",
     "endedOn": "Zugriff beendet",
     "endedBefore": "Beim ersten Lesen bereits gesperrt",
+    "endedUnclear": "Unklar: Eine Gruppe oder eine übergeordnete Rolle kann noch Zugriff geben",
     "missing": "Dieses Konto ist auf dieser Listenseite nicht enthalten.",
     "leftOn": "Ausgetreten"
   }

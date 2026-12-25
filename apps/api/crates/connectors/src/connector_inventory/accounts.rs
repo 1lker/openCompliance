@@ -16,7 +16,7 @@ mod receipt;
 /// weekly connector can supply a review until its next collection is due.
 const MAX_AGE: chrono::Duration = chrono::Duration::hours(*INTERVAL_HOURS.end() as i64);
 
-fn fresh(at: DateTime<Utc>) -> bool {
+pub fn fresh(at: DateTime<Utc>) -> bool {
     let age = Utc::now().signed_duration_since(at);
     age >= chrono::Duration::zero() && age < MAX_AGE
 }
@@ -298,6 +298,16 @@ impl Reader {
     pub fn scope(&self) -> serde_json::Value {
         let selection = self.binding.as_ref().map(|b| &b.selection);
         serde_json::json!([self.target, self.renewed_at, selection])
+    }
+
+    /// Whether the list covers what is above the parts it reads. Google Cloud projects that were connected
+    /// one by one do not say who holds a role on their folders or organization.
+    pub fn reads_above(&self) -> bool {
+        self.source.provider != Provider::GoogleCloud
+            || self
+                .target
+                .as_ref()
+                .is_none_or(|target| target.starts_with("organizations/"))
     }
 
     pub fn recorded(&self) -> bool {

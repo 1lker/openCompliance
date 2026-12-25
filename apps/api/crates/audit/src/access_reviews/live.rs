@@ -127,31 +127,6 @@ async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>
     Some(rows)
 }
 
-/// Azure states no second factor, but its users are Entra ID's, with the same object ID. An account the
-/// list of accounts does not hold from Entra ID stays unknown.
-async fn with_entra_mfa(
-    pool: &sqlx::PgPool,
-    workspace: &str,
-    mut rows: Vec<ReviewIdentity>,
-) -> Result<Vec<ReviewIdentity>, sqlx::Error> {
-    let known: BTreeMap<String, bool> = sqlx::query_as::<_, (String, bool)>(
-        "SELECT account_key, mfa FROM system_accounts
-         WHERE (workspace_id, provider) = ($1, $2) AND mfa IS NOT NULL
-           AND closed_at IS NULL AND superseded_at IS NULL",
-    )
-    .bind(workspace)
-    .bind(Provider::Entra.as_str())
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .map(|(id, mfa)| (id.to_ascii_lowercase(), mfa))
-    .collect();
-    for row in &mut rows {
-        row.mfa = row.subject.as_ref().and_then(|id| known.get(id).copied());
-    }
-    Ok(rows)
-}
-
 pub(crate) struct Snapshot {
     provider: Provider,
     pub(crate) reader: accounts::Reader,
@@ -291,6 +266,42 @@ impl Connections {
         }
     }
 
+    /// Azure states no second factor, but its users are Entra ID's, with the same object ID. It stays
+    /// unknown for an account that the list of accounts does not hold from Entra ID, and for all of them
+    /// unless Entra ID is connected and that list is as current as a stored list has to be.
+    async fn with_entra_mfa(
+        &self,
+        state: &AppState,
+        workspace: &str,
+        mut rows: Vec<ReviewIdentity>,
+    ) -> Result<Vec<ReviewIdentity>, sqlx::Error> {
+        let mut db = state.pool.acquire().await?;
+        let entra = self.source(&mut db, state, workspace, Provider::Entra);
+        if !matches!(entra.await?, Source::Connected(_)) {
+            return Ok(rows);
+        }
+        let known: BTreeMap<String, bool> = sqlx::query_as::<_, (String, bool, DateTime<Utc>)>(
+            "SELECT account.account_key, account.mfa, source.read_at
+             FROM system_accounts account
+             JOIN system_account_sources source
+               ON (source.workspace_id, source.provider) = (account.workspace_id, account.provider)
+             WHERE (account.workspace_id, account.provider) = ($1, $2) AND account.mfa IS NOT NULL
+               AND account.last_listed_at = source.read_at AND account.superseded_at IS NULL",
+        )
+        .bind(workspace)
+        .bind(Provider::Entra.as_str())
+        .fetch_all(&mut *db)
+        .await?
+        .into_iter()
+        .filter(|(_, _, read_at)| accounts::fresh(*read_at))
+        .map(|(id, mfa, _)| (id.to_ascii_lowercase(), mfa))
+        .collect();
+        for row in &mut rows {
+            row.mfa = row.subject.as_ref().and_then(|id| known.get(id).copied());
+        }
+        Ok(rows)
+    }
+
     /// The source's accounts now: `None` when the source could not be read, an error when the
     /// database could not ([`source_data_failed`] tells whether the source's stored data is why).
     async fn read(
@@ -339,7 +350,7 @@ impl Connections {
                 }
                 Provider::Azure => {
                     match self.inventory.read(&state.pool, workspace, source).await? {
-                        Some(rows) => Some(with_entra_mfa(&state.pool, workspace, rows).await?),
+                        Some(rows) => Some(self.with_entra_mfa(state, workspace, rows).await?),
                         None => None,
                     }
                 }

@@ -103,7 +103,7 @@ function AccountMark({ account }: { account: SystemAccount }) {
     return account.person.leftOn ? <StatusMark form="attention" label={t("accountList.personLeft")} /> : null;
   }
   return (
-    <StatusMark form="plain" label={t(account.state === "blocked" ? "accountList.blocked" : "accountList.closed")}
+    <StatusMark form={account.state === "unlisted" && account.person?.leftOn ? "attention" : "plain"} label={t(`accountList.${account.state}`)}
       detail={account.endedAt ? <DateText value={account.endedAt} /> : undefined} />
   );
 }
@@ -360,6 +360,9 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
                 ? <StatusMark form="attention" label={t("accountList.stateOpen")} />
                 : <Text>{t("accountList.stateOpen")}</Text>}
           </MetadataListItem>
+          {account.state === "unlisted" && (
+            <MetadataListItem label={t("accountList.endedOn")}><Text>{t("accountList.endedUnclear")}</Text></MetadataListItem>
+          )}
           {account.state === "blocked" && !account.endedAt && (
             <MetadataListItem label={t("accountList.endedOn")}><Text>{t("accountList.endedBefore")}</Text></MetadataListItem>
           )}

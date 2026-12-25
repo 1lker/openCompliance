@@ -226,6 +226,11 @@
   "reviewerName": "Examinateur : {{name}}",
   "actions": "Actions pour {{name}}",
   "providerFetched": "Données de {{system}} collectées",
+  "notRead": "Non lu depuis {{system}}",
+  "notReadFrom": {
+    "google_cloud": "Les rôles sur une seule ressource, comme un bucket, les rôles au-dessus de projets connectés un par un et les membres d'un groupe",
+    "azure": "Les rôles seulement éligibles dans Privileged Identity Management et les membres d'un groupe affiché sur une ligne"
+  },
   "unlinked": "Confirmez le maintien de l’accès pour ces comptes sans identité correspondante dans l’espace de travail : {{accounts}}. La validation fige la revue comme preuve.",
   "scope": "Périmètre",
   "reviewSection": "Revue",

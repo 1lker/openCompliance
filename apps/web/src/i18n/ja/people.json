@@ -1330,6 +1330,8 @@
     "noneOpenUnread": "有効なアカウントは確認されていませんが、読み取れなかった接続済みシステムがあります。",
     "removedStillListed_one": "{{value}}件のアカウントは削除が記録されていますが、最後の読み取りではまだ一覧にありました。",
     "removedStillListed_other": "{{value}}件のアカウントは削除が記録されていますが、最後の読み取りではまだ一覧にありました。",
+    "unlisted_one": "{{value}}件のアカウントは一覧になくなりましたが、アクセス権が残っている可能性があります。",
+    "unlisted_other": "{{value}}件のアカウントは一覧になくなりましたが、アクセス権が残っている可能性があります。",
     "reviewedOnly_one": "最新のアクセス権レビューには、ほかに{{value}}件のアカウントがあります。",
     "reviewedOnly_other": "最新のアクセス権レビューには、ほかに{{value}}件のアカウントがあります。",
     "removalStillListed": "レビューでは{{removed}}に削除済み、{{read}}の最後の読み取りではまだ一覧にあり",
@@ -1399,6 +1401,7 @@
     "personLeft": "退職済み",
     "blocked": "ブロック済み",
     "closed": "閉鎖済み",
+    "unlisted": "一覧にありません",
     "couldNotLoad": "アカウントを読み込めませんでした。",
     "couldNotRefresh": "アカウントを更新できませんでした。",
     "loading": "アカウントを読み込み中",
@@ -1431,6 +1434,7 @@
     "lastListed": "ここで最後に確認",
     "endedOn": "アクセス終了日",
     "endedBefore": "最初の読み取り時点でブロック済み",
+    "endedUnclear": "不明: グループや上位のロールでまだアクセスできる可能性があります",
     "missing": "このアカウントは一覧のこのページにありません。",
     "leftOn": "退職日"
   }

@@ -221,6 +221,11 @@
   "reviewerName": "Prüfer: {{name}}",
   "actions": "Aktionen für {{name}}",
   "providerFetched": "{{system}} abgerufen",
+  "notRead": "Nicht aus {{system}} gelesen",
+  "notReadFrom": {
+    "google_cloud": "Rollen auf einer einzelnen Ressource, etwa einem Bucket, Rollen oberhalb einzeln verbundener Projekte und die Mitglieder einer Gruppe",
+    "azure": "Rollen, die in Privileged Identity Management nur berechtigt sind, und die Mitglieder einer Gruppe, die als eine Zeile erscheint"
+  },
   "unlinked": "Bestätigen Sie den weiteren Zugriff für diese Konten ohne passende Identität im Arbeitsbereich: {{accounts}}. Mit der Abzeichnung wird die Überprüfung als Nachweis festgeschrieben.",
   "scope": "Geltungsbereich",
   "reviewSection": "Überprüfung",
