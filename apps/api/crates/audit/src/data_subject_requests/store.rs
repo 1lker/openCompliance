@@ -38,7 +38,7 @@ use crate::{
         activity::{
             EVENT_DSR_ERASURE_EXECUTED, LifecycleEvent, TARGET_DSR_ERASURE, record_lifecycle_event,
         },
-        compute_original_digest, delete_record_to_tombstone,
+        compute_original_digest, delete_record_to_tombstone, document_titles,
         engine::{TombstoneRow, lock_lifecycle_exclusive, lock_rule_shared},
         evaluate_blockers, lookup_record,
         types::{CanonicalLockKey, EvidenceRetentionClass, RetentionBlocker, RetentionTombstone},
@@ -3203,6 +3203,30 @@ struct DsrErasureRunRow {
     response: Value,
 }
 
+/// Fills in what the held documents are called now, for a member who may open them.
+async fn name_blocked_documents(
+    connection: &mut PgConnection,
+    member: &Member,
+    items: &mut [DsrErasureBlockedItem],
+) -> Result<(), AppError> {
+    let titles = document_titles(
+        connection,
+        member,
+        items
+            .iter()
+            .filter(|item| item.evidence_class == EvidenceRetentionClass::UploadedDocuments)
+            .map(|item| item.record_id.as_str()),
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    for item in items {
+        if item.evidence_class == EvidenceRetentionClass::UploadedDocuments {
+            item.document_title = titles.get(&item.record_id).cloned();
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_erasure(
     connection: &mut PgConnection,
@@ -3379,6 +3403,7 @@ pub async fn execute_erasure(
             missing_legal_basis.push(DsrErasureBlockedItem {
                 evidence_class: target.evidence_class,
                 record_id: target.record_id.clone(),
+                document_title: None,
                 blockers,
             });
             continue;
@@ -3392,6 +3417,7 @@ pub async fn execute_erasure(
     }
 
     if !missing_legal_basis.is_empty() {
+        name_blocked_documents(&mut *connection, member, &mut missing_legal_basis).await?;
         return Err(AppError::with_payload(
             StatusCode::CONFLICT,
             ErrorCode::RetentionLegalBasisRequired,
@@ -3500,16 +3526,19 @@ pub async fn execute_erasure(
                     return Err(conflict(ErrorCode::EvidenceTombstoned));
                 }
                 DeleteRecordOutcome::Held(blockers) => {
+                    let mut blocked = [DsrErasureBlockedItem {
+                        evidence_class: plan.target.evidence_class,
+                        record_id: plan.target.record_id,
+                        document_title: None,
+                        blockers,
+                    }];
+                    name_blocked_documents(&mut *connection, member, &mut blocked).await?;
                     return Err(AppError::with_payload(
                         StatusCode::CONFLICT,
                         ErrorCode::RetentionLegalBasisRequired,
                         DsrErasureBlockedError {
                             error: ErrorCode::RetentionLegalBasisRequired,
-                            blocked_items: vec![DsrErasureBlockedItem {
-                                evidence_class: plan.target.evidence_class,
-                                record_id: plan.target.record_id,
-                                blockers,
-                            }],
+                            blocked_items: blocked.into(),
                         },
                     ));
                 }
