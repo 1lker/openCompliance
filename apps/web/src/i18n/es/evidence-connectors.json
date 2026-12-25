@@ -2157,7 +2157,6 @@
       "backfill": "Recuperar datos de un intervalo más corto",
       "updateFailed": "No se pudo actualizar la programación. Inténtelo de nuevo.",
       "runsFailed": "No se pudieron cargar las ejecuciones. Inténtelo de nuevo.",
-      "disableSchedule": "Desactivar programación",
       "latestRuns": "Últimas ejecuciones",
       "olderRuns": "Ejecuciones anteriores",
       "githubSchedule": "Programación de GitHub",

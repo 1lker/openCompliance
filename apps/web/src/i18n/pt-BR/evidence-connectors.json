@@ -2157,7 +2157,6 @@
       "backfill": "Coletar um intervalo anterior mais curto",
       "updateFailed": "Não foi possível atualizar o agendamento. Tente novamente.",
       "runsFailed": "Não foi possível carregar as execuções. Tente novamente.",
-      "disableSchedule": "Desativar agendamento",
       "latestRuns": "Execuções mais recentes",
       "olderRuns": "Execuções anteriores",
       "githubSchedule": "Agendamento do GitHub",

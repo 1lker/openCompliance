@@ -2117,7 +2117,6 @@
       "backfill": "期間を短くして再収集",
       "updateFailed": "スケジュールを更新できませんでした。再度お試しください。",
       "runsFailed": "実行記録を読み込めませんでした。再度お試しください。",
-      "disableSchedule": "スケジュールを無効にする",
       "latestRuns": "直近の実行",
       "olderRuns": "過去の実行",
       "githubSchedule": "GitHubのスケジュール",
