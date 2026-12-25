@@ -10,7 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyTemplateOrigin,
-    pdf::{date, timestamp},
+    pdf::{date, markdown::with_numbered_titles, timestamp},
     require_policy, revision, revision_number,
     second_text::whole,
     summary,
@@ -182,29 +182,60 @@ fn text_changes(
     }
 }
 
+/// The lines of `after` that were added to or removed from `before`, in order, as they were written.
+///
+/// The web editor writes a text it saves in its own way: two spaces before a line break, a mark before a numbered
+/// section title, a blank line before a list. None of these changes how the policy reads, so none is a change here.
 fn line_changes(before: &str, after: &str) -> Vec<PolicyTextChange> {
     let before_lines: Vec<&str> = before.split('\n').collect();
     let after_lines: Vec<&str> = after.split('\n').collect();
+    let (before_read, after_read) = (with_numbered_titles(before), with_numbered_titles(after));
     let mut changes: Vec<PolicyTextChange> = Vec::new();
-    for change in TextDiff::from_slices(&before_lines, &after_lines).iter_all_changes() {
+    for change in TextDiff::from_slices(
+        &before_read
+            .split('\n')
+            .map(str::trim_end)
+            .collect::<Vec<_>>(),
+        &after_read
+            .split('\n')
+            .map(str::trim_end)
+            .collect::<Vec<_>>(),
+    )
+    .iter_all_changes()
+    {
         let kind = match change.tag() {
             ChangeTag::Equal => PolicyTextChangeKind::Unchanged,
             ChangeTag::Insert => PolicyTextChangeKind::Added,
             ChangeTag::Delete => PolicyTextChangeKind::Removed,
         };
-        let line = change.value();
-        match changes.last_mut() {
-            Some(last) if last.kind == kind => {
-                last.text.push('\n');
-                last.text.push_str(line);
-            }
-            _ => changes.push(PolicyTextChange {
-                kind,
-                text: line.to_owned(),
-            }),
+        let line = match (change.new_index(), change.old_index()) {
+            (Some(index), _) => after_lines[index],
+            (None, Some(index)) => before_lines[index],
+            (None, None) => continue,
+        };
+        push_line(&mut changes, kind, line);
+    }
+    let mut shown: Vec<PolicyTextChange> = Vec::new();
+    for change in changes {
+        if change.kind == PolicyTextChangeKind::Unchanged || !change.text.trim().is_empty() {
+            push_line(&mut shown, change.kind, &change.text);
         }
     }
-    changes
+    shown
+}
+
+/// Adds `text` to the last change when that is of the same kind, else as a change of its own.
+fn push_line(changes: &mut Vec<PolicyTextChange>, kind: PolicyTextChangeKind, text: &str) {
+    match changes.last_mut() {
+        Some(last) if last.kind == kind => {
+            last.text.push('\n');
+            last.text.push_str(text);
+        }
+        _ => changes.push(PolicyTextChange {
+            kind,
+            text: text.to_owned(),
+        }),
+    }
 }
 
 #[utoipa::path(

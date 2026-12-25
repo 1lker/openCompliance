@@ -230,7 +230,7 @@ fn numbered_title(lines: &[&str], index: usize) -> Option<usize> {
 }
 
 /// `markdown` with every numbered section title written as a heading of its depth.
-fn with_numbered_titles(markdown: &str) -> String {
+pub(in crate::control_register::policies) fn with_numbered_titles(markdown: &str) -> String {
     let lines: Vec<&str> = markdown.split('\n').collect();
     let fenced = fenced_lines(&lines);
     lines
