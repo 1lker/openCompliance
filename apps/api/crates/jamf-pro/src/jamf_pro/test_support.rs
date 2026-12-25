@@ -253,7 +253,13 @@ pub fn computer_json(
             "fileVault2RecoveryKey": RECOVERY_KEY_SENTINEL
         },
         "groupMemberships": groups,
-        "applications": apps
+        "applications": apps,
+        "security": {
+            "firewallEnabled": false,
+            // Jamf Pro collected the security section of this Mac alone.
+            "sipStatus": if id == MAC_ENCRYPTED { "ENABLED" } else { "NOT_COLLECTED" },
+            "gatekeeperStatus": "NOT_COLLECTED"
+        }
     })
 }
 

@@ -22,6 +22,7 @@ use open_compliance_core::csv_export::unguarded;
 use serde::Deserialize;
 
 use super::document;
+use crate::control_register::policies::CONTENT_MAX;
 use crate::framework_packs::publisher::xlsx::{COLUMNS_MAX, Formats, ROWS_MAX, Workbook};
 use crate::limits::{TEXT_MAX, TITLE_MAX};
 
@@ -32,6 +33,34 @@ pub struct ParsedQuestion {
     pub question: String,
     /// Where the file asks for the answer, when it has an answer column.
     pub spot: Option<Spot>,
+    /// What stands in the answer's place already, when the file is read for that.
+    pub written: Option<Written>,
+}
+
+/// What an answered questionnaire says beside one question.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Written {
+    /// The sheet or table; empty for CSV text and for the questions in a document's text.
+    pub sheet: String,
+    /// The row, from 1. A question in a document's text has none.
+    pub row: Option<u32>,
+    pub answer: Result<String, LeftOut>,
+    /// Whether the row may be no question with its answer: it may head another table, or the
+    /// answer has boxes to tick.
+    pub is_unsure: bool,
+    /// Whether the answer is a number that its cell may show in another way, such as with a unit.
+    pub is_number_unsure: bool,
+}
+
+/// Why a question of an answered questionnaire gives no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftOut {
+    /// Nothing, or only a prompt such as "Select an option", stands in its answer's place.
+    NoAnswer,
+    /// The question or the answer is longer than the library keeps.
+    TooLong,
+    /// The customer filled it in.
+    Theirs,
 }
 
 /// The cells of one question's row that are the customer's to have filled in.
@@ -51,6 +80,103 @@ pub struct Spot {
     /// Whether the answer cell holds text already.
     pub is_filled: bool,
 }
+
+impl Written {
+    /// What the answer and comment cells of a row say. A choice and the text beside it are one
+    /// answer, on lines of their own.
+    fn beside(
+        sheet: &str,
+        number: u32,
+        row: &Row,
+        columns: &Layout,
+        about: About<'_>,
+        is_theirs: bool,
+    ) -> Self {
+        let mut lines: Vec<&str> = Vec::new();
+        let mut is_number_unsure = false;
+        for (column, cell) in [columns.answer_column, columns.comment_column]
+            .into_iter()
+            .filter_map(|column| Some((column?, row.get(&column?)?)))
+        {
+            is_number_unsure |= about
+                .doubtful
+                .is_some_and(|doubtful| doubtful.contains(&(number, column)));
+            let cell = cell.trim_matches(|character: char| {
+                character.is_whitespace() || character == '\u{feff}'
+            });
+            // A dash alone says that nothing was filled in.
+            let says_something =
+                cell.chars().any(char::is_alphanumeric) || document::has_form(cell);
+            if says_something && !is_prompt(cell) && !is_error_value(cell) && !lines.contains(&cell)
+            {
+                lines.push(cell);
+            }
+        }
+        let answer = lines.join("\n");
+        Self {
+            sheet: sheet.to_owned(),
+            row: Some(number),
+            is_unsure: document::has_form(&answer),
+            is_number_unsure,
+            answer: if answer.is_empty() {
+                Err(LeftOut::NoAnswer)
+            } else if is_theirs {
+                Err(LeftOut::Theirs)
+            } else if answer.chars().count() > CONTENT_MAX {
+                Err(LeftOut::TooLong)
+            } else {
+                Ok(answer)
+            },
+        }
+    }
+
+    fn checked(mut self, is_long: bool, is_unsure: bool, is_text: bool) -> Self {
+        if is_long && self.answer.is_ok() {
+            self.answer = Err(LeftOut::TooLong);
+        }
+        self.is_unsure |= is_unsure;
+        if is_text {
+            self.row = None;
+        }
+        self
+    }
+}
+
+/// Whether a cell holds what a spreadsheet shows for a formula that failed: `#REF!`, or `#N/A` in
+/// the languages that have another word for it.
+fn is_error_value(cell: &str) -> bool {
+    let Some(name) = cell.strip_prefix('#') else {
+        return false;
+    };
+    matches!(name, "N/A" | "N/D" | "N/B" | "NB" | "NV" | "YOK")
+        || (name.ends_with(['!', '?'])
+            && name.chars().all(|character| {
+                character.is_uppercase()
+                    || character.is_ascii_digit()
+                    || matches!(character, '/' | '.' | '_' | '!' | '?' | '¡' | '¿')
+            }))
+}
+
+/// The most words a prompt in an answer's place has.
+const PROMPT_WORDS_MAX: usize = 6;
+
+/// Whether a text only asks for a choice, such as "Select an option" or "- Please choose -".
+fn is_prompt(cell: &str) -> bool {
+    let cell = fold(cell);
+    let cell = cell.trim_matches(|character: char| !character.is_alphanumeric());
+    cell.split_whitespace().count() <= PROMPT_WORDS_MAX
+        && WORDS.prompts.iter().any(|prompt| {
+            if prompt.chars().any(char::is_lowercase) {
+                cell.strip_prefix(prompt.as_str())
+                    .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+            } else {
+                cell.chars().count() <= CASELESS_PROMPT_CHARS_MAX && cell.contains(prompt.as_str())
+            }
+        })
+}
+
+/// The most characters a prompt in a script without case has.
+const CASELESS_PROMPT_CHARS_MAX: usize = 16;
 
 /// Why a file gave no questions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +268,7 @@ struct HeaderWords {
     lower: BTreeMap<String, Vec<String>>,
     closed: BTreeMap<String, Vec<String>>,
     titles: BTreeMap<String, Vec<String>>,
+    prompts: BTreeMap<String, Vec<String>>,
 }
 
 /// The words of every language that name each column, folded.
@@ -163,6 +290,8 @@ struct Words {
     closed: Vec<String>,
     /// More of them, for a line of its own in a document.
     titles: Vec<String>,
+    /// How a text starts that asks for a choice in the answer's place.
+    prompts: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
@@ -187,6 +316,7 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
         lower: fold_all(words.lower),
         closed: fold_all(words.closed),
         titles: fold_all(words.titles),
+        prompts: fold_all(words.prompts),
     }
 });
 
@@ -334,6 +464,29 @@ pub fn parse_chosen(
     bytes: Vec<u8>,
     choices: &[SheetChoice],
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+    read_chosen(bytes, choices, Purpose::Fill)
+}
+
+/// The questions of the chosen sheets of an answered questionnaire, each with what is `written`
+/// beside it. Every sheet needs an answer column.
+pub fn parse_answered(
+    bytes: Vec<u8>,
+    choices: &[SheetChoice],
+) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+    if choices
+        .iter()
+        .any(|choice| choice.layout.answer_column.is_none())
+    {
+        return Err(ParseFailure::UnknownChoice);
+    }
+    read_chosen(bytes, choices, Purpose::Read)
+}
+
+fn read_chosen(
+    bytes: Vec<u8>,
+    choices: &[SheetChoice],
+    purpose: Purpose,
+) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let mut names = BTreeSet::new();
     for choice in choices {
         let layout = choice.layout;
@@ -363,14 +516,14 @@ pub fn parse_chosen(
         return Err(ParseFailure::UnknownChoice);
     }
     let mut read = Vec::new();
-    each_sheet(bytes, false, |name, rows, about| {
+    each_sheet(bytes, purpose, |name, rows, about| {
         let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
             return Ok(());
         };
         let rows = rows.ok_or(ParseFailure::UnknownChoice)?;
         read.push((
             name.to_owned(),
-            questions(name, rows, choice.layout, layout(rows, about.beside), about)?,
+            questions(name, rows, choice.layout, layout(rows, about), about)?,
         ));
         Ok(())
     })?;
@@ -383,9 +536,18 @@ pub fn parse_chosen(
 /// Every sheet of `bytes` with where its questions are, how many there are, and whether an upload
 /// with no chosen sheets reads it.
 pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
+    preview_for(bytes, Purpose::Fill)
+}
+
+/// The same for an answered questionnaire, whose questions say what is `written` beside them.
+pub fn preview_answered(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
+    preview_for(bytes, Purpose::Read)
+}
+
+fn preview_for(bytes: Vec<u8>, purpose: Purpose) -> Result<Vec<SheetPreview>, ParseFailure> {
     let mut previews = Vec::new();
     let mut layouts = Vec::new();
-    each_sheet(bytes, false, |name, rows, about| {
+    each_sheet(bytes, purpose, |name, rows, about| {
         let Some(rows) = rows else {
             layouts.push(None);
             previews.push(SheetPreview {
@@ -400,7 +562,7 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
             });
             return Ok(());
         };
-        let layout = layout(rows, about.beside);
+        let layout = layout(rows, about);
         let read = questions(name, rows, layout, layout, about).and_then(|found| {
             if found.is_empty() {
                 Err(ParseFailure::NoQuestions)
@@ -457,12 +619,17 @@ pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
 fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let mut sheets = Vec::new();
     let (mut headed, mut any_headed, mut listed, mut lists_over) = (0, false, 0, false);
-    each_sheet(bytes, visitor, |name, rows, about| {
+    let purpose = if visitor {
+        Purpose::Visit
+    } else {
+        Purpose::Fill
+    };
+    each_sheet(bytes, purpose, |name, rows, about| {
         let Some(rows) = rows else {
             sheets.push((name.to_owned(), None, Ok(Vec::new())));
             return Ok(());
         };
-        let layout = layout(rows, about.beside);
+        let layout = layout(rows, about);
         let mut found = questions(name, rows, layout, layout, about);
         let count = found.as_ref().map_or(0, Vec::len);
         let is_sure = finds_questions(&layout, rows, about);
@@ -507,18 +674,35 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
     combine(read)
 }
 
+/// What a file is read for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Purpose {
+    /// To answer its questions and give it back.
+    #[default]
+    Fill,
+    /// The same for a file a visitor of the Trust Center sent, read with narrower limits.
+    Visit,
+    /// For the answers it holds.
+    Read,
+}
+
 /// What a file says about a sheet besides its cells.
 #[derive(Clone, Copy, Default)]
 struct About<'a> {
+    purpose: Purpose,
     /// The workbook hides it.
     hidden: bool,
     /// How its cells are formatted, when that can be told.
     formats: Option<&'a Formats>,
+    /// The row and column of the numbers that may not read as their cells show them.
+    doubtful: Option<&'a HashSet<(u32, u32)>>,
     /// A plain list has a place for the answers beside it, as a table of questions and empty cells
     /// in a document does.
     beside: bool,
     /// It is a table or the text of a document.
     in_document: bool,
+    /// It is the questions in a document's text, each with the text below it.
+    is_text: bool,
     /// The first row below a title that leaves the rest to the customer.
     closed_from: Option<u32>,
 }
@@ -538,14 +722,17 @@ fn finds_questions(layout: &Layout, rows: &[(u32, Row)], about: About<'_>) -> bo
 /// A visitor's workbook with a sheet that cannot be read is refused.
 fn each_sheet(
     bytes: Vec<u8>,
-    visitor: bool,
+    purpose: Purpose,
     mut read: impl FnMut(&str, Option<&[(u32, Row)]>, About<'_>) -> Result<(), ParseFailure>,
 ) -> Result<(), ParseFailure> {
+    let visitor = purpose == Purpose::Visit;
     if document::is_document(&bytes) {
         return document::Source::read(bytes, visitor)
             .and_then(|source| {
-                document::each_sheet(&source, |part| {
+                document::each_sheet(&source, purpose == Purpose::Read, |part| {
                     let about = About {
+                        purpose,
+                        is_text: part.is_text,
                         beside: part.beside,
                         in_document: true,
                         closed_from: part.closed_from,
@@ -563,6 +750,9 @@ fn each_sheet(
             Workbook::open(bytes)
         }
         .ok_or(ParseFailure::Unreadable)?;
+        if purpose == Purpose::Read {
+            workbook.show_numbers();
+        }
         let names: Vec<String> = workbook.sheet_names().map(str::to_owned).collect();
         for name in names {
             let (rows, formats): (Option<Vec<(u32, Row)>>, _) =
@@ -577,8 +767,10 @@ fn each_sheet(
                 return Err(ParseFailure::Unreadable);
             }
             let about = About {
+                purpose,
                 hidden: workbook.is_hidden(&name),
                 formats: formats.as_ref(),
+                doubtful: Some(workbook.doubtful()),
                 ..About::default()
             };
             read(&name, rows.as_deref(), about)?;
@@ -604,19 +796,29 @@ fn each_sheet(
         }
         rows.push((number, csv_row(&record)));
     }
-    read("", Some(&rows), About::default())
+    read(
+        "",
+        Some(&rows),
+        About {
+            purpose,
+            ..About::default()
+        },
+    )
 }
-
-/// How a questionnaire's cells can be separated; the first of them when equal.
-const CSV_SEPARATORS: [u8; 2] = [b',', b';'];
 
 fn csv_reader(text: &str, separator: u8) -> csv::Reader<&[u8]> {
     csv::ReaderBuilder::new()
-        .delimiter(separator)
         .has_headers(false)
         .flexible(true)
+        .delimiter(separator)
         .from_reader(text.as_bytes())
 }
+
+/// What can stand between a questionnaire's cells; the first of them when they fit alike.
+const CSV_SEPARATORS: [u8; 3] = [b',', b';', b'\t'];
+
+/// How many rows have to be divided alike to tell the separator of a file without a header.
+const SEPARATOR_ROWS: usize = 50;
 
 /// The filled cells of one CSV record.
 fn csv_row(record: &csv::StringRecord) -> Row {
@@ -631,36 +833,47 @@ fn csv_row(record: &csv::StringRecord) -> Row {
         .collect()
 }
 
-/// The separator under which a row heads questions and answers, or else the one that splits the
-/// most rows: Excel in Turkish or German writes semicolons, and any text may hold either mark.
+/// The separator under which a row heads questions and answers, or else the one that gives every row
+/// as many cells. Excel in Turkish or German writes semicolons. A list of questions with a semicolon
+/// in one of them is not divided by it.
 fn csv_separator(text: &str) -> u8 {
-    let fit = |separator: u8| {
-        let mut is_headed = false;
-        let mut split = 0;
-        for record in csv_reader(text, separator)
+    let records = |separator: u8| {
+        csv_reader(text, separator)
             .into_records()
             .take(ROWS_MAX as usize)
             .flatten()
-            .filter(|record| record.len() > 1)
-        {
-            split += 1;
-            is_headed = is_headed || heads_questions(&csv_row(&record));
-        }
-        (is_headed, split)
     };
-    let [comma, semicolon] = CSV_SEPARATORS;
-    if fit(semicolon) > fit(comma) {
-        semicolon
-    } else {
-        comma
-    }
+    let is_headed = |separator: &u8| {
+        records(*separator).any(|record| record.len() > 1 && heads_questions(&csv_row(&record)))
+    };
+    let is_even = |separator: &u8| {
+        let mut lengths = records(*separator)
+            .take(SEPARATOR_ROWS)
+            .map(|record| record.len());
+        let first = lengths.next().unwrap_or(0);
+        first > 1 && lengths.all(|length| length == first)
+    };
+    let [comma, ..] = CSV_SEPARATORS;
+    CSV_SEPARATORS
+        .into_iter()
+        .find(is_headed)
+        .or_else(|| CSV_SEPARATORS.into_iter().find(is_even))
+        .unwrap_or(comma)
 }
 
 /// Where a sheet's questions are: under a question header, or in a plain list, whose answers go
 /// `beside` it when there is a place for them. A sheet with neither suggests its first row with
-/// two filled cells as the header.
-fn layout(rows: &[(u32, Row)], beside: bool) -> Layout {
+/// two filled cells as the header, or in an answered file the row above its first question.
+fn layout(rows: &[(u32, Row)], about: About<'_>) -> Layout {
     let words = &*WORDS;
+    let is_answered = about.purpose == Purpose::Read;
+    if is_answered && about.is_text {
+        return Layout {
+            question_column: Some(document::WRITTEN_QUESTION),
+            answer_column: Some(document::WRITTEN_ANSWER),
+            ..Layout::default()
+        };
+    }
     // "Number of questions" and a table of the types of question may stand above the questions.
     let surely = |row: &Row| {
         let (_, answers, _) = named_columns(row);
@@ -719,6 +932,7 @@ fn layout(rows: &[(u32, Row)], beside: bool) -> Layout {
             question,
             &rows[index + 1..end],
             Groups::above(rows, index, question),
+            is_answered,
         );
         return Layout {
             header_row: Some(*number),
@@ -737,9 +951,12 @@ fn layout(rows: &[(u32, Row)], beside: bool) -> Layout {
         return Layout {
             header_row: None,
             question_column: Some(first),
-            answer_column: beside.then_some(first + 1),
+            answer_column: about.beside.then_some(first + 1),
             ..Layout::default()
         };
+    }
+    if is_answered && let Some(layout) = answered_layout(rows) {
+        return layout;
     }
     Layout {
         header_row: filled()
@@ -747,6 +964,40 @@ fn layout(rows: &[(u32, Row)], beside: bool) -> Layout {
             .map(|(number, _)| *number),
         ..Layout::default()
     }
+}
+
+/// Where the questions and answers of a sheet with no question header are: at least half of the
+/// texts in a column ask something, and the answers stand in the next column with text beside them.
+fn answered_layout(rows: &[(u32, Row)]) -> Option<Layout> {
+    let mut filled: BTreeMap<u32, (usize, usize)> = BTreeMap::new();
+    for (column, cell) in rows.iter().flat_map(|(_, row)| row) {
+        let (texts, asked) = filled.entry(*column).or_default();
+        *texts += 1;
+        *asked += usize::from(asks(cell));
+    }
+    let (question, _) = filled
+        .into_iter()
+        .filter(|(_, (texts, asked))| *asked > 0 && 2 * asked >= *texts)
+        .max_by_key(|(column, (_, asked))| (*asked, std::cmp::Reverse(*column)))?;
+    let asks_there = |row: &Row| row.get(&question).is_some_and(|cell| asks(cell));
+    let answer = rows
+        .iter()
+        .filter(|(_, row)| asks_there(row))
+        .filter_map(|(_, row)| row.range(question + 1..).next())
+        .map(|(column, _)| *column)
+        .min()?;
+    let first = rows.iter().position(|(_, row)| asks_there(row))?;
+    let header_row = first
+        .checked_sub(1)
+        .and_then(|above| rows.get(above))
+        .filter(|(_, row)| row.contains_key(&question) && row.contains_key(&answer))
+        .map(|(number, _)| *number);
+    Some(Layout {
+        header_row,
+        question_column: Some(question),
+        answer_column: Some(answer),
+        ..Layout::default()
+    })
 }
 
 /// Whether a header cell is the plain word for a question, with or without a hint.
@@ -878,12 +1129,13 @@ impl<'a> Groups<'a> {
 }
 
 /// The section, answer and comment columns of a header `row` whose question column is known, with
-/// the rows it stands above.
+/// the rows it stands above. In a file read for its answers a comment column holds text.
 fn columns_of(
     row: &Row,
     question: u32,
     below: &[(u32, Row)],
     groups: Groups<'_>,
+    is_answered: bool,
 ) -> (Option<u32>, Option<u32>, Option<u32>) {
     let words = &*WORDS;
     let section = row
@@ -944,7 +1196,7 @@ fn columns_of(
         (near.len() == 1).then(|| to_fill(&both, true, &near))?
     });
     near.retain(|column| Some(*column) != answer);
-    let comment = answer.and_then(|_| to_fill(&words.comment, false, &near));
+    let comment = answer.and_then(|_| to_fill(&words.comment, is_answered, &near));
     (section, answer, comment)
 }
 
@@ -1922,6 +2174,17 @@ fn questions(
         && rows
             .iter()
             .any(|(_, row)| row.get(&question_column).is_some_and(|cell| asks(cell)));
+    let is_answered = about.purpose == Purpose::Read;
+    // One text too long to keep leaves out its own row of an answered file, not the sheet.
+    let kept = |cell: Option<&String>, maximum: usize| {
+        let cell = cell.map_or("", String::as_str);
+        match text(cell, maximum) {
+            Err(ParseFailure::TextTooLong) if is_answered => {
+                Ok((Some(cell.trim().chars().take(maximum).collect()), true))
+            }
+            read => read.map(|read| (read, false)),
+        }
+    };
     let mut found = Vec::new();
     let mut section = None;
     let mut columns = layout;
@@ -1957,6 +2220,7 @@ fn questions(
             about.formats,
         );
         let mut is_certain = true;
+        let mut is_named = true;
         for (index, (number, row)) in rows.iter().enumerate().take(end).skip(from) {
             let doubt = cells.as_ref().map_or(Doubt::None, |cells| {
                 doubt(rows, index, header, &columns, cells)
@@ -1969,18 +2233,17 @@ fn questions(
                 && (row.len() == 1 || doubt != Doubt::None || !row.contains_key(&question_column));
             is_ours &= !(is_title && row.values().any(|cell| is_closed(cell) && !asks(cell)));
             if let Some(column) = columns.section_column
-                && let Some(named) = text(row.get(&column).map_or("", String::as_str), TITLE_MAX)?
+                && let (Some(named), _) = kept(row.get(&column), TITLE_MAX)?
             {
                 section = Some(named);
             }
-            if let Some(question) = text(
-                row.get(&question_column).map_or("", String::as_str),
-                TEXT_MAX,
-            )?
-            // "Answer:" beside the cell for the question in the row above.
-            .filter(|question| {
-                !(about.in_document && layout.header_row.is_none() && names_answer(question))
-            }) {
+            let (question, is_long) = kept(row.get(&question_column), TEXT_MAX)?;
+            if let Some(question) = question
+                // "Answer:" beside the cell for the question in the row above.
+                .filter(|question| {
+                    !(about.in_document && layout.header_row.is_none() && names_answer(question))
+                })
+            {
                 let spot = columns
                     .answer_column
                     .filter(|_| is_ours && is_certain && doubt == Doubt::None)
@@ -2004,10 +2267,26 @@ fn questions(
                         is_filled: row.contains_key(&answer_column),
                     });
                 let is_filled = spot.is_some();
+                let written = is_answered.then(|| {
+                    let named = cells.as_ref().map_or(Doubt::None, |cells| {
+                        doubt_by_name(rows, index, header, &columns, cells)
+                    });
+                    is_named &= named != Doubt::Below;
+                    let is_theirs =
+                        !is_ours || about.closed_from.is_some_and(|from| *number >= from);
+                    Written::beside(sheet, *number, row, &columns, about, is_theirs).checked(
+                        is_long,
+                        // A question in a document's text ends like one, unless only its number
+                        // tells it.
+                        !asks(&question) && (named != Doubt::None || !is_named || about.is_text),
+                        about.is_text,
+                    )
+                });
                 found.push(ParsedQuestion {
                     section: section.clone(),
                     question,
                     spot,
+                    written,
                 });
                 if is_filled {
                     continue;
@@ -2025,16 +2304,17 @@ fn questions(
             .map(|cell| fold(cell));
         let is_header = repeats(again, title.as_deref(), question_column);
         if !is_header
-            && let Some(question) = text(
-                again.get(&question_column).map_or("", String::as_str),
-                TEXT_MAX,
-            )?
+            && let (Some(question), is_long) = kept(again.get(&question_column), TEXT_MAX)?
         {
             // Not surely a header: no question is left out, and nothing is written in its row.
             found.push(ParsedQuestion {
                 section: section.clone(),
                 question,
                 spot: None,
+                written: is_answered.then(|| {
+                    Written::beside(sheet, *number, again, &columns, about, !is_ours)
+                        .checked(is_long, true, false)
+                }),
             });
         }
         // A header lower in the sheet names its own columns. The ones a person chose stay while
@@ -2061,6 +2341,7 @@ fn questions(
                 question_column,
                 &rows[end + 1..until],
                 Groups::above(rows, end, question_column),
+                is_answered,
             )
         } else {
             (None, None, None)
@@ -2197,6 +2478,14 @@ mod tests {
         assert_eq!(
             places("Security, part 1\nQuestion;Answer\nA, B or C?;\nD, or E?;\n"),
             [(3, 0, Some(1)), (4, 0, Some(1))]
+        );
+        assert_eq!(
+            places("Question\tAnswer\nA; B, or C?\t\n"),
+            [(2, 0, Some(1))]
+        );
+        assert_eq!(
+            places("Is it A?\nIs it B; or C?\n"),
+            places("Is it A?\nIs it B or C?\n")
         );
         assert_eq!(
             parse(b"Question,Answer\n'=A?,\n".to_vec()).unwrap()[0].question,
@@ -2449,6 +2738,104 @@ mod tests {
         assert_eq!(formatted(untitled, &[1])[3..], [false; 2]);
         let not = "Question,Answer,Partially compliant,Not compliant\nA?,,,\n";
         assert_eq!(preview(not.into()).unwrap()[0].layout.comment_column, None);
+        // An answered workbook says what a person sees in it: a date, a percentage, no formula that
+        // failed. An answered CSV file may be divided by semicolons.
+        let said = |bytes: Vec<u8>| -> Vec<Option<String>> {
+            let sheets = preview_answered(bytes).unwrap();
+            let found = sheets[0].found.iter();
+            found
+                .map(|asked| asked.written.clone().unwrap().answer.ok())
+                .collect()
+        };
+        let cells: String = (2..)
+            .zip([
+                r#"s="1"><v>45363</v>"#,
+                r#"s="2"><v>0.999</v>"#,
+                r#"t="e"><v>#N/A</v>"#,
+                r#"s="0"><v>45363</v>"#,
+                r#"s="3"><v>0.16666666666666666</v>"#,
+                r#"s="4"><v>1</v>"#,
+                r#"s="5"><v>7</v>"#,
+                r#"s="6"><v>12.5</v>"#,
+                r#"s="7"><v>30</v>"#,
+                r#"s="8"><v>0</v>"#,
+            ])
+            .map(|(row, cell)| {
+                format!(
+                    r#"<row r="{row}"><c r="A{row}" t="str"><v>Is it {row}?</v></c><c r="B{row}" {cell}</c></row>"#
+                )
+            })
+            .collect();
+        let codes = [
+            "0.0%",
+            "h:mm",
+            "[h]:mm",
+            r"0\y",
+            "0.0_%",
+            "0&quot; days&quot;",
+            "0;-0;&quot;None&quot;",
+        ];
+        let styles = format!(
+            r#"<styleSheet><numFmts>{}</numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/>{}</cellXfs></styleSheet>"#,
+            (170..)
+                .zip(codes)
+                .map(|(id, code)| format!(r#"<numFmt numFmtId="{id}" formatCode="{code}"/>"#))
+                .collect::<String>(),
+            (170..)
+                .zip(codes)
+                .map(|(id, _)| format!(r#"<xf numFmtId="{id}"/>"#))
+                .collect::<String>(),
+        );
+        let answered_book = zip(&[
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheet name="Review" id="one"/></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="one" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            ("xl/styles.xml", &styles),
+            (
+                "xl/worksheets/sheet1.xml",
+                &format!(
+                    r#"<worksheet><row r="1"><c r="A1" t="str"><v>Question</v></c><c r="B1" t="str"><v>Answer</v></c></row>{cells}</worksheet>"#
+                ),
+            ),
+        ]);
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            said(answered_book.clone()),
+            [
+                some("2024-03-12"),
+                some("99.9%"),
+                None,
+                some("45363"),
+                some("4:00"),
+                some("24:00"),
+                some("7"),
+                some("12.5"),
+                some("30"),
+                some("0"),
+            ]
+        );
+        // A format that adds something to the number is not known for sure.
+        let unsure: Vec<bool> = preview_answered(answered_book).unwrap()[0]
+            .found
+            .iter()
+            .map(|asked| asked.written.as_ref().unwrap().is_number_unsure)
+            .collect();
+        assert_eq!(
+            unsure,
+            [
+                false, false, false, false, false, false, true, false, true, true
+            ]
+        );
+        assert_eq!(
+            said("Soru;Yanıt\nYedekleniyor mu?;Evet, her gün\nTest edildi mi?;#YOK\nKim?;#¿NOMBRE?\n".into()),
+            [some("Evet, her gün"), None, None]
+        );
+        assert_eq!(places("Question,Answer\nA; or B?,\n"), [(2, 0, Some(1))]);
         // A title above the header is no header.
         assert_eq!(
             places("Security questions\nNo.,Question,Answer\n1,A?,\n"),
@@ -2544,11 +2931,13 @@ mod tests {
                     section: access.clone(),
                     question: "MFA kullanılıyor mu?".into(),
                     spot: None,
+                    written: None,
                 },
                 ParsedQuestion {
                     section: access,
                     question: "Parolalar değişiyor mu?".into(),
                     spot: None,
+                    written: None,
                 },
             ]
         );

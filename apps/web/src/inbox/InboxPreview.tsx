@@ -1,3 +1,4 @@
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
@@ -89,9 +90,26 @@ function FollowUpPreview({ access, engagement, followUp }: { access: WorkspaceAc
   );
 }
 
+/** Shows on the server why the nightly backup does not finish. */
+const BACKUP_LOG_COMMAND = "docker compose logs backup";
+
+/** The command that says why no backup finished: the reason is on the server, not in the app. */
+function BackupPreview() {
+  const { t } = useTranslation("shell-home");
+  return (
+    <PaneProperties>
+      <Facts
+        placement="stack"
+        items={[{ label: t("inbox.backupCommand"), value: <CodeBlock code={BACKUP_LOG_COMMAND} isWrapped /> }]}
+      />
+    </PaneProperties>
+  );
+}
+
 /** What the notification is about, read from its record, so the pane answers more than the row did. */
 export function InboxPreview({ access, item }: { access: WorkspaceAccess; item: InboxItem }) {
   if (item.accessEnded) return null;
+  if (item.event === "backup_overdue") return <BackupPreview />;
   const provider = INVENTORY_PROVIDERS.find((known) => known === inboxConnector(item));
   if (provider && !lacksViewCapability(access, "connectors")) return <ConnectorPreview access={access} provider={provider} />;
   const thread = followUpOf(item);

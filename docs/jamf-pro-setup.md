@@ -16,7 +16,7 @@ A Jamf Pro administrator performs these steps once in the Jamf Pro console:
 
 | Privilege | Why the connector needs it |
 | --- | --- |
-| `Read Computers` | Reads managed Mac inventory via `GET /api/v4/computers-inventory` (`GENERAL`, `DISK_ENCRYPTION`, `USER_AND_LOCATION`, `HARDWARE`, `GROUP_MEMBERSHIPS`, `APPLICATIONS` sections) to check boot-volume FileVault encryption state (`partitionFileVault2State`), inventory report freshness (`general.reportDate`), computer group exclusions, assigned user email, serial number, and installed anti-malware or EDR applications. Never calls FileVault recovery-key endpoints. |
+| `Read Computers` | Reads managed Mac inventory via `GET /api/v4/computers-inventory` (`GENERAL`, `DISK_ENCRYPTION`, `USER_AND_LOCATION`, `HARDWARE`, `GROUP_MEMBERSHIPS`, `APPLICATIONS`, `SECURITY` sections) to check boot-volume FileVault encryption state (`partitionFileVault2State`), inventory report freshness (`general.reportDate`), computer group exclusions, assigned user email, serial number, installed anti-malware or EDR applications, and whether the application firewall is on (`firewallEnabled`), shown in **People > Devices**. Jamf Pro has no value for a firewall it did not collect, so "off" counts only when `sipStatus` or `gatekeeperStatus` of the same Mac was collected. Never calls FileVault recovery-key endpoints. |
 
 3. Go to **API Clients** and create a new API client bound only to that API role.
 4. Set the **Access Token Lifetime** in seconds on the API Client (for example `1200` seconds for 20 minutes; Jamf Pro sets no universal default for OAuth2 API Clients, and the connector exchanges client credentials at `POST /api/v1/oauth/token`, honours `expires_in`, and refreshes automatically once if a token expires mid-run).

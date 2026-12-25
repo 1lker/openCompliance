@@ -288,6 +288,8 @@ define_openapi! {
         security_questionnaires::library::create,
         security_questionnaires::library::revise,
         security_questionnaires::library::archive,
+        security_questionnaires::library_import::preview,
+        security_questionnaires::library_import::import,
         vulnerabilities::list,
         vulnerabilities::export::export,
         vulnerabilities::create,

@@ -571,6 +571,7 @@ impl ParsedActivityFilters {
                     push_search_contains(qb, &super::directory_name_sql(id));
                 }
                 for expr in [
+                    super::ASSET_NAME_SQL,
                     "resolved.new_hire_name",
                     "resolved.processing_activity_name",
                     "resolved.governance_record_title",
