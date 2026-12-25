@@ -164,7 +164,6 @@ export default function PublishNewerVersionDialog({
             isCompact
             headingLevel={3}
             title={t("publish.noOther")}
-            description={t("publish.replace")}
             actions={(
               <Link
                 href={workspaceHref("evidence", { section: "documents", document: publishedDoc.documentId })}

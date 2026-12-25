@@ -235,6 +235,7 @@
     "tailscale": "Accedi per visualizzare Tailscale",
     "auth0": "Accedi per visualizzare Auth0",
     "personio": "Accedi per visualizzare Personio",
+    "hibob": "Accedi per visualizzare HiBob",
     "oci": "Accedi per visualizzare OCI",
     "anthropic": "Accedi per visualizzare Anthropic",
     "openai": "Accedi per visualizzare OpenAI",
@@ -717,7 +718,6 @@
     "vendorAgreementRenewal": "Rinnovo del contratto con il fornitore"
   },
   "automation": {
-    "scopes": "Selezionare solo le autorizzazioni necessarie allo script. Fino a {{count}} richieste al minuto. Il token viene mostrato una sola volta.",
     "read_records": {
       "label": "Leggere i record",
       "description": "Elenca e apre i record accessibili, incluse le evidenze negli esiti delle verifiche."

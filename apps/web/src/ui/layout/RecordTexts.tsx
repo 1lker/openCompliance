@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { formatCount } from "../format";
 import type { FactItem } from "./Facts";
 import "./record-texts.css";
 
@@ -24,10 +25,15 @@ export function RecordTexts({ "aria-label": ariaLabel, items, children }: {
 }
 
 /** One part of `RecordTexts`: its name and what the record says about it. */
-export function RecordText({ label, children }: { label: string; children: ReactNode }) {
+export function RecordText({ label, count, children }: {
+  label: string;
+  /** How many records the part lists. */
+  count?: number;
+  children: ReactNode;
+}) {
   return (
     <div className="oc-record-text">
-      <dt>{label}</dt>
+      <dt>{label}{count !== undefined && <> <span className="oc-tab-count">{formatCount(count)}</span></>}</dt>
       <dd>{children}</dd>
     </div>
   );

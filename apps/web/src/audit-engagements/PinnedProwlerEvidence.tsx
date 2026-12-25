@@ -197,7 +197,8 @@ export default function PinnedProwlerEvidence({
 
   return (
     <Region
-      title={auditT("pinnedProwlerScannerResultsTotalCount", { totalCount: inlineCount(totalCount) })}
+      title={auditT("pinnedProwlerScannerResultsTotalCount")}
+      meta={inlineCount(totalCount)}
       mark={{ kind: "scanner", id: "prowler" }}
       headingId="pinned-prowler-evidence-heading"
       level={headingLevel}

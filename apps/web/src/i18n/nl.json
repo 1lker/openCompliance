@@ -56,7 +56,6 @@
     "sectionDecision": "Beslissing"
   },
   "automation": {
-    "scopes": "Kies alleen de toegang die dit script nodig heeft. Maximaal {{count}} verzoeken per minuut. Je ziet het token maar één keer.",
     "read_records": {
       "label": "Records lezen",
       "description": "Records weergeven en openen waartoe je toegang hebt, inclusief bewijs in controleresultaten."
@@ -292,6 +291,7 @@
     "tailscale": "Log in om Tailscale te bekijken",
     "auth0": "Log in om Auth0 te bekijken",
     "personio": "Log in om Personio te bekijken",
+    "hibob": "Log in om HiBob te bekijken",
     "oci": "Log in om OCI te bekijken",
     "anthropic": "Log in om Anthropic te bekijken",
     "openai": "Log in om OpenAI te bekijken",

@@ -56,7 +56,6 @@
     "sectionDecision": "Decisión"
   },
   "automation": {
-    "scopes": "Seleccione solo los permisos que necesita este script. Hasta {{count}} solicitudes por minuto. El token se muestra una sola vez.",
     "read_records": {
       "label": "Leer registros",
       "description": "Consultar y abrir los registros a los que tiene acceso, incluidas las evidencias de los resultados de las comprobaciones."
@@ -298,6 +297,7 @@
     "tailscale": "Inicie sesión para ver Tailscale",
     "auth0": "Inicie sesión para ver Auth0",
     "personio": "Inicie sesión para ver Personio",
+    "hibob": "Inicie sesión para ver HiBob",
     "oci": "Inicie sesión para ver OCI",
     "anthropic": "Inicie sesión para ver Anthropic",
     "openai": "Inicie sesión para ver OpenAI",

@@ -56,7 +56,6 @@
     "sectionDecision": "Karar"
   },
   "automation": {
-    "scopes": "Yalnızca betiğin ihtiyaç duyduğu izinleri seçin. Dakikada en fazla {{count}} istek gönderilebilir. Anahtar bir kez gösterilir.",
     "read_records": {
       "label": "Kayıtları oku",
       "description": "Doğrulama sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."
@@ -292,6 +291,7 @@
     "tailscale": "Tailscale bağlantısını görmek için giriş yapın",
     "auth0": "Auth0 bağlantısını görmek için giriş yapın",
     "personio": "Personio bağlantısını görmek için giriş yapın",
+    "hibob": "HiBob bağlantısını görmek için giriş yapın",
     "oci": "OCI bağlantısını görmek için giriş yapın",
     "anthropic": "Anthropic bağlantısını görmek için giriş yapın",
     "openai": "OpenAI bağlantısını görmek için giriş yapın",

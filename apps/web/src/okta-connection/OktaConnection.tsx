@@ -550,7 +550,7 @@ export default function OktaConnection({ access }: {
     return (
       <ConnectorScreen
         provider="okta"
-        setup={{ access, consequence: t("providers.okta.theAdministratorMultiFactorCheckCannotRunUntil") }}
+        setup={{ access }}
       />
     );
   }
@@ -629,7 +629,6 @@ export default function OktaConnection({ access }: {
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle={t("providers.okta.scheduledRunsReadTheOrgAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       </OverlayPresence>

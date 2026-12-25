@@ -115,7 +115,6 @@ export const fleetScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.fleetAccess"); },
     get refusedAdvice() { return translate("connections.fleetRefused"); },
   },
-  get consequence() { return translate("connections.fleetRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;
