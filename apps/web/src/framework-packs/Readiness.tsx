@@ -88,7 +88,7 @@ export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFi
 }
 
 /** The fact under a readiness bar: the count it draws. The bar shows the share, so no percentage repeats it. */
-export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode] {
+function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode] {
   return [
     <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
   ];
@@ -144,7 +144,7 @@ function PeriodSelector({ periods, period, onReadOn }: {
  * framework with closed audit periods reads the figure as of one of their last days, labelled with that date; nothing
  * recorded after it counts.
  */
-export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, onRetry, onReadOn }: {
+export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn }: {
   pack: PackKey;
   /** This reading, never another period's that stands in while it is read. */
   reading: ReadinessReading | undefined;
@@ -156,6 +156,8 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   periodUnavailable: boolean;
   /** The read failed. Without a last result the region says so with Retry; with one, the page's refresh banner does. */
   failed: boolean;
+  /** The part whose missing list is open, whose link is marked as the current one. */
+  active?: MissingPart;
   onRetry: () => void;
   onReadOn: (period: string | null) => void;
 }) {
@@ -193,7 +195,12 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     ] as const;
     return (
       <ContentStack>
-        <FrameworkOutcome figure={readiness.figure} notMetHref={missingHref(pack, "requirements", period)} />
+        <FrameworkOutcome
+          figure={readiness.figure}
+          notMetHref={missingHref(pack, "requirements", period)}
+          isNotMetOpen={active === "requirements"}
+          isPastPeriod={Boolean(period)}
+        />
         <TileGrid maxColumns={4} aria-label={t("readinessParts")}>
           {parts.map(({ part, label, data }) => (
             <StatTile
@@ -203,6 +210,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
               unit={t("ofTotalUnit", { total: formatInlineCount(data.total) })}
               progress={{ label, value: data.met, max: Math.max(data.total, 1) }}
               href={missingHref(pack, part, period)}
+              isCurrent={part === active}
               linkLabel={t("namedRatio", { value: label, second: data.met, third: formatInlineCount(data.total) })}
             />
           ))}

@@ -56,10 +56,26 @@ const GAP_GROUPS: readonly IsmsGapKind[] = [
 /** How many gaps of one kind show before the rest is one press away. */
 const GAPS_PREVIEW = 5;
 
-/** The server names a gap "control — what is missing"; the missing thing leads and its control stands under it. */
-function gapWords(gap: IsmsGap): { name: string; control?: string } {
-  const [control, ...rest] = gap.title.split(" — ");
-  return rest.length > 0 ? { name: rest.join(" — "), control } : { name: gap.title };
+/** What the server puts between the two names it joins into one title. */
+const TITLE_JOINT = " — ";
+/** What the server writes before the name of a control without any defined evidence; its group says it here. */
+const NOT_DEFINED_PREFIX = `Evidence not defined${TITLE_JOINT}`;
+
+/** The gaps whose title joins a control or risk with what it lacks. Every other title is one name, as a person wrote it. */
+function hasJoinedTitle(gap: IsmsGap): boolean {
+  return gap.kind === "treatment_item_overdue" || gap.targetKind === "evidence_item" || gap.targetKind === "check";
+}
+
+/**
+ * The missing thing leads, its control or risk stands under it. A joined title with a dash of its own could be split
+ * in the wrong place, so it stays whole.
+ */
+function gapWords(gap: IsmsGap): { name: string; parent?: string } {
+  if (gap.kind === "annex_a_evidence_not_defined" && gap.title.startsWith(NOT_DEFINED_PREFIX)) {
+    return { name: gap.title.slice(NOT_DEFINED_PREFIX.length) };
+  }
+  const [parent, name, ...more] = hasJoinedTitle(gap) ? gap.title.split(TITLE_JOINT) : [];
+  return name && more.length === 0 ? { name, parent } : { name: gap.title };
 }
 
 function gapHref(gap: IsmsGap): string {
@@ -135,14 +151,14 @@ export default function GapsSection({
     .filter(({ items }) => items.length > 0);
 
   function gapRow(gap: IsmsGap) {
-    const { name, control } = gapWords(gap);
+    const { name, parent } = gapWords(gap);
     const canLinkPolicy = gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && Boolean(gap.targetId);
     return (
       <ProofRow
         key={gap.id}
         tone={gap.severity === "high" ? "danger" : "attention"}
         title={name}
-        detail={<InlineFacts items={[control, gap.detail]} />}
+        detail={<InlineFacts items={[parent, gap.detail]} />}
         state={gap.referenceCode && !gap.detail.includes(gap.referenceCode) ? <RequirementCode>{gap.referenceCode}</RequirementCode> : undefined}
         href={gapHref(gap)}
         action={canLinkPolicy ? { label: t("linkPolicy"), onClick: () => setLinkingPolicyControlId(gap.targetId) } : undefined}

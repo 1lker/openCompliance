@@ -56,15 +56,16 @@ export default function OverviewSection({
     { key: "annex", name: t("annexA"), summary: activeReadiness.annexASummary, href: packHref(ISO27001_PACK_KEY, "A") },
   ].map(({ key, name, summary, href }) => {
     const applicable = summary.total - summary.notApplicable;
+    const standing = `${name}: ${t("ofMet", { met: formatCount(summary.met), applicable: formatCount(applicable) })}`;
     return (
       <StatTile
         key={key}
         href={href}
-        linkLabel={t("met", { label: name })}
+        linkLabel={standing}
         label={<TileLabel>{name}</TileLabel>}
         value={<Text hasTabularNumbers>{formatCount(summary.met)}</Text>}
         unit={t("ofMetUnit", { applicable: formatCount(applicable) })}
-        progress={{ label: t("met", { label: name }), value: summary.met, max: Math.max(applicable, 1) }}
+        progress={{ label: name, value: summary.met, max: Math.max(applicable, 1) }}
       />
     );
   }) : [];

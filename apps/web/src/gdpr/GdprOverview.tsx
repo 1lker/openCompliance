@@ -167,7 +167,7 @@ function OverviewTiles({ data, notMetHref }: { data: GdprReadinessResponse; notM
   return (
     <ContentStack>
       {figure && <FrameworkOutcome figure={figure} notMetHref={notMetHref} />}
-      <TileGrid maxColumns={2} aria-label={t("gdpr.records")}>
+      <TileGrid maxColumns={2} aria-label={t("gdpr.recordsAndRetention")}>
         {recordsTile}
         {retentionTile}
       </TileGrid>

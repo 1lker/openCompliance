@@ -193,6 +193,11 @@
   cursor: pointer;
 }
 
+.oc-outcome-attention-text[aria-current] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+}
+
 .oc-outcome-attention-text:is(a, button):hover,
 .oc-outcome-step-label:is(a, button):hover {
   background-color: var(--color-overlay-hover);
