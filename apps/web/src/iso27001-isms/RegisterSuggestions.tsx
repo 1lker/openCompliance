@@ -9,7 +9,7 @@ import { DecisionGroup } from "../ui/layout/DecisionRows";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { registers, registerSuggestions, setSuggestionDismissed, suggestionsKey, type Kind, type Suggestion } from "./registerApi";
 
-/** Suggestions shown before the rest is one press away. */
+/** Suggestions shown before the rest fold behind "Show N more". */
 const VISIBLE = 5;
 
 /** Registers that take suggestions: the company profile suggests issues and parties, the vendor register the rest. */
@@ -53,6 +53,7 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   // adding a second failure banner beside the register's own.
   const suggestions = query.data ?? [];
   const open = suggestions.filter(s => !s.dismissed);
+  const more = open.slice(VISIBLE);
   const dismissed = suggestions.filter(s => s.dismissed);
   if (!open.length && !dismissed.length) return null;
   const labels = registers[kind];
@@ -79,10 +80,15 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   return (
     <>
       {open.length > 0 && (
-        <DecisionGroup title={t("suggested", { plural: labels.plural })} count={open.length} preview={VISIBLE}
+        <DecisionGroup title={t("suggested", { plural: labels.plural })} count={open.length}
           note={mixed || !open[0] ? undefined : source(open[0])}>
-          {open.map(s => row(s, "dismiss"))}
+          {open.slice(0, VISIBLE).map(s => row(s, "dismiss"))}
         </DecisionGroup>
+      )}
+      {more.length > 0 && (
+        <FoldedRows label={t("showMore", { length: formatCount(more.length) })}>
+          <ProofList label={t("moreSuggested", { plural: labels.plural })}>{more.map(s => row(s, "dismiss"))}</ProofList>
+        </FoldedRows>
       )}
       {dismissed.length > 0 && (
         <FoldedRows label={t("dismissed", { length: formatCount(dismissed.length) })}>

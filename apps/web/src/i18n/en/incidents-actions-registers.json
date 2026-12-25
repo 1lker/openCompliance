@@ -1301,6 +1301,8 @@
   "dismissAction": "Dismiss",
   "restoreAction": "Restore",
   "suggested": "Suggested {{plural}}",
+  "showMore": "Show {{length}} more",
+  "moreSuggested": "More suggested {{plural}}",
   "dismissed": "{{length}} dismissed",
   "dismissedSuggestions": "Dismissed suggestions",
   "previous": "Previous",

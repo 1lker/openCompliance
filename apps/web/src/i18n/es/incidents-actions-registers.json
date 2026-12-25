@@ -1326,6 +1326,8 @@
   "dismissAction": "Descartar",
   "restoreAction": "Restaurar",
   "suggested": "Sugerencias de {{plural}}",
+  "showMore": "Mostrar {{length}} más",
+  "moreSuggested": "Más sugerencias de {{plural}}",
   "dismissed": "{{length}} descartadas",
   "dismissedSuggestions": "Sugerencias descartadas",
   "previous": "Anterior",

@@ -1301,6 +1301,8 @@
   "dismissAction": "Negeren",
   "restoreAction": "Herstellen",
   "suggested": "Voorgestelde {{plural}}",
+  "showMore": "Nog {{length}} tonen",
+  "moreSuggested": "Meer voorgestelde {{plural}}",
   "dismissed": "{{length}} genegeerd",
   "dismissedSuggestions": "Genegeerde suggesties",
   "previous": "Vorige",

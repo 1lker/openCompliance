@@ -1301,6 +1301,8 @@
   "dismissAction": "見送る",
   "restoreAction": "復元",
   "suggested": "提案された{{plural}}",
+  "showMore": "さらに{{length}}件を表示",
+  "moreSuggested": "その他の提案された{{plural}}",
   "dismissed": "見送り{{length}}件",
   "dismissedSuggestions": "見送った提案",
   "previous": "前へ",

@@ -1301,6 +1301,8 @@
   "dismissAction": "Öneriyi kapat",
   "restoreAction": "Geri yükle",
   "suggested": "Önerilen {{plural}}",
+  "showMore": "{{length}} öneri daha göster",
+  "moreSuggested": "Önerilen diğer {{plural}}",
   "dismissed": "{{length}} öneri kapatıldı",
   "dismissedSuggestions": "Kapatılan öneriler",
   "previous": "Önceki",

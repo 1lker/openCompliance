@@ -1301,6 +1301,8 @@
   "dismissAction": "Verwerfen",
   "restoreAction": "Wiederherstellen",
   "suggested": "Vorschläge: {{plural}}",
+  "showMore": "{{length}} weitere anzeigen",
+  "moreSuggested": "Weitere Vorschläge: {{plural}}",
   "dismissed": "{{length}} verworfen",
   "dismissedSuggestions": "Verworfene Vorschläge",
   "previous": "Zurück",

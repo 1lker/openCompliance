@@ -1303,6 +1303,8 @@
   "dismissAction": "Écarter",
   "restoreAction": "Rétablir",
   "suggested": "Suggestions : {{plural}}",
+  "showMore": "Afficher {{length}} autres",
+  "moreSuggested": "Autres suggestions de {{plural}}",
   "dismissed": "Suggestions écartées : {{length}}",
   "dismissedSuggestions": "Suggestions écartées",
   "previous": "Précédent",
