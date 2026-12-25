@@ -31,7 +31,7 @@ const summary: Policy = {
   id: "49", title: draft.title, currentRevision: 2, currentState: "in_review", latestPublishedRevision: 1,
   lastPublishedAt: inForce.publication!.publishedAt, createdAt: inForce.createdAt, createdByMemberId: "priya-shah",
   createdBy: person("priya-shah", "Priya Shah"), ownerMemberId: "priya-shah", owner: person("priya-shah", "Priya Shah"), reviewIntervalMonths: 12, inForceRevision: 1, effectiveFrom: "2026-11-02",
-  nextReviewOn: "2027-11-02", reviewDue: false, retiredAt: null,
+  nextReviewOn: "2027-11-02", reviewDue: false, retiredAt: null, trustCenter: null,
 };
 const overdue: Policy = {
   ...summary, id: "12", title: "Acceptable use policy", currentRevision: 3, currentState: "in_force", latestPublishedRevision: 3,

@@ -931,7 +931,21 @@
     "textsMatch": "Li os dois textos e eles dizem o mesmo.",
     "chooseLanguage": "Escolha um idioma.",
     "chooseAnotherLanguage": "Escolha um idioma diferente do primeiro.",
-    "choosePrevailingText": "Escolha o texto que prevalece."
+    "choosePrevailingText": "Escolha o texto que prevalece.",
+    "trustCenter": {
+      "open": "Publicar na Central de Confiança",
+      "change": "Publicação na Central de Confiança",
+      "automatic": "Publicada. Novas revisões são publicadas automaticamente.",
+      "manual": "Publicada até que uma nova revisão entre em vigor",
+      "approveAutomatic": "Este texto fica público na Central de Confiança quando entrar em vigor.",
+      "approveManual": "Quando entrar em vigor, a Central de Confiança deixa de mostrar esta política até que alguém publique a nova revisão.",
+      "batchAutomatic": "Também fica público na Central de Confiança: {{titles}}.",
+      "batchManual": "Sai da Central de Confiança até que alguém publique a nova revisão: {{titles}}.",
+      "waiting": "Fora da página no momento: a revisão {{value}} aguarda publicação",
+      "approveWaiting": "A Central de Confiança não mostra esta política no momento. Esta revisão também aguarda até que alguém a publique.",
+      "batchWaiting": "Fora da Central de Confiança até que alguém publique a revisão em vigor: {{titles}}.",
+      "name": "Central de Confiança"
+    }
   },
   "ack": {
     "groupBy": "Agrupar por",

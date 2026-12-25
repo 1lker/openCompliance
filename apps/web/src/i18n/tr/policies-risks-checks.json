@@ -891,7 +891,21 @@
     "textsMatch": "İki metni de okudum, aynı şeyi söylüyorlar.",
     "chooseLanguage": "Bir dil seçin.",
     "chooseAnotherLanguage": "İlk metnin dilinden farklı bir dil seçin.",
-    "choosePrevailingText": "Esas alınacak metni seçin."
+    "choosePrevailingText": "Esas alınacak metni seçin.",
+    "trustCenter": {
+      "open": "Güven Merkezi’nde yayımla",
+      "change": "Güven Merkezi yayını",
+      "automatic": "Yayımlandı. Yeni revizyonlar otomatik yayımlanır.",
+      "manual": "Yeni bir revizyon yürürlüğe girene kadar yayında",
+      "approveAutomatic": "Bu metin yürürlüğe girince Güven Merkezi’nde herkese açık olur.",
+      "approveManual": "Bu revizyon yürürlüğe girince politika, biri yeni revizyonu yayımlayana kadar Güven Merkezi’nde görünmez.",
+      "batchAutomatic": "Güven Merkezi’nde de herkese açık olur: {{titles}}.",
+      "batchManual": "Biri yeni revizyonu yayımlayana kadar Güven Merkezi’nden kalkar: {{titles}}.",
+      "waiting": "Şu anda sayfada değil: revizyon {{value}} yayımlanmayı bekliyor",
+      "approveWaiting": "Güven Merkezi şu anda bu politikayı göstermiyor. Bu revizyon da biri yayımlayana kadar bekler.",
+      "batchWaiting": "Biri yürürlükteki revizyonu yayımlayana kadar Güven Merkezi’nde görünmez: {{titles}}.",
+      "name": "Güven Merkezi"
+    }
   },
   "ack": {
     "groupBy": "Gruplama",

@@ -931,7 +931,21 @@
     "textsMatch": "J’ai lu les deux textes et ils disent la même chose.",
     "chooseLanguage": "Choisissez une langue.",
     "chooseAnotherLanguage": "Choisissez une langue différente de la première.",
-    "choosePrevailingText": "Choisissez le texte qui fait foi."
+    "choosePrevailingText": "Choisissez le texte qui fait foi.",
+    "trustCenter": {
+      "open": "Publier sur le Trust Center",
+      "change": "Publication sur le Trust Center",
+      "automatic": "Publiée. Les nouvelles révisions sont publiées automatiquement.",
+      "manual": "Publiée jusqu’à l’entrée en vigueur d’une nouvelle révision",
+      "approveAutomatic": "Ce texte devient public sur le Trust Center dès son entrée en vigueur.",
+      "approveManual": "Dès l’entrée en vigueur, le Trust Center n’affiche plus cette politique jusqu’à ce que quelqu’un publie la nouvelle révision.",
+      "batchAutomatic": "Devient aussi public sur le Trust Center : {{titles}}.",
+      "batchManual": "Disparaît du Trust Center jusqu’à ce que quelqu’un publie la nouvelle révision : {{titles}}.",
+      "waiting": "Absente de la page pour le moment : la révision {{value}} attend d’être publiée",
+      "approveWaiting": "Le Trust Center n’affiche pas cette politique pour le moment. Cette révision attendra aussi que quelqu’un la publie.",
+      "batchWaiting": "Absentes du Trust Center jusqu’à ce que quelqu’un publie la révision en vigueur : {{titles}}.",
+      "name": "Trust Center"
+    }
   },
   "ack": {
     "groupBy": "Regrouper par",
