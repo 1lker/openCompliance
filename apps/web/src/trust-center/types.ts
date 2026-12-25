@@ -133,6 +133,8 @@ export interface UpdateSettingsInput {
   autoApproveDomains?: string[];
   frameworks?: FrameworkSetting[];
   ndaExempt?: string[];
+  /** The full list of addresses and domains whose requests are dropped. */
+  blockedSenders?: string[];
   brandAccent?: BrandAccent | null;
   /** Omitted keeps the design the page has. */
   design?: PageDesign;

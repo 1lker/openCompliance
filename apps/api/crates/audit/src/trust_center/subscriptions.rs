@@ -4,7 +4,7 @@ use super::*;
 use crate::validation::valid_mailbox;
 
 /// A language the Trust Center's emails are written in.
-#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum SubscriptionLanguage {
     En,
@@ -75,19 +75,27 @@ pub async fn subscribe(
     if mailer.is_none() {
         return Err(AppError::service_unavailable(ErrorCode::AccessUnavailable));
     }
+    if is_blocked(&mut tx, &slug, &email).await? {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(StatusCode::ACCEPTED);
+    }
     // A repeat request cannot change an active subscription or continually invalidate links.
-    // Renewing a pending request discards its old confirmation and creates a fresh one.
+    // Renewing a pending request discards its old confirmation and creates a fresh one, a few times
+    // at most, so the form cannot fill a stranger's mailbox.
     let pending: Option<i64> = sqlx::query_scalar(
         "INSERT INTO trust_center_subscribers AS s (workspace_id, email, language)
          VALUES ($1, $2, $3)
          ON CONFLICT (workspace_id, lower(email)) DO UPDATE SET
-             language = EXCLUDED.language, requested_at = statement_timestamp()
+             language = EXCLUDED.language, requested_at = statement_timestamp(),
+             confirmations_sent = s.confirmations_sent + 1
          WHERE s.confirmed_at IS NULL AND s.requested_at < statement_timestamp() - interval '15 minutes'
+           AND s.confirmations_sent < $4
          RETURNING id",
     )
     .bind(&slug)
     .bind(email)
     .bind(input.language.code())
+    .bind(access_requests::MAX_UNCONFIRMED_MAILS)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;

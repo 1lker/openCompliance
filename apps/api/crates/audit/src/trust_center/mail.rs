@@ -16,6 +16,7 @@ pub(super) struct MailCopy {
     instructions: String,
     ignore: String,
     unsubscribe: String,
+    request: RequestCopy,
     pub(super) access: AccessCopy,
     page: PageCopy,
 }
@@ -29,6 +30,17 @@ struct PageCopy {
     confirm_note: String,
     update_button: String,
     update_why: String,
+}
+
+/// The words of the email that asks a visitor to confirm their document request.
+#[derive(Deserialize)]
+struct RequestCopy {
+    confirm: String,
+    instructions: String,
+    text: String,
+    button: String,
+    note: String,
+    ignore: String,
 }
 
 /// The words of the email that carries an access link.
@@ -167,6 +179,103 @@ impl Delivery {
     }
 }
 
+/// The email that asks for the confirmation of a document request. The address is not proven yet, so
+/// it repeats nothing the visitor wrote.
+fn request_confirmation(language: &str, site: &str, link: &str, logo: Option<PrintLogo>) -> Email {
+    let copy = &mail_words(language).request;
+    let fill =
+        |template: &str| open_compliance_core::account_mail::fill(template, &[("site", site)]);
+    Email {
+        subject: format!("{site} — {}", copy.confirm),
+        text: format!(
+            "{site}\n\n{}\n\n{link}\n\n{}\n",
+            fill(&copy.instructions),
+            copy.ignore
+        ),
+        page: Page {
+            heading: copy.confirm.clone(),
+            paragraphs: vec![fill(&copy.text)],
+            button: Some(Link::new(&copy.button, link)),
+            note: Some(copy.note.clone()),
+            why: Some(copy.ignore.clone()),
+            from: Some(site.to_owned()),
+            ..Page::default()
+        },
+        logo,
+    }
+}
+
+/// Asks one visitor to confirm their document request, by the same rules as [`deliver_one`].
+async fn confirm_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Ok(false);
+    }
+    let token =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
+    let digest =
+        access::digest_token(&token).ok_or(AppError::internal(ErrorCode::EntropyUnavailable))?;
+    let due: Option<(i64, String, String, String, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "WITH due AS (
+                SELECT r.workspace_id, r.id, COALESCE(t.title, $1) AS site
+                FROM trust_center_unconfirmed_requests r
+                LEFT JOIN trust_center_settings t ON t.workspace_id = r.workspace_id
+                WHERE r.next_attempt <= statement_timestamp() AND {}
+                  AND r.requested_at > statement_timestamp() - interval '24 hours'
+                ORDER BY r.next_attempt, r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED
+             )
+             UPDATE trust_center_unconfirmed_requests r
+             SET attempts = attempts + 1, token_digests = array_append(token_digests, $2::bytea),
+                 next_attempt = CASE WHEN attempts < 6
+                     THEN statement_timestamp() + interval '1 minute' * (1 << attempts) END
+             FROM due WHERE (r.workspace_id, r.id) = (due.workspace_id, due.id)
+             RETURNING r.id, r.workspace_id, r.requester_email,
+                 COALESCE(r.request->>'language', $3), due.site",
+            super::is_public_sql("r.workspace_id")
+        )))
+        .bind(DEFAULT_TITLE)
+        .bind(digest.as_slice())
+        .bind(open_compliance_core::outbound_mail::UNTRANSLATED)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let Some((id, workspace, email, language, site)) = due else {
+        return Ok(false);
+    };
+    let logo = open_compliance_core::workspace_logo::load(&mut tx, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let logo = match logo {
+        Some(stored) => stored.print().await,
+        None => None,
+    };
+    let link = format!("{}#request={token}", public_url(&state.access, &workspace));
+    let message = request_confirmation(&language, &site, &link, logo);
+    if mailer.send(&email, &language, message).await.is_ok() {
+        sqlx::query(
+            "UPDATE trust_center_unconfirmed_requests SET next_attempt = NULL
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&workspace)
+        .bind(id)
+        .execute(&state.pool)
+        .await
+        .map_err(errors::database_unavailable)?;
+    } else {
+        tracing::warn!("Could not send the confirmation of a Trust Center document request");
+    }
+    Ok(true)
+}
+
 /// Deliver one message. A stalled worker's lease expires and another process can retry.
 /// The digest comparison prevents an old completion from cancelling a newer request.
 async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
@@ -262,11 +371,22 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
                 ).execute(&state.pool).await.is_err() {
                     tracing::warn!("Could not expire unconfirmed Trust Center subscriptions");
                 }
+                if sqlx::query(
+                    "DELETE FROM trust_center_unconfirmed_requests
+                     WHERE requested_at <= statement_timestamp() - interval '24 hours'",
+                ).execute(&state.pool).await.is_err() {
+                    tracing::warn!("Could not expire unconfirmed Trust Center requests");
+                }
             }
             _ = tokio::time::sleep(Duration::from_secs(5)), if mailer.is_some() => {
                 if let Some(mailer) = &mailer {
                     for _ in 0..50 {
-                        match deliver_one(&state, mailer).await {
+                        let sent = async {
+                            // Both are asked each time, so neither queue holds up the other.
+                            let confirmed = confirm_one(&state, mailer).await?;
+                            Ok::<_, AppError>(deliver_one(&state, mailer).await? || confirmed)
+                        };
+                        match sent.await {
                             Ok(true) => (),
                             Ok(false) => break,
                             Err(_) => {

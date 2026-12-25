@@ -4,6 +4,14 @@
   "instructions": "Ouvrez le lien ci-dessous pour confirmer que vous souhaitez recevoir les actualités par e-mail. Le lien expire dans 24 heures.",
   "ignore": "Si vous n’avez pas demandé cet abonnement, ignorez ce message.",
   "unsubscribe": "Se désabonner des actualités",
+  "request": {
+    "confirm": "Confirmez votre demande de documents",
+    "instructions": "Ouvrez le lien ci-dessous pour envoyer votre demande de documents à {{site}}. Le lien expire dans 24 heures.",
+    "text": "Confirmez que vous avez demandé des documents à {{site}}. L’équipe voit votre demande une fois que vous l’avez confirmée.",
+    "button": "Confirmer la demande",
+    "note": "Le lien est valable 24 heures.",
+    "ignore": "Si vous n’avez pas demandé de documents, vous pouvez ignorer ce message. Rien n’est envoyé sans votre confirmation."
+  },
   "access": {
     "subject": "Votre accès : {{site}}",
     "body": "Les documents que vous avez demandés sur cette page sont disponibles : {{site}}. Ouvrez-les avec le lien ci-dessous, valable jusqu’au {{expires}}.",

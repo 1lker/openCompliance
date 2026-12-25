@@ -77,7 +77,7 @@ pub(super) async fn available(connection: &mut PgConnection, slug: &str) -> Resu
         (status = 400, description = "Invalid privacy request", body = crate::ApiError),
         (status = 404, description = "Privacy intake unavailable", body = crate::ApiError),
         (status = 409, description = "Submission ID reused with different content", body = crate::ApiError),
-        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = crate::ApiError),
+        (status = 429, description = "Too many requests wait for an identity check, arrived at this workspace in the last hour, or came from this address in the last hour or day", body = crate::ApiError),
         (status = 500, description = "Privacy request could not be saved", body = crate::ApiError)
     )
 )]
@@ -103,6 +103,21 @@ pub async fn create(
     // assignee can change between a successful submission and a retry.
     let request_digest = types::request_digest(&(&email, &details, input.request_type))?;
     super::limit_intake(&mut tx, &slug, super::IntakeForm::Privacy, &visitor).await?;
+    // Serialized by the counter's row above. A request someone began to verify no longer counts.
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM data_subject_requests
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND closed_at IS NULL
+           AND identity_verification_status = 'pending' AND request_id <> $3",
+    )
+    .bind(&slug)
+    .bind(TRUST_CENTER_ACTOR)
+    .bind(&input.request_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if waiting >= super::access_requests::MAX_PENDING_REQUESTS {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
     let received_on = store::today_utc(&mut tx).await?;
     let (status, _) = store::create(
         &mut tx,

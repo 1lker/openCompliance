@@ -107,7 +107,11 @@ pub async fn create(
     // Count malformed files too. Release settings locks and the connection before parsing.
     let mut tx = intake(&state, &slug).await?;
     super::limit_intake(&mut tx, &slug, IntakeForm::Questionnaire, &visitor).await?;
+    let blocked = super::is_blocked(&mut tx, &slug, &email).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    if blocked {
+        return Ok(StatusCode::ACCEPTED);
+    }
     let permit = PARSERS
         .try_acquire()
         .map_err(|_| AppError::too_many_requests(ErrorCode::RateLimited))?;

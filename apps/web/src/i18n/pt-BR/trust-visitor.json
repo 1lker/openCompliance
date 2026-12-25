@@ -43,6 +43,15 @@
     "done": "Você cancelou a assinatura de atualizações.",
     "invalid": "Se você já usou este link, sua assinatura foi cancelada. Caso contrário, use o link de cancelamento no e-mail de atualização mais recente."
   },
+  "request": {
+    "sent": "Confira sua caixa de entrada para confirmar a solicitação. A equipe a vê depois disso.",
+    "title": "Confirme sua solicitação",
+    "description": "A equipe vê sua solicitação de documentos depois que você a confirma.",
+    "submit": "Confirmar solicitação",
+    "done": "Solicitação enviada. Você receberá um link privado se ela for aprovada.",
+    "invalid": "Se você já confirmou, sua solicitação foi enviada. Caso contrário, solicite os documentos novamente para receber um novo link.",
+    "failure": "Não foi possível confirmar sua solicitação. Tente novamente."
+  },
   "privacy": {
     "title": "Solicitação de privacidade",
     "emailHint": "A equipe de privacidade responderá neste endereço e poderá pedir que você confirme sua identidade.",

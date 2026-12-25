@@ -19,10 +19,11 @@ export interface EditAccessSettingsInput {
   accessDays: number;
   autoApproveDomains: string[];
   ndaExempt: string[];
+  blockedSenders: string[];
 }
 
 /** The form's values as text; an agreement that is not required is empty. */
-type FormState = { ndaText: string; accessDays: string; autoApproveDomains: string; ndaExempt: string };
+type FormState = { ndaText: string; accessDays: string; autoApproveDomains: string; ndaExempt: string; blockedSenders: string };
 
 /** How long an approval lasts where the workspace has not chosen it. */
 const DEFAULT_ACCESS_DAYS = 30;
@@ -33,6 +34,7 @@ function formState({ settings }: TrustCenterOverview): FormState {
     accessDays: String(settings.accessDays ?? DEFAULT_ACCESS_DAYS),
     autoApproveDomains: settings.autoApproveDomains.join("\n"),
     ndaExempt: settings.ndaExempt.join("\n"),
+    blockedSenders: settings.blockedSenders.join("\n"),
   };
 }
 
@@ -94,7 +96,8 @@ export default function EditAccessSettingsDialog({
   const [days, setDays] = useState(initial.accessDays);
   const [domains, setDomains] = useState(initial.autoApproveDomains);
   const [exempt, setExempt] = useState(initial.ndaExempt);
-  const [problems, setProblems] = useState<{ ndaText?: string; days?: string; domains?: string; exempt?: string }>({});
+  const [blocked, setBlocked] = useState(initial.blockedSenders);
+  const [problems, setProblems] = useState<{ ndaText?: string; days?: string; domains?: string; exempt?: string; blocked?: string }>({});
   const form = useOpenedSettings<FormState>(overview, {
     values: formState,
     fields: () => [
@@ -102,6 +105,7 @@ export default function EditAccessSettingsDialog({
       { key: "ndaExempt", label: t("access.exempt"), show: (values) => values.ndaExempt || t("access.everyone") },
       { key: "accessDays", label: t("access.duration"), show: (values) => values.accessDays },
       { key: "autoApproveDomains", label: t("access.auto"), show: (values) => values.autoApproveDomains || t("access.all") },
+      { key: "blockedSenders", label: t("access.blocked"), show: (values) => values.blockedSenders || t("access.noneBlocked") },
     ],
     apply: (merged) => {
       setRequired(Boolean(merged.ndaText));
@@ -109,6 +113,7 @@ export default function EditAccessSettingsDialog({
       setExempt(merged.ndaExempt);
       setDays(merged.accessDays);
       setDomains(merged.autoApproveDomains);
+      setBlocked(merged.blockedSenders);
     },
   });
 
@@ -120,7 +125,11 @@ export default function EditAccessSettingsDialog({
     const publicDomains = parsed.domains.filter((domain) =>
       PUBLIC_MAIL_DOMAINS.has(domain) && !form.read.settings.autoApproveDomains.includes(domain));
     const parsedExempt = required ? parseExempt(exempt) : { entries: form.read.settings.ndaExempt, invalid: [] };
+    const parsedBlocked = parseExempt(blocked);
     const next = {
+      ...(parsedBlocked.invalid.length > 0
+        ? { blocked: t("access.invalidExempt", { invalid: parsedBlocked.invalid.join(", ") }) }
+        : {}),
       ...(parsedExempt.invalid.length > 0
         ? { exempt: t("access.invalidExempt", { invalid: parsedExempt.invalid.join(", ") }) }
         : {}),
@@ -140,12 +149,13 @@ export default function EditAccessSettingsDialog({
     };
     setProblems(next);
     form.clearChanges();
-    if (next.ndaText || next.days || next.domains || next.exempt) return;
+    if (next.ndaText || next.days || next.domains || next.exempt || next.blocked) return;
     const input: EditAccessSettingsInput = {
       ndaText: required ? ndaText.trim() : null,
       accessDays: value,
       autoApproveDomains: parsed.domains,
       ndaExempt: parsedExempt.entries,
+      blockedSenders: parsedBlocked.entries,
     };
     void form.save(
       {
@@ -153,6 +163,7 @@ export default function EditAccessSettingsDialog({
         accessDays: String(value),
         autoApproveDomains: input.autoApproveDomains.join("\n"),
         ndaExempt: input.ndaExempt.join("\n"),
+        blockedSenders: input.blockedSenders.join("\n"),
       },
       input,
       onSubmit,
@@ -228,6 +239,19 @@ export default function EditAccessSettingsDialog({
           if (problems.domains) setProblems((current) => ({ ...current, domains: undefined }));
         }}
         status={problems.domains ? { type: "error", message: problems.domains } : undefined}
+      />
+      <TextArea
+        label={t("access.blocked")}
+        labelTooltip={t("access.blockedHint")}
+        value={blocked}
+        rows={3}
+        isOptional
+        isDisabled={busy}
+        onChange={(value) => {
+          setBlocked(value);
+          if (problems.blocked) setProblems((current) => ({ ...current, blocked: undefined }));
+        }}
+        status={problems.blocked ? { type: "error", message: problems.blocked } : undefined}
       />
     </FormDialog>
   );

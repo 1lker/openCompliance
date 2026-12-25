@@ -211,9 +211,9 @@ export function PublicTrustCenterPage({
             initialSelection={selection}
             ndaRequired={data.ndaRequired}
             onClose={() => setRequesting(null)}
-            onSent={() => {
+            onSent={(confirmByEmail) => {
               setRequesting(null);
-              toast.done(t("requestSent"));
+              toast.done(t(confirmByEmail ? "request.sent" : "requestSent"));
             }}
           />
         )}

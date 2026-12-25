@@ -15,11 +15,11 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    DEFAULT_TITLE, IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras,
+    DEFAULT_TITLE, IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras, is_blocked,
     limit_intake, mail, nda_pdf, record_download, subscriptions::SubscriptionLanguage,
 };
 use crate::{
@@ -65,6 +65,9 @@ const LIST_LIMIT: i64 = 200;
 /// is read.
 const MAX_WATERMARK_BYTES: usize = crate::evidence_store::MAX_OBJECT_BYTES;
 const REQUEST_ID_LEN: usize = 32;
+/// Most emails one public form sends in a day to an address nobody confirmed, so that it cannot be
+/// used to fill a stranger's mailbox.
+pub(super) const MAX_UNCONFIRMED_MAILS: i32 = 3;
 /// How long further requests wait after a notice about one, to go out together.
 const ACCESS_NOTICE_HOURS: i32 = 1;
 
@@ -199,6 +202,25 @@ pub struct DeclineAccessRequest {
     reason: Option<String>,
 }
 
+/// Request body to decline many waiting access requests at once.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeclineWaitingRequests {
+    workspace_id: String,
+    member_id: String,
+    /// The requests the member saw, 1 to 200. One that was decided since stays as it is.
+    request_ids: Vec<String>,
+}
+
+/// Response after declining many waiting requests.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DeclinedWaitingRequests {
+    access: Member,
+    /// How many requests this call declined.
+    declined: i64,
+}
+
 /// Request body to revoke an approved request, to issue it a new link or to erase its requester.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -238,7 +260,7 @@ pub struct AccessRequestDecision {
 }
 
 /// Request body a visitor sends to ask for documents shared on request.
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateAccessRequest {
     /// Requester's name, up to 160 characters.
@@ -259,11 +281,53 @@ pub struct CreateAccessRequest {
 }
 
 /// Response to a visitor's request. The same answer is given whether the address already had a
-/// waiting request or not.
+/// waiting request, was blocked or neither.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessRequestReceived {
     received: bool,
+    /// Whether the visitor must confirm their address, from the email they get, before the team
+    /// sees the request. False on a server that sends no email.
+    confirm_by_email: bool,
+}
+
+/// The token from the email that asks a visitor to confirm their request.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmAccessRequest {
+    token: String,
+}
+
+/// A visitor's request with every field checked.
+struct CheckedRequest {
+    name: String,
+    organisation: String,
+    email: String,
+    purpose: Option<String>,
+    language: Option<SubscriptionLanguage>,
+    document_ids: Vec<String>,
+}
+
+impl CreateAccessRequest {
+    fn check(self) -> Result<CheckedRequest, AppError> {
+        let mut document_ids = self.document_ids;
+        document_ids.sort();
+        document_ids.dedup();
+        if document_ids.is_empty()
+            || document_ids.len() > MAX_REQUESTED_DOCUMENTS
+            || !document_ids.iter().all(|id| valid_id(id))
+        {
+            return Err(invalid());
+        }
+        Ok(CheckedRequest {
+            name: single_line_text(&self.name, TITLE_MAX).ok_or_else(invalid)?,
+            organisation: single_line_text(&self.organisation, TITLE_MAX).ok_or_else(invalid)?,
+            email: valid_mailbox(&self.email).ok_or_else(invalid)?,
+            purpose: optional_text(self.purpose.as_deref(), TEXT_MAX)?,
+            language: self.language,
+            document_ids,
+        })
+    }
 }
 
 /// One document a grant opens, as the requester sees it.
@@ -747,6 +811,58 @@ pub async fn decline(
 }
 
 #[utoipa::path(
+    post, path = "/api/trust-center/access-requests/decline-waiting",
+    operation_id = "declineWaitingTrustCenterAccessRequests",
+    request_body = DeclineWaitingRequests,
+    responses(
+        (status = 200, description = "The named requests that still waited are declined, each recorded in Activity. Others, and IDs this workspace does not have, are left out of the count", body = DeclinedWaitingRequests),
+        (status = 400, description = "Invalid decision", body = crate::ApiError),
+        (status = 500, description = "The decisions could not be stored", body = crate::ApiError)
+    )
+)]
+pub async fn decline_waiting(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<DeclineWaitingRequests>, JsonRejection>,
+) -> Result<Json<DeclinedWaitingRequests>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if input.request_ids.is_empty()
+        || input.request_ids.len() as i64 > MAX_PENDING_REQUESTS
+        || !input.request_ids.iter().all(|id| valid_request_id(id))
+    {
+        return Err(invalid());
+    }
+    // Locked in one order, as an erasure locks them.
+    let declined: Vec<String> = sqlx::query_scalar(
+        "WITH waiting AS (
+             SELECT id FROM trust_center_access_requests
+             WHERE workspace_id = $1 AND id = ANY($2) AND status = 'pending'
+             ORDER BY id FOR UPDATE)
+         UPDATE trust_center_access_requests r
+         SET status = 'declined', decided_by_member_id = $3, decided_at = statement_timestamp()
+         FROM waiting WHERE r.workspace_id = $1 AND r.id = waiting.id
+         RETURNING r.id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&input.request_ids)
+    .bind(&member.member_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    for id in &declined {
+        record_event(&mut tx, &member, EVENT_DECLINED, id).await?;
+        drop_waiting_notice(&mut tx, &member.workspace_id, id).await?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(DeclinedWaitingRequests {
+        access: member,
+        declined: declined.len() as i64,
+    }))
+}
+
+#[utoipa::path(
     post, path = "/api/trust-center/access-requests/{id}/revoke",
     operation_id = "revokeTrustCenterAccessRequest",
     params(("id" = String, Path, description = "Access request ID")),
@@ -927,6 +1043,17 @@ pub async fn erase_requester(
     if held {
         return Err(conflict(ErrorCode::LegalHoldActive));
     }
+    sqlx::query(
+        "DELETE FROM trust_center_unconfirmed_requests u
+         USING trust_center_access_requests r
+         WHERE u.workspace_id = $1 AND (r.workspace_id, r.id) = ($1, $2)
+           AND lower(u.requester_email) = lower(r.requester_email)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let ids: Vec<&str> = requests.iter().map(|(id, ..)| id.as_str()).collect();
     sqlx::query(
         "UPDATE trust_center_access_requests
@@ -991,7 +1118,7 @@ fn public_slug(state: &AppState, slug: &str) -> Result<(), AppError> {
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     request_body = CreateAccessRequest,
     responses(
-        (status = 202, description = "Request received. A repeated request from an address that already waits adds the documents to it", body = AccessRequestReceived),
+        (status = 202, description = "Request received. With outgoing email, the visitor first confirms their address from the email they get. A repeated request from an address that already waits adds the documents to it", body = AccessRequestReceived),
         (status = 400, description = "Invalid request, or a named document is not published on request", body = crate::ApiError),
         (status = 404, description = "Trust Center not found", body = crate::ApiError),
         (status = 429, description = "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day", body = crate::ApiError)
@@ -1006,32 +1133,165 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<AccessRequestReceived>), AppError> {
     public_slug(&state, &slug)?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
-    let organisation = single_line_text(&input.organisation, TITLE_MAX).ok_or_else(invalid)?;
-    let email = valid_mailbox(&input.email).ok_or_else(invalid)?;
-    let purpose = optional_text(input.purpose.as_deref(), TEXT_MAX)?;
-    let language = input.language.map(SubscriptionLanguage::code);
-    let mut document_ids = input.document_ids;
-    document_ids.sort();
-    document_ids.dedup();
-    if document_ids.is_empty()
-        || document_ids.len() > MAX_REQUESTED_DOCUMENTS
-        || !document_ids.iter().all(|id| valid_id(id))
+    let request = input.check()?;
+    let mut tx = lock_intake(&state, &slug).await?;
+
+    if on_request(&mut tx, &slug, &request.document_ids)
+        .await?
+        .len()
+        != request.document_ids.len()
     {
         return Err(invalid());
     }
+    // Every submission counts toward the hourly limit, also one that adds to a waiting request.
+    limit_intake(&mut tx, &slug, IntakeForm::AccessRequest, &visitor).await?;
+    require_room(&mut tx, &slug).await?;
+    // Without email nobody can confirm an address, so the request goes straight to the team. So it
+    // does on a restored copy that nobody confirmed yet, which mails no visitor.
+    let confirm_by_email = mailer.is_some()
+        && !open_compliance_core::installation_identity::is_paused_held(&mut tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if !is_blocked(&mut tx, &slug, &request.email).await? {
+        if confirm_by_email {
+            ask_to_confirm(&mut tx, &slug, &request).await?;
+        } else {
+            receive(&mut tx, &slug, &request, false).await?;
+        }
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(AccessRequestReceived {
+            received: true,
+            confirm_by_email,
+        }),
+    ))
+}
 
+/// Keeps a request aside and queues the email that asks its address to confirm it. An address that
+/// was sent [`MAX_UNCONFIRMED_MAILS`] in a day and confirmed none gets no more.
+async fn ask_to_confirm(
+    connection: &mut PgConnection,
+    slug: &str,
+    request: &CheckedRequest,
+) -> Result<(), AppError> {
+    // The hourly cleanup may run late, so the age is checked here too.
+    sqlx::query(
+        "INSERT INTO trust_center_unconfirmed_requests (workspace_id, requester_email, request)
+         SELECT $1, $2, $3
+         WHERE (SELECT count(*) FROM trust_center_unconfirmed_requests
+                WHERE workspace_id = $1 AND lower(requester_email) = lower($2)
+                  AND requested_at > statement_timestamp() - interval '24 hours') < $4",
+    )
+    .bind(slug)
+    .bind(&request.email)
+    .bind(sqlx::types::Json(CreateAccessRequest {
+        name: request.name.clone(),
+        email: request.email.clone(),
+        organisation: request.organisation.clone(),
+        purpose: request.purpose.clone(),
+        document_ids: request.document_ids.clone(),
+        language: request.language,
+    }))
+    .bind(MAX_UNCONFIRMED_MAILS)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
+}
+
+#[utoipa::path(
+    post, path = "/api/public/trust-center/{slug}/access-requests/confirm",
+    operation_id = "confirmTrustCenterAccessRequest",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    request_body = ConfirmAccessRequest,
+    responses(
+        (status = 204, description = "Address confirmed; the team can now decide on the request"),
+        (status = 400, description = "Invalid request", body = crate::ApiError),
+        (status = 404, description = "Unknown, expired or used link, or none of the documents is still shared on request", body = crate::ApiError),
+        (status = 429, description = "Too many requests are waiting; the link still works later", body = crate::ApiError)
+    )
+)]
+pub async fn confirm(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    mailer: Option<Extension<Mailer>>,
+    payload: Result<Json<ConfirmAccessRequest>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    public_slug(&state, &slug)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let digest = access::digest_token(&input.token).ok_or_else(not_found)?;
+    let mut tx = lock_intake(&state, &slug).await?;
+    let sqlx::types::Json(kept): sqlx::types::Json<CreateAccessRequest> = sqlx::query_scalar(
+        "DELETE FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $1 AND token_digests @> ARRAY[$2::bytea]
+           AND requested_at > statement_timestamp() - interval '24 hours'
+         RETURNING request",
+    )
+    .bind(&slug)
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let mut request = kept.check()?;
+    // A document withdrawn or opened to everyone since is left out.
+    request.document_ids = on_request(&mut tx, &slug, &request.document_ids).await?;
+    if request.document_ids.is_empty() {
+        return Err(not_found());
+    }
+    require_room(&mut tx, &slug).await?;
+    if is_blocked(&mut tx, &slug, &request.email).await? {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let received = receive(&mut tx, &slug, &request, mailer.is_some()).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    if let (Some(Extension(mailer)), Some((request_id, approval, logo))) = (mailer, received) {
+        let link = access_url(&state.access, &slug, &approval.token);
+        // Decoded only now, with the transaction and its workspace lock gone.
+        let logo = match logo {
+            Some(stored) => stored.print().await,
+            None => None,
+        };
+        let message = LinkMessage {
+            language: &approval.language,
+            site: &approval.title,
+            name: Some(&request.name),
+            expires_at: approval.expires_at,
+            terms: approval.nda,
+            replaces: false,
+        }
+        .write(&link, logo);
+        if mailer
+            .send(&request.email, &approval.language, message)
+            .await
+            .is_err()
+        {
+            // The visitor never received the link: the request waits for a member instead.
+            return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Opens a transaction on a public Trust Center and serializes its access requests, so the limits
+/// hold under concurrent submissions.
+async fn lock_intake(
+    state: &AppState,
+    slug: &str,
+) -> Result<Transaction<'static, Postgres>, AppError> {
     let mut tx = state
         .pool
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    // Serialize requests per workspace so the limits below hold under concurrent submissions.
     let exists: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM workspaces WHERE id = $1 AND {} FOR KEY SHARE",
         super::is_public_sql("$1")
     )))
-    .bind(&slug)
+    .bind(slug)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1039,51 +1299,77 @@ pub async fn create(
         return Err(not_found());
     }
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('trust_center_access:' || $1, 0))")
-        .bind(&slug)
+        .bind(slug)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
 
-    let on_request: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM trust_center_documents
+    Ok(tx)
+}
+
+/// Which of `ids` are published on request now.
+async fn on_request(
+    connection: &mut PgConnection,
+    slug: &str,
+    ids: &[String],
+) -> Result<Vec<String>, AppError> {
+    sqlx::query_scalar(
+        "SELECT id FROM trust_center_documents
          WHERE workspace_id = $1 AND id = ANY($2) AND withdrawn_at IS NULL
            AND access = 'on_request'",
     )
-    .bind(&slug)
-    .bind(&document_ids)
-    .fetch_one(&mut *tx)
+    .bind(slug)
+    .bind(ids)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Refuses a request while [`MAX_PENDING_REQUESTS`] wait, also for an address that already waits:
+/// another answer would tell who has asked.
+async fn require_room(connection: &mut PgConnection, slug: &str) -> Result<(), AppError> {
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND status = 'pending'",
+    )
+    .bind(slug)
+    .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if on_request != document_ids.len() as i64 {
-        return Err(invalid());
+    if pending >= MAX_PENDING_REQUESTS {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
+    Ok(())
+}
 
+/// Puts a request before the team, or approves it when its confirmed address is at an approved work
+/// domain; that answers the request's ID, the approval and the logo for its email.
+async fn receive(
+    tx: &mut PgConnection,
+    slug: &str,
+    request: &CheckedRequest,
+    confirmed: bool,
+) -> Result<Option<(String, DomainApproval, Option<StoredLogo>)>, AppError> {
+    let CheckedRequest {
+        name,
+        organisation,
+        email,
+        purpose,
+        language,
+        document_ids,
+    } = request;
+    let language = language.map(SubscriptionLanguage::code);
     // Locked, so that a decision made meanwhile leaves this submission a request of its own.
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM trust_center_access_requests
          WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'
          FOR UPDATE",
     )
-    .bind(&slug)
-    .bind(&email)
+    .bind(slug)
+    .bind(email)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-
-    // Every submission counts toward the hourly limit, also one that adds to a waiting request.
-    limit_intake(&mut tx, &slug, IntakeForm::AccessRequest, &visitor).await?;
-    let pending: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND status = 'pending'",
-    )
-    .bind(&slug)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    // Also for an address that already waits: another answer would tell who has asked.
-    if pending >= MAX_PENDING_REQUESTS {
-        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
-    }
 
     let is_new = existing.is_none();
     let request_id = match existing {
@@ -1093,15 +1379,17 @@ pub async fn create(
             sqlx::query(
                 "UPDATE trust_center_access_requests
                  SET requester_name = $3, organisation = $4, purpose = $5,
-                     requested_at = statement_timestamp(), language = coalesce($6, language)
+                     requested_at = statement_timestamp(), language = coalesce($6, language),
+                     email_confirmed_at = CASE WHEN $7 THEN statement_timestamp() END
                  WHERE workspace_id = $1 AND id = $2",
             )
-            .bind(&slug)
+            .bind(slug)
             .bind(&id)
-            .bind(&name)
-            .bind(&organisation)
-            .bind(&purpose)
+            .bind(name)
+            .bind(organisation)
+            .bind(purpose)
             .bind(language)
+            .bind(confirmed)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
@@ -1114,16 +1402,18 @@ pub async fn create(
             sqlx::query(
                 "INSERT INTO trust_center_access_requests
                      (workspace_id, id, requester_name, requester_email, organisation, purpose,
-                      language)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                      language, email_confirmed_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7,
+                         CASE WHEN $8 THEN statement_timestamp() END)",
             )
-            .bind(&slug)
+            .bind(slug)
             .bind(&id)
-            .bind(&name)
-            .bind(&email)
-            .bind(&organisation)
-            .bind(&purpose)
+            .bind(name)
+            .bind(email)
+            .bind(organisation)
+            .bind(purpose)
             .bind(language)
+            .bind(confirmed)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
@@ -1136,60 +1426,33 @@ pub async fn create(
          SELECT $1, $2, unnest($3::text[])
          ON CONFLICT DO NOTHING",
     )
-    .bind(&slug)
+    .bind(slug)
     .bind(&request_id)
-    .bind(&document_ids)
+    .bind(document_ids)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
     // A restored copy that nobody confirmed yet approves nothing on its own and mails no link to
     // the documents: the request waits for a member.
-    let paused = open_compliance_core::installation_identity::is_paused_held(&mut tx)
+    let approval = if confirmed
+        && !open_compliance_core::installation_identity::is_paused_held(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
+        approve_by_domain(tx, slug, &request_id, email).await?
+    } else {
+        None
+    };
+    let Some(approval) = approval else {
+        if is_new {
+            tell_managers(tx, slug, &request_id).await?;
+        }
+        return Ok(None);
+    };
+    let logo = workspace_logo::load(&mut *tx, slug)
         .await
         .map_err(errors::database_unavailable)?;
-    let approval = match &mailer {
-        Some(_) if !paused => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
-        _ => None,
-    };
-    if is_new && approval.is_none() {
-        tell_managers(&mut tx, &slug, &request_id).await?;
-    }
-    let logo = match &approval {
-        Some(_) => workspace_logo::load(&mut tx, &slug)
-            .await
-            .map_err(errors::database_unavailable)?,
-        None => None,
-    };
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    if let (Some(Extension(mailer)), Some(approval)) = (mailer, approval) {
-        let link = access_url(&state.access, &slug, &approval.token);
-        // Decoded only now, with the transaction and its workspace lock gone.
-        let logo = match logo {
-            Some(stored) => stored.print().await,
-            None => None,
-        };
-        let message = LinkMessage {
-            language: &approval.language,
-            site: &approval.title,
-            name: &name,
-            expires_at: approval.expires_at,
-            terms: approval.nda,
-            replaces: false,
-        }
-        .write(&link, logo);
-        if mailer
-            .send(&email, &approval.language, message)
-            .await
-            .is_err()
-        {
-            // The visitor never received the link: the request waits for a member instead.
-            return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
-        }
-    }
-    Ok((
-        StatusCode::ACCEPTED,
-        Json(AccessRequestReceived { received: true }),
-    ))
+    Ok(Some((request_id, approval, logo)))
 }
 
 /// The terms a new grant must accept, and the exemption that waives them: none apply when the
@@ -1199,7 +1462,7 @@ fn terms_for<'a>(
     email: &str,
     exempt: &'a [String],
 ) -> (Option<i32>, Option<&'a str>) {
-    match (nda_version, branding::exempt_match(email, exempt)) {
+    match (nda_version, branding::sender_match(email, exempt)) {
         (Some(_), Some(entry)) => (None, Some(entry)),
         (version, _) => (version, None),
     }
@@ -1445,7 +1708,8 @@ struct LinkMessage<'a> {
     language: &'a str,
     /// Trust Center heading.
     site: &'a str,
-    name: &'a str,
+    /// The requester's name, only for an address they confirmed: a visitor wrote it.
+    name: Option<&'a str>,
     expires_at: DateTime<Utc>,
     /// Whether the confidentiality terms are still to be accepted.
     terms: bool,
@@ -1473,7 +1737,7 @@ impl LinkMessage<'_> {
             subject: account_mail::fill(&copy.subject, &values),
             text: format!(
                 "{greeting}{about}\n\n{link}\n\n{ignore}\n",
-                greeting = account.greeting(Some(self.name)),
+                greeting = account.greeting(self.name),
                 about = about.join("\n\n"),
                 ignore = copy.ignore,
             ),
@@ -1501,6 +1765,7 @@ enum LinkDelivery {
         mailer: Mailer,
         language: String,
         site: String,
+        confirmed: bool,
         logo: Option<StoredLogo>,
     },
 }
@@ -1521,8 +1786,9 @@ impl LinkDelivery {
         {
             return Ok(Self::Paused);
         }
-        let (language, site): (String, String) = sqlx::query_as(
-            "SELECT coalesce(r.language, $3), coalesce(s.title, $4)
+        let (language, site, confirmed): (String, String, bool) = sqlx::query_as(
+            "SELECT coalesce(r.language, $3), coalesce(s.title, $4),
+                    r.email_confirmed_at IS NOT NULL
              FROM trust_center_access_requests r
              LEFT JOIN trust_center_settings s ON s.workspace_id = r.workspace_id
              WHERE r.workspace_id = $1 AND r.id = $2",
@@ -1541,6 +1807,7 @@ impl LinkDelivery {
             mailer,
             language,
             site,
+            confirmed,
             logo,
         })
     }
@@ -1552,15 +1819,16 @@ impl LinkDelivery {
         link: &str,
         replaces: bool,
     ) -> LinkEmail {
-        let (mailer, language, site, logo) = match self {
+        let (mailer, language, site, confirmed, logo) = match self {
             Self::NotSetUp => return LinkEmail::NotSetUp,
             Self::Paused => return LinkEmail::Paused,
             Self::Ready {
                 mailer,
                 language,
                 site,
+                confirmed,
                 logo,
-            } => (mailer, language, site, logo),
+            } => (mailer, language, site, confirmed, logo),
         };
         let (Some(email), Some(name), Some(expires_at)) = (
             &request.requester_email,
@@ -1576,7 +1844,7 @@ impl LinkDelivery {
         let message = LinkMessage {
             language: &language,
             site: &site,
-            name,
+            name: confirmed.then_some(name),
             expires_at,
             terms: request.nda_version.is_some() && request.nda_accepted_at.is_none(),
             replaces,

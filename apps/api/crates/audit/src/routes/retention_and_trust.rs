@@ -177,6 +177,11 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), access_requests::list),
         )
         .route(
+            "/trust-center/access-requests/decline-waiting",
+            route_guard::post(Members(MANAGE_PROGRAM), access_requests::decline_waiting)
+                .layer(DefaultBodyLimit::max(access_requests::REQUEST_BODY_LIMIT)),
+        )
+        .route(
             "/trust-center/access-requests/{id}/approve",
             route_guard::post(DirectMembers(MANAGE_PROGRAM), access_requests::approve)
                 .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
@@ -337,6 +342,14 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
                 access_requests::create,
             )
             .layer(DefaultBodyLimit::max(access_requests::REQUEST_BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/access-requests/confirm",
+            route_guard::post(
+                Public("The single-use email token proves the request came from its address."),
+                access_requests::confirm,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
         )
         .route(
             "/public/trust-center/{slug}/access/{token}",

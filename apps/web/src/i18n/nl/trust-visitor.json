@@ -43,6 +43,15 @@
     "done": "Je bent afgemeld voor updates.",
     "invalid": "Als je deze link al hebt gebruikt, ben je afgemeld. Zo niet, gebruik dan de afmeldlink in de laatste e-mail met een update."
   },
+  "request": {
+    "sent": "Controleer je inbox om je aanvraag te bevestigen. Daarna ziet het team deze.",
+    "title": "Bevestig je aanvraag",
+    "description": "Het team ziet je documentaanvraag zodra je deze bevestigt.",
+    "submit": "Aanvraag bevestigen",
+    "done": "Aanvraag verstuurd. Je krijgt een privélink als deze wordt goedgekeurd.",
+    "invalid": "Heb je al bevestigd, dan is je aanvraag verstuurd. Zo niet, vraag de documenten dan opnieuw aan voor een nieuwe link.",
+    "failure": "Je aanvraag kon niet worden bevestigd. Probeer het opnieuw."
+  },
   "privacy": {
     "title": "Privacyverzoek",
     "emailHint": "Het privacyteam gebruikt dit adres om je te antwoorden en kan je vragen je identiteit te bevestigen.",

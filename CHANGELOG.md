@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- With outgoing email, a visitor confirms a Trust Center document request from an email before it reaches the team. Program
+  managers can decline all waiting requests at once, and block addresses and domains under **Blocked senders**. A public
+  form sends at most three emails a day to an address that has not confirmed. In the API, the answer to a document request
+  says so in `confirmByEmail`. Migration `0970_trust_center_request_confirmation`
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or

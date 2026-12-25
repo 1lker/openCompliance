@@ -33,8 +33,8 @@ pub const COMMITMENT_DESCRIPTION_MAX: usize = 600;
 pub const COMMITMENT_GROUP_MAX: usize = 80;
 /// Longest small label over a commitment's title, in characters.
 pub const COMMITMENT_LABEL_MAX: usize = 40;
-/// Addresses and work domains whose grants skip the terms, at most.
-pub const NDA_EXEMPT_MAX: usize = 200;
+/// Addresses and domains one list of senders may name: those that skip the terms, and those blocked.
+pub const SENDER_LIST_MAX: usize = 200;
 
 /// The accent the public page takes: one of the app's accent palettes, each checked for contrast
 /// in light and dark mode.
@@ -317,8 +317,8 @@ pub(crate) fn faqs(input: Vec<TrustCenterFaq>) -> Result<Vec<TrustCenterFaq>, Ap
 
 /// Lowercase addresses and work domains, each named once, sorted. An entry with `@` and text
 /// before it is an address; anything else is a domain (a leading `@` is dropped).
-pub(crate) fn nda_exempt(input: Vec<String>) -> Result<Vec<String>, AppError> {
-    if input.len() > NDA_EXEMPT_MAX {
+pub(crate) fn sender_list(input: Vec<String>) -> Result<Vec<String>, AppError> {
+    if input.len() > SENDER_LIST_MAX {
         return Err(invalid());
     }
     let mut entries = input
@@ -341,15 +341,15 @@ pub(crate) fn nda_exempt(input: Vec<String>) -> Result<Vec<String>, AppError> {
     Ok(entries)
 }
 
-/// The entry of `exempt` that covers `email`: the address itself first, then its domain.
-pub(crate) fn exempt_match<'a>(email: &str, exempt: &'a [String]) -> Option<&'a str> {
+/// The entry of `senders` that covers `email`: the address itself first, then its domain.
+pub(crate) fn sender_match<'a>(email: &str, senders: &'a [String]) -> Option<&'a str> {
     let email = email.trim();
     let (_, domain) = email.rsplit_once('@')?;
-    exempt
+    senders
         .iter()
         .find(|entry| entry.contains('@') && entry.eq_ignore_ascii_case(email))
         .or_else(|| {
-            exempt
+            senders
                 .iter()
                 .find(|entry| !entry.contains('@') && entry.eq_ignore_ascii_case(domain))
         })

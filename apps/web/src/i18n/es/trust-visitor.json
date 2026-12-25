@@ -43,6 +43,15 @@
     "done": "Ha cancelado su suscripción a las novedades.",
     "invalid": "Si ya usó este enlace, la suscripción está cancelada. Si no, use el enlace de cancelación del último correo de novedades."
   },
+  "request": {
+    "sent": "Revisa tu bandeja de entrada para confirmar la solicitud. El equipo la verá después.",
+    "title": "Confirma tu solicitud",
+    "description": "El equipo verá tu solicitud de documentos cuando la confirmes.",
+    "submit": "Confirmar solicitud",
+    "done": "Solicitud enviada. Recibirás un enlace privado si se aprueba.",
+    "invalid": "Si ya confirmaste, tu solicitud se envió. Si no, vuelve a pedir los documentos para recibir un enlace nuevo.",
+    "failure": "No se pudo confirmar tu solicitud. Inténtalo de nuevo."
+  },
   "privacy": {
     "title": "Solicitud de privacidad",
     "emailHint": "El equipo de privacidad usará esta dirección para responderle y podría pedirle que verifique su identidad.",

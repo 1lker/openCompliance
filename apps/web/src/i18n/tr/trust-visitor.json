@@ -60,6 +60,15 @@
     "done": "Güncelleme aboneliğiniz iptal edildi.",
     "invalid": "Bu bağlantıyı daha önce kullandıysanız aboneliğiniz iptal edilmiştir. Kullanmadıysanız son güncelleme e-postasındaki abonelik iptali bağlantısını kullanın."
   },
+  "request": {
+    "sent": "Talebinizi onaylamak için gelen kutunuza bakın. Ekip talebi bundan sonra görür.",
+    "title": "Talebinizi onaylayın",
+    "description": "Ekip belge talebinizi siz onayladıktan sonra görür.",
+    "submit": "Talebi onayla",
+    "done": "Talep gönderildi. Onaylanırsa size özel bir bağlantı gelir.",
+    "invalid": "Zaten onayladıysanız talebiniz gönderildi. Onaylamadıysanız yeni bir bağlantı almak için belgeleri yeniden isteyin.",
+    "failure": "Talebiniz onaylanamadı. Tekrar deneyin."
+  },
   "privacy": {
     "title": "Gizlilik talebi",
     "emailHint": "Gizlilik ekibi bu adrese yanıt verecek ve kimliğinizi doğrulamanızı isteyebilir.",

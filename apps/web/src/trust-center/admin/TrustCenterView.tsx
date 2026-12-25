@@ -257,6 +257,7 @@ export default function TrustCenterView({
   const [unstampedQuestion, setUnstampedQuestion] = useState<{ answer: (share: boolean) => void }>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [accessTask, setAccessTask] = useState<AccessTask>();
+  const [decliningWaiting, setDecliningWaiting] = useState<{ ids: string[]; error?: string }>();
   const [declineReason, setDeclineReason] = useState("");
   const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string; email: AccessLinkEmail }>();
   const [editingAccess, setEditingAccess] = useState(false);
@@ -479,6 +480,17 @@ export default function TrustCenterView({
       : action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
   }
 
+  async function handleDeclineWaiting(ids: string[]) {
+    try {
+      const declined = await requestsVm.declineWaiting(ids);
+      setDecliningWaiting(undefined);
+      toast.clearFailures();
+      toast.done(tc("feedback.declinedWaiting", { count: declined, number: formatCount(declined) }));
+    } catch {
+      setDecliningWaiting({ ids, error: tc("failure.decision") });
+    }
+  }
+
   async function handleSaveAccessSettings(
     read: TrustCenterOverview,
     input: EditAccessSettingsInput,
@@ -489,6 +501,7 @@ export default function TrustCenterView({
       accessDays: input.accessDays,
       autoApproveDomains: input.autoApproveDomains,
       ndaExempt: input.ndaExempt,
+      blockedSenders: input.blockedSenders,
     });
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
@@ -763,6 +776,7 @@ export default function TrustCenterView({
       onNewLink={(request) => void handleAccessDecision(request, "link")}
       onRevoke={(request) => { toast.clearFailures(); setAccessTask({ kind: "revoke", request }); }}
       onErase={(request) => { toast.clearFailures(); setAccessTask({ kind: "erase-requester", request }); }}
+      onDeclineWaiting={(waiting) => { toast.clearFailures(); setDecliningWaiting({ ids: waiting.map((request) => request.id) }); }}
     />
   );
 
@@ -968,6 +982,23 @@ export default function TrustCenterView({
                   }
                 }}
                 onSubmit={() => void handleAccessDecision(activeTask.request, "decline", { reason: declineReason.trim() || undefined })}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={decliningWaiting ?? null}>
+            {({ ids, error }) => (
+              <ConfirmDialog
+                cancelLabel={tc("cancel")}
+                isOpen
+                onClose={() => { if (!requestsVm.isDeciding) setDecliningWaiting(undefined); }}
+                title={tc("confirm.declineWaiting", { count: ids.length, number: formatCount(ids.length) })}
+                error={error}
+                description={tc("confirm.declineWaitingHint")}
+                actionLabel={error ? tc("retry") : tc("confirm.declineWaitingAction")}
+                actionVariant="destructive"
+                isBusy={requestsVm.isDeciding}
+                onConfirm={() => void handleDeclineWaiting(ids)}
               />
             )}
           </OverlayPresence>
@@ -1374,6 +1405,13 @@ export default function TrustCenterView({
                   />
                 ) : (
                   <Text color="secondary">{tc("access.all")}</Text>
+                )}
+              </MetadataListItem>
+              <MetadataListItem label={tc("access.blocked")}>
+                {overview.settings.blockedSenders.length > 0 ? (
+                  <Text><bdi>{overview.settings.blockedSenders.join(", ")}</bdi></Text>
+                ) : (
+                  <Text color="secondary">{tc("access.noneBlocked")}</Text>
                 )}
               </MetadataListItem>
               {overview.settings.ndaText && <MetadataListItem label={tc("access.skip")}>

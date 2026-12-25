@@ -9,16 +9,28 @@ import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { codeFromFragment } from "../../workspace-session/signInLink";
 import { postVisitorRequest } from "./transport";
 
-type SubscriptionIntent = { action: "confirm" | "unsubscribe"; token: string | undefined };
+/** What each link of our emails does, by the name its token has in the address. */
+const ENDPOINTS = {
+  confirm: "subscriptions/confirm",
+  unsubscribe: "subscriptions/unsubscribe",
+  request: "access-requests/confirm",
+} as const;
+type LinkAction = keyof typeof ENDPOINTS;
+const ACTIONS: readonly LinkAction[] = ["confirm", "unsubscribe", "request"];
 
-/** Strip the private fragment even when the Trust Center is hidden. Following a link alone never changes consent. */
+type LinkIntent = { action: LinkAction; token: string | undefined };
+
+/**
+ * Opens a link from a Trust Center email: a subscription to confirm or end, or a document request to confirm.
+ * Strip the private fragment even when the Trust Center is hidden. Following a link alone never changes anything.
+ */
 export function SubscriptionLink({ slug }: { slug: string }) {
-  const [intent, setIntent] = useState<SubscriptionIntent | null>(null);
+  const [intent, setIntent] = useState<LinkIntent | null>(null);
   useEffect(() => {
     function readLink() {
       const { hash, pathname, search } = window.location;
       const params = new URLSearchParams(hash.slice(1));
-      const action = params.has("confirm") ? "confirm" : params.has("unsubscribe") ? "unsubscribe" : null;
+      const action = ACTIONS.find((name) => params.has(name));
       if (!action) return;
       const token = codeFromFragment(hash, action);
       window.history.replaceState(window.history.state, "", pathname + search);
@@ -31,14 +43,14 @@ export function SubscriptionLink({ slug }: { slug: string }) {
 
   return (
     <OverlayPresence value={intent}>
-      {(link) => <SubscriptionDecision slug={slug} link={link} onClose={() => setIntent(null)} />}
+      {(link) => <LinkDecision slug={slug} link={link} onClose={() => setIntent(null)} />}
     </OverlayPresence>
   );
 }
 
-function SubscriptionDecision({ slug, link, onClose }: {
+function LinkDecision({ slug, link, onClose }: {
   slug: string;
-  link: SubscriptionIntent;
+  link: LinkIntent;
   onClose: () => void;
 }) {
   const { t } = useTranslation("trust-visitor");
@@ -47,7 +59,7 @@ function SubscriptionDecision({ slug, link, onClose }: {
   const change = useMutation({
     gcTime: 0,
     networkMode: "always",
-    mutationFn: () => postVisitorRequest(slug, `subscriptions/${action}`, { token: token ?? "" }),
+    mutationFn: () => postVisitorRequest(slug, ENDPOINTS[action], { token: token ?? "" }),
     onSuccess: () => {
       onClose();
       toast.done(t(`${action}.done`));
@@ -71,7 +83,7 @@ function SubscriptionDecision({ slug, link, onClose }: {
       onClose={onClose}
       isBusy={change.isPending}
       onConfirm={() => change.mutate()}
-      error={change.isError ? t(status === 429 ? "rateLimited" : "linkFailure") : undefined}
+      error={change.isError ? t(status === 429 ? "rateLimited" : action === "request" ? "request.failure" : "linkFailure") : undefined}
     />
   );
 }

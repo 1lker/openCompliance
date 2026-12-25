@@ -54,7 +54,7 @@ pub const BODY_LIMIT: usize = BODY_LIMIT_16K;
 /// The most bytes one character takes in the JSON a browser sends (`\uXXXX`).
 const JSON_BYTES_PER_CHAR: usize = 6;
 /// Maximum JSON request body size of a settings update. A settings update carries the whole
-/// list of questions, the confidentiality terms, the skip list and the favicon, so the limit is
+/// list of questions, the confidentiality terms, the skip and block lists and the favicon, so the limit is
 /// what the longest of each takes, plus the room the other fields had before them.
 pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
     + JSON_BYTES_PER_CHAR
@@ -65,7 +65,7 @@ pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
                     + branding::COMMITMENT_GROUP_MAX
                     + branding::COMMITMENT_LABEL_MAX)
             + NDA_TEXT_MAX
-            + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
+            + 2 * branding::SENDER_LIST_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
 /// Longest confidentiality terms (NDA) text, in Unicode scalar values.
 pub const NDA_TEXT_MAX: usize = 10_000;
@@ -155,6 +155,8 @@ pub(crate) struct TrustCenterSettings {
     auto_approve_domains: Vec<String>,
     /// Addresses and work domains whose grants open without the confidentiality terms.
     nda_exempt: Vec<String>,
+    /// Addresses and domains whose access requests, questionnaires and subscriptions are dropped.
+    blocked_senders: Vec<String>,
     /// Sections with content that the public page leaves out for now. Their content is kept.
     hidden_sections: Vec<PublicSection>,
     /// Accent of the public page; null keeps it neutral.
@@ -324,6 +326,9 @@ pub struct UpdateTrustCenterSettings {
     /// The full list of addresses and work domains whose grants skip the terms; omitted preserves it.
     #[serde(default)]
     nda_exempt: Option<Vec<String>>,
+    /// The full list of addresses and domains whose requests are dropped; omitted preserves it.
+    #[serde(default)]
+    blocked_senders: Option<Vec<String>>,
     /// The full list of sections the public page leaves out; omitted preserves it.
     #[serde(default)]
     hidden_sections: Option<Vec<PublicSection>>,
@@ -563,6 +568,7 @@ struct StoredSettings {
     privacy_url: Option<String>,
     auto_approve_domains: Vec<String>,
     nda_exempt: Vec<String>,
+    blocked_senders: Vec<String>,
     hidden_sections: Vec<String>,
     brand_accent: Option<BrandAccent>,
     design: PageDesign,
@@ -845,6 +851,23 @@ async fn limit_intake(
     Ok(())
 }
 
+/// Whether the team blocked the address or its domain. What a blocked sender sends is dropped and
+/// answered like any other, so that the answer never tells them.
+async fn is_blocked(
+    connection: &mut PgConnection,
+    slug: &str,
+    email: &str,
+) -> Result<bool, AppError> {
+    let blocked: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT blocked_senders FROM trust_center_settings WHERE workspace_id = $1",
+    )
+    .bind(slug)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(blocked.is_some_and(|blocked| branding::sender_match(email, &blocked).is_some()))
+}
+
 /// The public page's canonical address for `workspace_id`.
 pub(crate) fn public_url(access: &access::AccessPolicy, workspace_id: &str) -> String {
     match access.trust_center_of(workspace_id) {
@@ -895,7 +918,7 @@ async fn load_settings(
         "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.privacy_requests_enabled, s.questionnaire_uploads_enabled,
                 s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
-                s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.hidden_sections, s.brand_accent,
+                s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.blocked_senders, s.hidden_sections, s.brand_accent,
                 s.design, s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
                 s.custom_domain_checked_at, s.custom_domain_alias, s.custom_domain_certificate,
                 s.custom_domain_certificate_at, s.updated_at,
@@ -934,6 +957,7 @@ async fn load_settings(
             links,
             auto_approve_domains: row.auto_approve_domains,
             nda_exempt: row.nda_exempt,
+            blocked_senders: row.blocked_senders,
             hidden_sections: branding::stored_sections(&row.hidden_sections),
             brand_accent: row.brand_accent,
             design: row.design,
@@ -982,6 +1006,7 @@ async fn load_settings(
             links,
             auto_approve_domains: Vec::new(),
             nda_exempt: Vec::new(),
+            blocked_senders: Vec::new(),
             hidden_sections: Vec::new(),
             brand_accent: None,
             design: PageDesign::default(),
@@ -1179,6 +1204,7 @@ pub async fn update_settings(
         privacy_url: Option<String>,
         auto_approve_domains: Vec<String>,
         nda_exempt: Vec<String>,
+        blocked_senders: Vec<String>,
         hidden_sections: Vec<String>,
         brand_accent: Option<BrandAccent>,
         design: PageDesign,
@@ -1198,7 +1224,7 @@ pub async fn update_settings(
     let existing: Option<Existing> = sqlx::query_as(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
                 s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains,
-                s.nda_exempt, s.hidden_sections, s.brand_accent, s.design, s.favicon,
+                s.nda_exempt, s.blocked_senders, s.hidden_sections, s.brand_accent, s.design, s.favicon,
                 s.favicon_content_type, s.updated_at
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
@@ -1229,6 +1255,7 @@ pub async fn update_settings(
         privacy_url: None,
         auto_approve_domains: Vec::new(),
         nda_exempt: Vec::new(),
+        blocked_senders: Vec::new(),
         hidden_sections: Vec::new(),
         brand_accent: None,
         design: PageDesign::default(),
@@ -1271,7 +1298,11 @@ pub async fn update_settings(
     };
     let nda_exempt = match input.nda_exempt {
         None => existing.nda_exempt,
-        Some(raw) => branding::nda_exempt(raw)?,
+        Some(raw) => branding::sender_list(raw)?,
+    };
+    let blocked_senders = match input.blocked_senders {
+        None => existing.blocked_senders,
+        Some(raw) => branding::sender_list(raw)?,
     };
     let brand_accent = input.brand_accent.unwrap_or(existing.brand_accent);
     let design = input.design.unwrap_or(existing.design);
@@ -1326,11 +1357,11 @@ pub async fn update_settings(
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
               public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled,
-              hidden_sections, design, updated_at)
+              hidden_sections, design, blocked_senders, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
                  COALESCE($16, (SELECT trust_center_open_by_default FROM workspaces WHERE id = $1)),
                  COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
-                 $20, $21, statement_timestamp())
+                 $20, $21, $22, statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
@@ -1346,6 +1377,7 @@ pub async fn update_settings(
                  privacy_url = EXCLUDED.privacy_url,
                  auto_approve_domains = EXCLUDED.auto_approve_domains,
                  nda_exempt = EXCLUDED.nda_exempt,
+                 blocked_senders = EXCLUDED.blocked_senders,
                  hidden_sections = EXCLUDED.hidden_sections,
                  brand_accent = EXCLUDED.brand_accent,
                  design = EXCLUDED.design,
@@ -1375,6 +1407,7 @@ pub async fn update_settings(
     .bind(input.questionnaire_uploads_enabled)
     .bind(&hidden_sections)
     .bind(design)
+    .bind(&blocked_senders)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
