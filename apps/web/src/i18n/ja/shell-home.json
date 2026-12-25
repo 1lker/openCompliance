@@ -788,7 +788,8 @@
     "commentReply": "コメントへの返信",
     "requestedTaskFinished": "依頼したタスクの完了",
     "returnedForChanges": "修正のため差し戻し",
-    "retestReady": "再テスト可能"
+    "retestReady": "再テスト可能",
+    "oneAttempt": "1回のみ試行、再試行なし"
   },
   "inbox": {
     "accessEnded": "このレコードへのアクセス権がなくなりました",
@@ -2114,5 +2115,24 @@
     "miB": "{{value}} MiB"
   },
   "languageFailed": "{{language}}を読み込めませんでした。もう一度試すには、ページを再読み込みしてください。保存していない変更は失われます。",
-  "stepDue": "期限 <date/>"
+  "stepDue": "期限 <date/>",
+  "help": {
+    "title": "ヘルプ",
+    "whatsNew": "新機能",
+    "fullChangelog": "すべての変更履歴",
+    "documentation": "ドキュメント",
+    "changelog": "変更履歴",
+    "running": "実行中のバージョン: {{version}}",
+    "unreleased": "未リリース",
+    "loading": "変更履歴を読み込み中",
+    "failed": "変更履歴を読み込めませんでした",
+    "onGitHub": "GitHub のリリース",
+    "news": {
+      "policyPdf": "PDF からポリシー取込",
+      "allAccounts": "全アカウントの一覧",
+      "auditFromEarlier": "以前の監査から開始",
+      "questionnaireFiles": "顧客のファイルで回答",
+      "testTickets": "失敗したテストのチケット"
+    }
+  }
 }

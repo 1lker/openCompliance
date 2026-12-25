@@ -375,7 +375,6 @@ export default function MapRequirementDrawer({
         <EmptyState
           variant="first-use"
           placement="region"
-          hint={t("activateAFrameworkToMapRequirementsToThis")}
           action={<ActionLink href={workspaceHref("frameworks")} label={t("openFrameworks")} />}
         >
           {t("noActiveFrameworks")}

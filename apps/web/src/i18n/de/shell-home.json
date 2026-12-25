@@ -788,7 +788,8 @@
     "commentReply": "Antwort auf einen Kommentar",
     "requestedTaskFinished": "Angeforderte Aufgabe erledigt",
     "returnedForChanges": "Zur Überarbeitung zurückgegeben",
-    "retestReady": "Bereit für den Wiederholungstest"
+    "retestReady": "Bereit für den Wiederholungstest",
+    "oneAttempt": "1 Versuch, keine Wiederholung"
   },
   "inbox": {
     "accessEnded": "Sie haben keinen Zugriff mehr auf diesen Eintrag",
@@ -2114,5 +2115,24 @@
     "miB": "{{value}} MiB"
   },
   "languageFailed": "{{language}} konnte nicht geladen werden. Laden Sie die Seite neu, um es erneut zu versuchen. Nicht gespeicherte Änderungen gehen verloren.",
-  "stepDue": "Fällig am <date/>"
+  "stepDue": "Fällig am <date/>",
+  "help": {
+    "title": "Hilfe",
+    "whatsNew": "Neuigkeiten",
+    "fullChangelog": "Alle Versionshinweise",
+    "documentation": "Dokumentation",
+    "changelog": "Versionshinweise",
+    "running": "Laufende Version: {{version}}",
+    "unreleased": "Noch nicht veröffentlicht",
+    "loading": "Versionshinweise werden geladen",
+    "failed": "Die Versionshinweise konnten nicht geladen werden",
+    "onGitHub": "Versionen auf GitHub",
+    "news": {
+      "policyPdf": "Richtlinien-Import aus PDF",
+      "allAccounts": "Alle Konten in einer Liste",
+      "auditFromEarlier": "Früheres Audit als Vorlage",
+      "questionnaireFiles": "In der Kundendatei antworten",
+      "testTickets": "Tickets aus Testfehlern"
+    }
+  }
 }

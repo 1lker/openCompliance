@@ -808,7 +808,8 @@
     "commentReply": "Respuesta a un comentario",
     "requestedTaskFinished": "Tarea solicitada terminada",
     "returnedForChanges": "Devuelto para cambios",
-    "retestReady": "Listo para una nueva prueba"
+    "retestReady": "Listo para una nueva prueba",
+    "oneAttempt": "1 intento, sin reintentos"
   },
   "inbox": {
     "accessEnded": "Ya no tiene acceso a este registro",
@@ -2155,5 +2156,24 @@
     "miB": "{{value}} MiB"
   },
   "languageFailed": "No se pudo cargar el idioma {{language}}. Vuelva a cargar la página para intentarlo de nuevo. Los cambios sin guardar se perderán.",
-  "stepDue": "Vence el <date/>"
+  "stepDue": "Vence el <date/>",
+  "help": {
+    "title": "Ayuda",
+    "whatsNew": "Novedades",
+    "fullChangelog": "Todas las notas de versión",
+    "documentation": "Documentación",
+    "changelog": "Notas de versión",
+    "running": "Versión en uso: {{version}}",
+    "unreleased": "Aún sin publicar",
+    "loading": "Cargando las notas de versión",
+    "failed": "No se pudieron cargar las notas de versión",
+    "onGitHub": "Versiones en GitHub",
+    "news": {
+      "policyPdf": "Importar políticas desde PDF",
+      "allAccounts": "Todas las cuentas en una lista",
+      "auditFromEarlier": "Partir de una auditoría previa",
+      "questionnaireFiles": "Responder en el archivo del cliente",
+      "testTickets": "Tickets de pruebas fallidas"
+    }
+  }
 }

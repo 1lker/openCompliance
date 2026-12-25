@@ -425,7 +425,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.bitbucket.disconnectBitbucketCloud")}
-          description={t("providers.bitbucket.theStoredAPITokenIsWipedAndScheduled")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}

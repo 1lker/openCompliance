@@ -19,7 +19,6 @@ export const netlifyScreen = tokenChecksScreen<components["schemas"]["NetlifyCon
     ["netlify-database-backups-current", "netlify.netlifyDatabaseBackupsAreCurrent"],
   ],
   accountLabel: "common.team",
-  accessDescription: "netlify.theNetlifyTeamRolePermissionsEachReadNeeds",
   refusedAdvice: "netlify.checksThatNeedMissingRolePermissionsRecordInsufficient",
   tokenUnreadable: ["common.theAPITokenCouldNotBeRead", "netlify.nothingWasReadCheckThatOPENCOMPLIANCENETLIFY"],
   tokenRefused: ["netlify.netlifyRefusedTheAPIToken", "netlify.nothingWasReadTheTokenMayHaveExpired"],

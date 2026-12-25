@@ -86,7 +86,7 @@ export function ConnectDrawer({
       }}
       onClose={onClose}
     >
-      <FormSection title={t("providers.common.connection")} description={t("providers.mongodbAtlas.verifiesYourServerCredentialAndConnectsThisMongoDB")}>
+      <FormSection title={t("providers.common.connection")}>
       <TextInput
         label={t("providers.common.organizationID")}
         labelTooltip={defaultOrgId
