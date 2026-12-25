@@ -96,6 +96,7 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::QualysVmdr => "Qualys VMDR",
         Provider::Fleet => "Fleet",
         Provider::Personio => "Personio",
+        Provider::Hibob => "HiBob",
         Provider::Auth0 => "Auth0",
         Provider::Tailscale => "Tailscale",
         Provider::Sentinelone => "SentinelOne",

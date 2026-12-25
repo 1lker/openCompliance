@@ -35,11 +35,12 @@
     "trust_center_proof_expired": "{{title}} was valid until {{date}}",
     "requested_task_finished": "The task you asked for is done: {{title}}",
     "returned_for_changes": "{{title}} was sent back to you for changes",
+    "returned_unassigned": "{{title}} was sent back and needs a new assignee",
     "retest_ready": "The fix is verified and ready for your retest: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "After that day your Trust Center shows only the framework’s name.",
-    "trust_center_proof_expired": "Your Trust Center now shows only the framework’s name.",
+    "trust_center_proof_expiring": "After that day your Trust Center shows this framework by name only, without a status.",
+    "trust_center_proof_expired": "Your Trust Center now shows this framework by name only, without a status.",
     "backup_overdue": "On the server, “docker compose logs backup” says why."
   },
   "mention": {

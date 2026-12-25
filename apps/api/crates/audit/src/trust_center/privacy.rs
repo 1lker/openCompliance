@@ -103,6 +103,7 @@ pub async fn create(
     // assignee can change between a successful submission and a retry.
     let request_digest = types::request_digest(&(&email, &details, input.request_type))?;
     super::limit_intake(&mut tx, &slug, super::IntakeForm::Privacy, &visitor).await?;
+    // However many wait, one more is accepted: a person's right to ask does not depend on others.
     let received_on = store::today_utc(&mut tx).await?;
     let (status, _) = store::create(
         &mut tx,

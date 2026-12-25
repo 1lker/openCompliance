@@ -32,7 +32,7 @@
     "removeSaved": "Remove saved key",
     "confirmRemove": "Remove saved key?",
     "keyNeeded": "Drafting will stop working if the model requires a key.",
-    "keyNeededEvidence": "Reading new evidence with AI will be turned off, and drafting will stop working if the model requires a key.",
+    "keyNeededEvidence": "Reading new evidence stops; drafting too, if the model needs a key.",
     "removeKey": "Remove key",
     "removeFailed": "Could not remove the key. Close and check the latest settings.",
     "draftSaved": "Drafting settings saved",
@@ -87,7 +87,7 @@
     "loadingRoles": "Loading roles",
     "permissionsTitle": "Roles and permissions",
     "custom": "Custom roles",
-    "profileEffect": "Changing an operator’s built-in profile removes their custom role. Workspace administration gives full operator access because administrators can grant themselves any profile.",
+    "profileEffect": "A new built-in profile removes the custom role. Administrators keep full access.",
     "limit": "50-role limit reached",
     "createRole": "Create role",
     "deleteRole": "Delete role",
@@ -835,6 +835,39 @@
     "personioDeniedHint": "Nothing was read. The credential may have been deleted or its secret regenerated: check the client ID, update the client secret, then run again.",
     "personioOffline": "Personio could not be reached",
     "personioOfflineHint": "Nothing was read. Confirm api.personio.de is reachable from this server, then run again.",
+    "hibobPeople": "HiBob people",
+    "hibobTitle": "People roster",
+    "hibobPerson": "Person",
+    "hibobStatus": "Status in HiBob",
+    "hibobFailed": "The people could not be read in the latest run.",
+    "hibobLatest": "People in the latest run",
+    "hibobComplete": "Work email recorded",
+    "hibobMissingEmail": "No work email",
+    "hibobWithoutEmail_one": "{{count}} person has no work email",
+    "hibobWithoutEmail_other": "{{count}} people have no work email",
+    "hibobPersonId": "HiBob person ID",
+    "hibobHowToFix": "How to fix this",
+    "hibobUndecided": "Undecided",
+    "hibobNotStarted": "Not started",
+    "hibobLeft": "Left",
+    "hibobNoPeople": "HiBob reported no people in the latest run.",
+    "hibobNoEmail": "No work email",
+    "hibobRule": "HiBob people roster is complete",
+    "hibobServiceUser": "Service user ID",
+    "hibobNoOneLeft": "Nobody has left yet",
+    "hibobSetup": "In HiBob, create a service user and let its permission group view only Email, Lifecycle status, Start date and Termination date, for people who left too. Enter its ID and token here. Never allow edits, pay or health data.",
+    "hibobAccess": "The fields the service user must be able to view, and whether the latest run could.",
+    "hibobRefused": "The roster test records insufficient evidence until the service user can view these fields.",
+    "hibobSecretHint": "Nothing was read. Check that the token file on the server is a readable regular file holding the service user's token, then run again.",
+    "hibobDenied": "HiBob refused the service user",
+    "hibobDeniedHint": "Nothing was read. The service user may have been deleted or its token replaced: check the service user ID, update the token, then run again.",
+    "hibobOffline": "HiBob could not be reached",
+    "hibobOfflineHint": "Nothing was read. Confirm api.hibob.com is reachable from this server, then run again.",
+    "hibobNoLeavers": "HiBob showed nobody who left",
+    "hibobNoLeaversHint": "No people list was published. Tests that look for accounts of people who left, and tests of screening and training, cannot decide.",
+    "hibobNoLongerShown": "HiBob no longer shows people an earlier run read",
+    "hibobNoLongerShownHint": "They may have left. No people list was published.",
+    "hibobStatusOpenHint": "They may have left. The people list has them with an unknown status, unless somebody else has their work email now.",
     "members": "Members",
     "spaces": "Spaces",
     "space": "Space",
@@ -1335,6 +1368,14 @@
       "status_unknown": "Status not recognized",
       "out_of_scope": "Inactive, out of scope"
     },
+    "hibob_roster": {
+      "complete": "Work email recorded",
+      "missing_email": "No work email recorded",
+      "email_hidden": "Work email not visible",
+      "status_unknown": "Status not recognized",
+      "not_started": "Not started, out of scope",
+      "left": "Left, out of scope"
+    },
     "connector_account": {
       "two_factor": "Two-factor on",
       "sso": "SSO with MFA",
@@ -1502,6 +1543,22 @@
       "label": "personio:persons:read",
       "purpose": "List people via GET /v2/persons and keep each person's ID, email and status, and read each person's latest employment (status, start date, end date and supervisor) via GET /v2/persons/{id}/employments."
     },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Check that every active person has a work email, and match people to their accounts."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Tell who is employed, on leave, hired but not started, or has left."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Know when each person joined."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Know when each person left, so accounts they still hold are found."
+    },
     "sophos": {
       "label": "Service Principal Read-Only",
       "purpose": "Read tenant identity (/whoami/v1) and list endpoints (/endpoint/v1/endpoints) with health and lastSeenAt; narrower than Administrator roles (Service Principal Audit Log covers audit logs only)."
@@ -1528,7 +1585,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "The owner of a remediation task for an external finding reads its scope, severity and latest report summary on the task until the task closes.",
+    "ownerSeesFinding": "Owners read its scope, severity and report summary while the task is open.",
     "task": {
       "repeat": {
         "none": "Does not repeat",
@@ -2015,7 +2072,7 @@
       "name": "Name",
       "expiry": "Expires on (UTC)",
       "expiryHint": "Access ends at the start of this day.",
-      "roleHint": "Your role limits what the assistant can do. The activity log records every read and change. Copy the token when it appears.",
+      "roleHint": "It acts within your role; every read and change is logged.",
       "new": "New AI assistant token",
       "done": "Done",
       "once": "This token is shown only once",
@@ -2027,13 +2084,12 @@
       "stored": "I stored this token",
       "created": "AI assistant token created",
       "revoked": "AI assistant token revoked",
-      "revokeChanges": "The assistant that uses it cannot read or change this workspace from now on. What it read and changed stays in the activity log.",
-      "revokeRead": "The assistant that uses it cannot read this workspace from now on. What it read stays in the activity log.",
+      "revokeRead": "The assistant loses access at once. The activity log stays.",
       "retry": "Retry",
       "revokeToken": "Revoke token",
       "title": "Your tokens",
       "empty": "No tokens yet",
-      "emptyHint": "Create one for each assistant you connect, so you can revoke one without the others.",
+      "emptyHint": "One per assistant, so you can revoke each alone.",
       "untilChange": "It reads this workspace and makes changes as you, with your access, until the start of <date/> (UTC).",
       "untilRead": "It reads this workspace as you, with your access, until the start of <date/> (UTC).",
       "limit": "You have {{limit}} active tokens, the most one person may hold. Revoke one you no longer use, then create this one.",
@@ -2054,7 +2110,7 @@
     "turnOn": "Turn on",
     "server": "MCP server",
     "access": "Access for AI assistants",
-    "accessHint": "Assistants see only what their member's role can see, and change nothing unless the member allows it.",
+    "accessHint": "They see what their member sees; changes need that member's permission.",
     "on": "On",
     "off": "Off",
     "address": "Server address",
@@ -2085,8 +2141,8 @@
       "turnOnAndAllow": "Turn on and allow",
       "enable": "Turning it on lets every member connect their own assistant.",
       "enableAdmin": "An administrator of this workspace has to turn it on first.",
-      "revoke": "The activity log records every read and change. Revoke access anytime under Your tokens.",
-      "readOnly": "It cannot change anything, and the activity log records every read. Disconnect it here at any time: it is listed under Your tokens.",
+      "revoke": "Every read and change is logged. Revoke it under Your tokens.",
+      "readOnly": "It changes nothing; every read is logged. Disconnect it under Your tokens.",
       "back": "Return to {{clientName}}",
       "connect": "Connect {{clientName}}?",
       "redirect": "Returns to {{returnsTo}}",
@@ -2176,8 +2232,8 @@
     "addMany": "Add members",
     "add": "Add member",
     "manyHint": "Each person gets their own invitation link. It works once, for 7 days.",
-    "linkHint": "You get an invitation link to send them. It works once, for 7 days.",
-    "oidcHint": "You get an invitation link to send them. Their first sign-in through your identity provider links their account.",
+    "linkHint": "You get a link to send. It works once, for 7 days.",
+    "oidcHint": "You get a link to send. Their first sign-in links their account.",
     "howMany": "How many people",
     "one": "One person",
     "many": "Several people",
@@ -2204,7 +2260,7 @@
       "address": "Invitation link for {{name}} ({{email}})",
       "notTried": "Not tried. Add them again.",
       "notAdded": "Not added",
-      "sendHint": "Send each person their link through a private channel. Each link works once, for 7 days."
+      "sendHint": "Send each link privately. It works once, for 7 days."
     },
     "done": "Done",
     "copyLink": "Copy link",
@@ -2217,7 +2273,7 @@
     "thisMember": "this member",
     "linkHintOnce": "It cannot be shown again. A new link replaces it.",
     "localAddress": "This link opens only on this computer",
-    "localAddressHint": "The server runs on a local address. Give it an HTTPS address before you invite people who use another computer.",
+    "localAddressHint": "Links to a local address fail elsewhere. Set an HTTPS address first.",
     "localAddressGuide": "Set up an HTTPS address",
     "differentPermissions": "Choose different permissions.",
     "changePermissions": "Change permissions",
@@ -2242,14 +2298,14 @@
       "invalid": "Enter an email address such as name@example.com.",
       "first": "Where this server offers passwords, a member needs an email to set one.",
       "own": "Your other sessions and unused sign-in links end now.",
-      "invited": "The invitation sent to the old address stops working. Send a new one after saving.",
-      "effect": "{{name}} is signed out, and unused links sent to the old address stop working.",
+      "invited": "The old invitation stops working. Send a new one after saving.",
+      "effect": "{{name}} is signed out; unused links to the old address stop working.",
       "unlinked": "A linked account, such as Google, is unlinked.",
       "saml": "SAML sign-in is required for {{domains}}. With an address there, this session ends too and you sign in with SAML.",
       "taken": "Another member or a waiting invitation already has this email."
     },
     "roleNow": "Current role: {{role}}",
-    "roleEffect": "{{name}} is signed out and signs in again with the new role. Review grants, audit engagement access, finding assignments and policy acknowledgement requests that only the current role can hold end now.",
+    "roleEffect": "{{name}} is signed out. Review grants, audit access, findings and policy requests tied to the old role end.",
     "refusal": {
       "member_exists": "This person is already a member of this workspace, or has an invitation waiting.",
       "member_has_more_rights": "This member has permissions that you do not have. Ask an administrator who has them.",
@@ -2384,7 +2440,7 @@
     "retentionDue": "Retention due",
     "id": "Member ID",
     "idLabel": "member ID",
-    "exampleHint": "Example roster members belong to this preview workspace and cannot be edited. Switch roles from the account menu.",
+    "exampleHint": "Example members cannot be edited. Switch roles from the account menu.",
     "records": "Records and activity",
     "memberRecords": "Member records and activity",
     "needsAction": "Needs action",
@@ -2709,7 +2765,7 @@
       "applicability": "Applicability",
       "review": "Next review",
       "search": "Search controls",
-      "searchHint": "Matches the control title, objective or scope. Press Enter to search.",
+      "searchHint": "Matches the control title, objective or scope.",
       "noMatch": "No controls match this search."
     },
     "form": {
@@ -2894,7 +2950,7 @@
       "failed": "Retention rule could not be saved. Try again.",
       "title": "Configure {{name}}",
       "save": "Save retention rule",
-      "hint": "Updates scheduled deletion dates for existing and future records in this class. Held records are skipped until released.",
+      "hint": "Moves deletion dates of existing and future records; held records wait.",
       "schedule": "Retention schedule",
       "keep": "Keep indefinitely",
       "delete": "Delete after a set number of days",
@@ -3000,7 +3056,7 @@
       "emptyHint": "Active legal holds preserve covered records across scheduled deletions and erasure requests.",
       "releaseQuestion": "Release legal hold \"{{title}}\"?",
       "releaseTitle": "Release legal hold",
-      "consequence": "Releasing this hold allows covered records to follow their retention schedule and erasure rules once no other hold applies. The release timestamp, actor, and reason stay recorded.",
+      "consequence": "Its records follow retention and erasure again, unless another hold applies.",
       "reason": "Release reason",
       "reasonPlaceholder": "Explain why this legal hold is no longer required"
     },
@@ -3036,7 +3092,7 @@
       "source": "Identity source"
     },
     "deletions": {
-      "missingHint": "The receipt may be on another page or outside the current evidence class filter.",
+      "missingHint": "It may be on another page or hidden by the class filter.",
       "missing": "This deletion receipt is not on this page",
       "subtitle": "{{trigger}} · Deleted <date/>",
       "details": "Details",
@@ -3060,7 +3116,7 @@
       "emptyPage": "No deletions on this page",
       "return": "Return to the first page to see recorded deletions.",
       "empty": "No deletions recorded yet",
-      "emptyHint": "Verifiable deletion receipts appear here after scheduled retention, manual runs, or erasure requests remove stored files and personal details."
+      "emptyHint": "Receipts appear here once files or personal details are deleted."
     },
     "source": {
       "googleAdmin": "Google Workspace admin",
@@ -3131,7 +3187,7 @@
   },
   "areas": {
     "title": "Optional areas",
-    "hint": "Turn off an area this workspace does not use and it leaves the menu for every member. Its pages and records stay.",
+    "hint": "Areas you turn off leave the menu for everyone; their records stay.",
     "shown": "{{area}} is back in the menu",
     "hidden": "{{area}} left the menu",
     "failed": "Could not save the change. Try again.",

@@ -34,8 +34,8 @@
     "requests_other": "{{total}} requests",
     "answered_one": "{{total}} answered follow-up",
     "answered_other": "{{total}} answered follow-ups",
-    "waiting_one": "{{total}} follow-up awaiting operator",
-    "waiting_other": "{{total}} follow-ups awaiting operator",
+    "waiting_one": "{{total}} follow-up awaiting the company",
+    "waiting_other": "{{total}} follow-ups awaiting the company",
     "showing_one": "Showing {{total}} check, newest first within each result",
     "showing_other": "Showing {{total}} checks, newest first within each result",
     "unloaded_one": "One audit engagement could not be loaded",
@@ -864,6 +864,7 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openHibob": "Open HiBob",
     "openOci": "Open OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API keys, storage, Audit and Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Open PostHog",
     "posthogResources": "Organization and project settings",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "The server sets one of these settings, so it is changed on the server.",
     "triedAfterSave": "Saving replaces the connection in use. The next run shows whether the new one works.",
     "enterTheSecretAgainForTheNewAddress": "The address changed. Enter the token or key for the new address again.",
+    "hibobNeedsToken": "Every service user has its own token. Enter the token of the new service user too.",
     "enterTheSecretAgainForTheNewCertificate": "The certificate authority changed. Enter the token or key again.",
     "theServerHasNoEncryptionSecretSo": "The server has no encryption secret, so it cannot keep keys. Set one on the server first.",
     "thisServerDoesNotConnectRealAccounts": "This server does not connect real accounts.",
@@ -1251,7 +1254,7 @@
     "taskClosedByDecision": "Task closed by decision",
     "nothingLeftToAssign": "This was fixed or closed while you were choosing. Close this form to see where it stands.",
     "takesNoTask": "Nothing is left to assign here",
-    "takesNoTaskReason": "A newer result may have replaced this one, or its fix may already be closed.",
+    "takesNoTaskReason": "A newer result may have replaced this one, its fix may already be closed, or its source may no longer be read.",
     "openedMeanwhile": "Someone opened this task while you were choosing. Saving gives it to the person you chose.",
     "openedForSameOwner": "Someone opened this task for the same person while you were choosing. There is nothing left to save.",
     "theDueDateWasFixedWhenThe": "The due date was fixed when the task was recorded and cannot change.",
@@ -1539,6 +1542,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "Only Employees: Read"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "Service user ID",
+        "hint": "From Settings > Integrations > Service users in HiBob"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Service user token",
+        "hint": "HiBob shows it once, when you create the service user"
       },
       "POSTHOG_URL": {
         "label": "PostHog address",
@@ -2234,7 +2245,7 @@
         "regionsInvalid": "Enter Regions such as eu-west-1, separated by commas.",
         "remove": "Remove account",
         "removeFailed": "The account could not be removed. Try again.",
-        "removeHint": "Its results stop counting. Its evidence and history stay.",
+        "removeHint": "Runs stop reading this account and its results stop counting. Its evidence and history stay.",
         "removeTitle": "Remove {{name}}?",
         "removed": "Account removed",
         "roleHint": "Must trust the same identity as the first account's role",
@@ -2314,7 +2325,7 @@
       "loggingSetup": "Replace <region/>, <account/>, <parameter/> (omit any leading <code>/</code> after <code>parameter/</code>), and <log/> with your resource values, then configure <code>cw_app_control_parameter</code> and <code>cw_app_control_event_window_hours</code> on the test's Settings page.",
       "longestAllowedSessionLength1To12Hours": "Longest allowed session length (1 to 12 hours).",
       "maximumSessionDuration": "Maximum session duration",
-      "mfaHelp": "Its MFA is not read. Check it in <okta/>, <entra/> or <google/>, or <evidence>upload evidence</evidence>.",
+      "mfaHelp": "Identity Center's MFA is not read. Check it in <okta/>, <entra/> or <google/>, or <evidence>upload evidence</evidence>.",
       "missingPermissions_one": "{{amount}} permission is missing",
       "missingPermissions_other": "{{amount}} permissions are missing",
       "noAWSRegionIsSet": "No AWS Region is set",
@@ -2849,6 +2860,9 @@
       "application": "Application",
       "applicationClientID": "application client ID",
       "approval": "Approval",
+      "approvalLink": "Link to the approval",
+      "approvalLinkHint": "Where the approver approved the change, such as a comment or a ticket.",
+      "approvalLinkInvalid": "Enter a full https address.",
       "approved": "Approved",
       "approvedBy": "Approved by",
       "approvedBy2": "Approved by {{v0}}",
@@ -3004,6 +3018,7 @@
       "on": "on",
       "onTheServerThenRunAgain": "on the server, then run again.",
       "open": "{{v0}} open",
+      "openApproval": "Open the approval",
       "openCheck": "Open check",
       "openConnectors": "Open Connectors",
       "or": "or",
@@ -3526,7 +3541,7 @@
       "resourcesTotal_one": "{{amount}} resource",
       "resourcesTotal_other": "{{amount}} resources",
       "savePlan": "Save plan",
-      "selectCSPMBasicIfThisTeamSubscribesTo": "Choose CSPM Basic only if this team subscribes to it",
+      "selectCSPMBasicIfThisTeamSubscribesTo": "Choose CSPM Basic only if this team subscribes to it; otherwise its tests show insufficient evidence",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "Sensitive App Platform environment variables are stored as encrypted SECRET variables",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Spaces access keys are rotated within the operator's maximum key age",
       "spacesAccessKeysAreScopedPerBucketRather": "Spaces access keys are scoped per bucket rather than granted blanket fullaccess",
@@ -3557,7 +3572,7 @@
       "addADomainFirst": "Add a domain first.",
       "addADomainToCheckItsPublicDNS": "Add a domain to check its public DNS records. No credentials needed.",
       "addDomain": "Add domain",
-      "checksThatAnUnusedParkedDomainAllowsNo": "Checks that an unused (parked) domain allows no senders (SPF) and rejects spoofed mail (DMARC).",
+      "checksThatAnUnusedParkedDomainAllowsNo": "Checks that it allows no senders and rejects spoofed mail.",
       "chooseRunNowToReadEachListedDomain": "Choose Run now to read each listed domain.",
       "dkimSelectorsYourDomainSignsMailWithSuch": "DKIM selectors your domain signs mail with, such as google or selector1 (one per line or comma-separated).",
       "dnssec": "DNSSEC: {{v0}}",
@@ -3599,7 +3614,7 @@
       "sendsMail": "Sends mail",
       "signingKeyNames": "Signing key names",
       "signingKeysDKIM": "Signing keys (DKIM): {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Some lookups of the last run failed or timed out. Affected checks read as insufficient evidence until a later run reads every record.",
+      "someLookupsOfTheLastRunFailedOr": "Some lookups failed. Affected checks read insufficient evidence until a complete run.",
       "theChangeWasNotSavedTryAgain": "The change was not saved. Try again.",
       "theDomainIsNoLongerCheckedResultsAlready": "The domain is no longer checked. Results already recorded stay in the evidence.",
       "theLatestResultsCouldNotBeLoaded": "The latest results could not be loaded.",
@@ -3974,6 +3989,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "A GitLab collection run is already in progress.",
+      "approverNotNamed": "Approver not named",
       "aPrivateCABundleIsCurrentlyStoredOn": "A private CA bundle is currently stored on the server. Paste the PEM certificate bundle again when verifying or reconnecting a self-managed instance that relies on it.",
       "aSelectedGitLabProjectCouldNotBeReached": "A selected GitLab project could not be reached",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "Already connected to {{v0}}. Disconnect before connecting to {{v1}}.",
@@ -4162,7 +4178,6 @@
       "unnamedToken": "Unnamed token",
       "unsetOnGitLab": "Unset on GitLab",
       "useCharactersOrFewer": "Use {{v0}} characters or fewer.",
-      "verifiedApprover": "Verified approver",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Verifies live token reachability and saves your decision for {{v0}}.",
       "verifiesTheServerManagedReadApiTokenAnd": "Verifies the read_api token kept on the server and discovers accessible projects. This form asks for no token.",
       "verifyGitLabConnection": "Verify GitLab connection",
@@ -4240,7 +4255,8 @@
         "scopeRest": "Every project in the organization that is not left out",
         "notFound": "No longer in the organization",
         "permissionsGranted": "Every project that is not left out grants each permission the tests need."
-      }
+      },
+      "seeAccessBelowForEachProjectThatNeeds": "Access below lists each project and what it lacks."
     },
     "googleWorkspace": {
       "signInAndRun": "Sign in to Google and run",
@@ -5195,7 +5211,8 @@
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "Try again. Workspace settings lists server setup issues.",
       "tryVerifyingAgainOnceMongoDBAtlasResponds": "Try verifying again once MongoDB Atlas responds.",
       "use1To64LettersNumbersHyphensOr": "Use 1 to 64 letters, numbers, hyphens, or underscores.",
-      "waitAMomentAndVerifyAgain": "Wait a moment and verify again."
+      "waitAMomentAndVerifyAgain": "Wait a moment and verify again.",
+      "checksThatCouldNotReadAllResourcesOr": "Affected tests show insufficient evidence."
     },
     "netlify": {
       "checksThatNeedMissingRolePermissionsRecordInsufficient": "Affected tests cannot decide until a Team Owner's token is used.",

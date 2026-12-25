@@ -100,6 +100,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={t("providers.mongodbAtlas.notEveryMongoDBAtlasCheckReadItsFull")}
+        description={t("providers.mongodbAtlas.checksThatCouldNotReadAllResourcesOr")}
       />
     );
   }

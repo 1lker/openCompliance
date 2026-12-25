@@ -43,9 +43,14 @@ export type RunTestResult = {
   checkId: string;
   /** The run's one figure for this test, `41 of 44 encrypted`; null when the run read nothing to count. */
   summary: string | null;
+  /** What a failed test found, in the connector's own words; without it the row names the records from the check. */
+  finding?: string;
 };
 
 export type RunFailureText = { title: string; description: ReactNode };
+
+/** `guide` links the section of the documentation with the steps, when the way out takes more than a sentence. */
+export type AdvisoryText = RunFailureText & { guide?: { label: string; href: string } };
 
 /**
  * Everything the shared connection screen needs to know about one connector: where it is read, what it tests, how its
@@ -96,7 +101,7 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
    * A standing caution about the connection itself: the page's notice when nothing more pressing is, and otherwise
    * the Access region's description, so it never leaves the page. Null when there is none.
    */
-  advisory?: (connection: C) => RunFailureText | null;
+  advisory?: (connection: C) => AdvisoryText | null;
   /** The regions under Tests that show what the latest run read; omitted when the tests are all the connector records. */
   /** `settingsNamedFor`: the tests whose unset settings the page's one notice names, so the details do not say it again. */
   Details?: (props: { connection: C; run: NonNullable<C["latestRun"]> | null; settingsNamedFor: ReadonlySet<string> }) => ReactNode;

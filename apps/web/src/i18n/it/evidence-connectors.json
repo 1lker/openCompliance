@@ -38,9 +38,9 @@
     "answered_one": "{{total}} approfondimento con risposta",
     "answered_many": "{{total}} approfondimenti con risposta",
     "answered_other": "{{total}} approfondimenti con risposta",
-    "waiting_one": "{{total}} approfondimento in attesa dell’operatore",
-    "waiting_many": "{{total}} approfondimenti in attesa dell’operatore",
-    "waiting_other": "{{total}} approfondimenti in attesa dell’operatore",
+    "waiting_one": "{{total}} approfondimento in attesa dell’azienda",
+    "waiting_many": "{{total}} approfondimenti in attesa dell’azienda",
+    "waiting_other": "{{total}} approfondimenti in attesa dell’azienda",
     "showing_one": "{{total}} verifica, la più recente per prima in ogni esito",
     "showing_many": "{{total}} verifiche, le più recenti per prime in ogni esito",
     "showing_other": "{{total}} verifiche, le più recenti per prime in ogni esito",
@@ -879,6 +879,7 @@
     "openTailscale": "Apri Tailscale",
     "openAuth0": "Apri Auth0",
     "openPersonio": "Apri Personio",
+    "openHibob": "Apri HiBob",
     "openOci": "Apri OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, chiavi API, storage, Audit e Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Apri PostHog",
     "posthogResources": "Impostazioni dell’organizzazione e del progetto",
@@ -994,6 +996,7 @@
     "theServerSetsOneOfTheseSettings": "Una di queste impostazioni è gestita dal server e va modificata sul server.",
     "triedAfterSave": "Il salvataggio sostituisce la connessione in uso. La prossima esecuzione mostra se la nuova funziona.",
     "enterTheSecretAgainForTheNewAddress": "L’indirizzo è cambiato. Inserisci di nuovo il token o la chiave per il nuovo indirizzo.",
+    "hibobNeedsToken": "Ogni utente di servizio ha un proprio token. Inserire anche il token del nuovo utente di servizio.",
     "enterTheSecretAgainForTheNewCertificate": "L’autorità di certificazione è cambiata. Inserisci di nuovo il token o la chiave.",
     "theServerHasNoEncryptionSecretSo": "Il server non dispone di un segreto di crittografia e non può conservare le chiavi. Configurare prima un segreto sul server.",
     "thisServerDoesNotConnectRealAccounts": "Questo server non consente di connettere account reali.",
@@ -1266,7 +1269,7 @@
     "taskClosedByDecision": "Attività chiusa per decisione",
     "nothingLeftToAssign": "Il problema è stato risolto o chiuso durante la scelta. Chiudere questo modulo per vedere lo stato attuale.",
     "takesNoTask": "Qui non resta nulla da assegnare",
-    "takesNoTaskReason": "Un risultato più recente potrebbe aver sostituito questo, oppure la correzione potrebbe essere già chiusa.",
+    "takesNoTaskReason": "Un risultato più recente potrebbe aver sostituito questo, la correzione potrebbe essere già chiusa oppure la sua origine potrebbe non essere più letta.",
     "openedMeanwhile": "Qualcuno ha aperto questa attività durante la scelta. Salvando, passa alla persona scelta.",
     "openedForSameOwner": "Qualcuno ha aperto questa attività per la stessa persona durante la scelta. Non c’è più nulla da salvare.",
     "theDueDateWasFixedWhenThe": "La scadenza è stata fissata alla registrazione dell’attività e non può essere modificata.",
@@ -1966,6 +1969,14 @@
         "label": "Segreto client",
         "hint": "Solo Employees: Read"
       },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID utente di servizio",
+        "hint": "In HiBob, in Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token utente di servizio",
+        "hint": "HiBob lo mostra una volta, alla creazione dell’utente di servizio"
+      },
       "POSTHOG_URL": {
         "label": "Indirizzo PostHog",
         "hint": "Vuoto per US Cloud, altrimenti https://eu.posthog.com o il tuo server"
@@ -2283,7 +2294,7 @@
         "regionsInvalid": "Inserire regioni come eu-west-1, separate da virgole.",
         "remove": "Rimuovi account",
         "removeFailed": "Impossibile rimuovere l’account. Riprovare.",
-        "removeHint": "I suoi risultati non contano più. Evidenze e cronologia restano.",
+        "removeHint": "Le esecuzioni non leggono più questo account e i suoi risultati non contano più. Evidenze e cronologia restano.",
         "removeTitle": "Rimuovere {{name}}?",
         "removed": "Account rimosso",
         "roleHint": "Deve considerare attendibile la stessa identità del ruolo del primo account",
@@ -2367,7 +2378,7 @@
       "loggingSetup": "Sostituire <region/>, <account/>, <parameter/> (omettere l’eventuale <code>/</code> iniziale dopo <code>parameter/</code>) e <log/> con i valori delle risorse, quindi configurare <code>cw_app_control_parameter</code> e <code>cw_app_control_event_window_hours</code> nella pagina Impostazioni del test.",
       "longestAllowedSessionLength1To12Hours": "Durata massima consentita per la sessione (da 1 a 12 ore).",
       "maximumSessionDuration": "Durata massima della sessione",
-      "mfaHelp": "La sua MFA non viene letta. Verificala in <okta/>, <entra/> o <google/>, oppure <evidence>carica un'evidenza</evidence>.",
+      "mfaHelp": "L’MFA di Identity Center non viene letta. Verificarla in <okta/>, <entra/> o <google/>, oppure <evidence>caricare un’evidenza</evidence>.",
       "missingPermissions_one": "Manca {{amount}} autorizzazione",
       "missingPermissions_many": "Mancano {{amount}} autorizzazioni",
       "missingPermissions_other": "Mancano {{amount}} autorizzazioni",
@@ -2909,6 +2920,9 @@
       "application": "Applicazione",
       "applicationClientID": "ID client dell’applicazione",
       "approval": "Approvazione",
+      "approvalLink": "Link all’approvazione",
+      "approvalLinkHint": "Dove è stata approvata la modifica, ad esempio in un commento o in un ticket.",
+      "approvalLinkInvalid": "Inserire un indirizzo https completo.",
       "approved": "Approvato",
       "approvedBy": "Approvato da",
       "approvedBy2": "Approvato da {{v0}}",
@@ -3066,6 +3080,7 @@
       "on": "in",
       "onTheServerThenRunAgain": "sul server, quindi ripetere l’esecuzione.",
       "open": "Aperti: {{v0}}",
+      "openApproval": "Apri l’approvazione",
       "openCheck": "Apri verifica",
       "openConnectors": "Apri Connettori",
       "or": "o",
@@ -3603,7 +3618,7 @@
       "resourcesTotal_many": "{{amount}} risorse",
       "resourcesTotal_other": "{{amount}} risorse",
       "savePlan": "Salva piano",
-      "selectCSPMBasicIfThisTeamSubscribesTo": "Scegli CSPM Basic solo se questo team è abbonato",
+      "selectCSPMBasicIfThisTeamSubscribesTo": "Scegliere CSPM Basic solo se questo team è abbonato; altrimenti i relativi test mostrano evidenze insufficienti",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "Le variabili di ambiente sensibili di App Platform sono salvate come variabili SECRET crittografate",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Le chiavi di accesso di Spaces vengono sostituite entro il termine massimo stabilito dall’operatore",
       "spacesAccessKeysAreScopedPerBucketRather": "Le chiavi di accesso di Spaces sono limitate ai singoli bucket senza autorizzazione fullaccess generale",
@@ -3634,7 +3649,7 @@
       "addADomainFirst": "Aggiungere prima un dominio.",
       "addADomainToCheckItsPublicDNS": "Aggiungere un dominio per verificarne i record DNS pubblici. Non servono credenziali.",
       "addDomain": "Aggiungi dominio",
-      "checksThatAnUnusedParkedDomainAllowsNo": "Verifica che un dominio inutilizzato (in parcheggio) non autorizzi alcun mittente (SPF) e rifiuti le email contraffatte (DMARC).",
+      "checksThatAnUnusedParkedDomainAllowsNo": "Verifica che non autorizzi mittenti e respinga le email contraffatte.",
       "chooseRunNowToReadEachListedDomain": "Scegliere Esegui ora per leggere ogni dominio in elenco.",
       "dkimSelectorsYourDomainSignsMailWithSuch": "Selettori DKIM usati dal dominio per firmare la posta, ad esempio google o selector1 (uno per riga o separati da virgole).",
       "dnssec": "DNSSEC: {{v0}}",
@@ -3677,7 +3692,7 @@
       "sendsMail": "Invia email",
       "signingKeyNames": "Nomi delle chiavi di firma",
       "signingKeysDKIM": "Chiavi di firma (DKIM): {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Nell’ultima esecuzione alcune interrogazioni non sono riuscite o hanno superato il tempo massimo. Le verifiche interessate indicano evidenze insufficienti finché un’esecuzione successiva non legge tutti i record.",
+      "someLookupsOfTheLastRunFailedOr": "Alcune ricerche non sono riuscite. I controlli interessati restano con evidenze insufficienti fino a un’esecuzione completa.",
       "theChangeWasNotSavedTryAgain": "Modifica non salvata. Riprovare.",
       "theDomainIsNoLongerCheckedResultsAlready": "Il dominio non verrà più verificato. I risultati già registrati restano tra le evidenze.",
       "theLatestResultsCouldNotBeLoaded": "Impossibile caricare gli ultimi risultati.",
@@ -4058,6 +4073,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "È già in corso una raccolta da GitLab.",
+      "approverNotNamed": "Approvatore non indicato",
       "aPrivateCABundleIsCurrentlyStoredOn": "Sul server è memorizzato un pacchetto di certificati di una CA privata. Incollare di nuovo il pacchetto PEM per verificare o riconnettere un’istanza autogestita che lo utilizza.",
       "aSelectedGitLabProjectCouldNotBeReached": "Impossibile raggiungere uno dei progetti GitLab selezionati",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "Connessione a {{v0}} già attiva. Disconnettersi prima di connettersi a {{v1}}.",
@@ -4249,7 +4265,6 @@
       "unnamedToken": "Token senza nome",
       "unsetOnGitLab": "Non impostato in GitLab",
       "useCharactersOrFewer": "Usare al massimo {{v0}} caratteri.",
-      "verifiedApprover": "Approvatore verificato",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Verifica in tempo reale l’accessibilità con il token e salva la decisione per {{v0}}.",
       "verifiesTheServerManagedReadApiTokenAnd": "Verifica il token read_api conservato sul server e individua i progetti accessibili. Questo modulo non chiede alcun token.",
       "verifyGitLabConnection": "Verifica connessione a GitLab",
@@ -4330,7 +4345,8 @@
         "permissionsGranted": "Ogni progetto non escluso concede tutte le autorizzazioni necessarie per i test.",
         "unread_many": "{{amount}} progetti non letti",
         "scope_many": "Tutti i progetti dell’organizzazione, tranne {{amount}} esclusi"
-      }
+      },
+      "seeAccessBelowForEachProjectThatNeeds": "La sezione Accesso più in basso elenca ogni progetto e ciò che manca."
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Google ha negato una lettura. Verificare che tutti gli scope indicati sotto siano stati concessi, che le API Admin SDK, Cloud Identity, Chrome Policy e Chrome Management siano attive nel progetto Google Cloud del client OAuth e che un super amministratore abbia dato il consenso. Poi ripetere l’esecuzione.",
@@ -5293,7 +5309,8 @@
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "Riprovare. Le impostazioni dell’area di lavoro elencano i problemi di configurazione del server.",
       "tryVerifyingAgainOnceMongoDBAtlasResponds": "Ripetere la verifica quando MongoDB Atlas risponde.",
       "use1To64LettersNumbersHyphensOr": "Usare da 1 a 64 caratteri tra lettere, numeri, trattini e trattini bassi.",
-      "waitAMomentAndVerifyAgain": "Attendere qualche istante e ripetere la verifica."
+      "waitAMomentAndVerifyAgain": "Attendere qualche istante e ripetere la verifica.",
+      "checksThatCouldNotReadAllResourcesOr": "I test interessati mostrano evidenze insufficienti."
     },
     "netlify": {
       "checksThatNeedMissingRolePermissionsRecordInsufficient": "I relativi test non possono decidere finché non si usa il token di un Team Owner.",

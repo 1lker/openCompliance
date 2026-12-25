@@ -34,8 +34,8 @@
     "requests_other": "依頼{{total}}件",
     "answered_one": "回答済みの追加依頼{{total}}件",
     "answered_other": "回答済みの追加依頼{{total}}件",
-    "waiting_one": "運用担当者の対応待ちの追加依頼{{total}}件",
-    "waiting_other": "運用担当者の対応待ちの追加依頼{{total}}件",
+    "waiting_one": "企業の担当者の対応待ちの追加依頼{{total}}件",
+    "waiting_other": "企業の担当者の対応待ちの追加依頼{{total}}件",
     "showing_one": "チェック{{total}}件を結果ごとに新しい順で表示",
     "showing_other": "チェック{{total}}件を結果ごとに新しい順で表示",
     "unloaded_one": "監査案件1件を読み込めませんでした",
@@ -864,6 +864,7 @@
     "openTailscale": "Tailscaleを開く",
     "openAuth0": "Auth0を開く",
     "openPersonio": "Personioを開く",
+    "openHibob": "HiBobを開く",
     "openOci": "OCIを開く",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM、APIキー、ストレージ、Audit、Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHogを開く",
     "posthogResources": "組織とプロジェクトの設定",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "一部の項目はサーバーで設定されているため、サーバー側で変更してください。",
     "triedAfterSave": "保存すると、使用中の接続が置き換えられます。新しい接続が機能するかどうかは次回の実行で確認できます。",
     "enterTheSecretAgainForTheNewAddress": "アドレスが変更されました。新しいアドレス用のトークンまたはキーをもう一度入力してください。",
+    "hibobNeedsToken": "サービスユーザーごとに専用のトークンがあります。新しいサービスユーザーのトークンも入力してください。",
     "enterTheSecretAgainForTheNewCertificate": "認証局が変更されました。トークンまたはキーをもう一度入力してください。",
     "theServerHasNoEncryptionSecretSo": "サーバーに暗号化用シークレットがないためキーを保存できません。先にサーバーで設定してください。",
     "thisServerDoesNotConnectRealAccounts": "このサーバーでは実際のアカウントに接続できません。",
@@ -1251,7 +1254,7 @@
     "taskClosedByDecision": "判断によりタスクを終了しました",
     "nothingLeftToAssign": "選択中に修正または終了しました。このフォームを閉じて最新の状態を確認してください。",
     "takesNoTask": "ここで割り当てる作業はありません",
-    "takesNoTaskReason": "新しい結果に置き換えられたか、修正がすでに終了している可能性があります。",
+    "takesNoTaskReason": "新しい結果に置き換えられたか、修正がすでに終了しているか、取得元が読み取られなくなった可能性があります。",
     "openedMeanwhile": "選択中に、ほかのメンバーがこのタスクを作成しました。保存すると、選んだメンバーに割り当てられます。",
     "openedForSameOwner": "選択中に、ほかのメンバーが同じ担当者でこのタスクを作成しました。保存する内容はありません。",
     "theDueDateWasFixedWhenThe": "期限はタスクの記録時に確定したため変更できません。",
@@ -1932,6 +1935,14 @@
         "label": "クライアントシークレット",
         "hint": "Employees: Readのみ"
       },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "サービスユーザーID",
+        "hint": "HiBobの Settings > Integrations > Service users で確認"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "サービスユーザートークン",
+        "hint": "サービスユーザーの作成時に一度だけ表示されます"
+      },
       "POSTHOG_URL": {
         "label": "PostHogのアドレス",
         "hint": "US Cloudの場合は空欄、それ以外はhttps://eu.posthog.comまたは自社サーバー"
@@ -2234,7 +2245,7 @@
         "regionsInvalid": "eu-west-1のようなリージョンをカンマ区切りで入力してください。",
         "remove": "アカウントを削除",
         "removeFailed": "アカウントを削除できませんでした。もう一度お試しください。",
-        "removeHint": "結果は集計されなくなります。証跡と履歴は残ります。",
+        "removeHint": "このアカウントは読み取られなくなり、結果も集計されなくなります。証跡と履歴は残ります。",
         "removeTitle": "{{name}}を削除しますか？",
         "removed": "アカウントを削除しました",
         "roleHint": "最初のアカウントのロールと同じIDを信頼している必要があります",
@@ -2314,7 +2325,7 @@
       "loggingSetup": "<region/>、<account/>、<parameter/>（<code>parameter/</code>の直後にある先頭の<code>/</code>は省略）、<log/>を実際のリソースの値に置き換え、テストの設定ページで<code>cw_app_control_parameter</code>と<code>cw_app_control_event_window_hours</code>を設定してください。",
       "longestAllowedSessionLength1To12Hours": "許可するセッションの最長時間です（1～12時間）。",
       "maximumSessionDuration": "最大セッション時間",
-      "mfaHelp": "MFAは読み取りません。<okta/>、<entra/>、<google/>で確認するか、<evidence>証跡をアップロード</evidence>してください。",
+      "mfaHelp": "Identity CenterのMFAは読み取りません。<okta/>、<entra/>、<google/>で確認するか、<evidence>証跡をアップロード</evidence>してください。",
       "missingPermissions_one": "権限が{{amount}}件不足しています",
       "missingPermissions_other": "権限が{{amount}}件不足しています",
       "noAWSRegionIsSet": "AWSリージョンが未設定です",
@@ -2849,6 +2860,9 @@
       "application": "アプリケーション",
       "applicationClientID": "アプリケーションのクライアントID",
       "approval": "承認",
+      "approvalLink": "承認へのリンク",
+      "approvalLinkHint": "コメントやチケットなど、変更が承認された場所。",
+      "approvalLinkInvalid": "https で始まる完全なアドレスを入力してください。",
       "approved": "承認済み",
       "approvedBy": "承認者",
       "approvedBy2": "{{v0}}が承認",
@@ -3004,6 +3018,7 @@
       "on": "設定箇所：",
       "onTheServerThenRunAgain": "（サーバー上）を更新し、もう一度実行してください。",
       "open": "未解決{{v0}}件",
+      "openApproval": "承認を開く",
       "openCheck": "チェックを開く",
       "openConnectors": "コネクタを開く",
       "or": "または",
@@ -3526,7 +3541,7 @@
       "resourcesTotal_one": "リソース{{amount}}件",
       "resourcesTotal_other": "リソース{{amount}}件",
       "savePlan": "プランを保存",
-      "selectCSPMBasicIfThisTeamSubscribesTo": "このチームが契約している場合のみCSPM Basicを選択してください",
+      "selectCSPMBasicIfThisTeamSubscribesTo": "このチームが契約している場合のみCSPM Basicを選択してください。契約がないと、該当するテストは証拠不足になります",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "機密性の高いApp Platform環境変数を暗号化したSECRET変数として保存",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Spacesアクセスキーを運用担当者が定めた最長使用期間内にローテーション",
       "spacesAccessKeysAreScopedPerBucketRather": "Spacesアクセスキーに一律のfullaccessを付与せず、バケットごとにスコープを設定",
@@ -3557,7 +3572,7 @@
       "addADomainFirst": "先にドメインを追加してください。",
       "addADomainToCheckItsPublicDNS": "公開DNSレコードをチェックするにはドメインを追加してください。認証情報は不要です。",
       "addDomain": "ドメインを追加",
-      "checksThatAnUnusedParkedDomainAllowsNo": "未使用（パーキング中）のドメインで、すべての送信元を不許可にし（SPF）、なりすましメールを拒否しているか（DMARC）をチェックします。",
+      "checksThatAnUnusedParkedDomainAllowsNo": "送信者を許可せず、なりすましメールを拒否することを確認します。",
       "chooseRunNowToReadEachListedDomain": "登録済みの各ドメインを読み取るには「今すぐ実行」を選択してください。",
       "dkimSelectorsYourDomainSignsMailWithSuch": "このドメインでメールの署名に使うDKIMセレクター（例：google、selector1）を、1行に1つずつ、またはカンマ区切りで入力します。",
       "dnssec": "DNSSEC：{{v0}}",
@@ -3599,7 +3614,7 @@
       "sendsMail": "メール送信あり",
       "signingKeyNames": "署名鍵名",
       "signingKeysDKIM": "署名鍵（DKIM）：{{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "前回の実行で一部の照会が失敗またはタイムアウトしました。以後の実行ですべてのレコードを読み取るまで、該当するチェックは証拠不足となります。",
+      "someLookupsOfTheLastRunFailedOr": "一部の照会に失敗しました。完全に実行されるまで、該当するチェックは証拠不十分となります。",
       "theChangeWasNotSavedTryAgain": "変更を保存できませんでした。もう一度お試しください。",
       "theDomainIsNoLongerCheckedResultsAlready": "このドメインはチェック対象から外れます。記録済みの結果は証拠として保持されます。",
       "theLatestResultsCouldNotBeLoaded": "最新結果を読み込めませんでした。",
@@ -3974,6 +3989,7 @@
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "GitLabの収集はすでに実行中です。",
+      "approverNotNamed": "承認者の記載なし",
       "aPrivateCABundleIsCurrentlyStoredOn": "現在、サーバーにプライベートCAバンドルが保存されています。これを使用する自己管理型インスタンスの検証時や再接続時には、PEM証明書バンドルをもう一度貼り付けてください。",
       "aSelectedGitLabProjectCouldNotBeReached": "選択したGitLabプロジェクトにアクセスできませんでした",
       "alreadyConnectedToDisconnectBeforeConnectingTo": "すでに{{v0}}に接続しています。{{v1}}に接続する前に接続を解除してください。",
@@ -4162,7 +4178,6 @@
       "unnamedToken": "名前のないトークン",
       "unsetOnGitLab": "GitLabで未設定",
       "useCharactersOrFewer": "{{v0}}文字以内で入力してください。",
-      "verifiedApprover": "検証済みの承認者",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "現在のトークンでアクセスできるかを検証し、{{v0}}の判断を保存します。",
       "verifiesTheServerManagedReadApiTokenAnd": "サーバーに保管されているread_apiトークンを検証し、アクセス可能なプロジェクトを検出します。このフォームではトークンを入力しません。",
       "verifyGitLabConnection": "GitLab接続を検証",
@@ -4240,7 +4255,8 @@
         "scopeRest": "組織内の全プロジェクト（除外対象を除く）",
         "notFound": "組織内に見つかりません",
         "permissionsGranted": "除外対象を除くすべてのプロジェクトで、テストに必要な権限がすべて付与されています。"
-      }
+      },
+      "seeAccessBelowForEachProjectThatNeeds": "下の「アクセス」に、各プロジェクトと不足している権限が表示されます。"
     },
     "googleWorkspace": {
       "aReadOnlyScopeWasNotGrantedOr": "Googleが読み取りを拒否しました。以下のスコープがすべて付与されていること、OAuthクライアントのGoogle CloudプロジェクトでAdmin SDK、Cloud Identity、Chrome Policy、Chrome ManagementのAPIが有効になっていること、特権管理者が同意したことを確認してください。その後、もう一度実行します。",
@@ -5195,7 +5211,8 @@
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "もう一度お試しください。サーバー設定の問題はワークスペース設定で確認できます。",
       "tryVerifyingAgainOnceMongoDBAtlasResponds": "MongoDB Atlasが応答したら、もう一度検証してください。",
       "use1To64LettersNumbersHyphensOr": "英数字、ハイフン、アンダースコアを使い、1～64文字で入力してください。",
-      "waitAMomentAndVerifyAgain": "しばらくしてからもう一度検証してください。"
+      "waitAMomentAndVerifyAgain": "しばらくしてからもう一度検証してください。",
+      "checksThatCouldNotReadAllResourcesOr": "該当するテストは証拠不足と表示されます。"
     },
     "netlify": {
       "checksThatNeedMissingRolePermissionsRecordInsufficient": "Team Ownerのトークンを使うまで、該当するテストは判定できません。",

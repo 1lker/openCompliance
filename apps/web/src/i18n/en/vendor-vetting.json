@@ -16,7 +16,6 @@
   "answered": "Already answered",
   "source": "Source",
   "references": "Website references",
-  "domainHelp": "We also look for security information on the website to suggest questionnaire answers.",
   "breaches": "Public breach notices",
   "breachesUnreadable_one": "{{number}} listed breach could not be read.",
   "breachesUnreadable_other": "{{number}} listed breaches could not be read.",

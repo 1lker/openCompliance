@@ -525,7 +525,6 @@ export function ProwlerFrameworkSuggestionsRegion({
 
   const emptyState = hasFilters ? (
     <OcEmptyState variant="no-results"
-      hint={t("prowler.suggestions.clearHint")}
       action={<Button label={t("prowler.clearFilters")} variant="secondary" onClick={clearFilters} />}>
       {t("prowler.suggestions.noMatches")}
     </OcEmptyState>
