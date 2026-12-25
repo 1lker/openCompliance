@@ -190,6 +190,7 @@ export const LIFECYCLES = {
     get expired() { return attention(recordText("status.expired")); },
     get lapsed() { return plain(recordText("status.lapsed")); },
     get undecidable() { return plain(recordText("status.undecidable")); },
+    get ended() { return plain(recordText("policyExceptions.ended")); },
   },
   risk_acceptance: {
     get pending() { return progress(recordText("risks.awaitingApproval")); },
@@ -223,6 +224,7 @@ export const LIFECYCLES = {
   trust_center_policy: {
     get not_public() { return plain(commonText("lifecycle.trust_center_policy.not_public")); },
     get public() { return on(commonText("lifecycle.trust_center_policy.public")); },
+    get page_hidden() { return plain(commonText("lifecycle.trust_center_policy.page_hidden")); },
     get waiting_for_revision() { return attention(commonText("lifecycle.trust_center_policy.waiting_for_revision")); },
     get not_in_force() { return plain(commonText("lifecycle.trust_center_policy.not_in_force")); },
   },

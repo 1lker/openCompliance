@@ -21,7 +21,8 @@ use super::{
     },
     test_support::{
         ACCOUNT_ID, ACCOUNT_SLUG, FakeNetlify, LEGACY_SECRET_CANARY, Page, SECRET_CANARY,
-        SITE_APP_ID, TOKEN, env_var_json, full_settings, sample_hr_roster, site_json, token_file,
+        SITE_APP_ID, SITE_DOCS_ID, TOKEN, env_var_json, full_settings, sample_hr_roster, site_json,
+        token_file,
     },
 };
 use crate::{
@@ -173,6 +174,27 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
         assert_eq!(check.outcome(), Outcome::Failed);
         assert!(check.failing_resources().is_empty());
     }
+
+    // A site deleted between two pages moves one that was not read yet onto the first page. The
+    // second look at that page finds it, and its failure counts.
+    let first = format!("/api/v1/{ACCOUNT_SLUG}/sites?page=1&per_page=100");
+    let second = format!("/api/v1/{ACCOUNT_SLUG}/sites?page=2&per_page=100");
+    let site = |id: &str, force| site_json(id, id, Some("a.northwind.example"), force, true, None);
+    let next = format!("<{}>; rel=\"next\"", fake.link(&second));
+    let page = |sites| Page::ok(sites).header("link", &next);
+    fake.set(
+        &first,
+        vec![
+            page(json!([site(SITE_APP_ID, true), site("site-gone", true)])),
+            page(json!([site(SITE_APP_ID, true), site("site-moved", false)])),
+        ],
+    );
+    fake.set(&second, vec![Page::ok(json!([site(SITE_DOCS_ID, true)]))]);
+    let moved = run_fixture(&fake, &full_settings(), Some(sample_hr_roster())).await;
+    let inputs = &moved.receipt.inputs;
+    assert_eq!(inputs.sites_error, Some(rules::SourceError::PaginationGap));
+    let results = rules::results(WORKSPACE, inputs, moved.started_at);
+    assert_eq!(by_rule(&results)[https].outcome(), Outcome::Failed);
 }
 
 #[tokio::test]

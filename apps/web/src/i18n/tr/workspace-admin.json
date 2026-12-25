@@ -1563,6 +1563,7 @@
       "title": "Görev",
       "notRelevant": "İlgisiz olarak işaretle",
       "unavailable": "Bu göreve artık erişilemiyor.",
+      "unavailableReason": "Kaldırılmış ya da başka birine verilmiş.",
       "new": "Yeni görev",
       "repeatLabel": "Tekrar",
       "completedNext": "Görev tamamlandı. Sonraki görev İşlerim bölümünde.",
@@ -1735,6 +1736,8 @@
       "remediation_task": "Düzeltme",
       "exception_decision": "İstisna kararı",
       "expired_exception": "Süresi dolan istisna",
+      "policy_exception_decision": "Politika istisnası kararı",
+      "policy_exception_ending": "Politika istisnası yakında bitiyor",
       "policy_acknowledgement": "Politikayı okuma teyidi",
       "finding": "Dış denetim bulgusu",
       "engagement": "Denetim çalışması",
@@ -2169,7 +2172,9 @@
       "paused": "Sunucunun bu kopyası duraklatıldığı sürece e-posta göndermez. Bağlantıyı kopyalayın.",
       "expired": "Bu bağlantı artık geçerli değil. Üyenin menüsünden yeni bir bağlantı oluşturun.",
       "refused": "Posta sunucusu e-postayı kabul etmedi. Tekrar deneyin veya bağlantıyı kopyalayın.",
-      "failed": "E-posta gönderilemedi. Tekrar deneyin veya bağlantıyı kopyalayın."
+      "refusedInBulk": "Posta sunucusu e-postayı kabul etmedi. Bağlantıyı kopyalayıp kendiniz gönderin.",
+      "failed": "E-posta gönderilemedi. Tekrar deneyin veya bağlantıyı kopyalayın.",
+      "failedInBulk": "E-posta gönderilemedi. Bağlantıyı kopyalayıp kendiniz gönderin."
     },
     "description": {
       "operator": "Ekibinizden biri. Bir sonraki adımda hangi işlemleri yapabileceğini seçersiniz.",
@@ -2727,7 +2732,7 @@
       "applicability": "Uygulanabilirlik",
       "review": "Sonraki inceleme",
       "search": "Kontrollerde ara",
-      "searchHint": "Kontrol başlığında, amacında veya kapsamında arama yapar. Aramak için Enter tuşuna basın.",
+      "searchHint": "Kontrol başlığında, amacında veya kapsamında arama yapar.",
       "noMatch": "Bu aramayla eşleşen kontrol yok."
     },
     "form": {
@@ -3194,7 +3199,7 @@
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "loading": "Hangi testlerin sayılacağı yükleniyor",
     "unavailable": "Kullanılamıyor",
-    "part": "Hangi testler sayılır",
+    "part": "hangi testlerin sayıldığı",
     "loadError": "Hangi testlerin sayılacağı yüklenemedi",
     "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
   },

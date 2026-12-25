@@ -31,6 +31,8 @@ import {
   MachineText,
   Page,
   PageFailure,
+  RecordText,
+  RecordTexts,
   Region,
   RegisterTable,
   TightStack,
@@ -347,7 +349,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       <Region title={t("rules.results")} level={2} meta={results.length > 0 ? t("rules.newest") : undefined}>
         {results.length === 0 && page === 1 ? (
           rule.retirement
-            ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} description={t("rules.noResultsHint")} />
+            ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} />
             : <EmptyState isCompact headingLevel={3} title={t("rules.noResult")}
               description={test ? t("customTests.noResultHint") : t("rules.noResultHint")} />
         ) : (
@@ -366,43 +368,42 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         {!latest && ticketAction}
       </Region>
       <Region title={t("rules.definition")} level={2}>
-        <Facts placement="stack">
-          <MetadataListItem label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></MetadataListItem>
+        <RecordTexts>
+          <RecordText label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></RecordText>
           {test ? (
             <>
-              <MetadataListItem label={t("customTests.appliesTo")}>
+              <RecordText label={t("customTests.appliesTo")}>
                 {test.conditions.appliesTo.length > 0
                   ? joinConditions(test.conditions.appliesTo, "all") : t("customTests.everyResource")}
-              </MetadataListItem>
-              <MetadataListItem label={t("rules.passesWhen")}>
+              </RecordText>
+              <RecordText label={t("rules.passesWhen")}>
                 {joinConditions(test.conditions.passesWhen, test.conditions.match)}
-              </MetadataListItem>
+              </RecordText>
             </>
           ) : (
             <>
-              <MetadataListItem label={t("rules.passesWhen")}>{rule.passesWhen}</MetadataListItem>
-              <MetadataListItem label={t("rules.failsWhen")}>{rule.failsWhen}</MetadataListItem>
-              <MetadataListItem label={t("rules.partialCoverage")}>
+              <RecordText label={t("rules.passesWhen")}>{rule.passesWhen}</RecordText>
+              <RecordText label={t("rules.failsWhen")}>{rule.failsWhen}</RecordText>
+              <RecordText label={t("rules.partialCoverage")}>
                 {t("rules.partialHint")}
-              </MetadataListItem>
+              </RecordText>
             </>
           )}
-          <MetadataListItem label={t("rules.defined")}>
+          <RecordText label={t("rules.defined")}>
             <Person person={rule.createdBy} secondary={<DateText value={rule.createdAt} />} inline />
-          </MetadataListItem>
-          {rule.version > 1 && <MetadataListItem label={t("rules.version")}>{formatInlineCount(rule.version)}</MetadataListItem>}
+          </RecordText>
+          {rule.version > 1 && <RecordText label={t("rules.version")}>{formatInlineCount(rule.version)}</RecordText>}
           {rule.retirement && (
-            <MetadataListItem label={t("rules.retired")}>
+            <RecordText label={t("rules.retired")}>
               <Person person={rule.retirement.retiredBy} secondary={<DateText value={rule.retirement.retiredAt} />} inline />
-            </MetadataListItem>
+            </RecordText>
           )}
-        </Facts>
+        </RecordTexts>
       </Region>
       {access.role === "operator" && test && (
         <Region title={t("customTests.controls")} level={2}>
           {loaded.checkedControls.length === 0 ? (
-            <EmptyState isCompact headingLevel={3} title={t("customTests.noControls")}
-              description={actions.canManage ? t("customTests.noControlsHint") : undefined} />
+            <EmptyState isCompact headingLevel={3} title={t("customTests.noControls")} />
           ) : (
             <TightStack>
               {loaded.checkedControls.map((control) => (

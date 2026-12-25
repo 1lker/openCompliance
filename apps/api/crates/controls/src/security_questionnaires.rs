@@ -34,17 +34,14 @@ use crate::{
     control_register::{PAGE_SIZE, policies::CONTENT_MAX},
     errors,
     evidence_documents::validate_file_name,
-    evidence_store::cleanup_unreferenced_blobs,
+    evidence_store::{cleanup_unreferenced_blobs, queue_removals},
     file_turns,
     limits::TITLE_MAX,
     pdf_process::Unstampable,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
 };
-use open_compliance_core::{
-    attachment::CSV_BOM,
-    csv_export::{LF, write_row},
-};
+use open_compliance_core::register_csv_export::{CsvDownloadQuery, CsvSeparator, RegisterCsv};
 
 mod active;
 mod document;
@@ -53,6 +50,7 @@ pub mod form;
 mod language;
 pub mod library;
 pub mod library_import;
+pub mod library_undo;
 pub mod original;
 pub mod parse;
 pub mod suggest;
@@ -740,11 +738,13 @@ pub async fn visitor_action(
             Some(read_questionnaire(&mut tx, &member, id).await?)
         }
     };
-    tx.commit().await.map_err(errors::database_unavailable)?;
     // Both actions end the reason to keep what the visitor sent, their file included.
-    if let Some(digest) = original {
-        cleanup_unreferenced_blobs(&state.pool, state.evidence_store.as_ref(), &[digest]).await;
-    }
+    let files: Vec<String> = original.into_iter().collect();
+    queue_removals(&mut tx, &files)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    cleanup_unreferenced_blobs(&state.pool, state.evidence_store.as_ref(), &files).await;
     Ok(Json(VisitorQuestionnaireResult {
         access: member,
         questionnaire,
@@ -1408,7 +1408,7 @@ pub async fn complete(
     get,
     path = "/api/security-questionnaires/{id}/export",
     operation_id = "exportSecurityQuestionnaire",
-    params(("id" = String, Path, description = "Security questionnaire ID")),
+    params(("id" = String, Path, description = "Security questionnaire ID"), CsvDownloadQuery),
     responses(
         (status = 200, description = "Every question in file order with its section and its approved answer, as CSV; a question whose answer is not approved has an empty answer", body = String, content_type = "text/csv"),
         (status = 400, description = "Invalid questionnaire ID", body = ApiError),
@@ -1421,14 +1421,16 @@ pub async fn complete(
 pub async fn export(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    query: Result<Query<CsvDownloadQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let id = validation::positive_id(&id)?;
     let questionnaire = read_questionnaire(&mut tx, &member, id).await?;
     let questions = read_questions(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let bytes = render_csv(&questions)?;
+    let bytes = render_csv(&questions, query.separator);
     let name = format!("questionnaire-{}.csv", questionnaire.id);
     Ok(open_compliance_core::attachment::response(
         "text/csv; charset=utf-8",
@@ -1452,10 +1454,8 @@ fn opens_with(answer: &str, choice: &str) -> bool {
     })
 }
 
-fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
-    let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    let mut out = CSV_BOM.as_bytes().to_vec();
-    write_row(&mut out, ["Section", "Question", "Answer"], LF).map_err(fail)?;
+fn render_csv(questions: &[SecurityQuestion], separator: CsvSeparator) -> Vec<u8> {
+    let mut file = RegisterCsv::new(separator, &["Section", "Question", "Answer"]);
     for question in questions {
         let answer = match (question.state, question.answer.as_deref()) {
             (SecurityQuestionState::Approved, Some(answer)) => match question.choice.as_deref() {
@@ -1467,18 +1467,13 @@ fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
             },
             _ => String::new(),
         };
-        write_row(
-            &mut out,
-            [
-                question.section.as_deref().unwrap_or_default(),
-                &question.question,
-                &answer,
-            ],
-            LF,
-        )
-        .map_err(fail)?;
+        file.row(&[
+            question.section.as_deref().unwrap_or_default(),
+            question.question.as_str(),
+            answer.as_str(),
+        ]);
     }
-    Ok(out)
+    file.into_bytes()
 }
 
 #[cfg(test)]
@@ -1512,23 +1507,24 @@ mod tests {
 
     #[test]
     fn the_export_carries_approved_answers_only_and_neutralises_formulas() {
-        let bytes = render_csv(&[
-            question(
-                SecurityQuestionState::Approved,
-                Some("Yes, for every account."),
-            ),
-            question(SecurityQuestionState::Suggested, Some("Not reviewed")),
-            question(SecurityQuestionState::Drafted, Some("Draft")),
-        ])
-        .ok()
-        .unwrap();
+        let bytes = render_csv(
+            &[
+                question(
+                    SecurityQuestionState::Approved,
+                    Some("Yes, for every account."),
+                ),
+                question(SecurityQuestionState::Suggested, Some("Not reviewed")),
+                question(SecurityQuestionState::Drafted, Some("Draft")),
+            ],
+            CsvSeparator::Semicolon,
+        );
         let text = String::from_utf8(bytes).unwrap();
         assert_eq!(
             text,
-            "\u{feff}Section,Question,Answer\n\
-             Access,'=Do you enforce MFA?,\"Yes, for every account.\"\n\
-             Access,'=Do you enforce MFA?,\n\
-             Access,'=Do you enforce MFA?,\n"
+            "\u{feff}Section;Question;Answer\r\n\
+             Access;'=Do you enforce MFA?;\"Yes, for every account.\"\r\n\
+             Access;'=Do you enforce MFA?;\r\n\
+             Access;'=Do you enforce MFA?;\r\n"
         );
         workbook::tests::only_the_answer_cells_change_and_no_answer_becomes_a_formula();
         document::tests::only_the_answer_places_change_and_a_tick_box_takes_no_answer();

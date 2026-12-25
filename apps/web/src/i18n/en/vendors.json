@@ -273,6 +273,7 @@
   "recordReview": "Record review",
   "startReview": "Start review",
   "editDetails": "Edit details",
+  "addDetails": "Add details",
   "assessRisk": "Assess risk",
   "reopenVendor": "Reopen vendor",
   "offboard": "Offboard",
@@ -301,7 +302,7 @@
   "noneRecorded": "None recorded",
   "catalogReference": "Catalog reference",
   "notAnswered": "Not answered",
-  "linkedBelow": "Linked below",
+  "openAgreement": "Open agreement",
   "previousReason": ". Earlier reason there was none:",
   "noAgreementRecorded": "No agreement recorded",
   "notRecorded": "Not recorded",
@@ -332,12 +333,9 @@
   "signalsLoadFailed": "The public signals could not be loaded.",
   "addDomain": "Add domain",
   "readAgain": "Read again",
-  "signalsHint": "What anyone can read about this vendor from outside, without asking the vendor. These are facts with the time they were read, not a security rating.",
+  "signalsHint": "Public facts, not a security rating",
   "noDomainsListed": "No domains listed",
   "endedWithoutDomain": "No domain was listed before this vendor ended.",
-  "addDomainHint": "Add the vendor's domain to read its email protection, the TLS its website serves and its security.txt.",
-  "openTheVendorSTrustPage": "Open the vendor's trust page",
-  "trustPageHint": "None recorded. Edit the vendor's details to add its trust or security page.",
   "addDomainFailed": "The domain could not be added. Try again.",
   "addAndRead": "Add and read",
   "enterADomain": "Enter a domain.",
@@ -422,6 +420,7 @@
   "vendor_not_proposed": "This vendor already has an approval decision.",
   "approval_required": "Approve the vendor before marking it in use.",
   "tier_required": "Answer the tier questions before recording a review.",
+  "vendor_details_required": "Say what data this vendor receives, its processing role and its country first.",
   "role_not_allowed": "Your role cannot change vendors.",
   "review_date_in_future": "The review date cannot be after today.",
   "review_evidence_required": "The review must examine what this vendor's tier requires.",
@@ -482,7 +481,6 @@
   "unknown": "Not known",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Vendor review questionnaire",
   "printAnswer": "Answer type: {{type}}",
   "printChoices": "Answer type: {{type}} · Options: {{choices}}",
@@ -678,7 +676,9 @@
     "overdueFindings": "Overdue findings",
     "openFindings": "Open findings",
     "closedFindings": "Closed findings",
-    "late": "Was due"
+    "late": "Was due",
+    "noDetails": "This vendor's details are not complete.",
+    "detailsWhy": "Its tier and approval need the data shared, the processing role and the country."
   },
   "signalChanges": {
     "title": "What changed",
@@ -692,10 +692,9 @@
     "showAll": "Show all {{value}}",
     "noneSince": "No confirmed change since",
     "lastRead": "Last read",
-    "someUnread": "Some signals were not read.",
     "securityTxtNotCompared": "security.txt of {{domain}} was not compared.",
     "pageUnread": "Security page not read:",
-    "notCompared": "Not every signal has an earlier read to compare with yet.",
+    "notCompared": "Some signals have no earlier read to compare.",
     "breachOn": "Breach on",
     "expiredOn": "Expired on",
     "found": "Found",
@@ -747,5 +746,9 @@
       "failed": "The apps in {{provider}} could not be read in the last run. The next run tries again.",
       "not_read_yet": "The next {{provider}} run reads its list of apps."
     }
-  }
+  },
+  "signalsMetLead": "{{met}} of {{total}} signals are met.",
+  "signalsNotMet": "Not met: {{names}}.",
+  "signalsPartlyUnread": "Some signals not read",
+  "signalNotRead": "Not read"
 }

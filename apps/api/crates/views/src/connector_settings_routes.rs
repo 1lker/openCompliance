@@ -722,6 +722,11 @@ pub async fn save(
         let fields = saved_settings::current(&mut *tx, scope, connection)
             .await
             .map_err(errors::database_unavailable)?;
+        if saved_settings::sends_environment_secret_elsewhere(&fields, &changes) {
+            return Err(errors::conflict(
+                ErrorCode::ConnectorSettingSetByEnvironment,
+            ));
+        }
         if saved_settings::sends_kept_secret_elsewhere(&fields, &changes) {
             return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
         }

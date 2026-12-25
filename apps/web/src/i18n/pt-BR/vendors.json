@@ -273,6 +273,7 @@
   "recordReview": "Registrar análise",
   "startReview": "Iniciar análise",
   "editDetails": "Editar detalhes",
+  "addDetails": "Adicionar detalhes",
   "assessRisk": "Avaliar risco",
   "reopenVendor": "Reabrir fornecedor",
   "offboard": "Encerrar relação",
@@ -301,7 +302,7 @@
   "noneRecorded": "Nenhum registro",
   "catalogReference": "Referência do catálogo",
   "notAnswered": "Sem resposta",
-  "linkedBelow": "Link abaixo",
+  "openAgreement": "Abrir o acordo",
   "previousReason": ". Motivo anterior da ausência:",
   "noAgreementRecorded": "Nenhum acordo registrado",
   "notRecorded": "Sem registro",
@@ -332,12 +333,9 @@
   "signalsLoadFailed": "Não foi possível carregar os sinais públicos.",
   "addDomain": "Adicionar domínio",
   "readAgain": "Consultar novamente",
-  "signalsHint": "Informações que qualquer pessoa pode consultar sem contatar o fornecedor. Os dados mostram o horário da consulta e não representam uma classificação de segurança.",
+  "signalsHint": "Fatos públicos, não uma classificação de segurança",
   "noDomainsListed": "Nenhum domínio listado",
   "endedWithoutDomain": "Nenhum domínio foi listado antes do encerramento da relação com este fornecedor.",
-  "addDomainHint": "Adicione o domínio do fornecedor para consultar a proteção de e-mail, o TLS do site e o arquivo security.txt.",
-  "openTheVendorSTrustPage": "Abrir página de confiança do fornecedor",
-  "trustPageHint": "Nenhuma página registrada. Edite os dados do fornecedor para adicionar a página de confiança ou segurança.",
   "addDomainFailed": "Não foi possível adicionar o domínio. Tente novamente.",
   "addAndRead": "Adicionar e consultar",
   "enterADomain": "Informe um domínio.",
@@ -422,6 +420,7 @@
   "vendor_not_proposed": "Este fornecedor já tem uma decisão de aprovação.",
   "approval_required": "Aprove o fornecedor antes de marcá-lo em uso.",
   "tier_required": "Responda às perguntas de classificação antes de registrar uma análise.",
+  "vendor_details_required": "Informe primeiro quais dados este fornecedor recebe, o papel dele no tratamento e o país.",
   "role_not_allowed": "Sua função não permite alterar fornecedores.",
   "review_date_in_future": "A data da análise não pode ser posterior a hoje.",
   "review_evidence_required": "A análise precisa examinar o que o nível deste fornecedor exige.",
@@ -482,7 +481,6 @@
   "unknown": "Desconhecido",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Questionário de análise do fornecedor",
   "printAnswer": "Tipo de resposta: {{type}}",
   "printChoices": "Tipo de resposta: {{type}} · Opções: {{choices}}",
@@ -691,7 +689,9 @@
     "overdueFindings": "Constatações atrasadas",
     "openFindings": "Constatações abertas",
     "closedFindings": "Constatações encerradas",
-    "late": "Atrasada"
+    "late": "Atrasada",
+    "noDetails": "Faltam informações sobre este fornecedor.",
+    "detailsWhy": "O nível e a aprovação exigem os dados compartilhados, o papel no tratamento e o país."
   },
   "signalChanges": {
     "title": "O que mudou",
@@ -705,10 +705,9 @@
     "showAll": "Mostrar todos ({{value}})",
     "noneSince": "Nenhuma mudança confirmada desde",
     "lastRead": "Última consulta:",
-    "someUnread": "Alguns sinais não foram consultados.",
     "securityTxtNotCompared": "O security.txt de {{domain}} não foi comparado.",
     "pageUnread": "Página de segurança não consultada:",
-    "notCompared": "Nem todos os sinais têm ainda uma consulta anterior para comparar.",
+    "notCompared": "Alguns sinais não têm consulta anterior para comparar.",
     "breachOn": "Vazamento em",
     "expiredOn": "Expirou em",
     "found": "Encontrado em",
@@ -762,5 +761,9 @@
       "failed": "Não foi possível ler os aplicativos do {{provider}} na última execução. A próxima tentará novamente.",
       "not_read_yet": "A próxima execução do {{provider}} lerá a lista de aplicativos."
     }
-  }
+  },
+  "signalsMetLead": "Sinais atendidos: {{met}} de {{total}}.",
+  "signalsNotMet": "Não atendidos: {{names}}.",
+  "signalsPartlyUnread": "Alguns sinais não consultados",
+  "signalNotRead": "Não consultado"
 }

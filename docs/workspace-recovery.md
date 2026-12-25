@@ -42,7 +42,7 @@ The start builds a small image on your machine: the PostgreSQL image with Python
 - **What is in it.** Each backup is a folder named after its time, such as `20261225T023000Z`, with every record (`database.dump`), every uploaded document (`evidence.tar`), the `manifest` and a note on how to restore. It belongs to the owner of the backup folder and is not encrypted.
 - **What is not in it.** The server's encryption secret, on purpose: whoever finds a backup should not find the secret beside it. Without the secret, saved connector credentials and signing keys cannot be opened after a restore. Keep a copy of `secrets/encryption-secret` and `.env` in your password manager. The other files `.env` names are not in it either, such as the key files of connectors, sign-in and email: keep copies of those too, or make new ones after a restore.
 - **Which are kept.** The newest 14. An older one is removed only after a new backup has finished, so failing backups never use up the good ones. Nothing else in the folder is touched.
-- **When it fails.** It tries again after 1, 5 and 15 minutes, then every hour. When no backup has finished for 28 hours, or for 4 hours after you turned it on, workspace administrators get a notice in the app, and by email if the server sends email. They get it again every week until a backup finishes. This also covers a backup container that does not run. On a [shared installation](self-hosting.md#deployment-mode) only the server's log says it.
+- **When it fails.** It tries again after 1, 5 and 15 minutes, then every hour. When no backup has finished for 28 hours, or for 4 hours after you turned it on, workspace administrators get a notice in the app, and by email if the server sends email. After a failed try it comes sooner: 25 hours after the last backup, or an hour after you turned it on. They get it again every week until a backup finishes. This also covers a backup container that does not run. **Setup check** in the app and `check-deployment --live` show when the last backup was made, and a failed try at once. On a [shared installation](self-hosting.md#deployment-mode) only the server's log says it.
 - **When the disk is not mounted.** `setup.sh` leaves a file named `.open-compliance-backups` in the folder. Without it the backup fails instead of filling the server's own disk. The container does not see a disk you mount after it started: run `docker compose restart backup` then.
 - **On a network share.** A Windows share or a USB disk without Linux rights decides itself who can read its files, and the log says so: let only the people who may see every record open it. An NFS server treats root as a stranger by default. Let its export map root to the owner of the folder (`root_squash,anonuid=…,anongid=…`), or the backup may not write there.
 
@@ -154,7 +154,7 @@ Use a separate Compose project and a new empty database (and new evidence volume
 For a server installed with `scripts/setup.sh`, as the [quick start](install.md#start-a-local-server) does, clone the release that server ran, or a newer one, into a new folder. The folder's name becomes the project's name. `/secure/encryption-secret` stands for your copy of the original server's `secrets/encryption-secret`:
 
 ```sh
-git clone --depth 1 --branch v0.3.1 https://github.com/1lker/openCompliance.git open-compliance-recovered
+git clone --depth 1 --branch v0.4.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
 cd open-compliance-recovered
 scripts/setup.sh --new
 echo 'OPEN_COMPLIANCE_PORT=3001' >> .env

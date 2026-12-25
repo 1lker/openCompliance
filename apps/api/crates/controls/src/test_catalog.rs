@@ -71,7 +71,7 @@ pub const SHIPPED: &[CatalogRule] = &[
                     "A final review can catch risky changes added after an earlier approval.",
                 ),
                 checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged, or is an emergency change that was approved independently afterwards.",
-                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge, or the pull request carries the emergency change label and someone other than its author approved it in Open Compliance within the days set after the merge.",
+                passes_when: "The latest decision of an independent reviewer approves the final pull request head before the merge, or the pull request carries the emergency change label and an approval by someone other than its author was recorded in Open Compliance within the days set after the merge.",
                 fails_when: "The pull request was merged without an independent approval of its final head and is not an emergency change, a reviewer had requested changes, or an emergency change passed its approval window without an independent approval.",
                 insufficient_when: "Reviews, dismissals or labels could not be read in full, an emergency change still waits inside its approval window, or only one of the two emergency change settings is set and the pull request needs the other.",
             },
@@ -792,7 +792,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(gcp::FIREWALL_V1_RULES);
     rules.extend(aws::ALL);
     rules.extend(aws::ESSENTIAL_EIGHT_V1);
-    rules.extend(aws::identity_center_history());
+    rules.extend(aws::permission_history());
     rules.extend(crate::entra::rules::RULES);
     rules.extend(entra::HISTORICAL_RULES);
     rules.extend([

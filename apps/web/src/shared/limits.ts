@@ -90,8 +90,12 @@ export const EVIDENCE_OBJECT_MAX_BYTES = 8 * 1024 * 1024;
 export const GOOGLE_EXPORT_MAX_BYTES = BODY_LIMIT_64K;
 /** Shorter connector/statement rationale text limit, in characters (`apps/api/crates/github/src/github_repositories.rs:395` & `apps/api/crates/bitbucket/src/bitbucket/constants.rs:124` `MAX_REASON_CHARS = 1000`, `apps/api/crates/controls/src/control_register/applicability_statements.rs:108`). */
 export const SHORT_REASON_MAX = 1000;
+/** Longest name of a team, system or device exempt from a policy, in characters (`apps/api/crates/controls/src/control_register/policies/exceptions.rs` `SUBJECT_MAX`). */
+export const POLICY_EXCEPTION_SUBJECT_MAX = 160;
 /** Custom rule ID and Prowler check ID character limit (`apps/api/crates/controls/src/custom_rules.rs` `RULE_ID_MAX = 128`, `prowler_imports/parser.rs`). */
 export const CUSTOM_RULE_ID_MAX = 128;
+/** Largest request that imports a policy file (`apps/api/crates/core/src/limits.rs` `POLICY_IMPORT_BODY_BYTES`). */
+export const POLICY_IMPORT_BODY_BYTES = 9 * 1024 * 1024;
 /** DNS domain name limit, in characters (`apps/api/crates/email-domain/src/email_domain/records.rs` `DOMAIN_MAX = 253`, RFC 1035). */
 export const DOMAIN_MAX = 253;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
@@ -108,6 +112,8 @@ export const BULK_SELECTION_MAX = REGISTER_PAGE_SIZE;
 export const POLICY_OWNER_FILTER_MAX = 30;
 /** Longest retention or DSR erasure target record identifier (`apps/api/crates/audit/src/evidence_retention/types.rs` `MAX_RECORD_ID_LEN = 256`). */
 export const RETENTION_RECORD_ID_MAX = 256;
+/** Longest link to where a change was approved, in bytes (`apps/api/crates/core/src/limits.rs` `APPROVAL_LINK_BYTES = 2048`). */
+export const APPROVAL_LINK_MAX = 2048;
 /** Longest training material address (`apps/api/crates/controls/src/training.rs` `URL_MAX = 2048`). */
 export const TRAINING_URL_MAX = 2048;
 /** Longest training completion reference, such as a certificate number, in characters (`apps/api/crates/controls/src/training.rs` `REFERENCE_MAX = 160`). */

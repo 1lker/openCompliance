@@ -159,14 +159,15 @@ pub(crate) fn classify_ec2_exposure(
     Ec2Exposure::NonInternetFacing
 }
 
-/// Counts running `(internet_facing, non_internet_facing)` EC2 instances in one Region.
+/// Counts the running `(internet_facing, non_internet_facing)` EC2 instances of one Region that
+/// nobody left out.
 pub(crate) fn count_running_ec2_by_exposure(
     instances: &[Ec2Instance],
     targets: &RegionalInternetFacingTargets,
 ) -> (usize, usize) {
     let mut internet_facing = 0usize;
     let mut non_internet_facing = 0usize;
-    for inst in instances.iter().filter(|i| i.running) {
+    for inst in instances.iter().filter(|i| i.judged()) {
         match classify_ec2_exposure(inst, targets) {
             Ec2Exposure::InternetFacing => internet_facing += 1,
             Ec2Exposure::NonInternetFacing => non_internet_facing += 1,
@@ -187,7 +188,7 @@ pub(crate) async fn read_elb_exposure<S: Source>(
         let Ok(instances) = ec2_res else {
             continue;
         };
-        if !instances.iter().any(|i| i.running) {
+        if !instances.iter().any(Ec2Instance::judged) {
             continue;
         }
         let mut entry = RegionElbExposure::default();

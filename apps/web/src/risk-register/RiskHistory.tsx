@@ -17,16 +17,14 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
-  ContentStack,
   PageFailure,
-  DividerRows,
   EmptyState,
   Facts,
   InlineFact,
   InlineFacts,
-  InlineRow,
   RequirementCode,
   TightStack,
+  Timeline,
   TimelineEntry,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -46,6 +44,8 @@ interface RiskFieldRow {
   label: string;
   read: (risk: Risk) => string | null;
   show: (risk: Risk) => ReactNode;
+  /** Long text: the old and new values take a line each. */
+  isProse?: boolean;
 }
 
 function Absent() {
@@ -65,12 +65,14 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
     get label() { return translate("risks.statement"); },
     read: (risk) => risk.riskStatement,
     show: (risk) => <WrittenText>{risk.riskStatement}</WrittenText>,
+    isProse: true,
   },
   {
     key: "scenarios",
     get label() { return i18n.t("riskHistory.scenarios"); },
     read: (risk) => risk.scenarios.length ? JSON.stringify(risk.scenarios) : null,
     show: (risk) => <Scenarios scenarios={risk.scenarios} />,
+    isProse: true,
   },
   {
     key: "owner",
@@ -115,6 +117,7 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
     get label() { return translate("risks.treatmentRationale"); },
     read: (risk) => risk.treatment?.rationale ?? null,
     show: (risk) => (risk.treatment ? <WrittenText>{risk.treatment.rationale}</WrittenText> : <Absent />),
+    isProse: true,
   },
   {
     key: "annexACodes",
@@ -137,6 +140,7 @@ interface RenderedChange {
   label: string;
   before: ReactNode;
   after: ReactNode;
+  isProse?: boolean;
 }
 
 function diffRisk(previous: Risk, current: Risk): RenderedChange[] {
@@ -147,6 +151,7 @@ function diffRisk(previous: Risk, current: Risk): RenderedChange[] {
       label: field.label,
       before: field.read(previous) === null ? <Absent /> : field.show(previous),
       after: field.read(current) === null ? <Absent /> : field.show(current),
+      isProse: field.isProse,
     }));
 }
 
@@ -199,6 +204,7 @@ function RevisionEntry({ risk, previous, handoverReason, review }: {
 
   return (
     <TimelineEntry
+      icon={handoverReason !== undefined ? "oc:factOwner" : risk.revision === 1 ? "oc:add" : "oc:draft"}
       title={t("risks.revisionNumber", { revision: formatInlineCount(risk.revision) })}
       status={risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) ? (
         <LifecycleText
@@ -207,13 +213,15 @@ function RevisionEntry({ risk, previous, handoverReason, review }: {
           detail={!risk.acceptance && ownerAccepted ? t("risks.ownerApproval") : undefined}
         />
       ) : undefined}
-      meta={[risk.revision === 1 && t("risks.created"), actor, <DateText key="at" value={timestamp} withTime />,
-        review?.nextReviewOn && <NextReview key="review" date={review.nextReviewOn} />]}
+      at={<DateText value={timestamp} withTime />}
+      by={[risk.revision === 1 && t("risks.created"), actor]}
       changes={risk.revision > 1 && previous ? changes : undefined}
       noChanges={risk.revision > 1 && previous ? t("risks.noChanges") : undefined}
+      revision={risk.revision}
       full={<FullRevisionFacts risk={risk} />}
     >
       {handoverReason !== undefined && <WrittenText as="p">{handoverReason}</WrittenText>}
+      {review?.nextReviewOn && <Text as="p" color="secondary"><NextReview date={review.nextReviewOn} /></Text>}
 
       {hasAcceptanceFacts && (
         <Facts placement="stack" aria-label={t("risks.acceptanceActivity")}>
@@ -261,24 +269,21 @@ function LifecycleEntry({ event }: { event: RiskLifecycleEvent }) {
   const person = personInSentence(event.recordedBy ?? event.recordedByMemberId);
   const isClosed = event.kind === "closed";
   return (
-    <ContentStack>
-      <TightStack>
-        <InlineRow>
-          <Text weight="semibold">{isClosed ? t("risks.closedEvent") : t("risks.reopenedEvent")}</Text>
-          {isClosed
-            ? <LifecycleText kind="remediation" state="closed" />
-            : <LifecycleText kind="record" state="active" />}
-        </InlineRow>
-        <InlineFacts>
-          <InlineFact>
-            {isClosed ? t("risks.closedByPerson", { person }) : t("risks.reopened", { person })}
-          </InlineFact>
-          <InlineFact><DateText value={event.recordedAt} withTime /></InlineFact>
-          <InlineFact>{t("risks.atRevision", { revision: formatInlineCount(event.riskRevision) })}</InlineFact>
-        </InlineFacts>
-      </TightStack>
+    <TimelineEntry
+      icon={isClosed ? "oc:statusOn" : "oc:withdrawn"}
+      tone={isClosed ? "success" : "warning"}
+      title={isClosed ? t("risks.closedEvent") : t("risks.reopenedEvent")}
+      status={isClosed
+        ? <LifecycleText kind="remediation" state="closed" />
+        : <LifecycleText kind="record" state="active" />}
+      at={<DateText value={event.recordedAt} withTime />}
+      by={[
+        isClosed ? t("risks.closedByPerson", { person }) : t("risks.reopened", { person }),
+        t("risks.atRevision", { revision: formatInlineCount(event.riskRevision) }),
+      ]}
+    >
       <WrittenText as="p">{event.reason}</WrittenText>
-    </ContentStack>
+    </TimelineEntry>
   );
 }
 
@@ -293,14 +298,15 @@ function ReviewEntry({ review }: { review: RiskReviewRecord }) {
   const person = personInSentence(review.recordedBy ?? review.recordedByMemberId);
   return (
     <TimelineEntry
+      icon={review.kind === "reviewed" ? "oc:inReview" : "oc:factDate"}
       title={review.kind === "reviewed" ? t("risks.reviewedEvent") : t("risks.reviewDateEvent")}
-      meta={[
-        review.kind === "reviewed" ? t("risks.reviewedByPerson", { person }) : t("risks.reviewDateBy", { person }),
-        <DateText key="at" value={review.recordedAt} withTime />,
-        review.nextReviewOn ? <NextReview key="next" date={review.nextReviewOn} /> : t("risks.noReviewDate"),
-      ]}
+      at={<DateText value={review.recordedAt} withTime />}
+      by={[review.kind === "reviewed" ? t("risks.reviewedByPerson", { person }) : t("risks.reviewDateBy", { person })]}
     >
       {review.note && <WrittenText as="p">{review.note}</WrittenText>}
+      <Text as="p" color="secondary">
+        {review.nextReviewOn ? <NextReview date={review.nextReviewOn} /> : t("risks.noReviewDate")}
+      </Text>
     </TimelineEntry>
   );
 }
@@ -425,7 +431,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
   return (
     <>
       {timeline.length > 0 ? (
-        <DividerRows aria-label={t("risks.revisions")}>
+        <Timeline aria-label={t("risks.revisions")}>
           {timeline.map((entry) => (
             entry.kind === "revision" ? (
               <RevisionEntry
@@ -441,13 +447,12 @@ export default function RiskHistory({ current, access, onAccessError }: {
               <LifecycleEntry key={entry.key} event={entry.event} />
             )
           ))}
-        </DividerRows>
+        </Timeline>
       ) : data && revisions.length === 0 && (
         <EmptyState
           headingLevel={2}
           variant="first-use"
           placement="region"
-          hint={t("risks.revisionsHint")}
         >
           {t("risks.noRevisions")}
         </EmptyState>

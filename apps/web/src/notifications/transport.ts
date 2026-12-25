@@ -68,9 +68,12 @@ export const deliveryEvents = [
   "audit_completed",
   "trust_center_proof_expiring",
   "trust_center_proof_expired",
+  "policy_exception_ending",
   "mention",
   "comment_reply",
   "requested_task_finished",
+  "returned_for_changes",
+  "retest_ready",
   "backup_overdue",
   "test",
 ] as const;

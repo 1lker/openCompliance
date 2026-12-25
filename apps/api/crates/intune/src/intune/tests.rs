@@ -264,6 +264,24 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
     assert_eq!(antivirus(None, true, false), None);
     assert_eq!(antivirus(Some(true), false, false), Some(true));
     assert_eq!(antivirus(Some(true), false, true), None);
+    // A device whose owner type the settings leave out waits for nothing, and a setting no policy
+    // asks for does not wait for the window.
+    let mut left_out = collected_null.receipt.clone();
+    left_out.parameters.disk_encryption.max_days_since_last_sync = None;
+    left_out
+        .parameters
+        .defender_protection_state
+        .excluded_device_ids = vec![DEV_WIN_NULL_ENC.to_owned()];
+    left_out.defender_protection_state.devices[0].standing = DefenderStanding::OutOfScope;
+    left_out.inputs.compliance_settings.clear();
+    let posture = super::rules::device_postures(&left_out).remove(0);
+    assert_eq!(posture.left_out, [Setting::Antivirus]);
+    assert!(posture.needs_setup.is_empty());
+    // Without the owner types the antivirus waits for them, and not for Microsoft Intune.
+    left_out.defender_protection_state.devices[0].standing = DefenderStanding::NotDecided;
+    let posture = super::rules::device_postures(&left_out).remove(0);
+    assert_eq!(posture.needs_setup, [Setting::Antivirus]);
+    assert!(posture.left_out.is_empty());
 
     // Case B: stale lastSyncDateTime (> 7 days) -> insufficient_evidence even if isEncrypted=true
     let graph_stale = FakeGraph::new()

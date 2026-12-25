@@ -53,7 +53,7 @@ const probeIds = new Set<string>([
   "notion_connection", "notion_workspace",
   "confluence_connection", "confluence_workspace",
   "zendesk_connection", "zendesk_workspace",
-  "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
+  "tls_certificate", "evidence_directory", "nightly_backup", "clock_skew", "database_role", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);
 const nextSteps = new Set<string>(["fix_failed_probes", "open_github_connection", "enable_connector", "open_evidence"]);
@@ -68,7 +68,8 @@ function decodeProbe(value: unknown): SetupProbe {
   if (!isRecord(value) || typeof value.id !== "string" || !probeIds.has(value.id)
     || typeof value.status !== "string" || !probeStatuses.has(value.status)
     || typeof value.code !== "string" || (value.hint !== undefined && typeof value.hint !== "string")
-    || (value.expiresAt !== undefined && !isTimestamp(value.expiresAt))) {
+    || (value.expiresAt !== undefined && !isTimestamp(value.expiresAt))
+    || (value.lastBackupAt !== undefined && !isTimestamp(value.lastBackupAt))) {
     throw new Error("Invalid setup check probe");
   }
   return {
@@ -77,6 +78,7 @@ function decodeProbe(value: unknown): SetupProbe {
     code: value.code,
     hint: value.hint as string | undefined,
     expiresAt: value.expiresAt as string | undefined,
+    lastBackupAt: value.lastBackupAt as string | undefined,
     clockSkewSeconds: optionalNumber(value.clockSkewSeconds),
     freeMebibytes: optionalNumber(value.freeMebibytes),
   };

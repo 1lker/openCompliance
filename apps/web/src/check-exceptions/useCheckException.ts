@@ -194,7 +194,7 @@ export function useCheckException(
       requests.current.delete(key);
       const preservedEarlier = result.earlier.length > 0
         ? result.earlier
-        : (input.kind === "proposal" && input.proposal.renewsExceptionId && data?.exception
+        : (input.kind === "proposal" && data?.exception
           ? [data.exception, ...(data.earlier ?? []).filter((item) => item.id !== data.exception?.id)]
           : (data?.earlier ?? []));
       setData({
@@ -336,8 +336,6 @@ export function useCheckException(
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
     /** For a renewal, the resources the renewed exception accepted; null when it accepted the whole test. */
     renewsAccepted: renewable ? renewalOf?.acceptedResources ?? null : undefined,
-    /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
-    replacedByProposal: newest?.state === "undecidable" ? newest.id : undefined,
     openForm: () => { setErrorKey(""); setApproverError(""); setExpiryError(""); setRefusedApprover(undefined); setFormOpen(true); },
     closeForm: () => {
       if (pending.current) return;

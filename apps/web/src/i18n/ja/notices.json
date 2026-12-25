@@ -27,12 +27,19 @@
     "audit_request_returned": "監査人が「{{title}}」への回答を差し戻しました",
     "audit_request_message": "監査依頼「{{title}}」に新しいメッセージがあります",
     "audit_completed": "監査人が監査「{{title}}」を完了しました",
-    "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です。その後、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
+    "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です",
     "backup_overdue": "{{date}}以降、夜間バックアップが完了していません",
-    "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした。現在、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
-    "requested_task_finished": "依頼したタスクが完了しました: {{title}}"
+    "policy_exception_ending": "{{title}}の例外は{{date}}を過ぎると終了します",
+    "policy_exception_asked": "{{title}}の例外について承認が求められています",
+    "policy_exception_decided": "{{title}}の例外について決定が記録されました",
+    "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした",
+    "requested_task_finished": "依頼したタスクが完了しました: {{title}}",
+    "returned_for_changes": "{{title}}が修正のため差し戻されました",
+    "retest_ready": "修正が検証されました。再テストできます: {{title}}"
   },
   "consequence": {
+    "trust_center_proof_expiring": "その後、Trust Center にはフレームワークの名前だけが表示されます。",
+    "trust_center_proof_expired": "現在、Trust Center にはフレームワークの名前だけが表示されます。",
     "backup_overdue": "理由はサーバーで「docker compose logs backup」を実行すると確認できます。"
   },
   "mention": {

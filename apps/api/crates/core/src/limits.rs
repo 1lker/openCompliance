@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 pub const DRAFT_MODEL_BYTES: usize = 200;
 pub const DRAFT_KEY_BYTES: usize = 4096;
 pub const DRAFT_BASE_URL_BYTES: usize = 2048;
+
+/// Longest link to where a change was approved, in bytes.
+pub const APPROVAL_LINK_BYTES: usize = 2048;
 pub const DRAFT_QUESTION_BYTES: usize = 4000;
 pub const DRAFT_OUTPUT_CHARS: usize = 16_000;
 pub const DRAFT_SCOPE_ENTRIES: i64 = 16;
@@ -47,6 +50,9 @@ pub const SIGNATURE_SOURCE_BYTES: usize = 6 * 1024 * 1024;
 pub const SIGNATURE_SIGNERS: usize = 20;
 /// Maximum pages before appending the certificate.
 pub const SIGNATURE_PAGES: usize = 200;
+
+/// An imported policy file with its pictures, base64-encoded.
+pub const POLICY_IMPORT_BODY_BYTES: usize = 9 * 1024 * 1024;
 
 /// Request body limit (1 KiB) for session, sign-in, switch, and minimal action payloads.
 pub const BODY_LIMIT_1K: usize = 1024;

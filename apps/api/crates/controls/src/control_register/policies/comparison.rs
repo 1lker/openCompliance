@@ -13,7 +13,7 @@ use super::{
     pdf::{
         date,
         markdown::{Block, blocks, with_numbered_titles},
-        timestamp,
+        revision_pictures, timestamp,
     },
     require_policy, revision, revision_number,
     second_text::whole,
@@ -352,6 +352,7 @@ pub async fn export(
     let number = revision_number(&number)?;
     require_policy(&mut tx, &member, id, false).await?;
     let saved = revision(&mut tx, &member, id, number).await?;
+    let pictures = revision_pictures(&mut tx, &member.workspace_id, &saved).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if !saved
         .review
@@ -364,7 +365,7 @@ pub async fn export(
     Ok(open_compliance_core::attachment::response(
         "text/markdown; charset=utf-8",
         &file_name,
-        document(&saved),
+        pictures.embedded_in(&document(&saved)),
     ))
 }
 

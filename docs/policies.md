@@ -12,10 +12,17 @@ In **Policies**, open the menu beside **New policy** and choose **Import policie
 
 A Word file keeps its headings, lists, tables, links, and bold and italic text. After the import, the app names each file whose draft differs from it, and says how:
 
-- **Left out:** pictures and embedded files, text boxes, footnotes and endnotes, headers and footers that hold more than the page number, comments, symbols, checkboxes and drop-down choices from Word's older form fields, and list numbers that Word takes from a list style.
+- **Left out:** some pictures (see below), charts, drawn shapes and embedded files, text boxes, footnotes and endnotes, headers and footers that hold more than the page number, comments, symbols, checkboxes and drop-down choices from Word's older form fields, and list numbers that Word takes from a list style.
 - **Changed:** tracked changes count as accepted. Merged cells are split into plain cells, and the cells of a table inside a table are joined as plain text in the cell around it. Raised or lowered text stands on the line, so 72¹, for example, reads 721. Equations are written on one line without fraction bars, so a fraction a/b reads ab.
 - **In the draft without its mark:** struck-out text, and hidden text that Word does not show, whether set on the text itself or by its style.
 - **Parts may have been left out.** The app could not look through the file. Compare the whole draft with it.
+
+The pictures of a Word file are kept with the policy. You see them wherever you read, edit, approve or sign the text, and they are part of its PDF, of its Markdown export and of the audit package. A picture stands in a paragraph of its own after the paragraph that held it. In the editor you can move or delete it; you cannot add one there. A revision, its approval and its signatures cover the pictures: another picture is another text.
+
+- **Kept:** PNG, JPEG and WebP pictures, up to 20 from one file and 4 MB together. The app writes each again at up to 1,600 pixels a side, on white, without the parts that were cropped away in Word and without hidden data such as the place a photo was taken.
+- **Left out, and named after the import:** pictures in tables, pictures of other kinds (such as SVG, EMF or GIF), pictures cut to a shape or set at an angle, pictures that are too large, and pictures that no longer fit beside a long text: each counts with about 90 characters and its description towards the 16,000 of a policy. A picture that the Word file only links to is left out too: the app never loads anything from outside the file.
+
+A Word file may be up to about 6 MB.
 
 A PDF only says where its letters stand, so headings, paragraphs, lists and tables are worked out from the size and place of the text. **Compare the draft with the PDF before you submit it.** When you have the Word file, import that instead.
 
@@ -54,6 +61,28 @@ Policy downloads, signed copies and the audit package hold both texts, the preva
 ## Review and assign
 
 Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it.
+
+## Record an exception
+
+When somebody or something need not follow a policy for a while, open the policy's **Exceptions** tab and choose
+**Propose exception**. Name a person from People, or a team, system or device, and give the reason and the last day, at
+most 12 months away. The policy must have a revision in force.
+
+An approver decides it with a reason. Whoever proposed the exception, and the person it exempts, cannot approve it while
+another approver is left. In a team where nobody else can approve, they may, and the exception is marked **No
+independent approver**. Approvers get a notice of a proposal, except whoever proposed it and the person it exempts. When
+only those two could approve it, nobody gets a notice: the proposal waits in their My work.
+
+An exception ends by itself after its last day (UTC). The policy's owner gets a notice and an item in My work up to 30
+days before, but not when the exempt person has left. Retiring the policy ends its exceptions as well. The arrow at the
+end of a row shows who proposed and decided it, and what you can do next. **Renew exception** proposes a new one for the
+same person or subject with a later last day, which is decided again. An exception for somebody who has left cannot be
+renewed. The proposer can withdraw a proposal that waits, and so can an administrator who manages the program. A member
+who manages the program can end an approved exception early. Nothing is deleted: every exception stays on the tab with
+its decision.
+
+An exception to a policy changes no test or control result. To accept a failed test, record an
+[exception to that test](tests.md) instead.
 
 ## Characters a PDF cannot show
 

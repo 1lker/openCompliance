@@ -1563,6 +1563,7 @@
       "title": "Taak",
       "notRelevant": "Als niet relevant markeren",
       "unavailable": "Deze taak is niet meer beschikbaar.",
+      "unavailableReason": "De taak is verwijderd of aan iemand anders gegeven.",
       "new": "Nieuwe taak",
       "repeatLabel": "Herhalen",
       "completedNext": "Taak voltooid. De volgende staat in Mijn werk.",
@@ -1735,6 +1736,8 @@
       "remediation_task": "Herstel",
       "exception_decision": "Besluit over uitzondering",
       "expired_exception": "Verlopen uitzondering",
+      "policy_exception_decision": "Besluit over uitzondering op beleid",
+      "policy_exception_ending": "Uitzondering op beleid eindigt binnenkort",
       "policy_acknowledgement": "Bevestiging van kennisname van beleid",
       "finding": "Externe bevinding",
       "engagement": "Auditopdracht",
@@ -2169,7 +2172,9 @@
       "paused": "Deze serverkopie verstuurt geen e-mail zolang deze is gepauzeerd. Kopieer de link.",
       "expired": "Deze link werkt niet meer. Maak een nieuwe aan via het ledenmenu.",
       "refused": "De mailserver heeft de e-mail geweigerd. Probeer het opnieuw of kopieer de link.",
-      "failed": "Kan de e-mail niet versturen. Probeer het opnieuw of kopieer de link."
+      "refusedInBulk": "De mailserver heeft de e-mail geweigerd. Kopieer de link en stuur die zelf.",
+      "failed": "Kan de e-mail niet versturen. Probeer het opnieuw of kopieer de link.",
+      "failedInBulk": "Kan de e-mail niet versturen. Kopieer de link en stuur die zelf."
     },
     "description": {
       "operator": "Iemand uit je team. Je kiest hierna wat deze persoon mag doen.",
@@ -2727,7 +2732,7 @@
       "applicability": "Toepasselijkheid",
       "review": "Volgende beoordeling",
       "search": "Maatregelen zoeken",
-      "searchHint": "Zoekt in de titel, het doel of het toepassingsgebied van de maatregel. Druk op Enter om te zoeken.",
+      "searchHint": "Zoekt in de titel, het doel of het toepassingsgebied van de maatregel.",
       "noMatch": "Geen maatregelen gevonden voor deze zoekopdracht."
     },
     "form": {
@@ -3194,7 +3199,7 @@
     "failed": "De wijziging kon niet worden opgeslagen. Probeer het opnieuw.",
     "loading": "Laden welke tests tellen",
     "unavailable": "Niet beschikbaar",
-    "part": "Welke tests tellen",
+    "part": "welke tests tellen",
     "loadError": "Kon niet laden welke tests tellen",
     "refreshError": "Kon niet vernieuwen welke tests tellen"
   },

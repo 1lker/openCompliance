@@ -16,11 +16,10 @@ import {
   withdrawnByPerson,
 } from "../audit-engagements/helpers";
 import { RedactionDetailsBlock } from "../audit-engagements/PinnedEvidencePanel";
-import { PinnedException } from "../audit-engagements/PinnedException";
+import { CheckExceptions } from "../audit-engagements/PinnedException";
 import type { FeedbackDrawerKind } from "../audit-engagements/ReviewerFeedbackForms";
 import { pinnedCheckEngagementHref } from "../audit-engagements/reviewerRunLinks";
 import type { AuditCheckEvidence } from "../audit-engagements/types";
-import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { inlineCount } from "../i18n/auditEngagements";
 import { testTitle } from "../i18n/testTitles";
@@ -29,8 +28,8 @@ import { DateText } from "../ui/DateText";
 import { formatCount } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
-  DividerRows, Facts, InlineFacts, InlineRow, ListRow, MachineText, Page, PageFailure, Region, Rows,
-  TightStack, TimelineEntry,
+  Facts, InlineFacts, InlineRow, ListRow, MachineText, Page, PageFailure, Region, Rows,
+  TightStack, Timeline, TimelineEntry,
 } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeBody, OutcomeDetails, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
@@ -309,20 +308,19 @@ export function SharedCheckRecord({
               meta={check.observations.length > 1 ? formatCount(check.observations.length) : undefined}
             >
               {check.observations.length > 0 ? (
-                <DividerRows as="ol" aria-labelledby="shared-check-observations-heading">
+                <Timeline aria-labelledby="shared-check-observations-heading">
                   {check.observations.map((observation, index) => (
                     <TimelineEntry
                       key={`${observation.id}-${index}`}
+                      icon="oc:evidence"
                       title={observation.label}
-                      meta={[
-                        <DateText key="recorded" value={observation.recordedAt} withTime />,
-                        <bdi key="source">{observation.source}</bdi>,
-                      ]}
+                      at={<DateText value={observation.recordedAt} withTime />}
+                      by={[<bdi key="source">{observation.source}</bdi>]}
                     >
                       <ObservationDetailText detail={observation.detail} />
                     </TimelineEntry>
                   ))}
-                </DividerRows>
+                </Timeline>
               ) : (
                 <Text as="p" color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
               )}
@@ -332,9 +330,7 @@ export function SharedCheckRecord({
               <Text as="p">{prowler ? <BreakAtSeparators value={check.rule} /> : check.rule}</Text>
             </OutcomeSection>
 
-            {evidence?.exception
-              ? <PinnedException exception={evidence.exception} level={2} />
-              : evidence?.coveredBy && <CoveredBy covering={evidence.coveredBy} linked={false} />}
+            {evidence && <CheckExceptions evidence={evidence} level={2} />}
 
             {(prowler || identifiers.length > 0) && (
               <OutcomeSection title={t("evidence.details")}>

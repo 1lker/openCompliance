@@ -38,6 +38,8 @@ With the models the owner approved exactly these removals, each in the pull requ
 - **Deciding about accounts:** the `To decide` chip gives way to the three buttons, and keeping a flagged or high-access account asks for a reason.
 - **Connector pages (23 Dec):** the tests table gives way to groups by result, so a row no longer repeats its result; the banners "is disconnected" and "could not be read in full" become the opening sentence. **List of connectors:** the healthy group is named `Working`; the `Connected` chip stays.
 
+- **Helper sentences (25 Dec):** on every screen, the ones that break the rules in ["Words on a screen"](#words-on-a-screen), and the (i) icons that only hold such a sentence. The pull request lists what went.
+
 The prototype left some things out that the real screens keep: selection boxes, the row menu, the side preview, comment counts, the copy-link button, an account's groups, and when each system was read.
 
 Anything else that leaves a screen needs its own question with before and after pictures at 1440 and 360 px. That holds for the pages that follow the models too.
@@ -49,6 +51,36 @@ Anything else that leaves a screen needs its own question with before and after 
 - **The facts** (owner, dates, systems, requirements) stand to the right, label over value, with no box, and stay in view. On a phone the most important two stand under the title and the rest after the content.
 - **The sections** follow the decision: `Needs work`, then `In place`; or `What changed`, then `Kept with high access`. A row has a mark, a title with one quiet line under it, and at its end the result with its date and at most one button.
 - On the pages that follow, the first section is: a risk's missing treatments, a vendor's overdue review and missing documents, a policy's people who have not acknowledged it, an incident's timeline. Each is designed with its own data before it is built.
+
+## Histories and texts
+
+A page never stacks bare lines of text. What happened goes on a timeline; what the record says goes beside its question.
+
+- **History** is a `Timeline` of `TimelineEntry`, newest first. Each event has a round mark with the sign of what
+  happened, its name in semibold with the state after it, and who and when at the end of that line (under the name on a
+  phone). Its text, or only the fields that changed, stands below. 28 px between two events, 12 inside one.
+- The mark is grey. Green, amber and red are for an event that settled something, asks for care or went against the
+  record: approved, reopened, rejected.
+- **A log** of many short events (the Activity log, a record's Activity tab) is a `Timeline` with `kind="log"`: what the
+  event was about stands beside its name, so an event takes one line on a computer. The sign comes from `eventSign`.
+- **A conversation** is made of `MessageEntry`: the writer's initials at the left, the name and time on one line, the text
+  under the name at reading size. Replies stand inside the message they answer, on the text's edge.
+- At most two facts beside the time. A file, a next date or a third fact is a line under the text.
+- **Texts of a record** (scope, criteria, cause, decision) are `RecordTexts`: the question on the left, the answer beside
+  it at reading size, at most 42rem wide. On a phone the question stands over its answer. A single text needs no label;
+  its section title says what it is.
+
+## Words on a screen
+
+The owner's words on 25 Dec 2026: far too much description text everywhere. A screen explains itself through its layout and the names of its headings, fields and buttons.
+
+1. **A helper sentence stands only where a reader would otherwise decide wrongly**: a step that cannot be undone, something missing or not read, who will see it, a required format or limit.
+2. **It never repeats** the heading, field, button or status beside it, never says what the page is, and never explains a control in view. That holds for the text behind an (i) too: an (i) that only says this goes.
+3. **At most 12 words, one sentence, one per section.** A field's help has at most 8 words; an example in the field is better. A confirmation is a question that names the act, and one line with the consequence.
+4. **In its place, in this order:** a better name for the heading, field or button; a labelled fact; an (i) beside the label for what is rarely needed.
+5. **Limits stay in view, in a few words:** "3 of 17 regions not read", "Cannot be undone".
+
+"1 answered request" with "Waiting for the audit team to accept the answer." under it becomes "1 answer waits for the audit team". Before a sentence goes, a fact found nowhere else moves into the name or a short line. Failure texts, emails and text people wrote are not helper sentences.
 
 ## The list
 
@@ -112,6 +144,7 @@ These stand until the product owner changes them. The dates are the days of the 
 - **Tabs have one style**: pills, the current one in the accent's tint (18 Dec).
 - **The way back stands in the top row**, before the workspace's name, never above the title (18 Dec).
 - **One thing scrolls** on a page (16 Dec).
+- **Histories are a timeline with a sign per event, and a record's texts stand beside their questions**, on every page (25 Dec).
 - **Evidence > Requests** has no words beside its select-all box (18 Dec).
 - **A window that is no side panel stands in the middle**, both ways, over a dim: dialogs, Settings and the search window. Side panels stay at the side (24 Dec). On a touch screen the search window stands at the top, clear of the keyboard.
 - **A key is flat**: a hairline and no fill, the same everywhere (24 Dec).

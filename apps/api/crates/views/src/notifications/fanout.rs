@@ -23,7 +23,8 @@ use super::{
 use crate::{
     access::{DEMO_WORKSPACE, Member},
     notification_events::{
-        ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind, RecipientScope,
+        ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind,
+        POLICY_EXCEPTION_TARGET, RecipientScope,
     },
 };
 
@@ -459,6 +460,16 @@ fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
             date: day("validUntil"),
             ..about(kind.as_str())
         },
+        K::ApprovalRequested if event.target_kind == POLICY_EXCEPTION_TARGET => {
+            about("policy_exception_asked")
+        }
+        K::ApprovalDecided if event.target_kind == POLICY_EXCEPTION_TARGET => {
+            about("policy_exception_decided")
+        }
+        K::PolicyExceptionEnding => Said {
+            date: day("expiresOn"),
+            ..about(kind.as_str())
+        },
         _ => about(kind.as_str()),
     })
 }
@@ -608,8 +619,14 @@ fn message_for(
                 None => format!("You were given access to the audit {title}"),
             },
             K::Assignment => format!("You were assigned {title}"),
+            K::ApprovalRequested if first.target_kind == POLICY_EXCEPTION_TARGET => {
+                format!("Your approval is asked for an exception to {title}")
+            }
             K::ApprovalRequested => format!("Your approval is asked for {title}"),
             K::PolicyApprovalRequested => format!("Your approval is asked for the policy {title}"),
+            K::ApprovalDecided if first.target_kind == POLICY_EXCEPTION_TARGET => {
+                format!("A decision was recorded on an exception to {title}")
+            }
             K::ApprovalDecided => format!("A decision was recorded on {title}"),
             K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
             K::OffboardingOverdue => format!("{OFFBOARDING_OVERDUE} for {title}"),
@@ -633,6 +650,10 @@ fn message_for(
                 let day = day_in_words(first, "validUntil").unwrap_or_default();
                 format!("Trust Center proof was valid until {day}: {title}")
             }
+            K::PolicyExceptionEnding => {
+                let day = day_in_words(first, "expiresOn").unwrap_or_default();
+                format!("An exception to {title} ends after {day}")
+            }
             K::BackupOverdue => {
                 let day = day_in_words(first, "since").unwrap_or_default();
                 format!("No nightly backup has finished since {day}")
@@ -641,6 +662,8 @@ fn message_for(
                 format!("There is a new message on the audit request {title}")
             }
             K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
+            K::ReturnedForChanges => format!("{title} was sent back to you for changes"),
+            K::RetestReady => format!("The fix is verified and ready for your retest: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         let said = event_said(kind, first);

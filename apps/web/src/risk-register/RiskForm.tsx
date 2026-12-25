@@ -15,7 +15,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
 import type { SavedField } from "../shared/savedChanges";
-import { Person } from "../ui/Person";
+import { Person, personName } from "../ui/Person";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { useNewerRecord } from "../ui/forms/useNewerRecord";
@@ -224,6 +224,11 @@ export default function RiskForm({
     resend: submit,
   });
 
+  // The field starts empty then, so it names who it was until someone else is chosen.
+  const formerOwnerStatus = initial?.owner && !initial.ownerActive && ownerMemberId === ""
+    ? { type: "warning" as const, message: t("risks.formerRiskOwner", { name: personName(initial.owner) }) }
+    : undefined;
+
   const isDirty = JSON.stringify(scenarios) !== JSON.stringify(start.scenarios)
     || title !== start.title
     || riskStatement !== start.riskStatement
@@ -296,7 +301,7 @@ export default function RiskForm({
         onAuthFailure={onOwnerAccessError}
         isDisabled={locked}
         knownPeople={initial?.owner ? [initial.owner] : undefined}
-        status={fieldStatus(problems, "owner")}
+        status={fieldStatus(problems, "owner") ?? formerOwnerStatus}
       />
       <RiskScopePicker
         access={access}

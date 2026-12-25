@@ -106,6 +106,8 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
         );
     }
 
+    assert_evidence_files_are_referenced(pool).await;
+
     for (&name, table) in &inventory {
         let mut remaining = schema
             .get(name)
@@ -176,6 +178,104 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
             "missing workspace path for {name}"
         );
     }
+}
+
+/// Columns with a digest that keep no stored file of their own: a digest of a record, a request or a
+/// file that was only read, or one of a document that its own record keeps.
+const DIGESTS_WITHOUT_A_FILE: [&str; 69] = [
+    "ai_assistant_write_receipts.key_digest",
+    "ai_assistant_write_receipts.request_digest",
+    "applicability_statement_receipt_links.evidence_revision_digest",
+    "audit_engagement_checks.evidence_revision_digest",
+    "audit_engagement_document_versions.content_digest",
+    "audit_engagement_feedback.evidence_revision_digest",
+    "audit_engagement_feedback.manual_document_digest",
+    "audit_engagement_github_population.capture_digest",
+    "audit_engagement_github_samples.evidence_revision_digest",
+    "audit_engagement_policy_rosters.revision_digest",
+    "audit_engagement_policy_rosters.roster_digest",
+    "audit_engagement_policy_versions.revision_digest",
+    "audit_engagement_population_draws.population_digest",
+    "audit_engagement_populations.digest",
+    "audit_handoff_exports.package_digest",
+    "bitbucket_manual_evidence.digest",
+    "change_import_batches.csv_digest",
+    "check_drafts.evidence_revision_digest",
+    "check_exception_coverage.covered_evidence_revision_digest",
+    "check_exception_proposals.evidence_revision_digest",
+    "check_exception_retests.evidence_revision_digest",
+    "check_exception_retests.proof_evidence_revision_digest",
+    "control_adoptions.request_digest",
+    "control_document_pins.content_digest",
+    "control_evidence_item_documents.content_digest",
+    "control_evidence_links.evidence_revision_digest",
+    "control_evidence_request_submissions.content_digest",
+    "control_evidence_request_submissions.document_digest",
+    "control_manual_evidence.document_digest",
+    "control_prowler_evidence.source_digest",
+    "dsr_erasure_retained_items.original_digest",
+    "evidence_object_removals.digest",
+    "evidence_redactions.evidence_revision_digest",
+    "evidence_redactions.original_digest",
+    "evidence_redactions.redacted_digest",
+    "evidence_retention_tombstones.original_digest",
+    "external_finding_reports.document_digest",
+    "external_finding_reports.file_digest",
+    "framework_editor_requests.digest",
+    "framework_packs.content_digest",
+    "installation_identity.source_backup_digest",
+    "isms_register_approvals.content_digest",
+    "iso27001_soa_versions.content_digest",
+    "migration_imports.archive_digest",
+    "migration_source_links.content_digest",
+    "people_joins_screening_imports.source_sha256",
+    "people_joins_training_imports.source_sha256",
+    "policy_acknowledgement_assignments.revision_digest",
+    "policy_acknowledgement_links.revision_digest",
+    "policy_acknowledgements.acknowledged_revision_digest",
+    "policy_distribution_recipients.acknowledged_revision_digest",
+    "policy_distribution_rounds.revision_digest",
+    "policy_pictures.digest",
+    "processing_activity_exports.content_digest",
+    "program_risk_assessment_snapshots.content_digest",
+    "questionnaire_answer_imports.content_digest",
+    "restore_drills.source_backup_digest",
+    "review_dispositions.evidence_revision_digest",
+    "review_evidence_receipts.capture_digest",
+    "review_evidence_receipts.evidence_revision_digest",
+    "review_follow_ups.evidence_revision_digest",
+    "review_mutation_requests.evidence_revision_digest",
+    "security_questionnaires.file_digest",
+    "signing_confirmations.source_hash",
+    "starter_control_updates.request_digest",
+    "starter_risk_adoptions.request_digest",
+    "trust_center_access_request_documents.content_digest",
+    "trust_center_documents.content_digest",
+    "vulnerability_import_batches.csv_digest",
+];
+
+/// A stored file is removed once `evidence_object_references` names no live record for it. A column
+/// that keeps a file's digest and is missing there would lose its files.
+async fn assert_evidence_files_are_referenced(pool: &sqlx::PgPool) {
+    let missing: Vec<String> = sqlx::query_scalar(
+        "SELECT c.relname || '.' || a.attname FROM pg_class c
+         JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum > 0 AND NOT a.attisdropped
+         WHERE c.relnamespace='public'::regnamespace AND c.relkind IN ('r','p')
+           AND a.atttypid='text'::regtype AND a.attname ~ '(digest|sha256|hash)$'
+           AND NOT EXISTS (SELECT FROM pg_rewrite r JOIN pg_depend d
+                           ON d.classid='pg_rewrite'::regclass AND d.objid=r.oid
+                           WHERE r.ev_class='evidence_object_references'::regclass
+                             AND d.refclassid='pg_class'::regclass AND d.refobjid=c.oid
+                             AND d.refobjsubid=a.attnum)
+         ORDER BY (c.relname || '.' || a.attname) COLLATE \"C\"",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        missing, DIGESTS_WITHOUT_A_FILE,
+        "add a column that keeps a stored file's digest to the view evidence_object_references, or here if it keeps none"
+    );
 }
 
 async fn assert_parent_key(pool: &sqlx::PgPool, name: &str, parent: &str, keys: &[&str]) {

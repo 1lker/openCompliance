@@ -2,8 +2,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { readableEvidenceClasses } from "../evidence-retention/classScope";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
+import { blockerLabel, blockerReason } from "../evidence-retention/blockerText";
 import { EVIDENCE_RETENTION_CLASSES, formatHolders } from "../evidence-retention/types";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -25,14 +26,17 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
-  InlineFact,
   InlineFacts,
   InlineRow,
   ItemLines,
   PageFailure,
   Region,
+  ListRow,
   Rows,
   TightStack,
+  Timeline,
+  TimelineEntry,
+  type TimelineEntryProps,
   TruncatedMachineValue,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -40,7 +44,6 @@ import { Person, personName } from "../ui/Person";
 import { Pager, EmptyState } from "../ui/states";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import {
   auditDetail,
@@ -89,6 +92,24 @@ const EVENT_KEYS: Record<DsrEventKind, string> = {
   engagement_removed: "dsr.removedFromAudit",
 };
 
+/** The sign of each event on the request's audit trail. */
+const EVENT_SIGNS: Record<DsrEventKind, Pick<TimelineEntryProps, "icon" | "tone">> = {
+  created: { icon: "oc:add" },
+  edited: { icon: "oc:draft" },
+  owner_changed: { icon: "oc:factOwner" },
+  identity_updated: { icon: "oc:draft" },
+  clock_paused: { icon: "oc:queued" },
+  clock_resumed: { icon: "oc:factDate" },
+  deadline_extended: { icon: "oc:factDate", tone: "warning" },
+  workflow_updated: { icon: "oc:draft" },
+  accepted: { icon: "oc:tasks" },
+  system_task_closed: { icon: "oc:tasks" },
+  closed: { icon: "oc:statusOn", tone: "success" },
+  anonymised: { icon: "oc:evidenceRetention" },
+  engagement_selected: { icon: "oc:personalLink" },
+  engagement_removed: { icon: "oc:personalLink" },
+};
+
 function formatEventDetail(detail: string): string {
   return detail.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso));
 }
@@ -105,18 +126,14 @@ function AuditEventRow({ event }: { event: DsrAuditEvent }) {
   const { t } = useTranslation("privacy");
   const detail = auditDetail(event.kind, event.detail);
   return (
-    <ListItem
-      label={<Text>{t(EVENT_KEYS[event.kind])}</Text>}
-      description={(
-        <ItemLines>
-          <InlineFacts>
-            <InlineFact>{event.actor ? personName(event.actor) : t("dsr.workspace")}</InlineFact>
-            <InlineFact><DateText value={event.occurredAt} withTime /></InlineFact>
-          </InlineFacts>
-          {detail && <WrittenText>{formatEventDetail(detail)}</WrittenText>}
-        </ItemLines>
-      )}
-    />
+    <TimelineEntry
+      {...EVENT_SIGNS[event.kind]}
+      title={t(EVENT_KEYS[event.kind])}
+      at={<DateText value={event.occurredAt} withTime />}
+      by={[event.actor ? <Person key="by" person={event.actor} inline /> : t("dsr.workspace")]}
+    >
+      {detail && <WrittenText as="p">{formatEventDetail(detail)}</WrittenText>}
+    </TimelineEntry>
   );
 }
 
@@ -304,13 +321,17 @@ function DsrErasureDrawer({
           status="warning"
           role="status"
           title={t("dsr.heldRecord")}
-          description={blockedItems
-            .map((item) => t("dsr.heldItem", {
-              label: t(EVIDENCE_CLASS_KEYS[item.evidenceClass]),
-              id: truncateMiddle(item.recordId),
-              holders: formatHolders(item.blockers),
-            }))
-            .join(" ")}
+          description={(
+            <Rows aria-label={t("dsr.heldRecord")}>
+              {blockedItems.flatMap((item) => item.blockers.map((held) => ({ ...held, reason: held.reason ?? "" })).map((blocker) => (
+                <ListRow
+                  key={`${item.recordId}:${blocker.kind}:${blocker.id}`}
+                  title={blockerLabel(blocker)}
+                  meta={<Text type="supporting" color="secondary">{blockerReason(blocker)}</Text>}
+                />
+              )))}
+            </Rows>
+          )}
         />
       )}
 
@@ -344,7 +365,6 @@ function DsrErasureDrawer({
       {requiresLegalBasis && (
         <TextArea
           label={t("dsr.retentionBasis")}
-          labelTooltip={t("dsr.retentionBasisHint")}
           placeholder={t("dsr.retentionExample")}
           value={legalBasis}
           onChange={setLegalBasis}
@@ -580,7 +600,6 @@ export function DsrDetailRetentionSection({
           </Facts>
 
           <TightStack>
-            <Heading level={3}>{t("dsr.timeline")}</Heading>
             {pageFailed && (
               <PageFailure
                 kind="load"
@@ -594,11 +613,11 @@ export function DsrDetailRetentionSection({
             ) : (
               <ContentStack>
                 {events.length > 0 && (
-                  <Rows kind="log" aria-label={t("dsr.auditTrail")}>
+                  <Timeline aria-label={t("dsr.auditTrail")}>
                     {events.map((event) => (
                       <AuditEventRow key={event.id} event={event} />
                     ))}
-                  </Rows>
+                  </Timeline>
                 )}
                 {(pageNumber > 1 || nextBefore !== null) && (
                   <Pager

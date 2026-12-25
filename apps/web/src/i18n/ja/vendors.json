@@ -273,6 +273,7 @@
   "recordReview": "レビューを記録",
   "startReview": "レビューを開始",
   "editDetails": "詳細を編集",
+  "addDetails": "詳細を追加",
   "assessRisk": "リスクを評価",
   "reopenVendor": "ベンダーの利用を再開",
   "offboard": "利用を終了",
@@ -301,7 +302,7 @@
   "noneRecorded": "記録なし",
   "catalogReference": "カタログの参照先",
   "notAnswered": "未回答",
-  "linkedBelow": "下記リンク",
+  "openAgreement": "契約を開く",
   "previousReason": "。以前契約がなかった理由：",
   "noAgreementRecorded": "データ処理契約の記録なし",
   "notRecorded": "未記録",
@@ -332,12 +333,9 @@
   "signalsLoadFailed": "公開情報を読み込めませんでした。",
   "addDomain": "ドメインを追加",
   "readAgain": "再取得",
-  "signalsHint": "ベンダーに問い合わせずに誰でも入手できる情報です。取得時点の事実を示すもので、セキュリティの評価ではありません。",
+  "signalsHint": "公開情報であり、セキュリティ評価ではありません",
   "noDomainsListed": "登録ドメインなし",
   "endedWithoutDomain": "利用終了前に登録されたドメインはありません。",
-  "addDomainHint": "ベンダーのドメインを追加すると、メール保護、サイトの TLS、security.txt を確認できます。",
-  "openTheVendorSTrustPage": "ベンダーのトラストページを開く",
-  "trustPageHint": "記録はありません。ベンダーの詳細を編集してトラストページやセキュリティページを追加してください。",
   "addDomainFailed": "ドメインを追加できませんでした。再試行してください。",
   "addAndRead": "追加して取得",
   "enterADomain": "ドメインを入力してください。",
@@ -422,6 +420,7 @@
   "vendor_not_proposed": "このベンダーの承認判断は完了しています。",
   "approval_required": "利用中にする前にベンダーを承認してください。",
   "tier_required": "レビューを記録する前にランク判定の質問に回答してください。",
+  "vendor_details_required": "先に、このベンダーが受け取るデータ、処理上の役割、国を入力してください。",
   "role_not_allowed": "現在の役割ではベンダーを変更できません。",
   "review_date_in_future": "レビュー日に未来の日付は指定できません。",
   "review_evidence_required": "ベンダーのランクに応じて必要な項目を確認してください。",
@@ -482,7 +481,6 @@
   "unknown": "不明",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}：{{summary}}",
   "printTitle": "{{name}} — ベンダーレビュー質問票",
   "printAnswer": "回答形式：{{type}}",
   "printChoices": "回答形式：{{type}} · 選択肢：{{choices}}",
@@ -678,7 +676,9 @@
     "overdueFindings": "期限超過の指摘事項",
     "openFindings": "未完了の指摘事項",
     "closedFindings": "完了した指摘事項",
-    "late": "期限超過"
+    "late": "期限超過",
+    "noDetails": "このベンダーの詳細がまだ揃っていません。",
+    "detailsWhy": "ランクの判定と承認には、共有データ、処理上の役割、国が必要です。"
   },
   "signalChanges": {
     "title": "変更点",
@@ -692,10 +692,9 @@
     "showAll": "{{value}}件をすべて表示",
     "noneSince": "確認された変更なし。比較の開始日:",
     "lastRead": "最終取得日:",
-    "someUnread": "取得していない公開情報があります。",
     "securityTxtNotCompared": "{{domain}}のsecurity.txtは比較されていません。",
     "pageUnread": "取得できなかったセキュリティページ:",
-    "notCompared": "比較できる以前の取得がまだない公開情報があります。",
+    "notCompared": "一部の公開情報には、比較できる以前の取得結果がありません。",
     "breachOn": "漏えい日",
     "expiredOn": "期限切れの日",
     "found": "検出日時",
@@ -747,5 +746,9 @@
       "failed": "前回の実行で{{provider}}のアプリを読み取れませんでした。次回の実行で再試行します。",
       "not_read_yet": "次回の{{provider}}の実行でアプリ一覧を読み取ります。"
     }
-  }
+  },
+  "signalsMetLead": "公開情報 {{total}} 件中 {{met}} 件を満たしています。",
+  "signalsNotMet": "未充足：{{names}}。",
+  "signalsPartlyUnread": "一部の公開情報は未取得",
+  "signalNotRead": "未取得"
 }

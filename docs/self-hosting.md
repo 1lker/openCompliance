@@ -66,7 +66,7 @@ With PostgreSQL running, run the check using the app image and the same Compose 
 docker compose run --rm --no-deps app check-deployment
 ```
 
-The command prints one JSON object containing only status labels. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
+The command prints one JSON object containing only status labels. `databaseRole` appears only when the app has [more rights in the database](#rights-of-the-app-in-the-bundled-database) than it needs; it does not fail the check. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
 
 Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check unless you add `--live`.
 
@@ -76,7 +76,7 @@ Origin, sign-in, and optional connector settings use the same local validators a
 docker compose run --rm --no-deps app check-deployment --live
 ```
 
-`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, database clock skew, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`; a `warning` does not fail it.
+`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, the [nightly backup](workspace-recovery.md#back-up-every-night) if you turned it on, database clock skew, a database role with more rights than the app needs, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`, which includes a nightly backup that is overdue; a `warning`, such as a single failed try of the backup, does not fail it.
 
 The probes call the real identity provider, GitHub, Google and the public origin, so run them from the host that will serve users. Signed-in operators see the same results in the browser under **Setup check**.
 
@@ -140,7 +140,7 @@ On a new install with Docker Compose, the cloud templates or the Helm trial, the
 docker compose exec db psql -U postgres -d portable
 ```
 
-An install made with 0.3.1 or earlier keeps `portable` as superuser, also after updates, and works as before. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
+An install made with 0.3.1 or earlier keeps `portable` as superuser, also after updates, and works as before. **Setup check** under **Settings > Server health** and `check-deployment --live` say so, and `sudo opencompliance update` does at its end. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
 
 ```sh
 docker compose stop app
@@ -149,6 +149,16 @@ docker compose up -d --wait
 ```
 
 It takes seconds, and data, password and settings stay the same. If it is interrupted, run it again before you start the app, which may not start until then. On a cloud install, run the same from `/opt/opencompliance/src` with `sudo opencompliance compose stop app`, `sudo scripts/restrict-database-role.sh` and `sudo opencompliance compose up -d --wait`. For an existing Helm trial, restore a backup into a new release instead.
+
+Updates, backups and restores work the same afterwards. To go back, for example because a tool of your own needs the old rights, give them back; the app need not stop:
+
+```sh
+docker compose exec db psql -U postgres -d portable -c 'ALTER ROLE portable SUPERUSER'
+```
+
+Running the script again takes them away once more.
+
+With a PostgreSQL of your own, let the app sign in with an ordinary role that owns its database, and that may create databases if you want the copy before an update. The same checks warn when that role is a superuser or may create other roles.
 
 ## Run shared deployments over HTTPS
 
@@ -329,7 +339,7 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.3.2 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 

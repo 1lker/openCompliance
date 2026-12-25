@@ -1,9 +1,7 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -22,7 +20,6 @@ import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
-  Facts,
   InlineFact,
   InlineFacts,
   InlineRow,
@@ -32,6 +29,8 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
+import type { GroupTone } from "../ui/layout/GroupMark";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -39,11 +38,10 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { meets } from "../workspace-session/capabilities";
 import { dsrErrorKey, getDataSubjectRequest, updateDataSubjectRequestWorkflow } from "./api";
-import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
+import { DsrSystemExecutionText } from "./DsrStatus";
 import { EmptyState } from "../ui/states";
 import {
   scopeKindLabel,
@@ -481,6 +479,11 @@ function UpdateWorkflowDrawer({
   );
 }
 
+/** How the notice to recipients stands in the list of steps. */
+const ART19_TONES: Record<DsrArt19Status, GroupTone> = {
+  not_applicable: "idle", pending: "neutral", sent: "good", impossible_or_disproportionate: "attention",
+};
+
 export type DsrDetailWorkflowSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
@@ -535,57 +538,57 @@ export function DsrDetailWorkflowSection({
   ) : undefined;
 
   return (
+    <>
     <Region
-      title={t("dsr.workflowAndSystems")}
+      title={t("dsr.workflowSteps")}
       headingId={DSR_SECTION_IDS.workflow}
       isFocusTarget
       meta={t("dsr.stepsDone", { completed: formatInlineCount(completedSteps), total: formatInlineCount(WORKFLOW_STEP_DEFS.length) })}
       actions={actions}
     >
+      <ProofList label={t("dsr.workflowSteps")}>
+        {WORKFLOW_STEP_DEFS.map((step) => {
+          const done = request.steps[step.key];
+          return (
+            <ProofRow
+              key={step.key}
+              tone={done ? "good" : "idle"}
+              title={<>{t(step.titleKey)}<DescriptionTip inline title={t(step.titleKey)} description={t(step.guidanceKey)} /></>}
+              state={done ? t("dsr.done") : t("dsr.pending")}
+            />
+          );
+        })}
+        <ProofRow
+          tone={ART19_TONES[request.art19NoticeStatus]}
+          title={t("dsr.notice")}
+          state={ART19_STATUS_LABELS[request.art19NoticeStatus]}
+          date={request.art19Applicable ? request.art19NotifiedOn : undefined}
+          body={request.art19Applicable && request.art19RecipientsNote
+            ? <WrittenText>{request.art19RecipientsNote}</WrittenText> : undefined}
+        />
+        <ProofRow
+          tone={request.thirdPartyRightsRedacted ? "good" : "idle"}
+          title={t("dsr.thirdPartyRedaction")}
+          state={request.thirdPartyRightsRedacted ? t("dsr.confirmed") : t("dsr.unconfirmed")}
+        />
+      </ProofList>
+
+      <OverlayPresence value={editing}>
+        <UpdateWorkflowDrawer
+          access={access}
+          request={request}
+          onClose={() => setEditing(false)}
+          onSaved={(updated, message) => {
+            setEditing(false);
+            onSaved(updated, message);
+          }}
+          onAccessChange={onAccessChange}
+        />
+      </OverlayPresence>
+    </Region>
+
+    <Region title={t("dsr.systems")} headingId={DSR_SECTION_IDS.systems} isFocusTarget>
       <ContentStack>
-        <Rows aria-label={t("dsr.workflowSteps")}>
-          {WORKFLOW_STEP_DEFS.map((step) => {
-            const done = request.steps[step.key];
-            return (
-              <ListItem
-                key={step.key}
-                label={<Text>{t(step.titleKey)}<DescriptionTip inline title={t(step.titleKey)} description={t(step.guidanceKey)} /></Text>}
-                endContent={
-                  <StatusMark
-                    form={done ? "done" : "plain"}
-                    label={done ? t("dsr.done") : t("dsr.pending")}
-                  />
-                }
-              />
-            );
-          })}
-        </Rows>
-
-        <TightStack>
-          <Heading level={3}>{t("dsr.noticeAndSafeguards")}</Heading>
-          <Facts placement="page">
-            <MetadataListItem label={t("dsr.notice")}>
-              <DsrArt19Text status={request.art19NoticeStatus} />
-            </MetadataListItem>
-            {request.art19Applicable && request.art19NotifiedOn && (
-              <MetadataListItem label={t("dsr.notified")}>
-                <DateText value={request.art19NotifiedOn} />
-              </MetadataListItem>
-            )}
-            <MetadataListItem label={t("dsr.thirdPartyRedaction")}>
-              <StatusMark
-                form={request.thirdPartyRightsRedacted ? "on" : "plain"}
-                label={request.thirdPartyRightsRedacted ? t("dsr.confirmed") : t("dsr.unconfirmed")}
-              />
-            </MetadataListItem>
-          </Facts>
-          {request.art19Applicable && request.art19RecipientsNote && (
-            <WrittenText>{request.art19RecipientsNote}</WrittenText>
-          )}
-        </TightStack>
-
-        <TightStack>
-          <Heading level={3}>{t("dsr.systems")}</Heading>
           {request.acceptedAt && (
             <InlineFacts>
               <InlineFact><Trans ns="privacy" i18nKey="dsr.acceptanceDate" components={{ date: <DateText value={request.acceptedAt} /> }} /></InlineFact>
@@ -710,21 +713,8 @@ export function DsrDetailWorkflowSection({
               })}
             </Rows>
           )}
-        </TightStack>
       </ContentStack>
-
-      <OverlayPresence value={editing}>
-        <UpdateWorkflowDrawer
-          access={access}
-          request={request}
-          onClose={() => setEditing(false)}
-          onSaved={(updated, message) => {
-            setEditing(false);
-            onSaved(updated, message);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      </OverlayPresence>
     </Region>
+    </>
   );
 }

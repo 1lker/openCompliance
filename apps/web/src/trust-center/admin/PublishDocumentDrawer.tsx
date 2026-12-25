@@ -444,8 +444,7 @@ export default function PublishDocumentDrawer({
           />
         ) : (
           <>
-            <FormSection title={t("document.name")}
-              description={t("publish.downloadable")}>
+            <FormSection title={t("document.name")}>
             {initialDocumentsQuery.isPending || initialScopeFailed ? (
               <RegionSkeleton label={t("publish.loading")} rows={2} />
             ) : initialLoadFailed ? (
@@ -460,7 +459,6 @@ export default function PublishDocumentDrawer({
                 isCompact
                 headingLevel={3}
                 title={t("publish.empty")}
-                description={t("publish.first")}
                 actions={(
                   <Link href={workspaceHref("evidence", { section: "documents" })}>
                     {t("publish.open")}
@@ -565,7 +563,7 @@ export default function PublishDocumentDrawer({
               isDisabled={busy}
               onChange={(value) => setAccessChoice(value as TrustCenterDocumentAccess)}
             >
-              <RadioListItem value="public" label={t("document.anyone")} description={t("document.direct")} />
+              <RadioListItem value="public" label={t("document.anyone")} />
               <RadioListItem
                 value="on_request"
                 label={t("document.request")}
