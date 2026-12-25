@@ -2377,8 +2377,8 @@
   },
   "isoGapReasonFor": "{{reason}} ({{requirements}})",
   "findingOpening": {
-    "yourRetest": "Este achado aguarda o seu novo teste.",
-    "yourReport": "Este achado aguarda o seu relatório.",
+    "yourRetest": "Esta constatação aguarda o seu novo teste.",
+    "yourReport": "Esta constatação aguarda o seu relatório.",
     "noReport": "Nenhum relatório foi registrado ainda.",
     "finding_confirmed": "O relatório de {{date}} confirmou esta constatação.",
     "still_open": "Segundo o relatório de {{date}}, ela continua em aberto.",

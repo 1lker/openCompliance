@@ -31,6 +31,7 @@ use crate::{
 };
 
 pub mod report_files;
+pub mod retest;
 pub mod templates;
 
 use report_files::ReportFile;
@@ -371,6 +372,8 @@ pub struct FindingDetails {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     recurrences: Vec<FindingRecurrence>,
     next_before_revision: Option<i32>,
+    /// Whether the finding waits for its tester's retest: it is not resolved and its verified fix stands.
+    waits_for_retest: bool,
     /// Limits for attaching the original report file; null when private document storage is
     /// not configured, so only the custodian reference can be recorded.
     #[schema(required = true)]
@@ -731,6 +734,9 @@ pub async fn read(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
+    let waits_for_retest = retest::waits_for_retest(&mut tx, &member.workspace_id, &id)
+        .await
+        .map_err(database_unavailable)?;
     record_read(&mut tx, &member, &id)
         .await
         .map_err(database_unavailable)?;
@@ -743,6 +749,7 @@ pub async fn read(
         recurrences,
         reports,
         next_before_revision,
+        waits_for_retest,
         report_file_limits,
     }))
 }

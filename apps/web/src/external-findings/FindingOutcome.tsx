@@ -74,10 +74,12 @@ function remediationSteps({ state, task, needsTask, isResolved }: FindingRemedia
  * Where an external finding stands, first on its record page: what its fix needs, then what the newest report said. A
  * resolved finding leads with that report, and one without a report or a task leads with the missing report.
  */
-export function FindingOutcome({ status, isTester, latestReport, remediation }: {
+export function FindingOutcome({ status, isTester, waitsForRetest, latestReport, remediation }: {
   status: FindingStatus;
   /** The reader tests this finding: the panel leads with the report it waits for, in the words of their My work. */
   isTester: boolean;
+  /** The server's word that the finding waits for a retest: a tester does not read its remediation. */
+  waitsForRetest: boolean;
   latestReport: Report | undefined;
   remediation: FindingRemediation;
 }) {
@@ -86,7 +88,7 @@ export function FindingOutcome({ status, isTester, latestReport, remediation }: 
   if (!latestReport && !isAwaiting) return null;
   const report = isAwaiting || !latestReport ? say("noReport") : say(status, latestReport.assessedOn);
   const fix = remediationSentences(remediation, latestReport);
-  if (isTester && status !== "resolved") {
+  if (isTester && (isAwaiting || waitsForRetest)) {
     return <OutcomePanel lead={say(isAwaiting ? "yourReport" : "yourRetest")} rest={isAwaiting ? undefined : report} />;
   }
   const leadsWithReport = status === "resolved" || (isAwaiting && !remediation.task);

@@ -2329,8 +2329,8 @@
   },
   "isoGapReasonFor": "{{reason}}（{{requirements}}）",
   "findingOpening": {
-    "yourRetest": "この指摘は再テスト待ちです。",
-    "yourReport": "この指摘は報告待ちです。",
+    "yourRetest": "この指摘事項は再テスト待ちです。",
+    "yourReport": "この指摘事項はレポート待ちです。",
     "noReport": "レポートはまだ記録されていません。",
     "finding_confirmed": "{{date}}のレポートでこの指摘事項が確認されました。",
     "still_open": "{{date}}のレポートではまだ未解決でした。",
