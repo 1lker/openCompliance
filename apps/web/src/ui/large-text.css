@@ -360,10 +360,6 @@
     text-align: start;
   }
 
-  .oc-readiness-group {
-    padding: var(--spacing-3);
-  }
-
   .oc-readiness-row-action .oc-action-link > a {
     padding-inline: var(--spacing-2);
   }

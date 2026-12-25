@@ -6,7 +6,6 @@
 .oc-readiness-table {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) max-content minmax(min-content, max-content) max-content var(--size-element-md);
-  padding: var(--spacing-4) var(--spacing-5);
   column-gap: var(--spacing-4);
 }
 
@@ -36,8 +35,8 @@
 }
 
 .oc-readiness-row {
-  padding: var(--spacing-2);
-  margin-inline: calc(-1 * var(--spacing-2));
+  padding: var(--spacing-2) var(--spacing-3);
+  margin-inline: calc(-1 * var(--spacing-3));
   border-radius: var(--radius-element);
 }
 
@@ -111,7 +110,6 @@
 @container (width < 50rem) {
   .oc-readiness-table {
     display: block;
-    padding: var(--spacing-5) var(--spacing-4);
   }
   .oc-readiness-group { display: block; }
   .oc-readiness-head { display: block; min-block-size: auto; margin-block-end: var(--spacing-3); }
@@ -138,20 +136,17 @@
   .oc-readiness-row-evidence:empty { display: none; }
   .oc-readiness-unit { text-align: start; }
   .oc-readiness-row-evidence > :last-child { white-space: nowrap; }
-  /* The bar and the evidence line start at the card's edge here, so the category's name does too. */
+  /* The bar and the evidence line start at the row's edge here, so the category's name does too. */
   .oc-readiness-row[data-nested] .oc-readiness-row-name { padding-inline-start: 0; }
   .oc-readiness-add { padding-inline-start: 0; margin-block-start: var(--spacing-2); }
   .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-2); }
 }
 
-/* A phone card keeps its own requirement label, bar, evidence and next action together. */
+/* On a phone each framework keeps its own requirement label, bar, evidence and next action together. */
 @container (width < 40rem) {
-  .oc-readiness-table { padding: 0; border: 0; }
   .oc-readiness-head { display: none; }
   .oc-readiness-group {
-    border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-container);
-    padding: var(--spacing-4);
+    padding-block: var(--spacing-2);
   }
 
   .oc-readiness-row {

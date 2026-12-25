@@ -131,6 +131,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `InlineFacts`, `InlineFact`, `PersonFact` | `ui/layout/InlineFacts.tsx`, `ui/Person.tsx` | Facts on one line, `·` between, wrapping without a leading `·`. | 428 / 172 / 6 · 73 | No hand-built meta lines. |
 | `TitleFacts` | `ui/layout/TitleFacts.tsx` | The two or three facts of a working screen on one line under its title. | access reviews | A strip of labelled columns over a list to work through. |
 | `Region` | `ui/Region.tsx` | A titled part: 18 / 26 semibold title, `gap={3}` to content, on the page itself on every page type, 32 px apart (22 Dec 2026). Keep a visible history heading after intervening content. Use `notice` for a short warning in the heading row and `banner` for a full-width element such as `PageFailure` outside the row inset. | 446 · 89 | Never `Card` + `Heading`. |
+| `AsideSection`, `AsideSections` | `ui/layout/AsideSection.tsx` | A page that repeats the same kind of part several times (the clauses of ISO 27001): heading, state and `Facts` on the left, its rows on a soft surface on the right; one column below 1024 px. | 1 · iso27001-isms | One part on a page: use `Region`. Loose text on the soft surface. |
 | `DetailRegion` | `ui/layout/RecordDetails.tsx` | A record's detail block inside a tab. | 17 · 6 | — |
 | `PendingBox` | `ui/states/PageSkeleton.tsx` | A placeholder for a value that is still being computed. | 6 · 5 | — |
 

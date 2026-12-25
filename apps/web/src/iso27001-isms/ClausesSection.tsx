@@ -7,8 +7,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
-import { useIsNarrow } from "../ui/breakpoints";
-import { Facts, InlineFacts, ListRow, RowGoEnd, Rows, TightStack } from "../ui/layout";
+import { Facts, ListRow, RowGoEnd, Rows, TightStack } from "../ui/layout";
 import { AsideSection, AsideSections } from "../ui/layout/AsideSection";
 import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
 import { TextLink } from "../ui/layout/TextLink";
@@ -126,7 +125,6 @@ export default function ClausesSection({
   const { t } = useTranslation("incidents-actions-registers");
   const register = canManageObjectives && isOneOf(kinds, route.register) ? route.register : null;
   const view = register ?? (route.register === OBJECTIVES_VIEW ? OBJECTIVES_VIEW : null);
-  const isNarrow = useIsNarrow();
   const objectivesQuery = useQuery(ismsObjectivesQuery(access, true));
 
   // A view opened from a row, or left through its way back, replaces what the tab shows: focus follows to the new
@@ -240,9 +238,7 @@ export default function ClausesSection({
               </>
             ) : undefined}
             facts={pending.length + facts.length > 0 ? (
-              isNarrow
-                ? <InlineFacts items={[...pending, ...facts].map((fact) => `${fact.label}: ${fact.value}`)} />
-                : <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={[...pending, ...facts]} />
+              <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={[...pending, ...facts]} />
             ) : undefined}
           >
             {rows.length > 0 && <Rows kind="links" aria-label={t("clauseRecords", { clause: clause.clause })}>{rows}</Rows>}

@@ -1,8 +1,18 @@
+/* The soft panel every result and group of records stands on: OutcomePanel and AsideSection share its corner and inset. */
+:root {
+  --oc-soft-panel-radius: 1.25rem;
+  --oc-soft-panel-inset: 1.875rem;
+}
+
+@media (width < 40rem) {
+  :root { --oc-soft-panel-inset: var(--spacing-5); }
+}
+
 /* A record's answer first (OutcomePanel): sentence, bar and steps on one soft surface. */
 .oc-outcome-panel {
   container: outcome-panel / inline-size;
-  padding: 1.75rem 1.875rem;
-  border-radius: 1.25rem;
+  padding: 1.75rem var(--oc-soft-panel-inset);
+  border-radius: var(--oc-soft-panel-radius);
   background-color: var(--oc-surface-soft);
 }
 
@@ -218,7 +228,7 @@
 @media (width < 40rem) {
   .oc-outcome-panel,
   .oc-outcome-panel[data-slim] {
-    padding: 1.375rem var(--spacing-5) var(--spacing-5);
+    padding: 1.375rem var(--oc-soft-panel-inset) var(--spacing-5);
   }
 
   .oc-outcome-panel > .oc-outcome-sentence {

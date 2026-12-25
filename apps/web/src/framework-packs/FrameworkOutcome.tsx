@@ -5,9 +5,8 @@ import { OutcomeAttention, OutcomeDetails, OutcomePanel } from "../ui/layout/Out
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import type { ReadinessFigure } from "./transport";
 
-/** The parts a framework's requirements stand in, in the same order and fills wherever a framework's bar is drawn. */
-export function readinessSegments(figure?: ReadinessFigure | null): readonly BarSegment[] {
-  if (!figure) return [];
+/** The parts a framework's requirements stand in. */
+function readinessSegments(figure: ReadinessFigure): readonly BarSegment[] {
   return [
     { label: translate("met"), count: figure.met - figure.dueSoon, variant: "success" },
     { label: translate("dueSoon"), count: figure.dueSoon, variant: "info" },
