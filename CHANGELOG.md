@@ -116,7 +116,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the date CISA listed it. Filter and sort by it on **Vulnerabilities**; the CSV download has it too. Severity and
   due date stay as recorded. The list ships with each release, and the server reads the whole of it once a day from
   CISA's repository on GitHub. Nothing about the installation is sent. `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` turns
-  the reading off. Migration `1030` adds a column to the vulnerabilities table, which takes a moment on a large register.
+  the reading off. Migration `0693` adds a column to the vulnerabilities table, which takes a moment on a large register.
 - **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
   form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
   address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
