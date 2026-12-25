@@ -1086,7 +1086,7 @@
   "addDatedRoster": "Liste zum Stichtag hinzufügen",
   "hidePolicyVersionsAndRosters": "Richtlinienversionen und Listen ausblenden",
   "browsePolicyVersionsAndRosters": "Richtlinienversionen und Listen durchsuchen",
-  "policiesPickedAbovePinVersionsInForceForThese": "Schreibt eine bestimmte Version oder eine Bestätigungsliste zum Stichtag fest.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Von den Richtlinien oben wird die an diesen Tagen gültige Version geteilt. Eine bestimmte Version oder Bestätigungsliste schreiben Sie hier fest.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Fixierte Richtlinienversionen und Bestätigungslisten",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Schreiben Sie bestimmte veröffentlichte Richtlinienversionen oder Bestätigungslisten zu Stichtagen für diesen Zeitraum fest.",
   "loadingPublishedPolicies": "Veröffentlichte Richtlinien werden geladen",

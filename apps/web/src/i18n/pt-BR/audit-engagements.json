@@ -1086,7 +1086,7 @@
   "addDatedRoster": "Adicionar lista datada",
   "hidePolicyVersionsAndRosters": "Ocultar versões de políticas e listas",
   "browsePolicyVersionsAndRosters": "Explorar versões de políticas e listas",
-  "policiesPickedAbovePinVersionsInForceForThese": "Fixa uma revisão específica ou uma lista de ciência datada.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Das políticas acima é compartilhada a versão em vigor nestas datas. Fixe aqui uma revisão específica ou uma lista datada.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Versões de políticas e listas de ciência congeladas",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Fixe versões publicadas específicas de políticas ou listas de ciência datadas para estas datas.",
   "loadingPublishedPolicies": "Carregando políticas publicadas",

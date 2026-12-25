@@ -1093,7 +1093,7 @@
   "addDatedRoster": "Add dated roster",
   "hidePolicyVersionsAndRosters": "Hide policy versions and rosters",
   "browsePolicyVersionsAndRosters": "Browse policy versions and rosters",
-  "policiesPickedAbovePinVersionsInForceForThese": "Pins a specific revision or a dated acknowledgement roster.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Policies above share the version in force on these dates. Pin a specific revision or dated roster here.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Frozen policy versions and acknowledgement rosters",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Pin specific published policy versions or dated acknowledgement rosters for these dates.",
   "loadingPublishedPolicies": "Loading published policies",

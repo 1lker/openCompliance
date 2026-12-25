@@ -1086,7 +1086,7 @@
   "addDatedRoster": "日付付き名簿を追加",
   "hidePolicyVersionsAndRosters": "方針の版と名簿を隠す",
   "browsePolicyVersionsAndRosters": "方針の版と名簿を参照",
-  "policiesPickedAbovePinVersionsInForceForThese": "特定の版または日付付きの確認対象者名簿を固定します。",
+  "policiesPickedAbovePinVersionsInForceForThese": "上の方針は、これらの日付に有効な版が共有されます。特定の版や日付付きの名簿はここで固定してください。",
   "frozenPolicyVersionsAndAcknowledgementRosters": "固定した方針の版と確認対象者名簿",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "指定日に対応する公開済みの方針の特定の版や日付付きの確認対象者名簿を固定してください。",
   "loadingPublishedPolicies": "公開済みの方針を読み込み中",

@@ -495,7 +495,7 @@
     "revoke": "{{name}} için erişim iptal edilsin mi?",
     "revokeHint": "Bağlantı hemen geçersiz olur. Sözleşme ve indirme kayıtları saklanır.",
     "erase": "{{name}} için iletişim bilgileri silinsin mi?",
-    "eraseHint": "Adı, e-postası, amacı, ret notunuz ve imzalı sözleşme kalıcı olarak silinir. Erişim sona erer, bekleyen talepler reddedilir. Kurum, belgeler, sözleşme sürümü ve kabul tarihi saklanır.",
+    "eraseHint": "Adı, e-postası, amacı, ret notunuz ve imzalı sözleşme bu adresin bütün taleplerinden kalıcı olarak silinir. Erişim sona erer, bekleyen talepler reddedilir. Kurum, belgeler, sözleşme sürümü ve kabul tarihi saklanır.",
     "remove": "Bu soru kaldırılsın mı?",
     "removeHint": "“{{question}}” sorusu herkese açık sayfadan kaldırılacak.",
     "removeAction": "Soruyu kaldır",
@@ -521,7 +521,7 @@
     "hidden": "Sayfa gizlendiğinde özel bağlantılar süreleri dolana veya iptal edilene kadar çalışır.",
     "index": "Arama motoru dizinleri",
     "indexHint": "Sayfa görünürken ve herkese açık içerik varken geçerlidir.",
-    "frameworks": "Çerçeveleri göster",
+    "frameworks": "Çerçeveleri ve durumlarını göster",
     "sections": {
       "commitments": "Güvenlik taahhütlerini göster",
       "faqs": "Soruları ve yanıtları göster",

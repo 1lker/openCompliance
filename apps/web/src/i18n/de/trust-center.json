@@ -495,7 +495,7 @@
     "revoke": "Zugriff für {{name}} entziehen?",
     "revokeHint": "Der Link wird sofort ungültig. Vereinbarung und Downloads bleiben dokumentiert.",
     "erase": "Kontaktdaten von {{name}} löschen?",
-    "eraseHint": "Name, E-Mail-Adresse, Zweck, Ihre Ablehnungsnotiz und die unterzeichnete Vereinbarung werden dauerhaft entfernt. Der Zugriff endet, wartende Anfragen werden abgelehnt. Organisation, Dokumente, Vereinbarungsversion und Zustimmungsdatum bleiben erhalten.",
+    "eraseHint": "Name, E-Mail-Adresse, Zweck, Ihre Ablehnungsnotiz und die unterzeichnete Vereinbarung werden dauerhaft aus allen Anfragen dieser Adresse entfernt. Der Zugriff endet, wartende Anfragen werden abgelehnt. Organisation, Dokumente, Vereinbarungsversion und Zustimmungsdatum bleiben erhalten.",
     "remove": "Diese Frage entfernen?",
     "removeHint": "„{{question}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Frage entfernen",
@@ -521,7 +521,7 @@
     "hidden": "Bei ausgeblendetem Trust Center bleiben private Links bis zum Ablauf oder Widerruf gültig.",
     "index": "Indexierung durch Suchmaschinen",
     "indexHint": "Gilt, solange die Seite sichtbar ist und öffentliche Inhalte hat.",
-    "frameworks": "Regelwerke anzeigen",
+    "frameworks": "Regelwerke und ihren Status anzeigen",
     "sections": {
       "commitments": "Sicherheitszusagen anzeigen",
       "faqs": "Fragen und Antworten anzeigen",

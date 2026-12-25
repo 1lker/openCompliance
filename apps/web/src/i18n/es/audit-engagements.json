@@ -1086,7 +1086,7 @@
   "addDatedRoster": "Añadir lista con fecha",
   "hidePolicyVersionsAndRosters": "Ocultar versiones de políticas y listas",
   "browsePolicyVersionsAndRosters": "Explorar versiones de políticas y listas",
-  "policiesPickedAbovePinVersionsInForceForThese": "Fija una revisión concreta o una lista de acuses de recibo con fecha.",
+  "policiesPickedAbovePinVersionsInForceForThese": "De las políticas de arriba se comparte la versión vigente en estas fechas. Fije aquí una revisión concreta o una lista de acuses con fecha.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Versiones de políticas y listas de acuses de recibo congeladas",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Fije versiones concretas de políticas publicadas o listas de acuses de recibo con fecha para estas fechas.",
   "loadingPublishedPolicies": "Cargando políticas publicadas",

@@ -495,7 +495,7 @@
     "revoke": "Toegang voor {{name}} intrekken?",
     "revokeHint": "De link werkt meteen niet meer. Overeenkomst en downloads blijven geregistreerd.",
     "erase": "Contactgegevens van {{name}} wissen?",
-    "eraseHint": "Verwijdert definitief naam, e-mailadres, doel, je weigeringsnotitie en de ondertekende overeenkomst. De toegang eindigt en wachtende verzoeken worden geweigerd. Organisatie, documenten, versie van de overeenkomst en datum van akkoord blijven bewaard.",
+    "eraseHint": "Verwijdert definitief naam, e-mailadres, doel, je weigeringsnotitie en de ondertekende overeenkomst uit alle verzoeken van dit adres. De toegang eindigt en wachtende verzoeken worden geweigerd. Organisatie, documenten, versie van de overeenkomst en datum van akkoord blijven bewaard.",
     "remove": "Deze vraag verwijderen?",
     "removeHint": "‘{{question}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Vraag verwijderen",
@@ -521,7 +521,7 @@
     "hidden": "Als je het Trust Center verbergt, blijven privélinks werken tot ze verlopen of worden ingetrokken.",
     "index": "Indexering door zoekmachines",
     "indexHint": "Geldt zolang de pagina zichtbaar is en openbare inhoud heeft.",
-    "frameworks": "Normenkaders tonen",
+    "frameworks": "Normenkaders en hun status tonen",
     "sections": {
       "commitments": "Beveiligingstoezeggingen tonen",
       "faqs": "Vragen en antwoorden tonen",

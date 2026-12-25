@@ -1086,7 +1086,7 @@
   "addDatedRoster": "Aggiungi elenco datato",
   "hidePolicyVersionsAndRosters": "Nascondi versioni delle politiche ed elenchi",
   "browsePolicyVersionsAndRosters": "Sfoglia versioni delle politiche ed elenchi",
-  "policiesPickedAbovePinVersionsInForceForThese": "Fissa una revisione specifica o un elenco datato delle prese visione.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Delle politiche sopra si condivide la versione in vigore in queste date. Fissare qui una revisione specifica o un elenco datato.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Versioni delle politiche ed elenchi delle conferme di presa visione bloccati",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Fissare versioni specifiche delle politiche pubblicate o elenchi datati delle conferme di presa visione per queste date.",
   "loadingPublishedPolicies": "Caricamento politiche pubblicate",

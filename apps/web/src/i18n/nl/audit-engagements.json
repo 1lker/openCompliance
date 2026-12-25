@@ -1086,7 +1086,7 @@
   "addDatedRoster": "Gedateerde bevestigingslijst toevoegen",
   "hidePolicyVersionsAndRosters": "Beleidsversies en bevestigingslijsten verbergen",
   "browsePolicyVersionsAndRosters": "Beleidsversies en bevestigingslijsten bekijken",
-  "policiesPickedAbovePinVersionsInForceForThese": "Zet een specifieke versie of gedateerde bevestigingslijst vast.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Van het beleid hierboven wordt de versie gedeeld die op deze datums gold. Zet hier een specifieke versie of gedateerde lijst vast.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Bevroren beleidsversies en bevestigingslijsten",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Zet voor deze datums specifieke gepubliceerde beleidsversies of gedateerde bevestigingslijsten vast.",
   "loadingPublishedPolicies": "Gepubliceerde beleidsdocumenten laden",

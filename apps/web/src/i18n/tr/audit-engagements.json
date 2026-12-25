@@ -1093,7 +1093,7 @@
   "addDatedRoster": "Tarihli liste ekle",
   "hidePolicyVersionsAndRosters": "Politika sürümlerini ve listeleri gizle",
   "browsePolicyVersionsAndRosters": "Politika sürümlerine ve listelere göz at",
-  "policiesPickedAbovePinVersionsInForceForThese": "Belirli bir revizyonu veya tarihli bir okundu onayı listesini sabitler.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Yukarıdaki politikaların bu tarihlerde yürürlükte olan sürümü paylaşılır. Belirli bir revizyonu veya tarihli listeyi buradan sabitleyin.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Dondurulmuş politika sürümleri ve okundu onayı listeleri",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Bu tarihler için yayımlanmış belirli politika sürümlerini veya tarihli okundu onayı listelerini sabitleyin.",
   "loadingPublishedPolicies": "Yayımlanmış politikalar yükleniyor",

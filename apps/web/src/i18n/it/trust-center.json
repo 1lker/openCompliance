@@ -506,7 +506,7 @@
     "revoke": "Revocare l’accesso a {{name}}?",
     "revokeHint": "Il link smette subito di funzionare. Accordo e download restano registrati.",
     "erase": "Cancellare i dati di contatto di {{name}}?",
-    "eraseHint": "Rimuove definitivamente nome, email, motivo, nota di rifiuto e accordo firmato. L’accesso termina e le richieste in attesa vengono rifiutate. Restano l’organizzazione, i documenti, la versione dell’accordo e la data di accettazione.",
+    "eraseHint": "Rimuove definitivamente nome, email, motivo, nota di rifiuto e accordo firmato da tutte le richieste di questo indirizzo. L’accesso termina e le richieste in attesa vengono rifiutate. Restano l’organizzazione, i documenti, la versione dell’accordo e la data di accettazione.",
     "remove": "Rimuovere questa domanda?",
     "removeHint": "«{{question}}» verrà rimossa dalla pagina pubblica.",
     "removeAction": "Rimuovi domanda",
@@ -532,7 +532,7 @@
     "hidden": "Se nascosto, i link privati restano validi fino alla scadenza o alla revoca.",
     "index": "Indicizzazione nei motori di ricerca",
     "indexHint": "Vale finché la pagina è visibile e ha contenuti pubblici.",
-    "frameworks": "Mostra framework",
+    "frameworks": "Mostra framework e relativo stato",
     "sections": {
       "commitments": "Mostra impegni di sicurezza",
       "faqs": "Mostra domande e risposte",

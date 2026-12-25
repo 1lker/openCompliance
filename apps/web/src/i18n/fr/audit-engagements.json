@@ -1086,7 +1086,7 @@
   "addDatedRoster": "Ajouter une liste datée",
   "hidePolicyVersionsAndRosters": "Masquer les versions et les listes de politiques",
   "browsePolicyVersionsAndRosters": "Parcourir les versions et les listes de politiques",
-  "policiesPickedAbovePinVersionsInForceForThese": "Épingle une révision précise ou une liste datée d’accusés de lecture.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Les politiques ci-dessus sont partagées dans la version en vigueur à ces dates. Épinglez ici une révision précise ou une liste datée.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Versions de politiques et listes d’accusés de lecture figées",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Épingler les versions de politique publiées ou les listes d’accusés de lecture datées pour ces dates.",
   "loadingPublishedPolicies": "Chargement des politiques publiées",
