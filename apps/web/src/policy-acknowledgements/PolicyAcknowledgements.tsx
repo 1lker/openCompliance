@@ -244,6 +244,7 @@ export default function PolicyAcknowledgements({
   onAssign,
   onStatusChange,
   refreshKey = 0,
+  onChanged,
   preferredRoundId,
   onPreferredRoundApplied,
   onScopeError,
@@ -258,6 +259,8 @@ export default function PolicyAcknowledgements({
   onAssign?: (event: { currentTarget: HTMLElement }) => void;
   onStatusChange?: (status: PolicyRecipientState | undefined) => void;
   refreshKey?: number;
+  /** Called after a round, a recipient or an exclusion changed here. */
+  onChanged?: () => void;
   preferredRoundId?: string;
   onPreferredRoundApplied?: () => void;
   onScopeError: (failure: unknown) => void;
@@ -344,6 +347,8 @@ export default function PolicyAcknowledgements({
   onPreferredRoundAppliedRef.current = onPreferredRoundApplied;
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
 
   const bindRowMenuRef = useCallback(
     (recipientId: string) => (button: HTMLButtonElement | null) => {
@@ -464,6 +469,12 @@ export default function PolicyAcknowledgements({
       },
     );
   }, [access, policy.id, preferredRoundId]);
+
+  /** Read the rounds again after a change made here, and tell the page, which shows the same counts elsewhere. */
+  const reloadAfterChange = useCallback(() => {
+    loadOverview();
+    onChangedRef.current?.();
+  }, [loadOverview]);
 
   useEffect(() => {
     loadOverview();
@@ -1035,7 +1046,7 @@ export default function PolicyAcknowledgements({
         historyCursors: [null],
         detail: created,
       });
-      loadOverview();
+      reloadAfterChange();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       setRenewalBusy(false);
@@ -1097,7 +1108,7 @@ export default function PolicyAcknowledgements({
       setExcludeTarget(null);
       setExcludeReason("");
       toast.done(t("ack.excludedPolicy", { name }));
-      loadOverview();
+      reloadAfterChange();
       if (activeRound) loadRound(activeRound.id);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -1166,7 +1177,7 @@ export default function PolicyAcknowledgements({
         value: formatInlineCount(addPersonIds.length),
         round: formatInlineCount(activeRound.roundNumber),
       }));
-      loadOverview();
+      reloadAfterChange();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       setAddBusy(false);
@@ -1962,7 +1973,7 @@ export default function PolicyAcknowledgements({
                 onClose={() => setReassignTarget(null)}
                 onSaved={(updated) => {
                   applyRoundMutationDetail(updated);
-                  loadOverview();
+                  reloadAfterChange();
                 }}
                 onScopeError={onScopeError}
               />

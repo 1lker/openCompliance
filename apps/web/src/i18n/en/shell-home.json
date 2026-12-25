@@ -786,7 +786,8 @@
     "commentReply": "Reply to a comment",
     "requestedTaskFinished": "Requested task finished",
     "returnedForChanges": "Sent back for changes",
-    "retestReady": "Ready for a retest"
+    "retestReady": "Ready for a retest",
+    "oneAttempt": "1 attempt, no retry"
   },
   "inbox": {
     "accessEnded": "You no longer have access to this record",

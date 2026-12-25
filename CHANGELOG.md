@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
+  once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
+  team's note, and one notification attempt no longer promises a retry.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
   approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last

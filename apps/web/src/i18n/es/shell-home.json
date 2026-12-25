@@ -806,7 +806,8 @@
     "commentReply": "Respuesta a un comentario",
     "requestedTaskFinished": "Tarea solicitada terminada",
     "returnedForChanges": "Devuelto para cambios",
-    "retestReady": "Listo para una nueva prueba"
+    "retestReady": "Listo para una nueva prueba",
+    "oneAttempt": "1 intento, sin reintentos"
   },
   "inbox": {
     "accessEnded": "Ya no tiene acceso a este registro",

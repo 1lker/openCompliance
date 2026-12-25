@@ -786,7 +786,8 @@
     "commentReply": "Reactie op een opmerking",
     "requestedTaskFinished": "Gevraagde taak afgerond",
     "returnedForChanges": "Teruggestuurd voor wijzigingen",
-    "retestReady": "Klaar voor een hertest"
+    "retestReady": "Klaar voor een hertest",
+    "oneAttempt": "1 poging, geen nieuwe poging"
   },
   "inbox": {
     "accessEnded": "Je hebt geen toegang meer tot dit record",

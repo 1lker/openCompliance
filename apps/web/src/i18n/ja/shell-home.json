@@ -786,7 +786,8 @@
     "commentReply": "コメントへの返信",
     "requestedTaskFinished": "依頼したタスクの完了",
     "returnedForChanges": "修正のため差し戻し",
-    "retestReady": "再テスト可能"
+    "retestReady": "再テスト可能",
+    "oneAttempt": "1回のみ試行、再試行なし"
   },
   "inbox": {
     "accessEnded": "このレコードへのアクセス権がなくなりました",

@@ -77,7 +77,8 @@
     "columnDocuments": "Documentos",
     "columnActions": "Acciones",
     "columnAccess": "Acceso",
-    "unconfirmed": "Dirección sin confirmar"
+    "unconfirmed": "Dirección sin confirmar",
+    "declineNote": "Nota del equipo: {{note}}"
   },
   "access": {
     "daysError": "Introduzca un número entero de días entre 1 y {{max}}.",
