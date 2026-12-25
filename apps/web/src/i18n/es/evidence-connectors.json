@@ -1071,8 +1071,6 @@
     "permissionsItNeeds": "Permisos necesarios",
     "adminConnect": "Un administrador lo conecta aquí. Sus claves se cifran en el servidor y no se vuelven a mostrar.",
     "setItUpOnTheServerInstead": "Configurar en el servidor",
-    "degradedRateLimitedOrPartial": "Funcionamiento limitado por exceso de solicitudes o lectura parcial",
-    "failingAccessRefusedOrUnreachable": "Fallo por acceso denegado o fuente inaccesible",
     "noRepositorySelected": "Ningún repositorio seleccionado",
     "validatedOnly": "Solo validación de {{repositories}}",
     "collectedValidatedOnly": "Recopilación de {{repository}}, solo validación de {{others}}",
@@ -1275,6 +1273,8 @@
     "fixSentBack": "Corrección devuelta",
     "taskClosedByDecision": "Tarea cerrada por decisión",
     "nothingLeftToAssign": "Esto se corrigió o se cerró mientras usted elegía. Cierre este formulario para ver el estado actual.",
+    "takesNoTask": "Aquí no queda nada por asignar",
+    "takesNoTaskReason": "Puede que un resultado más reciente haya sustituido a este o que su corrección ya esté cerrada.",
     "openedMeanwhile": "Alguien abrió esta tarea mientras usted elegía. Al guardar, pasa a la persona que eligió.",
     "openedForSameOwner": "Alguien abrió esta tarea para la misma persona mientras usted elegía. No queda nada por guardar.",
     "theDueDateWasFixedWhenThe": "La fecha límite se fijó al registrar la tarea y no puede cambiarse.",
@@ -1634,6 +1634,14 @@
         "label": "Clave privada",
         "hint": "Archivo .pem que le proporcionó GitHub"
       },
+      "GITHUB_URL": {
+        "label": "Dirección de GitHub",
+        "hint": "Déjelo vacío para github.com; su GitHub Enterprise como https://github.example.com o https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Autoridad de certificación",
+        "hint": "Solo si la autoridad propia de su empresa firmó el certificado de su GitHub: el certificado PEM de esa autoridad"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Token de acceso",
         "hint": "Use solo read_api. Para un grupo o proyecto, vaya a Settings > Access tokens. Para un token personal, elija Legacy token en Generate token"
@@ -1704,7 +1712,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information y FileVault"
+        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information, FileVault y, de forma opcional, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Dirección de API de informes",
@@ -3950,6 +3958,7 @@
       "githubLimitedRequests": "GitHub limitó las solicitudes.",
       "githubNoLongerListsItSoItCannot": "GitHub ya no lo incluye en la lista y no se puede seleccionar.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub ya no incluye este repositorio en la lista y no se puede seleccionar. Vuelva a verificar los repositorios o márquelo como fuera del alcance.",
+      "repositoryNumberUsedOnAnotherGitHub": "Este repositorio tiene el mismo número que otro de un GitHub distinto sobre el que ya decidió, por lo que no se puede seleccionar.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub ya no incluye este repositorio en la lista. Hasta que vuelva a aparecer, solo puede marcarlo como fuera del alcance.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub se abrirá con los permisos ya indicados. Revíselos allí y cree la aplicación.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub limitó la frecuencia de solicitudes. Inténtelo más tarde.",
@@ -6557,6 +6566,8 @@
     "refusedCredential": "{{setting}} no contiene una credencial válida",
     "refusedMissing": "{{setting}} falta o no es válido",
     "refusedValue": "{{setting}} no es válido ({{detail}})",
+    "refusedOtherGithub": "{{setting}} es otro GitHub, distinto del que se usó con este ID de instalación. Introduzca el ID de instalación que la App tiene en este GitHub",
+    "refusedSecondGithubEnterprise": "{{setting}} es un segundo GitHub Enterprise. Este espacio de trabajo ya tiene resultados de otro y solo puede usar ese y github.com",
     "slackLeaversManyRosters": "No se pudieron evaluar las cuentas de Slack de las personas que se fueron en Slack {{team}}: varias fuentes de RR. HH. tienen listas de personas ({{sources}}). Desconecta las que ya no uses y vuelve a ejecutar la prueba.",
     "refusedOneOf": "Configura exactamente uno de estos ajustes: {{first}} o {{second}}",
     "refusedEitherFile": "{{first}} o {{second}} debe indicar el archivo de credenciales"

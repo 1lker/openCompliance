@@ -144,6 +144,7 @@ fn fixture_capture(
     (
         NonZeroU64::new(7).unwrap(),
         crate::github_transport::Capture {
+            server: None,
             repository_id: Some(repository_id),
             review_failure,
             dismissal_failure: None,

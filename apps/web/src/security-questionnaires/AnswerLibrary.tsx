@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -125,13 +126,13 @@ export default function AnswerLibrary({
   return (
     <ContentStack>
       {records.page && answers.length === 0 ? (
-        <EmptyState
-          headingLevel={2}
-          title={q ? t("questionnaires.noMatches") : t("questionnaires.emptyLibrary")}
-          description={q
-            ? t("questionnaires.tryOtherWords")
-            : t("questionnaires.emptyLibraryHint")}
-        />
+        q ? (
+          <OcEmptyState variant="no-results" headingLevel={2} hint={t("questionnaires.tryOtherWords")}>
+            {t("questionnaires.noMatches")}
+          </OcEmptyState>
+        ) : (
+          <EmptyState headingLevel={2} title={t("questionnaires.emptyLibrary")} description={t("questionnaires.emptyLibraryHint")} />
+        )
       ) : answers.length > 0 ? (
         <RegisterTable
           kind="records"

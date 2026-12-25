@@ -45,6 +45,7 @@ import {
   type TrustCenterOverview,
   type AccessLinkEmail,
   type UnprovenStatus,
+  TRUST_CENTER_TITLE_MAX_CHARS,
 } from "../types";
 import { WithdrawDocumentDialog } from "./WithdrawDocumentDialog";
 import AccessLinkDialog from "./AccessLinkDialog";
@@ -54,10 +55,11 @@ import EditAccessSettingsDialog, { type EditAccessSettingsInput } from "./EditAc
 import EditContactDialog, { type EditContactInput } from "./EditContactDialog";
 import EditCustomDomainDialog from "./EditCustomDomainDialog";
 import { CommitmentsRegion } from "./CommitmentsRegion";
+import { PREVIEW_LINES } from "./constants";
 import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
-import ReadyToPublishSection, { type ReadyStep } from "./ReadyToPublishSection";
+import ReadyToPublishSection, { STARTING_HEADING, type ReadyStep } from "./ReadyToPublishSection";
 import type { AccessRequestAction } from "../transport";
 import { isDecisionFailure, useAccessRequests } from "./useAccessRequests";
 import EditPublishedDocumentDialog, {
@@ -73,6 +75,7 @@ import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
+import PoliciesPage from "./PoliciesPage";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
@@ -249,6 +252,7 @@ export default function TrustCenterView({
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
   const [editingSettings, setEditingSettings] = useState(false);
+  const [suggestedTitle, setSuggestedTitle] = useState<string>();
   const [settingsError, setSettingsError] = useState("");
   const [editDocTask, setEditDocTask] = useState<EditDocumentTask>();
   const [editDocError, setEditDocError] = useState("");
@@ -285,9 +289,10 @@ export default function TrustCenterView({
     setPublishing(true);
   }
 
-  function openSettings() {
+  function openSettings(title?: string) {
     toast.clearFailures();
     setSettingsError("");
+    setSuggestedTitle(title);
     editSettingsRef.current = document.getElementById(EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID);
     setEditingSettings(true);
   }
@@ -620,6 +625,9 @@ export default function TrustCenterView({
     toast.clearFailures();
     if (step === "document") {
       onNavigateSearch(trustCenterSearch({ section: "documents" }));
+    } else if (step === "heading") {
+      const suggested = access.workspaceName ? `${access.workspaceName} ${STARTING_HEADING}` : undefined;
+      openSettings(suggested && [...suggested].length <= TRUST_CENTER_TITLE_MAX_CHARS ? suggested : undefined);
     } else if (step === "summary") {
       openSettings();
     } else {
@@ -787,6 +795,10 @@ export default function TrustCenterView({
     />
   ) : undefined;
 
+  if (route.section === "policies") {
+    return <PoliciesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;
+  }
+
   if (route.section === "updates") {
     return <UpdatesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;
   }
@@ -798,6 +810,7 @@ export default function TrustCenterView({
       primaryAction={route.section === "documents" && overview.documentStorageAvailable ? (
         <Button
           id={PUBLISH_DOCUMENT_BUTTON_ID}
+          data-create-action="true"
           label={tc("publish.action")}
           variant="primary"
           onClick={openPublish}
@@ -918,6 +931,7 @@ export default function TrustCenterView({
             {(opened) => (
               <EditTrustCenterSettingsDialog
                 overview={opened}
+                suggestedTitle={suggestedTitle}
                 busy={vm.isUpdatingSettings}
                 error={settingsError}
                 returnFocusFallbackRef={editSettingsRef}
@@ -1405,7 +1419,7 @@ export default function TrustCenterView({
                 label={tc("edit")}
                 variant="secondary"
                 isDisabled={vm.isUpdatingSettings}
-                onClick={openSettings}
+                onClick={() => openSettings()}
               />
             )}
           >
@@ -1590,7 +1604,7 @@ export default function TrustCenterView({
                   <ListRow
                     key={`${index}:${faq.question}`}
                     title={<bdi>{faq.question}</bdi>}
-                    body={<Text color="secondary" maxLines={1}><bdi>{faq.answer}</bdi></Text>}
+                    body={<Text color="secondary" maxLines={PREVIEW_LINES}><bdi>{faq.answer}</bdi></Text>}
                     onActivate={() => { setFaqsError(""); setEditingFaq({ item: faq, at: index }); }}
                     activateLabel={tc("faq.editQuestion", { question: faq.question })}
                     menu={(

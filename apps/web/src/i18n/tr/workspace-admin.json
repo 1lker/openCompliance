@@ -244,6 +244,13 @@
     "settings": "bildirim ayarlarından"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} öğe çözülemedi.",
+    "openUnresolved_other": "{{number}} öğe çözülemedi.",
+    "openMigrated_one": "{{number}} kayıt aktarıldı.",
+    "openMigrated_other": "{{number}} kayıt aktarıldı.",
+    "openNone": "Çözülemeyen öğe kalmadı.",
+    "openNoRecords": "Hiçbir kayıt aktarılmadı.",
+    "barMigrated": "Aktarılan",
     "upload": "Dışa aktarılan dosyayı yükle",
     "previewFindings": "Bulguları önizle",
     "report": "İçe aktarma raporu",
@@ -1717,7 +1724,6 @@
       "devices": "Cihazlarınız",
       "unnamed": "Adsız cihaz",
       "encrypted": "Şifreli",
-      "notEncrypted": "Şifrelenmemiş",
       "notReported": "Bildirilmedi",
       "completed": "{{done}} / {{total}}",
       "incomplete": "{{source}} · Son eşitleme tamamlanmadı"
@@ -1744,7 +1750,7 @@
       "risk_acceptance_decision": "Risk kabulü",
       "risk_acceptance_review": "Risk kabulü incelemesi",
       "risk_review": "Risk incelemesi",
-      "risk_owner_acceptance": "Artık riskin kabulü",
+      "risk_owner_acceptance": "Risk sorumlusu onayı",
       "management_review": "Yönetimin gözden geçirmesi",
       "internal_audit": "İç denetim",
       "corrective_action": "Düzeltici faaliyet",

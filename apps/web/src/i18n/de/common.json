@@ -74,6 +74,9 @@
     "noChecksHint": "Erfasste Prüfergebnisse werden hier angezeigt."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Offen"
+    },
     "record": {
       "in_review": "In Überprüfung",
       "in_force": "In Kraft",
@@ -119,6 +122,12 @@
     "trust_center_document": {
       "published": "Veröffentlicht",
       "withdrawn": "Zurückgezogen"
+    },
+    "trust_center_policy": {
+      "not_public": "Nicht veröffentlicht",
+      "public": "Veröffentlicht",
+      "waiting_for_revision": "Aktualisierung ausstehend",
+      "not_in_force": "Nicht mehr in Kraft"
     },
     "trust_center_domain": {
       "unverified": "Nicht bestätigt",

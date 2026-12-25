@@ -6,7 +6,7 @@ Agree with the reviewer on a question, such as whether production changes receiv
 
 ## Create the engagement
 
-1. Open **Audits**, stay on the **Audit engagements** tab and choose **New engagement**. Give it a title that identifies the review.
+1. Open **Audits**, stay on the **Audit engagements** tab and choose **New engagement**. Give it a title that identifies the review. For a repeat audit, choose last year's under **Start from an earlier audit**, or **Start next audit from this one** in its menu: scope, team and requests are filled in for you to change, while evidence, answers, approvals and sign-offs stay with the earlier audit.
 2. Set the audit period or as-of date. Set **Access starts** and **Access ends** separately. For a January review conducted in February, the evidence period is in January and reviewer access belongs in February.
 3. Choose the lead reviewer and export restrictions. Include connector check receipts for the change review.
 4. Choose **Continue** and select the evidence. Resolve any refused selections before choosing **Create engagement**.
@@ -14,6 +14,8 @@ Agree with the reviewer on a question, such as whether production changes receiv
 ## Release and follow up
 
 Inspect the pinned records, team and dates before choosing **Release to audit team**. The reviewer can examine the selected evidence during the access window, record a disposition and request follow-up. Answer with supporting records and let the reviewer decide whether the response resolves the question.
+
+To prepare before the audit team sends its own requests, open **Requests** on the engagement and add from a starter list. There is one for a SOC 2 examination and one for an ISO 27001 certification audit, both written by this project. Each request shows how ready the linked evidence is.
 
 **Home** shows the next audit with its days left and the requests waiting on you. To plan the year's audits by framework, scope and dates, use the **Programme** tab in **Audits**.
 

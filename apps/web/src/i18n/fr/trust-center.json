@@ -68,7 +68,11 @@
     "erase": "Effacer les coordonnées",
     "erased": "Coordonnées effacées",
     "refreshFailed": "Impossible d’actualiser les demandes d’accès",
-    "titleWithdrawn": "{{title}} (retiré)"
+    "titleWithdrawn": "{{title}} (retiré)",
+    "columnRequester": "Demandeur",
+    "columnDocuments": "Documents",
+    "columnActions": "Actions",
+    "columnAccess": "Accès"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
@@ -378,8 +382,56 @@
     "show": "Tout afficher",
     "list": "Documents du Trust Center"
   },
+  "policies": {
+    "search": "Rechercher des politiques",
+    "loading": "Chargement des politiques",
+    "loadFailed": "Impossible de charger les politiques",
+    "refreshFailed": "Impossible d’actualiser les politiques",
+    "empty": "Aucune politique en vigueur",
+    "emptyHint": "Dès qu’une politique est approuvée et en vigueur, vous pouvez la publier ici.",
+    "open": "Ouvrir Politiques",
+    "revision": "Révision",
+    "effective": "En vigueur à partir du",
+    "updates": "Nouvelles révisions",
+    "automatic": "Automatiques",
+    "manual": "À la main",
+    "updatesAutomatic": "Nouvelles révisions publiées automatiquement",
+    "updatesManual": "Quitte la page dès qu’une nouvelle révision entre en vigueur",
+    "publish": "Publier",
+    "edit": "Modifier la publication",
+    "view": "Voir la politique",
+    "withdraw": "Retirer la politique",
+    "publishTitle": "Publier {{title}}",
+    "editTitle": "Modifier la publication de {{title}}",
+    "publishHint": "Toute personne disposant du lien du Trust Center peut lire et télécharger la révision {{value}}. Le fichier n’indique ni le responsable ni les approbateurs de la politique. Les abonnés ne reçoivent pas d’e-mail à ce sujet.",
+    "question": "Quand une nouvelle révision entre en vigueur",
+    "questionAutomatic": "La publier automatiquement",
+    "automaticHint": "Les visiteurs voient le nouveau texte le jour même. Aucune autre confirmation n’est demandée.",
+    "questionManual": "Retirer la politique de la page",
+    "manualHint": "Elle réapparaît dès que quelqu’un publie la nouvelle révision.",
+    "choose": "Choisissez ce qui se passe quand une nouvelle révision entre en vigueur.",
+    "publishAction": "Publier la politique",
+    "withdrawHint": "Les visiteurs perdent immédiatement l’accès à cette politique. Rien ne change dans Politiques.",
+    "published": "Politique publiée",
+    "saved": "Publication enregistrée",
+    "withdrawn": "Politique retirée",
+    "changed": "Cette politique a changé après son ouverture. Rien n’a été enregistré. Vérifiez-la, puis réessayez.",
+    "gone": "Cette politique n’a plus de révision en vigueur. Rien n’a été publié.",
+    "publishFailed": "Impossible de publier la politique. Réessayez.",
+    "withdrawFailed": "Impossible de retirer la politique. Réessayez.",
+    "hiddenHint": "Les visiteurs verront les politiques publiées dès que le Trust Center sera visible.",
+    "policy": "Politique",
+    "updatesWaiting": "La révision {{value}} attend d’être publiée",
+    "scheduledHint": "La révision {{value}} est déjà approuvée et deviendra publique le {{date}}.",
+    "count_one": "{{value}} politique",
+    "count_other": "{{value}} politiques",
+    "count_many": "{{value}} politiques",
+    "status": "Statut"
+  },
   "ready": {
     "publish": "Publier le Trust Center",
+    "heading": "Un en-tête qui nomme votre entreprise",
+    "editHeading": "Modifier l’en-tête",
     "summary": "Un résumé sous l’en-tête",
     "addSummary": "Ajouter un résumé",
     "document": "Un document publié",
@@ -495,6 +547,7 @@
   "tabs": {
     "overview": "Vue d’ensemble",
     "documents": "Documents",
+    "policies": "Politiques",
     "branding": "Identité visuelle et domaine",
     "updates": "Actualités"
   },
@@ -578,6 +631,9 @@
     "onRequest": "<title/>, partagé sur demande",
     "vendors": "Fournisseurs traitant des données pour le compte de cette organisation.",
     "updated": "Dernière mise à jour",
+    "policies": "Politiques",
+    "revision": "Révision {{value}}",
+    "effective": "En vigueur à partir du",
     "name": "Saisissez votre nom.",
     "emailHint": "Saisissez votre adresse e-mail professionnelle, par exemple name@company.com.",
     "companyHint": "Saisissez le nom de votre entreprise ou organisation.",
@@ -591,12 +647,19 @@
     "email": "E-mail professionnel",
     "company": "Entreprise",
     "purpose": "Motif de votre demande",
-    "nda": "Vous devrez accepter un accord de confidentialité avant le téléchargement."
+    "nda": "Vous devrez accepter un accord de confidentialité avant le téléchargement.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
       "published": "Publié",
       "withdrawn": "Retiré"
+    },
+    "trust_center_policy": {
+      "not_public": "Non publiée",
+      "public": "Publiée",
+      "waiting_for_revision": "Mise à jour en attente",
+      "not_in_force": "Plus en vigueur"
     },
     "trust_center_domain": {
       "unverified": "Non vérifié",

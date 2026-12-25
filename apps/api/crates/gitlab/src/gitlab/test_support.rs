@@ -302,10 +302,11 @@ fn validate_gitlab_query(path: &str, query: Option<&str>) -> Result<(), &'static
         {
             return Err("merge_requests listing must pass updated_after");
         }
-        if params.get("order_by").map(String::as_str) != Some("updated_at")
+        // In the order of the last update, a comment made meanwhile moves an unread one away.
+        if params.get("order_by").map(String::as_str) != Some("created_at")
             || params.get("sort").map(String::as_str) != Some("asc")
         {
-            return Err("merge_requests listing must pass order_by=updated_at&sort=asc");
+            return Err("merge_requests listing must pass order_by=created_at&sort=asc");
         }
         return check_pagination(&params);
     }

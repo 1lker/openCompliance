@@ -343,6 +343,7 @@ fn passing_provider_inputs() -> Inputs {
         bitlocker_volumes: vec![bitlocker_volume(SYS_WIN_ID, Some("C:"), Some(1), Some(1))],
         bitlocker_error: None,
         disk_encryption_settings,
+        protections: Vec::new(),
     }
 }
 
@@ -610,6 +611,24 @@ async fn fake_jumpcloud_validates_method_insights_body_split_origins_and_429_rec
         .await
         .unwrap();
     assert_eq!(org_header_on_provider.status(), StatusCode::FORBIDDEN);
+
+    // 3. A user deleted while the pages are read lowers the total and moves another one, never
+    //    read, onto the first page.
+    let users: Vec<_> = (0..MAX_PAGE_LIMIT)
+        .map(|n| json!({ "_id": format!("usr-{n}") }))
+        .collect();
+    for (skip, results, total) in [
+        (0, users, MAX_PAGE_LIMIT + 1),
+        (MAX_PAGE_LIMIT, vec![], MAX_PAGE_LIMIT),
+    ] {
+        fake.set(
+            &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={skip}&sort=_id"),
+            Reply::ok(json!({ "totalCount": total, "results": results })),
+        );
+    }
+    let listing = client.list_system_users(&key, Some(ORG_ID), deadline).await;
+    assert_eq!(listing.items.len(), MAX_PAGE_LIMIT);
+    assert_eq!(listing.error, Some(SourceError::PaginationGap));
 }
 
 // ============================================================================
@@ -897,6 +916,36 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
         "JumpCloud collector must NEVER request /fdekey recovery keys: {:?}",
         fake.hits()
     );
+    // The register shows the firewall and antivirus System Insights states, and nothing it does not:
+    // no antivirus on a Mac, no verdict where Windows does not watch it, never a screen lock.
+    let postures = rules::device_postures(&observed.inputs);
+    let stated = |id: &str| {
+        let device = postures
+            .iter()
+            .find(|posture| posture.device_id == id)
+            .unwrap();
+        (device.screen_lock, device.firewall, device.antivirus)
+    };
+    assert_eq!(stated(SYS_MAC_ID), (None, Some(false), None));
+    // Two rows of one computer disagree: the stricter one decides.
+    assert_eq!(stated(SYS_WIN_ID), (None, Some(false), None));
+    assert_eq!(stated(SYS_LINUX_ID), (None, None, None));
+    let mut collected_long_ago = observed.inputs.clone();
+    for row in &mut collected_long_ago.protections {
+        row.collection_time = Some("2020-01-01T00:00:00Z".to_owned());
+    }
+    assert!(
+        rules::device_postures(&collected_long_ago)
+            .iter()
+            .all(|device| device.firewall.is_none())
+    );
+    assert!(
+        rules::device_postures(&collected_long_ago)
+            .iter()
+            .any(|device| device.device_id == SYS_WIN_ID
+                && device.outdated == [crate::device_roster::Setting::Firewall])
+    );
+
     let receipt = Receipt::new(WORKSPACE, observed.inputs.clone());
     assert_eq!(
         receipt.assessment.outcomes(),

@@ -16,7 +16,7 @@ A Jamf Pro administrator performs these steps once in the Jamf Pro console:
 
 | Privilege | Why the connector needs it |
 | --- | --- |
-| `Read Computers` | Reads managed Mac inventory via `GET /api/v4/computers-inventory` (`GENERAL`, `DISK_ENCRYPTION`, `USER_AND_LOCATION`, `HARDWARE`, `GROUP_MEMBERSHIPS`, `APPLICATIONS` sections) to check boot-volume FileVault encryption state (`partitionFileVault2State`), inventory report freshness (`general.reportDate`), computer group exclusions, assigned user email, serial number, and installed anti-malware or EDR applications. Never calls FileVault recovery-key endpoints. |
+| `Read Computers` | Reads managed Mac inventory via `GET /api/v4/computers-inventory` (`GENERAL`, `DISK_ENCRYPTION`, `USER_AND_LOCATION`, `HARDWARE`, `GROUP_MEMBERSHIPS`, `APPLICATIONS`, `SECURITY` sections) to check boot-volume FileVault encryption state (`partitionFileVault2State`), inventory report freshness (`general.reportDate`), computer group exclusions, assigned user email, serial number, installed anti-malware or EDR applications, and whether the application firewall is on (`firewallEnabled`), shown in **People > Devices**. Jamf Pro has no value for a firewall it did not collect, so "off" counts only when `sipStatus` or `gatekeeperStatus` of the same Mac was collected. Never calls FileVault recovery-key endpoints. |
 
 3. Go to **API Clients** and create a new API client bound only to that API role.
 4. Set the **Access Token Lifetime** in seconds on the API Client (for example `1200` seconds for 20 minutes; Jamf Pro sets no universal default for OAuth2 API Clients, and the connector exchanges client credentials at `POST /api/v1/oauth/token`, honours `expires_in`, and refreshes automatically once if a token expires mid-run).
@@ -35,7 +35,7 @@ If the API role lacks `Read Computers`, Jamf Pro returns HTTP `403`, the run rec
 
 ## Connect the server
 
-Put only the Jamf Pro client secret in a server-side file readable by the app container (UID `10001`), mounted read-only outside the checkout. The secret is read from the file at the start of each run, so rotating the file needs no restart. Neither the client secret nor any issued bearer token is stored in PostgreSQL, returned in API responses, logged, or written into receipts.
+Put only the Jamf Pro client secret in a server-side file readable by the app container (UID `10001`), mounted read-only outside the checkout. The secret is read from the file at the start of each run, so rotating the file needs no restart. Neither the client secret nor any issued bearer token is stored in PostgreSQL, returned in API responses, logged, or written into receipts. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 | Setting | Value |
 | --- | --- |
@@ -59,7 +59,7 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
 
 ### Schedule and disconnect
 
-- No scheduled collection runs until an operator enables the schedule (`POST /api/connectors/jamf-pro/schedule`, interval 1 to 168 hours). Following Jamf Pro's scalability guidance, a full inventory sync is typically scheduled no more than once every 24 hours unless fresher data is needed.
+- Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables the schedule (`POST /api/connectors/jamf-pro/schedule`, interval 1 to 168 hours). Following Jamf Pro's scalability guidance, a full inventory sync is typically scheduled no more than once every 24 hours unless fresher data is needed.
 - **Run now** (`POST /api/connectors/jamf-pro/runs`) runs both checks on demand.
 - The connector reads computer inventory sequentially (1 active connection, within Jamf's advised maximum of 5 concurrent connections), paging 100 computers per request sorted by `id:asc`, spacing consecutive pages by measured response time, and backing off on HTTP `429`.
 - Disconnecting Jamf Pro in the connector inventory (`POST /api/connectors/inventory/jamf_pro/disconnect`) immediately stops manual runs, scheduled runs, and schedule activation until reconnected.

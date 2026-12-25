@@ -32,27 +32,27 @@ export function isEnteredForApprover({ fields, approver, recordedBy }: Version):
   return fields.status === "approved" && !fields.singleOperator && approver !== null && approver !== undefined && approver.id !== recordedBy.id;
 }
 
-function standing({ fields, approver, awaitingApproval }: Version): { strong: string; next: (string | null)[] } {
+function standing({ fields, approver, awaitingApproval, legacy }: Version): { strong: string; next: (string | null)[] } {
   if (awaitingApproval && approver) {
     return {
       strong: translate("assessment.opening.waits", { name: personName(approver) }),
       next: [translate("assessment.opening.proposed")],
     };
   }
+  const key = fields.outcome ? DECISION_KEYS[fields.outcome] : undefined;
   switch (fields.status) {
-    case "approved": {
-      const key = fields.outcome ? DECISION_KEYS[fields.outcome] : undefined;
+    case "approved":
       return {
         strong: translate(key ?? "assessment.opening.approvedPlain"),
         next: [key ? null : translate("assessment.opening.noDecision")],
       };
-    }
     case "draft":
     case "in_review":
     case "needs_update":
       return {
         strong: translate(`assessment.opening.${fields.status}`),
-        next: [translate(fields.outcome ? "assessment.opening.proposed" : "assessment.opening.noDecision")],
+        // A record from before the full form was decided when it was entered, also where it needs an update since.
+        next: [translate((legacy && key) || (fields.outcome ? "assessment.opening.proposed" : "assessment.opening.noDecision"))],
       };
   }
 }

@@ -717,6 +717,16 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Private key",
                 "The .pem file GitHub gave you"
             ),
+            optional(
+                "OPEN_COMPLIANCE_GITHUB_URL",
+                "GitHub address",
+                "Leave empty for github.com; your GitHub Enterprise such as https://github.example.com or https://example.ghe.com"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_GITHUB_CA_FILE",
+                "Certificate authority",
+                "Only when your GitHub's certificate comes from your company's own authority: its PEM certificate"
+            ),
         ]
     ),
     connection!(
@@ -852,7 +862,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
                 "API token",
-                "From Settings > Access > API Token, with only Device information and FileVault read permissions"
+                "From Settings > Access > API Token, with only Device information, FileVault and, optionally, Application firewall read permissions"
             ),
         ]
     ),

@@ -26,6 +26,8 @@ export type Statement = OptionalPeople<
   "createdBy"
 >;
 export type StatementEntry = Detail["get"]["responses"][200]["content"]["application/json"]["entries"][number];
+/** How the statement's controls stood when it was recorded, counted over every page of them. */
+export type StatementStanding = Detail["get"]["responses"][200]["content"]["application/json"]["standing"];
 export type StatementInput = Pick<Create, "title" | "entries" | "applicabilityChanges">;
 type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
 export type DraftEntry = {
@@ -90,6 +92,18 @@ export function decodeStatement(value: unknown): Statement {
   }
   if (!people) throw new ControlScopeError();
   return { ...people, id, title, createdAt, createdByMemberId, entryCount };
+}
+
+/** The standing counts every control of the statement once; anything else is not this statement's. */
+function decodeStanding(value: unknown, entryCount: number): StatementStanding {
+  const { excluded, implemented, inProgress, notImplemented, notRecorded } = record(value);
+  const counts = [excluded, implemented, inProgress, notImplemented, notRecorded];
+  if (!counts.every((count) => Number.isSafeInteger(count) && Number(count) >= 0)
+    || counts.reduce<number>((sum, count) => sum + Number(count), 0) !== entryCount) throw new ControlScopeError();
+  return {
+    excluded: Number(excluded), implemented: Number(implemented), inProgress: Number(inProgress),
+    notImplemented: Number(notImplemented), notRecorded: Number(notRecorded),
+  };
 }
 
 function decodeCitations(value: unknown) {
@@ -202,6 +216,7 @@ export function listStatements(access: WorkspaceAccess, before: string | null, s
 
 export type StatementDetailPage = {
   statement: Statement;
+  standing: StatementStanding;
   items: Array<StatementEntry & { id: string }>;
   nextBefore: string | null;
 };
@@ -219,7 +234,7 @@ export async function readStatementDetailPage(
   if (statement.id !== statementId) throw new ControlScopeError();
   const reference = expected ?? statement;
   const page = decodeStatementControlPage(payload, reference, before, acceptedBefore);
-  return { statement, ...page };
+  return { statement, standing: decodeStanding(record(payload).standing, statement.entryCount), ...page };
 }
 
 export function decodeStatementControlPage(payload: unknown, selected: Statement, before: string | null, acceptedBefore: number) {

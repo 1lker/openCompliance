@@ -244,6 +244,13 @@
     "settings": "通知設定"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}}件の項目が未解決です。",
+    "openUnresolved_other": "{{number}}件の項目が未解決です。",
+    "openMigrated_one": "{{number}}件の記録を移行しました。",
+    "openMigrated_other": "{{number}}件の記録を移行しました。",
+    "openNone": "未解決の項目はありません。",
+    "openNoRecords": "移行した記録はありません。",
+    "barMigrated": "移行済み",
     "upload": "エクスポートをアップロード",
     "previewFindings": "指摘事項をプレビュー",
     "report": "インポートレポート",
@@ -1717,7 +1724,6 @@
       "devices": "自分のデバイス",
       "unnamed": "名前のないデバイス",
       "encrypted": "暗号化済み",
-      "notEncrypted": "未暗号化",
       "notReported": "未報告",
       "completed": "{{done}} / {{total}}",
       "incomplete": "{{source}} · 前回の同期が未完了"
@@ -1744,7 +1750,7 @@
       "risk_acceptance_decision": "リスク受容",
       "risk_acceptance_review": "リスク受容のレビュー",
       "risk_review": "リスクのレビュー",
-      "risk_owner_acceptance": "残留リスクの受容",
+      "risk_owner_acceptance": "リスク所有者の最終承認",
       "management_review": "マネジメントレビュー",
       "internal_audit": "内部監査",
       "corrective_action": "是正処置",

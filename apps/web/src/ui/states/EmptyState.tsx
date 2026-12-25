@@ -1,6 +1,7 @@
 import { i18n } from "../../i18n";
 import { Inbox, Lock, SearchX, type LucideIcon } from "lucide-react";
-import { isValidElement, type ReactNode } from "react";
+import { useAnnounce } from "@astryxdesign/core/hooks";
+import { isValidElement, useEffect, useRef, type ReactNode } from "react";
 import { useOffersCreateAction } from "../layout/PageSlot";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -51,6 +52,8 @@ export type EmptyStateProps = EmptyStateBase & (
     variant: "no-results";
     /** `No controls match.` or `No results` (the default). */
     children?: ReactNode;
+    /** An optional second, muted line: what to change to see records again. */
+    hint?: ReactNode;
   }
   | {
     /** A whole view or a place the reader may not see or add to. `PageFailure kind="denied"` still draws the call sites that have not moved here. */
@@ -63,11 +66,29 @@ export type EmptyStateProps = EmptyStateBase & (
 );
 
 /**
+ * Speaks the words of the element through Astryx's live region, which stays on the page: a region that arrives together
+ * with its words is often not read. It speaks when the words appear or change, not when the page itself opens with them.
+ */
+function useAnnounceText<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const spoken = useRef("");
+  const announce = useAnnounce({ hasReplace: true });
+  // No dependency list: the words are the caller's nodes, so they are read from the page after each render.
+  useEffect(() => {
+    const words = [...(ref.current?.children ?? [])].map((line) => line.textContent.trim()).filter(Boolean).join(" ");
+    if (words === spoken.current) return;
+    spoken.current = words;
+    if (document.readyState === "complete") announce(words);
+  });
+  return ref;
+}
+
+/**
  * The one empty state (DESIGN.md 4.5). On the page it is a blank slate: a solid hairline frame where the list would start,
  * a title, at most one muted sentence and at most one action, centred. Inside a region, peek or drawer it is the
  * same text start-aligned with no frame. No illustration and no paragraph about the product. The title is a heading
- * (`headingLevel`, h3 by default) inside a live `status` region, so a search that finds nothing is announced and the
- * state can be reached by heading. Astryx's `EmptyState` draws the same (`states.css`).
+ * (`headingLevel`, h3 by default), so the state can be reached by heading, and `useAnnounceText` speaks it, so a search
+ * that finds nothing is announced. Astryx's `EmptyState` draws the same (`states.css`).
  *
  * Show it only after loading finished and without an error: an empty answer is not a failed one (`PageFailure`), and a
  * region the reader cannot act on while empty is hidden by its caller instead of drawn empty.
@@ -79,8 +100,9 @@ export function EmptyState(props: EmptyStateProps) {
     : props.variant === "no-permission"
       ? props.children ?? t("states.ask", { admin: props.grantedBy ?? t("states.anAdministratorOfThisWorkspace") })
       : props.children;
-  const hint = props.variant === "first-use" ? props.hint : undefined;
+  const hint = props.variant === "no-permission" ? undefined : props.hint;
   const Sign = SIGNS[variant];
+  const textRef = useAnnounceText<HTMLDivElement>();
   const hasAction = action !== undefined && action !== null && action !== false;
   useOffersCreateAction(variant === "first-use"
     && isValidElement<{ "data-create-action"?: string }>(action) && action.props["data-create-action"] === "true");
@@ -88,7 +110,7 @@ export function EmptyState(props: EmptyStateProps) {
     <div className="oc-empty-state" data-placement={placement} data-oc-empty-state={variant}
       data-oc-keeps-filters={props.variant === "first-use" && props.keepsFilters ? "true" : undefined}>
       <div className="oc-empty-state-sign" aria-hidden="true"><Sign size={20} strokeWidth={1.75} /></div>
-      <div className="oc-empty-state-text" role="status">
+      <div className="oc-empty-state-text" ref={textRef}>
         <div className="oc-empty-state-title" role="heading" aria-level={headingLevel}>
           {line}
         </div>

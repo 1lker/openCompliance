@@ -43,11 +43,12 @@
     "reminderSubject": "policy acknowledgement reminder ({{title}})",
     "reminderOverdueSubject": "overdue policy acknowledgement ({{title}})",
     "reminder": "Please review and acknowledge {{title}} (version {{revision}}), which is due on {{date}}.",
-    "reminderOverdue": "Please review and acknowledge {{title}} (version {{revision}}), which is overdue on {{date}}.",
+    "reminderOverdue": "Please review and acknowledge {{title}} (version {{revision}}), which was due on {{date}}.",
     "mentionSubject": "{{author}} mentioned you on {{title}}",
     "replySubject": "{{author}} replied to you on {{title}}",
     "proofExpiring": "Trust Center proof valid until {{date}}: {{title}}",
     "proofExpired": "Trust Center proof was valid until {{date}}: {{title}}",
+    "backupOverdue": "No nightly backup has finished since {{date}}",
     "signal": "{{title}}: {{signal}}",
     "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -68,6 +69,7 @@
     "relaySubject": "Open Compliance test email",
     "relayBody": "This test email shows that Open Compliance can send email through this mail server.",
     "open": "Open Open Compliance to see the details (sign-in required):",
+    "backupGuide": "Open the backup guide",
     "choose": "Choose which emails you get:",
     "turnOff": "Turn off these emails:",
     "page": {
@@ -160,6 +162,7 @@
     "replySubject": "{{author}} size yanıt yazdı: {{title}}",
     "proofExpiring": "Güven Merkezi kanıtının son geçerlilik günü {{date}}: {{title}}",
     "proofExpired": "Güven Merkezi kanıtının son geçerlilik günü {{date}} idi: {{title}}",
+    "backupOverdue": "{{date}} tarihinden beri tamamlanan bir gece yedeği yok",
     "signal": "{{title}}: {{signal}}",
     "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -180,6 +183,7 @@
     "relaySubject": "Open Compliance deneme e-postası",
     "relayBody": "Bu deneme e-postası, Open Compliance'ın bu sunucu üzerinden e-posta gönderebildiğini gösterir.",
     "open": "Ayrıntıları görmek için Open Compliance'ı açın (giriş gerekir):",
+    "backupGuide": "Yedek kılavuzunu aç",
     "choose": "Hangi e-postaları alacağınızı seçin:",
     "turnOff": "Bu e-postaları kapatın:",
     "page": {
@@ -272,6 +276,7 @@
     "replySubject": "{{author}} hat Ihnen geantwortet: {{title}}",
     "proofExpiring": "Nachweis im Trust Center gültig bis {{date}}: {{title}}",
     "proofExpired": "Nachweis im Trust Center war gültig bis {{date}}: {{title}}",
+    "backupOverdue": "Seit dem {{date}} ist keine nächtliche Sicherung fertig geworden",
     "signal": "{{title}}: {{signal}}",
     "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -292,6 +297,7 @@
     "relaySubject": "Test-E-Mail von Open Compliance",
     "relayBody": "Diese Test-E-Mail zeigt, dass Open Compliance über diesen Server E-Mails senden kann.",
     "open": "Öffnen Sie Open Compliance, um die Details zu sehen (Anmeldung erforderlich):",
+    "backupGuide": "Anleitung zur Sicherung öffnen",
     "choose": "Wählen Sie, welche E-Mails Sie erhalten:",
     "turnOff": "Diese E-Mails abschalten:",
     "page": {
@@ -384,6 +390,7 @@
     "replySubject": "{{author}} vous a répondu : {{title}}",
     "proofExpiring": "Preuve du Trust Center valable jusqu’au {{date}} : {{title}}",
     "proofExpired": "Preuve du Trust Center valable jusqu’au {{date}}, désormais expirée : {{title}}",
+    "backupOverdue": "Aucune sauvegarde nocturne n’a abouti depuis le {{date}}",
     "signal": "{{title}} : {{signal}}",
     "signalLine": "{{title}} : {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -404,6 +411,7 @@
     "relaySubject": "E-mail de test d’Open Compliance",
     "relayBody": "Cet e-mail de test montre qu’Open Compliance peut envoyer des e-mails par ce serveur.",
     "open": "Ouvrez Open Compliance pour voir les détails (connexion requise) :",
+    "backupGuide": "Ouvrir le guide de sauvegarde",
     "choose": "Choisissez les e-mails que vous recevez :",
     "turnOff": "Désactiver ces e-mails :",
     "page": {
@@ -496,6 +504,7 @@
     "replySubject": "{{author}} le respondió: {{title}}",
     "proofExpiring": "Prueba del Centro de confianza válida hasta el {{date}}: {{title}}",
     "proofExpired": "La prueba del Centro de confianza fue válida hasta el {{date}}: {{title}}",
+    "backupOverdue": "Ninguna copia de seguridad nocturna ha finalizado desde el {{date}}",
     "signal": "{{title}}: {{signal}}",
     "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -516,6 +525,7 @@
     "relaySubject": "Correo de prueba de Open Compliance",
     "relayBody": "Este correo de prueba muestra que Open Compliance puede enviar correos a través de este servidor.",
     "open": "Abra Open Compliance para ver los detalles (requiere iniciar sesión):",
+    "backupGuide": "Abrir la guía de copias de seguridad",
     "choose": "Elija qué correos recibe:",
     "turnOff": "Desactivar estos correos:",
     "page": {
@@ -608,6 +618,7 @@
     "replySubject": "Risposta da {{author}}: {{title}}",
     "proofExpiring": "Prova del Trust Center valida fino al {{date}}: {{title}}",
     "proofExpired": "La prova del Trust Center era valida fino al {{date}}: {{title}}",
+    "backupOverdue": "Nessun backup notturno è stato completato dal {{date}}",
     "signal": "{{title}}: {{signal}}",
     "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -628,6 +639,7 @@
     "relaySubject": "Email di prova di Open Compliance",
     "relayBody": "Questa email di prova mostra che Open Compliance può inviare email tramite questo server.",
     "open": "Aprire Open Compliance per vedere i dettagli (accesso richiesto):",
+    "backupGuide": "Apri la guida ai backup",
     "choose": "Scegliere quali email ricevere:",
     "turnOff": "Disattivare queste email:",
     "page": {
@@ -720,6 +732,7 @@
     "replySubject": "{{author}} respondeu a você: {{title}}",
     "proofExpiring": "Comprovante da Central de Confiança válido até {{date}}: {{title}}",
     "proofExpired": "O comprovante da Central de Confiança foi válido até {{date}}: {{title}}",
+    "backupOverdue": "Nenhum backup noturno foi concluído desde {{date}}",
     "signal": "{{title}}: {{signal}}",
     "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -740,6 +753,7 @@
     "relaySubject": "E-mail de teste do Open Compliance",
     "relayBody": "Este e-mail de teste mostra que o Open Compliance consegue enviar e-mails por este servidor.",
     "open": "Abra o Open Compliance para ver os detalhes (é preciso fazer login):",
+    "backupGuide": "Abrir o guia de backup",
     "choose": "Escolha quais e-mails você recebe:",
     "turnOff": "Desativar estes e-mails:",
     "page": {
@@ -832,6 +846,7 @@
     "replySubject": "{{author}} reageerde op je: {{title}}",
     "proofExpiring": "Bewijs in het Trust Center geldig tot en met {{date}}: {{title}}",
     "proofExpired": "Bewijs in het Trust Center was geldig tot en met {{date}}: {{title}}",
+    "backupOverdue": "Sinds {{date}} is er geen nachtelijke back-up voltooid",
     "signal": "{{title}}: {{signal}}",
     "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
     "signalsMany": {
@@ -852,6 +867,7 @@
     "relaySubject": "Testmail van Open Compliance",
     "relayBody": "Deze testmail laat zien dat Open Compliance via deze server e-mail kan versturen.",
     "open": "Open Open Compliance om de details te bekijken (aanmelden vereist):",
+    "backupGuide": "Back-uphandleiding openen",
     "choose": "Kies welke e-mails je krijgt:",
     "turnOff": "Deze e-mails uitzetten:",
     "page": {
@@ -944,6 +960,7 @@
     "replySubject": "{{author}}さんが返信しました：{{title}}",
     "proofExpiring": "トラストセンターの証明の有効期限は{{date}}です：{{title}}",
     "proofExpired": "トラストセンターの証明の有効期限は{{date}}でした：{{title}}",
+    "backupOverdue": "{{date}}以降、夜間バックアップが完了していません",
     "signal": "{{title}}：{{signal}}",
     "signalLine": "{{title}}：{{signal}}（{{domain}}、{{date}}）",
     "signalsMany": {
@@ -964,6 +981,7 @@
     "relaySubject": "Open Complianceのテストメール",
     "relayBody": "このテストメールは、Open Complianceがこのサーバーからメールを送信できることを示します。",
     "open": "詳細はOpen Complianceでご確認ください（サインインが必要です）：",
+    "backupGuide": "バックアップのガイドを開く",
     "choose": "受け取るメールを選ぶ：",
     "turnOff": "これらのメールを停止する：",
     "page": {

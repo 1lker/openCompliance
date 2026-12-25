@@ -244,6 +244,15 @@
     "settings": "impostazioni delle notifiche"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} elemento è irrisolto.",
+    "openUnresolved_many": "{{number}} elementi sono irrisolti.",
+    "openUnresolved_other": "{{number}} elementi sono irrisolti.",
+    "openMigrated_one": "{{number}} record è stato migrato.",
+    "openMigrated_many": "{{number}} record sono stati migrati.",
+    "openMigrated_other": "{{number}} record sono stati migrati.",
+    "openNone": "Non resta nulla di irrisolto.",
+    "openNoRecords": "Nessun record è stato migrato.",
+    "barMigrated": "Migrati",
     "upload": "Carica esportazione",
     "previewFindings": "Anteprima dei rilievi",
     "report": "Rapporto di importazione",
@@ -1749,7 +1758,6 @@
       "devices": "Dispositivi personali",
       "unnamed": "Dispositivo senza nome",
       "encrypted": "Cifrato",
-      "notEncrypted": "Non cifrato",
       "notReported": "Non segnalato",
       "completed": "{{done}} di {{total}}",
       "incomplete": "{{source}} · Ultima sincronizzazione incompleta"
@@ -1776,7 +1784,7 @@
       "risk_acceptance_decision": "Accettazione del rischio",
       "risk_acceptance_review": "Riesame dell’accettazione del rischio",
       "risk_review": "Riesame del rischio",
-      "risk_owner_acceptance": "Accettazione del rischio residuo",
+      "risk_owner_acceptance": "Convalida del responsabile del rischio",
       "management_review": "Riesame di direzione",
       "internal_audit": "Audit interno",
       "corrective_action": "Azione correttiva",
