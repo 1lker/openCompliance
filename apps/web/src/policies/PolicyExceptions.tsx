@@ -15,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions, ContentStack, DividerRows, EmptyState, PageFailure, RecordPages, Region, TimelineEntry,
+  Actions, ContentStack, EmptyState, InlineFacts, PageFailure, RecordPages, Region, Timeline, TimelineEntry,
 } from "../ui/layout";
 import { DecisionFlags, DecisionGroup, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -112,31 +112,33 @@ function warnings({ decision, decidableAs, subject }: PolicyException): string[]
   ];
 }
 
-/** The course of an exception: its proposal, the decision with its reason, and its early end. */
+/** The course of an exception, newest first: its early end, the decision with its reason, and its proposal. */
 function Course({ exception }: { exception: PolicyException }) {
   const { t } = useTranslation("policies-risks-checks");
   const { decision, end } = exception;
-  const by = (person: PersonRecord, at: string) => [
-    <MemberPerson key="who" person={person} inline />, <DateText key="at" value={at} withTime />,
-  ];
+  const isApproval = decision?.decision === "approved";
   return (
-    <DividerRows aria-label={t("policyExceptions.title")}>
-      <TimelineEntry title={t("policyExceptions.proposed")} isMetaInline meta={[
-        ...by(exception.proposedBy, exception.proposedAt),
-        t("policies.atRevision", { value: formatInlineCount(exception.policyRevision) }),
-        <Fragment key="until">{t("exceptions.requestedUntil")} <DateText value={exception.expiresOn} /></Fragment>,
-      ]} />
+    <Timeline aria-label={t("policyExceptions.title")}>
+      {end && (
+        <TimelineEntry icon="oc:withdrawn"
+          title={t(exception.state === "withdrawn" ? "policyExceptions.withdrawn" : "policyExceptions.ended")}
+          at={<DateText value={end.endedAt} withTime />} by={[<MemberPerson key="who" person={end.endedBy} inline />]} />
+      )}
       {decision && (
-        <TimelineEntry title={t(decision.decision === "approved" ? "policyExceptions.approved" : "policyExceptions.rejected")}
-          isMetaInline meta={by(decision.decidedBy, decision.decidedAt)}>
+        <TimelineEntry icon={isApproval ? "oc:approved" : "oc:withdrawn"} tone={isApproval ? "success" : "warning"}
+          title={t(isApproval ? "policyExceptions.approved" : "policyExceptions.rejected")}
+          at={<DateText value={decision.decidedAt} withTime />} by={[<MemberPerson key="who" person={decision.decidedBy} inline />]}>
           <WrittenText as="p">{decision.reason}</WrittenText>
         </TimelineEntry>
       )}
-      {end && (
-        <TimelineEntry title={t(exception.state === "withdrawn" ? "policyExceptions.withdrawn" : "policyExceptions.ended")}
-          isMetaInline meta={by(end.endedBy, end.endedAt)} />
-      )}
-    </DividerRows>
+      <TimelineEntry icon="oc:add" title={t("policyExceptions.proposed")}
+        at={<DateText value={exception.proposedAt} withTime />} by={[<MemberPerson key="who" person={exception.proposedBy} inline />]}>
+        <InlineFacts items={[
+          t("policies.atRevision", { value: formatInlineCount(exception.policyRevision) }),
+          <Fragment key="until">{t("exceptions.requestedUntil")} <DateText value={exception.expiresOn} /></Fragment>,
+        ]} />
+      </TimelineEntry>
+    </Timeline>
   );
 }
 
