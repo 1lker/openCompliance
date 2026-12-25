@@ -56801,6 +56801,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description `sign_in_again_required`: a passkey is removed within ten minutes of signing in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description The passkey could not be removed */
             500: {
                 headers: {
@@ -56955,7 +56964,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description `sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten */
+            /** @description `sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten. `sign_in_again_required`: a member with a passkey sets a password within ten minutes of signing in */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -57051,7 +57060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description `sign_in_method_unavailable`, `member_email_missing` or `member_email_shared`, as when the password was started */
+            /** @description `sign_in_method_unavailable`, `member_email_missing`, `member_email_shared` or `sign_in_again_required`, as when the password was started */
             409: {
                 headers: {
                     [name: string]: unknown;
