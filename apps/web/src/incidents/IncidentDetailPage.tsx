@@ -245,13 +245,32 @@ function TimelineTab({
 /** How a notification decision stands in the list: only a decision to notify asks for care until it is sent. */
 const DECISION_TONES: Record<NotificationDecision, GroupTone> = { pending: "neutral", notify: "attention", not_required: "idle" };
 
-function AssessmentTexts({ items, redacted }: { items: readonly FactItem[]; redacted?: string }) {
+/** Why a notification was decided as it was, under its row: the reasons as written, each other text after its name. */
+function DecisionTexts({ by, at, reasoning, items, redacted }: {
+  by: BreachAssessment["authorityDecidedBy"];
+  at: string | null;
+  reasoning: string | null;
+  items?: readonly FactItem[];
+  redacted?: string;
+}) {
+  const { t } = useTranslation("incidents-actions-registers");
   return (
     <TightStack>
-      {items.length > 0 && (
-        <RecordTexts items={items} />
+      {(by || at) && (
+        <InlineRow>
+          <Text type="supporting" color="secondary">{t("lastDecidedBy")}</Text>
+          {by && <Person person={by} inline size="supporting" />}
+          {at && <Text type="supporting" color="secondary"><DateText value={at} withTime /></Text>}
+        </InlineRow>
       )}
-      {redacted && <Text color="secondary">{redacted}</Text>}
+      {reasoning && <WrittenText>{reasoning}</WrittenText>}
+      {items?.map((item) => (
+        <TightStack key={item.label}>
+          <Text type="supporting" color="secondary">{item.label}</Text>
+          {item.value}
+        </TightStack>
+      ))}
+      {redacted && <Text type="supporting" color="secondary">{redacted}</Text>}
     </TightStack>
   );
 }
@@ -330,37 +349,18 @@ function BreachAssessmentTab({
     }] : []),
   ];
 
-  const authoritySummaryItems: FactItem[] = [
-    ...(assessment.authorityDecidedBy || assessment.authorityDecidedAt ? [{
-      label: t("lastDecidedBy"),
-      value: (
-        <InlineFacts tone="body" items={[
-          assessment.authorityDecidedBy && <Person key="by" person={assessment.authorityDecidedBy} inline />,
-          assessment.authorityDecidedAt && <DateText key="at" value={assessment.authorityDecidedAt} withTime />,
-        ]} />
-      ),
-    }] : []),
-    ...(assessment.authorityNotifiedAt || assessment.authorityNotificationDecision === "notify" ? [{
-      label: t("notifiedAt"),
-      value: assessment.authorityNotifiedAt
-        ? <DateText value={assessment.authorityNotifiedAt} withTime />
-        : <Text color="secondary">{t("notNotifiedYet")}</Text>,
-    }] : []),
-    ...(!redacted && assessment.authorityNotificationRef ? [{
-      label: t("notificationReference"),
-      value: <MachineText>{assessment.authorityNotificationRef}</MachineText>,
-    }] : []),
-    ...(!redacted && assessment.phasedUpdateRefs.length > 0 ? [{
-      label: t("phasedUpdateReferences"),
-      value: <MachineText>{assessment.phasedUpdateRefs.join(", ")}</MachineText>,
-    }] : []),
+  const authorityFacts = [
+    t("gdprArt331And335"),
+    assessment.authorityNotifiedAt
+      ? <>{t("notifiedAt")} <DateText value={assessment.authorityNotifiedAt} withTime /></>
+      : assessment.authorityNotificationDecision === "notify" && t("notNotifiedYet"),
+    !redacted && assessment.authorityNotificationRef
+      && <>{t("notificationReference")} <MachineText>{assessment.authorityNotificationRef}</MachineText></>,
+    !redacted && assessment.phasedUpdateRefs.length > 0
+      && <>{t("phasedUpdateReferences")} <MachineText>{assessment.phasedUpdateRefs.join(", ")}</MachineText></>,
   ];
 
-  const authorityProseItems: FactItem[] = [
-    ...(!redacted && assessment.authorityDecisionReasoning ? [{
-      label: t("reasoning"),
-      value: <WrittenText>{assessment.authorityDecisionReasoning}</WrittenText>,
-    }] : []),
+  const delayItems: FactItem[] = [
     ...((assessment.clockState === "notified_late" || (!redacted && assessment.delayReason)) ? [{
       label: t("reasonForDelay"),
       value: redacted
@@ -371,31 +371,14 @@ function BreachAssessmentTab({
     }] : []),
   ];
 
-  const dataSubjectSummaryItems: FactItem[] = [
-    ...(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt ? [{
-      label: t("lastDecidedBy"),
-      value: (
-        <InlineFacts tone="body" items={[
-          assessment.dataSubjectsDecidedBy && <Person key="by" person={assessment.dataSubjectsDecidedBy} inline />,
-          assessment.dataSubjectsDecidedAt && <DateText key="at" value={assessment.dataSubjectsDecidedAt} withTime />,
-        ]} />
-      ),
-    }] : []),
-    ...(assessment.dataSubjectsNotifiedAt || assessment.dataSubjectsNotificationDecision === "notify" ? [{
-      label: t("notifiedAt"),
-      value: assessment.dataSubjectsNotifiedAt
-        ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
-        : <Text color="secondary">{t("notNotifiedYet")}</Text>,
-    }] : []),
-    ...(assessment.dataSubjectsExemptionBasis ? [{
-      label: t("notificationExemption"),
-      value: <Text>{ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</Text>,
-    }] : []),
+  const dataSubjectFacts = [
+    t("gdprArt34"),
+    assessment.dataSubjectsNotifiedAt
+      ? <>{t("notifiedAt")} <DateText value={assessment.dataSubjectsNotifiedAt} withTime /></>
+      : assessment.dataSubjectsNotificationDecision === "notify" && t("notNotifiedYet"),
+    assessment.dataSubjectsExemptionBasis
+      && <>{t("notificationExemption")} {ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</>,
   ];
-
-  const dataSubjectProseItems: FactItem[] = !redacted && assessment.dataSubjectsDecisionReasoning
-    ? [{ label: t("reasoning"), value: <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText> }]
-    : [];
 
   const hasImpactDetails = !redacted && Boolean(
     subjectsSummary
@@ -423,8 +406,6 @@ function BreachAssessmentTab({
     ]
     : [];
 
-  const authorityItems = [...authoritySummaryItems, ...authorityProseItems];
-  const dataSubjectItems = [...dataSubjectSummaryItems, ...dataSubjectProseItems];
   const assessmentItems: FactItem[] = [
     ...scopeFactItems,
     ...(hasImpactDetails ? impactShortItems : [{
@@ -445,28 +426,39 @@ function BreachAssessmentTab({
       >
         <ProofList label={t("notifications")}>
           <ProofRow
-            tone={DECISION_TONES[assessment.authorityNotificationDecision]}
+            tone={assessment.authorityNotifiedAt ? "good" : DECISION_TONES[assessment.authorityNotificationDecision]}
             title={t("supervisoryAuthorityNotification")}
             state={NOTIFICATION_DECISION_LABELS[assessment.authorityNotificationDecision]}
-            detail={t("gdprArt331And335")}
-            body={authorityItems.length > 0 || redacted ? (
-              <AssessmentTexts items={authorityItems} redacted={redacted ? t("restrictedReasoningAndNotificationReferencesAreRedacted") : undefined} />
+            detail={<InlineFacts items={authorityFacts} />}
+            body={assessment.authorityDecidedBy || assessment.authorityDecisionReasoning || delayItems.length > 0 || redacted ? (
+              <DecisionTexts
+                by={assessment.authorityDecidedBy}
+                at={assessment.authorityDecidedAt}
+                reasoning={redacted ? null : assessment.authorityDecisionReasoning}
+                items={delayItems}
+                redacted={redacted ? t("restrictedReasoningAndNotificationReferencesAreRedacted") : undefined}
+              />
             ) : undefined}
           />
           <ProofRow
-            tone={DECISION_TONES[assessment.dataSubjectsNotificationDecision]}
+            tone={assessment.dataSubjectsNotifiedAt ? "good" : DECISION_TONES[assessment.dataSubjectsNotificationDecision]}
             title={t("dataSubjectNotification")}
             state={NOTIFICATION_DECISION_LABELS[assessment.dataSubjectsNotificationDecision]}
-            detail={t("gdprArt34")}
-            body={dataSubjectItems.length > 0 || redacted ? (
-              <AssessmentTexts items={dataSubjectItems} redacted={redacted ? t("restrictedDecisionReasoningIsRedactedForAudit") : undefined} />
+            detail={<InlineFacts items={dataSubjectFacts} />}
+            body={assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecisionReasoning || redacted ? (
+              <DecisionTexts
+                by={assessment.dataSubjectsDecidedBy}
+                at={assessment.dataSubjectsDecidedAt}
+                reasoning={redacted ? null : assessment.dataSubjectsDecisionReasoning}
+                redacted={redacted ? t("restrictedDecisionReasoningIsRedactedForAudit") : undefined}
+              />
             ) : undefined}
           />
         </ProofList>
       </Region>
 
       <Region title={t("notificationClockAndScope")}>
-        <AssessmentTexts items={assessmentItems} />
+        <RecordTexts items={assessmentItems} />
       </Region>
 
       <Region
