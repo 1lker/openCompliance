@@ -160,6 +160,7 @@ OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE
 OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE
 OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_PERSONIO_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_PLATFORM_KEY_FILE
 OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE
 OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE
 OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE
@@ -1122,6 +1123,53 @@ with tarfile.open(out_tar, "w", format=tarfile.USTAR_FORMAT) as archive:
             info.gid = 0
             info.mtime = 0
             archive.addfile(info, io.BytesIO(data))
+    end_of_files = archive.fileobj.tell()
+# Python fills the file up to a full tape record. The app, which restores the documents of a Compose
+# install, accepts only the two empty blocks that end an archive.
+os.truncate(out_tar, end_of_files + 2 * tarfile.BLOCKSIZE)
+PY
+}
+
+# Prints how many bytes of evidence.tar the app gets, and their SHA-256. An archive that releases up to
+# 0.3.1 wrote with --evidence-dir has more empty blocks at its end than the app accepts: those are left
+# out. Any other archive is passed on whole, for the app to judge.
+evidence_for_app() {
+    python3 - "$evidence" "$1" <<'PY'
+import hashlib
+import os
+import sys
+import tarfile
+
+path, expected = sys.argv[1:3]
+CHUNK_BYTES = 1024 * 1024
+
+size = os.path.getsize(path)
+end = size
+try:
+    with tarfile.open(path, "r:") as archive:
+        files_end = 0
+        for member in archive:
+            blocks = -(-member.size // tarfile.BLOCKSIZE)
+            files_end = member.offset_data + blocks * tarfile.BLOCKSIZE
+    end = min(size, files_end + 2 * tarfile.BLOCKSIZE)
+except (OSError, tarfile.TarError):
+    pass
+
+whole = hashlib.sha256()
+kept = hashlib.sha256()
+only_empty = True
+with open(path, "rb") as handle:
+    left = end
+    while left and (chunk := handle.read(min(left, CHUNK_BYTES))):
+        whole.update(chunk)
+        kept.update(chunk)
+        left -= len(chunk)
+    while chunk := handle.read(CHUNK_BYTES):
+        whole.update(chunk)
+        only_empty = only_empty and not any(chunk)
+if whole.hexdigest() != expected:
+    sys.exit("Backup checksum does not match evidence.tar.")
+print(f"{end} {kept.hexdigest()}" if only_empty else f"{size} {expected}")
 PY
 }
 
@@ -1555,7 +1603,9 @@ EOF
             if [ "$direct_mode" -eq 1 ]; then
                 restore_direct_evidence "$evidence_digest"
             else
-                docker compose "$@" run --rm --no-deps --pull never -T app restore-evidence "$evidence_digest" <"$evidence"
+                app_evidence=$(evidence_for_app "$evidence_digest")
+                head -c "${app_evidence% *}" "$evidence" \
+                    | docker compose "$@" run --rm --no-deps --pull never -T app restore-evidence "${app_evidence#* }"
             fi
         else
             [ -z "$refs" ] || fail 'The backup refers to private evidence but has no evidence.tar.'

@@ -384,13 +384,13 @@ fn validate(
     {
         return Err(BundleError::CheckMismatch);
     }
-    if manifest.rule_version != github_approval::RULE_VERSION
-        || record.evaluation.rule_version != github_approval::RULE_VERSION
+    let replay = github_approval::evaluate(&record.snapshot);
+    if manifest.rule_version != replay.rule_version
+        || record.evaluation.rule_version != replay.rule_version
     {
         return Err(BundleError::UnsupportedRule);
     }
 
-    let replay = github_approval::evaluate(&record.snapshot);
     if manifest.recorded_outcome != record.evaluation.outcome
         || evidence.status != record.evaluation.outcome
         || replay.outcome != record.evaluation.outcome

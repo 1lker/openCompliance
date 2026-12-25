@@ -387,10 +387,10 @@ impl Session<'_> {
         Listing { items, error }
     }
 
-    /// Reads every project the token's team sees, by ID.
-    pub(super) async fn projects(&self) -> Result<BTreeMap<String, Project>, SourceError> {
+    /// Reads every project the token's team sees, by ID. With an error it holds those read before.
+    pub(super) async fn projects(&self) -> (BTreeMap<String, Project>, Option<SourceError>) {
         let mut projects = BTreeMap::new();
-        self.list::<ProjectFields>(
+        let read = self.list::<ProjectFields>(
             "projects",
             None,
             |fields| read_only(&fields.permissions),
@@ -409,9 +409,9 @@ impl Session<'_> {
                 );
                 Ok(())
             },
-        )
-        .await?;
-        Ok(projects)
+        );
+        let error = read.await.err();
+        (projects, error)
     }
 
     /// Reads the automatic destroy setting of each project that hands it to a production workspace,
@@ -746,6 +746,10 @@ pub struct Data {
     pub organization: Result<Organization, SourceError>,
     pub workspaces: Listing<Workspace>,
     pub projects: Result<BTreeMap<String, Project>, SourceError>,
+    /// The projects read before `projects` failed, which can show a failure but never a pass: one
+    /// without automatic destroy leaves the setting unknown.
+    #[serde(default)]
+    pub projects_before_error: BTreeMap<String, Project>,
     pub teams: Listing<AdminTeam>,
 }
 
@@ -756,6 +760,7 @@ impl Data {
             organization: Err(error),
             workspaces: Listing::unread(error),
             projects: Err(error),
+            projects_before_error: BTreeMap::new(),
             teams: Listing::unread(error),
         }
     }
@@ -784,8 +789,10 @@ pub(super) async fn collect(
     {
         return Data::unread(error);
     }
-    let mut projects = session.projects().await;
-    if let Err(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) = projects {
+    let (mut projects, projects_error) = session.projects().await;
+    if let Some(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) =
+        projects_error
+    {
         return Data::unread(error);
     }
     // An organization in HCP Europe has groups in HashiCorp Cloud Platform instead of teams.
@@ -800,17 +807,26 @@ pub(super) async fn collect(
     if let Some(error @ SourceError::TokenCanChange) = teams.error {
         return Data::unread(error);
     }
-    if let Ok(projects) = &mut projects
-        && let Err(error) = session
-            .project_auto_destroy(parameters, &workspaces.items, projects)
-            .await
+    if let Err(error) = session
+        .project_auto_destroy(parameters, &workspaces.items, &mut projects)
+        .await
     {
         return Data::unread(error);
     }
+    let (projects, projects_before_error) = match projects_error {
+        None => (Ok(projects), BTreeMap::new()),
+        Some(error) => {
+            for project in projects.values_mut() {
+                project.auto_destroy = project.auto_destroy.filter(|on| *on);
+            }
+            (Err(error), projects)
+        }
+    };
     Data {
         organization,
         workspaces,
         projects,
+        projects_before_error,
         teams,
     }
 }

@@ -7,6 +7,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
+  `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
+  stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
+  script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
+  or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
+- **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
+- The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
+  a passing result of a partial scan is marked as such. The file kept as evidence of an access review says where its
+  list of accounts came from, and names a signer who has no display name as "Name not set"
+  ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
+- Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
+  The update does the same for memberships that ended before it, also of members who were added again since. An
+  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
+  applies migration `0671_end_api_tokens_of_removed_members`.
 - `scripts/setup.sh --https compliance.example.com` serves a Docker Compose install over HTTPS with a free certificate
   from Let's Encrypt, which the bundled proxy gets and renews itself. It asks for no email address, and using it
   accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
@@ -563,6 +579,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)). A
   person Snowflake could not judge, because an active user there has no email address, no longer reads as removed: such an
   offboarding can turn late or overdue until a run proves the removal or you confirm it.
+- On GitHub, an emergency change can be approved after the merge. Set the label that marks one and how many days the
+  approval may take on the change approval test's page under **Settings**; the GitHub page then lists the changes that
+  wait, and an operator records who approved each. With neither setting, nothing changes. The App needs no new permission
+  ([GitHub App](docs/connectors/github-app-setup.md#emergency-changes-approved-after-the-merge)). Migration
+  `0670_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
@@ -581,6 +602,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
   does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
   `0664_system_accounts`.
+- A person's own page lists their accounts as the connected systems list them now, with role, MFA and whether the access
+  ended, beside the decision of the newest access review ([People](docs/people.md)).
 - Access reviews name a Google Workspace account by its email address instead of its numeric ID.
 - **Find accounts** on the AWS page lists the accounts of your AWS organization, and an administrator picks which to
   add. Each account's read-only role is opened before the account is saved, and the limit stays at 20 added accounts.
