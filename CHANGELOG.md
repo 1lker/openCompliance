@@ -102,6 +102,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
   `0682_questionnaire_import_undo`
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- An AI assistant that connects by signing in chooses its own name, and the page that asks you to allow it now says so.
+  One address can register 50 assistants an hour and the whole server 500, where one could use up everybody's 100.
+  Without the extended grant, an assistant no longer gets the names of Google Workspace accounts from the asset
+  register, which are email addresses, and reads the assets a business process runs on as IDs. `oc` never sends a
+  request to a server on the same machine through a proxy ([API](docs/api.md#connecting-an-assistant)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
@@ -114,6 +119,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
   missed Defender machine or Azure DevOps project leaves the test at insufficient evidence.
+- Characters nobody can see, such as zero-width and tag characters, are taken out of what AI drafting sends and gets
+  back, as they already were from the notes on new evidence. One that shapes the letters or the emoji beside it stays, as
+  in Persian and Sinhala names, also where members and signers type their own name. The forms of the public Trust Center
+  take no email address that holds one, and keep a domain in letters of another script in its `xn--` form. Erasing a
+  requester finds both spellings of the address ([AI drafting](docs/ai-drafting.md)).
 - Small faults in forms and dialogs: email sending no longer sends a password whose field is hidden, nor asks to discard
   changes nobody made. A document whose file was deleted can no longer be chosen for a review, a control or a request, and
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
@@ -245,6 +255,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that title as `findingTitle`. A withdrawn report keeps the ID only. A person without a name reads "Name not set" with
   their ID. **Audits** says "No open engagements" when closed ones exist, and pickers show the ID of a person without a
   name, so two of them can be told apart.
+- Two more AWS tests: EC2 instances require IMDSv2, and S3 buckets require HTTPS. They run with the next run of a connected
+  AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
+  over HTTP and can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
 
 ## 0.4.0 (2026-12-25)
 

@@ -107459,7 +107459,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The deployment took as many new clients as it takes in an hour */
+            /** @description The deployment took as many new clients as it takes in an hour, or from this address */
             429: {
                 headers: {
                     [name: string]: unknown;

@@ -6,8 +6,9 @@ use serde_json::json;
 
 use super::{
     ACCOUNT, Answer, CallError, Certificate, CertificateRoots, Distribution, EU, Fake, FlowLog,
-    KmsKey, LeftOut, Outcome, Page, PolicyResource, RegionalService, RuleIdentity, US, Vpc,
-    evaluated, evaluated_in, healthy, left_out, page, regions, replay_eval, rules, settled,
+    KmsKey, LeftOut, MetadataService, Outcome, Page, PolicyResource, RegionalService, RuleIdentity,
+    S3Bucket, S3BucketPolicyRead, US, Vpc, evaluated, evaluated_in, healthy, left_out, page,
+    regions, replay_eval, rules, settled,
 };
 use crate::aws_connector::sdk::posture::{certificates_page, distributions_page};
 
@@ -91,6 +92,16 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             Ok(true),
         );
     }
+    let buckets: Vec<String> = fake
+        .s3_buckets
+        .values()
+        .flatten()
+        .flat_map(|page| &page.items)
+        .map(|bucket| bucket.name.clone())
+        .collect();
+    for bucket in buckets {
+        set_policy(fake, &bucket, HTTPS_POLICY);
+    }
     fake.vpcs.insert(
         (r.clone(), None),
         page(vec![Vpc {
@@ -123,6 +134,17 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             WEB_ACL,
             "direct",
         )),
+    );
+}
+
+const FILES: &str = "example-files";
+/// The policy AWS documents for S3.5, with places a test changes.
+const HTTPS_POLICY: &str = r#"{"Version":"2012-10-17","Statement":[{"Sid":"AllowSSLRequestsOnly","Effect":"Deny","Principal":"*","Action":"s3:*","Resource":["arn:aws:s3:::BUCKET","arn:aws:s3:::BUCKET/*"],"Condition":{"Bool":{"aws:SecureTransport":"false"}}}]}"#;
+
+fn set_policy(fake: &mut Fake, bucket: &str, policy: &str) {
+    fake.s3_bucket_policy.insert(
+        bucket.to_owned(),
+        Ok(S3BucketPolicyRead::Policy(policy.replace("BUCKET", bucket))),
     );
 }
 
@@ -365,6 +387,89 @@ pub(super) async fn nothing_unread_passes() {
         assert_outcome(&fake, rules::CLOUDFRONT_HTTPS, https, &body).await;
         assert_outcome(&fake, rules::CLOUDFRONT_WAF, waf, &body).await;
     }
+
+    for (metadata, expected) in [
+        (MetadataService::Off, Passed),
+        (MetadataService::TokensOptional, Failed),
+        (MetadataService::Unread, InsufficientEvidence),
+        (MetadataService::Terminated, NotApplicable),
+    ] {
+        let mut fake = healthy();
+        for server in fake
+            .ec2_instances
+            .values_mut()
+            .flatten()
+            .flat_map(|page| &mut page.items)
+        {
+            // A stopped server counts like a running one.
+            server.running = false;
+            server.metadata = metadata;
+        }
+        assert_outcome(&fake, rules::EC2_IMDSV2, expected, &format!("{metadata:?}")).await;
+    }
+
+    let changed = |from: &str, to: &str| {
+        assert!(HTTPS_POLICY.contains(from), "{from}");
+        HTTPS_POLICY.replace(from, to)
+    };
+    for (policy, expected) in [
+        (HTTPS_POLICY.to_owned(), Passed),
+        (changed(r#""false""#, r#"["false"]"#), Passed),
+        (
+            changed(r#""*","Action""#, r#"{"AWS":"*"},"Action""#),
+            Passed,
+        ),
+        (
+            changed(
+                r#"["arn:aws:s3:::BUCKET","arn:aws:s3:::BUCKET/*"]"#,
+                r#""arn:aws:s3:::BUCKET*""#,
+            ),
+            Passed,
+        ),
+        (changed(r#""false""#, r#""true""#), Failed),
+        (changed("Deny", "Allow"), Failed),
+        (changed("s3:*", "s3:GetObject"), Failed),
+        (changed(r#""arn:aws:s3:::BUCKET","#, ""), Failed),
+        (changed("BUCKET/*", "BUCKET/private/*"), Failed),
+        (changed("BUCKET", "another-bucket"), Failed),
+        (
+            changed(r#""*","Action""#, r#"{"AWS":"111122223333"},"Action""#),
+            Failed,
+        ),
+        (
+            changed(
+                r#""Condition":{"#,
+                r#""Condition":{"StringEquals":{"aws:PrincipalAccount":"111122223333"},"#,
+            ),
+            Failed,
+        ),
+        (
+            changed(r#""Bool""#, r#""StringEquals""#),
+            InsufficientEvidence,
+        ),
+        (
+            changed(r#""Resource""#, r#""NotResource""#),
+            InsufficientEvidence,
+        ),
+        ("{}".to_owned(), InsufficientEvidence),
+    ] {
+        let mut fake = healthy();
+        fake.s3_buckets.insert(
+            None,
+            page(vec![S3Bucket {
+                name: FILES.to_owned(),
+                region: Some(EU.to_owned()),
+            }]),
+        );
+        set_policy(&mut fake, FILES, &policy);
+        assert_outcome(&fake, rules::S3_HTTPS_ONLY, expected, &policy).await;
+    }
+    let mut fake = healthy();
+    for policy in fake.s3_bucket_policy.values_mut() {
+        *policy = Err(CallError::Denied);
+    }
+    let rule = rules::S3_HTTPS_ONLY;
+    assert_outcome(&fake, rule, InsufficientEvidence, "denied").await;
 
     // A member leaves the one distribution out: the test has nothing left to judge, and the record
     // of the earlier failure names it as that distribution.

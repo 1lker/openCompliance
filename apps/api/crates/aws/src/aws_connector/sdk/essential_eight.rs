@@ -23,8 +23,8 @@ use crate::aws_connector::{
     source::{
         BackupJob, BackupPlan, BackupPlanRule, BackupSelection, BackupVaultDetails, CallError,
         Ec2Instance, InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource,
-        InspectorFinding, LogEventsPage, LogGroup, ManagedInstance, Page, ProtectedResource,
-        RestoreJob, S3Bucket, S3ObjectLockRead, SecurityHubControlStatus,
+        InspectorFinding, LogEventsPage, LogGroup, ManagedInstance, MetadataService, Page,
+        ProtectedResource, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityHubControlStatus,
         SecurityHubRuntimeFinding, SsmAssociation, SsmComplianceItem,
     },
 };
@@ -170,6 +170,39 @@ fn ec2_instances_dry_run(client: &aws_sdk_ec2::Client) -> DescribeInstancesFluen
     client.describe_instances().dry_run(true)
 }
 
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_InstanceMetadataOptionsResponse.html
+fn metadata_service(
+    state: &aws_sdk_ec2::types::InstanceStateName,
+    options: Option<&aws_sdk_ec2::types::InstanceMetadataOptionsResponse>,
+) -> MetadataService {
+    use aws_sdk_ec2::types::{
+        HttpTokensState, InstanceMetadataEndpointState, InstanceMetadataOptionsState,
+        InstanceStateName,
+    };
+    if matches!(
+        state,
+        InstanceStateName::ShuttingDown | InstanceStateName::Terminated
+    ) {
+        return MetadataService::Terminated;
+    }
+    let Some(options) = options else {
+        return MetadataService::Unread;
+    };
+    if options.state() != Some(&InstanceMetadataOptionsState::Applied) {
+        return MetadataService::Unread;
+    }
+    match (options.http_endpoint(), options.http_tokens()) {
+        (Some(InstanceMetadataEndpointState::Disabled), _) => MetadataService::Off,
+        (Some(InstanceMetadataEndpointState::Enabled), Some(HttpTokensState::Required)) => {
+            MetadataService::TokensRequired
+        }
+        (Some(InstanceMetadataEndpointState::Enabled), Some(HttpTokensState::Optional)) => {
+            MetadataService::TokensOptional
+        }
+        _ => MetadataService::Unread,
+    }
+}
+
 pub(super) async fn ec2_instances(
     config: &SdkConfig,
     token: Option<String>,
@@ -224,6 +257,7 @@ pub(super) async fn ec2_instances(
                 private_ips,
                 is_windows,
                 left_out: false,
+                metadata: metadata_service(state, instance.metadata_options()),
             });
         }
     }

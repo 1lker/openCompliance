@@ -161,6 +161,9 @@ struct Filters {
     account: Option<String>,
     region: Option<String>,
     services: Option<Vec<&'static str>>,
+    /// Whether the reader is not shown the names of people's accounts, which are email addresses
+    /// or logins. A search then never matches one, and the order does not follow it.
+    account_names_withheld: bool,
 }
 
 impl Filters {
@@ -186,10 +189,11 @@ impl Filters {
             account: value(query.account)?,
             region: value(query.region)?,
             services: query.r#type.map(ResourceType::services),
+            account_names_withheld: access::assistant::withhold_contacts(),
         })
     }
 
-    /// Binds the workspace and the filters to `$1` to `$9`.
+    /// Binds the workspace and the filters to `$1` to `$10`.
     fn bind<'q, O>(
         &'q self,
         query: QueryAs<'q, Postgres, O, PgArguments>,
@@ -205,6 +209,7 @@ impl Filters {
             .bind(&self.account)
             .bind(&self.region)
             .bind(&self.services)
+            .bind(self.account_names_withheld)
     }
 }
 
@@ -535,12 +540,25 @@ const ASSET_COLUMNS: &str = concat!(
     ") AS connector_scope"
 );
 
-/// The filters of the list as SQL over `asset`; [`Filters::bind`] fills `$1` to `$9`.
+/// An asset's name as the reader of the list is shown it: NULL for a person's account whose name is
+/// withheld. [`Filters::bind`] fills `$10`.
+macro_rules! shown_name {
+    () => {
+        "CASE WHEN $10 AND asset.kind = 'account' THEN NULL ELSE asset.name END"
+    };
+}
+
+/// The order of the list as SQL over `asset`, by the names its reader is shown.
+const ORDER: &str = concat!("lower(", shown_name!(), "), asset.id");
+
+/// The filters of the list as SQL over `asset`; [`Filters::bind`] fills `$1` to `$10`.
 const FILTERS: &str = concat!(
     "asset.workspace_id = $1
     AND ($2::text IS NULL OR asset.kind = $2)
     AND ($3::text IS NULL OR asset.state = $3)
-    AND ($4::text IS NULL OR asset.name ILIKE '%' || $4 || '%')
+    AND ($4::text IS NULL OR ",
+    shown_name!(),
+    " ILIKE '%' || $4 || '%')
     AND ($6::text IS NULL OR COALESCE(asset.provider, 'manual') = $6)
     AND ($7::text IS NULL OR ",
     account!(),
@@ -592,7 +610,7 @@ pub async fn list(
     let sql = format!(
         "SELECT {ASSET_COLUMNS}, {LIST_DETAILS}
          FROM assets asset WHERE {FILTERS}
-         ORDER BY lower(asset.name), asset.id LIMIT $10 OFFSET $11"
+         ORDER BY {ORDER} LIMIT $11 OFFSET $12"
     );
     let assets = filters
         .bind(
