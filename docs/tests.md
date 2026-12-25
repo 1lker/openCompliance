@@ -20,15 +20,18 @@ A test your plan or setup can never answer, for example because the product is n
 
 ## When a pass proves a fix
 
-A later pass proves a failure fixed only when its run tested again what had failed. For AWS a run records what it did not test again:
+A later pass proves a failure fixed only when its run tested again what had failed. For these connectors a run records what it did not test again:
 
-- a server that is stopped, in the tests that judge only running servers
-- a GuardDuty detector or a Systems Manager association in a Region where servers exist but none of them runs
-- anything in a Region the connector no longer reads
+- **AWS**: a server that is stopped, in the tests that judge only running servers; a GuardDuty detector or a Systems Manager association in a Region where servers exist but none of them runs; anything in a Region the connector no longer reads
+- **Google Cloud**: a virtual machine that is not running, VM Threat Detection while machines exist but none of them runs, and an App Engine version that is not serving
+- **Azure**: a virtual machine that is not running, in the test of alerts on server logs
+- **DigitalOcean**: a Droplet that is switched off
+- **MongoDB Atlas**: a cluster that is paused, and a project whose clusters are all paused
+- **Render**: a service or database that is suspended, with its disks and custom domains
 
-The failure then counts as over, so a new failure gets its own alert and task, but the task is not verified and an accepted exception stays in force. You can close the task without proof, or wait for a run that tests the resource again. A server AWS no longer lists is gone, and a later pass is the proof. In the record of a failure that does not name everything that failed, no single resource can be compared: a pass proves it fixed only when its run skipped no stopped server and read every Region the failed run did.
+The failure then counts as over, so a new failure gets its own alert and task, but the task is not verified and an accepted exception stays in force. You can close the task without proof, or wait for a run that tests the resource again. A resource the source no longer lists is gone, and a later pass is the proof. In the record of a failure that does not name everything that failed, no single resource can be compared: a pass proves it fixed only when its run skipped nothing that is stopped and read every Region the failed run did.
 
-Runs from before this was recorded, and every other connector, still count a later complete pass as the fix. The Google Cloud tests of running virtual machines also skip stopped ones, so check such a machine itself before you rely on the fix in an audit.
+Runs from before this was recorded still count a later complete pass as the fix. So do the other connectors, whose tests skip nothing that is stopped. A resource that your settings exclude from a test, for example by a tag, is not tested again either: check it yourself before you rely on the fix in an audit.
 
 ## Leave one resource out
 

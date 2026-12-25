@@ -27,7 +27,10 @@ use super::{
     },
 };
 use crate::{
-    connector_contract::{CoverageReason, Outcome, RuleIdentity, health::HealthState, portable},
+    connector_contract::{
+        CoverageReason, Outcome, RuleIdentity, health::HealthState, portable,
+        untested::passes_once_stopped,
+    },
     server_secret::EncryptionSecret,
 };
 
@@ -756,6 +759,22 @@ async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_dete
             Err(SourceError::InvalidResponse)
         );
     }
+
+    // A pass says it passed over the Droplets that are off, for every test that skips them.
+    let mut in_use = passing_inputs(Utc::now());
+    let mut droplet = in_use.droplets[0].clone();
+    droplet.id = 202;
+    droplet.features.clear();
+    droplet.latest_backup_at = None;
+    in_use.droplets.push(droplet);
+    let mut off = in_use.clone();
+    off.droplets[1].status = "off".to_owned();
+    let results = |inputs: &Inputs| {
+        let all = RULES.iter().map(|rule| eval(*rule, inputs));
+        all.collect::<Vec<_>>()
+    };
+    let stopped = passes_once_stopped(&results(&in_use), &results(&off));
+    assert_eq!(stopped.len(), 2, "{stopped:?}");
 
     // 319-42: offline replay tamper detection
     let sha256_digest = |bytes: &[u8]| -> String {

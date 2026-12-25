@@ -1803,8 +1803,39 @@ impl Evaluation {
             &self.blocking_settings,
         )
         .with_failing_resources(resources);
-        portable::without_unfit_resources(workspace, result)
+        let result = portable::without_unfit_resources(workspace, result);
+        if DROPLET_TESTS
+            .iter()
+            .any(|test| test.id == collection.rule.id)
+        {
+            result.passing_over(droplets_off(inputs))
+        } else {
+            result
+        }
     }
+}
+
+impl Droplet {
+    /// Whether the Droplet is on.
+    pub(crate) fn is_active(&self) -> bool {
+        self.status.eq_ignore_ascii_case("active")
+    }
+}
+
+/// The tests that judge Droplets only while they are on.
+const DROPLET_TESTS: [RuleIdentity; 2] = [
+    catalog::DROPLET_BACKUPS_ENABLED,
+    catalog::MONITORING_ALERT_POLICIES_ACTIVE,
+];
+
+/// The Droplets those tests pass over because they are not on, named as their failures name them.
+fn droplets_off(inputs: &Inputs) -> Vec<String> {
+    inputs
+        .droplets
+        .iter()
+        .filter(|droplet| !droplet.is_active())
+        .map(|droplet| format!("droplet/{}", droplet.id))
+        .collect()
 }
 
 fn is_pinned_observation(obs: &Observation) -> bool {
