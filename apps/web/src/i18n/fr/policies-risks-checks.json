@@ -1104,7 +1104,7 @@
     "leaveBeforeStart": "Son premier jour enregistré est le {{date}}. Vérifiez la date, sauf si la personne n’a jamais commencé.",
     "markLeftHint": "Les accusés de lecture en attente sont clos comme non requis ; les autres restent.",
     "closeMembership": "Fermer aussi son accès à l’application",
-    "closeMembershipHint": "{{account}} est déconnecté et ne peut plus se connecter.",
+    "closeMembershipHint": "{{account}} est déconnecté et ne peut plus se connecter. Une annulation ultérieure rétablit le rôle, mais pas les accès aux audits ni les revues attribuées.",
     "keepMembershipHint": "La connexion reste possible.",
     "membershipForAdministrator": "La connexion à l’application reste possible. Un administrateur est invité, dans Mon travail, à fermer cet accès.",
     "membershipLastAdministrator": "La connexion reste possible, car personne d’autre n’administre cet espace de travail. Nommez d’abord un autre administrateur, puis fermez cet accès dans Membres.",

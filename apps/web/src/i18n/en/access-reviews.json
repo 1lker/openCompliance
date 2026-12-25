@@ -101,7 +101,7 @@
   "upload": "Upload CSV",
   "paste": "Paste list",
   "accountList": "Account list",
-  "csvColumns": "Columns: \"account\" or \"email\"; \"name\" and \"role\" are optional.",
+  "csvColumns": "The first row names the columns: \"account\" or \"email\"; \"name\" and \"role\" are optional.",
   "csvSample": "Download sample file",
   "csvNotUtf8": "Some letters in this file were lost. Save it as \"CSV UTF-8\" and choose it again.",
   "csvNoAccountColumn": "The first row names no account column. Name one \"account\" or \"email\".",

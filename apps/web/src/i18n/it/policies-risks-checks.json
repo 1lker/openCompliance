@@ -1104,7 +1104,7 @@
     "leaveBeforeStart": "Il primo giorno registrato è {{date}}. Controllare la data, a meno che la persona non abbia mai iniziato.",
     "markLeftHint": "Le prese visione in attesa si chiudono come non richieste; quelle registrate restano.",
     "closeMembership": "Chiudere anche l’accesso all’app",
-    "closeMembershipHint": "{{account}} viene disconnesso e non può più accedere.",
+    "closeMembershipHint": "{{account}} viene disconnesso e non può più accedere. Un annullamento successivo ripristina il ruolo, ma non i posti negli audit né i riesami assegnati.",
     "keepMembershipHint": "L’accesso resta possibile.",
     "membershipForAdministrator": "L’accesso all’app resta possibile. In Il mio lavoro viene chiesto a un amministratore di chiuderlo.",
     "membershipLastAdministrator": "L’accesso resta possibile, perché nessun altro amministra quest’area di lavoro. Nominare prima un altro amministratore, poi chiudere questo accesso in Membri.",

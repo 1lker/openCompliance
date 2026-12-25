@@ -101,7 +101,7 @@
   "upload": "CSVをアップロード",
   "paste": "一覧を貼り付け",
   "accountList": "アカウント一覧",
-  "csvColumns": "列：「account」または「email」。「name」と「role」は任意です。",
+  "csvColumns": "1行目に列名を入力します。「account」または「email」が必須で、「name」と「role」は任意です。",
   "csvSample": "サンプルファイルをダウンロード",
   "csvNotUtf8": "このファイルの一部の文字が失われています。「CSV UTF-8」で保存して、もう一度選択してください。",
   "csvNoAccountColumn": "1行目にアカウントの列がありません。いずれかの列名を「account」または「email」にしてください。",

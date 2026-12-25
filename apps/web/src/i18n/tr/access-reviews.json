@@ -101,7 +101,7 @@
   "upload": "CSV yükle",
   "paste": "Liste yapıştır",
   "accountList": "Hesap listesi",
-  "csvColumns": "Sütunlar: \"account\" ya da \"email\"; \"name\" ve \"role\" isteğe bağlı.",
+  "csvColumns": "İlk satır sütunları adlandırır: \"account\" veya \"email\"; \"name\" ve \"role\" isteğe bağlıdır.",
   "csvSample": "Örnek dosyayı indir",
   "csvNotUtf8": "Bu dosyadaki bazı harfler kaybolmuş. \"CSV UTF-8\" olarak kaydedip yeniden seçin.",
   "csvNoAccountColumn": "İlk satırda hesap sütunu yok. Bir sütunun adını \"account\" ya da \"email\" yapın.",

@@ -102,7 +102,7 @@
   "upload": "Carica CSV",
   "paste": "Incolla elenco",
   "accountList": "Elenco account",
-  "csvColumns": "Colonne: \"account\" o \"email\"; \"name\" e \"role\" sono facoltative.",
+  "csvColumns": "La prima riga indica le colonne: \"account\" o \"email\"; \"name\" e \"role\" sono facoltative.",
   "csvSample": "Scarica file di esempio",
   "csvNotUtf8": "Alcune lettere di questo file sono andate perse. Salvarlo come \"CSV UTF-8\" e selezionarlo di nuovo.",
   "csvNoAccountColumn": "La prima riga non indica alcuna colonna per l’account. Chiamarne una \"account\" o \"email\".",

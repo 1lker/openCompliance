@@ -1064,7 +1064,7 @@
     "leaveBeforeStart": "Their first day on record is {{date}}. Check the day, unless they never started.",
     "markLeftHint": "Open acknowledgements close as not required; recorded ones stay.",
     "closeMembership": "Close their app membership too",
-    "closeMembershipHint": "{{account}} is signed out and can no longer sign in.",
+    "closeMembershipHint": "{{account}} is signed out and can no longer sign in. Undo later restores the role, but not audit places or assigned reviews.",
     "keepMembershipHint": "They can still sign in.",
     "membershipForAdministrator": "They can still sign in to the app. An administrator is asked in My work to close their membership.",
     "membershipLastAdministrator": "They can still sign in, because nobody else administers this workspace. Make somebody else an administrator, then close this membership under Members.",

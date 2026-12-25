@@ -101,7 +101,7 @@
   "upload": "CSV hochladen",
   "paste": "Liste einfügen",
   "accountList": "Kontenliste",
-  "csvColumns": "Spalten: „account“ oder „email“; „name“ und „role“ sind optional.",
+  "csvColumns": "Die erste Zeile nennt die Spalten: „account“ oder „email“; „name“ und „role“ sind optional.",
   "csvSample": "Beispieldatei herunterladen",
   "csvNotUtf8": "Einige Buchstaben dieser Datei sind verloren gegangen. Speichern Sie sie als „CSV UTF-8“ und wählen Sie sie erneut aus.",
   "csvNoAccountColumn": "Die erste Zeile benennt keine Kontospalte. Nennen Sie eine Spalte „account“ oder „email“.",

@@ -1064,7 +1064,7 @@
     "leaveBeforeStart": "Kayıtlı ilk iş günü {{date}}. Kişi hiç işe başlamadıysa sorun yok, aksi hâlde tarihi kontrol edin.",
     "markLeftHint": "Bekleyen okundu onayları gerekli değil olarak kapanır; kayıtlı olanlar kalır.",
     "closeMembership": "Uygulama üyeliğini de kapat",
-    "closeMembershipHint": "{{account}} hesabının oturumu kapatılır ve artık giriş yapamaz.",
+    "closeMembershipHint": "{{account}} hesabının oturumu kapatılır ve artık giriş yapamaz. Sonradan geri almak rolü geri getirir, denetim yerlerini ve atanan incelemeleri getirmez.",
     "keepMembershipHint": "Giriş yapmaya devam edebilir.",
     "membershipForAdministrator": "Uygulamaya giriş yapmaya devam edebilir. Üyeliğini kapatması için İşlerim bölümünde bir yöneticiye iş açılır.",
     "membershipLastAdministrator": "Bu çalışma alanının başka yöneticisi olmadığı için giriş yapmaya devam edebilir. Önce başka birini yönetici yapın, ardından bu üyeliği Üyeler bölümünden kapatın.",

@@ -1064,7 +1064,7 @@
     "leaveBeforeStart": "Als erster Arbeitstag ist der {{date}} erfasst. Prüfen Sie das Datum, außer die Person hat nie angefangen.",
     "markLeftHint": "Offene Bestätigungen werden als nicht erforderlich geschlossen; erfasste bleiben.",
     "closeMembership": "Auch die App-Mitgliedschaft schließen",
-    "closeMembershipHint": "{{account}} wird abgemeldet und kann sich nicht mehr anmelden.",
+    "closeMembershipHint": "{{account}} wird abgemeldet und kann sich nicht mehr anmelden. Späteres Rückgängigmachen stellt die Rolle wieder her, nicht aber Auditplätze oder zugewiesene Überprüfungen.",
     "keepMembershipHint": "Die Person kann sich weiterhin anmelden.",
     "membershipForAdministrator": "Die Person kann sich weiterhin in der App anmelden. Ein Administrator wird unter „Meine Aufgaben“ gebeten, die Mitgliedschaft zu schließen.",
     "membershipLastAdministrator": "Die Person kann sich weiterhin anmelden, weil sonst niemand diesen Arbeitsbereich verwaltet. Machen Sie zuerst jemand anderen zum Administrator und schließen Sie diese Mitgliedschaft dann unter „Mitglieder“.",
