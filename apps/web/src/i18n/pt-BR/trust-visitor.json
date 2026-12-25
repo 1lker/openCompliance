@@ -118,5 +118,9 @@
   "commitments": {
     "title": "Compromissos de segurança",
     "other": "Outros"
+  },
+  "download": {
+    "wait": "Há muitas políticas sendo baixadas no momento. Tente mais tarde.",
+    "failure": "Não foi possível baixar {{title}}. Tente novamente."
   }
 }

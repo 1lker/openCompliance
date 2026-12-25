@@ -35,6 +35,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   shorter.
 - Tests, exceptions, custom rules and tickets explain less: helper texts that repeated a label or a button are gone, and
   the rest are shorter.
+- **People > Devices** says why a setting of a device is unknown: the device manager does not report it, the report is
+  too old, the settings of its tests leave the device out or are not filled in yet, or the last read gave no usable
+  answer.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
@@ -113,6 +116,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   governance record, a management review, a personal data breach assessment and a change without an implementation record.
 - **External findings** and **Prowler** scans explain less. What cannot be undone, and what does not count as passing, is
   still said, in fewer words.
+- **Export evidence** on a framework's page, and in the menu of a control you may change, downloads the evidence on
+  those controls as a ZIP without an audit engagement, as it stands now or for a period. It holds only what you may
+  open, says what it left out and why, and is not signed: a signed package still belongs to an audit
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)). Migration `0690_evidence_archive_activity`.
 
 ## 0.4.0 (2026-12-25)
 
