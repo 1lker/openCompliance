@@ -78,7 +78,7 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
   - AI assistants need the values they read in `update_trust_center_document`, `update_audit`, `assign_audit_request`,
     `update_audit_phases`, `update_finding`, `assign_remediation`, `update_evidence_request`, `change_test_owner`,
-    `set_person_manager` and the change of an incident's state. An assistant is shown about 35 everyday tools and finds
+    `set_person_manager` and the change of an incident's state. An assistant is shown about 30 everyday tools and finds
     the others itself; add `?tools=all` to the server address to list them all.
   - `maxOwnersAndAdmins` is gone from the Slack connection: set `max_owners_and_admins` in the settings of
     `slack.owner-admin-count`.
@@ -649,7 +649,7 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   they removed stays in your form and can be saved again as a new one.
 - The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
   Until now they offered only the newest 30.
-- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
+- An AI assistant is shown about 30 everyday tools instead of all of them, so clients that limit the number of tools can
   connect. It finds and runs the others itself, with the same permissions and Activity records
   ([AI assistants](docs/api.md#ai-assistants-mcp-server)). If a saved assistant setup names a tool that is no longer
   listed, add `?tools=all` to the server address.
