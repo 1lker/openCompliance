@@ -116,22 +116,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/bin" trivy
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Find the published image
-        id: image
+      - name: Sign in to the registry
+        # Both tags are published, so an image that cannot be read fails the scan below.
         env:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
-          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::$IMAGE is not published yet; skipping the image scan."
-            echo "found=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
       - name: Scan OS packages, libraries and baked-in secrets
-        if: steps.image.outputs.found == 'true'
+        id: scan
         env:
           TRIVY_DISABLE_TELEMETRY: "true"
         run: |
@@ -140,26 +132,24 @@ jobs:
             --scanners vuln,secret --ignorefile .trivyignore --ignore-unfixed \
             --severity MEDIUM,HIGH,CRITICAL --format sarif --output trivy-image.sarif "$IMAGE"
       - name: Write the SBOM (CycloneDX)
-        if: steps.image.outputs.found == 'true'
         env:
           TRIVY_DISABLE_TELEMETRY: "true"
         run: |
           trivy image --skip-version-check --image-src remote --platform "$PLATFORM" \
             --format cyclonedx --output sbom.cdx.json "$IMAGE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.image.outputs.found == 'true'
         with:
           name: sbom-${{ matrix.tag }}-${{ matrix.arch }}
           path: sbom.cdx.json
           retention-days: 30
       - name: Upload Trivy results
-        if: steps.image.outputs.found == 'true' && !github.event.repository.private
+        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-image.sarif
           category: ${{ env.CATEGORY }}
       - name: Summary
-        if: ${{ !cancelled() && steps.image.outputs.found == 'true' }}
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TAG: ${{ matrix.tag }}
