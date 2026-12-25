@@ -646,7 +646,7 @@ pub async fn options(
     };
     Ok(Json(SignInOptions {
         password,
-        passkey: password && passkeys::passkeys_offered(&state),
+        passkey: password && passkeys::passkeys_offered(&state.access),
         password_reset: password && mailer.is_some(),
         providers,
     }))
@@ -751,7 +751,7 @@ pub async fn show(
     let can_replace = offered
         && password.is_some()
         && access::opened_by_link_within(&mut tx, &state, &headers, RESET_MINUTES).await?;
-    let passkeys_offered = offered && passkeys::passkeys_offered(&state);
+    let passkeys_offered = offered && passkeys::passkeys_offered(&state.access);
     let passkeys = passkeys::passkeys_of(&mut tx, &member).await?;
     let can_add_passkey = passkeys_offered
         && member.embedded_origin.is_none()

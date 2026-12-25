@@ -79,6 +79,8 @@ fn mark_roster(policy: &AccessPolicy, workspace: &str, mut member: MemberRow) ->
     }
     if !password_sign_in::offered_under(policy) {
         member.has_password = false;
+    }
+    if !password_sign_in::passkeys::passkeys_offered(policy) {
         member.has_passkey = false;
     }
     member

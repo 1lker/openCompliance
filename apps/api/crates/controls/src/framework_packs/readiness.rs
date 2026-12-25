@@ -1143,7 +1143,7 @@ async fn finish_batch(
     let active_item_counts_all: HashMap<i64, i64> = if mapped_all.is_empty() {
         HashMap::new()
     } else {
-        sqlx::query_as::<_, (i64, i64)>(
+        sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
             "SELECT i.control_id, count(*)::bigint
              FROM control_evidence_items i
              CROSS JOIN LATERAL (
@@ -1155,8 +1155,10 @@ async fn finish_batch(
              WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active'
+               AND {asked}
              GROUP BY i.control_id",
-        )
+            asked = item_asked_sql("i", Some("$3::timestamptz")),
+        )))
         .bind(workspace)
         .bind(&mapped_all)
         .bind(before)

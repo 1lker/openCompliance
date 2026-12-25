@@ -17,7 +17,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, LocalMethod, Member, ended::AccessEndedRefusal},
+    access::{self, AccessPolicy, LocalMethod, Member, ended::AccessEndedRefusal},
     errors, server_secret,
     signin_throttle::{self, PeerAddr, SignInThrottle},
 };
@@ -29,7 +29,7 @@ use webauthn_rs::prelude::{
     RegisterPublicKeyCredential, Url, Uuid, Webauthn, WebauthnBuilder,
 };
 
-use super::{Attempt, offered, refused, unavailable, wrong_proof};
+use super::{Attempt, offered, offered_under, refused, unavailable, wrong_proof};
 
 /// How long a device has to answer once a passkey is asked for.
 const ANSWER_SECONDS: u32 = 5 * 60;
@@ -49,8 +49,8 @@ const NAME_MAX_CHARS: usize = 80;
 
 /// The site passkeys are made for, when a browser would make one for it: an `https` address
 /// with a host name, or `localhost`. A browser refuses a passkey for a bare IP address.
-fn relying_party(state: &AppState) -> Option<Webauthn> {
-    let origin = Url::parse(state.access.origin()).ok()?;
+fn relying_party(origin: &str) -> Option<Webauthn> {
+    let origin = Url::parse(origin).ok()?;
     let host = origin.domain()?.to_owned();
     if origin.scheme() != "https" && host != "localhost" {
         return None;
@@ -65,12 +65,14 @@ fn relying_party(state: &AppState) -> Option<Webauthn> {
 
 /// Whether this server signs members in by passkey: where it signs in by password, and at an
 /// address a browser makes passkeys for.
-pub(super) fn passkeys_offered(state: &AppState) -> bool {
-    offered(state) && relying_party(state).is_some()
+pub(crate) fn passkeys_offered(policy: &AccessPolicy) -> bool {
+    offered_under(policy) && relying_party(policy.origin()).is_some()
 }
 
 fn site(state: &AppState) -> Option<Webauthn> {
-    offered(state).then(|| relying_party(state)).flatten()
+    offered(state)
+        .then(|| relying_party(state.access.origin()))
+        .flatten()
 }
 
 /// One of the member's passkeys, as their account page lists it.

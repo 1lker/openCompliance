@@ -486,7 +486,7 @@ function PersonPeek({
           <PersonActionDialogs access={access} person={person} action={editing} onClose={() => setEditing(null)} onScopeError={onScopeError} />
           <OverlayPresence value={leaver}>
             {(leaving) => (
-              <MarkLeftDialog access={access} person={leaving} onClose={() => setLeaver(null)} onMarked={onClose}
+              <MarkLeftDialog access={access} person={leaving} onClose={() => { reading.current = null; setIsReading(false); setLeaver(null); }} onMarked={onClose}
                 onStale={() => void markLeft(leaving.id)} onScopeError={onScopeError} />
             )}
           </OverlayPresence>
