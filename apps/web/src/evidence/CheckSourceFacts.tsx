@@ -143,6 +143,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   qualys_vmdr: { get label() { return translate("qualysVMDRPlatform"); }, identifier: false },
   fleet: { get label() { return translate("fleetServer"); }, identifier: false },
   personio: { get label() { return translate("personioAccount"); }, identifier: false },
+  hibob: { get label() { return translate("hibobAccount"); }, identifier: false },
   auth0: { get label() { return translate("auth0Tenant"); }, identifier: false },
   tailscale: { get label() { return translate("tailscaleTailnet"); }, identifier: false },
   sentinelone: { get label() { return translate("sentineloneConsole"); }, identifier: false },

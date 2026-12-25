@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use sqlx::PgPool;
+use tokio::sync::Notify;
 
 use super::{
     choices::{self, Choice, ChoiceSource},
@@ -31,36 +33,59 @@ use crate::{
     notification_events::NotificationCategory,
 };
 
-/// Prepares digests and alerts and delivers what is due, every poll interval. Always spawned at
+/// Workspaces whose messages are sent at the same time.
+const WORKSPACES_AT_ONCE: usize = 4;
+
+/// Prepares digests and alerts every poll interval and delivers what is due. Always spawned at
 /// server startup so workspace-configured destinations deliver without server env vars, while
-/// halting cleanly whenever the installation is paused.
+/// halting cleanly whenever the installation is paused. A destination that does not answer holds
+/// up neither the preparation nor the messages of another workspace.
 pub async fn run(state: AppState, config: Arc<Config>, seal: Option<Arc<NotificationSeal>>) {
+    let prepared = Notify::new();
+    tokio::join!(
+        prepare_on_schedule(&state, &config, &prepared),
+        deliver_prepared(&state.pool, &config, seal.as_deref(), &prepared)
+    );
+}
+
+async fn prepare_on_schedule(state: &AppState, config: &Config, prepared: &Notify) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
-        if run_once_with_seal(&state, &config, seal.as_deref())
-            .await
-            .is_err()
-        {
+        if prepare(state, config).await.is_err() {
+            tracing::warn!("Could not prepare every notification");
+        }
+        prepared.notify_one();
+    }
+}
+
+async fn deliver_prepared(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    prepared: &Notify,
+) {
+    loop {
+        prepared.notified().await;
+        if deliver_all_due(pool, config, seal).await.is_err() {
             tracing::warn!("Could not complete a notification run");
         }
     }
 }
 
 pub async fn run_once(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
-    run_once_with_seal(state, config, None).await
+    // A step that fails must not hold back the deliveries that are due.
+    let prepared = prepare(state, config).await;
+    let delivered = deliver_all_due(&state.pool, config, None).await;
+    prepared.and(delivered)
 }
 
-pub async fn run_once_with_seal(
-    state: &AppState,
-    config: &Config,
-    seal: Option<&NotificationSeal>,
-) -> Result<(), sqlx::Error> {
+async fn prepare(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
         return Ok(());
     }
-    // A step that fails must not hold back the ones after it, above all the deliveries that are due.
+    // A step that fails must not hold back the ones after it.
     let steps = [
         distribution::run_once(&state.pool, None).await.map(drop),
         async {
@@ -71,13 +96,17 @@ pub async fn run_once_with_seal(
         deliver_policy_links(state, config).await,
         prepare_digests(state, config).await,
         prepare_collection_alerts(&state.pool, config).await,
-        async {
-            while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
-            Ok(())
-        }
-        .await,
     ];
     steps.into_iter().collect()
+}
+
+async fn deliver_all_due(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+) -> Result<(), sqlx::Error> {
+    while deliver_due_with_seal(pool, config, seal, None).await? > 0 {}
+    Ok(())
 }
 
 /// Policies named in one mail; a person with more gets the rest in the next one.
@@ -937,8 +966,10 @@ async fn attempt(
 }
 
 /// Sends up to one page of the deliveries that are due, in one workspace or all, and returns
-/// how many it attempted. Each delivery is leased just before its own attempt, so the webhook
-/// timestamp is the time of sending and a slow message never lets another worker take the next.
+/// how many it attempted. Several workspaces are served at once and each gets one message at a
+/// time, so a destination that does not answer holds up its own workspace only. Each delivery is
+/// leased just before its own attempt, so the webhook timestamp is the time of sending and a slow
+/// message never lets another worker take the next.
 pub async fn deliver_due(
     pool: &PgPool,
     config: &Config,
@@ -970,14 +1001,50 @@ pub async fn deliver_due_with_hooks(
         return Ok(0);
     }
     let mut attempted = 0;
-    while attempted < PAGE_SIZE {
-        let mut connection = pool.acquire().await?;
-        let Some(delivery) = store::claim_next(&mut connection, workspace, LEASE_SECONDS).await?
-        else {
+    let mut under_way = FuturesUnordered::new();
+    let mut busy: Vec<String> = Vec::new();
+    let mut result = Ok(());
+    loop {
+        // After a failure nothing more is claimed, and what is under way still ends and is recorded.
+        while result.is_ok() && attempted < PAGE_SIZE && busy.len() < WORKSPACES_AT_ONCE {
+            match claim_next(pool, workspace, &busy).await {
+                Ok(Some(delivery)) => {
+                    attempted += 1;
+                    busy.push(delivery.workspace_id.clone());
+                    under_way.push(send(pool, config, seal, delivery, test_hooks));
+                }
+                Ok(None) => break,
+                Err(error) => result = Err(error),
+            }
+        }
+        let Some((served, sent)) = under_way.next().await else {
             break;
         };
-        drop(connection);
-        let outcome = attempt(pool, config, seal, &delivery, test_hooks).await;
+        busy.retain(|workspace| *workspace != served);
+        result = result.and(sent);
+    }
+    result.map(|()| attempted)
+}
+
+async fn claim_next(
+    pool: &PgPool,
+    workspace: Option<&str>,
+    busy: &[String],
+) -> Result<Option<Claimed>, sqlx::Error> {
+    let mut connection = pool.acquire().await?;
+    store::claim_next(&mut connection, workspace, busy, LEASE_SECONDS).await
+}
+
+/// Sends one claimed delivery and records how it ended. Returns the workspace it was for.
+async fn send(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    delivery: Claimed,
+    test_hooks: Option<&DestinationTestHooks>,
+) -> (String, Result<(), sqlx::Error>) {
+    let outcome = attempt(pool, config, seal, &delivery, test_hooks).await;
+    let recorded = async {
         let mut connection = pool.acquire().await?;
         store::finish(
             &mut connection,
@@ -986,8 +1053,8 @@ pub async fn deliver_due_with_hooks(
             config.max_attempts,
             config.retry_after.as_secs_f64(),
         )
-        .await?;
-        attempted += 1;
+        .await
     }
-    Ok(attempted)
+    .await;
+    (delivery.workspace_id, recorded)
 }

@@ -175,6 +175,8 @@ pub enum SourceError {
     AuditingUnavailable,
     /// Resource was not found (HTTP 404 on a standard endpoint).
     NotFound,
+    /// The repository has no branch of the name set as its production branch.
+    BranchNotFound,
     /// Listing stopped short of `totalCount`, repeated a continuation token, or hit page cap.
     PaginationGap { detail: String },
     /// Response could not be decoded as expected JSON.
@@ -644,7 +646,8 @@ impl AdoClient {
     // -------------------------------------------------------------------------
 
     /// Lists completed pull requests targeting `target_ref` whose `closedDate` falls in
-    /// `[min_time, max_time]`. Uses `$top`/`$skip` and never stops early on a full page.
+    /// `[min_time, max_time]`. Uses `$top`/`$skip` and never stops early on a full page. A
+    /// misspelled branch gives an empty list too: see [`Self::require_branch`].
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1
     pub async fn completed_pull_requests(
         &self,
@@ -726,6 +729,55 @@ impl AdoClient {
         }
         Err(SourceError::PaginationGap {
             detail: "pull request listing reached maximum page limit".to_owned(),
+        })
+    }
+
+    /// Fails unless the repository has the ref. The filter is a prefix, so every ref that starts
+    /// with the name is read until the exact one is found.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/refs/list?view=azure-devops-rest-7.1
+    pub async fn require_branch(
+        &self,
+        project: &str,
+        repository_id: &str,
+        target_ref: &str,
+        deadline: Instant,
+    ) -> Result<(), SourceError> {
+        let filter = target_ref.strip_prefix("refs/").unwrap_or(target_ref);
+        let mut continuation: Option<String> = None;
+        for _ in 0..MAX_PAGES {
+            let mut query = vec![
+                ("filter", filter.to_owned()),
+                ("$top", DEFAULT_TOP_PAGE_SIZE.to_string()),
+                ("api-version", API_VERSION_7_1.to_owned()),
+            ];
+            if let Some(token) = continuation.take() {
+                query.push(("continuationToken", token));
+            }
+            let url = self.build_url(
+                &self.hosts.dev,
+                &[
+                    project,
+                    "_apis",
+                    "git",
+                    "repositories",
+                    repository_id,
+                    "refs",
+                ],
+                &query,
+            );
+            let (envelope, next): (ValueList<RawRef>, Option<String>) = self
+                .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
+                .await?;
+            if envelope.value.iter().any(|found| found.name == target_ref) {
+                return Ok(());
+            }
+            if next.is_none() {
+                return Err(SourceError::BranchNotFound);
+            }
+            continuation = next;
+        }
+        Err(SourceError::PaginationGap {
+            detail: "branch listing reached maximum page limit".to_owned(),
         })
     }
 
@@ -2090,6 +2142,12 @@ struct RawCompletionOptions {
     bypass_policy: Option<bool>,
     #[serde(default)]
     bypass_reason: Option<String>,
+}
+
+/// One entry of `GET /_apis/git/repositories/{id}/refs`.
+#[derive(Deserialize)]
+struct RawRef {
+    name: String,
 }
 
 #[derive(Deserialize)]

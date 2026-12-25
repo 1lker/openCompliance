@@ -358,6 +358,8 @@
     "auth0_schedule_configured": "Auth0のスケジュールを更新",
     "personio_collected": "Personioのチェックを実行",
     "personio_schedule_configured": "Personioのスケジュールを更新",
+    "hibob_collected": "HiBobのチェックを実行",
+    "hibob_schedule_configured": "HiBobのスケジュールを更新",
     "oci_collected": "OCIのチェックを実行",
     "anthropic_collected": "Anthropicのチェックを実行",
     "openai_collected": "OpenAIのチェックを実行",

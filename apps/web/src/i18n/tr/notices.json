@@ -35,6 +35,7 @@
     "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi",
     "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}",
     "returned_for_changes": "{{title}} değişiklik için size geri gönderildi",
+    "returned_unassigned": "{{title}} geri gönderildi. Başka birine atayın.",
     "retest_ready": "Düzeltme doğrulandı, yeniden test edebilirsiniz: {{title}}"
   },
   "consequence": {

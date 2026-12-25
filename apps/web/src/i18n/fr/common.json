@@ -537,7 +537,7 @@
     "sheetPicker": "Feuille",
     "sheetOf": "Feuille {{name}}, 1 sur {{total}}",
     "noText": "Aucun texte",
-    "textOnlyWord": "Texte seul. En-têtes, pieds de page, notes, commentaires, mise en page et images : téléchargez.",
+    "textOnlyWord": "Texte seul. En-têtes, pieds de page, notes, commentaires, mise en page et images : téléchargez.",
     "textOnlySlides": "Texte seul. Notes du présentateur, mise en page et images sont dans le fichier téléchargé.",
     "startOnly": "Seul le début de ce fichier est affiché. Téléchargez-le pour lire la suite.",
     "tooLarge": "Ce fichier est trop volumineux pour l’aperçu. Téléchargez-le pour l’ouvrir.",
