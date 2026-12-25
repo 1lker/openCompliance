@@ -31,6 +31,7 @@ use crate::{
     connector_contract::Provider,
     hr_roster::{Person, Recorded, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
+    token_account::test_support::OwnAccounts,
 };
 
 /// The only Personal Access Token the synthetic Netlify server accepts.
@@ -82,6 +83,19 @@ struct Inner {
     hits: HashMap<String, usize>,
     non_get_hits: usize,
     revoked: bool,
+    accounts: OwnAccounts,
+}
+
+/// What Netlify answers on `path` to the token of the team `slug` alone.
+fn own_team(slug: &str, path: &str) -> Page {
+    let team = json!({ "id": format!("id-{slug}"), "slug": slug, "name": slug });
+    if path == "/api/v1/accounts" {
+        Page::ok(json!([team]))
+    } else if path == format!("/api/v1/accounts/id-{slug}") {
+        Page::ok(team)
+    } else {
+        Page::status(StatusCode::NOT_FOUND)
+    }
 }
 
 #[derive(Clone)]
@@ -300,6 +314,11 @@ pub fn snapshot_json(id: &str, age_hours: i64, retention_days: i64) -> Value {
 }
 
 impl FakeNetlify {
+    /// The accounts this server has besides its usual one.
+    pub fn accounts(&self) -> OwnAccounts {
+        self.inner.lock().unwrap().accounts.clone()
+    }
+
     /// Starts a synthetic Netlify server loaded with a clean, passing Pro Credit-based team.
     pub async fn start() -> Self {
         let inner = Arc::new(Mutex::new(Inner::default()));
@@ -516,6 +535,11 @@ async fn handle(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
+    let accounts = inner.lock().unwrap().accounts.clone();
+    if let Some(own) = accounts.opened_by(&headers).await {
+        let page = own_team(&own, uri.path());
+        return (page.status, axum::Json(page.body)).into_response();
+    }
     let mut inner = inner.lock().unwrap();
     if method != Method::GET {
         inner.non_get_hits += 1;

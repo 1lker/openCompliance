@@ -124,7 +124,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const retrospective = isRetrospectiveTask(task);
   const isAssignee = Boolean(task && !task.unowned && task.owner?.id === access.memberId);
   const canRecordFix = Boolean(open && retrospective && isAssignee && !task?.fixDocument);
-  // No run can close a task whose source is gone or whose resource is left out, so a decision with a note does.
+  // While its source is gone or its resource is left out no run may ever close the task, so a decision with a note can.
   const lacksProof = Boolean(task?.connectorDisconnected || task?.resourcesLeftOutAt);
   const canCloseByDecision = Boolean(open && (retrospective || lacksProof) && mayAssign && !task?.fixDocument);
   const mayManageFix = Boolean(fixed && byFix && access.role === "operator" && reachesSection(access, "verifyRemediation"));
@@ -194,13 +194,14 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const canInlineOwner = Boolean(mayAssign && open);
   // The server opens no task on a repository out of scope: no run could prove its fix.
   const outOfScope = Boolean(check.outOfScope);
-  // How the open task closes. No later run reads a check that is out of scope or whose source is gone.
+  // How the open task closes. No later run reads a check that is out of scope.
   const closure = !task || !open ? undefined
     : retrospective ? "connectors.closesWithAVerifiedFixDocumentA"
       : byFix ? "security-operations:remediation.documentClosure"
-        : lacksProof ? "security-operations:remediation.decisionClosure"
-          : outOfScope ? undefined
-            : "security-operations:remediation.passingClosure";
+        : task.resourcesLeftOutAt ? "security-operations:remediation.leftOutClosure"
+          : outOfScope ? (task.connectorDisconnected ? "security-operations:remediation.decisionClosure" : undefined)
+            : task.connectorDisconnected ? "security-operations:remediation.disconnectedClosure"
+              : "security-operations:remediation.passingClosure";
   const showAssign = Boolean(mayAssign && !outOfScope && tasks !== undefined && (task === null || failedAgain));
   const openRetrospectiveActions = [
     ...(canRecordFix ? [{ id: "record-fix", label: t("connectors.recordFix"), onClick: () => setFixDrawerOpen(true) }] : []),

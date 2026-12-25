@@ -3991,7 +3991,20 @@
       "viewTests": "Testleri görüntüle",
       "windowRange": "Zaman aralığı",
       "windowStatus": "Aralık durumu",
-      "workspaceID": "çalışma alanı kimliği"
+      "workspaceID": "çalışma alanı kimliği",
+      "emergencyChanges": "Acil değişiklikler",
+      "approvalWindowNotSet": "Sonradan onay süresi henüz ayarlanmadı",
+      "emergencyChangesHint": "Bağımsız onay olmadan birleştirilmiş ve acil etiketiyle işaretlenmiş değişiklikler. Değişiklik onayı testi, yazarı dışında biri değişikliği onaylayana kadar bekler.",
+      "latestApprovalsShown": "En son {{v0}} onay gösteriliyor.",
+      "approveBy": "Son onay tarihi",
+      "githubUsername": "GitHub kullanıcı adı",
+      "enterTheApproverSGitHubUsername": "Onaylayanın GitHub kullanıcı adını girin.",
+      "approverHasNoAccess": "GitHub'a göre bu kullanıcının kod deposuna erişimi yok.",
+      "approverOpenedThePullRequest": "Çekme isteğini bu kullanıcı açtığı için onaylayamaz.",
+      "noEmergencyChangeIsWaiting": "Bu çekme isteğinde onay bekleyen acil değişiklik yok. Acil etiketini, değişiklik onayı testinin iki acil ayarını ve son tarihi kontrol edin.",
+      "couldNotLoadEmergencyChanges": "Acil değişiklikler yüklenemedi",
+      "unlistedRepository": "Listelenmeyen kod deposu",
+      "recordedBy": "Kaydeden"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Bir GitLab veri toplama işlemi zaten sürüyor.",

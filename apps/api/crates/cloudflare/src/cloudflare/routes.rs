@@ -10,7 +10,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, Postgres, Transaction, types::Json as Stored};
+use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
@@ -27,6 +27,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     errors,
+    token_account::{self, TokenAccount, configured_for},
 };
 
 /// What each core read-only Cloudflare permission lets the connector read, as the connection
@@ -137,18 +138,6 @@ pub struct Connection {
 }
 
 type CloudflareExt = Option<Extension<Arc<Connector>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub async fn configured_for(
-    ext: &CloudflareExt,
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Arc<Config>>, sqlx::Error> {
-    match ext {
-        Some(Extension(connector)) => connector.for_workspace(connection, workspace).await,
-        None => Ok(None),
-    }
-}
 
 /// The request must name the signed-in member; naming anyone else is refused.
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
@@ -341,7 +330,7 @@ pub async fn run_now(
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Cloudflare)
         .await?;
-    let claim = super::claim_now(&mut tx, &member.workspace_id)
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::CloudflareRunInProgress))?;

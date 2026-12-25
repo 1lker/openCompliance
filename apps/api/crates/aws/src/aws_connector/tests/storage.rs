@@ -1,9 +1,9 @@
 //! The data at rest tests on hand-written provider responses.
 
 use super::{
-    CoverageReason, CoverageState, DaxCluster, Domain, Fake, FileSystem, Outcome, RecoveryPoint,
-    RedshiftCluster, ReplicationGroup, US, Workgroup, evaluated, healthy, page, region_fact, rules,
-    settled,
+    CallError, CoverageReason, CoverageState, DaxCluster, Domain, EU, Fake, FileSystem, Outcome,
+    RecoveryPoint, RedshiftCluster, ReplicationGroup, US, Workgroup, db_instance, db_resource,
+    evaluated, healthy, kms, page, region_fact, replay_eval, rules, settled,
 };
 
 const UPLOADS: &str = "fs-0123456789abcdef0";
@@ -200,6 +200,85 @@ async fn a_replication_group_without_a_settled_encryption_state_is_a_gap_never_a
     }
     assert_eq!(
         settled(&fake, rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP).await.0,
+        Outcome::InsufficientEvidence
+    );
+
+    // Automated backups of RDS: the retention RDS did not state, and an instance whose cluster is
+    // not listed, are gaps. A read replica is left out, and an instance follows its cluster.
+    let database = |days: Option<u32>, replica: bool, cluster: Option<&str>| {
+        let mut instance = db_instance("orders", Some(false), kms());
+        instance.backup_days = days;
+        instance.read_replica = replica;
+        instance.cluster = cluster.map(str::to_owned);
+        instance
+    };
+    for (instance, cluster_days, expected) in [
+        (database(Some(7), false, None), Some(7), Outcome::Passed),
+        (database(Some(6), false, None), Some(7), Outcome::Failed),
+        (database(Some(0), false, None), None, Outcome::Failed),
+        (
+            database(None, false, None),
+            Some(7),
+            Outcome::InsufficientEvidence,
+        ),
+        (database(Some(0), true, None), Some(7), Outcome::Passed),
+        (
+            database(Some(0), false, Some("billing")),
+            Some(7),
+            Outcome::Passed,
+        ),
+        (
+            database(Some(7), false, Some("billing")),
+            Some(1),
+            Outcome::Failed,
+        ),
+        (
+            database(Some(7), false, Some("elsewhere")),
+            Some(7),
+            Outcome::InsufficientEvidence,
+        ),
+    ] {
+        let mut fake = healthy();
+        let label = format!("{instance:?}, cluster {cluster_days:?}");
+        let mut cluster = db_resource("billing", "aurora-postgresql", kms());
+        cluster.backup_days = cluster_days;
+        fake.db_instances
+            .insert((US.to_owned(), None), page(vec![instance]));
+        fake.db_clusters
+            .insert((US.to_owned(), None, None), page(vec![cluster]));
+        assert_eq!(
+            settled(&fake, rules::RDS_BACKUPS).await.0,
+            expected,
+            "{label}"
+        );
+        let evaluation = evaluated(&fake, rules::RDS_BACKUPS).await;
+        assert_eq!(
+            replay_eval(&fake, rules::RDS_BACKUPS, evaluation, fake.now_utc).unwrap(),
+            expected,
+            "{label}"
+        );
+    }
+    // No database anywhere does not apply, but only when every listing answered.
+    let mut fake = healthy();
+    for region in [EU, US] {
+        fake.db_instances
+            .insert((region.to_owned(), None), page(Vec::new()));
+        fake.db_clusters
+            .insert((region.to_owned(), None, None), page(Vec::new()));
+    }
+    assert_eq!(
+        settled(&fake, rules::RDS_BACKUPS).await.0,
+        Outcome::NotApplicable
+    );
+    fake.db_clusters
+        .insert((US.to_owned(), None, None), Err(CallError::Denied));
+    let evaluation = evaluated(&fake, rules::RDS_BACKUPS).await;
+    assert_eq!(
+        settled(&fake, rules::RDS_BACKUPS).await.0,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        replay_eval(&fake, rules::RDS_BACKUPS, evaluation, fake.now_utc).unwrap(),
         Outcome::InsufficientEvidence
     );
 }

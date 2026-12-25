@@ -404,6 +404,7 @@
     "gitlab_connected": "GitLab gekoppeld",
     "gitlab_disconnected": "Verbinding met GitLab verbroken",
     "gitlab_project_decided": "Besluit over GitLab-project vastgelegd",
+    "github_retrospective_approved": "Goedkeuring achteraf voor GitHub vastgelegd",
     "gitlab_retrospective_approved": "Goedkeuring achteraf voor GitLab vastgelegd",
     "gitlab_schedule_configured": "Planning voor GitLab bijgewerkt",
     "google_cloud_schedule_configured": "Planning voor Google Cloud bijgewerkt",

@@ -774,11 +774,14 @@ fn evaluate_approval(inputs: &Inputs) -> Evaluation {
     let parameters = &inputs.parameters;
     let mut coverage = Coverage::complete();
     let mut facts = ApprovalFacts::default();
-    let no_projects = BTreeMap::new();
     let named =
         !parameters.production_workspaces.is_empty() || !parameters.production_projects.is_empty();
     let workspaces = &inputs.data.workspaces.items;
-    let projects = inputs.data.projects.as_ref().unwrap_or(&no_projects);
+    let projects = inputs
+        .data
+        .projects
+        .as_ref()
+        .unwrap_or(&inputs.data.projects_before_error);
     let (selected, unmatched) = production(parameters, workspaces, projects);
     let rows = rows(&selected, projects);
     let of = |standing| rows.iter().filter(|row| row.standing == standing).count();

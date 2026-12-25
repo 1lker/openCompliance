@@ -50,7 +50,7 @@ pub async fn of_checks(
             = (skipped.workspace_id, skipped.asset_id, skipped.event_id)
          JOIN assets asset
            ON (asset.workspace_id, asset.id) = (skipped.workspace_id, skipped.asset_id)
-         WHERE skipped.workspace_id = $1 AND skipped.check_id = ANY($2)
+         WHERE skipped.workspace_id = $1 AND skipped.check_id = ANY($2) AND NOT skipped.gone
          ORDER BY lower(asset.name), asset.id, decision.id DESC"
     ))
     .bind(workspace)
