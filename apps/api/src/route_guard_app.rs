@@ -3,14 +3,10 @@
 
 use std::path::Path;
 
-#[cfg(test)]
-use axum::http::Method;
 use axum::{Extension, Router};
 use open_compliance_core::{outbound_mail::Mailer, signin_throttle::SignInThrottle};
 
 use crate::AppState;
-#[cfg(test)]
-use crate::route_guard::ADMISSION;
 
 /// The application's router. Every API route in it comes from `api_routes`, so each one has a
 /// declared requirement; no other code builds a router.
@@ -48,26 +44,8 @@ pub fn with_mailer(router: Router, mailer: Option<&Mailer>) -> Router {
     }
 }
 
-/// Runs `future` as the handler of a declared route, for a test that calls a handler's
-/// function directly instead of through the router.
 #[cfg(test)]
-pub(crate) async fn serving<F: std::future::Future>(
-    access: &crate::access::AccessPolicy,
-    method: Method,
-    path: &str,
-    future: F,
-) -> F::Output {
-    let requirement = crate::api_routes(access)
-        .declared()
-        .iter()
-        .find(|route| route.method == method && route.path == path)
-        .map(|route| route.requirement)
-        .expect("the route is declared");
-    let admission = requirement
-        .admission(&method)
-        .expect("the route needs a session");
-    ADMISSION.scope(admission, future).await
-}
+pub(crate) use crate::test_support::serving;
 
 #[cfg(test)]
 mod presets;

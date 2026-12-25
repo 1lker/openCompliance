@@ -383,7 +383,15 @@ impl Config {
             } => Ok(Credentials {
                 org_id: org_id.clone(),
                 client_id: client_id.clone(),
-                secret: read_secret_file(secret_file).await,
+                secret: saved_settings::credential_or(
+                    connection,
+                    Provider::MongodbAtlas,
+                    CLIENT_SECRET_FILE,
+                    secret_file,
+                    ClientSecret::parse,
+                    read_secret_file(secret_file),
+                )
+                .await?,
             }),
             Serves::EachWorkspace(secrets) => {
                 let provider = Provider::MongodbAtlas;

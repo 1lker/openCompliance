@@ -1983,6 +1983,12 @@ export function EngagementDetailSheet({
         notice={notice}
         facts={facts}
         plainFacts
+        leadFacts={[
+          engagement.asOfOn ? auditT("asOfUTC") : auditT("periodUTC"),
+          auditT("access"),
+          auditT("exportRestrictions"),
+          ...(isAuditTypeStated(engagement.assuranceType) ? [] : [auditT("auditType")]),
+        ]}
         overlays={overlays}
       >
         {(isOverview || hasReviewSummary) && (
@@ -2057,7 +2063,7 @@ export function EngagementDetailSheet({
                   hasGovernancePinned || hasGovernanceRecords
                     ? auditT("policiesRisksAndScopeRecordsForThisEngagementLive")
                     : canAddEvidence
-                      ? auditT("addChecksReportsDocumentsOrControlsForTheAudit")
+                      ? undefined
                       : auditT("noChecksReportsDocumentsOrControlsWereSelectedFor")
                 }
                 actions={
@@ -2425,7 +2431,6 @@ export function EngagementDetailSheet({
               <EmptyState
                 headingLevel={2}
                 title={auditT("noPoliciesOrScopePinned")}
-                description={auditT("policiesAcknowledgementRostersProgramScopeAndContinuityRecordsIncluded")}
                 actions={canAddEvidence ? (
                   <Button
                     label={auditT("addEvidence")}

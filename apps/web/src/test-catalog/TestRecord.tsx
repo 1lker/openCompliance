@@ -94,7 +94,7 @@ import {
 } from "./route";
 import type { TestSetting } from "./settings";
 import { testMappingsCount } from "./TestPeek";
-import { TestOwnerFact } from "./TestOwnerFact";
+import { hasTestOwnership, TestOwnerFact, TestOwnership } from "./TestOwnerFact";
 import { changesSettings, TestSettingsSection } from "./TestSettings";
 import {
   readRule,
@@ -772,9 +772,19 @@ export default function TestRecord({
             access={access}
             ruleId={entry.ruleId}
             owner={owner}
-            hasControls={mergeMappedControls(loaded).length > 0}
             onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
             onReload={() => void detail.load()}
+            onAccessChange={onAccessChange}
+          />
+        </MetadataListItem>
+      )}
+      {!reviewer && hasTestOwnership(access, owner, mergeMappedControls(loaded).length > 0) && (
+        <MetadataListItem label={t("remediation.ownership")}>
+          <TestOwnership
+            access={access}
+            ruleId={entry.ruleId}
+            owner={owner}
+            onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
             onAccessChange={onAccessChange}
           />
         </MetadataListItem>
@@ -805,9 +815,8 @@ export default function TestRecord({
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
+      leadFacts={[t("tests.latestResult"), t("tests.connection"), t("common.owner"), t("tests.lastCompleteRun")]}
       keepsLeadFacts
-      compactOnPhone
     >
       {activeTab === "runs" && (
         <TestOutcome

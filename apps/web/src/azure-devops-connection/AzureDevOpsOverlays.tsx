@@ -213,7 +213,6 @@ export function ConnectDrawer({
       <FormSection title={t("providers.common.schedule")}>
       <CheckboxInput
         label={t("providers.common.enableScheduledCollection")}
-        description={t("providers.azureDevops.runChecksAutomaticallyAtAFixedUTCInterval")}
         value={scheduleEnabled}
         isDisabled={busy}
         onChange={setScheduleEnabled}

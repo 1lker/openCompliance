@@ -6,7 +6,8 @@ pub mod bitbucket;
 mod routes;
 
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, hr_roster, people_list, secret_file, test_settings,
+    connector_contract, connector_inventory, hr_roster, people_list, saved_settings, secret_file,
+    test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, evidence_store, people,

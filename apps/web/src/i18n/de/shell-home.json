@@ -788,7 +788,8 @@
     "commentReply": "Antwort auf einen Kommentar",
     "requestedTaskFinished": "Angeforderte Aufgabe erledigt",
     "returnedForChanges": "Zur Überarbeitung zurückgegeben",
-    "retestReady": "Bereit für den Wiederholungstest"
+    "retestReady": "Bereit für den Wiederholungstest",
+    "oneAttempt": "1 Versuch, keine Wiederholung"
   },
   "inbox": {
     "accessEnded": "Sie haben keinen Zugriff mehr auf diesen Eintrag",

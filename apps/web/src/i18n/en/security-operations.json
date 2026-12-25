@@ -799,6 +799,19 @@
     "more": "Type more of the name to narrow the results."
   },
   "vulnerabilities": {
+    "exploited": {
+      "label": "Known exploited",
+      "row": "Known exploited, listed <date/>",
+      "listed": "On the CISA list",
+      "listedOn": "On the CISA list since <date/>",
+      "notListed": "Not listed",
+      "noCve": "No CVE to compare",
+      "notCompared": "Not compared",
+      "list": "CISA list of <date/>",
+      "oldList": "CISA list of <date/>, may be out of date",
+      "count": "{{number}} open, known exploited",
+      "sort": "Known exploited first"
+    },
     "selectionUnavailable": "One of the selected vulnerabilities is no longer available. Reload and try again.",
     "statusRequestReused": "This request ID was already used for another status change. Close and try again.",
     "statusChangeFailed": "Could not change the status of the selected vulnerabilities. Nothing was changed; try again.",

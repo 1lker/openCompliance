@@ -2,6 +2,11 @@ import { isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
 
+/** Whether `value` is a person object, for a response that sends no member ID beside it. */
+export function isPersonRecord(value: unknown): value is PersonRecord {
+  return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
+}
+
 /** Whether `value` is the person object a response sends for member `memberId`. */
 export function isPersonOf(value: unknown, memberId: string | null): value is PersonRecord {
   if (!isRecord(value)) return false;

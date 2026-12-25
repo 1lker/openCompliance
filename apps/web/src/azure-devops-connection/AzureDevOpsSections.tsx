@@ -137,7 +137,7 @@ export function RepositoriesSection({
   const selectedCount = repositories.filter((repo) => repo.decision === "selected").length;
 
   const description = repositories.length === 0
-    ? t("providers.azureDevops.projectsAndRepositoriesAppearHereAfterConnectingOr")
+    ? undefined
     : t("providers.azureDevops.repositoriesSummary", {
       projects: t("providers.azureDevops.projectCount", { count: projectCount, amount: connectorCount(projectCount) }),
       repositories: t("providers.common.repositoryCount", { count: repositories.length, amount: connectorCount(repositories.length) }),
@@ -417,7 +417,8 @@ export function EmergencyChangesSection({
   const prApproval = (row: EmergencyPrRow) => {
     const approval = row.retrospectiveApproval;
     if (!approval) return <Text color="secondary">{t("providers.common.noneRecorded")}</Text>;
-    const approverId = approval.approverAdoId?.trim();
+    const givenId = approval.approverAdoId?.trim();
+    const approverId = givenId && !givenId.includes("@") ? givenId : approval.approverResolvedId;
     return (
       <TightStack>
         <DateText value={approval.approvedAt} withTime />
@@ -425,6 +426,7 @@ export function EmergencyChangesSection({
           approverId
             ? <MachineText key="approver" type="supporting">{approverId}</MachineText>
             : t("providers.azureDevops.approverRecorded"),
+          approval.recordedByName ? `${t("providers.github.recordedBy")} ${approval.recordedByName}` : null,
           approval.reason,
         ]} />
       </TightStack>
@@ -528,7 +530,6 @@ export function EmergencyChangesSection({
         ) : (
           <Text color="secondary">
             {t("providers.azureDevops.noLabelledEmergencyPullRequestsAppearedInThe")}
-            {canRecordApproval && hasRepositories ? t("providers.azureDevops.useRecordRetrospectiveApprovalToStampAnIndependent") : ""}
           </Text>
         )}
       </ContentStack>

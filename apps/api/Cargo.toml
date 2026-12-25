@@ -11,6 +11,11 @@ name = "open-compliance-api"
 path = "src/main.rs"
 test = false
 
+# The second half of the library's tests, built beside the first.
+[[test]]
+name = "program"
+path = "src/program_tests.rs"
+
 [dependencies]
 aws-config.workspace = true
 aws-sdk-kms.workspace = true

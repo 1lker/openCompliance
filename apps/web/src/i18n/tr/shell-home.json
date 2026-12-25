@@ -788,7 +788,8 @@
     "commentReply": "Yoruma yanıt",
     "requestedTaskFinished": "İstenen görev tamamlandı",
     "returnedForChanges": "Değişiklik için geri gönderildi",
-    "retestReady": "Yeniden teste hazır"
+    "retestReady": "Yeniden teste hazır",
+    "oneAttempt": "1 deneme, tekrar yok"
   },
   "inbox": {
     "accessEnded": "Bu kayda artık erişimin yok",

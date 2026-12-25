@@ -799,6 +799,19 @@
     "more": "Geben Sie mehr vom Namen ein, um die Suche einzugrenzen."
   },
   "vulnerabilities": {
+    "exploited": {
+      "label": "Bekannt ausgenutzt",
+      "row": "Bekannt ausgenutzt, gelistet am <date/>",
+      "listed": "Auf der CISA-Liste",
+      "listedOn": "Auf der CISA-Liste seit <date/>",
+      "notListed": "Nicht gelistet",
+      "noCve": "Keine CVE zum Abgleich",
+      "notCompared": "Nicht abgeglichen",
+      "list": "CISA-Liste vom <date/>",
+      "oldList": "CISA-Liste vom <date/>, möglicherweise veraltet",
+      "count": "{{number}} offen, bekannt ausgenutzt",
+      "sort": "Bekannt ausgenutzte zuerst"
+    },
     "selectionUnavailable": "Eine ausgewählte Schwachstelle ist nicht mehr verfügbar. Laden Sie die Seite neu und versuchen Sie es erneut.",
     "statusRequestReused": "Diese Anfrage-ID wurde bereits für eine andere Statusänderung verwendet. Schließen Sie den Dialog und versuchen Sie es erneut.",
     "statusChangeFailed": "Der Status der ausgewählten Schwachstellen konnte nicht geändert werden. Es wurde nichts geändert. Versuchen Sie es erneut.",

@@ -811,6 +811,19 @@
     "more": "Specifichi meglio il nome per filtrare i risultati."
   },
   "vulnerabilities": {
+    "exploited": {
+      "label": "Sfruttamento noto",
+      "row": "Sfruttamento noto, in elenco dal <date/>",
+      "listed": "Nell’elenco CISA",
+      "listedOn": "Nell’elenco CISA dal <date/>",
+      "notListed": "Non in elenco",
+      "noCve": "Nessuna CVE da confrontare",
+      "notCompared": "Non confrontata",
+      "list": "Elenco CISA del <date/>",
+      "oldList": "Elenco CISA del <date/>, forse non aggiornato",
+      "count": "{{number}} aperte con sfruttamento noto",
+      "sort": "Sfruttamento noto prima"
+    },
     "selectionUnavailable": "Una delle vulnerabilità selezionate non è più disponibile. Ricaricare e riprovare.",
     "statusRequestReused": "ID richiesta già usato per un altro cambio di stato. Chiudere e riprovare.",
     "statusChangeFailed": "Impossibile modificare lo stato delle vulnerabilità selezionate. Nessuna modifica apportata. Riprovare.",

@@ -185,9 +185,8 @@ function buildTestRows(
   return rows;
 }
 
-function AccessRegion({ privileges, description }: {
+function AccessRegion({ privileges }: {
   privileges: readonly JamfProPrivilege[];
-  description: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
@@ -195,7 +194,6 @@ function AccessRegion({ privileges, description }: {
     <Region
       title={t("providers.common.access")}
       meta={t("providers.jamfPro.privileges", { count: privileges.length, amount: connectorCount(privileges.length) })}
-      description={description}
     >
       <Rows aria-label={t("providers.jamfPro.jamfProPrivileges")}>
         {privileges.map((item) => {
@@ -415,7 +413,6 @@ export default function JamfProConnection({ access }: {
           permissions={connection.privileges.length > 0 && (
             <AccessRegion
               privileges={connection.privileges}
-              description={t("providers.jamfPro.theReadOnlyAPIRolePrivilegeTheAPI")}
             />
           )}
         />
@@ -540,12 +537,10 @@ export default function JamfProConnection({ access }: {
         filevault={completedRun?.filevault ?? null}
         antimalware={completedRun?.antimalware ?? null}
         hasRun={run !== null}
-        disconnected={disconnected}
       />
 
       <AccessRegion
         privileges={connection.privileges}
-        description={t("providers.jamfPro.theReadOnlyAPIRolePrivilegeTheAPI2")}
       />
     </ConnectorScreen>
   );

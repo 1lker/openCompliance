@@ -1621,11 +1621,9 @@ export function EngagementEvidencePicker({
         <Heading level={3} accessibilityLevel={2} id="engagement-evidence-picker-heading">
           {mode === "create" ? auditT("evidence") : auditT("chooseEvidenceToAdd")}
         </Heading>
-        <Text color="secondary">
-          {mode === "create"
-            ? auditT("selectingARecordPinsItsRevisionForThisEngagement")
-            : auditT("recordsAlreadyInThisEngagementAreDisabled")}
-        </Text>
+        {mode === "create" && (
+          <Text color="secondary">{auditT("selectingARecordPinsItsRevisionForThisEngagement")}</Text>
+        )}
       </TightStack>
 
       {!candidates.scopeFailed && preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}

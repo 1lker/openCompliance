@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
+import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { VStack } from "@astryxdesign/core/VStack";
 import {
   Children,
   Fragment,
@@ -21,6 +23,7 @@ import { PanelSurfaceContext } from "../overlay/panelSurface";
 import { SCROLL_EPSILON_PX } from "../scrollRestore";
 import { STATUS_BADGE_CLASS } from "../status/StatusMark";
 import type { OcIconName } from "../icons";
+import { FactPills } from "./FactPills";
 import "../icons";
 import "../ui.css";
 
@@ -69,10 +72,10 @@ const LONG_LABEL_SHARE = 0.3;
 export const RecordPropertiesContext = createContext<"peek" | undefined>(undefined);
 
 /**
- * On a phone, a record page with `leadFacts` shows the named facts under its title and the others after its content:
- * the page draws its facts in both places, and each place keeps its own share by label, so no fact is said twice.
+ * Where a record's facts have no room beside its content, its page draws them under the title as pills (`FactPills`): the
+ * record's state, the facts named by `labels` (after the first fact with `keepsFirst`), and the others behind "N more".
  */
-export const FactShareContext = createContext<{ share: "lead" | "rest"; labels: readonly string[] } | undefined>(undefined);
+export const LeadFactsContext = createContext<{ labels: readonly string[]; status?: ReactNode; keepsFirst?: boolean } | undefined>(undefined);
 
 /** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
 const WIDE_FACT_ATTRIBUTE = "data-oc-fact-wide";
@@ -275,8 +278,8 @@ export function Facts({
   // The strip width that prompted the row to be tried again, so a try that still does not fit is not tried again
   // at that width (a strip whose width moves with its layout would otherwise flip between the two every frame).
   const retryWidthRef = useRef(0);
-  const share = useContext(FactShareContext);
-  const allFacts = items
+  const lead = useContext(LeadFactsContext);
+  const facts = items
     ? items
       .filter((item) => hasFactValue(item.value))
       .map((item) => (
@@ -289,9 +292,10 @@ export function Facts({
         </MetadataListItem>
       ))
     : filledFacts(children);
-  const isLead = (fact: ReactElement) => Boolean(share?.labels.includes((fact.props as { label?: string }).label ?? ""));
-  const facts = share ? allFacts.filter((fact) => isLead(fact) === (share.share === "lead")) : allFacts;
   const itemCount = facts.length;
+  // A pill reads its fact's label and value. A component that draws facts of its own has neither: the whole list then
+  // stands in place of the pills, so no fact is lost.
+  const hasUnreadableFact = facts.some((fact) => typeof (fact.props as { label?: unknown }).label !== "string");
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
   // A peek's label and value pairs put each label over its value while a word does not fit beside its label. A CSS
   // switch on the same elements, so no value remounts.
@@ -385,20 +389,11 @@ export function Facts({
     return () => observer.disconnect();
   });
 
+  if (lead && !hasUnreadableFact) return <FactPills facts={facts} labels={lead.labels} status={lead.status} keepsFirst={lead.keepsFirst} aria-label={ariaLabel} />;
+
   if (itemCount === 0) return null;
 
-  if (share?.share === "lead") {
-    return (
-      <dl className="oc-lead-facts" aria-label={ariaLabel}>
-        {facts.map((fact) => {
-          const { label, children: value } = fact.props as { label: string; children?: ReactNode };
-          return <div key={fact.key}><dt>{label}</dt><dd>{value}</dd></div>;
-        })}
-      </dl>
-    );
-  }
-
-  if (placement === "peek") {
+  if (placement === "peek" || lead) {
     const list = (
       <MetadataList
         ref={rootRef}
@@ -412,6 +407,7 @@ export function Facts({
         {facts}
       </MetadataList>
     );
+    if (lead) return <VStack gap={3}>{lead.status && <HStack>{lead.status}</HStack>}{list}</VStack>;
     if (!asPanelCard) return list;
     return (
       <section className="oc-panel-card oc-panel-properties" aria-labelledby={propertiesHeadingId}>

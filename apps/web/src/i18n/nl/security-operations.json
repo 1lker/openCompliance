@@ -799,6 +799,19 @@
     "more": "Typ meer van de naam om de lijst te verfijnen."
   },
   "vulnerabilities": {
+    "exploited": {
+      "label": "Bekend misbruik",
+      "row": "Bekend misbruik, op de lijst sinds <date/>",
+      "listed": "Op de CISA-lijst",
+      "listedOn": "Op de CISA-lijst sinds <date/>",
+      "notListed": "Niet op de lijst",
+      "noCve": "Geen CVE om te vergelijken",
+      "notCompared": "Niet vergeleken",
+      "list": "CISA-lijst van <date/>",
+      "oldList": "CISA-lijst van <date/>, mogelijk verouderd",
+      "count": "{{number}} open met bekend misbruik",
+      "sort": "Bekend misbruik eerst"
+    },
     "selectionUnavailable": "Een van de geselecteerde kwetsbaarheden is niet meer beschikbaar. Laad opnieuw en probeer het nog eens.",
     "statusRequestReused": "Deze verzoek-ID is al gebruikt voor een andere statuswijziging. Sluit en probeer het opnieuw.",
     "statusChangeFailed": "Kan de status van de geselecteerde kwetsbaarheden niet wijzigen. Er is niets gewijzigd. Probeer het opnieuw.",

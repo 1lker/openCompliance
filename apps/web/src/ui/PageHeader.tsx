@@ -120,6 +120,7 @@ export function PageHeader({
   isRecord = false,
   compactActions = false,
   registerActions,
+  factPills,
 }: PageHeaderProps & {
   /** The element screens fill through `PageHeaderActions`. */
   areaRefs?: HeaderAreaRefs;
@@ -127,6 +128,8 @@ export function PageHeader({
   compactActions?: boolean;
   /** The bar below a phone register's list, which holds its actions while one of them has a label. */
   registerActions?: HTMLDivElement | null;
+  /** On a phone, a record's facts as pills with its state among them; the actions follow them. */
+  factPills?: (status: ReactNode) => ReactNode;
 }) {
   const narrow = useIsNarrow();
   const { t } = useTranslation("controls-frameworks");
@@ -180,11 +183,10 @@ export function PageHeader({
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   // A record with just Copy link keeps the icon on the title line.
-  const compact = narrow && compactActions && (!isRecord || nodes.length > 0);
+  const compact = narrow && compactActions && !factPills && (!isRecord || nodes.length > 0);
   const stack = narrow && !compact;
   const arranged = arrangeActions(nodes, stack, title, menuTrigger, isRecord);
   const copyLink = useRecordLink();
-  const recordRow = stack && isRecord && arranged.titlePrimary?.props["data-record-action-row"] === "true" && arranged.menu;
   const menu = compact && arranged.menu ? cloneElement(arranged.menu, { variant: "ghost" }) : arranged.menu;
   // A narrow title line's touch targets hang over the line as everywhere (`ui.css`); the box grows only with a taller
   // control, a label that wraps onto more lines or large text, so it never spills over what follows.
@@ -208,12 +210,14 @@ export function PageHeader({
   useLayoutEffect(() => () => registerHost.remove(), [registerHost]);
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
+  // Under the pills a main action takes a row of its own, first, with the others after it. Without one they stay beside the title.
+  const pillActions = factPills !== undefined && arranged.titlePrimary !== undefined;
   const phoneActions = compact && !isRecord;
   const titleRow = (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
       {markedTitle}
-      {!recordRow && status}
-      {!recordRow && arranged.statusSelect}
+      {!factPills && status}
+      {!factPills && arranged.statusSelect}
     </HStack>
   );
   const actionsBesideTitle = (
@@ -234,7 +238,7 @@ export function PageHeader({
         ) : titleRow}
       </StackItem>
       {isMenuOnly && <HStack ref={setTitleEnd} vAlign="center" style={titleLine} className="oc-header-actions" />}
-      {hasActions && !mobileRegister && !recordRow && (
+      {hasActions && !mobileRegister && !pillActions && (
         <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
             {phoneActions && arranged.primary}
@@ -254,12 +258,13 @@ export function PageHeader({
   const row = stack && !mobileRegister ? (
     <VStack gap={2} className="oc-page-header-row">
       {titleBlock}
-      {recordRow && (
-        <HStack gap={2} vAlign="center">
-          <StackItem size="fill">{arranged.statusSelect ?? status}</StackItem>
-          {cloneElement(recordRow, { items: [{ label: copyLink.label, onClick: copyLink.onClick }, ...recordRow.props.items] })}
+      {factPills?.(status || arranged.statusSelect ? <>{status}{arranged.statusSelect}</> : undefined)}
+      {pillActions && (
+        <HStack gap={2} vAlign="center" className="oc-pill-actions">
+          <StackItem size="fill" className="oc-header-line-item">{arranged.titlePrimary}</StackItem>
+          {arranged.menu}
           {slot}
-          {arranged.titlePrimary}
+          <CopyRecordLink {...copyLink} />
         </HStack>
       )}
       {(arranged.lead.length > 0 || arranged.secondaries.length > 0 || arranged.primary.length > 0) && (
