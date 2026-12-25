@@ -7,6 +7,7 @@
   "embedRedeemed": "Enlace de inicio de sesión incrustado utilizado",
   "recordWritten": "Registro modificado con un token de API",
   "framework": "Marco",
+  "asset": "Activo",
   "manageFrameworks": "Gestionar marcos",
   "manageFrameworksHint": "Activar o desactivar marcos en este espacio de trabajo.",
   "writeControls": "Gestionar controles",

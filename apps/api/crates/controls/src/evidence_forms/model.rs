@@ -19,7 +19,7 @@ pub struct SubmitEvidenceForm {
 
 // Only these fields go into the private document. Including the targets binds
 // a retry to the same set of revisions even if someone adds more pins later.
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FormEvidence {
     pub(super) evidence_on: NaiveDate,
@@ -27,7 +27,7 @@ pub struct FormEvidence {
     answers: FormAnswers,
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct FormControl {
     id: String,
@@ -54,7 +54,7 @@ impl EvidenceFormKind {
     }
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum FormAnswers {
     BoardMinutes {
@@ -88,14 +88,14 @@ enum FormAnswers {
     },
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum FormAccessDecision {
     Approved,
     Denied,
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct AccessReviewEntry {
     account: String,
@@ -105,7 +105,7 @@ struct AccessReviewEntry {
     decision: AccessReviewDisposition,
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum AccessReviewDisposition {
     Keep,
@@ -132,6 +132,89 @@ fn required(fields: &[&str], max: usize) -> Result<(), AppError> {
 }
 
 impl FormEvidence {
+    /// The document people and auditors read: each question of the form as a heading above its answer. The same
+    /// evidence always gives the same text, so a retry of the request stores the same bytes. `control_titles` has
+    /// the title each of `controls` had in the revision the form names, in the same order.
+    pub(super) fn document(&self, title: &str, control_titles: &[String]) -> String {
+        use FormAnswers::*;
+        let mut text = format!(
+            "{title}\n\nEvidence date: {}\n",
+            self.evidence_on.format("%d %b %Y")
+        );
+        for (control, control_title) in self.controls.iter().zip(control_titles) {
+            text += &format!("Control: {control_title}, revision {}\n", control.revision);
+        }
+        let mut answer = |question: &str, given: &str| {
+            text += &format!("\n{question}\n{given}\n");
+        };
+        match &self.answers {
+            BoardMinutes {
+                attendees,
+                agenda,
+                decisions,
+                actions,
+            } => {
+                answer("Attendees", attendees);
+                answer("Agenda and discussion", agenda);
+                answer("Decisions and votes", decisions);
+                answer("Follow-up actions and owners", actions);
+            }
+            IncidentTabletop {
+                scenario,
+                participants,
+                response,
+                findings,
+                actions,
+            } => {
+                answer("Scenario and objectives", scenario);
+                answer("Participants and roles", participants);
+                answer("Response steps taken", response);
+                answer("Findings and gaps", findings);
+                answer("Follow-up actions and owners", actions);
+            }
+            AccessRequest {
+                requester,
+                system,
+                role,
+                justification,
+                approver,
+                decision,
+            } => {
+                answer("Requested for", requester);
+                answer("System or resource", system);
+                answer("Requested role or permissions", role);
+                answer("Business justification", justification);
+                answer("Approver", approver);
+                answer(
+                    "Decision",
+                    match decision {
+                        FormAccessDecision::Approved => "Approved",
+                        FormAccessDecision::Denied => "Denied",
+                    },
+                );
+            }
+            AccessReview { reviewer, rows } => {
+                answer("Reviewer", reviewer);
+                for (index, row) in rows.iter().enumerate() {
+                    let decision = match row.decision {
+                        AccessReviewDisposition::Keep => "Keep",
+                        AccessReviewDisposition::Change => "Change",
+                        AccessReviewDisposition::Revoke => "Revoke",
+                    };
+                    answer(
+                        &format!("Account or group {}: {}", index + 1, row.account),
+                        &format!(
+                            "System: {}\nRole: {}\nPermissions: {}\nDecision: {decision}",
+                            row.system, row.role, row.permissions
+                        ),
+                    );
+                }
+            }
+            NotApplicable { reason, .. } => answer("Why this form is not applicable", reason),
+        }
+        text
+    }
+
     pub(super) fn validate(&mut self) -> Result<(EvidenceFormKind, bool), AppError> {
         if !(1..=9999).contains(&self.evidence_on.year())
             || !(1..=50).contains(&self.controls.len())

@@ -7,6 +7,7 @@
   "embedRedeemed": "Link di accesso incorporato utilizzato",
   "recordWritten": "Record modificato con un token API",
   "framework": "Framework",
+  "asset": "Asset",
   "manageFrameworks": "Gestisci framework",
   "manageFrameworksHint": "Attivare o disattivare framework in questa area di lavoro.",
   "writeControls": "Gestisci controlli",

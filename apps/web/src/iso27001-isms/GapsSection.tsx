@@ -33,7 +33,7 @@ import {
   RequirementCode,
   RowHoverActions,
 } from "../ui/layout";
-import { GAP_KIND_LABELS } from "./labels";
+import { GAP_KIND_LABELS, gapReason } from "./labels";
 import { iso27001IsmsKeys } from "./queries";
 import { ISO27001_PACK_KEY, type Iso27001Route } from "./route";
 import type { IsmsGap, IsmsGapKind } from "./transport";
@@ -108,7 +108,7 @@ export default function GapsSection({
     return gaps.filter((gap) => {
       if (route.gapKind && gap.kind !== route.gapKind) return false;
       if (term) {
-        const hay = `${gap.referenceCode ?? ""} ${gap.title} ${gap.detail} ${GAP_KIND_LABELS[gap.kind]}`.toLowerCase();
+        const hay = `${gap.referenceCode ?? ""} ${gap.title} ${gapReason(gap)} ${GAP_KIND_LABELS[gap.kind]}`.toLowerCase();
         if (!hay.includes(term)) return false;
       }
       return true;
@@ -132,7 +132,7 @@ export default function GapsSection({
               {gap.title}
             </Link>
           )}
-          body={gap.detail}
+          body={gapReason(gap)}
         />
       ),
     },
@@ -193,7 +193,7 @@ export default function GapsSection({
               {gap.referenceCode && <InlineFact><RequirementCode>{gap.referenceCode}</RequirementCode></InlineFact>}
             </InlineFacts>
           )}
-          body={gap.detail}
+          body={gapReason(gap)}
         />
       ),
     },

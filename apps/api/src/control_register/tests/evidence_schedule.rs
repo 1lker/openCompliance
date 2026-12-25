@@ -950,6 +950,13 @@ async fn evidence_forms_are_atomic_scoped_and_only_applicable_answers_cover_cont
         .read(&digest)
         .await
         .unwrap();
+    // People and auditors read this file, so it is text and not the request.
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert!(
+        text.ends_with("\nWhy this form is not applicable\nNo meeting\n"),
+        "{text}"
+    );
+    assert_eq!(text.matches(", revision 1\n").count(), 2, "{text}");
     let path = format!(
         "/api/documents?workspaceId={}&memberId=operator&requestId=ordinary&title=Board%20meeting%20minutes%20(not%20applicable)%20%C2%B7%20{}&classification=restricted&ownerMemberId=operator&fileName=board_minutes.txt&sha256=sha256:{digest}",
         f.workspace,

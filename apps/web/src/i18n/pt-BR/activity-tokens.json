@@ -7,6 +7,7 @@
   "embedRedeemed": "Link de login incorporado utilizado",
   "recordWritten": "Registro alterado com um token de API",
   "framework": "Referencial",
+  "asset": "Ativo",
   "manageFrameworks": "Gerenciar referenciais",
   "manageFrameworksHint": "Ativar ou desativar referenciais neste espaço de trabalho.",
   "writeControls": "Gerenciar controles",

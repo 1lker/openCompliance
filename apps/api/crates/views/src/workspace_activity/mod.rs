@@ -62,7 +62,7 @@ pub(crate) struct ActivityNameChange {
     pub(crate) current_name: String,
 }
 
-/// The framework an event is about, named as it was then, or the person, by the name they have now.
+/// The framework or asset an event is about, named as it was then, or the person, by the name they have now.
 /// The three names can be people's names, which AI assistants never receive. A person has none for a
 /// reader who may not open People, or once they were erased.
 #[derive(Deserialize, Serialize, ToSchema)]

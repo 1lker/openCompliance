@@ -2302,5 +2302,30 @@
     "againTitle": "Test {{name}} again?",
     "againBody": "The next run judges it again. The decision stays in the history.",
     "alwaysTested": "It can't be left out now, because its source no longer lists it."
-  }
+  },
+  "isoGapReason": {
+    "noControlMapped": "No control is mapped",
+    "evidenceItemMissing": "A required evidence item is missing",
+    "evidenceItemStale": "A required evidence item is out of date",
+    "evidenceNotDefined": "The control has no evidence items, checks or evidence",
+    "evidenceNeverProvided": "No evidence was ever provided for the control",
+    "evidenceStale": "The control's evidence is out of date",
+    "evidenceNotCollected": "Not every document the control needs was collected",
+    "checkFailed": "A linked check failed",
+    "checkInsufficientEvidence": "A linked check has insufficient evidence",
+    "checkNotReported": "A linked custom rule did not report on time",
+    "controlNotAdopted": "The starter control for this policy is not adopted yet",
+    "noPolicyLinked": "No policy is linked to the control",
+    "policyNotInForce": "The linked policy is not in force yet",
+    "noTreatment": "No treatment is recorded for the risk",
+    "acceptanceNotProposed": "The risk is accepted, but no acceptance was proposed",
+    "acceptancePending": "The risk acceptance waits for approval",
+    "acceptanceRejected": "The risk acceptance was rejected",
+    "acceptanceWithdrawn": "The risk acceptance was withdrawn",
+    "acceptanceLapsed": "The risk acceptance has expired",
+    "acceptanceSuperseded": "The risk changed after it was accepted",
+    "acceptanceReviewDue": "The risk acceptance is past its review date",
+    "treatmentItemOverdue": "Overdue since {{date}}"
+  },
+  "isoGapReasonFor": "{{reason}} ({{requirements}})"
 }

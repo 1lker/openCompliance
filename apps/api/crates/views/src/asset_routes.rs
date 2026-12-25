@@ -916,6 +916,28 @@ async fn member_event(
     Ok(())
 }
 
+/// Records in Activity what a member did to each of these assets, by the name it has now.
+async fn activity(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    assets: &[i64],
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, program_record)
+         SELECT workspace_id, $2, $3, jsonb_build_object('id', id::text, 'displayName', name)
+         FROM assets WHERE workspace_id = $1 AND id = ANY($4) ORDER BY id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(assets)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 /// A system no connector lists, checked and ready to record.
 struct NewSystem {
     name: String,
@@ -964,15 +986,7 @@ async fn insert(
         json!({ "name": system.name, "reviewDueOn": system.review_due_on }),
     )
     .await?;
-    access::event(
-        &mut *connection,
-        &member.workspace_id,
-        &member.member_id,
-        "asset_recorded",
-        None,
-    )
-    .await
-    .map_err(errors::database_unavailable)?;
+    activity(&mut *connection, member, "asset_recorded", &[id]).await?;
     Ok(id)
 }
 
@@ -1212,9 +1226,7 @@ pub async fn update(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
-        access::event(&mut tx, &workspace, &actor, "asset_updated", None)
-            .await
-            .map_err(errors::database_unavailable)?;
+        activity(&mut tx, &member, "asset_updated", &[id]).await?;
     }
     let detail = detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -1263,15 +1275,7 @@ pub async fn retire(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-        access::event(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            "asset_retired",
-            None,
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
+        activity(&mut tx, &member, "asset_retired", &[id]).await?;
     }
     let detail = detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

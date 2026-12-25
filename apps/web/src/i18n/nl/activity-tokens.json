@@ -7,6 +7,7 @@
   "embedRedeemed": "Link voor ingesloten aanmelding gebruikt",
   "recordWritten": "Record gewijzigd met een API-token",
   "framework": "Normenkader",
+  "asset": "Bedrijfsmiddel",
   "manageFrameworks": "Normenkaders beheren",
   "manageFrameworksHint": "Normenkaders in deze werkruimte in- of uitschakelen.",
   "writeControls": "Maatregelen beheren",
