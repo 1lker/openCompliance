@@ -28,7 +28,7 @@ verdict wording, a percentage only as an active framework's readiness and never 
 - One ratio: `ProgressBar` with `max` (lint) and a counted label, or `StatTile progress`. Never a ring or donut.
 - Part-to-whole: `SegmentedBar`, at most four parts (lint), parts sum to at most the total, the rest is track; 8 px
   track, rounded outer ends, 2 px gaps; the acted-on part in full ink, a neutral part light gray (dark mode keeps failed
-  parts solid); zero parts not drawn; legend of 8 px swatches, label, count; the total said once.
+  parts solid); zero parts not drawn, any other part at least 6 px wide; legend of 8 px swatches, label, count; the total said once.
 
 ### Register overview
 

@@ -123,6 +123,12 @@
       "published": "Yayımlandı",
       "withdrawn": "Yayından kaldırıldı"
     },
+    "trust_center_policy": {
+      "not_public": "Yayımlanmadı",
+      "public": "Yayımlandı",
+      "waiting_for_revision": "Güncelleme bekliyor",
+      "not_in_force": "Artık yürürlükte değil"
+    },
     "trust_center_domain": {
       "unverified": "Doğrulanmadı",
       "verified": "Doğrulandı",
