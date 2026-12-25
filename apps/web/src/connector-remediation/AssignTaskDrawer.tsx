@@ -62,12 +62,15 @@ export type AssignCopy = {
   ownerSees?: string;
   dueDescription?: string;
   itemNoun?: string;
+  /** Why the source may take no task any more, when it is not only that its task was closed meanwhile. */
+  takesNoTaskReason?: string;
 };
 
 const CHECK_COPY: AssignCopy = {
   get openTitle() { return connectorText("connectors.assignOwner"); },
   get subtitle() { return connectorText("connectors.theOwnerFixesTheFailedCheckBy"); },
   get severityDescription() { return connectorText("connectors.defaultDueDateHint"); },
+  get takesNoTaskReason() { return connectorText("connectors.takesNoTaskReason"); },
 };
 
 /** The member who can act on the task; one who left no longer counts, so another must be chosen. */
@@ -160,7 +163,11 @@ export default function AssignTaskDrawer({
     setDefaults({ phase: "loading" });
     void loadDueDates(signal).then((value) => {
       if (signal.aborted) return;
-      if (typeof value === "string") setDefaults({ phase: value === "nothing_to_assign" ? value : "error" });
+      if (value === "nothing_to_assign") {
+        // The page that offered the form shows an older state, so it reads again once the form closes.
+        wasRefused.current = true;
+        setDefaults({ phase: value });
+      } else if (value === "failed") setDefaults({ phase: "error" });
       else setDefaults({ phase: "ready", value });
     });
   }, [loadDueDates]);
@@ -288,7 +295,7 @@ export default function AssignTaskDrawer({
       isSubmitDisabled={takesNoTask || (!existingTask && defaults.phase === "loading")}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       {newer && <SavedChangesNotice changes={newer.changes} description={newer.description} />}
-      {takesNoTask ? <Notice status="info" title={t("connectors.takesNoTask")} description={t("connectors.takesNoTaskReason")} /> : (
+      {takesNoTask ? <Notice status="info" title={t("connectors.takesNoTask")} description={copy.takesNoTaskReason ?? t("connectors.nothingLeftToAssign")} /> : (
         <>
           <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}

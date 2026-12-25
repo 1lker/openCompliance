@@ -2,7 +2,7 @@ import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -38,7 +38,6 @@ import { buildTestRows, PLAN_LABELS, RUN_FAILURES, type RenderNoticeFailure } fr
 import type { RenderConnection as Connection, RenderConnectRequest } from "./transport";
 import { useRenderConnection } from "./useRenderConnection";
 
-const scheduleSubtitleText = () => connectorText("providers.render.scheduledRunsReadTheRenderWorkspaceAtThis");
 
 /**
  * The single page notice (DESIGN.md pattern 18), most pressing first: failed refresh, disconnected
@@ -196,7 +195,7 @@ export default function RenderConnection({ access }: {
     return (
       <ConnectorScreen
         provider="render"
-        setup={{ access, consequence: t("providers.render.renderSecurityTestsCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -323,7 +322,6 @@ export default function RenderConnection({ access }: {
           intervalHours={intervalHours}
           busy={busy === "schedule"}
           error={scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => void submitSchedule(hours, true, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -333,7 +331,7 @@ export default function RenderConnection({ access }: {
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.common.disconnect2", { v0: details?.targetName ?? "Render" })}
-          description={t("providers.render.theSealedRenderAPIKeyIsRemovedAnd")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={busy === "disconnect"}
@@ -364,7 +362,6 @@ export default function RenderConnection({ access }: {
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("providers.render.connectVerifiesTheServerSReadOnlyRender")}
           >
             {disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender")}
           </EmptyState>
@@ -374,7 +371,7 @@ export default function RenderConnection({ access }: {
       <Region
         title={t("providers.common.access")}
         description={isConnected
-          ? t("providers.render.readOnlyPermissionsTheScopedAPIKeyNeeds")
+          ? undefined
           : t("providers.render.grantOnlyTheseSpecificReadRowsRatherThan")}
         actions={isConnected ? (
           <Button

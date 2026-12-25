@@ -158,7 +158,6 @@ export default function EditFrameworksDialog({
       cancelLabel={t("cancel")}
       isOpen
       title={t("framework.edit")}
-      subtitle={t("framework.hint")}
       submitLabel={t("save")}
       isSubmitting={busy}
       error={refusal || form.error || undefined}
@@ -221,7 +220,6 @@ function FrameworkFields({
       />
       <Selector
         label={t("framework.proof", { name })}
-        labelTooltip={t("framework.document")}
         value={certificateId}
         options={certificateOptions}
         isDisabled={busy || certificateOptions.length === 1}

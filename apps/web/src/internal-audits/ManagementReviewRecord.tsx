@@ -1,12 +1,13 @@
 import { formatCount } from "../ui/format";
 import { Trans, useTranslation } from "react-i18next";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
+import { RecordText, RecordTexts } from "../ui/layout/RecordTexts";
 import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -29,7 +30,6 @@ import {
   PageFailure,
   Timeline,
   Rows,
-  TightStack,
   useTabPanelIds,
 } from "../ui/layout";
 import { PageHeaderMenu } from "../ui/PageHeader";
@@ -44,6 +44,7 @@ import {
   DECISION_CATEGORY_LABELS,
   MANAGEMENT_REVIEW_INPUT_BY_KEY,
   MANAGEMENT_REVIEW_INPUTS,
+  REVIEW_INPUT_STATUS_LABELS,
 } from "./constants";
 import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import {
@@ -66,7 +67,6 @@ import {
   AuditStatusText,
   NonconformityStatusText,
   ReviewActionStatusText,
-  ReviewInputStatusText,
   ReviewStatusText,
 } from "./StatusBadges";
 import {
@@ -83,7 +83,7 @@ import {
   type ManagementReviewInputKey,
   type PinnedGovernanceRead,
 } from "./types";
-import { Pager, RecordNotFound, EmptyState as OcEmptyState } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 const TABS: readonly ReviewRecordTab[] = ["inputs", "decisions", "history"];
 
@@ -641,64 +641,56 @@ export default function ManagementReviewRecord({
         <>
           <ManagementReviewOutcome review={review} actions={detail.actions} isPinned={isPinned || !operator} onOpenActions={() => onTab("decisions")} />
           <Region title={t("requiredReviewTopics")}>
-            <Rows aria-label={t("managementReviewInputs")}>
+            <ProofList label={t("managementReviewInputs")}>
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                 const entry = review.inputs.find((item) => item.key === canonical.key);
                 const status = entry?.status ?? "pending";
                 const title = t("numberedTitle", { number: formatCount(canonical.order), title: canonical.topic });
+                const text = status === "addressed" ? entry?.summary
+                  : status === "not_applicable" ? entry?.notApplicableReason : undefined;
                 return (
-                  <ListRow
+                  <ProofRow
                     key={canonical.key}
+                    tone={status === "addressed" ? "good" : "idle"}
                     title={title}
-                    status={<ReviewInputStatusText status={status} />}
-                    body={
-                      status === "addressed" && entry?.summary
-                        ? <WrittenText as="p">{entry.summary}</WrittenText>
-                        : status === "not_applicable" && entry?.notApplicableReason
-                          ? <WrittenText as="p">{entry.notApplicableReason}</WrittenText>
-                          : undefined
-                    }
-                    onActivate={canMutate && isDraft ? () => onEditInput(detail, canonical.key) : undefined}
-                    activateLabel={canMutate && isDraft ? t("editTopic", { title }) : undefined}
+                    state={REVIEW_INPUT_STATUS_LABELS[status]}
+                    body={text ? <WrittenText as="p">{text}</WrittenText> : undefined}
+                    onOpen={canMutate && isDraft ? () => onEditInput(detail, canonical.key) : undefined}
+                    openHint={canMutate && isDraft ? t("editTopic", { title }) : undefined}
                   />
                 );
               })}
-            </Rows>
+            </ProofList>
           </Region>
 
           <Region title={t("attendeesAndSignOff")}>
-            <ContentStack>
-              {review.attendees.length === 0 ? (
-                <OcEmptyState variant="first-use">{t("noAttendeesRecordedYet")}</OcEmptyState>
-              ) : (
-                <Rows aria-label={t("meetingAttendees")}>
-                  {review.attendees.map((attendee, index) => (
-                    <ListItem
-                      key={`${attendee.name}:${index}`}
-                      label={<Text dir="auto">{attendee.name}</Text>}
-                      description={attendee.roleTitle}
-                    />
+            <RecordTexts>
+              <RecordText label={t("attendees")}>
+                {review.attendees.length === 0
+                  ? <Text color="secondary">{t("none")}</Text>
+                  : review.attendees.map((attendee, index) => (
+                    <InlineFacts key={`${attendee.name}:${index}`} tone="body" items={[<bdi key="name">{attendee.name}</bdi>, attendee.roleTitle]} />
                   ))}
-                </Rows>
-              )}
+              </RecordText>
               {review.summary && (
-                <TightStack>
-                  <Text type="label" color="secondary">{t("summary")}</Text>
-                  <WrittenText as="p">{review.summary}</WrittenText>
-                </TightStack>
+                <RecordText label={t("summary")}><WrittenText as="p">{review.summary}</WrittenText></RecordText>
               )}
               {review.completedAt && (
-                <InlineFacts>
-                  <InlineFact>{t("signedOff", { name: review.completedBy ? personName(review.completedBy) : t("operator") })}</InlineFact>
-                  <InlineFact><DateText value={review.completedAt} withTime /></InlineFact>
-                </InlineFacts>
+                <RecordText label={t("signOff")}>
+                  <InlineFacts tone="body" items={[
+                    review.completedBy ? personName(review.completedBy) : t("operator"),
+                    <DateText key="at" value={review.completedAt} withTime />,
+                  ]} />
+                </RecordText>
               )}
-            </ContentStack>
+            </RecordTexts>
           </Region>
 
-          <Region title={t("linkedInternalAudits")} meta={formatCount(detail.linkedAudits.length)}>
+          <Region title={t("linkedRecords")}>
+            <RecordTexts>
+              <RecordText label={t("linkedInternalAudits")}>
             {detail.linkedAudits.length === 0 ? (
-              <Text color="secondary">{t("noInternalAuditsLinkedToThisReview")}</Text>
+              <Text color="secondary">{t("none")}</Text>
             ) : (
               <Rows aria-label={t("linkedInternalAudits")}>
                 {detail.linkedAudits.map((audit) => (
@@ -721,11 +713,11 @@ export default function ManagementReviewRecord({
                 ))}
               </Rows>
             )}
-          </Region>
+              </RecordText>
 
-          <Region title={t("linkedCorrectiveActions")} meta={formatCount(detail.linkedNonconformities.length)}>
+              <RecordText label={t("linkedCorrectiveActions")}>
             {detail.linkedNonconformities.length === 0 ? (
-              <Text color="secondary">{t("noCorrectiveActionsLinkedToThisReview")}</Text>
+              <Text color="secondary">{t("none")}</Text>
             ) : (
               <Rows aria-label={t("linkedCorrectiveActions")}>
                 {detail.linkedNonconformities.map((nc) => (
@@ -745,6 +737,8 @@ export default function ManagementReviewRecord({
                 ))}
               </Rows>
             )}
+              </RecordText>
+            </RecordTexts>
           </Region>
         </>
       )}
@@ -763,9 +757,6 @@ export default function ManagementReviewRecord({
                 isCompact
                 headingLevel={3}
                 title={t("noDecisionsRecorded")}
-                description={canMutate && isDraft
-                  ? t("recordLeadershipDecisionsOnContinualImprovementProgramChanges")
-                  : t("noDecisionsWereRecordedForThisManagementReview")}
               />
             ) : (
               <Rows aria-label={t("recordedDecisions")}>
@@ -792,9 +783,6 @@ export default function ManagementReviewRecord({
                 isCompact
                 headingLevel={3}
                 title={t("noActionsAssigned")}
-                description={canMutate
-                  ? t("assignFollowUpActionsWithNamedOwnersAnd")
-                  : t("noActionsWereRecordedForThisManagementReview")}
               />
             ) : (
               <Rows aria-label={t("managementReviewActions")}>

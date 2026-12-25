@@ -69,8 +69,8 @@ export function PublishPolicyDialog({ policy, isPageHidden, error, isBusy, onClo
         onChange={(value) => setAutomatic(value === "automatic")}
         isDisabled={isBusy}
       >
-        <RadioListItem value="automatic" label={t("policies.questionAutomatic")} description={scheduled ? `${t("policies.automaticHint")} ${scheduled}` : t("policies.automaticHint")} />
-        <RadioListItem value="manual" label={t("policies.questionManual")} description={t("policies.manualHint")} />
+        <RadioListItem value="automatic" label={t("policies.questionAutomatic")} description={scheduled} />
+        <RadioListItem value="manual" label={t("policies.questionManual")} />
       </RadioList>
     </FormDialog>
   );

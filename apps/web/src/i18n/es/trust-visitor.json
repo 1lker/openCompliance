@@ -23,7 +23,7 @@
   "linkFailure": "No se pudo cambiar su suscripción. Inténtelo de nuevo.",
   "subscribe": {
     "title": "Suscribirse a las novedades",
-    "emailHint": "Le enviaremos un enlace para confirmar su dirección. Puede cancelar la suscripción desde cualquier correo de novedades.",
+    "emailHint": "Le enviaremos un enlace de confirmación. Puede cancelar la suscripción desde cualquier novedad.",
     "submit": "Enviar confirmación",
     "sent": "Revise su bandeja de entrada para confirmar la suscripción.",
     "unavailable": "Las suscripciones por correo no están disponibles en este momento.",
@@ -43,13 +43,26 @@
     "done": "Ha cancelado su suscripción a las novedades.",
     "invalid": "Si ya usó este enlace, la suscripción está cancelada. Si no, use el enlace de cancelación del último correo de novedades."
   },
+  "request": {
+    "sentTitle": "Revise su bandeja de entrada",
+    "sent": "Abra el enlace de nuestro correo para confirmar su solicitud.",
+    "sentLimit": "Enviamos como máximo tres correos al día.",
+    "title": "Confirme su solicitud",
+    "description": "El equipo verá su solicitud de documentos cuando la confirme.",
+    "asked": "El equipo verá estos datos cuando confirme. Si no los introdujo usted, no confirme.",
+    "submit": "Confirmar solicitud",
+    "done": "Solicitud enviada. Recibirá un enlace privado si se aprueba.",
+    "invalid": "Si ya confirmó, su solicitud se envió. Si no, vuelva a pedir los documentos para recibir un enlace nuevo.",
+    "failure": "No se pudo confirmar su solicitud. Inténtelo de nuevo.",
+    "purpose": "Motivo"
+  },
   "privacy": {
     "title": "Solicitud de privacidad",
-    "emailHint": "El equipo de privacidad usará esta dirección para responderle y podría pedirle que verifique su identidad.",
+    "emailHint": "Podríamos pedirle que verifique su identidad.",
     "type": "Tipo de solicitud",
     "chooseType": "Seleccione un tipo de solicitud",
     "details": "Detalles",
-    "detailsHint": "Describa lo que desea que haga el equipo. Omita contraseñas y números de identificación.",
+    "detailsHint": "Omita contraseñas y números de identificación.",
     "missingDetails": "Describa su solicitud.",
     "submit": "Enviar solicitud",
     "sent": "Se ha enviado su solicitud al equipo de privacidad.",
@@ -69,10 +82,10 @@
     "title": "Enviar cuestionario",
     "contact": "Datos de contacto",
     "name": "Nombre completo",
-    "emailHint": "El equipo conserva su nombre, su correo y su archivo para responderle hasta que los borre o rechace su cuestionario.",
+    "emailHint": "Sus datos y su archivo se conservan hasta que se borren o se rechace el cuestionario.",
     "file": "Cuestionario de seguridad",
     "format": "CSV, XLSX, DOCX o formulario PDF, hasta {{size}} MB",
-    "hint": "Use una columna titulada «Pregunta» o escriba una pregunta por fila. Hasta {{limit}} preguntas. En un PDF, cada campo de formulario debe indicar qué pregunta.",
+    "hint": "Una pregunta por fila o una columna «Pregunta», hasta {{limit}}. Los campos de un formulario PDF deben indicar qué preguntan.",
     "submit": "Enviar cuestionario",
     "sent": "Cuestionario enviado al equipo.",
     "invalidName": "Escriba su nombre con 160 caracteres como máximo.",
@@ -105,5 +118,9 @@
   "commitments": {
     "title": "Compromisos de seguridad",
     "other": "Otros"
+  },
+  "download": {
+    "wait": "Se están descargando demasiadas políticas en este momento. Inténtelo más tarde.",
+    "failure": "No se pudo descargar {{title}}. Inténtelo de nuevo."
   }
 }

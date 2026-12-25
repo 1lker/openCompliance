@@ -428,7 +428,7 @@ export function ManagementReviewFormDrawer({
       error={error || undefined}
     >
       {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
-      <FormSection title={t("basics")} description={existing ? undefined : t("recordMeetingDetailsAndAttendeesAddTopicsAnd")}>
+      <FormSection title={t("basics")}>
         <TextInput
           label={t("reviewTitle")}
           value={title}

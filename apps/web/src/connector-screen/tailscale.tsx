@@ -113,7 +113,6 @@ export const tailscaleScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.tailscaleAccess"); },
     get refusedAdvice() { return translate("connections.tailscaleRefused"); },
   },
-  get consequence() { return translate("connections.tailscaleRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

@@ -97,6 +97,7 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get audit_completed() { return t("notifications.auditCompleted"); },
   get trust_center_proof_expiring() { return t("notifications.trustCenterProofExpiring"); },
   get trust_center_proof_expired() { return t("notifications.trustCenterProofExpired"); },
+  get policy_exception_ending() { return t("notifications.policyExceptionEnding"); },
   get mention() { return t("notifications.mention"); },
   get comment_reply() { return t("notifications.commentReply"); },
   get requested_task_finished() { return t("notifications.requestedTaskFinished"); },
@@ -347,7 +348,9 @@ function Reminders({ settings, workspaceSettings, access, onChanged }: {
         <SettingRow
           label={t("notifications.retries")}
           description={workspaceSettings ? t("notifications.managed") : undefined}
-          value={<Text>{t("notifications.retriesAfter", { max: formatCount(shown.maxAttempts), wait: retryWait(shown.retrySeconds) })}</Text>}
+          value={<Text>{shown.maxAttempts === 1
+            ? t("notifications.oneAttempt")
+            : t("notifications.retriesAfter", { max: formatCount(shown.maxAttempts), wait: retryWait(shown.retrySeconds) })}</Text>}
         />
       </SettingRows>
       <OverlayPresence value={editing && workspaceSettings ? workspaceSettings : undefined}>

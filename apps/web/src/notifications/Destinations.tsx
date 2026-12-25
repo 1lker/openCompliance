@@ -244,7 +244,6 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
       <FormSection>
         <CheckboxList
           label={t("destinations.events")}
-          description={t("destinations.eventsHelp")}
           value={events}
           isDisabled={busy}
           status={submitted && eventsProblem ? { type: "error", message: eventsProblem } : undefined}

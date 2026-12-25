@@ -299,7 +299,7 @@ pub(crate) struct Freshness {
 /// framework's readiness as of a closed audit period's last day passes that day and the start of
 /// the next one, so evidence recorded after the day does not change the answer.
 #[derive(Clone, Copy)]
-pub(crate) struct OnDay<'a> {
+pub struct OnDay<'a> {
     /// A date expression.
     pub(crate) day: &'a str,
     /// A `timestamptz` expression; a record made at or after it is left out. A `NULL` value, or
@@ -315,7 +315,7 @@ pub(crate) struct OnDay<'a> {
 }
 
 impl OnDay<'_> {
-    pub(crate) const TODAY: OnDay<'static> = OnDay {
+    pub const TODAY: OnDay<'static> = OnDay {
         day: TODAY_UTC,
         recorded_before: None,
         recorded_tests: None,
@@ -395,7 +395,7 @@ impl CheckResults {
 /// its current definition, the connector tests of the starter entry it was adopted from
 /// ([`starter_entry_rules`]) and the rule of each active evidence item.
 /// With `on`'s cut-off, the definitions recorded before it.
-pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
+pub fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
     let revised = on.recorded("r.revised_at");
     let item_created = on.recorded("item.created_at");
     let version_recorded = on.recorded("version.recorded_at");
@@ -506,7 +506,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
 /// SQL: `WITH` items that end in `relation`, which holds the [`control_test_results`] of every
 /// control in the `bigint[]` expression `controls`, with its `control_id`. Many controls share a
 /// test, and this judges each test once, not once for each control.
-pub(crate) fn current_tests_cte(relation: &str, workspace: &str, controls: &str) -> String {
+pub fn current_tests_cte(relation: &str, workspace: &str, controls: &str) -> String {
     let rules = control_test_rules(workspace, "asked.id", OnDay::TODAY);
     let results = test_results(
         workspace,

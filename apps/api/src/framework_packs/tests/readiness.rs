@@ -1,8 +1,13 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
-use axum::Router;
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, header},
+};
 use chrono::{Days, NaiveDate};
 use tempfile::TempDir;
+use tower::ServiceExt;
 
 use super::*;
 use crate::control_register::starter_controls::library;
@@ -173,6 +178,25 @@ impl Fixture {
         .execute(&self.pool)
         .await
         .unwrap();
+    }
+
+    /// The ZIP of a control's evidence, whose own lists are stored as plain text.
+    async fn exported(&self, control: i64, period: Option<(NaiveDate, NaiveDate)>) -> String {
+        let mut body = json!({"workspaceId":self.workspace,"memberId":"operator"});
+        if let Some((from, to)) = period {
+            body["from"] = json!(from);
+            body["to"] = json!(to);
+        }
+        let request = Request::post(format!("/api/controls/{control}/evidence-archive"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &self.operator)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let zip = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        String::from_utf8_lossy(&zip).into_owned()
     }
 
     async fn read_period(&self, period: &str) -> (StatusCode, Value) {
@@ -772,6 +796,18 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
         let newer = &links["links"][0]["newerResult"];
         assert_eq!(newer["replacesPass"], failed == 1, "{run}: {newer}");
+        // The exported evidence reads the linked pass the same way, at the end of the period asked for.
+        let before = today - Days::new(3);
+        for (to, failed) in [(None, failed), (Some(before), 0)] {
+            let zip = f
+                .exported(control, to.map(|to| (today - Days::new(90), to)))
+                .await;
+            let row = zip
+                .lines()
+                .find(|line| line.contains(",Check result,"))
+                .unwrap();
+            assert_eq!(row.contains(",failed,"), failed == 1, "{run} {to:?}: {row}");
+        }
         let (status, then) = f.read_period(&closed).await;
         assert_eq!(status, StatusCode::OK, "{then}");
         assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
@@ -791,12 +827,8 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     let path = format!("/api/controls/{control}/evidence-links");
     let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
     assert_eq!(status, StatusCode::CREATED, "{linked}");
-    for (run, status, days_ago, counts) in [
-        ("again", "failed", 2, [1, 0, 0]),
-        ("unread", "insufficient_evidence", 1, [1, 0, 0]),
-        ("fixed", "passed", 0, [0, 0, 1]),
-    ] {
-        f.next_run_on("pinned", run, status, days_ago).await;
+    // Counts of failed, insufficient and passed checks, wherever a control or framework is read.
+    let counted = async |step: &str, counts: [i64; 3]| {
         let (_, read) = call(
             &f.app,
             &format!("/api/controls/{control}/tests"),
@@ -808,16 +840,170 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         assert_eq!(
             ["failedChecks", "insufficientChecks", "passedChecks"].map(|count| &health[count]),
             counts.each_ref().map(|count| json!(count)).each_ref(),
-            "{run}: {health}"
+            "{step}: {health}"
         );
         let framework = f.read(&f.app).await;
         assert_eq!(
             ["met", "total"].map(|count| &framework["readiness"]["checks"][count]),
             [&json!(counts[2]), &json!(1)],
-            "{run}: {framework}"
+            "{step}: {framework}"
         );
-        assert_eq!(f.met_by_day().await[3], Some(counts[2]), "{run}");
+        assert_eq!(f.met_by_day().await[3], Some(counts[2]), "{step}");
+    };
+    for (run, status, days_ago, counts) in [
+        ("again", "failed", 4, [1, 0, 0]),
+        ("unread", "insufficient_evidence", 3, [1, 0, 0]),
+        ("fixed", "passed", 2, [0, 0, 1]),
+        // Once it is proven fixed, no later run brings the linked failure back.
+        ("emptied", "not_applicable", 1, [0, 0, 1]),
+        ("unread-again", "insufficient_evidence", 0, [0, 1, 0]),
+        ("emptied-again", "not_applicable", 0, [0, 0, 1]),
+    ] {
+        f.next_run_on("pinned", run, status, days_ago).await;
+        counted(run, counts).await;
     }
+    // Neither does a pass that stops counting: its source is disconnected, or it is too old.
+    let execute = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    execute(
+        "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
+                                          disconnected_by_member_id,disconnected_at)
+         VALUES ($1,'aws','{northwind-production}','operator','operator',statement_timestamp())",
+    )
+    .await;
+    counted("disconnected", [0, 1, 0]).await;
+    execute("DELETE FROM connector_inventory WHERE workspace_id=$1").await;
+    execute(
+        "UPDATE checks SET checked_at=checked_at-interval '9 days'
+         WHERE workspace_id=$1 AND id NOT IN ('unread-again','emptied-again')",
+    )
+    .await;
+    counted("expired", [0, 1, 0]).await;
+    f.next_run_on("pinned", "broken", "failed", 0).await;
+    counted("broken", [1, 0, 0]).await;
+
+    // A period's own test results: a target that had nothing left to test does not bring back its
+    // earlier pass, and a pass that was too old at the end of the period says so.
+    let f = fixture().await;
+    let tested = f.evidenced_control(RULE).await;
+    for (run, status, days_ago) in [
+        ("stale", "passed", 30),
+        ("emptied", "passed", 30),
+        ("emptied-later", "not_applicable", 20),
+    ] {
+        f.connector_run(run, RULE, status, days_ago).await;
+    }
+    sqlx::query(
+        "UPDATE connector_check_records SET target_id='emptied', target_name='emptied'
+         WHERE workspace_id=$1 AND check_id='emptied-later'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for (days_ago, emptied, lapsed) in [(29, true, false), (10, false, true)] {
+        let zip = f
+            .exported(
+                tested,
+                Some((today - Days::new(60), today - Days::new(days_ago))),
+            )
+            .await;
+        let row = |target: &str| {
+            zip.lines()
+                .find(|line| line.contains(&format!(",aws,{target},")))
+        };
+        assert_eq!(row("emptied").is_some(), emptied, "{days_ago}");
+        let stale = row("stale").unwrap();
+        assert!(stale.contains(",passed,"), "{stale}");
+        assert_eq!(stale.contains("Did not count at"), lapsed, "{stale}");
+    }
+
+    // The failure that replaced an attached pass is read as such in both lists, also once its AWS
+    // account has been removed, and what is lost with a deleted one is said.
+    let f = fixture().await;
+    let tested = f.evidenced_control(RULE).await;
+    let account = "111122223333";
+    for (run, status, days_ago) in [("kept", "passed", 30), ("later", "failed", 25)] {
+        f.connector_run(run, RULE, status, days_ago).await;
+    }
+    let (_, review) = call(&f.app, "/api/checks/kept/review", Some(&f.operator), None).await;
+    let link = json!({
+        "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"kept",
+        "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+    });
+    let path = format!("/api/controls/{tested}/evidence-links");
+    let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let execute = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .bind(account)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    execute("UPDATE connector_check_records SET target_id=$2,target_name=$2 WHERE workspace_id=$1")
+        .await;
+    execute("DELETE FROM live_connector_heads WHERE workspace_id=$1 AND $2<>''").await;
+    execute(
+        "INSERT INTO aws_accounts (workspace_id,account_id,name,role_arn,added_by_member_id,added_at,
+                                   removed_by_member_id,removed_at)
+         VALUES ($1,$2,'Synthetic','arn:aws:iam::111122223333:role/synthetic','operator',
+                 statement_timestamp()-interval '60 days','operator',
+                 statement_timestamp()-interval '15 days')",
+    )
+    .await;
+    let lists = async |days_ago| {
+        let zip = f
+            .exported(
+                tested,
+                Some((today - Days::new(60), today - Days::new(days_ago))),
+            )
+            .await;
+        let row = |part: &str| {
+            zip.lines()
+                .find(|line| line.contains(part))
+                .unwrap_or_default()
+                .to_owned()
+        };
+        (
+            row(",Check result,"),
+            row(",aws,111122223333,"),
+            row(",aws,,deleted,"),
+        )
+    };
+    let (attached, test, _) = lists(20).await;
+    assert!(attached.contains(",failed,"), "{attached}");
+    assert!(test.contains(",failed,") && test.ends_with(",0,"), "{test}");
+    let (_, test, _) = lists(10).await;
+    assert!(test.contains("no longer in scope"), "{test}");
+    execute(
+        "INSERT INTO deleted_connector_results (workspace_id,check_id,provider,rule_id)
+         SELECT workspace_id,check_id,provider,rule_id FROM connector_check_records
+         WHERE workspace_id=$1 AND check_id='later' AND $2<>''",
+    )
+    .await;
+    execute(
+        "DELETE FROM connector_check_records WHERE workspace_id=$1 AND check_id='later' AND $2<>''",
+    )
+    .await;
+    execute(
+        "UPDATE checks SET tombstoned_at=statement_timestamp()
+         WHERE workspace_id=$1 AND id='later' AND $2<>''",
+    )
+    .await;
+    let (attached, test, deleted) = lists(20).await;
+    assert!(
+        attached.contains("may have replaced this pass"),
+        "{attached}"
+    );
+    assert!(test.contains("May not be the latest result"), "{test}");
+    assert!(!deleted.is_empty());
 }
 
 /// A custom test somebody maps to a control today did not check it on the days before.
