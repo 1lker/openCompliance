@@ -259,7 +259,7 @@
     "redactedCopyCreated": "Copie expurgée créée",
     "theRedactedCopyCouldNotBeCreated": "Impossible de créer la copie expurgée. Réessayez.",
     "fieldsToHide": "Champs à masquer",
-    "replacedWithREDACTEDInTheCopyThe": "Dans la copie, ces champs sont remplacés par [REDACTED]. La preuve d’origine reste intacte.",
+    "replacedWithREDACTEDInTheCopyThe": "Dans la copie, ces champs sont remplacés par [REDACTED]. La preuve d’origine reste intacte. Les motifs et les notes de votre équipe sur le résultat, et les noms des personnes qui ont décidé, restent visibles pour les auditeurs.",
     "otherFieldsToHide": "Autres champs à masquer",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Noms des champs de la preuve téléchargée, séparés par des virgules. Pour un champ imbriqué, reliez les deux noms par un point, par exemple observations.actor.",
     "textValuesCanBeHiddenOnThe": "Le serveur ne peut masquer des valeurs textuelles que dans les documents au format texte brut ou CSV.",
@@ -1276,6 +1276,8 @@
     "fixSentBack": "Correction renvoyée",
     "taskClosedByDecision": "Tâche clôturée sur décision",
     "nothingLeftToAssign": "Le problème a été corrigé ou fermé pendant votre choix. Fermez ce formulaire pour voir l’état actuel.",
+    "takesNoTask": "Il n’y a plus rien à attribuer ici",
+    "takesNoTaskReason": "Un résultat plus récent a peut-être remplacé celui-ci, ou sa correction est peut-être déjà fermée.",
     "openedMeanwhile": "Quelqu’un a ouvert cette tâche pendant votre choix. L’enregistrement la confie à la personne que vous avez choisie.",
     "openedForSameOwner": "Quelqu’un a ouvert cette tâche pour la même personne pendant votre choix. Il n’y a plus rien à enregistrer.",
     "theDueDateWasFixedWhenThe": "L’échéance a été fixée à l’enregistrement de la tâche et ne peut plus être modifiée.",
@@ -1713,7 +1715,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Jeton d’API",
-        "hint": "Depuis Settings > Access > API Token, avec seulement les droits de lecture Device information et FileVault"
+        "hint": "Depuis Settings > Access > API Token, avec seulement les droits de lecture Device information, FileVault et, en option, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse de l’API de rapports",
@@ -6405,6 +6407,10 @@
     "theChangeWasNotSaved": "La modification n'a pas été enregistrée. Réessayez.",
     "couldNotBeLoaded": "La synchronisation des tâches n'a pas pu être chargée",
     "enterTheSecretsAgain": "Le secret de chiffrement du serveur a changé. Modifiez la connexion et saisissez à nouveau les secrets {{name}}.",
+    "saveAgain": "Enregistrez à nouveau avec le secret",
+    "saveAgainDetail": "Les modifications et commandes de certaines personnes sont refusées ici. Un administrateur ayant au moins leurs autorisations doit modifier la connexion et saisir le secret de signature.",
+    "aPersonHasMorePermissions": "Une personne associée ici a des autorisations que vous n’avez pas. Adressez-vous à un administrateur qui les possède.",
+    "enterTheSigningSecretAgain": "Modifiez d’abord la connexion et saisissez à nouveau le secret de signature.",
     "webhookUrl": "URL du webhook",
     "requestUrl": "URL de requête",
     "secrets": "Identifiants",

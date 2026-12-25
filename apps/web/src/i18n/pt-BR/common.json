@@ -124,6 +124,13 @@
       "published": "Publicado",
       "withdrawn": "Retirado"
     },
+    "trust_center_policy": {
+      "not_public": "Não publicada",
+      "public": "Publicada",
+      "waiting_for_revision": "Atualização pendente",
+      "not_in_force": "Não está mais em vigor",
+      "page_hidden": "Publicada, página oculta"
+    },
     "trust_center_domain": {
       "unverified": "Não verificado",
       "verified": "Verificado",

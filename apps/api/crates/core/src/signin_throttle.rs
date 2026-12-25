@@ -860,7 +860,7 @@ impl SignInThrottle {
     pub fn check_source(&self, source: IpAddr) -> Option<u64> {
         let now = (self.clock)();
         let window = Duration::from_secs(self.settings.source_window_seconds);
-        let source = canonical_ip(source);
+        let source = counted_source(source);
         let mut state = self
             .state
             .lock()
@@ -875,6 +875,16 @@ impl SignInThrottle {
     /// Returns `Some(retry_after_seconds)` when `target` has reached the per-member failed-attempt
     /// limit within its active window.
     pub fn check_member(&self, target: &MemberTarget) -> Option<u64> {
+        self.check_within(target, self.settings.member_max_attempts)
+    }
+
+    /// Like [`Self::check_member`], for a count kept over all addresses together: it has as much
+    /// room as one address has.
+    pub fn check_everywhere(&self, target: &MemberTarget) -> Option<u64> {
+        self.check_within(target, self.settings.source_max_attempts)
+    }
+
+    fn check_within(&self, target: &MemberTarget, limit: u32) -> Option<u64> {
         let now = (self.clock)();
         let window = Duration::from_secs(self.settings.member_window_seconds);
         let mut state = self
@@ -885,7 +895,35 @@ impl SignInThrottle {
         let bucket = *state.members.buckets.get(target)?;
         bucket
             .remaining_seconds(window, now)
-            .filter(|_| bucket.failures >= self.settings.member_max_attempts)
+            .filter(|_| bucket.failures >= limit)
+    }
+
+    /// Records one failure under a count kept over all addresses together, beside the one
+    /// [`Self::record_failure`] records for the address. Answers once, when the limit is reached.
+    pub fn record_failure_everywhere(
+        &self,
+        source: IpAddr,
+        target: &MemberTarget,
+    ) -> Option<ThrottledSummary> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(self.settings.member_window_seconds);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let bucket = state.members.bump(target.clone(), window, now);
+        if bucket.failures < self.settings.source_max_attempts || bucket.activity_recorded {
+            return None;
+        }
+        bucket.activity_recorded = true;
+        Some(ThrottledSummary {
+            scope: ThrottleScope::Member,
+            attempts: bucket.failures,
+            window_seconds: self.settings.member_window_seconds,
+            source: counted_source(source),
+            target: Some(target.clone()),
+            source_fallback: None,
+        })
     }
 
     /// Records one failed sign-in attempt against `source` and, when identified, `target`.
@@ -899,7 +937,7 @@ impl SignInThrottle {
         let now = (self.clock)();
         let source_window = Duration::from_secs(self.settings.source_window_seconds);
         let member_window = Duration::from_secs(self.settings.member_window_seconds);
-        let source = canonical_ip(source);
+        let source = counted_source(source);
         let mut state = self
             .state
             .lock()

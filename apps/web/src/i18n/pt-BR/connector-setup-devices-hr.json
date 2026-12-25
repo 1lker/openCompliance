@@ -47,7 +47,7 @@
     "admin": "Entre no Kandji (Iru) como um administrador de serviço dedicado: excluir um administrador exclui os tokens dele.",
     "api": "O acesso à API precisa estar ativo no seu tenant. Se a primeira leitura responder 404, peça ao suporte do Kandji (Iru) para ativá-lo.",
     "token": "Abra Settings > Access. Escolha Add API Token para o primeiro token ou Add Token para outro. Dê a ele o nome Open Compliance, informe uma descrição e escolha Create. Escolha Copy Token na hora. Você só pode vê-lo uma vez.",
-    "permissions": "Escolha Next e depois Configure em Manage API Permissions. Em Prism, conceda somente acesso de leitura a Device information e FileVault. Nunca conceda permissões de chave de recuperação, de código de bypass ou de gravação. Escolha Save e copie a URL da API da sua organização.",
+    "permissions": "Escolha Next e depois Configure em Manage API Permissions. Em Prism, conceda somente acesso de leitura a Device information, FileVault e, para mostrar o firewall de cada Mac, Application firewall. Nunca conceda permissões de chave de recuperação, de código de bypass ou de gravação. Escolha Save e copie a URL da API da sua organização.",
     "connect": "Escolha “Conectar Kandji (Iru)”, cole a URL da API e o token e escolha “Salvar e conectar”."
   },
   "fleet": {

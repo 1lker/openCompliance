@@ -74,10 +74,10 @@ pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
 pub(crate) type OciConfig = Option<Extension<Arc<oci::Config>>>;
-pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
-pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
-pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
-pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Config>>>;
+pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Connector>>>;
+pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Connector>>>;
+pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Connector>>>;
+pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Connector>>>;
 pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
 pub(crate) type TerraformConfig = Option<Extension<Arc<terraform::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
@@ -287,22 +287,22 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             anthropic: parts
                 .extensions
-                .get::<Arc<anthropic::Config>>()
+                .get::<Arc<anthropic::Connector>>()
                 .cloned()
                 .map(Extension),
             openai: parts
                 .extensions
-                .get::<Arc<openai::Config>>()
+                .get::<Arc<openai::Connector>>()
                 .cloned()
                 .map(Extension),
             clerk: parts
                 .extensions
-                .get::<Arc<clerk::Config>>()
+                .get::<Arc<clerk::Connector>>()
                 .cloned()
                 .map(Extension),
             doppler: parts
                 .extensions
-                .get::<Arc<doppler::Config>>()
+                .get::<Arc<doppler::Connector>>()
                 .cloned()
                 .map(Extension),
             hetzner: parts
@@ -976,38 +976,14 @@ pub(crate) async fn sources(
         "oci_check_schedules",
     )
     .await?;
-    let (anthropic, anthropic_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Anthropic,
-        anthropic::routes::configured_for(&platforms.anthropic, workspace).is_some(),
-        "anthropic_check_schedules",
-    )
-    .await?;
-    let (openai, openai_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Openai,
-        openai::routes::configured_for(&platforms.openai, workspace).is_some(),
-        "openai_check_schedules",
-    )
-    .await?;
-    let (clerk, clerk_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Clerk,
-        clerk::routes::configured_for(&platforms.clerk, workspace).is_some(),
-        "clerk_check_schedules",
-    )
-    .await?;
-    let (doppler, doppler_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Doppler,
-        doppler::routes::configured_for(&platforms.doppler, workspace).is_some(),
-        "doppler_check_schedules",
-    )
-    .await?;
+    let (anthropic, anthropic_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.anthropic).await?;
+    let (openai, openai_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.openai).await?;
+    let (clerk, clerk_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.clerk).await?;
+    let (doppler, doppler_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.doppler).await?;
     let (hetzner, hetzner_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,

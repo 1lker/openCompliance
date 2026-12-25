@@ -221,6 +221,7 @@ pub(crate) enum ProbeId {
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
+    DatabaseRole,
     ActiveOperator,
 }
 
@@ -809,18 +810,20 @@ async fn host_and_database_probes(
     scope: Scope<'_>,
     issuer: Option<&str>,
 ) -> Vec<Probe> {
-    let (workspaces, evidence, clock, operator) = tokio::join!(
+    let (workspaces, evidence, clock, role, operator) = tokio::join!(
         database::connector_workspaces(pool, target, scope),
         evidence::directory(
             target.evidence_directory.as_deref(),
             target.thresholds.min_free_mebibytes,
         ),
         database::clock_skew(pool, target.thresholds.clock_skew_seconds),
+        database::role(pool),
         database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
     );
     let mut probes = workspaces;
     probes.push(evidence);
     probes.push(clock);
+    probes.extend(role);
     probes.push(operator);
     probes
 }

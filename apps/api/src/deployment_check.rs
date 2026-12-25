@@ -21,8 +21,8 @@ mod tests;
 use config::{Access, Authentication, OptionalConfiguration};
 use connectors::{AsyncConnectorChecks, inspect_async_connectors};
 use database::{
-    DATABASE_CHECK_TIMEOUT, Database, check_pool, connect, inspect_database, inspect_ledger,
-    ledger_error,
+    BroadRole, DATABASE_CHECK_TIMEOUT, Database, check_pool, connect, inspect_database,
+    inspect_ledger, inspect_role, ledger_error,
 };
 
 #[derive(Serialize)]
@@ -46,6 +46,9 @@ pub(crate) struct Report {
     slack: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
+    /// Only when the app's role has more rights than it needs. It does not change whether the deployment is ready.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    database_role: Option<BroadRole>,
     azure: OptionalConfiguration,
     entra: OptionalConfiguration,
     okta: OptionalConfiguration,
@@ -422,6 +425,10 @@ pub(crate) async fn inspect() -> Report {
     )
     .await
     .unwrap_or((Database::Unavailable, false, None));
+    let database_role = tokio::time::timeout(DATABASE_CHECK_TIMEOUT, inspect_role())
+        .await
+        .ok()
+        .flatten();
     let blocked_setting = if deployment.mode == "multi" {
         crate::deployment::bound_connector_setting().or(saved_setting)
     } else {
@@ -447,6 +454,7 @@ pub(crate) async fn inspect() -> Report {
         slack,
         evidence_store,
         database,
+        database_role,
         azure,
         entra,
         okta,

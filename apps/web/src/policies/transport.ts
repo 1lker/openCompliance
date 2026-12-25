@@ -32,6 +32,8 @@ type ImportPolicy = paths["/api/program/policies/import"]["post"]["requestBody"]
 export type ReassignedPolicy = Schemas["ReassignedPolicy"];
 export type SkippedPolicyOwner = Schemas["SkippedPolicyOwner"];
 export type BulkPolicyOwnerOutcome = Schemas["BulkPolicyOwnerOutcome"];
+export type TrustCenterPublication = Schemas["TrustCenterPublication"];
+const TRUST_CENTER_PUBLICATIONS: readonly TrustCenterPublication[] = ["automatic", "manual", "waiting", "hidden_automatic", "hidden_manual"];
 /**
  * A listed policy. `acknowledgements` comes with the register's list only: who the revision in force is assigned to
  * now and how many acknowledged it (absent while nothing is in force, and on policies read any other way).
@@ -194,6 +196,14 @@ function decodeTemplateOrigin(value: unknown): PolicyTemplateOrigin | undefined 
   return { id, version, language, title, latestVersion };
 }
 
+/** How the policy is published on the Trust Center: null when it is not, and refused when malformed. */
+function decodeTrustCenter(value: unknown): TrustCenterPublication | null {
+  if (value === undefined || value === null) return null;
+  const known = TRUST_CENTER_PUBLICATIONS.find((publication) => publication === value);
+  if (!known) throw new ControlScopeError();
+  return known;
+}
+
 /** True when this release ships a newer text of the template the policy was started from. */
 export function hasNewerTemplate(origin: PolicyTemplateOrigin | null | undefined): origin is PolicyTemplateOrigin & { latestVersion: number } {
   return !!origin && origin.latestVersion !== null && origin.latestVersion > origin.version;
@@ -216,7 +226,7 @@ export function decodePolicySummary(value: unknown): Policy {
   if ((inForceRevision === null) !== (effectiveFrom === null)) throw new ControlScopeError();
   return { ...people, id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
     ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt,
-    ...(template ? { template } : {}) };
+    trustCenter: decodeTrustCenter(raw.trustCenter), ...(template ? { template } : {}) };
 }
 
 const decodeSummary = decodePolicySummary;

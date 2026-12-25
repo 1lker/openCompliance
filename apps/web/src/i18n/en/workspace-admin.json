@@ -244,6 +244,13 @@
     "settings": "notification settings"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} item is unresolved.",
+    "openUnresolved_other": "{{number}} items are unresolved.",
+    "openMigrated_one": "{{number}} record was migrated.",
+    "openMigrated_other": "{{number}} records were migrated.",
+    "openNone": "Nothing is left unresolved.",
+    "openNoRecords": "No record was migrated.",
+    "barMigrated": "Migrated",
     "upload": "Upload export",
     "previewFindings": "Preview findings",
     "report": "Import report",
@@ -866,7 +873,7 @@
     "hibobNoLeaversHint": "No people list was published. Tests that look for accounts of people who left, and tests of screening and training, cannot decide.",
     "hibobNoLongerShown": "HiBob no longer shows people an earlier run read",
     "hibobNoLongerShownHint": "They may have left. No people list was published.",
-    "hibobStatusOpenHint": "They may have left. The people list has them with an unknown status.",
+    "hibobStatusOpenHint": "They may have left. The people list has them with an unknown status, unless somebody else has their work email now.",
     "members": "Members",
     "spaces": "Spaces",
     "space": "Space",
@@ -1602,6 +1609,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "The owner of a remediation task for an external finding reads its scope, severity and latest report summary on the task until the task closes.",
     "task": {
       "repeat": {
         "none": "Does not repeat",
@@ -1774,7 +1782,6 @@
       "devices": "Your devices",
       "unnamed": "Unnamed device",
       "encrypted": "Encrypted",
-      "notEncrypted": "Not encrypted",
       "notReported": "Not reported",
       "completed": "{{done}} of {{total}}",
       "incomplete": "{{source}} · Last sync incomplete"

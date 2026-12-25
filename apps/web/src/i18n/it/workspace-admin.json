@@ -244,6 +244,15 @@
     "settings": "impostazioni delle notifiche"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} elemento è irrisolto.",
+    "openUnresolved_many": "{{number}} elementi sono irrisolti.",
+    "openUnresolved_other": "{{number}} elementi sono irrisolti.",
+    "openMigrated_one": "{{number}} record è stato migrato.",
+    "openMigrated_many": "{{number}} record sono stati migrati.",
+    "openMigrated_other": "{{number}} record sono stati migrati.",
+    "openNone": "Non resta nulla di irrisolto.",
+    "openNoRecords": "Nessun record è stato migrato.",
+    "barMigrated": "Migrati",
     "upload": "Carica esportazione",
     "previewFindings": "Anteprima dei rilievi",
     "report": "Rapporto di importazione",
@@ -876,7 +885,7 @@
     "hibobNoLeaversHint": "Non è stato pubblicato alcun elenco del personale. Quindi i test che cercano gli account delle persone uscite e quelli su screening e formazione non possono decidere.",
     "hibobNoLongerShown": "HiBob non mostra più persone lette in un’esecuzione precedente",
     "hibobNoLongerShownHint": "Potrebbero essere uscite. Non è stato pubblicato alcun elenco del personale.",
-    "hibobStatusOpenHint": "Potrebbero essere uscite. L’elenco del personale le riporta con uno stato sconosciuto.",
+    "hibobStatusOpenHint": "Potrebbero essere uscite. L’elenco del personale le riporta con uno stato sconosciuto, a meno che qualcun altro non abbia ora la loro email di lavoro.",
     "members": "Membri",
     "spaces": "Spazi",
     "space": "Spazio",
@@ -1624,6 +1633,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Il responsabile di un’attività di intervento correttivo per un rilievo esterno ne legge nell’attività l’ambito, la gravità e la sintesi dell’ultimo rapporto fino alla chiusura.",
     "task": {
       "repeat": {
         "none": "Non si ripete",
@@ -1807,7 +1817,6 @@
       "devices": "Dispositivi personali",
       "unnamed": "Dispositivo senza nome",
       "encrypted": "Cifrato",
-      "notEncrypted": "Non cifrato",
       "notReported": "Non segnalato",
       "completed": "{{done}} di {{total}}",
       "incomplete": "{{source}} · Ultima sincronizzazione incompleta"

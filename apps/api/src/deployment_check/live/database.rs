@@ -4,6 +4,7 @@ use sqlx::PgPool;
 
 use crate::access::DEMO_WORKSPACE;
 
+use super::super::database::{BroadRole, broad_role};
 use super::{ConnectorSetup, Probe, ProbeId, Scope, Setup, Target, Threshold};
 
 const MILLISECONDS_PER_SECOND: i64 = 1000;
@@ -64,6 +65,19 @@ pub(super) fn assess_skew(skew: TimeDelta, maximum_seconds: Threshold) -> Probe 
     };
     probe.clock_skew_seconds = Some(skew.num_seconds());
     probe
+}
+
+const BUNDLED_SUPERUSER: &str = "The app signs in to the bundled PostgreSQL as its superuser, which new installs no longer do. After a backup, stop the app, run scripts/restrict-database-role.sh on the server and start the app again. Data and password stay the same. The self-hosting guide has the steps and the way back.";
+const BROAD_ROLE: &str = "The app's database role is a superuser or may create other roles, which the app does not need. Let the app sign in with a role that owns its database and has no further rights, except creating databases for the copy before an update.";
+
+/// Warns when the app's database role has more rights than it needs. An ordinary role has no probe,
+/// and neither has a database that cannot be read: the clock probe says so.
+pub(super) async fn role(pool: Option<&PgPool>) -> Option<Probe> {
+    let (code, hint) = match broad_role(pool?).await.ok()?? {
+        BroadRole::BundledSuperuser => ("database_role_bundled_superuser", BUNDLED_SUPERUSER),
+        BroadRole::Superuser | BroadRole::MayCreateRoles => ("database_role_broad", BROAD_ROLE),
+    };
+    Some(Probe::warning(ProbeId::DatabaseRole, code, hint))
 }
 
 /// Checks that someone can sign in as an operator: at least one operator exists and, under

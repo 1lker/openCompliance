@@ -47,7 +47,7 @@
     "admin": "専用のサービス管理者で Kandji (Iru) にサインインします。管理者を削除するとそのトークンも削除されます。",
     "api": "テナントで API アクセスが有効である必要があります。最初の読み取りが 404 を返す場合は、Kandji (Iru) サポートに有効化を依頼してください。",
     "token": "Settings > Accessを開きます。最初のトークンならAdd API Token、2つ目以降ならAdd Tokenを選びます。名前をOpen Complianceにし、説明を入力してCreateを選びます。すぐにCopy Tokenを選びます。表示できるのは一度だけです。",
-    "permissions": "Nextを選び、Manage API PermissionsでConfigureを選びます。Prismで、Device informationとFileVaultの読み取りアクセスだけを付与します。復旧キー、バイパスコード、書き込みの権限は決して付与しないでください。Saveを選び、組織のAPI URLをコピーします。",
+    "permissions": "Nextを選び、Manage API PermissionsでConfigureを選びます。Prismで、Device informationとFileVault、各Macのファイアウォールも表示する場合はApplication firewallの読み取りアクセスだけを付与します。復旧キー、バイパスコード、書き込みの権限は決して付与しないでください。Saveを選び、組織のAPI URLをコピーします。",
     "connect": "「Kandji (Iru)に接続」を選び、API URL とトークンを貼り付けて「保存して接続」を選びます。"
   },
   "fleet": {

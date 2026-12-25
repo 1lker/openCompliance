@@ -56,12 +56,20 @@ CREATE INDEX hibob_runs_latest ON hibob_runs (workspace_id, scope_id, id DESC);
 CREATE INDEX hibob_runs_latest_of_workspace ON hibob_runs (workspace_id, id DESC);
 
 -- People whose details were erased here, by HiBob's ID alone. A later run does not carry them over as
--- people HiBob no longer shows. A row goes when a run that began after the erasure is shown the person.
+-- people HiBob no longer shows. A row goes when a later run is shown the person as
+-- working here.
 CREATE TABLE hibob_erased_people (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     person_id text NOT NULL CHECK (person_id <> ''),
     erased_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     PRIMARY KEY (workspace_id, person_id)
+);
+
+-- How many erasures there were. A run that began before the last one records nothing: it may hold
+-- somebody who was erased since.
+CREATE TABLE hibob_erasures (
+    workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    erasures bigint NOT NULL CHECK (erasures > 0)
 );
 
 -- The HiBob run and schedule events join the Activity kinds already allowed.

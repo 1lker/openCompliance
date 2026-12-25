@@ -244,6 +244,13 @@
     "settings": "bildirim ayarlarından"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} öğe çözülemedi.",
+    "openUnresolved_other": "{{number}} öğe çözülemedi.",
+    "openMigrated_one": "{{number}} kayıt aktarıldı.",
+    "openMigrated_other": "{{number}} kayıt aktarıldı.",
+    "openNone": "Çözülemeyen öğe kalmadı.",
+    "openNoRecords": "Hiçbir kayıt aktarılmadı.",
+    "barMigrated": "Aktarılan",
     "upload": "Dışa aktarılan dosyayı yükle",
     "previewFindings": "Bulguları önizle",
     "report": "İçe aktarma raporu",
@@ -866,7 +873,7 @@
     "hibobNoLeaversHint": "Kişi listesi yayımlanmadı. Bu yüzden ayrılan kişilerin hesaplarını arayan testler ile tarama ve eğitim testleri karar veremez.",
     "hibobNoLongerShown": "HiBob önceki bir çalıştırmada okunan kişileri artık göstermiyor",
     "hibobNoLongerShownHint": "Bu kişiler ayrılmış olabilir. Kişi listesi yayımlanmadı.",
-    "hibobStatusOpenHint": "Bu kişiler ayrılmış olabilir. Kişi listesinde durumları bilinmiyor olarak yer alıyorlar.",
+    "hibobStatusOpenHint": "Bu kişiler ayrılmış olabilir. Kişi listesinde durumları bilinmiyor olarak yer alıyorlar; iş e-postası artık başkasında olanlar listede yoktur.",
     "members": "Üyeler",
     "spaces": "Alanlar",
     "space": "Alan",
@@ -1602,6 +1609,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Dış denetim bulgusu için açılan düzeltme görevinin sorumlusu, görev kapanana kadar bulgunun kapsamını, önem derecesini ve son raporun özetini görevinde okur.",
     "task": {
       "repeat": {
         "none": "Tekrarlanmaz",
@@ -1774,7 +1782,6 @@
       "devices": "Cihazlarınız",
       "unnamed": "Adsız cihaz",
       "encrypted": "Şifreli",
-      "notEncrypted": "Şifrelenmemiş",
       "notReported": "Bildirilmedi",
       "completed": "{{done}} / {{total}}",
       "incomplete": "{{source}} · Son eşitleme tamamlanmadı"

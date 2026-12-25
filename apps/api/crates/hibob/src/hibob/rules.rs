@@ -514,7 +514,7 @@ fn coverage(inputs: &Inputs) -> Coverage {
     if shows_nobody(inputs) {
         coverage = coverage.and(false, CoverageReason::MissingPermission);
     }
-    if !hidden_fields(inputs).is_empty() || !may_have_left(inputs).is_empty() {
+    if !hidden_fields(inputs).is_empty() || may_have_left(inputs) > 0 {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
     }
     coverage
@@ -577,12 +577,36 @@ fn no_longer_shown_reason(count: usize) -> String {
 
 /// The reason a run gives when people an earlier run read no longer come back while others who left
 /// are shown.
-fn still_missing_reason(count: usize) -> String {
-    let people = people_count(count);
-    format!(
-        "HiBob no longer shows {people} an earlier run read, so they may have left. The people roster lists them with an unknown status. In the service user's permission group, check under Access data for that it may see everyone. If a record was deleted in HiBob, erase that person's details here from a data subject request."
-    )
+fn still_missing_reason(inputs: &Inputs) -> String {
+    let (taken, on_roster) = missing_undecided(inputs);
+    let mut reason = Vec::new();
+    if !on_roster.is_empty() {
+        reason.push(format!(
+            "HiBob no longer shows {} an earlier run read, so they may have left. The people roster lists them with an unknown status. In the service user's permission group, check under Access data for that it may see everyone. If a record was deleted in HiBob, erase that person's details here from a data subject request.",
+            people_count(on_roster.len())
+        ));
+    }
+    if !taken.is_empty() {
+        let named: Vec<&str> = taken
+            .iter()
+            .take(REASON_NAMES)
+            .map(|person| person.email.as_deref().unwrap_or(&person.id))
+            .collect();
+        let more = match taken.len() - named.len() {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        };
+        reason.push(format!(
+            "HiBob no longer shows {} an earlier run read whose work email somebody else has now, so they may have left: {}{more}. Make sure that they left and that their accounts are closed or handed over, or that the record was a duplicate. Then erase the HR roster hibob here from a data subject request.",
+            people_count(taken.len()),
+            named.join(", "),
+        ));
+    }
+    reason.join(" ")
 }
+
+/// How many people a reason names by email; the recorded check lists more of them.
+const REASON_NAMES: usize = 3;
 
 /// Why the run cannot rely on having seen everyone who left.
 fn leavers_reason(inputs: &Inputs) -> String {
@@ -652,27 +676,24 @@ fn shows_leavers(inputs: &Inputs) -> bool {
         .any(|person| person.lifecycle() == Lifecycle::Terminated)
 }
 
-/// The people the roster leaves out because somebody who is shown has their work email now.
-fn address_taken(inputs: &Inputs) -> Vec<&Person> {
-    if shows_leavers(inputs) {
-        missing_by_address(inputs).0
-    } else {
-        Vec::new()
+/// The people no longer shown who may have left without HiBob saying so, parted as
+/// [`missing_by_address`] does: an address can be given to somebody else after its owner left. While
+/// nobody who left is read, that is each of them. A leaver who is shown proves that the default
+/// condition is gone; then someone last read as having left is settled, because only their record is
+/// gone.
+fn missing_undecided(inputs: &Inputs) -> (Vec<&Person>, Vec<&Person>) {
+    let shows_leavers = shows_leavers(inputs);
+    let (mut taken, mut others) = missing_by_address(inputs);
+    for people in [&mut taken, &mut others] {
+        people.retain(|person| !shows_leavers || person.lifecycle() != Lifecycle::Terminated);
     }
+    (taken, others)
 }
 
-/// The people no longer shown who may have left without HiBob saying so. While nobody who left is
-/// read, that is each of them. A leaver who is shown proves that the default condition is gone;
-/// then someone last read as having left is settled, because only their record is gone.
-fn may_have_left(inputs: &Inputs) -> Vec<&Person> {
-    if shows_leavers(inputs) {
-        missing_with_account(inputs)
-            .into_iter()
-            .filter(|person| person.lifecycle() != Lifecycle::Terminated)
-            .collect()
-    } else {
-        inputs.no_longer_shown.iter().collect()
-    }
+/// How many people no longer shown may have left without HiBob saying so.
+fn may_have_left(inputs: &Inputs) -> usize {
+    let (taken, others) = missing_undecided(inputs);
+    taken.len() + others.len()
 }
 
 /// The people who left and for whom HiBob holds no termination date. A date it hides is a gap of its own.
@@ -851,11 +872,8 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
         )
     } else if leavers_unconfirmed {
         (Outcome::InsufficientEvidence, leavers_reason(inputs))
-    } else if !may_have_left.is_empty() {
-        (
-            Outcome::InsufficientEvidence,
-            still_missing_reason(may_have_left.len()),
-        )
+    } else if may_have_left > 0 {
+        (Outcome::InsufficientEvidence, still_missing_reason(inputs))
     } else {
         (
             Outcome::Passed,
@@ -870,7 +888,7 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
         coverage_reasons: coverage.reasons().to_vec(),
         hidden_fields,
         leavers_unconfirmed,
-        no_longer_shown: u32::try_from(may_have_left.len()).unwrap_or(u32::MAX),
+        no_longer_shown: u32::try_from(may_have_left).unwrap_or(u32::MAX),
         in_scope,
         complete,
         missing_email,
@@ -933,7 +951,7 @@ struct RosterJudged {
 impl RosterJudged {
     fn of(inputs: &Inputs) -> Option<Self> {
         let mut judged = Self {
-            no_longer_shown: u32::try_from(may_have_left(inputs).len()).ok()?,
+            no_longer_shown: u32::try_from(may_have_left(inputs)).ok()?,
             ..Self::default()
         };
         for person in latest_people_by_id(&inputs.people).values() {
@@ -1009,7 +1027,7 @@ fn people_observations(
             fact(
                 format!("{key}-{}", person.id),
                 format!("Person {}", person.email.as_deref().unwrap_or(&person.id)),
-                detail.to_owned(),
+                format!("{detail} HiBob ID {}.", person.id),
             )
         })
         .collect();
@@ -1057,14 +1075,15 @@ fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observ
             observed_at: finished_at,
         });
     }
+    let (_, others) = missing_undecided(inputs);
     facts.extend(people_observations(
-        &may_have_left(inputs),
+        &others,
         "no-longer-shown",
         "HiBob no longer shows this person, whom an earlier run read.",
         finished_at,
     ));
     facts.extend(people_observations(
-        &address_taken(inputs),
+        &missing_by_address(inputs).0,
         "address-taken",
         "HiBob no longer shows this person, whom an earlier run read. Somebody it shows has their work email now, so the people roster leaves them out.",
         finished_at,

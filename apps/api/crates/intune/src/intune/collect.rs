@@ -16,8 +16,9 @@ use serde_json::Value;
 use tokio::time::Instant;
 
 use super::constants::{
-    CONFIGURATION_READ, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, classify_graph_os,
-    is_config_manager_agent, valid_intune_id,
+    CONFIGURATION_READ, ComplianceState, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform,
+    PostureSetting, classify_graph_os, compliance_state, is_config_manager_agent, posture_setting,
+    valid_intune_id,
 };
 use crate::connector_contract::CoverageReason;
 
@@ -174,6 +175,20 @@ pub struct WindowsProtectionState {
     pub last_reported_unparseable: bool,
 }
 
+/// What Intune's compliance policies say about three security settings of one device; null where no
+/// policy that reaches the device asks for the setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComplianceSettings {
+    pub screen_lock: Option<bool>,
+    pub firewall: Option<bool>,
+    pub antivirus: Option<bool>,
+    /// `antivirus` is null because a policy's answer could not be read or decided, not because no
+    /// policy asks for it. The Defender check alone may then not say that the setting is met.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub antivirus_unknown: bool,
+}
+
 /// Everything one Microsoft Intune run read from Microsoft Graph v1.0.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -197,6 +212,10 @@ pub struct Snapshot {
     #[serde(default)]
     pub protection_state_errors: BTreeMap<String, SourceError>,
     pub protection_states_error: Option<SourceError>,
+    /// By lowercase managed device ID. No test judges these; the device register shows them. Empty
+    /// when they could not be read and in receipts recorded before they were read.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub compliance_settings: BTreeMap<String, ComplianceSettings>,
 }
 
 /// Scope and policy selection controlling which Intune endpoints and per-device reads a run makes.
@@ -279,6 +298,103 @@ pub(crate) fn policy_setting_summaries_url(policy_id: &str) -> String {
 
 pub(crate) fn windows_protection_state_url(device_id: &str) -> String {
     format!("{GRAPH}/deviceManagement/managedDevices/{device_id}/windowsProtectionState")
+}
+
+pub(crate) fn setting_summaries_url() -> String {
+    format!("{GRAPH}/deviceManagement/deviceCompliancePolicySettingStateSummaries")
+}
+
+pub(crate) fn setting_device_states_url(summary_id: &str) -> String {
+    format!(
+        "{GRAPH}/deviceManagement/deviceCompliancePolicySettingStateSummaries/{summary_id}/deviceComplianceSettingStates"
+    )
+}
+
+/// A setting summary's ID as one path segment. Intune names it after the setting
+/// (`Windows10CompliancePolicy.ActiveFirewallRequired`), so it may hold dots.
+fn valid_summary_id(value: &str) -> bool {
+    value.contains(|character: char| character != '.') && valid_intune_id(&value.replace('.', "-"))
+}
+
+/// The most of the time left that reading the settings of the device register may take, as one part
+/// in this many, so that the reads the tests need come through.
+const SETTINGS_TIME_SHARE: u32 = 4;
+
+/// What the rows of one setting say about one device, which has a row per user.
+#[derive(Default)]
+struct SettingRows {
+    met: bool,
+    unmet: bool,
+    undecided: bool,
+}
+
+impl SettingRows {
+    /// Not met as soon as one row says so. Met only when every row was read and none is undecided.
+    fn verdict(&self, complete: bool) -> Option<bool> {
+        if self.unmet {
+            Some(false)
+        } else {
+            (self.met && !self.undecided && complete).then_some(true)
+        }
+    }
+}
+
+/// What each device's compliance policies say about its screen lock, firewall and antivirus, one
+/// listing per setting over every device. A listing that stopped early can still show that a setting
+/// is not met, never that it is. A failed read changes neither the connection's health nor a test,
+/// because only the device register shows these. Also returns whether every antivirus row was read.
+async fn compliance_settings(
+    fetch: &impl Fetch,
+    deadline: Instant,
+) -> (BTreeMap<String, ComplianceSettings>, bool) {
+    let mut devices: BTreeMap<String, ComplianceSettings> = BTreeMap::new();
+    let summaries = list_all_until(fetch, setting_summaries_url(), deadline).await;
+    let every_setting = summaries.gap.is_none() && !summaries.deadline_exceeded;
+    let mut rows: BTreeMap<(PostureSetting, String), SettingRows> = BTreeMap::new();
+    let mut partly_read: BTreeSet<PostureSetting> = BTreeSet::new();
+    for summary in summaries.items {
+        let Some(setting) = text(&summary, "setting").and_then(|name| posture_setting(&name))
+        else {
+            continue;
+        };
+        let Some(id) = text(&summary, "id").filter(|id| valid_summary_id(id)) else {
+            partly_read.insert(setting);
+            continue;
+        };
+        let states = list_all_until(fetch, setting_device_states_url(&id), deadline).await;
+        if states.gap.is_some() || states.deadline_exceeded {
+            partly_read.insert(setting);
+        }
+        for row in states.items {
+            let (Some(device), Some(state)) = (text(&row, "deviceId"), text(&row, "state")) else {
+                partly_read.insert(setting);
+                continue;
+            };
+            let device = rows
+                .entry((setting, device.to_ascii_lowercase()))
+                .or_default();
+            match compliance_state(&state) {
+                ComplianceState::Met => device.met = true,
+                ComplianceState::NotMet => device.unmet = true,
+                ComplianceState::Undecided => device.undecided = true,
+                ComplianceState::NotAsked => {}
+            }
+        }
+    }
+    for ((setting, device), rows) in rows {
+        let verdict = rows.verdict(every_setting && !partly_read.contains(&setting));
+        let entry = devices.entry(device).or_default();
+        match setting {
+            PostureSetting::ScreenLock => entry.screen_lock = verdict,
+            PostureSetting::Firewall => entry.firewall = verdict,
+            PostureSetting::Antivirus => {
+                entry.antivirus = verdict;
+                entry.antivirus_unknown = verdict.is_none() && (rows.met || rows.undecided);
+            }
+        }
+    }
+    let antivirus_read = every_setting && !partly_read.contains(&PostureSetting::Antivirus);
+    (devices, antivirus_read)
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -695,6 +811,27 @@ pub async fn snapshot(
         .map(|device| device.id.as_str())
         .collect();
 
+    // Before the reads below, one per Windows device, which can use up the time of a large tenant.
+    let (mut compliance_settings, antivirus_read) =
+        if deadline_hit || managed_devices.is_empty() || compliance_policies.is_empty() {
+            (
+                BTreeMap::new(),
+                !deadline_hit && compliance_policies_error.is_none(),
+            )
+        } else {
+            let now = Instant::now();
+            let share = deadline.saturating_duration_since(now) / SETTINGS_TIME_SHARE;
+            compliance_settings(fetch, now + share).await
+        };
+    if !antivirus_read {
+        for device in &managed_devices {
+            let entry = compliance_settings
+                .entry(device.id.to_ascii_lowercase())
+                .or_default();
+            entry.antivirus_unknown = entry.antivirus.is_none();
+        }
+    }
+
     let mut protection_states = BTreeMap::new();
     let mut protection_state_errors = BTreeMap::new();
     let mut protection_states_error = None;
@@ -776,6 +913,7 @@ pub async fn snapshot(
         protection_states,
         protection_state_errors,
         protection_states_error,
+        compliance_settings,
     }
 }
 
@@ -797,5 +935,6 @@ pub fn unread_snapshot(
         protection_states: BTreeMap::new(),
         protection_state_errors: BTreeMap::new(),
         protection_states_error: Some(error),
+        compliance_settings: BTreeMap::new(),
     }
 }

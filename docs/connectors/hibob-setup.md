@@ -42,18 +42,18 @@ HiBob answers without an error when the service user may not see something, so t
 
 In these cases no roster is published for that run, with two exceptions: a person with an unrecognized status, and, once HiBob shows someone who left, a person who is no longer shown. The roster lists both with an unknown status. A missing person who was last read as having left stays a leaver.
 
-While somebody has an unknown status, or no roster is published, the tests that need it record insufficient evidence instead of deciding on part of the people. These are the tests for accounts of people who left, for screening of new hires and for annual training. The recorded check names up to 20 of the missing people and gives the total. A missing person whose work email now belongs to someone HiBob shows is left off the roster, because the account is that person's. The recorded check names them too, and people who left without a termination date in HiBob.
+While somebody has an unknown status, or no roster is published, the tests that need it record insufficient evidence instead of deciding on part of the people. These are the tests for accounts of people who left, for screening of new hires and for annual training. The recorded check names up to 20 of the missing people and gives the total. A missing person whose work email now belongs to someone HiBob shows is left off the roster, because the account is that person's now. The test still records insufficient evidence, because an address can be given to somebody else after its owner left, and its result names them and says what to do. The recorded check also names people who left without a termination date in HiBob.
 
 ## A record that was deleted in HiBob
 
 A missing person stays on the list until HiBob shows them again or an administrator has their details erased here. So for a record that is gone from HiBob for good, such as a withdrawn offer, a test profile or an erased person, open a request under **Privacy → Data subject requests** and use **Execute evidence erasure**:
 
 - **The person is in People.** Record there first that they left. Then erase their entry in People. The stored HR roster `hibob` keeps their details until the next run: up to a week with the usual schedule, and for as long as no run comes when the schedule is off. Erase the roster as well to clear it at once.
-- **The person is not in People.** Erase the HR roster `hibob`. This settles everybody the last complete run did not find, and everybody it read as having left. People who still work for you stay expected. Do the same when you connected a different company.
+- **The person is not in People, or somebody else there has their work email now.** Erase the HR roster `hibob`. This settles everybody HiBob no longer shows, and everybody it read as having left. People who still work for you stay expected. Do the same when you connected a different company.
 
 Before you erase, check that each missing person is really gone and not only hidden, and that their accounts are closed: the tests no longer look for them afterwards.
 
-The next runs do not carry these people over, unless HiBob shows them as working for you again. Somebody HiBob still lists as having left is on the roster until HiBob removes them, and then goes for good. To recognize them, Open Compliance keeps a list of their HiBob IDs and the time of the erasure.
+The next runs do not carry these people over, unless HiBob shows them as working for you again. Somebody HiBob still lists as having left is on the roster until HiBob removes them, and then goes for good. An erasure ends a run that is under way, because it may already have read the person; the run is then repeated at once if the schedule is on. To recognize them, Open Compliance keeps a list of their HiBob IDs and the time of the erasure.
 
 The erasure does not change the recorded results of earlier runs. They keep each person's HiBob ID, work email, lifecycle status, and start and termination dates, because they are the evidence of what a run read, and a workspace export contains them.
 

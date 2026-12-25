@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Geschwärzte Kopie erstellt",
     "theRedactedCopyCouldNotBeCreated": "Geschwärzte Kopie konnte nicht erstellt werden. Versuchen Sie es erneut.",
     "fieldsToHide": "Auszublendende Felder",
-    "replacedWithREDACTEDInTheCopyThe": "Diese Felder werden in der Kopie durch [REDACTED] ersetzt. Der ursprüngliche Nachweis bleibt unverändert.",
+    "replacedWithREDACTEDInTheCopyThe": "Diese Felder werden in der Kopie durch [REDACTED] ersetzt. Der ursprüngliche Nachweis bleibt unverändert. Begründungen und Notizen Ihres Teams zum Ergebnis und die Namen der Entscheidenden bleiben für Prüfer sichtbar.",
     "otherFieldsToHide": "Weitere auszublendende Felder",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Geben Sie die Feldnamen aus dem heruntergeladenen Nachweis durch Kommas getrennt ein. Verbinden Sie bei verschachtelten Feldern beide Namen mit einem Punkt, etwa observations.actor.",
     "textValuesCanBeHiddenOnThe": "Auf dem Server lassen sich Textwerte nur in Klartext- und CSV-Dokumenten ausblenden.",
@@ -1261,6 +1261,8 @@
     "fixSentBack": "Behebung zurückverwiesen",
     "taskClosedByDecision": "Aufgabe per Entscheidung geschlossen",
     "nothingLeftToAssign": "Während Ihrer Auswahl wurde dies behoben oder geschlossen. Schließen Sie dieses Formular, um den aktuellen Stand zu sehen.",
+    "takesNoTask": "Hier gibt es nichts mehr zuzuweisen",
+    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, oder die Behebung ist bereits geschlossen.",
     "openedMeanwhile": "Während Ihrer Auswahl hat jemand diese Aufgabe eröffnet. Beim Speichern geht sie an die von Ihnen gewählte Person.",
     "openedForSameOwner": "Während Ihrer Auswahl hat jemand diese Aufgabe für dieselbe Person eröffnet. Es gibt nichts mehr zu speichern.",
     "theDueDateWasFixedWhenThe": "Das Fälligkeitsdatum wurde beim Erfassen der Aufgabe festgelegt und kann nicht geändert werden.",
@@ -1679,7 +1681,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "Aus Settings > Access > API Token, nur mit den Leserechten Device information und FileVault"
+        "hint": "Aus Settings > Access > API Token, nur mit den Leserechten Device information, FileVault und optional Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse der Reporting API",
@@ -6280,6 +6282,10 @@
     "theChangeWasNotSaved": "Die Änderung wurde nicht gespeichert. Versuchen Sie es erneut.",
     "couldNotBeLoaded": "Der Aufgabenabgleich konnte nicht geladen werden",
     "enterTheSecretsAgain": "Das Verschlüsselungsgeheimnis des Servers hat sich geändert. Bearbeiten Sie die Verbindung und geben Sie die {{name}}-Geheimnisse erneut ein.",
+    "saveAgain": "Speichern Sie dies erneut mit dem Geheimnis",
+    "saveAgainDetail": "Änderungen und Befehle einiger Personen hier werden abgelehnt. Ein Administrator mit mindestens deren Berechtigungen bearbeitet die Verbindung und gibt das Signaturgeheimnis ein.",
+    "aPersonHasMorePermissions": "Eine hier zugeordnete Person hat Berechtigungen, die Sie nicht haben. Wenden Sie sich an einen Administrator, der sie hat.",
+    "enterTheSigningSecretAgain": "Bearbeiten Sie zuerst die Verbindung und geben Sie das Signaturgeheimnis erneut ein.",
     "webhookUrl": "Webhook-URL",
     "requestUrl": "Anfrage-URL",
     "secrets": "Zugangsdaten",

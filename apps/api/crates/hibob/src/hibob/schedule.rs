@@ -9,8 +9,8 @@ use super::{
     Config, Trigger, observe,
     rules::ROSTER_PARAMETERS,
     store::{
-        Claim, RunError, claim_due, erased_people, expected_people, lock_claim, read_again,
-        release, write_run,
+        Claim, RunError, claim_due, erasures, expected_people, lock_claim, read_again, release,
+        write_run,
     },
 };
 use crate::{
@@ -51,6 +51,8 @@ pub async fn run(
         }
         let settings =
             test_settings::resolve(&mut connection, config.workspace(), &ROSTER_PARAMETERS).await?;
+        // Before the people: an erasure between the two then ends the run.
+        let erasures_before = erasures(&mut connection, config.workspace()).await?;
         let expected = expected_people(&mut connection, config.workspace()).await?;
         drop(connection);
         let collected = observe(config, &settings, &expected, deadline).await;
@@ -68,9 +70,7 @@ pub async fn run(
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
-        let erased = erased_people(&mut tx, config.workspace()).await?;
-        let collected = collected.without_erased(&erased);
-        let id = write_run(&mut tx, config, trigger, member, collected, &erased).await?;
+        let id = write_run(&mut tx, config, trigger, member, collected, erasures_before).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
@@ -102,7 +102,7 @@ pub async fn run_logged(
             );
         }
         Err(RunError::Erased) => tracing::info!(
-            "HiBob run recorded nothing because somebody's details were erased meanwhile"
+            "HiBob run recorded nothing because people's details were erased meanwhile"
         ),
         Err(RunError::Store) => tracing::error!("HiBob run could not be recorded"),
     }

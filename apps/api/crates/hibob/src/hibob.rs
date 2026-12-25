@@ -21,7 +21,9 @@ use self::{
 };
 pub use self::{
     schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, erase_person, erase_roster, rule_scope_decided},
+    store::{
+        Claim, RunError, claim_due, erase_person, erase_roster, lock_erasures, rule_scope_decided,
+    },
 };
 use crate::{
     access,
@@ -198,18 +200,6 @@ pub struct Collected {
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
-}
-
-impl Collected {
-    /// Drops the missing people whose details were erased while the run read.
-    pub(crate) fn without_erased(mut self, erased: &store::Erased) -> Self {
-        let mut inputs = self.receipt.inputs;
-        inputs
-            .no_longer_shown
-            .retain(|person| !erased.contains_key(&person.id));
-        self.receipt = Receipt::new(inputs);
-        self
-    }
 }
 
 /// Connection health after a run: a refused service user revokes the connection; an unreadable

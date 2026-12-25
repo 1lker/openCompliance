@@ -209,6 +209,7 @@ Published at [secoa.ai/docs](https://secoa.ai/docs), with the sources in [`docs/
 - **Plans and questions:** the [roadmap](ROADMAP.md), and [Discussions](https://github.com/1lker/openCompliance/discussions) for questions and ideas.
 - **Security:** report a vulnerability privately, as described in [SECURITY.md](SECURITY.md).
 - **Accessibility:** we aim for WCAG 2.2 AA; [ACCESSIBILITY.md](ACCESSIBILITY.md) says what we check today, what is still missing, and how to report a barrier.
+- **Contributors:** thank you to our friends at [Valiente Technologies](https://valiente.com.tr/) and [otuva](https://github.com/otuva), who contribute security research to the project.
 - **Support the project:** a star on GitHub helps other people find it.
 
 ## License

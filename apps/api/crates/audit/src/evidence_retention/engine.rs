@@ -67,9 +67,9 @@
 //!   - `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
 //!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`. Erasing the
 //!     details of an entry first takes `hibob-erasure:` (below).
-//!   - `hibob-erasure:` || ws, an advisory lock: a HiBob run takes it after its `hr_rosters` row
-//!     (`PR.3`), as an erasure of that roster does, so a run being recorded never writes erased
-//!     details back
+//!   - `hibob-erasure:` || ws, an advisory lock: taken before HiBob's `hr_rosters` row (`PR.3`),
+//!     by a run after `L3(S, PR)` and by a deletion of that roster, so a run being recorded never
+//!     writes erased details back
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -112,7 +112,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     control_register::policies::audience::ROSTER_REF_PATTERN,
     errors::{conflict, database_unavailable, invalid, not_found},
-    evidence_store::EvidenceStore,
+    evidence_store::{EvidenceStore, queue_removals},
     limits::TEXT_MAX,
     people::{PersonRef, person_sql},
     valid_id,
@@ -2747,6 +2747,13 @@ pub async fn delete_record_to_tombstone(
                 )))
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
+                let is_hibob = provider
+                    == open_compliance_connectors::connector_contract::Provider::Hibob.as_str();
+                if is_hibob {
+                    open_compliance_hibob::hibob::lock_erasures(&mut *tx, params.workspace_id)
+                        .await
+                        .map_err(database_unavailable)?;
+                }
                 let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
                     "SELECT retention_due_at, statement_timestamp() AS now_ts
                      FROM hr_rosters
@@ -2803,10 +2810,7 @@ pub async fn delete_record_to_tombstone(
                     .await
                     .map_err(database_unavailable)?;
                 // Deleting an old roster by age settles nobody; only an erasure is such a decision.
-                if params.trigger == DeletionTrigger::DsrErasure
-                    && provider
-                        == open_compliance_connectors::connector_contract::Provider::Hibob.as_str()
-                {
+                if is_hibob && params.trigger == DeletionTrigger::DsrErasure {
                     open_compliance_hibob::hibob::erase_roster(&mut *tx, params.workspace_id)
                         .await
                         .map_err(database_unavailable)?;
@@ -4189,6 +4193,9 @@ async fn execute_step_in_tx(
     })?;
 
     let run: RetentionRunSummary = run_row.into();
+    queue_removals(tx, &candidate_digests)
+        .await
+        .map_err(database_unavailable)?;
 
     // Always log Activity on manual runs; log on scheduled runs whenever at least 1 record was deleted.
     if params.trigger == DeletionTrigger::Manual || deleted_count > 0 {

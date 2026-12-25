@@ -7,7 +7,7 @@ use crate::{
     capabilities::Capability,
     control_register::PAGE_SIZE,
     errors::{conflict, database_input, database_unavailable, forbidden, not_found, unprocessable},
-    evidence_documents::{names_as_seen_by, readable_sql},
+    evidence_documents::{is_nameable, names_as_seen_by, readable_sql},
     people::{self, person_sql},
     route_guard::READ_CHANGES,
     validation::{parse_positive_id, positive_id},
@@ -790,15 +790,25 @@ pub(crate) async fn require_system_in_workspace(
 
 /// Resolves each evidence document ID to its latest version in the workspace, locking the target
 /// versions `FOR SHARE`, refusing tombstoned versions with `409 evidence_tombstoned`, and refusing
-/// any missing or cross-workspace document with `422 unknown_evidence_document`.
+/// any missing or cross-workspace document, and one the member may not open, with
+/// `422 unknown_evidence_document`.
 pub(crate) async fn resolve_evidence_documents(
     connection: &mut PgConnection,
-    workspace_id: &str,
+    member: &Member,
     document_ids: &[i64],
 ) -> Result<Vec<(i64, i32)>, AppError> {
     if document_ids.is_empty() {
         return Ok(Vec::new());
     }
+    for &document in document_ids {
+        if !is_nameable(&mut *connection, member, document)
+            .await
+            .map_err(database_unavailable)?
+        {
+            return Err(unprocessable(ErrorCode::UnknownEvidenceDocument));
+        }
+    }
+    let workspace_id = member.workspace_id.as_str();
     sqlx::query(
         "SELECT pg_advisory_xact_lock_shared(
              hashtextextended('evidence-retention-lifecycle:' || $1 || ':uploaded_documents', 0)

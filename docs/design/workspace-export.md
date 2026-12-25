@@ -117,7 +117,7 @@ Center decisions as history without reinstating access or publication.
 
 | Classification and ownership | Tables |
 | --- | --- |
-| Installation level | `_sqlx_migrations`, `connector_settings`, `connector_switches`, `installation_identity`, `notification_channels`, `oauth_clients`, `oidc_session_policy`, `platform_calls` |
+| Installation level | `_sqlx_migrations`, `connector_settings`, `connector_switches`, `evidence_object_removals`, `installation_identity`, `notification_channels`, `oauth_clients`, `oidc_session_policy`, `platform_calls` |
 | Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_starter_control_tests`, `shipped_test_rule_frameworks` |
 | Never · installation | `company_signup_requests`, `signup_confirmation_mail` |
 | Never · sign-in material | `access_codes`, `api_token_controls`, `api_token_custom_rules`, `api_token_evidence_requests`, `api_tokens`, `embed_links`, `first_setup_token`, `google_workspace_grants` |
@@ -125,9 +125,10 @@ Center decisions as history without reinstating access or publication.
 | Never · sign-in material | `oidc_login_attempts`, `passkey_registrations`, `passkey_sign_ins`, `password_resets`, `platform_invitation_deliveries`, `policy_acknowledgement_grants`, `provider_sign_ins`, `review_grants` |
 | Never · sign-in material | `saml_assertions`, `saml_requests`, `sessions`, `sign_in_challenges`, `slack_install_states` |
 | Never · operational | `ai_assistant_write_receipts`, `api_token_record_writes`, `audit_phase_heads`, `azure_devops_pr_checkpoints`, `bitbucket_pr_checkpoints`, `change_record_api_submissions`, `check_result_heads`, `collection_alerts` |
-| Never · operational | `connector_account_identities`, `control_evidence_request_batches`, `framework_editor_requests`, `github_collection_checkpoints`, `gitlab_collection_checkpoints`, `incident_mutation_requests`, `live_connector_heads`, `migration_upload_sessions` |
-| Never · operational | `my_work_batches`, `notification_deliveries`, `notification_digest_items`, `notification_digests`, `notification_events`, `policy_distribution_requests`, `program_owner_batches`, `remediation_task_requests` |
-| Never · operational | `review_mutation_requests`, `task_sync_receipts`, `trust_center_intake_limits`, `trust_center_mail`, `workspace_daily_usage`, `workspace_export_jobs`, `workspace_member_requests`, `workspace_request_windows` |
+| Never · operational | `connector_account_identities`, `control_evidence_request_batches`, `framework_editor_requests`, `github_collection_checkpoints`, `gitlab_collection_checkpoints`, `hibob_erasures`, `incident_mutation_requests`, `live_connector_heads` |
+| Never · operational | `migration_upload_sessions`, `my_work_batches`, `notification_deliveries`, `notification_digest_items`, `notification_digests`, `notification_events`, `policy_distribution_requests`, `program_owner_batches` |
+| Never · operational | `remediation_task_requests`, `review_mutation_requests`, `task_sync_receipts`, `trust_center_intake_limits`, `trust_center_mail`, `workspace_daily_usage`, `workspace_export_jobs`, `workspace_member_requests` |
+| Never · operational | `workspace_request_windows` |
 | Export · id | `workspaces` |
 | Export · cookie_sites via site_key | `cookie_notices` |
 | Export · cookie_notices via site_key and version | `cookie_decisions`, `cookie_observations` |
@@ -177,7 +178,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `program_policy_draft_edits`, `program_policy_governance_revisions`, `program_policy_periodic_reviews`, `program_policy_publication_reschedules`, `program_policy_publications`, `program_policy_reviews`, `program_policy_revisions`, `program_policy_submissions` |
 | Export · workspace_id | `program_profiles`, `program_responsibility_changes`, `program_risk_acceptance_decisions`, `program_risk_acceptances`, `program_risk_assessment_snapshots`, `program_risk_lifecycle_events`, `program_risk_owner_acceptances`, `program_risk_reviews`, `program_risk_revision_scope_entries` |
 | Export · workspace_id | `program_risk_revisions`, `program_risk_scope_entries`, `program_risk_treatment_items`, `program_risks`, `program_scope_entries`, `program_scope_entry_revisions`, `program_scope_first_day_corrections`, `program_scope_periods` |
-| Export · workspace_id | `prowler_framework_tag_suggestions`, `prowler_import_settings`, `prowler_scan_findings`, `prowler_scan_imports`, `prowler_scan_scope_assessments`, `qualys_vmdr_check_schedules`, `qualys_vmdr_runs`, `questionnaire_answers` |
+| Export · workspace_id | `prowler_framework_tag_suggestions`, `prowler_import_settings`, `prowler_scan_findings`, `prowler_scan_imports`, `prowler_scan_scope_assessments`, `qualys_vmdr_check_schedules`, `qualys_vmdr_runs`, `questionnaire_answer_imports`, `questionnaire_answers` |
 | Export · workspace_id | `record_comment_files`, `record_comment_mentions`, `record_comments`, `remediation_task_history`, `remediation_tasks`, `removed_connector_check_records`, `render_check_schedules`, `render_connections` |
 | Export · workspace_id | `render_runs`, `restore_drills`, `review_dispositions`, `review_evidence_receipts`, `review_follow_up_responses`, `review_follow_ups`, `rippling_check_schedules`, `rippling_runs` |
 | Export · workspace_id | `risk_assessment_methods`, `risk_treatment_controls`, `scim_events`, `scim_groups`, `scim_mapping_history`, `scim_memberships`, `scim_users`, `security_questionnaire_questions` |
@@ -188,7 +189,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs`, `system_account_sources`, `system_accounts` |
 | Export · workspace_id | `tailscale_check_schedules`, `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `terraform_check_schedules`, `terraform_runs`, `test_applicability_decisions`, `test_owners`, `test_settings` |
 | Export · workspace_id | `training_audience`, `training_completion_snapshots`, `training_completions`, `training_events`, `training_material_files`, `trainings`, `trust_center_access_request_documents`, `trust_center_access_requests` |
-| Export · workspace_id | `trust_center_commitments`, `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_settings` |
+| Export · workspace_id | `trust_center_commitments`, `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_policies`, `trust_center_settings` |
 | Export · workspace_id | `trust_center_subscribers`, `trust_center_updates`, `vendor_agreements`, `vendor_app_sightings`, `vendor_app_sources`, `vendor_contacts`, `vendor_findings`, `vendor_review_questionnaire_drafts`, `vendor_reviews`, `vendor_revisions` |
 | Export · workspace_id | `vendor_section_revisions`, `vendor_signal_changes`, `vendor_signal_domains`, `vendor_suggestion_decisions`, `vendor_transfer_assessments`, `vendors`, `vercel_check_schedules`, `vercel_runs`, `vulnerabilities`, `vulnerability_acceptances` |
 | Export · workspace_id | `vulnerability_false_positive_proposals`, `vulnerability_history`, `vulnerability_import_batches`, `vulnerability_policies`, `vulnerability_policy_updates`, `vulnerability_reviewer_selections`, `workspace_ai_assistant_access`, `workspace_custom_roles` |

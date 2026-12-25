@@ -7,6 +7,7 @@
 
 pub mod api_status;
 pub mod asset_routes;
+pub mod backup_watch;
 pub mod check_routes;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
@@ -59,8 +60,8 @@ use open_compliance_controls::{
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,
-    config, errors, limits, net_guard, notification_events, page_cursor, people, route_guard,
-    secret_wipe, server_secret, valid_id, validation,
+    config, errors, evidence_store, limits, net_guard, notification_events, page_cursor, people,
+    route_guard, secret_wipe, server_secret, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;

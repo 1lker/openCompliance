@@ -244,6 +244,13 @@
     "settings": "meldingsinstellingen"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} item is onopgelost.",
+    "openUnresolved_other": "{{number}} items zijn onopgelost.",
+    "openMigrated_one": "{{number}} record is gemigreerd.",
+    "openMigrated_other": "{{number}} records zijn gemigreerd.",
+    "openNone": "Er is niets onopgelost gebleven.",
+    "openNoRecords": "Er is geen record gemigreerd.",
+    "barMigrated": "Gemigreerd",
     "upload": "Export uploaden",
     "previewFindings": "Bevindingen vooraf bekijken",
     "report": "Importrapport",
@@ -866,7 +873,7 @@
     "hibobNoLeaversHint": "Er is geen personeelslijst gepubliceerd. Tests die zoeken naar accounts van mensen die uit dienst zijn, en tests over screening en training, kunnen daarom niet beslissen.",
     "hibobNoLongerShown": "HiBob toont mensen niet meer die een eerdere uitvoering las",
     "hibobNoLongerShownHint": "Ze zijn mogelijk uit dienst. Er is geen personeelslijst gepubliceerd.",
-    "hibobStatusOpenHint": "Ze zijn mogelijk uit dienst. De personeelslijst vermeldt ze met een onbekende status.",
+    "hibobStatusOpenHint": "Ze zijn mogelijk uit dienst. De personeelslijst vermeldt ze met een onbekende status, tenzij iemand anders nu hun zakelijke e-mailadres heeft.",
     "members": "Leden",
     "spaces": "Spaces",
     "space": "Space",
@@ -1602,6 +1609,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "De eigenaar van een hersteltaak voor een externe bevinding leest in de taak, tot die wordt gesloten, het toepassingsgebied, de ernst en de samenvatting van het laatste rapport.",
     "task": {
       "repeat": {
         "none": "Geen herhaling",
@@ -1774,7 +1782,6 @@
       "devices": "Je apparaten",
       "unnamed": "Naamloos apparaat",
       "encrypted": "Versleuteld",
-      "notEncrypted": "Niet versleuteld",
       "notReported": "Niet gemeld",
       "completed": "{{done}} van {{total}}",
       "incomplete": "{{source}} · Laatste synchronisatie onvolledig"

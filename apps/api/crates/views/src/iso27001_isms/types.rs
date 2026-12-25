@@ -236,6 +236,37 @@ pub enum IsmsGapKind {
     TreatmentItemOverdue,
 }
 
+/// Why the record is a gap; the interface words it in the reader's language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IsmsGapReason {
+    NoControlMapped,
+    EvidenceItemMissing,
+    EvidenceItemStale,
+    EvidenceNotDefined,
+    EvidenceNeverProvided,
+    EvidenceStale,
+    /// The control has evidence, but not every document it needs for the period.
+    EvidenceNotCollected,
+    CheckFailed,
+    CheckInsufficientEvidence,
+    /// A custom rule that did not report within its cadence.
+    CheckNotReported,
+    ControlNotAdopted,
+    NoPolicyLinked,
+    PolicyNotInForce,
+    NoTreatment,
+    AcceptanceNotProposed,
+    AcceptancePending,
+    AcceptanceRejected,
+    AcceptanceWithdrawn,
+    AcceptanceLapsed,
+    /// Accepted for an earlier revision of the risk.
+    AcceptanceSuperseded,
+    AcceptanceReviewDue,
+    TreatmentItemOverdue,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum IsmsGapSeverity {
@@ -251,8 +282,17 @@ pub struct IsmsGap {
     pub severity: IsmsGapSeverity,
     #[schema(required = true)]
     pub reference_code: Option<String>,
+    /// The evidence item, check, control, policy, risk or treatment item the gap is about.
     pub title: String,
-    pub detail: String,
+    /// The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap.
+    #[schema(required = true)]
+    pub parent_title: Option<String>,
+    pub reason: IsmsGapReason,
+    /// Every requirement the gap holds back, in pack order; empty for a risk or a treatment item.
+    pub requirements: Vec<String>,
+    /// The day an overdue treatment item was due; null on every other gap.
+    #[schema(required = true)]
+    pub due_on: Option<NaiveDate>,
     pub target_kind: String,
     pub target_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]

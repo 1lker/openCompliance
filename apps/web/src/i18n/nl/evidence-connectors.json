@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Afgeschermde kopie aangemaakt",
     "theRedactedCopyCouldNotBeCreated": "Kan de afgeschermde kopie niet maken. Probeer het opnieuw.",
     "fieldsToHide": "Te verbergen velden",
-    "replacedWithREDACTEDInTheCopyThe": "In de kopie vervangen door [REDACTED]. Het oorspronkelijke bewijs blijft ongewijzigd.",
+    "replacedWithREDACTEDInTheCopyThe": "In de kopie vervangen door [REDACTED]. Het oorspronkelijke bewijs blijft ongewijzigd. Redenen en notities van je team bij het resultaat, en de namen van wie heeft beslist, blijven zichtbaar voor auditors.",
     "otherFieldsToHide": "Andere te verbergen velden",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Veldnamen uit het gedownloade bewijs, gescheiden door komma’s. Verbind bij een genest veld de twee namen met een punt, zoals in observations.actor.",
     "textValuesCanBeHiddenOnThe": "De server kan tekstwaarden alleen verbergen in plattetekstbestanden en CSV-documenten.",
@@ -1261,6 +1261,8 @@
     "fixSentBack": "Oplossing teruggestuurd",
     "taskClosedByDecision": "Taak bij besluit gesloten",
     "nothingLeftToAssign": "Dit is opgelost of gesloten terwijl je aan het kiezen was. Sluit dit formulier om de huidige stand te zien.",
+    "takesNoTask": "Hier valt niets meer toe te wijzen",
+    "takesNoTaskReason": "Mogelijk heeft een nieuwer resultaat dit vervangen of is de oplossing al gesloten.",
     "openedMeanwhile": "Iemand heeft deze taak geopend terwijl je aan het kiezen was. Als je opslaat, gaat de taak naar de persoon die je hebt gekozen.",
     "openedForSameOwner": "Iemand heeft deze taak voor dezelfde persoon geopend terwijl je aan het kiezen was. Er valt niets meer op te slaan.",
     "theDueDateWasFixedWhenThe": "De uiterste datum is bij het vastleggen van de taak bepaald en kan niet worden gewijzigd.",
@@ -1679,7 +1681,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information en FileVault"
+        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information, FileVault en optioneel Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adres van de Reporting API",
@@ -6280,6 +6282,10 @@
     "theChangeWasNotSaved": "De wijziging is niet opgeslagen. Probeer het opnieuw.",
     "couldNotBeLoaded": "Taaksynchronisatie kon niet worden geladen",
     "enterTheSecretsAgain": "Het versleutelingsgeheim van de server is gewijzigd. Bewerk de verbinding en voer de {{name}}-geheimen opnieuw in.",
+    "saveAgain": "Sla dit opnieuw op met het geheim",
+    "saveAgainDetail": "Wijzigingen en opdrachten van sommige mensen hier worden geweigerd. Een beheerder met minstens hun rechten bewerkt de verbinding en voert het ondertekeningsgeheim in.",
+    "aPersonHasMorePermissions": "Iemand die hier is gekoppeld, heeft rechten die jij niet hebt. Vraag het een beheerder die ze wel heeft.",
+    "enterTheSigningSecretAgain": "Bewerk eerst de verbinding en voer het ondertekeningsgeheim opnieuw in.",
     "webhookUrl": "Webhook-URL",
     "requestUrl": "Request-URL",
     "secrets": "Inloggegevens",

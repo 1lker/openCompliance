@@ -2061,5 +2061,21 @@
   "theItemNoLongerCountsItAsEvidence": "Madde bunu artık kanıt saymaz. Kaydın kendisi değişmez, bağlantı geçmişte kalır.",
   "alreadyOnThisControl": "Bu kontrolde zaten var",
   "chooseAnAttachedDocument": "Bir belge seçin",
-  "documentOnThisControl": "Bu kontroldeki belge"
+  "documentOnThisControl": "Bu kontroldeki belge",
+  "requestSaysWaits": "Kanıtı göndermek için son gün {{date}}, sorumlu: {{person}}.",
+  "requestSaysWaitsUnnamed": "Kanıt için son gün {{date}}.",
+  "requestSaysLate": "Kanıtın son günü {{date}} idi ve gönderilmedi.",
+  "requestSaysInactive": "Atanan kişi artık yanıtlayamıyor, bu yüzden başka birinin atanması gerekiyor.",
+  "requestSaysReturned": "Son gönderim değişiklik için geri çevrildi.",
+  "requestSaysCovered": "Dönemi başka bir kanıt karşılıyor, bu isteğe yanıt gerekmiyor.",
+  "requestSaysToReview": "Kanıt gönderildi ve inceleme bekliyor.",
+  "requestSaysAccepted": "Gönderilen kanıt kabul edildi.",
+  "requestSaysFollowUp": "Kanıt incelendi ve takip isteğiyle daha fazlası istendi.",
+  "requestSaysRejected": "Gönderilen kanıt reddedildi.",
+  "requestSaysNotIndependent": "Bağımsız bir kişi incelemedi.",
+  "requestSteps": "İsteğin adımları",
+  "requestSaysLateAgain": "Kanıt değişiklik için geri çevrildi, son gün {{date}} idi ve yeni bir gönderim yok.",
+  "requestSaysRetired": "Kontrol kullanımdan kaldırıldı, bu isteğe artık yanıt verilemez.",
+  "requestSaysRetiredReview": "Kontrol kullanımdan kaldırıldı, gönderilen kanıt artık incelenemez.",
+  "requestNewSubmission": "Yeni gönderim"
 }

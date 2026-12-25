@@ -244,6 +244,13 @@
     "settings": "Benachrichtigungseinstellungen"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} Eintrag ist ungeklärt.",
+    "openUnresolved_other": "{{number}} Einträge sind ungeklärt.",
+    "openMigrated_one": "{{number}} Datensatz wurde migriert.",
+    "openMigrated_other": "{{number}} Datensätze wurden migriert.",
+    "openNone": "Nichts ist ungeklärt geblieben.",
+    "openNoRecords": "Kein Datensatz wurde migriert.",
+    "barMigrated": "Migriert",
     "upload": "Export hochladen",
     "previewFindings": "Vorschau der Feststellungen",
     "report": "Importbericht",
@@ -866,7 +873,7 @@
     "hibobNoLeaversHint": "Es wurde keine Personalliste veröffentlicht. Tests, die nach Konten ausgeschiedener Personen suchen, und Tests zu Hintergrundprüfungen und Schulungen können daher nicht entscheiden.",
     "hibobNoLongerShown": "HiBob zeigt Personen nicht mehr, die ein früherer Lauf gelesen hat",
     "hibobNoLongerShownHint": "Sie sind möglicherweise ausgeschieden. Es wurde keine Personalliste veröffentlicht.",
-    "hibobStatusOpenHint": "Sie sind möglicherweise ausgeschieden. Die Personalliste führt sie mit unbekanntem Status.",
+    "hibobStatusOpenHint": "Sie sind möglicherweise ausgeschieden. Die Personalliste führt sie mit unbekanntem Status, außer jemand anderes hat jetzt ihre geschäftliche E-Mail.",
     "members": "Mitglieder",
     "spaces": "Bereiche",
     "space": "Bereich",
@@ -1602,6 +1609,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Wer eine Aufgabe zur Behebung einer externen Feststellung übernimmt, liest darin, bis sie geschlossen wird, Geltungsbereich, Schweregrad und die Zusammenfassung des neuesten Berichts.",
     "task": {
       "repeat": {
         "none": "Keine Wiederholung",
@@ -1774,7 +1782,6 @@
       "devices": "Ihre Geräte",
       "unnamed": "Unbenanntes Gerät",
       "encrypted": "Verschlüsselt",
-      "notEncrypted": "Nicht verschlüsselt",
       "notReported": "Nicht gemeldet",
       "completed": "{{done}} von {{total}}",
       "incomplete": "{{source}} · Letzte Synchronisierung unvollständig"

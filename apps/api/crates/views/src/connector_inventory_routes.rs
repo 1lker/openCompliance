@@ -33,10 +33,7 @@ use crate::{
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
-use crate::{
-    anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
-    sentry, terraform, zendesk,
-};
+use crate::{confluence, hetzner, kubernetes, notion, oci, posthog, sentry, terraform, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_inventory::routes";
@@ -598,58 +595,10 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = anthropic::routes::configured_for(&platforms.anthropic, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Anthropic,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = openai::routes::configured_for(&platforms.openai, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Openai,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = clerk::routes::configured_for(&platforms.clerk, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Clerk,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = doppler::routes::configured_for(&platforms.doppler, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Doppler,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.anthropic, database, workspace).await?);
+    items.extend(account_read(&platforms.openai, database, workspace).await?);
+    items.extend(account_read(&platforms.clerk, database, workspace).await?);
+    items.extend(account_read(&platforms.doppler, database, workspace).await?);
     if let Some(config) = hetzner::routes::configured_for(&platforms.hetzner, workspace) {
         items.push(Bootstrap {
             provider: Provider::Hetzner,
