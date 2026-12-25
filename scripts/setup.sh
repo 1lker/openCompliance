@@ -192,6 +192,17 @@ container_setting() {
     docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n "s/^$2=//p" | head -n 1
 }
 
+# --- Docker before 28 lets the local network reach a port published on 127.0.0.1 only ---------------
+
+docker_needed=28
+docker_version=$(docker version -f '{{.Server.Version}}' 2>/dev/null) || docker_version=""
+if [[ $docker_version =~ ^([0-9]+)\. ]] && [ "${BASH_REMATCH[1]}" -lt "$docker_needed" ]; then
+    old_docker="Docker Engine $docker_version is older than $docker_needed: other machines on this network can reach the server, although it listens on 127.0.0.1 only. Update Docker: https://docs.docker.com/engine/install/"
+    # A server that is there already keeps working and only gets the warning.
+    [ -n "$files$app$db" ] || [ "$own_volume" = true ] || fail "$old_docker"
+    say "Warning: $old_docker"
+fi
+
 # --- An installed server: never a new password, never a second secret -------------------------------
 
 new_files=$full_files
