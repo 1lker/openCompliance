@@ -222,6 +222,11 @@ pub(super) async fn start_and_layer(
             state.pool.clone(),
         ))
     });
+    let ending_policy_exceptions = background.then(|| {
+        tokio::spawn(control_register::policies::exceptions::ending::run_sweep(
+            state.pool.clone(),
+        ))
+    });
     let interrupted_reads = background.then(|| {
         tokio::spawn(
             open_compliance_connectors::connector_contract::schedule::run_resume(
@@ -944,6 +949,7 @@ pub(super) async fn start_and_layer(
         people_source_schedule,
         overdue_access_reviews,
         ending_proofs,
+        ending_policy_exceptions,
         access_review_schedule,
         system_accounts,
         interrupted_reads,

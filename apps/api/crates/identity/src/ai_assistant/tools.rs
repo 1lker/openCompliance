@@ -321,6 +321,7 @@ pub(crate) fn limit_fields(
                             | "audit_requests_added"
                             | "trust_center_proof_expiring"
                             | "trust_center_proof_expired"
+                            | "policy_exception_ending"
                             | "requested_task_finished",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",

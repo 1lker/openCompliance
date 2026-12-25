@@ -11548,6 +11548,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/{id}/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPolicyExceptions"];
+        put?: never;
+        post: operations["proposePolicyException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/exceptions/{exception_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decidePolicyException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/exceptions/{exception_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endPolicyException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}/governance": {
         parameters: {
             query?: never;
@@ -25641,6 +25689,18 @@ export interface components {
             provider: components["schemas"]["ConnectorProvider"];
             workspaceId: string;
         };
+        DecidePolicyException: {
+            decision: components["schemas"]["PolicyExceptionDecisionKind"];
+            memberId: string;
+            reason: string;
+            requestId: string;
+            /**
+             * @description Approve as the proposer or the exempt person because no other approver is left. The decision keeps
+             *     this mark.
+             */
+            singleOperator?: boolean;
+            workspaceId: string;
+        };
         /** @description Request body for `POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision`. */
         DecideProwlerFrameworkSuggestionRequest: {
             controlId?: string | null;
@@ -27765,6 +27825,11 @@ export interface components {
         /** @enum {string} */
         EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved" | "approved_on_time" | "approved_late" | "rejected";
         EndPolicyDirectoryExclusion: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        EndPolicyException: {
             memberId: string;
             requestId: string;
             workspaceId: string;
@@ -40600,6 +40665,87 @@ export interface components {
             language?: string | null;
             templateId: string;
         };
+        PolicyException: {
+            decidableAs: components["schemas"]["PolicyExceptionDecider"] | null;
+            decision: components["schemas"]["PolicyExceptionDecision"] | null;
+            end: components["schemas"]["PolicyExceptionEnd"] | null;
+            /**
+             * Format: date
+             * @description The last UTC day it is in force.
+             */
+            expiresOn: string;
+            id: string;
+            policyId: string;
+            /**
+             * Format: int32
+             * @description The version in force when it was proposed.
+             */
+            policyRevision: number;
+            /** Format: date-time */
+            proposedAt: string;
+            proposedBy: components["schemas"]["PersonRef"];
+            reason: string;
+            /** @description Whether a renewal of it waits for a decision or was approved. */
+            renewed: boolean;
+            renewsExceptionId: string | null;
+            state: components["schemas"]["PolicyExceptionState"];
+            subject: components["schemas"]["PolicyExceptionSubject"];
+        };
+        /**
+         * @description How the caller may decide a pending exception.
+         * @enum {string}
+         */
+        PolicyExceptionDecider: "independent" | "single_operator" | "involved";
+        PolicyExceptionDecision: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decision: components["schemas"]["PolicyExceptionDecisionKind"];
+            reason: string;
+            /** @description The proposer or the exempt person approved it because no other approver was left. */
+            singleOperator: boolean;
+        };
+        /** @enum {string} */
+        PolicyExceptionDecisionKind: "approved" | "rejected";
+        /** @description Its withdrawal before a decision, or its early end after the approval. */
+        PolicyExceptionEnd: {
+            /** Format: date-time */
+            endedAt: string;
+            endedBy: components["schemas"]["PersonRef"];
+        };
+        PolicyExceptionPage: {
+            access: components["schemas"]["Member"];
+            /** @description Pending and approved ones first, each part with the newest first. */
+            exceptions: components["schemas"]["PolicyException"][];
+            /**
+             * Format: date
+             * @description The latest last day an exception proposed today may have.
+             */
+            latestExpiresOn: string;
+            /**
+             * Format: int32
+             * @description The longest an exception may run, in months.
+             */
+            maximumMonths: number;
+            nextBefore: string | null;
+            policyId: string;
+        };
+        PolicyExceptionResponse: {
+            access: components["schemas"]["Member"];
+            exception: components["schemas"]["PolicyException"];
+        };
+        /**
+         * @description Where an exception stands today, in UTC.
+         * @enum {string}
+         */
+        PolicyExceptionState: "pending" | "approved" | "rejected" | "expired" | "lapsed" | "withdrawn" | "ended";
+        /** @description Who or what is exempt. */
+        PolicyExceptionSubject: {
+            /** @description The person's name as People says it now, or the words the proposer wrote. */
+            name: string;
+            /** @description The person in People, or null for a team, system or device. */
+            personId: string | null;
+        };
         PolicyFeedbackTarget: {
             /** @enum {string} */
             kind: "policy_version";
@@ -41817,6 +41963,23 @@ export interface components {
             memberId: string;
             reason: string;
             requestId: string;
+            workspaceId: string;
+        };
+        ProposePolicyException: {
+            /**
+             * Format: date
+             * @description The last UTC day it is in force: after today and at most 12 months away.
+             */
+            expiresOn: string;
+            memberId: string;
+            /** @description The exempt person's ID in People. Give either this or `subject`. */
+            personId?: string | null;
+            reason: string;
+            /** @description The approved or expired exception of the same person or subject that this one follows. */
+            renewsExceptionId?: string | null;
+            requestId: string;
+            /** @description The exempt team, system or device. Give either this or `personId`. */
+            subject?: string | null;
             workspaceId: string;
         };
         ProposeRiskAcceptance: {
@@ -53398,7 +53561,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "decide_policy_exception" | "renew_policy_exception" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -53509,7 +53672,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_report" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "process_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_report" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "policy_exception_decision" | "policy_exception_ending" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "process_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -112320,6 +112483,333 @@ export interface operations {
                 };
             };
             /** @description Distribution settings could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPolicyExceptions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 exceptions to the policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyExceptionPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A member who neither manages the program nor approves; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exceptions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    proposePolicyException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposePolicyException"];
+            };
+        };
+        responses: {
+            /** @description The original proposal for an identical request by this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyExceptionResponse"];
+                };
+            };
+            /** @description Exception proposed; an approver decides it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyExceptionResponse"];
+                };
+            };
+            /** @description Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC) or a last day beyond the maximum length (expiry_beyond_maximum) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, person or renewed exception unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description policy_retired, policy_revision_not_in_force (no version is in force), exception_already_renewed or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The exception could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decidePolicyException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Exception ID */
+                exception_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecidePolicyException"];
+            };
+        };
+        responses: {
+            /** @description Recorded decision, or the original one for an identical request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyExceptionResponse"];
+                };
+            };
+            /** @description Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, a member without approval, or an approver who proposed the exception or is exempt by it: independent_approver_required, also with the single-operator mark while another approver is left; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or exception unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description policy_retired, exception_already_decided, exception_withdrawn, exception_expired or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    endPolicyException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Exception ID */
+                exception_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndPolicyException"];
+            };
+        };
+        responses: {
+            /** @description A pending exception withdrawn by its proposer or an approved one ended today, or the original answer for an identical request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyExceptionResponse"];
+                };
+            };
+            /** @description Invalid fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed (not_exception_proposer); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or exception unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description policy_retired, exception_already_decided (it was rejected), exception_withdrawn (it was withdrawn or ended), exception_expired or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The end could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

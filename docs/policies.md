@@ -48,6 +48,24 @@ Policy downloads, signed copies and the audit package hold both texts, the preva
 
 Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it.
 
+## Record an exception
+
+When somebody or something need not follow a policy for a while, open the policy's **Exceptions** tab and choose
+**Propose exception**. Name a person from People, or a team, system or device, and give the reason and the last day, at
+most 12 months away. The policy must have a revision in force.
+
+An approver decides it with a reason. Whoever proposed the exception, and the person it exempts, cannot approve it while
+another approver is left. In a team where nobody else can approve, they may, and the exception is marked
+**No independent approver**.
+
+An exception ends by itself after its last day (UTC). The policy's owner gets a notice and an item in My work up to 30 days
+before. **Renew exception** proposes a new one for the same person or subject, which is decided again. The proposer can
+withdraw a proposal that waits, and a member who manages the program can end an approved exception early. Nothing is
+deleted: every exception stays on the tab with its decision.
+
+An exception to a policy changes no test or control result. To accept a failed test, record an
+[exception to that test](tests.md) instead.
+
 ## Characters a PDF cannot show
 
 PDFs print text and names in Latin, Greek, Cyrillic, Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Devanagari (Hindi, Marathi, Nepali), Armenian and Georgian letters. Other scripts, such as Tamil or Khmer, and emoji are missing. Before you download a policy, an ISMS register, a Statement of Applicability or a SOC 2 document that contains them, the app names the characters. **Download anyway** gives you the file with a mark in the place of each and a sentence that says so.

@@ -29,6 +29,7 @@ pub mod acknowledgements;
 pub mod audience;
 pub mod comparison;
 pub mod distribution;
+pub mod exceptions;
 pub mod governance;
 pub mod import;
 pub mod links;

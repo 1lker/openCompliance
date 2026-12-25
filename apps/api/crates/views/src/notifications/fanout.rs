@@ -328,9 +328,9 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
-/// The last valid day of a Trust Center proof, as its headline reads it.
-fn last_valid_day(event: &EventRow) -> String {
-    let day = payload_text(event, "validUntil").unwrap_or_default();
+/// The day under `key` in the event's payload, as its headline reads it.
+fn noticed_day(event: &EventRow, key: &str) -> String {
+    let day = payload_text(event, key).unwrap_or_default();
     day.parse::<chrono::NaiveDate>()
         .map_or_else(|_| day.to_owned(), format_date)
 }
@@ -451,6 +451,10 @@ fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
         },
         K::TrustCenterProofExpiring | K::TrustCenterProofExpired => Said {
             date: day("validUntil"),
+            ..about(kind.as_str())
+        },
+        K::PolicyExceptionEnding => Said {
+            date: day("expiresOn"),
             ..about(kind.as_str())
         },
         _ => about(kind.as_str()),
@@ -620,12 +624,16 @@ fn message_for(
             K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
             K::AuditCompleted => format!("The auditor completed the audit {title}"),
             K::TrustCenterProofExpiring => {
-                let day = last_valid_day(first);
+                let day = noticed_day(first, "validUntil");
                 format!("Trust Center proof valid until {day}: {title}")
             }
             K::TrustCenterProofExpired => {
-                let day = last_valid_day(first);
+                let day = noticed_day(first, "validUntil");
                 format!("Trust Center proof was valid until {day}: {title}")
+            }
+            K::PolicyExceptionEnding => {
+                let day = noticed_day(first, "expiresOn");
+                format!("An exception to {title} ends after {day}")
             }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")

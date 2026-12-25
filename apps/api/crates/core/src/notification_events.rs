@@ -125,12 +125,14 @@ pub enum NotificationEventKind {
     TrustCenterProofExpiring,
     /// It passed that day, so the framework no longer reads as compliant there.
     TrustCenterProofExpired,
+    /// An approved exception to a policy soon reaches its last day.
+    PolicyExceptionEnding,
     /// The owner of a task finished it; the member who asked for it is told.
     RequestedTaskFinished,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -158,6 +160,7 @@ impl NotificationEventKind {
         Self::AuditCompleted,
         Self::TrustCenterProofExpiring,
         Self::TrustCenterProofExpired,
+        Self::PolicyExceptionEnding,
         Self::RequestedTaskFinished,
     ];
 
@@ -190,6 +193,7 @@ impl NotificationEventKind {
             Self::AuditCompleted => "audit_completed",
             Self::TrustCenterProofExpiring => "trust_center_proof_expiring",
             Self::TrustCenterProofExpired => "trust_center_proof_expired",
+            Self::PolicyExceptionEnding => "policy_exception_ending",
             Self::RequestedTaskFinished => "requested_task_finished",
         }
     }
@@ -223,6 +227,7 @@ impl NotificationEventKind {
             "audit_completed" => Some(Self::AuditCompleted),
             "trust_center_proof_expiring" => Some(Self::TrustCenterProofExpiring),
             "trust_center_proof_expired" => Some(Self::TrustCenterProofExpired),
+            "policy_exception_ending" => Some(Self::PolicyExceptionEnding),
             "requested_task_finished" => Some(Self::RequestedTaskFinished),
             _ => None,
         }
@@ -243,6 +248,7 @@ impl NotificationEventKind {
             | Self::AccessReviewNotStarted
             | Self::TrustCenterProofExpiring
             | Self::TrustCenterProofExpired
+            | Self::PolicyExceptionEnding
             | Self::VendorSignalChanged => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals

@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
+  approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
+  and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
+  day. The policy's owner is told before that, and can renew it. It changes no test or control result
+  ([Policies](docs/policies.md#record-an-exception)). Migration `0930_policy_exceptions`.
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF

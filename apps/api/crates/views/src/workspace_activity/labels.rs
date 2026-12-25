@@ -421,6 +421,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy link to a control restored",
     ),
     ("policy_owner_changed", "Policy owner changed"),
+    ("policy_exception_proposed", "Policy exception proposed"),
+    ("policy_exception_approved", "Policy exception approved"),
+    ("policy_exception_rejected", "Policy exception rejected"),
+    ("policy_exception_withdrawn", "Policy exception withdrawn"),
+    ("policy_exception_ended", "Policy exception ended early"),
     ("framework_draft_saved", "Custom framework draft saved"),
     (
         "framework_draft_discarded",
