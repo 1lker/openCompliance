@@ -7,7 +7,7 @@
 //! database). `asset_inventory::LEAVES_TESTS` names the kinds of resource that can be left out.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{Mutex, PoisonError},
 };
 
@@ -69,15 +69,6 @@ pub(crate) struct Resource {
     pub(crate) name: String,
 }
 
-impl From<&Resource> for LeftOutAsset {
-    fn from(resource: &Resource) -> Self {
-        Self {
-            asset_id: resource.asset_id,
-            event_id: resource.event_id,
-        }
-    }
-}
-
 impl Resource {
     fn is(&self, service: &str, region: &str, id: &str) -> bool {
         self.service == service
@@ -90,14 +81,15 @@ impl Resource {
 #[derive(Debug, Default)]
 pub(crate) struct LeftOut {
     resources: Vec<Resource>,
-    /// Rule IDs with the position of the resource in `resources`.
-    met: Mutex<BTreeSet<(&'static str, usize)>>,
+    /// Rule IDs with the position of the resource in `resources`, and what else the test left out
+    /// with it.
+    met: Mutex<BTreeMap<(&'static str, usize), BTreeSet<String>>>,
 }
 
 /// A run in which nothing is left out.
 pub(crate) static NOTHING: LeftOut = LeftOut {
     resources: Vec::new(),
-    met: Mutex::new(BTreeSet::new()),
+    met: Mutex::new(BTreeMap::new()),
 };
 
 impl LeftOut {
@@ -132,20 +124,35 @@ impl LeftOut {
         if self.resources.is_empty() {
             return listed;
         }
-        let mut met = self.met.lock().unwrap_or_else(PoisonError::into_inner);
         listed
             .into_iter()
-            .filter(|item| {
-                let found = self
-                    .resources
-                    .iter()
-                    .position(|resource| resource.is(service, region, id(item)));
-                if let Some(position) = found {
-                    met.extend(rules(item).iter().map(|rule| (rule.id, position)));
-                }
-                found.is_none()
-            })
+            .filter(|item| !self.meet(rules(item), (service, region), id(item), None))
             .collect()
+    }
+
+    /// Whether a resource is left out. If so, notes it for every one of `rules`, with `part`: what
+    /// these tests leave out along with it and would otherwise fail on.
+    pub(crate) fn meet(
+        &self,
+        rules: &[RuleIdentity],
+        (service, region): (&str, &str),
+        id: &str,
+        part: Option<String>,
+    ) -> bool {
+        let Some(position) = self
+            .resources
+            .iter()
+            .position(|resource| resource.is(service, region, id))
+        else {
+            return false;
+        };
+        let mut met = self.met.lock().unwrap_or_else(PoisonError::into_inner);
+        for rule in rules {
+            met.entry((rule.id, position))
+                .or_default()
+                .extend(part.clone());
+        }
+        true
     }
 
     /// The items of another service's answer that `rule` judges: those not about a Lambda function
@@ -169,7 +176,9 @@ impl LeftOut {
                                 resource.account == account && resource.is(service, region, name)
                             })
                         });
-                met.extend(found.map(|position| (rule.id, position)));
+                if let Some(position) = found {
+                    met.entry((rule.id, position)).or_default();
+                }
                 found.is_none()
             })
             .collect()
@@ -177,7 +186,29 @@ impl LeftOut {
 
     /// Every resource the run leaves out wherever it meets it.
     pub(crate) fn held(&self) -> Vec<LeftOutAsset> {
-        self.resources.iter().map(LeftOutAsset::from).collect()
+        self.resources
+            .iter()
+            .map(|resource| LeftOutAsset {
+                asset_id: resource.asset_id,
+                event_id: resource.event_id,
+                parts: Vec::new(),
+            })
+            .collect()
+    }
+
+    /// What the test `rule` left out in this run, as its record keeps it.
+    pub(crate) fn recorded(&self, rule: &str) -> Vec<LeftOutAsset> {
+        self.met
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|((met, _), _)| *met == rule)
+            .map(|((_, position), parts)| LeftOutAsset {
+                asset_id: self.resources[*position].asset_id,
+                event_id: self.resources[*position].event_id,
+                parts: parts.iter().cloned().collect(),
+            })
+            .collect()
     }
 
     /// Whether a resource is left out, for a test that judges another resource by it.
@@ -192,7 +223,7 @@ impl LeftOut {
         self.met
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .iter()
+            .keys()
             .filter(|(met, _)| *met == rule)
             .map(|(_, position)| &self.resources[*position])
             .collect()

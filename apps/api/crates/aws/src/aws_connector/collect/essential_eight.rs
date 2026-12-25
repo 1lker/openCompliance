@@ -36,7 +36,8 @@ use crate::{
             SsmOsCurrencyInputs, SsmOsEolInputs, inspector_scanning_coverage_outcome,
             to_judged_value,
         },
-        left_out, rules,
+        left_out::{self, LeftOut},
+        rules,
         source::{
             CallError, Ec2Instance, InspectorAccountStatus, LogGroup, ManagedInstance,
             SecurityHubControlStatus, Source, StandardStatus,
@@ -125,20 +126,19 @@ pub(crate) async fn read_ec2_instances<S: Source>(
             all_pages(|token| source.ec2_instances(region, token)),
         )
         .await
-        // The tests of running servers compare the other listings with the stopped ones.
-        .map(|listed| {
-            source.left_out().keep_each(
-                |server| {
-                    if server.is_windows {
-                        &WINDOWS_SERVER_RULES
-                    } else {
-                        &SERVER_RULES
-                    }
-                },
-                (left_out::SERVERS, region),
-                listed,
-                |server| if server.running { &server.id } else { "" },
-            )
+        .map(|mut listed| {
+            for server in &mut listed {
+                let rules: &[RuleIdentity] = if server.is_windows {
+                    &WINDOWS_SERVER_RULES
+                } else {
+                    &SERVER_RULES
+                };
+                server.left_out =
+                    source
+                        .left_out()
+                        .meet(rules, (left_out::SERVERS, region), &server.id, None);
+            }
+            listed
         });
         out.push((region.clone(), listing));
     }
@@ -148,18 +148,17 @@ pub(crate) async fn read_ec2_instances<S: Source>(
 /// Reads SSM managed instances once per selected Region for reuse across SSM rules.
 pub(crate) async fn read_managed_instances<S: Source>(
     source: &S,
-    ec2_by_region: &RegionalEc2,
+    regions: &[String],
     deadline: Instant,
 ) -> RegionalManaged {
-    let mut out = Vec::with_capacity(ec2_by_region.len());
-    for (region, ec2) in ec2_by_region {
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
         let listing = by(
             deadline,
             all_pages(|token| source.managed_instances(region, token)),
         )
         .await
         .map(|listed| {
-            let stopped = non_running_ec2_ids(ec2.as_ref().ok().map(Vec::as_slice));
             source.left_out().keep_each(
                 |server| match server
                     .platform_type
@@ -172,13 +171,7 @@ pub(crate) async fn read_managed_instances<S: Source>(
                 },
                 (left_out::SERVERS, region),
                 listed,
-                |server| {
-                    if stopped.contains(&normalize_token(&server.id)) {
-                        ""
-                    } else {
-                        &server.id
-                    }
-                },
+                |server| &server.id,
             )
         });
         out.push((region.clone(), listing));
@@ -214,6 +207,39 @@ fn non_running_ec2_ids(ec2: Option<&[Ec2Instance]>) -> BTreeSet<String> {
             .collect()
     })
     .unwrap_or_default()
+}
+
+/// "other " where members left out a server of the Region, so that no sentence says a Region runs no
+/// server when one was left out.
+pub(crate) fn other(ec2: Option<&[Ec2Instance]>) -> &'static str {
+    if ec2.is_some_and(|list| list.iter().any(|server| server.left_out)) {
+        "other "
+    } else {
+        ""
+    }
+}
+
+/// Whether the test `rule` left something out and `judged`, the number of resources it judged, is
+/// none: then it has nothing to pass on.
+pub(crate) fn nothing_left(left_out: &LeftOut, rule: RuleIdentity, judged: usize) -> bool {
+    judged == 0 && !left_out.of(rule.id).is_empty()
+}
+
+/// A test that would pass although nothing it judges is left does not apply. What it found about a
+/// service itself stands.
+pub(crate) fn not_applicable_when_nothing_left(
+    mut evaluation: Evaluation,
+    left_out: &LeftOut,
+    rule: RuleIdentity,
+    judged: usize,
+) -> Evaluation {
+    if evaluation.outcome == Outcome::Passed
+        && evaluation.coverage.state() == crate::connector_contract::CoverageState::Complete
+        && nothing_left(left_out, rule, judged)
+    {
+        evaluation.outcome = Outcome::NotApplicable;
+    }
+    evaluation
 }
 
 /// Helper to build a Region verdict from failures, unproven items, and read gaps.
@@ -318,6 +344,7 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
     deadline: Instant,
 ) -> Evaluation {
     let now = source.utc_now();
+    let mut judged: usize = 0;
     let mut verdicts = Vec::with_capacity(status_by_region.len());
     for ((region, status_res), (_, ec2_res)) in status_by_region.iter().zip(ec2_by_region.iter()) {
         let status = match status_res {
@@ -395,6 +422,12 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
                 continue;
             }
         };
+        let servers = ec2_res.as_ref().map_or(0, |list| {
+            list.iter().filter(|server| server.judged()).count()
+        });
+        judged = judged
+            .saturating_add(servers)
+            .saturating_add(findings.len());
         let mut checked_count: usize = 0;
         for finding in &findings {
             let status_norm = finding.status.as_deref().map(normalize_token);
@@ -579,10 +612,15 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
             ),
         ));
     }
-    regional(
-        "Amazon Inspector vulnerability SLAs",
-        "Amazon Inspector v2 BatchGetAccountStatus, ListFindings and EC2 DescribeInstances",
-        verdicts,
+    not_applicable_when_nothing_left(
+        regional(
+            "Amazon Inspector vulnerability SLAs",
+            "Amazon Inspector v2 BatchGetAccountStatus, ListFindings and EC2 DescribeInstances",
+            verdicts,
+        ),
+        source.left_out(),
+        rules::INSPECTOR_VULNERABILITY_SLA,
+        judged,
     )
 }
 
@@ -606,7 +644,9 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         unconditional_failures: 0,
         unproven: 0,
         ec2_ssm_agent_based_regions: 0,
+        nothing_left: false,
     };
+    let mut judged: usize = 0;
     let mut verdicts = Vec::with_capacity(region_count);
     for ((region, status_res), (_, ec2_res)) in status_by_region.iter().zip(ec2_by_region.iter()) {
         let status = match status_res {
@@ -753,17 +793,25 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                 None
             }
         };
+        let mut others = other(ec2_res.as_ref().ok().map(Vec::as_slice));
         let covered = match by(
             deadline,
             all_pages(|token| source.inspector_coverage(region, token)),
         )
         .await
         {
-            Ok(items) => Some(source.left_out().keep_mentions(
-                rules::INSPECTOR_SCANNING_COVERAGE,
-                items,
-                |row| Some(&row.resource_id),
-            )),
+            Ok(items) => {
+                let listed = items.len();
+                let kept = source.left_out().keep_mentions(
+                    rules::INSPECTOR_SCANNING_COVERAGE,
+                    items,
+                    |row| Some(&row.resource_id),
+                );
+                if kept.len() < listed {
+                    others = "other ";
+                }
+                Some(kept)
+            }
             Err(error) => {
                 gaps.push(Gap::call(INSPECTOR_COVERAGE_CALL, error));
                 None
@@ -838,7 +886,7 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                     ec2_unscanned = true;
                     unproven.push(EC2_NOT_SCANNED.to_owned());
                 } else {
-                    for inst in running {
+                    for inst in running.into_iter().filter(|inst| inst.judged()) {
                         let Some(next) = ec2_checked.checked_add(1) else {
                             unproven.push("Running EC2 instance count overflowed.".to_owned());
                             break;
@@ -943,9 +991,13 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
         }
 
+        judged = judged
+            .saturating_add(ec2_checked)
+            .saturating_add(online_checked);
         let base_pass = if ec2_checked == 0 && online_checked == 0 {
-            "Inspector is enabled; no running EC2 instances or covered ECR/Lambda resources."
-                .to_owned()
+            format!(
+                "Inspector is enabled; no {others}running EC2 instances or covered ECR/Lambda resources."
+            )
         } else {
             format!(
                 "Inspector is enabled; {} and {} actively scanned within cadence.",
@@ -991,6 +1043,11 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         "Amazon Inspector scanning coverage",
         "Amazon Inspector v2 BatchGetAccountStatus, ListCoverage, GetConfiguration and EC2 DescribeInstances",
         verdicts,
+    );
+    inputs.nothing_left = nothing_left(
+        source.left_out(),
+        rules::INSPECTOR_SCANNING_COVERAGE,
+        judged,
     );
     eval.outcome = inspector_scanning_coverage_outcome(&inputs, settings);
     eval.with_judging(settings.clone(), to_judged_value(inputs))
@@ -1057,7 +1114,7 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
                 .iter()
                 .map(|m| normalize_token(&m.id))
                 .collect();
-            for inst in ec2_list.iter().filter(|i| i.running && i.is_windows) {
+            for inst in ec2_list.iter().filter(|i| i.judged() && i.is_windows) {
                 if !managed_ids.contains(&normalize_token(&inst.id)) {
                     unproven.push(format!(
                         "Running Windows EC2 instance {} is not enrolled in Systems Manager.",
@@ -1195,7 +1252,10 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
             }
         }
         let passes = if checked_windows == 0 {
-            "No Windows instances in this Region.".to_owned()
+            format!(
+                "No {}Windows instances in this Region.",
+                other(ec2.map(Vec::as_slice))
+            )
         } else {
             format!(
                 "{} checked; PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5 are disabled or absent.",
@@ -1326,8 +1386,10 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             }
         };
         let running_ec2: Vec<&Ec2Instance> = ec2
-            .map(|list| list.iter().filter(|i| i.running).collect())
+            .map(|list| list.iter().filter(|i| i.judged()).collect())
             .unwrap_or_default();
+        // The association has to exist for a server left out too.
+        let any_running = ec2.is_some_and(|list| list.iter().any(|i| i.running));
         let non_running_ec2 = non_running_ec2_ids(ec2.map(Vec::as_slice));
         if let (Some(managed_list), Some(_)) = (managed, ec2) {
             let managed_ids: BTreeSet<String> = managed_list
@@ -1371,15 +1433,13 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             }
         }
 
-        if running_ec2.is_empty()
-            && managed.is_some()
-            && active_managed.is_empty()
-            && gaps.is_empty()
-        {
-            verdicts.push((
-                region.clone(),
-                RegionVerdict::Empty("No EC2 or SSM-managed servers in this Region.".to_owned()),
-            ));
+        let no_server = running_ec2.is_empty() && managed.is_some() && active_managed.is_empty();
+        let empty = format!(
+            "No {}EC2 or SSM-managed servers in this Region.",
+            other(ec2.map(Vec::as_slice))
+        );
+        if no_server && !any_running && gaps.is_empty() {
+            verdicts.push((region.clone(), RegionVerdict::Empty(empty)));
             continue;
         }
 
@@ -1561,7 +1621,11 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         );
         verdicts.push((
             region.clone(),
-            settle_region(failures, unproven, gaps, read_any, passes),
+            super::empty_as(
+                settle_region(failures, unproven, gaps, read_any, passes),
+                no_server,
+                empty,
+            ),
         ));
     }
     inputs.no_servers = !verdicts.is_empty()
@@ -1628,7 +1692,7 @@ pub(crate) fn ssm_os_version_and_eol(
                 .iter()
                 .map(|m| normalize_token(&m.id))
                 .collect();
-            for inst in ec2_list.iter().filter(|i| i.running) {
+            for inst in ec2_list.iter().filter(|i| i.judged()) {
                 if !managed_ids.contains(&normalize_token(&inst.id)) {
                     unenrolled_or_offline_servers = unenrolled_or_offline_servers.saturating_add(1);
                     unproven.push(format!(
@@ -1760,9 +1824,10 @@ pub(crate) fn ssm_os_version_and_eol(
         }
         let verdict = if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
             if info.is_empty() {
-                RegionVerdict::Empty(
-                    "No running EC2 or SSM-managed servers in this Region.".to_owned(),
-                )
+                RegionVerdict::Empty(format!(
+                    "No {}running EC2 or SSM-managed servers in this Region.",
+                    other(ec2.map(Vec::as_slice))
+                ))
             } else {
                 RegionVerdict::Detailed {
                     failures,
@@ -1863,7 +1928,7 @@ pub(crate) fn ssm_os_release_currency(
                 .iter()
                 .map(|m| normalize_token(&m.id))
                 .collect();
-            for inst in ec2_list.iter().filter(|i| i.running) {
+            for inst in ec2_list.iter().filter(|i| i.judged()) {
                 if !managed_ids.contains(&normalize_token(&inst.id)) {
                     unenrolled_or_offline_servers = unenrolled_or_offline_servers.saturating_add(1);
                     unproven.push(format!(
@@ -1988,9 +2053,10 @@ pub(crate) fn ssm_os_release_currency(
         }
         let verdict = if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
             if info.is_empty() {
-                RegionVerdict::Empty(
-                    "No running EC2 or SSM-managed servers in this Region.".to_owned(),
-                )
+                RegionVerdict::Empty(format!(
+                    "No {}running EC2 or SSM-managed servers in this Region.",
+                    other(ec2.map(Vec::as_slice))
+                ))
             } else {
                 RegionVerdict::Detailed {
                     failures,
@@ -2455,6 +2521,7 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
     security_hub_by_region: &RegionalSecurityHub,
     deadline: Instant,
 ) -> Evaluation {
+    let mut judged: usize = 0;
     let mut verdicts = Vec::with_capacity(security_hub_by_region.len());
     for (region, hub_res) in security_hub_by_region {
         match hub_res {
@@ -2610,6 +2677,7 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
                 }
             }
         }
+        judged = judged.saturating_add(passed_count);
         let passes = if passed_count == 0 {
             "Security Hub CSPM controls Lambda.2, EKS.2, and EKS.9 are enabled; zero active failed findings."
                 .to_owned()
@@ -2624,10 +2692,15 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
             settle_region(failures, unproven, gaps, true, passes),
         ));
     }
-    regional(
-        "Supported Lambda and EKS runtimes",
-        "AWS Security Hub DescribeHub, GetEnabledStandards, BatchGetSecurityControls and GetFindings",
-        verdicts,
+    not_applicable_when_nothing_left(
+        regional(
+            "Supported Lambda and EKS runtimes",
+            "AWS Security Hub DescribeHub, GetEnabledStandards, BatchGetSecurityControls and GetFindings",
+            verdicts,
+        ),
+        source.left_out(),
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        judged,
     )
 }
 

@@ -516,6 +516,16 @@ pub(crate) struct Ec2Instance {
     /// `TargetType=ip` ALB/NLB targets.
     pub(crate) private_ips: Vec<String>,
     pub(crate) is_windows: bool,
+    /// A member left the server out of the tests. It still counts when a test decides whether a
+    /// service has to be on.
+    pub(crate) left_out: bool,
+}
+
+impl Ec2Instance {
+    /// Whether the tests of running servers judge this one.
+    pub(crate) fn judged(&self) -> bool {
+        self.running && !self.left_out
+    }
 }
 
 /// One Elastic Load Balancing v2 load balancer (`elasticloadbalancing:DescribeLoadBalancers`,

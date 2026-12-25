@@ -223,6 +223,7 @@ pub(super) async fn ec2_instances(
                 public_ip,
                 private_ips,
                 is_windows,
+                left_out: false,
             });
         }
     }

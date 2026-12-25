@@ -231,22 +231,25 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
             Ok(volumes) => {
                 // The volumes of a server left out go with it, but not one it shares.
                 let left_out = source.left_out();
-                let volumes = left_out.keep(
-                    &[rules::VOLUMES_ENCRYPTED],
-                    (left_out::SERVERS, region),
-                    volumes,
-                    |volume| match volume.instances.as_slice() {
-                        [first, others @ ..]
-                            if volume.in_use
-                                && others
-                                    .iter()
-                                    .all(|id| left_out.holds(left_out::SERVERS, region, id)) =>
-                        {
-                            first
+                let holds = |id: &String| left_out.holds(left_out::SERVERS, region, id);
+                let volumes: Vec<Volume> = volumes
+                    .into_iter()
+                    .filter(|volume| match volume.instances.as_slice() {
+                        [first, others @ ..] if volume.in_use && others.iter().all(holds) => {
+                            // One that would fail is noted by its ID: it may have failed on another
+                            // server before.
+                            let part = (volume.encrypted != Some(true))
+                                .then(|| format!("ebs-volume/{region}/{}", volume.id));
+                            !left_out.meet(
+                                &[rules::VOLUMES_ENCRYPTED],
+                                (left_out::SERVERS, region),
+                                first,
+                                part,
+                            )
                         }
-                        _ => "",
-                    },
-                );
+                        _ => true,
+                    })
+                    .collect();
                 let attached: Vec<_> = volumes.iter().filter(|volume| volume.in_use).collect();
                 let describe = |volume: &&Volume| {
                     if volume.instances.is_empty() {

@@ -76,10 +76,12 @@ pub async fn record_with_batch_key(
 
 /// A resource a run did not test because a member left it out, with the entry of its history that
 /// holds the decision.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct LeftOutAsset {
     pub asset_id: i64,
     pub event_id: i64,
+    /// What the test left out along with it and would otherwise fail on, such as a server's volume.
+    pub parts: Vec<String>,
 }
 
 /// Like [`record`], for a run that can leave resources out of its test. They are written before the
@@ -101,7 +103,7 @@ pub async fn record_leaving_out(
 /// meet them, such as a stopped server: they stay left out of the test, so its pass proves nothing
 /// about them. The others are gone: deleted, or their Region is no longer read. A run that tried
 /// their listing or their account and failed notes none of those, because the resource may still
-/// be there. Nor does one that didn't list the Region of an S3 bucket: the bucket tests read every
+/// be there, unless an earlier listing already lacked it. Nor does one that didn't list the Region of an S3 bucket: the bucket tests read every
 /// Region at once, so it may have tested the bucket.
 async fn note_unmet(
     connection: &mut PgConnection,
@@ -135,6 +137,7 @@ async fn note_unmet(
          ) listing
          WHERE (run.workspace_id, run.check_id) = ($1, $2) AND NOT skipped.gone
            AND (held.asset_id IS NOT NULL
+                OR asset.state = 'not_seen'
                 OR (asset.last_seen_at < $3 AND NOT listing.failed
                     AND (listing.listed OR asset.details->>'service' IS DISTINCT FROM 'S3')))
          ORDER BY skipped.asset_id, skipped.event_id DESC
@@ -195,18 +198,15 @@ async fn write(
         .await?;
         insert(&mut write, workspace, &check_id, collection, &document).await?;
         if let Some((left_out, held)) = left_out {
-            let (assets, events): (Vec<i64>, Vec<i64>) = left_out
-                .iter()
-                .map(|asset| (asset.asset_id, asset.event_id))
-                .unzip();
             sqlx::query(
-                "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
-                 SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[])",
+                "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, parts)
+                 SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[], $5::jsonb[])",
             )
             .bind(workspace)
             .bind(&check_id)
-            .bind(assets)
-            .bind(events)
+            .bind(left_out.iter().map(|asset| asset.asset_id).collect::<Vec<_>>())
+            .bind(left_out.iter().map(|asset| asset.event_id).collect::<Vec<_>>())
+            .bind(left_out.iter().map(|asset| Json(&asset.parts)).collect::<Vec<_>>())
             .execute(&mut *write)
             .await?;
             note_unmet(

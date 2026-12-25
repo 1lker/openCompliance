@@ -13,7 +13,9 @@ use tokio::time::Instant;
 use super::{
     ELB_V2_LOAD_BALANCERS_CALL, Evaluation, Gap, RegionVerdict, RegionalElbExposure,
     RegionalLogGroups, RegionalSsmAssociationsCache, all_pages, by, cached_ssm_associations,
-    count_running_ec2_by_exposure, essential_eight::RegionalEc2, fact, regional,
+    count_running_ec2_by_exposure,
+    essential_eight::{RegionalEc2, nothing_left, other},
+    fact, regional,
 };
 use crate::{
     aws_connector::{
@@ -23,6 +25,7 @@ use crate::{
             SIEM_DESTINATION_ARNS, VERIFY_SSM_MANAGE_AGENT, cw_server_logs_outcome,
             to_judged_value,
         },
+        rules,
         source::{
             CallError, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, Ec2Instance, LogGroup,
             LogMetricFilter, Source,
@@ -618,14 +621,14 @@ fn evaluate_confirmed_no_server_log_groups(
                 ));
             }
             Ok(instances) => {
-                let running_total = instances.iter().filter(|i| i.running).count();
+                let running_total = instances.iter().filter(|i| i.judged()).count();
                 if running_total == 0 {
+                    let other = other(Some(instances));
                     verdicts.push((
                         region.clone(),
-                        RegionVerdict::Pass(
-                            "0 running internet-facing EC2 servers (ISM-1906) and 0 running non-internet-facing EC2 servers (ISM-1907); server log groups confirmed none."
-                                .to_owned(),
-                        ),
+                        RegionVerdict::Pass(format!(
+                            "0 {other}running internet-facing EC2 servers (ISM-1906) and 0 {other}running non-internet-facing EC2 servers (ISM-1907); server log groups confirmed none."
+                        )),
                     ));
                     continue;
                 }
@@ -647,7 +650,7 @@ fn evaluate_confirmed_no_server_log_groups(
                         acc.info.push(format!(
                             "Running EC2 servers: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)."
                         ));
-                        for server in instances.iter().filter(|server| server.running) {
+                        for server in instances.iter().filter(|server| server.judged()) {
                             acc.failures.push(Failure::regional("ec2-instance", region, &server.id,
                                 format!("Server log groups were confirmed none, but EC2 instance {} is running.", server.id)));
                         }
@@ -1434,6 +1437,7 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         running_non_internet_facing_ec2: 0,
         failures: 0,
         unproven: 0,
+        nothing_left: false,
     };
 
     match settings.get(SERVER_LOG_GROUPS.key).map(|s| &s.state) {
@@ -1468,6 +1472,7 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
     let missing_routing_target =
         inputs.queried_siem_destinations.is_empty() && inputs.queried_required_alarms.is_empty();
 
+    let mut judged: usize = 0;
     let mut matched_log_groups_total: usize = 0;
     let mut any_log_groups_read = false;
     let mut verdicts = Vec::with_capacity(regions_in_scope.len());
@@ -1477,13 +1482,15 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         let has_running_ec2 = match ec2_map.get(region).copied() {
             Some(Ok(instances)) => {
                 acc.read_any = true;
-                let running_total = instances.iter().filter(|i| i.running).count();
+                let running_total = instances.iter().filter(|i| i.judged()).count();
+                judged = judged.saturating_add(running_total);
                 if running_total == 0 {
-                    acc.info.push(
+                    acc.info.push(if other(Some(instances)).is_empty() {
                         "Running EC2 servers: 0 internet-facing (ISM-1906), 0 non-internet-facing (ISM-1907)."
-                            .to_owned(),
-                    );
-                    Some(false)
+                            .to_owned()
+                    } else {
+                        "No other running EC2 servers in this Region.".to_owned()
+                    });
                 } else {
                     match elb_exposure.get(region) {
                         Some(exp) if exp.is_complete() => {
@@ -1517,8 +1524,9 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
                             ));
                         }
                     }
-                    Some(true)
                 }
+                // The agent and the log groups are needed for a server left out too.
+                Some(instances.iter().any(|i| i.running))
             }
             Some(Err(error)) => {
                 acc.gaps.push(Gap::call(EC2_INSTANCES_CALL, *error));
@@ -1612,6 +1620,11 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         ));
     }
 
+    inputs.nothing_left = nothing_left(
+        source.left_out(),
+        rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+        judged,
+    );
     eval.outcome = cw_server_logs_outcome(&inputs, settings);
     if missing_routing_target {
         eval.failing_resources = None;

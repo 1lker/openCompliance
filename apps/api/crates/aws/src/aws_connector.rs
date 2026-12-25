@@ -1151,17 +1151,11 @@ async fn record_account(
             started_at,
             finished_at,
         );
-        let left_out: Vec<store::LeftOutAsset> = reading
-            .left_out
-            .of(rule.id)
-            .into_iter()
-            .map(store::LeftOutAsset::from)
-            .collect();
         let check_id = store::record_leaving_out(
             connection,
             &config.workspace,
             &result,
-            &left_out,
+            &reading.left_out.recorded(rule.id),
             &reading.left_out.held(),
         )
         .await?;

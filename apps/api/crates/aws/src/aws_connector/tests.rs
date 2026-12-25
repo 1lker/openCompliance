@@ -2362,6 +2362,11 @@ async fn a_server_a_function_and_a_cluster_left_out() {
     for rule in changed.into_iter().chain([counted]) {
         assert!(!fake.left_out.of(rule).is_empty(), "{rule}");
     }
+    // The volume is noted too: it may have failed on another server before.
+    assert_eq!(
+        fake.left_out.recorded(rules::VOLUMES_ENCRYPTED.id)[0].parts,
+        [format!("ebs-volume/{EU}/vol-0trial")]
+    );
 
     let elsewhere = "arn:aws:lambda:eu-west-1:444455556666:function:trial-fn".to_owned();
     let mut overdue = fake.inspector_findings[&key()].as_ref().unwrap().items[1].clone();
@@ -2380,6 +2385,100 @@ async fn a_server_a_function_and_a_cluster_left_out() {
     ] {
         assert_eq!(after[rule.id], Outcome::Failed, "{}", rule.id);
     }
+
+    // Where nothing else is left to judge, a test does not apply, and says so offline too.
+    fn only<K, T>(pages: &mut HashMap<K, Answer<Page<T>>>, trial: impl Fn(&T) -> bool) {
+        for page in pages.values_mut().flatten() {
+            page.items.retain(&trial);
+        }
+    }
+    let is_trial = |id: &str| id == TRIAL || id == function || id == "trial-cluster";
+    only(&mut fake.ec2_instances, |server| is_trial(&server.id));
+    only(&mut fake.managed_instances, |server| is_trial(&server.id));
+    only(&mut fake.inspector_findings, |finding| {
+        finding.resource_id.as_deref().is_some_and(is_trial)
+    });
+    only(&mut fake.inspector_coverage, |row| {
+        is_trial(&row.resource_id)
+    });
+    only(&mut fake.guardduty_coverage, |row| {
+        is_trial(&row.resource_id)
+    });
+    only(&mut fake.security_hub_runtime_findings, |finding| {
+        finding
+            .resource_arn
+            .as_deref()
+            .is_some_and(|arn| arn.contains(ACCOUNT) && arn.contains("trial-"))
+    });
+    let here = [EU.to_owned()];
+    for rule in [
+        rules::INSPECTOR_VULNERABILITY_SLA,
+        rules::INSPECTOR_SCANNING_COVERAGE,
+        rules::SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::SSM_APP_CONTROL_COMPLIANCE,
+        rules::SSM_OS_VERSION_AND_EOL,
+        rules::SSM_OS_RELEASE_CURRENCY,
+        rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    ] {
+        let alone = evaluated_in(&fake, rule, &here).await;
+        let said = details(&alone);
+        assert_eq!(alone.outcome, Outcome::NotApplicable, "{} {said}", rule.id);
+        assert!(!said.to_lowercase().contains("no running ec2"), "{said}");
+        assert_eq!(
+            replay_eval_in(&fake, &here, rule, alone, fake.now_utc).unwrap(),
+            Outcome::NotApplicable,
+            "{}",
+            rule.id
+        );
+    }
+    // A server left out still needs the services it runs under: what is wrong with one stands.
+    for detector in fake.guardduty_detector.values_mut().flatten() {
+        for feature in &mut detector.features {
+            feature.status = Some("DISABLED".to_owned());
+        }
+    }
+    for status in fake.inspector_account_status.values_mut().flatten() {
+        status.ec2_status = Some("DISABLED".to_owned());
+    }
+    for associations in fake.ssm_associations.values_mut().flatten() {
+        associations.items.clear();
+    }
+    for (rule, outcome) in [
+        (
+            rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+            Outcome::Failed,
+        ),
+        (rules::SSM_APP_CONTROL_COMPLIANCE, Outcome::Failed),
+        (
+            rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+            Outcome::Failed,
+        ),
+        (
+            rules::INSPECTOR_VULNERABILITY_SLA,
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            rules::INSPECTOR_SCANNING_COVERAGE,
+            Outcome::InsufficientEvidence,
+        ),
+    ] {
+        let service = evaluated_in(&fake, rule, &here).await;
+        assert_eq!(service.outcome, outcome, "{}", rule.id);
+    }
+    // A stopped server is left out too: once it starts again it would fail as before.
+    for page in fake.ec2_instances.values_mut().flatten() {
+        for server in &mut page.items {
+            server.running = false;
+        }
+    }
+    let trial = fake.left_out.of(rules::SSM_OS_VERSION_AND_EOL.id)[0].clone();
+    fake.managed_instances.clear();
+    fake.managed_instances.insert(key(), page(Vec::new()));
+    fake.left_out = Arc::new(LeftOut::new(vec![trial]));
+    evaluated_in(&fake, rules::SSM_OS_VERSION_AND_EOL, &here).await;
+    assert_eq!(fake.left_out.of(rules::SSM_OS_VERSION_AND_EOL.id).len(), 1);
 }
 
 fn details(evaluation: &collect::Evaluation) -> String {
@@ -4111,8 +4210,8 @@ mod lease {
         // Another database that fails while the first is left out is a new failure, which the
         // exception accepted for the first does not cover and which is told after a pass although
         // the task on the first is still open. That holds too while the first is left out but a run
-        // does not meet it, and once it is deleted, unless its listing failed. Once the first is tested
-        // again, its own failure was never over.
+        // does not meet it, and once it is deleted, unless its listing failed and no earlier one
+        // lacked it. Once the first is tested again, its own failure was never over.
         let trial = || db_instance("trial-db", Some(false), stored(None, Some(false)));
         let orders = || db_instance("orders-db", Some(false), stored(None, Some(false)));
         let known = || Observed {
@@ -4134,7 +4233,7 @@ mod lease {
             ),
             (6, vec![orders()], Some(Vec::new()), true, true, true),
             (7, vec![orders()], None, true, true, false),
-            (8, vec![orders()], None, false, false, false),
+            (8, vec![orders()], None, false, true, false),
             (9, vec![orders()], Some(Vec::new()), false, true, false),
             (
                 10,
@@ -4144,6 +4243,7 @@ mod lease {
                 false,
                 false,
             ),
+            (11, vec![orders()], None, false, false, false),
         ] {
             if minutes == 6 {
                 // A pass that does not meet the first proves nothing about it.
@@ -4156,6 +4256,30 @@ mod lease {
                     (None, true, 1)
                 );
                 assert_eq!(passed.1, "passed");
+                // One that left out a part the others did not leave out proves nothing either.
+                let more = "SELECT bool_or(connector_check_leaves_out_more($1, $2, check_id))
+                            FROM connector_check_left_out WHERE workspace_id = $1 AND check_id <> $2
+                              AND parts = '[]'";
+                let mut changed = pool.begin().await.unwrap();
+                for (parts, expected) in [("[]", false), (r#"["ebs-volume/x"]"#, true)] {
+                    sqlx::query(
+                        "UPDATE connector_check_left_out SET parts = $3::jsonb
+                         WHERE (workspace_id, check_id) = ($1, $2)",
+                    )
+                    .bind(workspace)
+                    .bind(&passed.0)
+                    .bind(parts)
+                    .execute(&mut *changed)
+                    .await
+                    .unwrap();
+                    let left_out_more: bool = sqlx::query_scalar(more)
+                        .bind(workspace)
+                        .bind(&passed.0)
+                        .fetch_one(&mut *changed)
+                        .await
+                        .unwrap();
+                    assert_eq!(left_out_more, expected, "{parts}");
+                }
             }
             fake.db_instances
                 .insert((region.clone(), None), page(listed));
