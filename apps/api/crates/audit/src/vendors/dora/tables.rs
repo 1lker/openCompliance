@@ -4,15 +4,18 @@
 use super::{
     entity::FinancialEntityKind,
     facts::{
-        IctArrangement, IctContractEnd, IctDataSensitivity, IctReliance, IctServiceType,
-        ProviderCodeType, ProviderPerson, VendorIctContract,
+        IctAlternatives, IctArrangement, IctContractEnd, IctDataSensitivity, IctReintegration,
+        IctReliance, IctServiceType, IctSubstitutability, IctSubstitutionBarrier, ProviderCodeType,
+        ProviderPerson, VendorIctContract,
     },
+    functions::{DiscontinuationImpact, FunctionCriticality},
     gaps::is_latin,
     register::{Provider, Register},
 };
 
-/// What the instructions ask for where a contract states no end.
-const NO_END: &str = "9999-12-31";
+/// What the instructions ask for where a contract states no end, and where there was no assessment
+/// or audit.
+const NO_DATE: &str = "9999-12-31";
 /// The rank of a direct provider in a supply chain.
 const DIRECT_RANK: &str = "1";
 
@@ -313,7 +316,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ("0090", "Recovery point objective of the function"),
             ("0100", "Impact of discontinuing the function"),
         ],
-        fill: None,
+        fill: Some(functions),
     },
     Template {
         code: "B_07.01",
@@ -353,7 +356,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ),
             ("0120", "Identification of alternative ICT TPP"),
         ],
-        fill: None,
+        fill: Some(assessments),
     },
     Template {
         code: "B_99.01",
@@ -477,6 +480,69 @@ fn reliance(level: IctReliance) -> &'static str {
     }
 }
 
+fn function_id(number: i32) -> String {
+    format!("F{number}")
+}
+
+fn yes_no(answer: bool) -> &'static str {
+    if answer { "Yes" } else { "No" }
+}
+
+fn criticality(answer: FunctionCriticality) -> &'static str {
+    match answer {
+        FunctionCriticality::Yes => "Yes",
+        FunctionCriticality::No => "No",
+        FunctionCriticality::NotAssessed => "Assessment not performed",
+    }
+}
+
+fn impact(level: DiscontinuationImpact) -> &'static str {
+    match level {
+        DiscontinuationImpact::Low => "Low",
+        DiscontinuationImpact::Medium => "Medium",
+        DiscontinuationImpact::High => "High",
+        DiscontinuationImpact::NotAssessed => "Assessment not performed",
+    }
+}
+
+fn substitutability(level: IctSubstitutability) -> &'static str {
+    match level {
+        IctSubstitutability::NotSubstitutable => "Not substitutable",
+        IctSubstitutability::HighlyComplex => "Highly complex substitutability",
+        IctSubstitutability::MediumComplexity => "Medium complexity in terms of substitutability",
+        IctSubstitutability::Easy => "Easily substitutable",
+    }
+}
+
+/// The reasons of the closed list, in short: the regulation words them longer.
+fn barrier(reason: IctSubstitutionBarrier) -> &'static str {
+    match reason {
+        IctSubstitutionBarrier::NoAlternatives => "Lack of real alternatives",
+        IctSubstitutionBarrier::Migration => {
+            "Difficulties in migrating or reintegrating data and workloads"
+        }
+        IctSubstitutionBarrier::Both => {
+            "Lack of real alternatives, and difficulties in migrating or reintegrating"
+        }
+    }
+}
+
+fn reintegration(level: IctReintegration) -> &'static str {
+    match level {
+        IctReintegration::Easy => "Easy",
+        IctReintegration::Difficult => "Difficult",
+        IctReintegration::HighlyComplex => "Highly complex",
+    }
+}
+
+fn alternatives(answer: IctAlternatives) -> &'static str {
+    match answer {
+        IctAlternatives::Yes => "Yes",
+        IctAlternatives::No => "No",
+        IctAlternatives::NotAssessed => "Assessment not performed",
+    }
+}
+
 /// The identifier of the service in Annex III, which the instructions want without its name.
 fn service(kind: IctServiceType) -> &'static str {
     use IctServiceType as Service;
@@ -594,7 +660,7 @@ fn contracts(register: &Register) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// One row per type of service. More countries than one take further rows, as the instructions
+/// One row for each function and type of service. More countries than one take further rows, as the instructions
 /// say: a shorter list repeats its last country there, so every row holds true for the contract.
 fn contract_details(register: &Register) -> Vec<Vec<String>> {
     let lei = text(register.entity.lei.as_ref());
@@ -612,39 +678,47 @@ fn contract_details(register: &Register) -> Vec<Vec<String>> {
             .max()
             .unwrap_or(0)
             .max(1);
-        for service in services(contract) {
-            for place in 0..depth {
-                let [provision, storage, processing] =
-                    lists.map(|list| text(list.get(place).or(list.last())));
-                rows.push(vec![
-                    contract.reference.clone(),
-                    lei.clone(),
-                    code.clone(),
-                    kind.clone(),
-                    // The register holds no functions.
-                    String::new(),
-                    service.clone(),
-                    number(contract.starts_on),
-                    if contract.is_open_ended {
-                        NO_END.to_owned()
-                    } else {
-                        number(contract.ends_on)
-                    },
-                    option(contract.end_reason, end_reason),
-                    number(contract.notice_days),
-                    number(contract.provider_notice_days),
-                    text(contract.governing_law.as_ref()),
-                    provision,
-                    option(
-                        contract.stores_data,
-                        |stores| if stores { "Yes" } else { "No" },
-                    ),
-                    storage,
-                    processing,
-                    option(contract.sensitivity, sensitivity),
-                    option(contract.reliance, reliance),
-                ]);
-            }
+        let functions = if contract.functions.is_empty() {
+            vec![String::new()]
+        } else {
+            contract
+                .functions
+                .iter()
+                .copied()
+                .map(function_id)
+                .collect()
+        };
+        for (function, service, place) in functions.iter().flat_map(|function| {
+            services(contract).into_iter().flat_map(move |service| {
+                (0..depth).map(move |place| (function, service.clone(), place))
+            })
+        }) {
+            let [provision, storage, processing] =
+                lists.map(|list| text(list.get(place).or(list.last())));
+            rows.push(vec![
+                contract.reference.clone(),
+                lei.clone(),
+                code.clone(),
+                kind.clone(),
+                function.clone(),
+                service,
+                number(contract.starts_on),
+                if contract.is_open_ended {
+                    NO_DATE.to_owned()
+                } else {
+                    number(contract.ends_on)
+                },
+                option(contract.end_reason, end_reason),
+                number(contract.notice_days),
+                number(contract.provider_notice_days),
+                text(contract.governing_law.as_ref()),
+                provision,
+                option(contract.stores_data, yes_no),
+                storage,
+                processing,
+                option(contract.sensitivity, sensitivity),
+                option(contract.reliance, reliance),
+            ]);
         }
     }
     rows
@@ -726,6 +800,68 @@ fn supply_chain(register: &Register) -> Vec<Vec<String>> {
                     DIRECT_RANK.to_owned(),
                     String::new(),
                     String::new(),
+                ]
+            })
+        })
+        .collect()
+}
+
+fn functions(register: &Register) -> Vec<Vec<String>> {
+    let lei = text(register.entity.lei.as_ref());
+    register
+        .functions
+        .items
+        .iter()
+        .map(|function| {
+            vec![
+                function.number.map(function_id).unwrap_or_default(),
+                if function.is_support {
+                    "support functions".to_owned()
+                } else {
+                    text(function.activity.as_ref())
+                },
+                function.name.clone(),
+                lei.clone(),
+                option(function.criticality, criticality),
+                text(function.reasons.as_ref()),
+                if function.criticality == Some(FunctionCriticality::NotAssessed) {
+                    NO_DATE.to_owned()
+                } else {
+                    number(function.assessed_on)
+                },
+                number(function.recovery_time_hours),
+                number(function.recovery_point_hours),
+                option(function.impact, impact),
+            ]
+        })
+        .collect()
+}
+
+/// Only contracts that support a critical or important function have a place in this table. A
+/// contract is assessed as a whole, so each of its types of service repeats the assessment.
+fn assessments(register: &Register) -> Vec<Vec<String>> {
+    each(register)
+        .filter(|(_, contract)| register.is_critical(contract) == Some(true))
+        .flat_map(|(vendor, contract)| {
+            let [code, kind] = vendor.code();
+            services(contract).into_iter().map(move |service| {
+                vec![
+                    contract.reference.clone(),
+                    code.clone(),
+                    kind.clone(),
+                    service,
+                    option(contract.substitutability, substitutability),
+                    option(contract.substitution_barrier, barrier),
+                    if contract.is_audited == Some(false) {
+                        NO_DATE.to_owned()
+                    } else {
+                        number(contract.last_audit_on)
+                    },
+                    option(contract.has_exit_plan, yes_no),
+                    option(contract.reintegration, reintegration),
+                    option(contract.impact, impact),
+                    option(contract.alternatives, alternatives),
+                    text(contract.alternative_provider.as_ref()),
                 ]
             })
         })

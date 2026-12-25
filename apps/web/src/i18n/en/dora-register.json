@@ -122,6 +122,54 @@
     "securitisation_repository": "Securitisation repository",
     "other": "Other financial entity"
   },
+  "functions": "Functions",
+  "noFunctions": "No functions recorded",
+  "addFunction": "Add function",
+  "editFunction": "Edit function",
+  "functionSaved": "Functions updated.",
+  "functionRemoved": "Function removed.",
+  "removeFunction": "The identifier {{id}} will not be used again.",
+  "functionName": "Function name",
+  "functionTaken": "Another function has this name and activity.",
+  "supportFunction": "Support function",
+  "supportFunctionOnly": "Support function, no licensed activity",
+  "functionsElsewhere": "Add functions in the DORA register.",
+  "criticality": "Criticality",
+  "assessments": {
+    "yes": "Yes",
+    "no": "No",
+    "not_assessed": "Assessment not performed"
+  },
+  "impacts": {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "not_assessed": "Assessment not performed"
+  },
+  "reasons": "Reasons",
+  "interruption": "Interruption",
+  "hoursHint": "Under one hour counts as 1, not defined as 0.",
+  "hours": "hours",
+  "assessment": "Assessment of the service",
+  "audited": "Provider was audited",
+  "auditedHint": "Its certificates and internal audits do not count.",
+  "alternativeProvider": "Alternative provider",
+  "substitutabilities": {
+    "not_substitutable": "Not substitutable",
+    "highly_complex": "Highly complex",
+    "medium_complexity": "Medium complexity",
+    "easy": "Easy"
+  },
+  "barriers": {
+    "no_alternatives": "No real alternatives",
+    "migration": "Difficult to migrate or bring back",
+    "both": "Both"
+  },
+  "reintegrations": {
+    "easy": "Easy",
+    "difficult": "Difficult",
+    "highly_complex": "Highly complex"
+  },
   "fact": {
     "entity_name": "Name",
     "entity_lei": "LEI",
@@ -140,7 +188,6 @@
     "end_date": "End date",
     "end_reason": "Reason it ended",
     "annual_cost": "Annual cost",
-    "criticality": "Supports a critical or important function",
     "notice_period": "Our notice period",
     "provider_notice_period": "Provider’s notice period",
     "governing_law": "Governing law",
@@ -148,6 +195,21 @@
     "data_storage": "Provider stores data",
     "storage_countries": "Countries where data is stored",
     "data_sensitivity": "Sensitivity of stored data",
-    "reliance": "Reliance on the service"
-  }
+    "reliance": "Reliance on the service",
+    "functions": "Functions",
+    "substitutability": "Substitutability",
+    "substitution_barrier": "Why it is hard to substitute",
+    "last_audit": "Last audit of the provider",
+    "exit_plan": "Exit plan exists",
+    "reintegration": "Bringing the service in house",
+    "service_impact": "Impact if the service stops",
+    "alternatives": "Alternative providers identified",
+    "function_activity": "Licensed activity",
+    "function_criticality": "Critical or important",
+    "function_assessed": "Last assessed",
+    "recovery_time": "Recovery time objective",
+    "recovery_point": "Recovery point objective",
+    "function_impact": "Impact if the function stops"
+  },
+  "supportsCritical": "Supports a critical or important function"
 }

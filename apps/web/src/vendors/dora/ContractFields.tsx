@@ -11,24 +11,30 @@ import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import type { MissingStatus } from "../../ui/forms/useMissingInput";
 import { OptionalChoice, YesNoChoice } from "./Choice";
 import { countryChoices, currencyChoices } from "./choices";
-import { arrangements, COST_MAX, endReasons, NOTICE_DAYS_MAX, reliances, sensitivities, services } from "./facts";
-import type { IctContract } from "./transport";
+import {
+  arrangements, assessments, barriers, COST_MAX, endReasons, impacts, isCriticalContract, isHardToSubstitute, NOTICE_DAYS_MAX, reintegrations,
+  reliances, sensitivities, services, substitutabilities,
+} from "./facts";
+import type { DoraFunction, IctContract } from "./transport";
 
 type Props = {
   row: IctContract;
   change: (next: Partial<IctContract>) => void;
   isDisabled: boolean;
-  missingStatus: (field: "reference" | "endsOn" | "currency") => MissingStatus | undefined;
+  missingStatus: (field: "reference" | "endsOn" | "currency" | "lastAuditOn" | "alternativeProvider") => MissingStatus | undefined;
   countries: readonly string[];
   /** References a subsequent contract can belong to. */
   overarching: readonly string[];
+  /** The financial entity's functions. */
+  functions: readonly DoraFunction[];
 };
 
 /** A contract's facts. Those only a critical or important function needs show once the contract supports one. */
-export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching }: Props) {
+export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching, functions }: Props) {
   const { t } = useTranslation("dora-register");
   const countryOptions = useMemo(() => countryChoices(countries), [countries]);
   const currencyOptions = useMemo(() => currencyChoices(row.currency), [row.currency]);
+  const isCritical = isCriticalContract(row, functions);
   const parents = row.overarchingReference && !overarching.includes(row.overarchingReference)
     ? [...overarching, row.overarchingReference] : overarching;
   const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string) => (
@@ -80,9 +86,16 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
         </FieldPair>
       </FormSection>
       <FormSection title={t("function")}>
-        <YesNoChoice label={t("fact.criticality")} value={row.supportsCritical} isDisabled={isDisabled}
-          onChange={(supportsCritical) => change({ supportsCritical })} />
-        {row.supportsCritical && (
+        {functions.length > 0 && (
+          <MultiSelector label={t("fact.functions")} value={row.functions.map(String)} triggerDisplay="labels" hasSearch hasClear isOptional
+            isDisabled={isDisabled} options={functions.map(({ number, name }) => ({ value: String(number), label: name }))}
+            onChange={(numbers) => change({ functions: numbers.map(Number) })} />
+        )}
+        {row.functions.length === 0 && (
+          <YesNoChoice label={t("supportsCritical")} description={functions.length === 0 ? t("functionsElsewhere") : undefined}
+            value={row.supportsCritical} isDisabled={isDisabled} onChange={(supportsCritical) => change({ supportsCritical })} />
+        )}
+        {isCritical && (
           <>
             <OptionalChoice label={t("fact.reliance")} value={row.reliance} isDisabled={isDisabled}
               options={reliances.map((value) => ({ value, label: t(`reliances.${value}`) }))}
@@ -97,7 +110,7 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
           </>
         )}
       </FormSection>
-      {row.supportsCritical && (
+      {isCritical && (
         <FormSection title={t("data")}>
           <YesNoChoice label={t("fact.data_storage")} value={row.storesData} isDisabled={isDisabled}
             onChange={(storesData) => change({ storesData })} />
@@ -110,6 +123,38 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
             </>
           )}
           {places("processingCountries", t("processingCountries"))}
+        </FormSection>
+      )}
+      {isCritical && (
+        <FormSection title={t("assessment")}>
+          <OptionalChoice label={t("fact.substitutability")} value={row.substitutability} isDisabled={isDisabled}
+            options={substitutabilities.map((value) => ({ value, label: t(`substitutabilities.${value}`) }))}
+            onChange={(substitutability) => change({ substitutability })} />
+          {isHardToSubstitute(row) && (
+            <OptionalChoice label={t("fact.substitution_barrier")} value={row.substitutionBarrier} isDisabled={isDisabled}
+              options={barriers.map((value) => ({ value, label: t(`barriers.${value}`) }))}
+              onChange={(substitutionBarrier) => change({ substitutionBarrier })} />
+          )}
+          <OptionalChoice label={t("fact.reintegration")} value={row.reintegration} isDisabled={isDisabled}
+            options={reintegrations.map((value) => ({ value, label: t(`reintegrations.${value}`) }))}
+            onChange={(reintegration) => change({ reintegration })} />
+          <OptionalChoice label={t("fact.service_impact")} value={row.impact} isDisabled={isDisabled}
+            options={impacts.map((value) => ({ value, label: t(`impacts.${value}`) }))} onChange={(impact) => change({ impact })} />
+          <YesNoChoice label={t("fact.exit_plan")} value={row.hasExitPlan} isDisabled={isDisabled}
+            onChange={(hasExitPlan) => change({ hasExitPlan })} />
+          <YesNoChoice label={t("audited")} description={t("auditedHint")} value={row.isAudited} isDisabled={isDisabled}
+            onChange={(isAudited) => change({ isAudited })} />
+          {row.isAudited && (
+            <DateField label={t("fact.last_audit")} isOptional isDisabled={isDisabled} value={toDateValue(row.lastAuditOn ?? "")}
+              status={missingStatus("lastAuditOn")} onChange={(date) => change({ lastAuditOn: date ?? null })} />
+          )}
+          <OptionalChoice label={t("fact.alternatives")} value={row.alternatives} isDisabled={isDisabled}
+            options={assessments.map((value) => ({ value, label: t(`assessments.${value}`) }))}
+            onChange={(alternatives) => change({ alternatives })} />
+          {row.alternatives === "yes" && (
+            <TextInput label={t("alternativeProvider")} value={row.alternativeProvider ?? ""} isOptional isDisabled={isDisabled}
+              status={missingStatus("alternativeProvider")} onChange={(name) => change({ alternativeProvider: name || null })} />
+          )}
         </FormSection>
       )}
     </>

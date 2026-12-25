@@ -104,6 +104,7 @@ define_openapi! {
         vendors::dora::facts::replace_provider,
         vendors::dora::register::read,
         vendors::dora::entity::replace,
+        vendors::dora::functions::replace,
         vendors::dora::export::download,
         vendors::revisions,
         vendors::edit,

@@ -122,6 +122,54 @@
     "securitisation_repository": "Verbriefungsregister",
     "other": "Sonstiges Finanzunternehmen"
   },
+  "functions": "Funktionen",
+  "noFunctions": "Keine Funktionen erfasst",
+  "addFunction": "Funktion hinzufügen",
+  "editFunction": "Funktion bearbeiten",
+  "functionSaved": "Funktionen aktualisiert.",
+  "functionRemoved": "Funktion entfernt.",
+  "removeFunction": "Die Kennung {{id}} wird nicht wieder vergeben.",
+  "functionName": "Name der Funktion",
+  "functionTaken": "Eine andere Funktion hat diesen Namen und diese Tätigkeit.",
+  "supportFunction": "Unterstützungsfunktion",
+  "supportFunctionOnly": "Unterstützungsfunktion ohne zugelassene Tätigkeit",
+  "functionsElsewhere": "Funktionen im DORA-Register hinzufügen.",
+  "criticality": "Kritikalität",
+  "assessments": {
+    "yes": "Ja",
+    "no": "Nein",
+    "not_assessed": "Keine Bewertung durchgeführt"
+  },
+  "impacts": {
+    "low": "Gering",
+    "medium": "Mittel",
+    "high": "Hoch",
+    "not_assessed": "Keine Bewertung durchgeführt"
+  },
+  "reasons": "Begründung",
+  "interruption": "Ausfall",
+  "hoursHint": "Unter einer Stunde gilt als 1, nicht festgelegt als 0.",
+  "hours": "Stunden",
+  "assessment": "Bewertung der Dienstleistung",
+  "audited": "Dienstleister wurde geprüft",
+  "auditedHint": "Eigene Zertifikate und interne Prüfungen zählen nicht.",
+  "alternativeProvider": "Alternativer Dienstleister",
+  "substitutabilities": {
+    "not_substitutable": "Nicht ersetzbar",
+    "highly_complex": "Hochkomplex",
+    "medium_complexity": "Mittlere Komplexität",
+    "easy": "Leicht"
+  },
+  "barriers": {
+    "no_alternatives": "Keine echten Alternativen",
+    "migration": "Migration oder Rückführung schwierig",
+    "both": "Beides"
+  },
+  "reintegrations": {
+    "easy": "Leicht",
+    "difficult": "Schwierig",
+    "highly_complex": "Hochkomplex"
+  },
   "fact": {
     "entity_name": "Name",
     "entity_lei": "LEI",
@@ -140,7 +188,6 @@
     "end_date": "Ende",
     "end_reason": "Grund des Endes",
     "annual_cost": "Jährliche Kosten",
-    "criticality": "Unterstützt eine kritische oder wichtige Funktion",
     "notice_period": "Unsere Kündigungsfrist",
     "provider_notice_period": "Kündigungsfrist des Dienstleisters",
     "governing_law": "Anwendbares Recht",
@@ -148,6 +195,21 @@
     "data_storage": "Dienstleister speichert Daten",
     "storage_countries": "Länder der Datenspeicherung",
     "data_sensitivity": "Sensibilität der gespeicherten Daten",
-    "reliance": "Abhängigkeit von der Dienstleistung"
-  }
+    "reliance": "Abhängigkeit von der Dienstleistung",
+    "functions": "Funktionen",
+    "substitutability": "Ersetzbarkeit",
+    "substitution_barrier": "Warum schwer ersetzbar",
+    "last_audit": "Letzte Prüfung des Dienstleisters",
+    "exit_plan": "Ausstiegsplan vorhanden",
+    "reintegration": "Rückführung ins eigene Haus",
+    "service_impact": "Auswirkung bei Einstellung der Dienstleistung",
+    "alternatives": "Alternative Dienstleister ermittelt",
+    "function_activity": "Zugelassene Tätigkeit",
+    "function_criticality": "Kritisch oder wichtig",
+    "function_assessed": "Zuletzt bewertet",
+    "recovery_time": "Wiederherstellungszeitziel (RTO)",
+    "recovery_point": "Wiederherstellungspunktziel (RPO)",
+    "function_impact": "Auswirkung bei Einstellung der Funktion"
+  },
+  "supportsCritical": "Unterstützt eine kritische oder wichtige Funktion"
 }

@@ -10,6 +10,7 @@ use super::{
     facts::{
         IctArrangement, ProviderCodeType, ProviderPerson, VendorIctContract, VendorIctProvider,
     },
+    functions::{DoraFunction, FunctionCriticality},
 };
 
 /// A fact the register misses.
@@ -34,7 +35,8 @@ pub enum DoraGap {
     EndDate,
     EndReason,
     AnnualCost,
-    Criticality,
+    /// The functions the services support.
+    Functions,
     NoticePeriod,
     ProviderNoticePeriod,
     GoverningLaw,
@@ -43,6 +45,19 @@ pub enum DoraGap {
     StorageCountries,
     DataSensitivity,
     Reliance,
+    Substitutability,
+    SubstitutionBarrier,
+    LastAudit,
+    ExitPlan,
+    Reintegration,
+    ServiceImpact,
+    Alternatives,
+    FunctionActivity,
+    FunctionCriticality,
+    FunctionAssessed,
+    RecoveryTime,
+    RecoveryPoint,
+    FunctionImpact,
 }
 
 impl DoraGap {
@@ -69,10 +84,7 @@ impl DoraGap {
             Self::EndDate => ("B_02.02.0080", "End date, or that there is none"),
             Self::EndReason => ("B_02.02.0090", "Reason of the ending"),
             Self::AnnualCost => ("B_02.01.0050", "Annual cost and its currency"),
-            Self::Criticality => (
-                "B_02.02",
-                "Whether it supports a critical or important function",
-            ),
+            Self::Functions => ("B_02.02.0050", "Function the services support"),
             Self::NoticePeriod => ("B_02.02.0100", "Notice period of the financial entity"),
             Self::ProviderNoticePeriod => ("B_02.02.0110", "Notice period of the provider"),
             Self::GoverningLaw => ("B_02.02.0120", "Country of the governing law"),
@@ -81,6 +93,22 @@ impl DoraGap {
             Self::StorageCountries => ("B_02.02.0150", "Location of the data at rest"),
             Self::DataSensitivity => ("B_02.02.0170", "Sensitiveness of the data"),
             Self::Reliance => ("B_02.02.0180", "Level of reliance"),
+            Self::Substitutability => ("B_07.01.0050", "Substitutability of the provider"),
+            Self::SubstitutionBarrier => ("B_07.01.0060", "Why it is hard to substitute"),
+            Self::LastAudit => (
+                "B_07.01.0070",
+                "Date of the last audit, or that there was none",
+            ),
+            Self::ExitPlan => ("B_07.01.0080", "Whether an exit plan exists"),
+            Self::Reintegration => ("B_07.01.0090", "Possibility of reintegration"),
+            Self::ServiceImpact => ("B_07.01.0100", "Impact of discontinuing the services"),
+            Self::Alternatives => ("B_07.01.0110", "Whether alternatives were identified"),
+            Self::FunctionActivity => ("B_06.01.0020", "Licensed activity, or support function"),
+            Self::FunctionCriticality => ("B_06.01.0050", "Whether it is critical or important"),
+            Self::FunctionAssessed => ("B_06.01.0070", "Date of the last assessment"),
+            Self::RecoveryTime => ("B_06.01.0080", "Recovery time objective"),
+            Self::RecoveryPoint => ("B_06.01.0090", "Recovery point objective"),
+            Self::FunctionImpact => ("B_06.01.0100", "Impact of discontinuing the function"),
         }
     }
 }
@@ -141,15 +169,42 @@ pub(super) fn of_provider(
     ])
 }
 
-/// `is_shared` says another contract has this one's reference, `has_overarching` that the contract
-/// it belongs to is in the register as an overarching one.
+pub(super) fn of_function(function: &DoraFunction) -> Vec<DoraGap> {
+    let is_assessed = matches!(
+        function.criticality,
+        Some(FunctionCriticality::Yes | FunctionCriticality::No)
+    );
+    missing(&[
+        (
+            !function.is_support && function.activity.is_none(),
+            DoraGap::FunctionActivity,
+        ),
+        (function.criticality.is_none(), DoraGap::FunctionCriticality),
+        (
+            is_assessed && function.assessed_on.is_none(),
+            DoraGap::FunctionAssessed,
+        ),
+        (
+            function.recovery_time_hours.is_none(),
+            DoraGap::RecoveryTime,
+        ),
+        (
+            function.recovery_point_hours.is_none(),
+            DoraGap::RecoveryPoint,
+        ),
+        (function.impact.is_none(), DoraGap::FunctionImpact),
+    ])
+}
+
+/// `is_critical` says it supports a critical or important function, `is_shared` that another contract has this one's reference,
+/// `has_overarching` that the contract it belongs to is in the register as an overarching one.
 pub(super) fn of_contract(
     contract: &VendorIctContract,
     today: NaiveDate,
+    is_critical: bool,
     is_shared: bool,
     has_overarching: bool,
 ) -> Vec<DoraGap> {
-    let is_critical = contract.supports_critical == Some(true);
     let stores = contract.stores_data == Some(true);
     missing(&[
         (is_shared, DoraGap::UniqueReference),
@@ -168,7 +223,7 @@ pub(super) fn of_contract(
             DoraGap::EndReason,
         ),
         (contract.annual_cost.is_none(), DoraGap::AnnualCost),
-        (contract.supports_critical.is_none(), DoraGap::Criticality),
+        (contract.functions.is_empty(), DoraGap::Functions),
         (
             is_critical && contract.notice_days.is_none(),
             DoraGap::NoticePeriod,
@@ -200,6 +255,36 @@ pub(super) fn of_contract(
         (
             is_critical && contract.reliance.is_none(),
             DoraGap::Reliance,
+        ),
+        (
+            is_critical && contract.substitutability.is_none(),
+            DoraGap::Substitutability,
+        ),
+        (
+            is_critical
+                && contract.is_hard_to_substitute()
+                && contract.substitution_barrier.is_none(),
+            DoraGap::SubstitutionBarrier,
+        ),
+        (
+            is_critical && contract.is_audited != Some(false) && contract.last_audit_on.is_none(),
+            DoraGap::LastAudit,
+        ),
+        (
+            is_critical && contract.has_exit_plan.is_none(),
+            DoraGap::ExitPlan,
+        ),
+        (
+            is_critical && contract.reintegration.is_none(),
+            DoraGap::Reintegration,
+        ),
+        (
+            is_critical && contract.impact.is_none(),
+            DoraGap::ServiceImpact,
+        ),
+        (
+            is_critical && contract.alternatives.is_none(),
+            DoraGap::Alternatives,
         ),
     ])
 }

@@ -122,6 +122,54 @@
     "securitisation_repository": "証券化情報蓄積機関",
     "other": "その他の金融機関"
   },
+  "functions": "機能",
+  "noFunctions": "機能の記録はありません",
+  "addFunction": "機能を追加",
+  "editFunction": "機能を編集",
+  "functionSaved": "機能を更新しました。",
+  "functionRemoved": "機能を削除しました。",
+  "removeFunction": "識別子{{id}}は再利用されません。",
+  "functionName": "機能名",
+  "functionTaken": "同じ名称と業務の機能がすでにあります。",
+  "supportFunction": "支援機能",
+  "supportFunctionOnly": "支援機能（認可業務なし）",
+  "functionsElsewhere": "機能はDORA登録簿で追加します。",
+  "criticality": "重要性",
+  "assessments": {
+    "yes": "はい",
+    "no": "いいえ",
+    "not_assessed": "未評価"
+  },
+  "impacts": {
+    "low": "低",
+    "medium": "中",
+    "high": "高",
+    "not_assessed": "未評価"
+  },
+  "reasons": "理由",
+  "interruption": "中断",
+  "hoursHint": "1時間未満は1、未設定は0とします。",
+  "hours": "時間",
+  "assessment": "サービスの評価",
+  "audited": "プロバイダーの監査を実施済み",
+  "auditedHint": "プロバイダー自身の認証と内部監査は対象外です。",
+  "alternativeProvider": "代替プロバイダー",
+  "substitutabilities": {
+    "not_substitutable": "代替不可",
+    "highly_complex": "非常に複雑",
+    "medium_complexity": "中程度の複雑さ",
+    "easy": "容易"
+  },
+  "barriers": {
+    "no_alternatives": "実質的な代替先がない",
+    "migration": "移行または内製化が困難",
+    "both": "両方"
+  },
+  "reintegrations": {
+    "easy": "容易",
+    "difficult": "困難",
+    "highly_complex": "非常に複雑"
+  },
   "fact": {
     "entity_name": "名称",
     "entity_lei": "LEI",
@@ -140,7 +188,6 @@
     "end_date": "終了日",
     "end_reason": "終了理由",
     "annual_cost": "年間費用",
-    "criticality": "重要な機能を支援",
     "notice_period": "当社の通知期間",
     "provider_notice_period": "プロバイダーの通知期間",
     "governing_law": "準拠法",
@@ -148,6 +195,21 @@
     "data_storage": "プロバイダーがデータを保存",
     "storage_countries": "データを保存する国",
     "data_sensitivity": "保存データの機微性",
-    "reliance": "サービスへの依存度"
-  }
+    "reliance": "サービスへの依存度",
+    "functions": "機能",
+    "substitutability": "代替可能性",
+    "substitution_barrier": "代替が難しい理由",
+    "last_audit": "プロバイダーの直近の監査",
+    "exit_plan": "出口計画の有無",
+    "reintegration": "サービスの内製化",
+    "service_impact": "サービス停止時の影響",
+    "alternatives": "代替プロバイダーの特定",
+    "function_activity": "認可業務",
+    "function_criticality": "重要かどうか",
+    "function_assessed": "直近の評価日",
+    "recovery_time": "目標復旧時間",
+    "recovery_point": "目標復旧時点",
+    "function_impact": "機能停止時の影響"
+  },
+  "supportsCritical": "重要な機能を支援"
 }

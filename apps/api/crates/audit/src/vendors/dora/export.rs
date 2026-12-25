@@ -11,7 +11,11 @@ use axum::{
 use chrono::Utc;
 use open_compliance_core::register_csv_export::{CsvSeparator, ExportQuery, RegisterCsv};
 
-use super::{gaps::DoraGap, register::Register, tables::TEMPLATES};
+use super::{
+    gaps::{self, DoraGap},
+    register::Register,
+    tables::TEMPLATES,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, attachment, errors, handoff_package::zip,
 };
@@ -27,10 +31,13 @@ them against those rules.
 
 - They describe one financial entity that signs and uses every contract itself.
 - missing-facts.csv names what is still missing. Those cells are empty.
-- B_01.01.0060 (date of the reporting) and B_02.02.0050 (function identifier) are always empty.
+- B_01.01.0060 (date of the reporting) is always empty.
 - B_02.02.0160 (processing) is empty where no country was recorded, and that is not counted as
   missing.
 - B_05.01.0100 adds up the provider's contracts, where all state a cost in one currency.
+- B_06.01.0020 holds the licensed activity as it was typed, not checked against Annex II.
+- B_07.01 has contracts that support a critical or important function. A contract is assessed as a
+  whole, so each of its types of service repeats the same assessment.
 - B_05.02 holds direct providers only, no subcontractors.
 - Where a contract has several countries, each takes a row. The countries in one row do not
   belong together.
@@ -109,7 +116,10 @@ pub(super) fn archive(
 }
 
 fn missing(register: &Register, separator: CsvSeparator) -> RegisterCsv {
-    let mut file = RegisterCsv::new(separator, &["Vendor", "Contract", "Column", "Missing"]);
+    let mut file = RegisterCsv::new(
+        separator,
+        &["Vendor", "Contract or function", "Column", "Missing"],
+    );
     let mut name = |vendor: &str, contract: &str, gaps: Vec<DoraGap>| {
         for gap in gaps {
             let (column, words) = gap.column();
@@ -117,6 +127,9 @@ fn missing(register: &Register, separator: CsvSeparator) -> RegisterCsv {
         }
     };
     name("", "", register.entity_gaps());
+    for function in &register.functions.items {
+        name("", &function.name, gaps::of_function(function));
+    }
     for vendor in register.providers() {
         name(&vendor.name, "", vendor.gaps());
         for contract in &vendor.contracts {

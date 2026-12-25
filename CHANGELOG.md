@@ -149,7 +149,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Vendors > DORA register**, where DORA is one of your active frameworks: the facts about ICT contracts that Article 28(3)
   asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
-  package. Migration `1070_dora_register`
+  package. Record the functions your ICT services support, and assess the services behind the critical ones. Migrations
+  `1070_dora_register` and `1071_dora_register_functions`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 
 ## 0.4.0 (2026-12-25)

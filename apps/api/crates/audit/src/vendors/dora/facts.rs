@@ -15,9 +15,11 @@ use utoipa::ToSchema;
 
 use super::super::{
     sections::{self, ReplaceVendorSection, Section, VendorSection},
+    today,
     transfers::DESTINATIONS,
     valid_date,
 };
+use super::functions::{self, DiscontinuationImpact, FUNCTIONS_MAX};
 use crate::{
     ApiError, AppError, AppState, access::Member, errors::invalid, limits::TITLE_MAX,
     validation::single_line_text,
@@ -124,6 +126,43 @@ pub enum IctReliance {
     Full,
 }
 
+/// How hard another provider could take over (template B_07.01, column 0050).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IctSubstitutability {
+    NotSubstitutable,
+    HighlyComplex,
+    MediumComplexity,
+    Easy,
+}
+
+/// Why another provider could hardly or not take over (template B_07.01, column 0060).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IctSubstitutionBarrier {
+    NoAlternatives,
+    Migration,
+    Both,
+}
+
+/// How hard it is to bring the service back in house (template B_07.01, column 0090).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IctReintegration {
+    Easy,
+    Difficult,
+    HighlyComplex,
+}
+
+/// Whether other providers were identified (template B_07.01, column 0110).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IctAlternatives {
+    Yes,
+    No,
+    NotAssessed,
+}
+
 /// The codes that identify a provider (template B_05.01, column 0020).
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -163,7 +202,12 @@ pub struct VendorIctContract {
     pub(super) currency: Option<String>,
     /// Cost of the past year, or its estimate, in whole units of the currency.
     pub(super) annual_cost: Option<i64>,
-    /// Whether the service supports a critical or important function; null while nobody said.
+    /// The numbers of the functions its services support.
+    #[serde(default)]
+    #[schema(max_items = 200, required = true)]
+    pub(super) functions: Vec<i32>,
+    /// Whether the service supports a critical or important function; null while nobody said, and
+    /// where the contract names its functions, which then answer it.
     pub(super) supports_critical: Option<bool>,
     /// Days of notice the organisation has to give.
     pub(super) notice_days: Option<i32>,
@@ -180,6 +224,19 @@ pub struct VendorIctContract {
     pub(super) processing_countries: Vec<String>,
     pub(super) sensitivity: Option<IctDataSensitivity>,
     pub(super) reliance: Option<IctReliance>,
+    pub(super) substitutability: Option<IctSubstitutability>,
+    /// Only where the provider is not or hardly substitutable.
+    pub(super) substitution_barrier: Option<IctSubstitutionBarrier>,
+    /// Whether the organisation or somebody for it ever audited the provider.
+    pub(super) is_audited: Option<bool>,
+    pub(super) last_audit_on: Option<NaiveDate>,
+    pub(super) has_exit_plan: Option<bool>,
+    pub(super) reintegration: Option<IctReintegration>,
+    /// The impact of discontinuing the service.
+    pub(super) impact: Option<DiscontinuationImpact>,
+    pub(super) alternatives: Option<IctAlternatives>,
+    /// Who could take over, where alternatives were identified.
+    pub(super) alternative_provider: Option<String>,
 }
 
 /// Who the vendor is as an ICT provider. Its registered name is the vendor's legal entity.
@@ -233,11 +290,25 @@ fn country_list(codes: &mut Vec<String>) -> Result<(), AppError> {
 }
 
 impl VendorIctContract {
-    fn check(&mut self) -> Result<(), AppError> {
+    /// Whether the official table asks why the provider is hard to substitute.
+    pub(super) fn is_hard_to_substitute(&self) -> bool {
+        matches!(
+            self.substitutability,
+            Some(IctSubstitutability::NotSubstitutable | IctSubstitutability::HighlyComplex)
+        )
+    }
+
+    fn check(&mut self, today: NaiveDate) -> Result<(), AppError> {
         self.reference = single_line_text(&self.reference, TITLE_MAX).ok_or_else(invalid)?;
         optional_line(&mut self.overarching_reference)?;
+        optional_line(&mut self.alternative_provider)?;
         self.services.sort_unstable();
         self.services.dedup();
+        self.functions.sort_unstable();
+        self.functions.dedup();
+        if !self.functions.is_empty() {
+            self.supports_critical = None;
+        }
         for list in [
             &mut self.service_countries,
             &mut self.storage_countries,
@@ -267,7 +338,14 @@ impl VendorIctContract {
             && days(self.notice_days)
             && days(self.provider_notice_days)
             && self.governing_law.as_deref().is_none_or(valid_country)
-            && (self.stores_data == Some(true) || self.storage_countries.is_empty());
+            && (self.stores_data == Some(true) || self.storage_countries.is_empty())
+            && self.functions.len() <= FUNCTIONS_MAX
+            && (self.is_hard_to_substitute() || self.substitution_barrier.is_none())
+            && (self.is_audited == Some(true) || self.last_audit_on.is_none())
+            && valid_date(self.last_audit_on)
+            && self.last_audit_on.is_none_or(|date| date <= today)
+            && (self.alternatives == Some(IctAlternatives::Yes)
+                || self.alternative_provider.is_none());
         if is_valid { Ok(()) } else { Err(invalid()) }
     }
 }
@@ -275,13 +353,21 @@ impl VendorIctContract {
 impl Section for VendorIctContract {
     const NAME: &'static str = "ict_contracts";
     async fn validate(
-        _: &mut PgConnection,
-        _: &Member,
+        db: &mut PgConnection,
+        member: &Member,
         items: &mut [Self],
         _: &[Self],
     ) -> Result<(), AppError> {
+        let now = today(db).await?;
         for item in &mut *items {
-            item.check()?;
+            item.check(now)?;
+        }
+        let named: BTreeSet<_> = items
+            .iter()
+            .flat_map(|item| item.functions.iter().copied())
+            .collect();
+        if !named.is_empty() {
+            functions::require(db, &member.workspace_id, &named).await?;
         }
         let references: BTreeSet<_> = items.iter().map(|item| &item.reference).collect();
         if references.len() == items.len() {

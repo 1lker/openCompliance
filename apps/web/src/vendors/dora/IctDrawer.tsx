@@ -17,7 +17,7 @@ import type { IctSectionName, Item, Section } from "../sections";
 import type { Vendor } from "../transport";
 import { countryName, countryNames } from "./choices";
 import { ContractFields } from "./ContractFields";
-import { contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, isLei, providerToSave } from "./facts";
+import { contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, isCriticalContract, isLei, providerToSave } from "./facts";
 import { ProviderFields } from "./ProviderFields";
 import { doraRegisterQuery } from "./queries";
 import type { IctContract, IctProvider } from "./transport";
@@ -80,6 +80,7 @@ function useFormWords({ vendor, base, section }: Props, isNew: boolean) {
     unchanged: t("changeRequired"),
     required: t("records.required"),
     limit: t("characterLimit", { number: formatInlineCount(TITLE_MAX) }),
+    future: t("records.future"),
     none: t("noneRecorded"),
   };
 }
@@ -94,6 +95,10 @@ function ContractDrawer(props: Props) {
   const count = (value: number | null | undefined) => value == null ? none : formatCount(value);
   const day = (value: string | null | undefined) => value ? <DateText value={value} /> : none;
   const places = (codes: string[]) => codes.length > 0 ? countryNames(codes) : none;
+  const register = useQuery(doraRegisterQuery(props.access)).data;
+  const functions = register?.functions.map((entry) => entry.function) ?? [];
+  const functionNames = (numbers: number[]) =>
+    functions.filter(({ number }) => number != null && numbers.includes(number)).map(({ name }) => name).join(", ") || none;
   const { current, row, change, submit, isDirty, changes } = useDraft<IctContract>(props, EMPTY_CONTRACT, [
     { key: "reference", label: t("reference"), show: (row) => <bdi>{row.reference}</bdi> },
     { key: "arrangement", label: t("arrangement"), show: (row) => t(`arrangements.${row.arrangement}`) },
@@ -105,7 +110,8 @@ function ContractDrawer(props: Props) {
     { key: "endReason", label: t("fact.end_reason"), show: (row) => row.endReason ? t(`endReasons.${row.endReason}`) : none },
     { key: "currency", label: t("currency"), show: (row) => row.currency ?? none },
     { key: "annualCost", label: t("fact.annual_cost"), show: (row) => count(row.annualCost) },
-    { key: "supportsCritical", label: t("fact.criticality"), show: (row) => answer(row.supportsCritical) },
+    { key: "functions", label: t("fact.functions"), show: (row) => functionNames(row.functions) },
+    { key: "supportsCritical", label: t("supportsCritical"), show: (row) => answer(row.supportsCritical) },
     { key: "noticeDays", label: t("fact.notice_period"), show: (row) => count(row.noticeDays) },
     { key: "providerNoticeDays", label: t("fact.provider_notice_period"), show: (row) => count(row.providerNoticeDays) },
     { key: "governingLaw", label: t("fact.governing_law"), show: (row) => row.governingLaw ? countryName(row.governingLaw) : none },
@@ -115,16 +121,30 @@ function ContractDrawer(props: Props) {
     { key: "storageCountries", label: t("fact.storage_countries"), show: (row) => places(row.storageCountries) },
     { key: "sensitivity", label: t("fact.data_sensitivity"), show: (row) => row.sensitivity ? t(`sensitivities.${row.sensitivity}`) : none },
     { key: "processingCountries", label: t("processingCountries"), show: (row) => places(row.processingCountries) },
+    { key: "substitutability", label: t("fact.substitutability"), show: (row) => row.substitutability ? t(`substitutabilities.${row.substitutability}`) : none },
+    { key: "substitutionBarrier", label: t("fact.substitution_barrier"), show: (row) => row.substitutionBarrier ? t(`barriers.${row.substitutionBarrier}`) : none },
+    { key: "reintegration", label: t("fact.reintegration"), show: (row) => row.reintegration ? t(`reintegrations.${row.reintegration}`) : none },
+    { key: "impact", label: t("fact.service_impact"), show: (row) => row.impact ? t(`impacts.${row.impact}`) : none },
+    { key: "hasExitPlan", label: t("fact.exit_plan"), show: (row) => answer(row.hasExitPlan) },
+    { key: "isAudited", label: t("audited"), show: (row) => answer(row.isAudited) },
+    { key: "lastAuditOn", label: t("fact.last_audit"), show: (row) => day(row.lastAuditOn) },
+    { key: "alternatives", label: t("fact.alternatives"), show: (row) => row.alternatives ? t(`assessments.${row.alternatives}`) : none },
+    { key: "alternativeProvider", label: t("alternativeProvider"), show: (row) => row.alternativeProvider ?? none },
   ], contractToSave);
-  const register = useQuery(doraRegisterQuery(props.access)).data;
   const isTaken = props.base.items.some((item, at) =>
     at !== props.index && "reference" in item && item.reference === row.reference.trim());
   const isReversed = Boolean(!row.isOpenEnded && row.startsOn && row.endsOn && row.endsOn < row.startsOn);
-  const missing: MissingInput<"reference" | "endsOn" | "currency"> | null = !row.reference.trim() ? ["reference", words.required]
+  const isCritical = isCriticalContract(row, functions);
+  const isShown = { audit: isCritical && row.isAudited, alternative: isCritical && row.alternatives === "yes" };
+  // The server compares the audit with the current UTC day.
+  const isFutureAudit = Boolean(isShown.audit && row.lastAuditOn && row.lastAuditOn > new Date().toISOString().slice(0, 10));
+  const missing: MissingInput<"reference" | "endsOn" | "currency" | "lastAuditOn" | "alternativeProvider"> | null = !row.reference.trim() ? ["reference", words.required]
     : tooLong(row.reference) ? ["reference", words.limit]
       : isTaken ? ["reference", t("referenceTaken")]
         : isReversed ? ["endsOn", t("reversed")]
-          : row.annualCost != null && !row.currency ? ["currency", words.required] : null;
+          : row.annualCost != null && !row.currency ? ["currency", words.required]
+            : isFutureAudit ? ["lastAuditOn", words.future]
+              : isShown.alternative && tooLong(row.alternativeProvider) ? ["alternativeProvider", words.limit] : null;
   const { showMissing, missingStatus } = useMissingInput(missing);
   return (
     <FormDrawer size="wide" title={words.title} subtitle={words.subtitle} cancelLabel={words.cancelLabel} submitLabel={words.submitLabel}
@@ -132,7 +152,7 @@ function ContractDrawer(props: Props) {
       onMissing={showMissing} error={props.error} onSubmit={submit} onClose={props.onClose}>
       {changes.length > 0 && <SavedChangesNotice changes={changes} />}
       <ContractFields row={row} change={change} isDisabled={props.busy} missingStatus={missingStatus}
-        countries={register?.countries ?? []}
+        countries={register?.countries ?? []} functions={functions}
         overarching={(register?.overarchingReferences ?? []).filter((reference) => reference !== row.reference.trim())} />
     </FormDrawer>
   );

@@ -125,6 +125,54 @@
     "securitisation_repository": "Registro de titulizaciones",
     "other": "Otra entidad financiera"
   },
+  "functions": "Funciones",
+  "noFunctions": "No hay funciones registradas",
+  "addFunction": "Añadir función",
+  "editFunction": "Editar función",
+  "functionSaved": "Funciones actualizadas.",
+  "functionRemoved": "Función eliminada.",
+  "removeFunction": "El identificador {{id}} no se volverá a usar.",
+  "functionName": "Nombre de la función",
+  "functionTaken": "Otra función tiene este nombre y esta actividad.",
+  "supportFunction": "Función de apoyo",
+  "supportFunctionOnly": "Función de apoyo, sin actividad autorizada",
+  "functionsElsewhere": "Añada funciones en el registro DORA.",
+  "criticality": "Criticidad",
+  "assessments": {
+    "yes": "Sí",
+    "no": "No",
+    "not_assessed": "Evaluación no realizada"
+  },
+  "impacts": {
+    "low": "Bajo",
+    "medium": "Medio",
+    "high": "Alto",
+    "not_assessed": "Evaluación no realizada"
+  },
+  "reasons": "Motivos",
+  "interruption": "Interrupción",
+  "hoursHint": "Menos de una hora cuenta como 1; sin definir, 0.",
+  "hours": "horas",
+  "assessment": "Evaluación del servicio",
+  "audited": "El proveedor fue auditado",
+  "auditedHint": "Sus certificados y auditorías internas no cuentan.",
+  "alternativeProvider": "Proveedor alternativo",
+  "substitutabilities": {
+    "not_substitutable": "No sustituible",
+    "highly_complex": "Muy compleja",
+    "medium_complexity": "Complejidad media",
+    "easy": "Fácil"
+  },
+  "barriers": {
+    "no_alternatives": "Sin alternativas reales",
+    "migration": "Migración o reintegración difícil",
+    "both": "Ambos"
+  },
+  "reintegrations": {
+    "easy": "Fácil",
+    "difficult": "Difícil",
+    "highly_complex": "Muy compleja"
+  },
   "fact": {
     "entity_name": "Nombre",
     "entity_lei": "LEI",
@@ -143,7 +191,6 @@
     "end_date": "Fecha de fin",
     "end_reason": "Motivo del fin",
     "annual_cost": "Coste anual",
-    "criticality": "Respalda una función esencial o importante",
     "notice_period": "Nuestro plazo de preaviso",
     "provider_notice_period": "Plazo de preaviso del proveedor",
     "governing_law": "Ley aplicable",
@@ -151,6 +198,21 @@
     "data_storage": "El proveedor almacena datos",
     "storage_countries": "Países de almacenamiento de los datos",
     "data_sensitivity": "Sensibilidad de los datos almacenados",
-    "reliance": "Dependencia del servicio"
-  }
+    "reliance": "Dependencia del servicio",
+    "functions": "Funciones",
+    "substitutability": "Sustituibilidad",
+    "substitution_barrier": "Por qué es difícil de sustituir",
+    "last_audit": "Última auditoría del proveedor",
+    "exit_plan": "Existe un plan de salida",
+    "reintegration": "Reintegración del servicio",
+    "service_impact": "Impacto si cesa el servicio",
+    "alternatives": "Proveedores alternativos identificados",
+    "function_activity": "Actividad autorizada",
+    "function_criticality": "Esencial o importante",
+    "function_assessed": "Última evaluación",
+    "recovery_time": "Objetivo de tiempo de recuperación",
+    "recovery_point": "Objetivo de punto de recuperación",
+    "function_impact": "Impacto si cesa la función"
+  },
+  "supportsCritical": "Respalda una función esencial o importante"
 }

@@ -12,6 +12,7 @@ use super::{
     super::{VendorStatus, sections::Section, today},
     entity::{self, DoraEntity},
     facts::{IctArrangement, VendorIctContract, VendorIctProvider, countries},
+    functions::{self, DoraFunction, FunctionCriticality, Functions},
     gaps::{self, DoraGap},
 };
 use crate::{
@@ -34,6 +35,7 @@ pub(super) struct Provider {
 pub(super) struct Register {
     pub(super) entity_revision: i32,
     pub(super) entity: DoraEntity,
+    pub(super) functions: Functions,
     /// Every vendor of the workspace, by name.
     vendors: Vec<Provider>,
     today: NaiveDate,
@@ -55,6 +57,7 @@ type VendorRow = (
 impl Register {
     pub(super) async fn load(db: &mut PgConnection, workspace_id: &str) -> Result<Self, AppError> {
         let (entity_revision, entity) = entity::latest(db, workspace_id).await?;
+        let functions = functions::latest(db, workspace_id).await?;
         let vendors: Vec<_> = sqlx::query_as::<_, VendorRow>(
             "SELECT v.vendor_id, v.name, v.status, created.catalog_vendor_id, v.legal_entity,
                     contracts.items, provider.items
@@ -109,6 +112,7 @@ impl Register {
         Ok(Self {
             entity_revision,
             entity,
+            functions,
             vendors,
             today: today(db).await?,
             shared,
@@ -127,10 +131,40 @@ impl Register {
         gaps::of_entity(&self.entity)
     }
 
+    /// Whether the contract supports a critical or important function: what its functions say, or
+    /// the answer on the contract while it names none. Nothing while that is not known.
+    pub(super) fn is_critical(&self, contract: &VendorIctContract) -> Option<bool> {
+        if contract.functions.is_empty() {
+            return contract.supports_critical;
+        }
+        let answers: Vec<_> = self
+            .functions
+            .items
+            .iter()
+            .filter(|function| {
+                function
+                    .number
+                    .is_some_and(|number| contract.functions.contains(&number))
+            })
+            .map(|function| function.criticality)
+            .collect();
+        if answers.contains(&Some(FunctionCriticality::Yes)) {
+            Some(true)
+        } else if answers
+            .iter()
+            .all(|answer| *answer == Some(FunctionCriticality::No))
+        {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     pub(super) fn contract_gaps(&self, contract: &VendorIctContract) -> Vec<DoraGap> {
         gaps::of_contract(
             contract,
             self.today,
+            self.is_critical(contract) == Some(true),
             self.shared.contains(&contract.reference),
             contract
                 .overarching_reference
@@ -150,10 +184,19 @@ impl Provider {
 #[serde(rename_all = "camelCase")]
 struct DoraRegisterContract {
     reference: String,
-    /// Null while nobody said whether it supports a critical or important function.
+    /// What its functions say, or the answer on the contract; null while that is not known.
     #[schema(required = true)]
     supports_critical: Option<bool>,
     missing: Vec<DoraGap>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct DoraRegisterFunction {
+    function: DoraFunction,
+    missing: Vec<DoraGap>,
+    /// How many contracts name it. A function that a contract names cannot be removed.
+    contracts: usize,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -177,6 +220,9 @@ pub struct DoraRegister {
     /// Pass it as expectedRevision when the entity is replaced; zero while nothing is recorded.
     entity_revision: i32,
     entity_missing: Vec<DoraGap>,
+    functions: Vec<DoraRegisterFunction>,
+    /// Pass it as expectedRevision when the functions are replaced; zero while none was recorded.
+    function_revision: i32,
     /// Vendors with a contract for ICT services, by name.
     vendors: Vec<DoraRegisterVendor>,
     /// Approved vendors and vendors in use without such a contract, by name. Some may provide no
@@ -219,12 +265,32 @@ pub async fn read(
             .iter()
             .map(|contract| DoraRegisterContract {
                 reference: contract.reference.clone(),
-                supports_critical: contract.supports_critical,
+                supports_critical: register.is_critical(contract),
                 missing: register.contract_gaps(contract),
             })
             .collect(),
     };
+    let functions = register
+        .functions
+        .items
+        .iter()
+        .map(|function| DoraRegisterFunction {
+            missing: gaps::of_function(function),
+            contracts: register
+                .providers()
+                .flat_map(|vendor| &vendor.contracts)
+                .filter(|contract| {
+                    function
+                        .number
+                        .is_some_and(|number| contract.functions.contains(&number))
+                })
+                .count(),
+            function: function.clone(),
+        })
+        .collect();
     Ok(Json(DoraRegister {
+        functions,
+        function_revision: register.functions.revision,
         entity_missing: register.entity_gaps(),
         vendors: register.providers().map(vendor).collect(),
         without_contract: register
