@@ -7,6 +7,42 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
+  `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
+  stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
+  script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
+  or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
+- **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
+  already could: the list as it is filtered, every page of it, and only what the person can see. The files open as columns
+  in Excel in Turkish and German too, and all but the incidents can be imported into another workspace
+  ([Download a list as a CSV file](docs/migrations.md#download-a-list-as-a-csv-file)).
+- The readable summary of an audit package names the exception approved for a failed check and its last day, and the
+  HIPAA risk assessment CSV says on every row which version it holds and whether that version was completed.
+- A connector's test no longer passes when a record was missed while a list was being read. When a list gets shorter between
+  pages, Bitbucket, Cloudflare, CrowdStrike Falcon, Datadog, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas, PagerDuty and
+  Supabase read on in an order that cannot skip a record, or report the list as incomplete. An empty list of the people of
+  a Bitbucket workspace, an Azure DevOps organization or a MongoDB Atlas organization is an invalid answer, not a pass.
+  A PagerDuty service or incident, or a CrowdStrike Falcon host or alert, that was read and fails still fails the test when
+  the rest of the list could not be read.
+- **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
+- The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
+  a passing result of a partial scan is marked as such. The file kept as evidence of an access review says where its
+  list of accounts came from, and names a signer who has no display name as "Name not set"
+  ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
+- Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
+  The update does the same for memberships that ended before it, also of members who were added again since. An
+  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
+  applies migration `0671_end_api_tokens_of_removed_members`.
+- `scripts/setup.sh --https compliance.example.com` serves a Docker Compose install over HTTPS with a free certificate
+  from Let's Encrypt, which the bundled proxy gets and renews itself. It asks for no email address, and using it
+  accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
+  certificate of your own instead. Existing installs keep what they have
+  ([Automatic certificate](docs/self-hosting.md#automatic-certificate)).
+- When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.
+  Choose those where the person had an account; each joins that person's list only. Migration
+  `0673_offboarding_vendor_systems` ([People](docs/people.md#record-that-someone-left)).
 - An email relay that is down no longer costs anyone their news. The updates in a daily digest that could not be sent
   come with the next one, for a little more than four days; before, they were never emailed. Policy links for people
   without an account and Trust Center messages to subscribers are tried for a little more than four days instead of 15
@@ -21,6 +57,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   token must come from a team that can only read; one that can change something or read the variables or state of a
   workspace is refused. Controls you already added from the starter library count the new tests at once.
   Migration `0668_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
+- **Add from starter list** on an audit's requests has a list for an ISO 27001 certification audit too, beside the one for
+  SOC 2: 66 requests an auditor commonly makes, each tied to the evidence that answers it
+  ([Your first audit](docs/first-audit.md)).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -31,6 +70,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   not set up or cannot be sent, the approval stands and the app says so and shows the link to copy
   ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)). In the API, `linkEmail` says what became of
   the email. Migration `0655_trust_center_request_language`.
+- Start an audit from an earlier one: choose it under **Start from an earlier audit** when you create an engagement, or
+  **Start next audit from this one** in its menu. Scope, controls, policies, vendors, audit team and requests are filled
+  in for you to change. Evidence, answers, approvals and sign-offs stay with the earlier audit, and the form names the
+  people and records it leaves out ([Your first audit](docs/first-audit.md#create-the-engagement)).
+- The requests of an audit that is not released yet show under its **Requests** tab. They reach their owners' My work
+  with the release.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
@@ -473,6 +518,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- GitHub connects to GitHub Enterprise at its own address too: Enterprise Cloud with data residency (`example.ghe.com`)
+  and your own Enterprise Server, on a private network as well. **Connect GitHub** has two new optional fields, the
+  address and your company's certificate authority. **Edit connection** changes these, the App ID, the installation ID and
+  the private key later. Connections to `github.com` work as before. Migration `0672`.
 - Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
   can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
@@ -563,6 +612,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)). A
   person Snowflake could not judge, because an active user there has no email address, no longer reads as removed: such an
   offboarding can turn late or overdue until a run proves the removal or you confirm it.
+- On GitHub, an emergency change can be approved after the merge. Set the label that marks one and how many days the
+  approval may take on the change approval test's page under **Settings**; the GitHub page then lists the changes that
+  wait, and an operator records who approved each. With neither setting, nothing changes. The App needs no new permission
+  ([GitHub App](docs/connectors/github-app-setup.md#emergency-changes-approved-after-the-merge)). Migration
+  `0670_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
@@ -581,6 +635,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
   does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
   `0664_system_accounts`.
+- A person's own page lists their accounts as the connected systems list them now, with role, MFA and whether the access
+  ended, beside the decision of the newest access review ([People](docs/people.md)).
 - Access reviews name a Google Workspace account by its email address instead of its numeric ID.
 - **Find accounts** on the AWS page lists the accounts of your AWS organization, and an administrator picks which to
   add. Each account's read-only role is opened before the account is saved, and the limit stays at 20 added accounts.

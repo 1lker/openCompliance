@@ -460,7 +460,8 @@
       "github-accounts-linked-to-current-people@1": "Gli account rimasti attivi dopo una partenza possono dare a estranei accesso al codice privato.",
       "github-default-code-security-configuration@1": "Senza le impostazioni del team il repository può perdere importanti controlli di sicurezza.",
       "github-security-issues-resolved-within-time@1": "Un problema di sicurezza segnalato può esporre gli utenti se non viene risolto in tempo.",
-      "github-change-approval@1": "Una revisione finale può individuare modifiche rischiose aggiunte dopo una precedente approvazione."
+      "github-change-approval@1": "Una revisione finale può individuare modifiche rischiose aggiunte dopo una precedente approvazione.",
+      "github-change-approval@2": "Una revisione finale può individuare modifiche rischiose aggiunte dopo una precedente approvazione."
     },
     "passesWhen": "Superato quando",
     "failsWhen": "Non superato quando",
@@ -1366,7 +1367,40 @@
       "closedLate": "È stata chiusa dopo la scadenza.",
       "stepFixDue": "Scadenza della correzione"
     },
-    "noReferences": "Nessun riferimento registrato per questa vulnerabilità."
+    "noReferences": "Nessun riferimento registrato per questa vulnerabilità.",
+    "historyText": {
+      "recorded_one": "Gravità: {{severity}}. Rilevata il {{found}}, scadenza il {{due}}, {{number}} giorno dopo.",
+      "recorded_many": "Gravità: {{severity}}. Rilevata il {{found}}, scadenza il {{due}}, {{number}} giorni dopo.",
+      "recorded_other": "Gravità: {{severity}}. Rilevata il {{found}}, scadenza il {{due}}, {{number}} giorni dopo.",
+      "imported_one": "Da «{{file}}», riga {{row}}, importazione {{batch}}. Scadenza il {{due}}, {{number}} giorno dopo il rilevamento.",
+      "imported_many": "Da «{{file}}», riga {{row}}, importazione {{batch}}. Scadenza il {{due}}, {{number}} giorni dopo il rilevamento.",
+      "imported_other": "Da «{{file}}», riga {{row}}, importazione {{batch}}. Scadenza il {{due}}, {{number}} giorni dopo il rilevamento.",
+      "importUpdated": "Da «{{file}}», importazione {{batch}}. La scadenza non è cambiata.",
+      "status": "Stato: {{status}}.",
+      "owner": "Il responsabile è cambiato.",
+      "fixedLate": "Corretta in ritardo. La scadenza era il {{due}}.",
+      "fixedOnTime": "Corretta nei tempi. La scadenza era il {{due}}.",
+      "reason": "Motivo: {{reason}}",
+      "acceptedThrough": "Accettata fino al {{date}} compreso.",
+      "proposalRejected": "La proposta è stata respinta.",
+      "acceptanceExpired": "L’accettazione è durata fino al {{date}} compreso. La vulnerabilità è di nuovo aperta.",
+      "waitsForSecond": "Una seconda persona deve confermarlo.",
+      "confirmedBySecond": "Una seconda persona lo ha confermato.",
+      "engagement": "Audit: {{title}}",
+      "unnamedEngagement": "Il nome dell’audit non è registrato.",
+      "closedByScan": "La scansione completa «{{scanner}}» (importazione {{batch}}) non l’ha più segnalata. {{timeliness}}.",
+      "notReported": "La scansione completa «{{scanner}}» (importazione {{batch}}) non l’ha segnalata.",
+      "scanImported_one": "Da «{{scanner}}», importazione {{batch}}. Scadenza il {{due}}, {{number}} giorno dopo il rilevamento.",
+      "scanImported_many": "Da «{{scanner}}», importazione {{batch}}. Scadenza il {{due}}, {{number}} giorni dopo il rilevamento.",
+      "scanImported_other": "Da «{{scanner}}», importazione {{batch}}. Scadenza il {{due}}, {{number}} giorni dopo il rilevamento.",
+      "ratedDifferently": "«{{scanner}}» le assegna ora questa gravità: {{rated}}. La gravità registrata resta: {{recorded}}.",
+      "foundAgain": "Una scansione di {{scanner}} l’ha trovata di nuovo dopo che era stata contrassegnata come corretta (importazione {{batch}}). La scadenza non è cambiata.",
+      "proposedThrough": "Proposta fino al {{date}} compreso.",
+      "ignoredStillOpen": "{{scanner}} la ignora. Qui resta aperta finché non viene accettata o contrassegnata come falso positivo.",
+      "ignoredDecisionStays": "{{scanner}} la ignora. La decisione registrata qui resta valida.",
+      "unignored": "{{scanner}} non la ignora più.",
+      "ignoreId": "ID di esclusione: {{id}}"
+    }
   },
   "changes": {
     "hoursRule": "Inserire un numero intero positivo di ore (almeno 1).",

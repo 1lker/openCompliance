@@ -296,6 +296,12 @@ pub async fn delete(
     {
         return Err(errors::conflict(ErrorCode::Conflict));
     }
+    // It has no foreign key the deletion above could follow: the server writes it before the workspace exists.
+    sqlx::query("DELETE FROM github_installation_servers WHERE workspace_id=$1")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
     sqlx::query("UPDATE platform_calls SET status=204 WHERE id=$1")
         .bind(call.id())
         .execute(&mut *tx)

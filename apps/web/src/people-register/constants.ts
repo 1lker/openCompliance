@@ -4,3 +4,6 @@ export const MAX_DUE_OFFSET_DAYS = 365;
 export const REFERENCE_MAX = 300;
 /** The longest reason for removing somebody from the new hires, as the API enforces. */
 export const DISMISS_REASON_MAX = 500;
+
+/** The most recorded vendors one leaver's list holds, as the server counts them. */
+export const LEAVER_VENDORS_MAX = 100;
