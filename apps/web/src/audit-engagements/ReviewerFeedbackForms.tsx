@@ -1,5 +1,6 @@
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -37,7 +38,8 @@ type SharedFeedbackProps = {
 /**
  * Controlled sibling `FormDrawer`s for recording a reviewer disposition or opening a follow-up
  * question on a pinned check, external report, policy version, dated acknowledgement roster,
- * ISO 27001 Statement of Applicability, or frozen risk assessment snapshot.
+ * ISO 27001 Statement of Applicability, or frozen risk assessment snapshot. A disposition reaches nobody on the
+ * team, so "Follow-up requested" goes on to the follow-up form with the rationale as its question.
  */
 export function ReviewerFeedbackDrawers({
   access,
@@ -46,6 +48,7 @@ export function ReviewerFeedbackDrawers({
   selectionLabel,
   activeDrawer,
   onClose,
+  onAskFollowUp,
   onCommitted,
   onEngagementMissing,
   onAuthFailure,
@@ -53,6 +56,8 @@ export function ReviewerFeedbackDrawers({
   selectionLabel?: string;
   activeDrawer: FeedbackDrawerKind;
   onClose: () => void;
+  /** Shows the follow-up form for the same selection. */
+  onAskFollowUp: () => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
@@ -63,8 +68,21 @@ export function ReviewerFeedbackDrawers({
   const [dispositionError, setDispositionError] = useState("");
 
   const [prompt, setPrompt] = useState("");
+  // The follow-up form opened by a recorded "Follow-up requested", which nobody on the team has seen yet.
+  const [followsDisposition, setFollowsDisposition] = useState(false);
   const [followUpBusy, setFollowUpBusy] = useState(false);
   const [followUpError, setFollowUpError] = useState("");
+
+  // The control on the page that opened the forms: the follow-up form that comes after a disposition gives focus back
+  // to it, because the button that opened that one went with the first form.
+  const pageOpenerRef = useRef<HTMLElement | null>(null);
+  const shownDrawerRef = useRef<FeedbackDrawerKind>(null);
+  if (activeDrawer !== null && shownDrawerRef.current === null) {
+    pageOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  useEffect(() => {
+    shownDrawerRef.current = activeDrawer;
+  }, [activeDrawer]);
 
   const controllerRef = useRef<AbortController | null>(null);
   const dispositionPending = useRef(false);
@@ -77,6 +95,7 @@ export function ReviewerFeedbackDrawers({
     setRationale("");
     setDispositionError("");
     setPrompt("");
+    setFollowsDisposition(false);
     setFollowUpError("");
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -126,6 +145,7 @@ export function ReviewerFeedbackDrawers({
 
   function closeFollowUp() {
     setPrompt("");
+    setFollowsDisposition(false);
     setFollowUpError("");
     onClose();
   }
@@ -157,7 +177,13 @@ export function ReviewerFeedbackDrawers({
       // Retire committed form immediately before awaiting GET refresh.
       dispositionToken.rotateRequestId();
       closeDisposition();
-      toast.done(auditT("dispositionRecorded"));
+      if (disposition === "follow_up_requested") {
+        setPrompt(rationale.trim());
+        setFollowsDisposition(true);
+        onAskFollowUp();
+      } else {
+        toast.done(auditT("dispositionRecorded"));
+      }
       void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted("disposition", disposition);
     } catch (error: unknown) {
@@ -293,7 +319,7 @@ export function ReviewerFeedbackDrawers({
           isRequired
         >
           <RadioListItem label={auditT("accepted")} value="accepted" />
-          <RadioListItem label={auditT("followUpRequested")} value="follow_up_requested" />
+          <RadioListItem label={auditT("followUpRequested")} description={auditT("followUpRequestedNext")} value="follow_up_requested" />
           <RadioListItem label={auditT("exceptionNoted")} value="exception_noted" />
         </RadioList>
         <TextArea
@@ -310,8 +336,10 @@ export function ReviewerFeedbackDrawers({
 
       <FormDrawer
         title={auditT("openFollowUpQuestion")}
+        subtitle={selectionLabel ? dispositionSubtitle : undefined}
         size="wide"
         isOpen={activeDrawer === "follow_up"}
+        returnFocusFallbackRef={pageOpenerRef}
         onClose={closeFollowUp}
         onSubmit={() => void submitFollowUp()}
         submitLabel={auditT("openFollowUp")}
@@ -320,6 +348,7 @@ export function ReviewerFeedbackDrawers({
         onMissing={showMissingPrompt}
         error={followUpError || undefined}
       >
+        {followsDisposition && <Banner status="info" title={auditT("dispositionRecordedTeamNotTold")} />}
         <TextArea
           label={auditT("followUpPrompt")} status={promptStatus("prompt")}
           labelTooltip={followUpSubtitle}
@@ -382,6 +411,7 @@ export function ReviewerFeedbackActions({
         selectionLabel={subjectLabel}
         activeDrawer={activeDrawer}
         onClose={() => setActiveDrawer(null)}
+        onAskFollowUp={() => setActiveDrawer("follow_up")}
         onCommitted={onCommitted}
         onEngagementMissing={onEngagementMissing}
         onAuthFailure={onAuthFailure}

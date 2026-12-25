@@ -1426,7 +1426,7 @@
   "treatmentPlanItems": "Elementos del plan de tratamiento",
   "riskAcceptance": "Aceptación del riesgo",
   "withdrawnBy": "Retirado por",
-  "riskOwnerAcceptance": "Aceptación del responsable del riesgo",
+  "riskOwnerAcceptance": "Visto bueno del responsable del riesgo",
   "iso27001RiskAssessmentSnapshot": "Instantánea de la apreciación del riesgo de ISO 27001 ({{value}})",
   "couldNotFreezeTheRiskAssessmentSnapshot": "No se pudo congelar la instantánea de la apreciación del riesgo. Vuelva a intentarlo.",
   "freezeRiskAssessmentSnapshot": "Congelar instantánea de la apreciación del riesgo",

@@ -65,6 +65,7 @@ async fn failed_change_check(
                 &Repository { owner, name },
                 number,
                 Capture {
+                    server: None,
                     repository_id: id,
                     snapshot,
                     review_failure: None,

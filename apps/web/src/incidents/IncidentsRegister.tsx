@@ -879,13 +879,12 @@ function IncidentsList({
             }
           />
         ) : page && filtered ? (
-          <EmptyState
-            isCompact
+          <OcEmptyState variant="no-results"
             headingLevel={2}
-            title={isExercises ? t("noExercisesMatch") : t("noIncidentsMatch")}
-            description={t("changeOrClearTheFiltersToSee")}
-            actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
-          />
+            hint={t("changeOrClearTheFiltersToSee")}
+            action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+            {isExercises ? t("noExercisesMatch") : t("noIncidentsMatch")}
+          </OcEmptyState>
         ) : page && (
           <OcEmptyState variant="first-use" headingLevel={2}
             hint={isExercises

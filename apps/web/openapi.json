@@ -4493,7 +4493,7 @@
             }
           },
           "404": {
-            "description": "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace",
+            "description": "The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -4503,7 +4503,7 @@
             }
           },
           "409": {
-            "description": "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts",
+            "description": "Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -5370,6 +5370,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateConflict"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/carry-over": {
+      "get": {
+        "tags": [
+          "audit_engagement::carry_over"
+        ],
+        "operationId": "readAuditEngagementCarryOver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a new engagement can take over from this one, and what it cannot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementCarryOver"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller's role cannot create engagements; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The engagement could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -23423,7 +23495,7 @@
             }
           },
           "409": {
-            "description": "The last verification did not list a repository to select",
+            "description": "The last verification did not list a repository to select, or its number already names a repository of another GitHub (`github_repository_on_another_server`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -70058,6 +70130,289 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/offboarding/{id}/vendors": {
+      "get": {
+        "tags": [
+          "offboarding::vendors"
+        ],
+        "operationId": "listOffboardingVendors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recorded vendors that are not on the leaver's list yet, neither themselves nor as a connected system or one tracked by hand. Vendors that ended before the person's last day are left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingVendorsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendors could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "offboarding::vendors"
+        ],
+        "operationId": "addOffboardingVendors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddOffboardingVendors"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The vendors are on this leaver's list, each a system whose removal a member confirms; one already on it stays as it is. The leaver's record as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No vendor or an invalid ID, or more than 100 vendors on the list (offboarding_system_limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver or vendor unavailable in this scope, or a vendor that ended before the person's last day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendors could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/{id}/vendors/{vendor_id}/remove": {
+      "post": {
+        "tags": [
+          "offboarding::vendors"
+        ],
+        "operationId": "removeOffboardingVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendor_id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The vendor is off this leaver's list, kept with who took it off and when; the leaver's record as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required, or the leaver changing their own list (offboarding_self_confirmation); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver unavailable in this scope, or the vendor is not on their list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The removal has a standing confirmation, which is withdrawn first (offboarding_already_confirmed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor could not be taken off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people": {
       "get": {
         "tags": [
@@ -114068,6 +114423,30 @@
         },
         "additionalProperties": false
       },
+      "AddOffboardingVendors": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "vendorIds"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "vendorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The vendors the person had an account at, up to 100."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AddPolicyAudienceGroupMembers": {
         "type": "object",
         "required": [
@@ -125285,6 +125664,130 @@
           }
         }
       },
+      "CarriedControl": {
+        "type": "object",
+        "description": "A control the new engagement can select.",
+        "required": [
+          "id",
+          "title",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current revision, which the new engagement would pin."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRecord": {
+        "type": "object",
+        "description": "A record the new engagement can select.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequest": {
+        "type": "object",
+        "description": "A request of the earlier engagement, without its answers, messages and dates.",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "detail",
+          "owner",
+          "ownerAnswers"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Its text, which the new audit team reads as it stands; empty without one."
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who prepared the answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerAnswers": {
+            "type": "boolean",
+            "description": "Whether the owner may still answer requests. Without it the new request starts with no\nowner."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequests": {
+        "type": "object",
+        "description": "Requests of an earlier engagement to ask again in a new one.",
+        "required": [
+          "engagementId",
+          "requestIds"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string",
+            "description": "The earlier engagement."
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CarriedReviewer": {
+        "type": "object",
+        "description": "A reviewer of the earlier engagement.",
+        "required": [
+          "person",
+          "lead",
+          "availability"
+        ],
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/ReviewerAvailability"
+          },
+          "lead": {
+            "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
       "CatalogCertification": {
         "type": "object",
         "description": "One certification or assurance claim stated by the vendor on a public source page.",
@@ -133624,6 +134127,17 @@
                   "null"
                 ]
               },
+              "carriedRequests": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CarriedRequests",
+                    "description": "Requests of an earlier engagement to ask again in this one, without their answers."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "controlIds": {
                 "type": "array",
                 "items": {
@@ -133706,6 +134220,13 @@
                   "type": "string"
                 },
                 "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 300-item limit."
+              },
+              "otherReviewerMemberIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Existing reviewer members on the audit team next to the lead, who must be named with them."
               },
               "periodFrom": {
                 "type": [
@@ -147388,6 +147909,78 @@
           }
         }
       },
+      "EngagementCarryOver": {
+        "type": "object",
+        "description": "What a new engagement can take over from an earlier one.",
+        "required": [
+          "access",
+          "engagement",
+          "scopeEntries",
+          "controls",
+          "policies",
+          "vendors",
+          "leftOut",
+          "reviewers",
+          "requests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedControl"
+            },
+            "description": "Controls not retired by the end of the earlier period."
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutRecord"
+            },
+            "description": "Records that ended by the end of the earlier period, which are not offered."
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Policies published and not retired by the end of the earlier period."
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRequest"
+            },
+            "description": "The requests in number order, without withdrawn ones and those about a sampled record."
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedReviewer"
+            },
+            "description": "The audit team, the lead first, with those who cannot be taken over."
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRef"
+            },
+            "description": "Scope entries in scope on a day after the earlier period."
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Vendors not ended by the end of the earlier period."
+          }
+        }
+      },
       "EngagementCheckDisposition": {
         "type": "object",
         "required": [
@@ -149155,6 +149748,7 @@
           "framework_pack_not_active",
           "framework_status_undecided",
           "github_code_refused",
+          "github_repository_on_another_server",
           "github_window_incomplete",
           "github_window_outside_engagement_period",
           "github_window_sample_already_pinned",
@@ -156013,7 +156607,7 @@
               "string",
               "null"
             ],
-            "description": "The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it."
+            "description": "The App's page on GitHub, such as `https://github.com/apps/<slug>`, when GitHub gave it."
           },
           "installations": {
             "type": "array",
@@ -156789,9 +157383,14 @@
             "required": [
               "workspaceId",
               "memberId",
-              "installationId"
+              "installationId",
+              "githubUrl"
             ],
             "properties": {
+              "githubUrl": {
+                "type": "string",
+                "description": "The GitHub the App is installed on, such as `https://github.com`."
+              },
               "installationId": {
                 "type": "string",
                 "description": "The GitHub App installation, as a decimal string, to link to its settings."
@@ -171412,6 +172011,31 @@
           }
         }
       },
+      "LeftOutKind": {
+        "type": "string",
+        "enum": [
+          "scope_entry",
+          "control",
+          "policy",
+          "vendor"
+        ]
+      },
+      "LeftOutRecord": {
+        "type": "object",
+        "description": "A record of the earlier engagement that ended by the end of its period.",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LeftOutKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "LeftOutResource": {
         "type": "object",
         "description": "A resource a run did not test, with the decision it followed.",
@@ -182178,6 +182802,7 @@
           "targetName",
           "provider",
           "systemId",
+          "vendorId",
           "serviceAccountId",
           "serviceAccountEnd",
           "owner",
@@ -182324,6 +182949,13 @@
               "null"
             ],
             "description": "For a connected system: the account, organisation or workspace its rule reads."
+          },
+          "vendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a recorded vendor on this leaver's list: the vendor's ID. Null for an audit team's\nsample."
           }
         }
       },
@@ -182726,6 +183358,55 @@
           },
           "system": {
             "$ref": "#/components/schemas/OffboardingSystem"
+          }
+        }
+      },
+      "OffboardingVendor": {
+        "type": "object",
+        "description": "A recorded vendor that is not on the leaver's list.",
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OffboardingVendorStatus"
+          }
+        }
+      },
+      "OffboardingVendorStatus": {
+        "type": "string",
+        "description": "Where the workspace stands with a vendor.",
+        "enum": [
+          "proposed",
+          "approved",
+          "in_use",
+          "ended"
+        ]
+      },
+      "OffboardingVendorsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "vendors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingVendor"
+            },
+            "description": "Those in use first, then by name."
           }
         }
       },
@@ -208396,6 +209077,14 @@
             "format": "int64"
           }
         }
+      },
+      "ReviewerAvailability": {
+        "type": "string",
+        "enum": [
+          "available",
+          "removed",
+          "no_access"
+        ]
       },
       "ReviseControl": {
         "allOf": [

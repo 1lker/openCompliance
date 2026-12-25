@@ -814,6 +814,7 @@ async fn b75d_356_61_github_remediation_checks_before_remediation_tasks_no_deadl
         },
         NonZeroU64::new(20).unwrap(),
         crate::github_transport::Capture {
+            server: None,
             repository_id: NonZeroU64::new(51),
             snapshot: failed_snapshot,
             review_failure: None,
@@ -854,6 +855,7 @@ async fn b75d_356_61_github_remediation_checks_before_remediation_tasks_no_deadl
         },
         NonZeroU64::new(21).unwrap(),
         crate::github_transport::Capture {
+            server: None,
             repository_id: NonZeroU64::new(51),
             snapshot: passed_snapshot,
             review_failure: None,

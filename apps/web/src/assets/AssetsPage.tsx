@@ -525,18 +525,18 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               actions={<ActionLink href={assetsHref({ ...route, openRecord: false, ...FIRST_PAGE })} label={t("goToTheFirstPage")} />}
             />
           ) : page && filtered ? (
-            <EmptyState
+            <OcEmptyState variant="no-results"
               headingLevel={2}
-              title={t("noAssetsMatch")}
-              description={t("changeOrClearTheSearchOrFilters")}
-              actions={(
+              hint={t("changeOrClearTheSearchOrFilters")}
+              action={(
                 <Button
                   label={t("clearFilters")}
                   variant="secondary"
                   onClick={() => updateFilters({ q: "", source: null, kind: null, type: null, ...ANY_PLACE, state: null, attention: null })}
                 />
-              )}
-            />
+              )}>
+              {t("noAssetsMatch")}
+            </OcEmptyState>
           ) : page && (
             <OcEmptyState variant="first-use" headingLevel={2}
               hint={inventory("awsInventory.empty")}>
