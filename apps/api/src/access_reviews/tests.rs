@@ -2811,6 +2811,7 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert!(fixture.work(&fixture.dana).await.is_empty());
     assert_eq!(fixture.work(&fixture.omar).await.len(), 1);
+    marks_who_left(fixture, &path).await;
     let (status, body) = fixture
         .decide(&fixture.omar, "omar", review, &account, "keep", None)
         .await;
@@ -2865,6 +2866,67 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
         assert_eq!(body["participantSigns"], true);
         assert_eq!(body["formerManagers"].as_array().unwrap().len(), names);
     }
+}
+
+/// An account is marked while its one owner has left or has a last day ahead. Only those who may read
+/// the people records learn the day, and only they learn of a departure that is still ahead.
+async fn marks_who_left(fixture: &Fixture, path: &str) {
+    let marks = async |cookie: &str, account: &str| {
+        let (status, body) = call(&fixture.app, path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let accounts = body["accounts"].as_array().unwrap();
+        let found = accounts.iter().find(|a| a["account"] == account).unwrap();
+        found["departure"].clone()
+    };
+    let run = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    };
+    let today = fixture.today().await;
+    run("INSERT INTO policy_directory_people (workspace_id, display_name, email, active, left_on, left_at)
+         VALUES ($1, 'Lena Fischer', 'Lena-Fischer', false, (statement_timestamp() AT TIME ZONE 'UTC')::date, statement_timestamp())")
+        .await;
+    let left = json!({ "state": "left", "lastDay": today });
+    let day_hidden = json!({ "state": "left", "lastDay": null });
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
+    assert_eq!(marks(&fixture.omar, "lena-fischer").await, day_hidden);
+
+    // Somebody who works here has the address too, so the account is theirs.
+    fixture.add_person("Lena Again", "lena-fischer").await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
+    // Of two people who left, nobody knows whose it is.
+    run("UPDATE policy_directory_people SET active = false, left_on = current_date, left_at = statement_timestamp()
+         WHERE workspace_id = $1 AND display_name = 'Lena Again'")
+        .await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
+    run("DELETE FROM policy_directory_people WHERE workspace_id = $1 AND display_name = 'Lena Again'")
+        .await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
+
+    // They came back, and the HR system then names a last day.
+    run(
+        "UPDATE policy_directory_people SET active = true, left_on = NULL, left_at = NULL
+         WHERE workspace_id = $1 AND display_name = 'Lena Fischer'",
+    )
+    .await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
+    run("INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, 'personio', statement_timestamp(), true, jsonb_build_object(
+             'complete', true, 'asOf', statement_timestamp(), 'people', jsonb_build_array(jsonb_build_object(
+                 'id', '1', 'status', 'active', 'sourceStatus', 'active', 'startDate', '2020-01-01',
+                 'endDate', '2999-12-31', 'workEmail', 'lena-fischer'))))")
+        .await;
+    assert_eq!(
+        marks(&fixture.priya, "lena-fischer").await,
+        json!({ "state": "leaving", "lastDay": "2999-12-31" })
+    );
+    assert_eq!(marks(&fixture.omar, "lena-fischer").await, Value::Null);
+    run("DELETE FROM hr_rosters WHERE workspace_id = $1").await;
+    run("DELETE FROM policy_directory_people WHERE workspace_id = $1 AND display_name = 'Lena Fischer'")
+        .await;
 }
 
 /// The list of accounts under People reads the same systems. An account counts as closed only when a

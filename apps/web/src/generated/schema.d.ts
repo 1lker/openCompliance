@@ -17607,6 +17607,7 @@ export interface components {
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
             decision: components["schemas"]["AccessDecision"] | null;
+            departure: components["schemas"]["AccessReviewDeparture"] | null;
             displayName: string | null;
             /** @description The decisions this one replaced, oldest first. */
             earlierDecisions: components["schemas"]["EarlierAccessDecision"][];
@@ -17652,6 +17653,20 @@ export interface components {
             id: string;
             title: string;
         };
+        /** @description What the people records say about the person an account belongs to. */
+        AccessReviewDeparture: {
+            /**
+             * Format: date
+             * @description Their last day. Null for a viewer who may not read when people leave.
+             */
+            lastDay: string | null;
+            state: components["schemas"]["AccessReviewDepartureState"];
+        };
+        /**
+         * @description Whether the person has left or still works here with a last day ahead.
+         * @enum {string}
+         */
+        AccessReviewDepartureState: "left" | "leaving";
         /** @description One access review with its frozen list and what the viewer may do with it. */
         AccessReviewDetail: {
             access: components["schemas"]["Member"];

@@ -91,9 +91,10 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
   const gaps = systemGaps(accounts, review);
   const groups = ATTENTION_ORDER.map((attention) => ({
     attention,
-    // The more a system left out about an account, the sooner it is looked at.
+    // People who left or are leaving come first; then the more a system left out about an account, the sooner it is looked at.
     rows: shown.filter((account) => accountRisk(account, review).attention === attention)
-      .sort((left, right) => accountRisk(right, review).missing.length - accountRisk(left, review).missing.length),
+      .sort((left, right) => Number(Boolean(right.departure)) - Number(Boolean(left.departure))
+        || accountRisk(right, review).missing.length - accountRisk(left, review).missing.length),
   })).filter((group) => group.rows.length > 0);
 
   // A decided account leaves the list with the button that was pressed, so the next row takes the focus: on its name,

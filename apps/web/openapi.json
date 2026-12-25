@@ -115684,6 +115684,7 @@
           "removalRecordedAt",
           "own",
           "decideAgain",
+          "departure",
           "serviceAccount"
         ],
         "properties": {
@@ -115746,6 +115747,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AccessDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "departure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewDeparture",
+                "description": "The account's person has left or is leaving. Null once the review is signed off, on the\nviewer's own account, and when nobody or more than one person may own the account."
               },
               {
                 "type": "null"
@@ -115921,6 +115933,35 @@
             "type": "string"
           }
         }
+      },
+      "AccessReviewDeparture": {
+        "type": "object",
+        "description": "What the people records say about the person an account belongs to.",
+        "required": [
+          "state",
+          "lastDay"
+        ],
+        "properties": {
+          "lastDay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Their last day. Null for a viewer who may not read when people leave."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccessReviewDepartureState"
+          }
+        }
+      },
+      "AccessReviewDepartureState": {
+        "type": "string",
+        "description": "Whether the person has left or still works here with a last day ahead.",
+        "enum": [
+          "left",
+          "leaving"
+        ]
       },
       "AccessReviewDetail": {
         "type": "object",

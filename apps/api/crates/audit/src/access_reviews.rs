@@ -8,12 +8,15 @@
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
 
+mod departures;
 pub mod evidence;
 pub mod keep;
 pub mod list_file;
 pub mod live;
 pub mod schedule;
 pub mod work;
+pub use departures::{AccessReviewDeparture, AccessReviewDepartureState};
+
 use axum::response::{IntoResponse, Response};
 use open_compliance_connectors::connector_inventory::accounts;
 use std::collections::{BTreeMap, BTreeSet};
@@ -215,6 +218,11 @@ pub struct AccessReviewAccount {
     /// the open review off: they could be the signer, and nobody else looked at it.
     #[sqlx(default)]
     pub decide_again: bool,
+    /// The account's person has left or is leaving. Null once the review is signed off, on the
+    /// viewer's own account, and when nobody or more than one person may own the account.
+    #[sqlx(skip)]
+    #[schema(required = true)]
+    pub departure: Option<AccessReviewDeparture>,
     /// A service account of the workspace, as it stood when a workspace members review started.
     /// Null for a member or an account of another system.
     #[sqlx(json(nullable))]
@@ -855,6 +863,11 @@ async fn read_detail(
         account.decide_again = decide_again
             .iter()
             .any(|again| again.to_string() == account.id);
+    }
+    if open {
+        departures::mark(&mut *connection, member, id, &mut accounts)
+            .await
+            .map_err(errors::database_unavailable)?;
     }
     let mut former_managers =
         if all_accounts && (signers.participants_only || review.signer_took_part) {

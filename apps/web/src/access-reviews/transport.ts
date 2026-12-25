@@ -50,6 +50,7 @@ const reviewsPath = "/api/access-reviews";
 const STATUSES = ["in_review", "completed"] as const satisfies readonly AccessReviewStatus[];
 const SOURCES = ["workspace_members", "pasted_list", "csv", "connected"] as const satisfies readonly AccessReviewSource[];
 const DECISIONS = ["keep", "change", "revoke"] as const satisfies readonly AccessDecision[];
+const DEPARTURES = ["left", "leaving"] as const satisfies readonly components["schemas"]["AccessReviewDepartureState"][];
 const ACCOUNT_STATES = ["to_decide", "kept", "changed", "removal_open", "removed"] as const satisfies readonly AccessReviewAccountState[];
 
 export const INTERVALS = ["monthly", "quarterly", "half_yearly", "yearly"] as const satisfies readonly EvidenceInterval[];
@@ -116,6 +117,10 @@ function isEarlierDecision(value: unknown): boolean {
     && isPerson(value.decidedBy) && isTimestamp(value.decidedAt);
 }
 
+function isDeparture(value: unknown): value is NonNullable<AccessReviewAccount["departure"]> {
+  return isRecord(value) && isOneOf(DEPARTURES, value.state) && isOptional(value.lastDay, isControlDate);
+}
+
 function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.account)
     && isOptional(value.displayName, isNonBlankString) && isOptional(value.role, isNonBlankString)
@@ -133,6 +138,7 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
     && (value.changedOn == null || value.decision === "change")
     && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)
     && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean" && typeof value.decideAgain === "boolean"
+    && isOptional(value.departure, isDeparture)
     && (value.serviceAccount == null || (isServiceAccount(value.serviceAccount) && !value.isMember && value.provider == null))
     && (value.state === "to_decide") === (value.decision == null)
     && (value.state === "changed") === (value.decision === "change")
