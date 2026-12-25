@@ -145,8 +145,7 @@ async fn run(args: &[&str], token: &str) -> Result<Value> {
         .redirect(redirect::Policy::none())
         .timeout(Duration::from_secs(300));
     if api.starts_with("http:") {
-        // `origin` takes plain HTTP for this machine only. A proxy named in the environment would
-        // read the token on the way.
+        // `origin` takes plain HTTP for this machine only, which needs no proxy.
         client = client.no_proxy();
     }
     let client = client.build().map_err(|_| "network")?;

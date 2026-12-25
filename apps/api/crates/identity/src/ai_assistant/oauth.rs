@@ -62,8 +62,8 @@ const CODE_SECONDS: i64 = 5 * 60;
 /// client that registers again with the same metadata gets its earlier registration and is not
 /// counted, so a flood of new names cannot keep ChatGPT or claude.ai from reconnecting.
 const CLIENTS_PER_HOUR: i64 = 500;
-/// What one address may register of it: a tenth of the hour, so that no stranger uses it up for
-/// everyone, and enough for an office that connects its assistants on one day.
+/// What one address may register of it: enough for an office that connects its assistants on one
+/// day.
 const CLIENT_SHARE: FormShare = FormShare {
     per_hour: 50,
     per_day: 200,
