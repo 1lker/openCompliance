@@ -33180,6 +33180,8 @@ export interface components {
             dueOn: string | null;
             id: string;
             kind: components["schemas"]["IsmsGapKind"];
+            /** @description The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap. */
+            parentTitle: string | null;
             reason: components["schemas"]["IsmsGapReason"];
             referenceCode: string | null;
             /** @description Every requirement the gap holds back, in pack order; empty for a risk or a treatment item. */
@@ -33188,6 +33190,7 @@ export interface components {
             severity: components["schemas"]["IsmsGapSeverity"];
             targetId: string;
             targetKind: string;
+            /** @description The evidence item, check, control, policy, risk or treatment item the gap is about. */
             title: string;
         };
         /** @enum {string} */
@@ -41950,9 +41953,10 @@ export interface components {
             profile: components["schemas"]["ProgramProfile"] | null;
         };
         /**
-         * @description The framework or asset an event is about, named as it was then, or the person, by the name they have now.
+         * @description The framework an event is about, named as it was then, or the person or asset, by the name they have now.
          *     The three names can be people's names, which AI assistants never receive. A person has none for a
-         *     reader who may not open People, or once they were erased.
+         *     reader who may not open People, or once they were erased; an asset has none for a reader who may not
+         *     open Assets, or once it was deleted.
          */
         ProgramRecord: {
             currentName: string | null;

@@ -166283,6 +166283,7 @@
           "severity",
           "referenceCode",
           "title",
+          "parentTitle",
           "reason",
           "requirements",
           "dueOn",
@@ -166303,6 +166304,13 @@
           },
           "kind": {
             "$ref": "#/components/schemas/IsmsGapKind"
+          },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap."
           },
           "reason": {
             "$ref": "#/components/schemas/IsmsGapReason"
@@ -166336,7 +166344,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The evidence item, check, control, policy, risk or treatment item the gap is about."
           }
         }
       },
@@ -196719,7 +196728,7 @@
       },
       "ProgramRecord": {
         "type": "object",
-        "description": "The framework or asset an event is about, named as it was then, or the person, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased.",
+        "description": "The framework an event is about, named as it was then, or the person or asset, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased; an asset has none for a reader who may not\nopen Assets, or once it was deleted.",
         "required": [
           "id",
           "displayName",
