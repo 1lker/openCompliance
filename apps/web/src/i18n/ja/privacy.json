@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "自分の記録に基づく集計です。証拠を整理するもので、法令遵守の判定は行いません。",
     "empty": "記録なし",
-    "requirements": "要求事項",
-    "requirementsMet": "充足した要求事項",
-    "requirementsLink": "要求事項{{met}} / {{total}}件を満たしています",
-    "noRequirement": "該当する要求事項なし",
     "records": "処理活動の記録",
     "article30": "第30条未対応",
     "noRecords": "処理活動の記録なし",
@@ -252,6 +248,7 @@
     "recordsLink_one": "処理活動の記録、活動{{total}}件",
     "recordsLink_other": "処理活動の記録、活動{{total}}件",
     "retention": "保存",
+    "recordsAndRetention": "処理活動の記録と保存",
     "noRetention": "保存期間の記録なし",
     "withoutPeriod": "期間未設定{{total}}件",
     "noRequestPeriod": "終了した請求：期間未設定",
@@ -1497,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "概要は{{value}}文字以内にしてください。",
     "referenceLimit": "仮名化された参照情報は{{value}}文字以内にしてください。",
+    "referenceCharacters": "仮名化された参照情報には、半角英字（A～Z）、数字、ハイフン、アンダースコアのみを使用してください。",
     "methodLimit": "本人確認方法は{{value}}文字以内にしてください。",
     "nameLimit": "氏名は{{value}}文字以内にしてください。",
     "emailLimit": "連絡先メールアドレスは{{value}}文字以内にしてください。",
@@ -1632,7 +1630,7 @@
     "answer": "回答",
     "filterThreats": "脅威を絞り込む",
     "rating": "評価",
-    "export": "CSVをエクスポート",
+    "export": "CSV をダウンロード",
     "clear": "フィルターを解除",
     "noSafeguards": "一致する保護措置はありません。",
     "noThreats": "一致する脅威はありません。",
@@ -2194,6 +2192,19 @@
           "description": "ダウンロードや添付ファイルから導入されたマルウェアがデータを監視・窃取します。"
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "保護措置{{total}}件のうち{{value}}件が未回答です。",
+      "safeguardsOpen_other": "保護措置{{total}}件のうち{{value}}件が未回答です。",
+      "safeguardsDone": "すべての保護措置に回答済みです。",
+      "gaps_one": "一部実施済みまたは未実施の保護措置が{{value}}件あります。",
+      "gaps_other": "一部実施済みまたは未実施の保護措置が{{value}}件あります。",
+      "threatsOpen_one": "脅威{{total}}件のうち{{value}}件が未評価です。",
+      "threatsOpen_other": "脅威{{total}}件のうち{{value}}件が未評価です。",
+      "threatsDone": "すべての脅威を評価済みです。",
+      "highRisks_one": "高リスクと評価された脅威が{{value}}件あります。",
+      "highRisks_other": "高リスクと評価された脅威が{{value}}件あります。",
+      "noHighRisks": "評価済みの脅威に高リスクはありません。"
     }
   },
   "questionnaires": {
@@ -2263,15 +2274,15 @@
     "suggestions_one": "回答を{{value}}件提案しました。承認前に確認してください。",
     "suggestions_other": "回答を{{value}}件提案しました。承認前に確認してください。",
     "suggestFailed": "回答を提案できませんでした。再試行してください。",
-    "exported": "承認済みの回答をCSVでエクスポートしました。",
-    "exportFailed": "回答をエクスポートできませんでした。",
+    "exported": "承認済みの回答をCSVでダウンロードしました。",
+    "exportFailed": "回答をダウンロードできませんでした。",
     "completed": "質問票を完了しました。以後、回答は変更できません。",
     "completeFailed": "質問票を完了できませんでした。再試行してください。",
     "question": "質問",
     "complete": "完了",
     "approveAll": "先にすべての回答を承認してください。",
     "suggest": "回答を提案",
-    "export": "CSVをエクスポート",
+    "export": "CSV をダウンロード",
     "approveOne": "先に回答を承認してください。",
     "refreshFailed": "この質問票を更新できませんでした。",
     "sender": "送信者",
@@ -2281,7 +2292,7 @@
     "savedAndAdded": "回答を保存してライブラリに追加しました。",
     "saved": "回答を保存しました。",
     "confirm": "この質問票を完了しますか？",
-    "confirmHint": "回答は送信時の内容で確定し、変更できません。エクスポートは引き続き可能です。",
+    "confirmHint": "回答は送信時の内容で確定し、変更できません。ダウンロードは引き続き可能です。",
     "questions": "質問",
     "toReview": "要レビュー",
     "unanswered": "未回答",
@@ -2322,7 +2333,7 @@
     "findHint": "質問または回答に含まれる語句",
     "libraryAnswers": "ライブラリの回答",
     "noResults": "ライブラリにこの語句を含む回答はありません。",
-    "approvedHint": "レビュー済みで送信可能です。承認済みの回答のみエクスポートします。",
+    "approvedHint": "レビュー済みで送信可能です。承認済みの回答のみダウンロードします。",
     "addToLibrary": "回答ライブラリに追加",
     "addHint": "今後の質問票で同じ質問があればこの回答を提案します。",
     "writeQuestion": "質問を入力してください。",
@@ -2483,7 +2494,7 @@
     "commentColumn": "コメント列",
     "commentColumnHint": "回答列がドロップダウンの場合、選択肢は回答列に、入力した文章はこの列に入ります。",
     "noCommentColumn": "コメント列なし",
-    "answersAsCsv": "回答はCSVでエクスポートされます",
+    "answersAsCsv": "回答はCSVでダウンロードされます",
     "choice": "ファイルに入れる選択肢",
     "choiceHint": "顧客のファイルでは、この質問に選択肢があります。回答が承認されると、選んだものがそこに入ります。",
     "chooseChoice": "選択肢を選んでください",
@@ -2525,9 +2536,19 @@
     "downloadFile": "回答済みファイルをダウンロード",
     "fileFilled": "すべての回答がファイルに入りました。",
     "filePartlyFilled": "{{total}} 件中 {{written}} 件の回答がファイルにすべて入っています。承認済みの回答はすべてCSVにあります。",
-    "fillFailed": "顧客のファイルに記入できませんでした。代わりに回答をCSVでエクスポートしてください。",
+    "fillFailed": "顧客のファイルに記入できませんでした。代わりに回答をCSVでダウンロードしてください。",
     "originalFile": "顧客のファイル",
     "messageFile": "貴社ファイルの写しに回答を記入し、添付いたします。",
-    "messageBoth": "貴社ファイルの写しに回答を記入し、添付いたします。貴社ファイルに記入欄がないものも含め、すべての回答の全文はCSVファイルにあります。"
+    "messageBoth": "貴社ファイルの写しに回答を記入し、添付いたします。貴社ファイルに記入欄がないものも含め、すべての回答の全文はCSVファイルにあります。",
+    "opening": {
+      "late": "回答の期限は{{date}}でした。",
+      "toReview_one": "{{value}}件の回答がレビュー待ちです。",
+      "toReview_other": "{{value}}件の回答がレビュー待ちです。",
+      "unanswered_one": "{{value}}件の質問が未回答です。",
+      "unanswered_other": "{{value}}件の質問が未回答です。",
+      "allApproved": "すべての回答が承認済みです。",
+      "notComplete": "質問票はまだ完了になっていません。",
+      "completedOn": "質問票は{{date}}に完了しました。"
+    }
   }
 }

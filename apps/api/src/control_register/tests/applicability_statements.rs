@@ -205,6 +205,11 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
         let (status, page) = call(&app, &url, Some(&operator), None).await;
         assert_eq!(status, StatusCode::OK, "{page}");
         assert_eq!(&page["statement"], statement);
+        // Every page counts the whole statement, each control at the revision the statement pins.
+        assert_eq!(
+            page["standing"],
+            json!({"excluded":1,"implemented":92,"inProgress":0,"notImplemented":0,"notRecorded":0})
+        );
         let retrieved = page["entries"].as_array().unwrap();
         assert_eq!(retrieved.len(), expected_count);
         found.extend(retrieved.iter().cloned());

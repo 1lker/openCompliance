@@ -36,7 +36,8 @@
     "pages": "SOC 2 文書のページ",
     "pageFailed": "続きの文書を読み込めませんでした",
     "loading": "SOC 2 文書を読み込み中",
-    "failed": "SOC 2 文書を読み込めませんでした"
+    "failed": "SOC 2 文書を読み込めませんでした",
+    "status": "ステータス"
   },
   "create": {
     "title": "新しい文書",
@@ -157,5 +158,21 @@
     "recordsChanged": "作成後に記録が変更されました。この画面を閉じ、ページを再読み込みして比較してください。",
     "periodOpen": "この文書の対象期間はまだ終わっていないため、承認できません。",
     "failed": "保存できませんでした。もう一度お試しください。"
+  },
+  "opening": {
+    "gaps_one": "未記入の箇所が{{value}}か所あります。",
+    "gaps_other": "未記入の箇所が{{value}}か所あります。",
+    "changed_one": "{{value}}件のセクションの記録が変更されました。",
+    "changed_other": "{{value}}件のセクションの記録が変更されました。",
+    "noGaps": "未記入の箇所はありません。",
+    "notApproved": "まだ承認されていません。",
+    "approvableFrom": "{{date}}から承認できます。",
+    "noSignedCopy": "署名済みの写しはまだ追加されていません。",
+    "signedCopy": "署名済みの写しが追加されています。",
+    "approvedOn": "本文は{{date}}に承認されました。",
+    "steps": "この文書の経過",
+    "stepText": "本文の完成",
+    "stepApproved": "承認",
+    "stepSigned": "署名済みの写しの追加"
   }
 }

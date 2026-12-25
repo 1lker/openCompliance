@@ -2,7 +2,6 @@ import { formatInlineCount } from "../i18n/controlsFrameworks";
 import { useTranslation } from "react-i18next";
 import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
@@ -212,13 +211,11 @@ export function InactivePackPreviewBody({
               )}
             />
             {items.length === 0 && (
-              <AstryxEmptyState
-                headingLevel={3}
-                isCompact
-                title={t("noRequirementsMatch")}
-                description={t("tryAnotherIdentifierOrTitle")}
-                actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
-              />
+              <EmptyState variant="no-results"
+                hint={t("tryAnotherIdentifierOrTitle")}
+                action={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}>
+                {t("noRequirementsMatch")}
+              </EmptyState>
             )}
             <FilterFooter total={totalCount} matching={matchCount} onClear={items.length ? () => setQuery("") : undefined} />
           </ContentStack>

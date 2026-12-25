@@ -6,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
 import { decodeCheckSource, decodeFinding, type Check } from "../api";
-import { AuditLifecycleText } from "../audit-engagements/AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { FollowUpTurnStateText } from "../audit-engagements/FollowUpThreadPanel";
 import {
   engagementHref,
@@ -218,9 +218,9 @@ export function SharedCheckRecord({
       status={(
         <>
           {check && <CheckResultBadge result={check.status} />}
-          {isReadable && (evidence?.redacted || redaction) && <AuditLifecycleText kind="retention" state="redacted" />}
-          {selection.withdrawnAt && !saysWithdrawn && <AuditLifecycleText kind="retention" state="withdrawn" />}
-          {!selection.withdrawnAt && isTombstoned && <AuditLifecycleText kind="retention" state="tombstoned" />}
+          {isReadable && (evidence?.redacted || redaction) && <LifecycleText kind="retention" state="redacted" />}
+          {selection.withdrawnAt && !saysWithdrawn && <LifecycleText kind="retention" state="withdrawn" />}
+          {!selection.withdrawnAt && isTombstoned && <LifecycleText kind="retention" state="tombstoned" />}
         </>
       )}
       primaryAction={isReadable && evidence && !loadError ? (

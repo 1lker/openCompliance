@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Aantallen uit je eigen records. Dit overzicht ordent het bewijs en doet geen uitspraak over de naleving van de wet.",
     "empty": "Niets vastgelegd",
-    "requirements": "Eisen",
-    "requirementsMet": "Eisen waaraan is voldaan",
-    "requirementsLink": "Eisen, aan {{met}} van {{total}} voldaan",
-    "noRequirement": "Geen eis van toepassing",
     "records": "Verwerkingsregister",
     "article30": "Artikel 30 niet behandeld",
     "noRecords": "Verwerkingsregister, niets vastgelegd",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Verwerkingsregister, {{total}} activiteit",
     "recordsLink_other": "Verwerkingsregister, {{total}} activiteiten",
     "retention": "Bewaartermijn",
+    "recordsAndRetention": "Verwerkingsregister en bewaartermijn",
     "noRetention": "Bewaartermijn, niets vastgelegd",
     "withoutPeriod": "{{total}} zonder termijn",
     "noRequestPeriod": "Gesloten verzoeken: geen termijn ingesteld",
@@ -1497,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Gebruik maximaal {{value}} tekens voor de samenvatting.",
     "referenceLimit": "Gebruik maximaal {{value}} tekens voor de gepseudonimiseerde referentie.",
+    "referenceCharacters": "Gebruik alleen de letters A tot en met Z, cijfers, koppeltekens en onderstrepingstekens in de gepseudonimiseerde referentie.",
     "methodLimit": "Gebruik maximaal {{value}} tekens voor de verificatiemethode.",
     "nameLimit": "Gebruik maximaal {{value}} tekens voor de volledige naam.",
     "emailLimit": "Gebruik maximaal {{value}} tekens voor het e-mailadres.",
@@ -1632,7 +1630,7 @@
     "answer": "Antwoord",
     "filterThreats": "Dreigingen filteren",
     "rating": "Waardering",
-    "export": "CSV exporteren",
+    "export": "CSV downloaden",
     "clear": "Filter wissen",
     "noSafeguards": "Geen overeenkomende waarborgen.",
     "noThreats": "Geen overeenkomende dreigingen.",
@@ -2194,6 +2192,19 @@
           "description": "Schadelijke software uit een download of bijlage bespioneert gebruikers of steelt gegevens."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} van de {{total}} waarborgen is niet beantwoord.",
+      "safeguardsOpen_other": "{{value}} van de {{total}} waarborgen zijn niet beantwoord.",
+      "safeguardsDone": "Elke waarborg is beantwoord.",
+      "gaps_one": "{{value}} waarborg is gedeeltelijk of niet ingevoerd.",
+      "gaps_other": "{{value}} waarborgen zijn gedeeltelijk of niet ingevoerd.",
+      "threatsOpen_one": "{{value}} van de {{total}} dreigingen is niet beoordeeld.",
+      "threatsOpen_other": "{{value}} van de {{total}} dreigingen zijn niet beoordeeld.",
+      "threatsDone": "Elke dreiging is beoordeeld.",
+      "highRisks_one": "{{value}} dreiging is als hoog risico beoordeeld.",
+      "highRisks_other": "{{value}} dreigingen zijn als hoog risico beoordeeld.",
+      "noHighRisks": "Geen beoordeelde dreiging is een hoog risico."
     }
   },
   "questionnaires": {
@@ -2263,15 +2274,15 @@
     "suggestions_one": "{{value}} antwoord voorgesteld. Beoordeel het voordat je het goedkeurt.",
     "suggestions_other": "{{value}} antwoorden voorgesteld. Beoordeel ze voordat je ze goedkeurt.",
     "suggestFailed": "Kan geen antwoorden voorstellen. Probeer het opnieuw.",
-    "exported": "Goedgekeurde antwoorden als CSV geëxporteerd.",
-    "exportFailed": "Kan de antwoorden niet exporteren.",
+    "exported": "Goedgekeurde antwoorden als CSV gedownload.",
+    "exportFailed": "Kan de antwoorden niet downloaden.",
     "completed": "Vragenlijst afgerond. De antwoorden kunnen niet meer worden gewijzigd.",
     "completeFailed": "Kan de vragenlijst niet afronden. Probeer het opnieuw.",
     "question": "Vraag",
     "complete": "Afronden",
     "approveAll": "Keur eerst elk antwoord goed.",
     "suggest": "Antwoorden voorstellen",
-    "export": "CSV exporteren",
+    "export": "CSV downloaden",
     "approveOne": "Keur eerst een antwoord goed.",
     "refreshFailed": "Kan deze vragenlijst niet vernieuwen.",
     "sender": "Verzonden door",
@@ -2281,7 +2292,7 @@
     "savedAndAdded": "Antwoord opgeslagen en aan de bibliotheek toegevoegd.",
     "saved": "Antwoord opgeslagen.",
     "confirm": "Deze vragenlijst afronden?",
-    "confirmHint": "De antwoorden liggen vast zoals verzonden en kunnen niet meer worden gewijzigd. Je kunt ze nog wel exporteren.",
+    "confirmHint": "De antwoorden liggen vast zoals verzonden en kunnen niet meer worden gewijzigd. Je kunt ze nog wel downloaden.",
     "questions": "Vragen",
     "toReview": "Te beoordelen",
     "unanswered": "Onbeantwoord",
@@ -2322,7 +2333,7 @@
     "findHint": "Woorden uit de vraag of het antwoord",
     "libraryAnswers": "Antwoorden uit de bibliotheek",
     "noResults": "Geen enkel antwoord in de bibliotheek bevat deze woorden.",
-    "approvedHint": "Beoordeeld en klaar voor verzending. Alleen goedgekeurde antwoorden worden geëxporteerd.",
+    "approvedHint": "Beoordeeld en klaar voor verzending. Alleen goedgekeurde antwoorden worden gedownload.",
     "addToLibrary": "Aan antwoordenbibliotheek toevoegen",
     "addHint": "Bij dezelfde vraag in latere vragenlijsten wordt dit antwoord voorgesteld.",
     "writeQuestion": "Schrijf de vraag.",
@@ -2483,7 +2494,7 @@
     "commentColumn": "Opmerkingenkolom",
     "commentColumnHint": "Is de antwoordkolom een keuzelijst, dan komt de keuze daar en je tekst hier.",
     "noCommentColumn": "Geen opmerkingenkolom",
-    "answersAsCsv": "Antwoorden worden als CSV geëxporteerd",
+    "answersAsCsv": "Antwoorden worden als CSV gedownload",
     "choice": "Keuze voor het bestand",
     "choiceHint": "Het klantbestand geeft keuzes voor deze vraag. Je keuze komt daarin zodra het antwoord is goedgekeurd.",
     "chooseChoice": "Kies een optie",
@@ -2525,9 +2536,19 @@
     "downloadFile": "Ingevuld bestand downloaden",
     "fileFilled": "Alle antwoorden staan in het bestand.",
     "filePartlyFilled": "{{written}} van {{total}} antwoorden staan volledig in het bestand. Het CSV-bestand bevat alle goedgekeurde antwoorden.",
-    "fillFailed": "Kan het klantbestand niet invullen. Exporteer de antwoorden als CSV.",
+    "fillFailed": "Kan het klantbestand niet invullen. Download de antwoorden als CSV.",
     "originalFile": "Klantbestand",
     "messageFile": "Onze antwoorden vind je in de bijgevoegde kopie van je bestand.",
-    "messageBoth": "Onze antwoorden vind je in de bijgevoegde kopie van je bestand. Het CSV-bestand bevat alle antwoorden volledig, ook die waarvoor je bestand geen plek heeft."
+    "messageBoth": "Onze antwoorden vind je in de bijgevoegde kopie van je bestand. Het CSV-bestand bevat alle antwoorden volledig, ook die waarvoor je bestand geen plek heeft.",
+    "opening": {
+      "late": "De antwoorden hadden op {{date}} klaar moeten zijn.",
+      "toReview_one": "{{value}} antwoord moet nog worden beoordeeld.",
+      "toReview_other": "{{value}} antwoorden moeten nog worden beoordeeld.",
+      "unanswered_one": "{{value}} vraag is niet beantwoord.",
+      "unanswered_other": "{{value}} vragen zijn niet beantwoord.",
+      "allApproved": "Elk antwoord is goedgekeurd.",
+      "notComplete": "De vragenlijst is nog niet afgerond.",
+      "completedOn": "De vragenlijst is op {{date}} afgerond."
+    }
   }
 }

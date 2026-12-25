@@ -610,6 +610,24 @@ async fn fake_jumpcloud_validates_method_insights_body_split_origins_and_429_rec
         .await
         .unwrap();
     assert_eq!(org_header_on_provider.status(), StatusCode::FORBIDDEN);
+
+    // 3. A user deleted while the pages are read lowers the total and moves another one, never
+    //    read, onto the first page.
+    let users: Vec<_> = (0..MAX_PAGE_LIMIT)
+        .map(|n| json!({ "_id": format!("usr-{n}") }))
+        .collect();
+    for (skip, results, total) in [
+        (0, users, MAX_PAGE_LIMIT + 1),
+        (MAX_PAGE_LIMIT, vec![], MAX_PAGE_LIMIT),
+    ] {
+        fake.set(
+            &format!("/api/systemusers?limit={MAX_PAGE_LIMIT}&skip={skip}&sort=_id"),
+            Reply::ok(json!({ "totalCount": total, "results": results })),
+        );
+    }
+    let listing = client.list_system_users(&key, Some(ORG_ID), deadline).await;
+    assert_eq!(listing.items.len(), MAX_PAGE_LIMIT);
+    assert_eq!(listing.error, Some(SourceError::PaginationGap));
 }
 
 // ============================================================================
