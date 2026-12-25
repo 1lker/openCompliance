@@ -90,9 +90,7 @@ export default function SubprocessorsSection({
             isCompact
             headingLevel={3}
             title={t("vendors.empty")}
-            description={enabled
-              ? t("vendors.public")
-              : t("vendors.here")}
+            description={t("vendors.here")}
             actions={(
               <ActionLink href={workspaceHref("vendors")} label={t("vendors.open")} />
             )}

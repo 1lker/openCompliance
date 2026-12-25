@@ -10,6 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
+  fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
   approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
@@ -112,6 +114,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.
+- **External findings** and **Prowler** scans explain less. What cannot be undone, and what does not count as passing, is
+  still said, in fewer words.
 
 ## 0.4.0 (2026-12-25)
 

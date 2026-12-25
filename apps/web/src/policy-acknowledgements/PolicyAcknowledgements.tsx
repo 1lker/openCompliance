@@ -1922,11 +1922,8 @@ export default function PolicyAcknowledgements({
         roundStatus !== "error" &&
         (matchingRoundDetail.snapshotHistory.length > 0 || matchingRoundDetail.snapshotHistoryTotal > 0) && (
         <Region
-          title={
-            matchingRoundDetail.snapshotHistoryTotal > 0
-              ? t("ack.historyCount", { value: formatInlineCount(matchingRoundDetail.snapshotHistoryTotal) })
-              : t("ack.roundHistory")
-          }
+          title={t("ack.roundHistory")}
+          meta={matchingRoundDetail.snapshotHistoryTotal > 0 ? formatInlineCount(matchingRoundDetail.snapshotHistoryTotal) : undefined}
           headingId="policy-snapshot-history-heading"
         >
           <RegisterTable
