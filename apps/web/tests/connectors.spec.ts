@@ -218,8 +218,8 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page.getByRole("table", { name: "Not connected", exact: true }).getByRole("row").filter({ has: page.getByRole("cell") }))
     .toHaveCount(contractProviders.length - 2);
   // Every connector carries its actions here: the inventory's, or Connect (in place, or a link to its own page). Only
-  // email domains and people joins, which need no account and cannot be turned off, have none.
-  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(contractProviders.length - 2);
+  // email domains, websites and people joins, which need no account and cannot be turned off, have none.
+  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(contractProviders.length - 3);
   await expectAccessible(page);
 
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();
