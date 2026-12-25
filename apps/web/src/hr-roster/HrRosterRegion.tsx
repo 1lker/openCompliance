@@ -358,7 +358,6 @@ export default function HrRosterRegion({
   rosterDescription,
   roster,
   latestRun: run,
-  runLabel,
   connectionQueryKey,
   joinersAndLeaversQueryKey,
   loadJoinersAndLeavers,
@@ -369,7 +368,6 @@ export default function HrRosterRegion({
   rosterDescription: string;
   roster: HrRoster | null;
   latestRun: { failure: string | null; assessment: HrAssessment } | null;
-  runLabel: string;
   connectionQueryKey: readonly unknown[];
   joinersAndLeaversQueryKey: (asOf: string, from: string, to: string) => readonly unknown[];
   loadJoinersAndLeavers: (from: string, to: string, signal: AbortSignal) => Promise<HrJoinersAndLeavers>;
@@ -399,7 +397,7 @@ export default function HrRosterRegion({
         description={rosterDescription}
       >
         {!run ? (
-          <Text color="secondary">{t("hrRosterRegion.firstRead", { run: runLabel, provider: providerName, noun })}</Text>
+          <Text color="secondary">{t("hrRosterRegion.firstRead")}</Text>
         ) : !completeAssessment ? (
           <Text color="secondary">
             {run.failure !== null

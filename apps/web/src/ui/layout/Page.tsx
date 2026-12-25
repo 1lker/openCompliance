@@ -22,7 +22,7 @@ import { ArrivalBackLink } from "./ArrivalBackLink";
 import { LeadFactsContext, RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
-import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
+import { PageSlotsContext, SlottedLeadFactsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
 import { PhoneTabList } from "./PhoneTabs";
 import { RowColumnsScope } from "./Rows";
 import { TabPanel } from "./TextHelpers";
@@ -319,6 +319,7 @@ export type PageProps = Partial<PageHeaderProps> & {
    * The labels of the one to three `plainFacts` that matter first (who owns the record, when it is due, a fact that is
    * late or missing). Where the facts have no room beside the content they stand under the title as pills with the
    * record's state, and the other facts open there behind "N more". Without it the facts follow the content.
+   * A connection's first fact, the account it reads, always stands before them.
    */
   leadFacts?: readonly string[];
   /** Shows the pills above the tabs of an embedded page too, which has no title: for facts the work on it depends on, such as whether a long form's draft is saved. */
@@ -657,12 +658,12 @@ function WorkspacePage({
   }, [bodyEl, hasLeadFacts]);
   // An embedded page has no title to put them under; the facts its work depends on stand above its tabs all the same.
   const hasLeadPlace = !isHeaderless || (keepsLeadFacts && hasTools);
-  const pillLabels = (narrow || areFactsStacked) && plainFacts && hasLeadPlace && facts ? leadFacts : undefined;
+  const pillLabels = (narrow || areFactsStacked) && plainFacts && hasLeadPlace && pageFacts ? leadFacts : undefined;
   const pills = (state?: ReactNode) => pillLabels && (
-    <LeadFactsContext.Provider value={{ labels: pillLabels, status: state }}>{facts}</LeadFactsContext.Provider>
+    <LeadFactsContext.Provider value={{ labels: pillLabels, status: state, keepsFirst: isConnector }}>{pageFacts}</LeadFactsContext.Provider>
   );
   // On a phone the header draws them itself, with the state among them, between the title and its actions.
-  const headerPills = pillLabels && narrow && isRecord && !isHeaderless ? pills : undefined;
+  const headerPills = pillLabels && narrow && isRecord && !isHeaderless && !pendingHeader ? pills : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
   const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);
@@ -821,7 +822,9 @@ function WorkspacePage({
     <InsidePageContext.Provider value={true}>
       <HeaderAreasContext.Provider value={areas}>
         <PageSlotsContext.Provider value={slots}>
-          <RowColumnsScope>{wrapped}</RowColumnsScope>
+          <SlottedLeadFactsContext.Provider value={pillLabels && { labels: pillLabels, keepsFirst: isConnector }}>
+            <RowColumnsScope>{wrapped}</RowColumnsScope>
+          </SlottedLeadFactsContext.Provider>
           {overlays}
         </PageSlotsContext.Provider>
       </HeaderAreasContext.Provider>

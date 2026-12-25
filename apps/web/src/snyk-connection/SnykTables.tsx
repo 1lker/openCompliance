@@ -297,13 +297,11 @@ export function SnykRepositoriesRegion({
   monitored,
   findingsIncomplete,
   hasRun,
-  disconnected,
 }: {
   parameters: SnykParametersView;
   monitored: SnykMonitoredAssessment | null;
   findingsIncomplete: boolean;
   hasRun: boolean;
-  disconnected: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const unreadable = isRepositoriesUnreadable(monitored);
@@ -317,9 +315,7 @@ export function SnykRepositoriesRegion({
     >
       {!hasRun && (
         <Text as="p" color="secondary">
-          {disconnected
-            ? t("providers.snyk.noRunYetReconnectSnykToReadScanned")
-            : t("providers.snyk.noRunYetChooseRunNowToRead6")}
+          {t("providers.common.notRunYet")}
         </Text>
       )}
 
@@ -538,12 +534,10 @@ export function SnykFindingsRegion({
   parameters,
   sla,
   hasRun,
-  disconnected,
 }: {
   parameters: SnykParametersView;
   sla: SnykSlaAssessment | null;
   hasRun: boolean;
-  disconnected: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const unreadable = isFindingsUnreadable(sla);
@@ -579,9 +573,7 @@ export function SnykFindingsRegion({
     >
       {!hasRun && (
         <Text as="p" color="secondary">
-          {disconnected
-            ? t("providers.snyk.noRunYetReconnectSnykToInspectFindings")
-            : t("providers.snyk.noRunYetChooseRunNowToRead7")}
+          {t("providers.common.notRunYet")}
         </Text>
       )}
 

@@ -9,7 +9,7 @@
 3. On a trusted server, call [GET /v1/instance](https://clerk.com/docs/reference/backend/instance/get) using the key as a bearer credential. Copy the returned `id` starting with `ins_`. Keep the key out of command history and logs.
 4. Open **Connectors** > **Clerk** > **Connect Clerk** as an administrator. Enter the instance ID and secret key, then choose **Save and connect**. Alternatively, configure the server settings below.
 5. Open the test's **Settings** and set **Staff organizations**: the IDs (`org_…`) of the Clerk organizations whose administrators are your own staff, such as an internal admin organization. Clerk Dashboard > **Organizations** lists them. If this Clerk instance signs in only your customers, choose **Confirm none**: the test then reads Not applicable, because your customers' organization administrators are not your staff. Until you choose, the test records insufficient evidence.
-6. Choose **Run now** and open **Clerk organization administrator MFA**. Check the result and coverage separately from connection health. Enable a schedule if you want repeat runs.
+6. Choose **Run now** and open **Clerk organization administrator MFA**. Check the result and coverage separately from connection health. Connected in the app, the server then reads Clerk every 24 hours: change or turn that off on the connector's page. Connected with server settings, nothing runs on a schedule until an operator turns it on there.
 
 On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Clerk instance with its own secret key, and no other workspace can see or use them.
 

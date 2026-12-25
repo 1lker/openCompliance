@@ -96,14 +96,14 @@
     "before": "Visitors must accept the agreement before downloading private documents.",
     "nda": "Confidentiality agreement",
     "exempt": "Skip the agreement for",
-    "exemptHint": "Addresses or work domains that open documents without accepting it, such as your auditor. One per line.",
+    "exemptHint": "They open documents without accepting it. One address or domain per line.",
     "duration": "Days a link stays open",
     "default": "The default when you approve a request.",
     "auto": "Approve on arrival",
-    "domains": "Requests from addresses at these work domains are approved at once and the link is emailed. One domain per line.",
-    "noMail": "Requests from these work domains are approved at once once this server can send email. Until then they wait for you. One domain per line.",
+    "domains": "These domains get the link by email at once. One per line.",
+    "noMail": "Requests wait for you until this server sends email. One domain per line.",
     "blocked": "Blocked senders",
-    "blockedHint": "Access requests, questionnaires and subscriptions from these addresses or domains (with their subdomains) are dropped, and the sender is not told. Privacy requests still reach you. One per line.",
+    "blockedHint": "Dropped without telling the sender, except privacy requests. Includes subdomains. One per line.",
     "noneBlocked": "No one",
     "title": "Access to private documents",
     "unset": "Not set",
@@ -114,8 +114,8 @@
     "exemptions_one": "{{number}} address or domain",
     "exemptions_other": "{{number}} addresses and domains",
     "everyone": "Everyone accepts it",
-    "download": "They can download {{titles}} through a private link. The current versions are shared.",
-    "downloadNda": "They can download {{titles}} through a private link after accepting your confidentiality agreement. The current versions are shared.",
+    "download": "They can download the current versions of {{titles}}.",
+    "downloadNda": "After accepting your agreement, they can download the current versions of {{titles}}.",
     "termsVersion": "Version {{version}}, accepted before each first download",
     "defaultDays_one": "{{number}} day by default",
     "defaultDays_other": "{{number}} days by default"
@@ -157,7 +157,7 @@
     "edit": "Edit custom domain",
     "add": "Add custom domain",
     "clear": "Leave it blank to remove it.",
-    "hint": "If your server does not manage its own HTTPS certificates, set up the address and its certificate on your proxy.",
+    "hint": "Without managed HTTPS certificates, set up the address and its certificate on your proxy.",
     "save": "Save domain",
     "name": "Domain",
     "title": "Custom domain",
@@ -198,7 +198,6 @@
     "up": "Move up",
     "down": "Move down",
     "empty": "No questions yet",
-    "emptyHint": "Answer the ones buyers ask most, so they find them before they write.",
     "full": "The page holds up to {{max}} questions. Remove one to add another."
   },
   "framework": {
@@ -332,17 +331,17 @@
     "loadingDocument": "Loading document versions",
     "noOther": "No other version uploaded",
     "openEvidence": "Open in Evidence",
-    "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". Anyone with the Trust Center link can download it. You can withdraw it later.",
-    "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. Anyone with the Trust Center link can download it. You can withdraw it later.",
+    "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". Anyone with the Trust Center link can download it.",
+    "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. Anyone with the Trust Center link can download it.",
     "onRequest": {
       "confirm": "Publish {{classification}} document on request?",
       "action": "Publish on request",
-      "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later.",
-      "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later."
+      "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". The Trust Center lists it, and only people whose request is approved can download it.",
+      "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. The Trust Center lists it, and only people whose request is approved can download it."
     },
     "unstamped": {
       "confirm": "Share this PDF without the requester's name?",
-      "description": "This PDF is encrypted, so downloads can't carry the line that names each requester. People with approved access get the file exactly as you uploaded it. Their downloads still show in the access request.",
+      "description": "It is encrypted, so downloads can't name the requester. Each download is still recorded.",
       "action": "Share as uploaded"
     }
   },
@@ -486,18 +485,18 @@
   "loadHint": "The Trust Center settings and published documents could not be retrieved. Try again.",
   "confirm": {
     "decline": "Decline the request from {{name}}?",
-    "declineHint": "No link is created. The request stays in the list as declined; the visitor is not told automatically.",
+    "declineHint": "The visitor is not told. The request stays listed as declined.",
     "note": "Note for your team",
     "declineAction": "Decline request",
     "declineWaiting_one": "Decline {{number}} waiting request?",
     "declineWaiting_other": "Decline {{number}} waiting requests?",
-    "declineWaitingHint": "No links are created. The requests stay in the list as declined; the visitors are not told automatically.",
-    "declineMatchingHint": "Only the waiting requests that match your search are declined. No links are created. The requests stay in the list as declined; the visitors are not told automatically.",
+    "declineWaitingHint": "The visitors are not told. The requests stay listed as declined.",
+    "declineMatchingHint": "Only waiting requests matching your search are declined. The visitors are not told.",
     "declineWaitingAction": "Decline requests",
     "revoke": "Revoke access for {{name}}?",
-    "revokeHint": "Their link stops working at once. The request, its accepted agreement and its downloads stay on record.",
+    "revokeHint": "Their link stops working at once. Agreement and downloads stay on record.",
     "erase": "Erase {{name}}’s contact details?",
-    "eraseHint": "Their name, email, stated purpose, your team’s note on a decline and the signed agreement are permanently removed from every request from this address. Open access ends and waiting requests are declined. The organisation, the documents, and which agreement was accepted and when stay.",
+    "eraseHint": "Permanently removes their name, email, purpose, your decline note and the signed agreement from all requests of this address. Access ends and waiting requests are declined. The organisation, documents, agreement version and acceptance date stay.",
     "remove": "Remove this question?",
     "removeHint": "\"{{question}}\" leaves the public page.",
     "removeAction": "Remove question",
@@ -510,8 +509,8 @@
     "proof_keep": "Still “Compliant”, without a document",
     "proofChoose": "Choose what visitors should read.",
     "vendors": "Turn off public subprocessor list?",
-    "vendorsHint": "Anonymous visitors will no longer see the subprocessor list on the public Trust Center. Your vendor register is unchanged.",
-    "vendorsEmpty": "No subprocessors are currently shown on the public Trust Center. Turning this off stops future in-use subprocessors from appearing until you turn it back on.",
+    "vendorsHint": "Visitors no longer see the subprocessor list. Your vendor register is unchanged.",
+    "vendorsEmpty": "None is shown now. New ones stay hidden until you turn it on.",
     "disable": "Turn off"
   },
   "retry": "Retry",
@@ -522,15 +521,14 @@
     "public": "Public Trust Center",
     "hidden": "When hidden, private links still work until expiry or revocation.",
     "index": "Search engine indexing",
-    "indexHint": "Allow search engines to list the visible page when it has public content.",
-    "frameworks": "Show frameworks",
-    "frameworksHint": "List active frameworks and their status on the public page.",
+    "indexHint": "Applies while the page is visible and has public content.",
+    "frameworks": "Show frameworks and their status",
     "sections": {
       "commitments": "Show security commitments",
       "faqs": "Show questions and answers",
       "links": "Show links"
     },
-    "sectionHint": "Turn off to leave this section off the public page. What you wrote is kept."
+    "sectionHint": "A section you turn off keeps what you wrote."
   },
   "edit": "Edit",
   "icon": {
