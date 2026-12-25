@@ -58,6 +58,10 @@ use crate::{
 ///
 /// Source: https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_GetFindings.html
 pub(super) const SECURITYHUB_FINDINGS_PAGE: i32 = 100;
+/// Most products one `DescribeProducts` page holds.
+///
+/// Source: https://docs.aws.amazon.com/securityhub/1.0/APIReference/API_DescribeProducts.html
+const SECURITYHUB_PRODUCTS_PAGE: i32 = 100;
 
 /// Syntactically valid 32-hex GuardDuty detector ID that names no real detector, used by
 /// permission probes so AWS checks IAM authorization and returns `BadRequestException` when
@@ -855,6 +859,59 @@ pub(super) async fn security_hub_threat_findings(
     .await
     .map_err(|error| classify_security_hub_error(&error))?;
     parse_security_hub_threat_page(&output, account_id, region)
+}
+
+/// Reads one page of the products that can send findings to Security Hub in this Region.
+pub(super) async fn security_hub_product_names(
+    config: &SdkConfig,
+    token: Option<String>,
+) -> Result<Page<String>, CallError> {
+    let output = aws_sdk_securityhub::Client::new(config)
+        .describe_products()
+        .max_results(SECURITYHUB_PRODUCTS_PAGE)
+        .set_next_token(token)
+        .send()
+        .await
+        .map_err(|error| classify_security_hub_error(&error))?;
+    Ok(Page {
+        items: output
+            .products()
+            .iter()
+            .filter_map(|product| product.product_name())
+            .map(|name| name.trim().to_owned())
+            .collect(),
+        next: next_page(output.next_token()),
+    })
+}
+
+/// Whether Security Hub holds a finding of `product` in any state, scoped to
+/// `(account_id, region)`.
+pub(super) async fn security_hub_has_findings_of(
+    config: &SdkConfig,
+    account_id: &str,
+    region: &str,
+    product: &str,
+) -> Result<bool, CallError> {
+    let eq = |value: &str| {
+        StringFilter::builder()
+            .comparison(StringFilterComparison::Equals)
+            .value(value)
+            .build()
+    };
+    let filters = AwsSecurityFindingFilters::builder()
+        .aws_account_id(eq(account_id))
+        .region(eq(region))
+        .product_name(eq(product))
+        .build();
+    pace_security_hub_get_findings(account_id, region).await;
+    let output = aws_sdk_securityhub::Client::new(config)
+        .get_findings()
+        .filters(filters)
+        .max_results(PROBE_PAGE)
+        .send()
+        .await
+        .map_err(|error| classify_security_hub_error(&error))?;
+    Ok(!output.findings().is_empty())
 }
 
 /// Probes `guardduty:ListCoverage` against a nonexistent placeholder detector ID.
