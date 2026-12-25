@@ -2318,5 +2318,7 @@
   },
   "notifications": "Benachrichtigungen",
   "notRecorded": "Nicht erfasst",
-  "closedOrOwnedStayUnchanged": "Geschlossene Vorfälle und solche dieses Mitglieds bleiben unverändert."
+  "closedOrOwnedStayUnchanged": "Geschlossene Vorfälle und solche dieses Mitglieds bleiben unverändert.",
+  "riskLinked": "Mit einem Risiko verknüpft",
+  "riskUnlinked": "Verknüpfung mit einem Risiko aufgehoben"
 }

@@ -2318,5 +2318,7 @@
   },
   "notifications": "Meldingen",
   "notRecorded": "Niet vastgelegd",
-  "closedOrOwnedStayUnchanged": "Gesloten incidenten en incidenten van dit lid blijven ongewijzigd."
+  "closedOrOwnedStayUnchanged": "Gesloten incidenten en incidenten van dit lid blijven ongewijzigd.",
+  "riskLinked": "Gekoppeld aan een risico",
+  "riskUnlinked": "Ontkoppeld van een risico"
 }

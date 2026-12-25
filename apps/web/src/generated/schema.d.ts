@@ -691,6 +691,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/{id}/risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAssetRisks"];
+        put?: never;
+        post: operations["linkAssetRisks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/{id}/tests": {
         parameters: {
             query?: never;
@@ -12524,6 +12540,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRiskAssets"];
+        put?: never;
+        post: operations["linkRiskAssets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unlinkRiskAsset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/close": {
         parameters: {
             query?: never;
@@ -19461,12 +19509,18 @@ export interface components {
             before?: Record<string, never> | null;
             /**
              * @description appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,
-             *     scope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again
-             *     or retired.
+             *     scope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again,
+             *     risk_linked, risk_unlinked or retired.
              */
             event: string;
             id: string;
             member?: components["schemas"]["PersonRef"] | null;
+            risk?: components["schemas"]["AssetEventRisk"] | null;
+        };
+        /** @description The risk an entry of an asset's history is about. */
+        AssetEventRisk: {
+            id: string;
+            title: string;
         };
         /**
          * @description The values the list can be filtered by, each with how many assets that are not retired have it,
@@ -19532,6 +19586,21 @@ export interface components {
          * @enum {string}
          */
         AssetResourceType: "server" | "database" | "storage" | "kubernetes_cluster" | "function" | "web_app" | "key_vault" | "domain" | "namespace";
+        /** @description A risk linked to an asset. */
+        AssetRisk: {
+            closed: boolean;
+            id: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
+            riskId: string;
+            title: string;
+        };
+        AssetRiskPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["AssetRisk"][];
+            nextBefore: string | null;
+        };
         /** @description A scope entry an asset sits in. */
         AssetScopeEntry: {
             id: string;
@@ -36195,6 +36264,9 @@ export interface components {
             readLanguage?: string | null;
             typedName: string;
         };
+        LinkAssetRisks: {
+            riskIds: string[];
+        };
         /**
          * @description What became of the email that carries a new access link to the requester.
          * @enum {string}
@@ -36233,6 +36305,9 @@ export interface components {
         LinkProof: {
             recipientId: string;
             token: string;
+        };
+        LinkRiskAssets: {
+            assetIds: string[];
         };
         LinkTreatmentControl: {
             controlId: string;
@@ -47530,6 +47605,29 @@ export interface components {
         RiskAssessmentSnapshotResponse: {
             access: components["schemas"]["Member"];
             snapshot: components["schemas"]["RiskAssessmentSnapshot"];
+        };
+        /** @description An asset linked to a risk. */
+        RiskAsset: {
+            assetId: string;
+            id: string;
+            kind: components["schemas"]["AssetKind"];
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
+            name: string;
+            /** @description The connector that lists it; absent for an asset recorded by hand. */
+            provider?: string | null;
+            state: components["schemas"]["AssetState"];
+        };
+        RiskAssetChange: {
+            access: components["schemas"]["Member"];
+            /** @description How many links the request made or ended; what already stood that way is not counted. */
+            changed: number;
+        };
+        RiskAssetPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["RiskAsset"][];
+            nextBefore: string | null;
         };
         RiskCategory: {
             id: string;
@@ -59176,6 +59274,140 @@ export interface operations {
             };
             /** @description No such asset in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAssetRisks: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The asset */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 risks linked to the asset, closed ones included, newest links first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRiskPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such asset in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    linkAssetRisks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The asset */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkAssetRisks"];
+            };
+        };
+        responses: {
+            /** @description Every risk is linked to the asset; repeating the request changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssetChange"];
+                };
+            };
+            /** @description No risk, or more than 30 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The asset or one of the risks is not in this workspace; nothing was linked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A risk is closed (`risk_closed`) or the asset is retired (`invalid_state_transition`); nothing was linked */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -120154,6 +120386,201 @@ export interface operations {
             };
             /** @description The withdrawal could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRiskAssets: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 assets linked to the risk, newest links first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssetPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such risk in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    linkRiskAssets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRiskAssets"];
+            };
+        };
+        responses: {
+            /** @description Every asset is linked to the risk; repeating the request changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssetChange"];
+                };
+            };
+            /** @description No asset, or more than 30 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The risk or one of the assets is not in this workspace; nothing was linked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The risk is closed (`risk_closed`) or an asset is retired (`invalid_state_transition`); nothing was linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unlinkRiskAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description The asset */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The asset is not linked to the risk; repeating the request changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAssetChange"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such risk or asset in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The risk is closed (`risk_closed`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -178,6 +178,22 @@ pub fn routes(registry: Registry) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
+            "/assets/{id}/risks",
+            route_guard::get(Members(MANAGE_PROGRAM), asset_routes::risks::of_asset)
+                .post(Members(MANAGE_PROGRAM), asset_routes::risks::link_risks)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/risks/{id}/assets",
+            route_guard::get(Members(MANAGE_PROGRAM), asset_routes::risks::of_risk)
+                .post(Members(MANAGE_PROGRAM), asset_routes::risks::link_assets)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/risks/{id}/assets/{asset_id}",
+            route_guard::delete(Members(MANAGE_PROGRAM), asset_routes::risks::unlink),
+        )
+        .route(
             "/workspace/setup-checklist",
             route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
         )

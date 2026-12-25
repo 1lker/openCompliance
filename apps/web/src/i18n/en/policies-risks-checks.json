@@ -2467,5 +2467,32 @@
       "unread": "Not all data was read, so the test cannot decide.",
       "outdated": "The data is too old for the test to decide."
     }
+  },
+  "riskAssets": {
+    "assets": "Assets",
+    "noAssets": "No assets linked",
+    "linkAssets": "Link assets",
+    "loadingAssets": "Loading assets",
+    "assetsFailed": "Could not load assets.",
+    "moreAssetsFailed": "Could not load more assets.",
+    "assetPages": "Asset pages",
+    "assetsLinked": "Assets linked.",
+    "chooseAsset": "Choose an asset to link.",
+    "linkAssetsFailed": "Could not link the assets. Try again.",
+    "risks": "Risks",
+    "noRisks": "No risks linked",
+    "linkRisks": "Link risks",
+    "loadingRisks": "Loading risks",
+    "risksFailed": "Could not load risks.",
+    "moreRisksFailed": "Could not load more risks.",
+    "riskPages": "Risk pages",
+    "risksLinked": "Risks linked.",
+    "chooseRisk": "Choose a risk to link.",
+    "linkRisksFailed": "Could not link the risks. Try again.",
+    "already": "Already linked",
+    "unlinked": "Asset unlinked from the risk.",
+    "unlinkFailed": "Could not unlink. Try again.",
+    "closed": "The risk is closed. Reopen it to change its assets.",
+    "retired": "A retired asset cannot be linked."
   }
 }

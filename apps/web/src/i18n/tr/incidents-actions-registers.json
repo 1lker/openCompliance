@@ -2318,5 +2318,7 @@
   },
   "notifications": "Bildirimler",
   "notRecorded": "Kaydedilmedi",
-  "closedOrOwnedStayUnchanged": "Kapalı olaylar ve üyenin zaten sorumlu olduğu olaylar değişmez."
+  "closedOrOwnedStayUnchanged": "Kapalı olaylar ve üyenin zaten sorumlu olduğu olaylar değişmez.",
+  "riskLinked": "Bir riske bağlandı",
+  "riskUnlinked": "Bir riskle bağlantısı kaldırıldı"
 }

@@ -2570,5 +2570,32 @@
       "unread": "Nem todos os dados foram lidos, então o teste não pode decidir.",
       "outdated": "Os dados são antigos demais para o teste decidir."
     }
+  },
+  "riskAssets": {
+    "assets": "Ativos",
+    "noAssets": "Nenhum ativo vinculado",
+    "linkAssets": "Vincular ativos",
+    "loadingAssets": "Carregando ativos",
+    "assetsFailed": "Não foi possível carregar os ativos.",
+    "moreAssetsFailed": "Não foi possível carregar mais ativos.",
+    "assetPages": "Páginas de ativos",
+    "assetsLinked": "Ativos vinculados.",
+    "chooseAsset": "Escolha um ativo para vincular.",
+    "linkAssetsFailed": "Não foi possível vincular os ativos. Tente novamente.",
+    "risks": "Riscos",
+    "noRisks": "Nenhum risco vinculado",
+    "linkRisks": "Vincular riscos",
+    "loadingRisks": "Carregando riscos",
+    "risksFailed": "Não foi possível carregar os riscos.",
+    "moreRisksFailed": "Não foi possível carregar mais riscos.",
+    "riskPages": "Páginas de riscos",
+    "risksLinked": "Riscos vinculados.",
+    "chooseRisk": "Escolha um risco para vincular.",
+    "linkRisksFailed": "Não foi possível vincular os riscos. Tente novamente.",
+    "already": "Já vinculado",
+    "unlinked": "Ativo desvinculado do risco.",
+    "unlinkFailed": "Não foi possível desvincular. Tente novamente.",
+    "closed": "O risco está encerrado. Reabra-o para alterar os ativos.",
+    "retired": "Um ativo desativado não pode ser vinculado."
   }
 }

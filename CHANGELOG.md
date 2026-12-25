@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Risks and assets are linked.** A risk lists the assets it is about, and an asset has a **Risks** tab; a link can be
+  added or removed on either page by members who manage the program ([Risks](docs/risks.md#link-the-assets-at-risk)).
+  Migration `1160_risk_assets`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

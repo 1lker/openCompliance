@@ -2030,6 +2030,27 @@ fn writers() -> [Writer; 317] {
             event: None,
         },
         Writer {
+            name: "link assets to a risk",
+            method: Method::POST,
+            path: "/api/program/risks/1/assets",
+            body: |_, _| json!({"assetIds": ["1"]}),
+            event: None,
+        },
+        Writer {
+            name: "unlink an asset from a risk",
+            method: Method::DELETE,
+            path: "/api/program/risks/1/assets/1",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "link risks to an asset",
+            method: Method::POST,
+            path: "/api/assets/1/risks",
+            body: |_, _| json!({"riskIds": ["1"]}),
+            event: None,
+        },
+        Writer {
             name: "create a migration upload session",
             method: Method::POST,
             path: "/api/migrations/uploads",
