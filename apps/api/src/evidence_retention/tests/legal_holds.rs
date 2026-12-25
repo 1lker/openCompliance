@@ -146,6 +146,19 @@ async fn ac6_legal_hold_capability_separation_of_duties_and_retention_override()
     assert_eq!(status, StatusCode::CREATED, "{placed}");
     let hold_id = placed["hold"]["id"].as_str().unwrap().to_owned();
 
+    // The document is named only to a member who may open it: administration alone may not.
+    assert_eq!(placed["hold"]["documentTitle"], Value::Null, "{placed}");
+    let (status, listed) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/legal-holds",
+        &manager,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["holds"][0]["documentTitle"], "HoldSubject");
+
     // 3. ALL 6 non-LEGAL_HOLD roles/presets get 403 role_not_allowed on release_hold!
     for (label, member_id, cookie) in [
         ("ComplianceManager", "manager-only", &manager),
@@ -272,6 +285,19 @@ async fn ac6_legal_hold_capability_separation_of_duties_and_retention_override()
         sha256_prefixed_bytes(&doc_bytes)
     );
     assert!(store.read(&sha256_hex_bytes(&doc_bytes)).await.is_err());
+
+    // A deleted version is no longer named, also on the released hold it was under.
+    let (status, listed) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/legal-holds?status=released",
+        &manager,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["holds"][0]["id"], hold_id.as_str());
+    assert_eq!(listed["holds"][0]["documentTitle"], Value::Null, "{listed}");
 }
 
 #[tokio::test]
@@ -410,6 +436,21 @@ async fn w2_356_8_and_9_holders_current_revision_submissions_indirect_engagement
         )
         .await;
         assert_eq!(st, StatusCode::CREATED, "{rev}");
+        // The submitter is told apart what is decided and what they have to change.
+        let told: String = sqlx::query_scalar(
+            "SELECT event_kind FROM notification_events
+             WHERE workspace_id = $1 AND target_kind = 'evidence_request' AND target_id = $2",
+        )
+        .bind(&workspace)
+        .bind(req_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let expected = match kind {
+            "returned" => "returned_for_changes",
+            _ => "approval_decided",
+        };
+        assert_eq!(told, expected, "{kind}");
     }
 
     // Seed indirect open engagement referencing change, vendor review, incident, nonconformity

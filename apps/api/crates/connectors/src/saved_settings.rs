@@ -66,11 +66,15 @@ impl<'a> Scope<'a> {
 /// form answers 404 there for every other one: no part of the server reads its settings by
 /// workspace yet.
 pub const WORKSPACE_PROVIDERS: &[Provider] = &[
+    Provider::Anthropic,
+    Provider::Clerk,
     Provider::Cloudflare,
     Provider::Digitalocean,
+    Provider::Doppler,
     Provider::Jumpcloud,
     Provider::MongodbAtlas,
     Provider::Netlify,
+    Provider::Openai,
     Provider::Render,
     Provider::Supabase,
     Provider::Vercel,
@@ -196,6 +200,20 @@ impl WorkspaceSecrets {
         key: &str,
         parse: impl FnOnce(&str) -> Option<T>,
     ) -> Result<Option<T>, sqlx::Error> {
+        let saved = self.read_optional(executor, workspace, provider, key, parse);
+        Ok(saved.await?.flatten())
+    }
+
+    /// The same for a secret the workspace may leave out: `None` when it saved none, and
+    /// `Some(None)` when the saved one does not open.
+    pub async fn read_optional<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        workspace: &str,
+        provider: Provider,
+        key: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<Option<T>>, sqlx::Error> {
         let sealed: Option<Option<Vec<u8>>> = sqlx::query_scalar(
             "SELECT sealed_value FROM connector_settings
               WHERE workspace_id = $1 AND provider = $2 AND setting = $3 FOR SHARE",
@@ -205,11 +223,11 @@ impl WorkspaceSecrets {
         .bind(key)
         .fetch_optional(executor)
         .await?;
-        Ok(sealed.flatten().and_then(|sealed| {
+        Ok(sealed.map(|sealed| {
             open_compliance_core::server_secret::open(
                 &self.0,
                 &aad(Scope::Workspace(workspace), provider, key),
-                &sealed,
+                &sealed?,
                 |plain| parse(std::str::from_utf8(plain).ok()?),
             )
         }))
@@ -288,10 +306,20 @@ pub async fn in_use<'e>(
 /// saved settings every time; none for one that seals a copy of the secret with its connection.
 fn read_every_time(provider: Provider) -> Option<&'static str> {
     match provider {
-        // Their one secret field in the registry, so the key is written in one place.
-        Provider::Cloudflare | Provider::Netlify | Provider::Supabase | Provider::Vercel => {
+        // Their one secret field that is not optional in the registry, so the key is written in
+        // one place.
+        Provider::Anthropic
+        | Provider::Clerk
+        | Provider::Cloudflare
+        | Provider::Doppler
+        | Provider::Netlify
+        | Provider::Openai
+        | Provider::Supabase
+        | Provider::Vercel => {
             let mut fields = connection(provider)?.fields.iter();
-            fields.find(|field| field.secret).map(|field| field.key)
+            fields
+                .find(|field| field.secret && !field.optional)
+                .map(|field| field.key)
         }
         _ => None,
     }
@@ -1299,8 +1327,8 @@ const ADDRESSES: &[&str] = &[
 ];
 
 /// Certificates a form keeps like a secret. Sending one to another server gives nothing away, but
-/// it says which server is trusted with the secret, so replacing it moves the secret like an
-/// address.
+/// it says which server is trusted with the secret, so adding or replacing it moves the secret like
+/// an address.
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
     "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
@@ -1315,6 +1343,9 @@ pub fn moves_secrets(key: &str) -> bool {
         // The sealed connection checks its key in the region it is saved with.
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
+
+/// The address an empty `OPEN_COMPLIANCE_GITHUB_URL` stands for.
+const GITHUB_COM: &str = "https://github.com";
 
 /// Secrets a connector also reads from the environment under a name the form has no field for.
 const ENVIRONMENT_SECRETS: &[(Provider, &str)] =
@@ -1332,26 +1363,63 @@ pub fn has_address(connection: &Connection) -> bool {
 /// `fields`. A secret goes only to the address it was entered for, so the save must enter it
 /// again or remove it, whether the connector runs or is turned off.
 pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes)
+        .next()
+        .is_some()
+}
+
+/// Whether one of the secrets of [`sends_kept_secret_elsewhere`] is the server's environment's. The
+/// form cannot take it again, so the change belongs in the environment too.
+pub fn sends_environment_secret_elsewhere(
+    fields: &[Current],
+    changes: &[(String, Change)],
+) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes).any(|kept| kept.source == Source::Environment)
+}
+
+/// Whether two values of the setting `key` name one address. An empty GitHub address is github.com.
+fn same_address(key: &str, saved: &str, entered: &str) -> bool {
+    let address = |value: &str| {
+        let value = value.trim();
+        if key != "OPEN_COMPLIANCE_GITHUB_URL" {
+            return value.to_owned();
+        }
+        match value.trim_end_matches('/').to_ascii_lowercase() {
+            github_com if github_com == GITHUB_COM => String::new(),
+            other => other,
+        }
+    };
+    address(saved) == address(entered)
+}
+
+fn kept_secrets_sent_elsewhere<'a>(
+    fields: &'a [Current],
+    changes: &'a [(String, Change)],
+) -> impl Iterator<Item = &'a Current> {
     let moved = fields.iter().any(|current| {
         let certificate = PUBLIC_CERTIFICATES.contains(&current.field.key);
         (certificate || ADDRESSES.contains(&current.field.key))
             && changes.iter().any(|(key, change)| {
                 key == current.field.key
                     && match change {
-                        Change::Set(_) if certificate => current.source != Source::Unset,
-                        Change::Set(value) => current.value.as_deref() != Some(value.trim()),
+                        Change::Set(_) if certificate => true,
+                        Change::Set(value) => !same_address(
+                            current.field.key,
+                            current.value.as_deref().unwrap_or_default(),
+                            value,
+                        ),
                         // Without it only public authorities vouch for the same address.
                         Change::Clear => !certificate && current.source != Source::Unset,
                     }
             })
     });
-    moved
-        && fields.iter().any(|current| {
-            current.field.secret
-                && !PUBLIC_CERTIFICATES.contains(&current.field.key)
-                && current.source != Source::Unset
-                && !changes.iter().any(|(key, _)| key == current.field.key)
-        })
+    fields.iter().filter(move |current| {
+        moved
+            && current.field.secret
+            && !PUBLIC_CERTIFICATES.contains(&current.field.key)
+            && current.source != Source::Unset
+            && !changes.iter().any(|(key, _)| key == current.field.key)
+    })
 }
 
 /// Why a save was refused.

@@ -72,6 +72,7 @@ impl AuthToken {
     }
 }
 
+#[derive(Clone)]
 pub struct Doppler {
     client: Client,
     origin: Url,

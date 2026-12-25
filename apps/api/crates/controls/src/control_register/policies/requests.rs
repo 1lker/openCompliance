@@ -307,7 +307,8 @@ async fn published_document(
         return Err(invalid());
     }
     let owner = summary(tx, m, id).await?.owner;
-    Ok(pdf::revision_document(&owner, &saved))
+    let pictures = pdf::revision_pictures(tx, &m.workspace_id, &saved).await?;
+    Ok(pdf::revision_document(&owner, &saved, pictures))
 }
 
 // Release the writer's advisory lock before checking references. A commit error
@@ -580,7 +581,9 @@ async fn finish(
         title: "Completion certificate".into(),
         facts,
         content: String::new(),
+        pictures: super::pictures::Pictures::default(),
         footer: format!("Signature request {}", doc.id),
+        link_addresses: true,
     };
     let source = store
         .read(&doc.source_hash)

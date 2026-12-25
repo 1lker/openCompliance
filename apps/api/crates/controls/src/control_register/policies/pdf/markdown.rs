@@ -6,6 +6,7 @@
 //! The text reads as the policy screens show it: a single line break stays a line break, and a
 //! numbered section title on a line of its own (`1. Purpose`, `4.2 Access reviews`) is a heading.
 
+use super::super::pictures::{Pictures, Reference};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +76,11 @@ pub(crate) enum Block {
         rows: Vec<Vec<Cell>>,
     },
     Rule,
+    /// A picture kept with the text. Any other image is the text of its description.
+    Picture {
+        depth: u16,
+        picture: Reference,
+    },
 }
 
 #[derive(Default)]
@@ -85,13 +91,19 @@ struct TableBuilder {
 }
 
 #[derive(Default)]
-struct Builder {
+struct Builder<'p> {
+    pictures: Option<&'p Pictures>,
+    /// How many images the text being read is the description of, when the outermost is a picture
+    /// kept with the text.
+    in_picture: usize,
     blocks: Vec<Block>,
     spans: Vec<Span>,
     bold: u32,
     italic: u32,
     /// Each open link's address and where its text starts in `spans`.
     links: Vec<(String, usize)>,
+    /// Whether a link leaves its text only.
+    omits_addresses: bool,
     /// Each open list: the next number of a numbered list, or none for bullets.
     lists: Vec<Option<u64>>,
     /// The open item's bullet or number, until its first paragraph takes it.
@@ -243,7 +255,22 @@ fn with_numbered_titles(markdown: &str) -> String {
 }
 
 pub(crate) fn blocks(markdown: &str) -> Vec<Block> {
-    let mut builder = Builder::default();
+    read(markdown, Builder::default())
+}
+
+/// The blocks of `markdown` with those of its pictures that `pictures` holds. Without
+/// `link_addresses` each link is its text alone, as the policy screens show it: for readers outside
+/// the workspace, who should not learn where an internal link leads.
+pub(super) fn blocks_with(markdown: &str, pictures: &Pictures, link_addresses: bool) -> Vec<Block> {
+    let builder = Builder {
+        pictures: Some(pictures),
+        omits_addresses: !link_addresses,
+        ..Builder::default()
+    };
+    read(markdown, builder)
+}
+
+fn read(markdown: &str, mut builder: Builder<'_>) -> Vec<Block> {
     let markdown = with_numbered_titles(markdown);
     for event in Parser::new_ext(&markdown, Options::ENABLE_TABLES) {
         builder.event(event);
@@ -252,7 +279,7 @@ pub(crate) fn blocks(markdown: &str) -> Vec<Block> {
     builder.blocks
 }
 
-impl Builder {
+impl Builder<'_> {
     fn depth(&self) -> u16 {
         u16::try_from(self.lists.len())
             .unwrap_or(u16::MAX)
@@ -291,7 +318,25 @@ impl Builder {
         });
     }
 
+    /// The picture kept with the text that an image shows here. A heading and a table cell hold text
+    /// only.
+    fn picture(&self, address: &str) -> Option<Reference> {
+        let pictures = self.pictures?;
+        if self.table.is_some() || self.heading.is_some() {
+            return None;
+        }
+        Reference::parse(address).filter(|picture| pictures.contains(&picture.digest))
+    }
+
     fn event(&mut self, event: Event<'_>) {
+        if self.in_picture > 0 {
+            match event {
+                Event::Start(Tag::Image { .. }) => self.in_picture += 1,
+                Event::End(TagEnd::Image) => self.in_picture -= 1,
+                _ => {}
+            }
+            return;
+        }
         match event {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
@@ -356,7 +401,19 @@ impl Builder {
             Tag::Emphasis => self.italic = self.italic.saturating_add(1),
             Tag::Strong => self.bold = self.bold.saturating_add(1),
             Tag::Link { dest_url, .. } => self.links.push((dest_url.to_string(), self.spans_len())),
-            Tag::Image { .. } => self.links.push((String::new(), self.spans_len())),
+            Tag::Image { dest_url, .. } => {
+                let Some(picture) = self.picture(&dest_url) else {
+                    self.links.push((String::new(), self.spans_len()));
+                    return;
+                };
+                // The text before it is a paragraph; a list item that starts with it keeps its marker.
+                self.flush();
+                self.in_picture = 1;
+                self.blocks.push(Block::Picture {
+                    depth: self.depth(),
+                    picture,
+                });
+            }
             _ => {}
         }
     }
@@ -418,7 +475,11 @@ impl Builder {
                 if let Some((address, start)) = self.links.pop() {
                     let text = self.text_since(start);
                     let shown = address.strip_prefix("mailto:").unwrap_or(&address);
-                    if !address.is_empty() && !address.starts_with('#') && text.trim() != shown {
+                    if !self.omits_addresses
+                        && !address.is_empty()
+                        && !address.starts_with('#')
+                        && text.trim() != shown
+                    {
                         self.text(&format!(" ({address})"));
                     }
                 }

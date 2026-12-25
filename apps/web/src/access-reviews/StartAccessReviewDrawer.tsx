@@ -212,7 +212,7 @@ export default function StartAccessReviewDrawer({
           setProviders(selected);
           setFailed(unavailable);
           void inventory.refetch();
-          setError(t("failedSystems", { systems: unavailable.map(systemLabel).join(", ") }));
+          setError(t(code === "access_review_no_accounts" ? "nobodyToReview" : "failedSystems", { systems: unavailable.map(systemLabel).join(", ") }));
         } else if (code === "collection_paused") {
           setError(t("paused"));
         } else if (code === "access_review_reviewer_not_eligible") {

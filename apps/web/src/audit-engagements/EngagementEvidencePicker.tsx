@@ -302,7 +302,8 @@ function candidateKindLabel(detail: EvidenceCandidateDetail): string {
   }
 }
 
-function candidateReference(detail: EvidenceCandidateDetail): string | undefined {
+/** `policyRevisions` are the revisions the engagement takes: those in force in its period. */
+function candidateReference(detail: EvidenceCandidateDetail, policyRevisions?: readonly number[] | null): string | undefined {
   switch (detail.kind) {
     case "check":
       return checkSubjectText(detail) || undefined;
@@ -326,7 +327,9 @@ function candidateReference(detail: EvidenceCandidateDetail): string | undefined
     case "prowler_evidence":
       return `${detail.controlTitle} · ${detail.prowlerCheckId}`;
     case "policy":
-      return translate("versionLatestPublishedRevision", { latestPublishedRevision: detail.latestPublishedRevision });
+      return (policyRevisions?.length ? policyRevisions : [detail.latestPublishedRevision])
+        .map((revision) => translate("versionLatestPublishedRevision", { latestPublishedRevision: revision }))
+        .join(" · ");
     case "risk":
     case "internal_audit":
     case "management_review":
@@ -939,7 +942,7 @@ export function EngagementEvidencePicker({
       key: rowKey,
       title: detail.kind === "check" ? testTitle(item.title) : item.title,
       kind: candidateKindLabel(detail),
-      reference: candidateReference(detail),
+      reference: candidateReference(detail, preview.periodValid ? previewAnswer?.policyRevisions : undefined),
       result: candidateResult(detail),
       date: periodRecord && preview.periodValid
         ? refusedAnswer
@@ -1625,11 +1628,6 @@ export function EngagementEvidencePicker({
         </Text>
       </TightStack>
 
-      <GovernancePicker access={access} disabled={submitting || atLimit} selected={bundle.registers}
-        held={held?.registerIds} onAuthFailure={onAuthFailure}
-        onSelect={({ id, title, revision, kind }) => onChangeBundle(prev => ({
-          ...prev, registers: [...prev.registers, { id, title, revision, kind }],
-        }))} />
       {!candidates.scopeFailed && preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
       <RecordPicker
@@ -1747,6 +1745,12 @@ export function EngagementEvidencePicker({
       )}
 
       {policyVersionsSlot}
+
+      <GovernancePicker access={access} disabled={submitting || atLimit} selected={bundle.registers}
+        held={held?.registerIds} onAuthFailure={onAuthFailure}
+        onSelect={({ id, title, revision, kind }) => onChangeBundle(prev => ({
+          ...prev, registers: [...prev.registers, { id, title, revision, kind }],
+        }))} />
 
       <FormDrawerFooterContent>
         <SelectionTray

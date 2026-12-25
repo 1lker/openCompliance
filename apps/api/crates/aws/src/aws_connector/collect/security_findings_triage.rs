@@ -44,7 +44,10 @@ const GUARDDUTY_LIST_FINDINGS_CALL: &str = "GuardDuty ListFindings";
 const GUARDDUTY_GET_FINDINGS_CALL: &str = "GuardDuty GetFindings";
 const SECURITYHUB_HUB_CALL: &str = "Security Hub DescribeHub";
 const SECURITYHUB_FINDINGS_CALL: &str = "Security Hub GetFindings";
+const SECURITYHUB_PRODUCTS_CALL: &str = "Security Hub DescribeProducts";
 
+/// The Security Hub name of GuardDuty, whose findings this test also reads from GuardDuty itself.
+const GUARDDUTY_PRODUCT_NAME: &str = "GuardDuty";
 const SECURITY_HUB_PRODUCT_NAME: &str = "Security Hub";
 const SECURITY_HUB_CSPM_PRODUCT_NAME: &str = "Security Hub CSPM";
 
@@ -65,7 +68,19 @@ struct RegionTriageRead {
 pub(crate) struct SecurityFindingsTriageRead {
     skipped_unset_min_severity: bool,
     queried_securityhub_products: Vec<String>,
+    products: ProductNames,
     regions: Vec<RegionTriageRead>,
+}
+
+/// What the run learned about the configured product names that matched no finding to triage.
+#[derive(Clone, Debug, Default)]
+struct ProductNames {
+    /// Names that no selected Region knows.
+    unknown: Vec<String>,
+    /// Whether they are unknown because Security Hub is off in every selected Region.
+    security_hub_off: bool,
+    /// Names that could not be checked in every Region, with the first call that failed.
+    unchecked: Option<(Vec<String>, String)>,
 }
 
 fn triage_sla_param_for(severity: ThreatSeverity) -> &'static Parameter {
@@ -148,6 +163,7 @@ pub(crate) async fn read_security_findings_triage<S: Source>(
         return SecurityFindingsTriageRead {
             skipped_unset_min_severity: true,
             queried_securityhub_products,
+            products: ProductNames::default(),
             regions: Vec::new(),
         };
     }
@@ -305,10 +321,119 @@ pub(crate) async fn read_security_findings_triage<S: Source>(
         });
     }
 
+    let products = check_product_names(
+        source,
+        &queried_securityhub_products,
+        &mut region_reads,
+        deadline,
+    )
+    .await;
+
     SecurityFindingsTriageRead {
         skipped_unset_min_severity: false,
         queried_securityhub_products,
+        products,
         regions: region_reads,
+    }
+}
+
+/// Asks Security Hub about every configured product name that no finding to triage carries: whether
+/// a Region offers a product of that name or ever stored a finding of it. A name that exists has
+/// nothing to triage; a misspelled one must not read that way. When it cannot be found out for one
+/// name, every Region with Security Hub gets a gap. With Security Hub off in every Region no name
+/// is known, except GuardDuty, whose findings are read from GuardDuty.
+async fn check_product_names<S: Source>(
+    source: &S,
+    queried: &[String],
+    regions: &mut [RegionTriageRead],
+    deadline: Instant,
+) -> ProductNames {
+    let hubs: Vec<String> = regions
+        .iter()
+        .filter(|read| read.security_hub_active)
+        .map(|read| read.region.clone())
+        .collect();
+    let mut open: BTreeSet<&str> = queried
+        .iter()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+        .collect();
+    for finding in regions.iter().flat_map(|read| &read.security_hub_findings) {
+        if let Some(name) = finding.product_name.as_deref() {
+            open.remove(name.trim());
+        }
+    }
+    if hubs.is_empty() {
+        open.remove(GUARDDUTY_PRODUCT_NAME);
+        // A Region whose hub could not be read has its gap already.
+        let every_hub_off = !regions.is_empty()
+            && regions
+                .iter()
+                .flat_map(|read| &read.gaps)
+                .all(|gap| gap.call != SECURITYHUB_HUB_CALL);
+        if every_hub_off && !open.is_empty() {
+            return ProductNames {
+                unknown: open.into_iter().map(str::to_owned).collect(),
+                security_hub_off: true,
+                unchecked: None,
+            };
+        }
+        return ProductNames::default();
+    }
+    if open.is_empty() {
+        return ProductNames::default();
+    }
+
+    let mut error: Option<(&str, CallError)> = None;
+    for region in &hubs {
+        if open.is_empty() {
+            break;
+        }
+        match by(
+            deadline,
+            all_pages(|token| source.security_hub_product_names(region, token)),
+        )
+        .await
+        {
+            Ok(known) => open.retain(|name| known.iter().all(|product| product != name)),
+            Err(failed) => {
+                error.get_or_insert((SECURITYHUB_PRODUCTS_CALL, failed));
+            }
+        }
+    }
+    // The product list leaves out custom products, which only their findings show.
+    for region in &hubs {
+        for name in open.clone() {
+            match by(deadline, source.security_hub_has_findings_of(region, name)).await {
+                Ok(true) => {
+                    open.remove(name);
+                }
+                Ok(false) => {}
+                Err(failed) => {
+                    error.get_or_insert((SECURITYHUB_FINDINGS_CALL, failed));
+                }
+            }
+        }
+    }
+
+    let left: Vec<String> = open.iter().map(|name| (*name).to_owned()).collect();
+    match error {
+        _ if left.is_empty() => ProductNames::default(),
+        None => ProductNames {
+            unknown: left,
+            security_hub_off: false,
+            unchecked: None,
+        },
+        Some((call, failed)) => {
+            for read in regions.iter_mut().filter(|read| read.security_hub_active) {
+                read.gaps.push(Gap::call(call, failed));
+            }
+            ProductNames {
+                unknown: Vec::new(),
+                security_hub_off: false,
+                unchecked: Some((left, format!("{call} {}", failed.describe()))),
+            }
+        }
     }
 }
 
@@ -392,6 +517,7 @@ pub(crate) fn evaluate_security_findings_triage(
     let mut inputs = SecurityFindingsTriageInputs {
         queried_min_severity: Some(min_severity),
         queried_securityhub_products: read.queried_securityhub_products.clone(),
+        unknown_securityhub_products: read.products.unknown.clone(),
         region_count: read.regions.len(),
         regions_with_gaps: 0,
         regions_without_detector_or_hub: 0,
@@ -772,10 +898,49 @@ pub(crate) fn evaluate_security_findings_triage(
         "GuardDuty ListFindings/GetFindings and Security Hub GetFindings",
         verdicts,
     );
-    if inputs.regions_without_detector_or_hub > 0 || !missing_sla_params.is_empty() {
+    if inputs.regions_without_detector_or_hub > 0
+        || !missing_sla_params.is_empty()
+        || !inputs.unknown_securityhub_products.is_empty()
+    {
         eval.failing_resources = None;
     }
     eval.outcome = security_findings_triage_outcome(&inputs, settings, finished_at);
+
+    if !read.products.unknown.is_empty() {
+        let names = read.products.unknown.join(", ");
+        let (detail, source) = if read.products.security_hub_off {
+            (
+                format!(
+                    "Security Hub is off in every selected Region, so no finding of {names} was read. Turn Security Hub on, or take the name out of this setting."
+                ),
+                SECURITYHUB_HUB_CALL,
+            )
+        } else {
+            (
+                format!(
+                    "Security Hub knows no product named {names} in the selected Regions and holds no finding of it. Compare the name with ProductName in Security Hub; capital letters count."
+                ),
+                "Security Hub DescribeProducts and GetFindings",
+            )
+        };
+        eval.facts.push(fact(
+            "unknown-security-hub-products",
+            SECURITYHUB_THREAT_PRODUCTS.label,
+            detail,
+            source,
+        ));
+    }
+    if let Some((names, reason)) = &read.products.unchecked {
+        eval.facts.push(fact(
+            "unchecked-security-hub-products",
+            SECURITYHUB_THREAT_PRODUCTS.label,
+            format!(
+                "No finding to triage names {}, and whether Security Hub knows the name could not be checked: {reason}.",
+                names.join(", ")
+            ),
+            "Security Hub DescribeProducts and GetFindings",
+        ));
+    }
 
     if !missing_sla_params.is_empty() {
         for param in &missing_sla_params {

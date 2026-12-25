@@ -10,6 +10,8 @@
 //! 6. Open remediation tasks referencing a failing connector check (`OpenRemediation`)
 //! 7. SOC 2 documents a stored version is the signed copy of (`Soc2SignedCopy`)
 
+use std::collections::HashMap;
+
 use axum::{
     Json,
     extract::{Path, State},
@@ -25,8 +27,10 @@ use super::types::{
     parse_people_record_id,
 };
 use crate::{
-    ApiError, AppError, AppState, access,
+    ApiError, AppError, AppState,
+    access::{self, Member},
     errors::{database_unavailable, invalid, not_found},
+    evidence_documents::readable_sql,
     validation::parse_positive_id,
 };
 
@@ -52,6 +56,42 @@ struct LegalHoldBlockerRow {
     id: String,
     title: String,
     reason: String,
+}
+
+/// The current titles of the documents behind `uploaded_documents` record IDs, by record ID, read
+/// from the register at the time of asking. Leaves out a document the member may not open
+/// (the rule of `document_access::is_nameable`) and a deleted version: its title could hold a person's name.
+pub async fn document_titles(
+    connection: &mut PgConnection,
+    member: &Member,
+    record_ids: impl IntoIterator<Item = &str>,
+) -> Result<HashMap<String, String>, sqlx::Error> {
+    if !member.reads_uploaded_documents() {
+        return Ok(HashMap::new());
+    }
+    let (documents, versions): (Vec<i64>, Vec<i32>) = record_ids
+        .into_iter()
+        .filter_map(parse_document_version_record_id)
+        .unzip();
+    if documents.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT v.document_id::text || ':v' || v.version::text, d.title
+         FROM unnest($2::bigint[], $3::integer[]) AS wanted(document_id, version)
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version)
+            = ($1, wanted.document_id, wanted.version)
+         JOIN evidence_documents d ON (d.workspace_id, d.id) = (v.workspace_id, v.document_id)
+         WHERE v.tombstoned_at IS NULL AND {}",
+        readable_sql(member, "d.workspace_id", "d.id")
+    )))
+    .bind(&member.workspace_id)
+    .bind(documents)
+    .bind(versions)
+    .fetch_all(connection)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// Evaluates every active holder currently preventing deletion of `(evidence_class, record_id)`

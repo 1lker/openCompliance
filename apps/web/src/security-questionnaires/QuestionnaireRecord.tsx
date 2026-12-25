@@ -36,6 +36,7 @@ import { opensWith } from "./choice";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
+import { QuestionnaireOutcome } from "./QuestionnaireOutcome";
 import { replyDraft } from "./reply";
 import { questionnairesHref } from "./route";
 import {
@@ -79,7 +80,7 @@ function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boole
  * DESIGN.md pattern 1 (record detail) with pattern 11 (confirm): one questionnaire with the facts the person
  * answering needs (who sent it, when it is due, progress), its questions as list rows under To review, Unanswered
  * and Approved tabs, a row click to answer, Suggest answers (and Draft with AI, when drafting is on) over the unanswered questions, Download answered file (the customer's own file with the approved answers in it, the primary action once complete)
- * and Export CSV as header actions, and Complete as the one
+ * and Download CSV as header actions, and Complete as the one
  * primary action once every answer is approved.
  */
 export default function QuestionnaireRecord({
@@ -193,7 +194,7 @@ export default function QuestionnaireRecord({
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs(t("questionnaires.questionnaire"))} />
-          <PageSkeleton kind="record" label={t("questionnaires.loading")} />
+          <PageSkeleton kind="record" label={t("questionnaires.loading")} hasOutcome />
         </ContentStack>
       </Page>
     );
@@ -534,6 +535,7 @@ export default function QuestionnaireRecord({
       )}
     >
       <ContentStack>
+        <QuestionnaireOutcome questionnaire={questionnaire} toReview={counts.to_review} unanswered={counts.unanswered} />
         <ViewTabs
           label={t("questionnaires.questions")}
           tabs={[

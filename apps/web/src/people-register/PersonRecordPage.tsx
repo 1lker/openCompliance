@@ -1,6 +1,7 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,11 +17,12 @@ import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { inlineCount, translate } from "../i18n/people";
-import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSummary, TightStack } from "../ui/layout";
 import { formatDate } from "../ui/format";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
-import { LateFact } from "../ui/layout/RowFacts";
+import { FactLines, LateFact } from "../ui/layout/RowFacts";
+import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
@@ -36,7 +38,7 @@ import { PeopleStatus } from "./PeopleStatus";
 import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
 import { roleLabels, sourceLabels } from "./personLabels";
 import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
-import { awaitsRemoval, isRemovedButListed, isOpenAccount, knownAccounts, personSentence } from "./personSentence";
+import { awaitsRemoval, isRemovedButListed, isOpenAccount, knownAccounts, personSentence, type KnownAccount } from "./personSentence";
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
@@ -88,12 +90,12 @@ function heldRole({ source, role, groups }: PersonAccount): ReactNode {
 /** What the system says now that the reader should notice: how the access ended, or that it is open although the person left. */
 function listedState(account: SystemAccount): { label: string; endedAt: string | null } | null {
   if (account.state === "open") return account.person?.leftOn ? { label: translate("accountList.stateOpen"), endedAt: null } : null;
-  return { label: translate(account.state === "blocked" ? "accountList.blocked" : "accountList.closed"), endedAt: account.endedAt };
+  return { label: translate(`accountList.${account.state}`), endedAt: account.endedAt };
 }
 
 /** The account in the Accounts tab, which holds everything its system states about it. */
 function listedHref({ id, provider, account, state }: SystemAccount): string {
-  return peopleHref({ tab: "accounts", show: state === "open" ? "open" : "ended", system: provider, q: account, peek: id });
+  return peopleHref({ tab: "accounts", show: state === "open" || state === "unlisted" ? "open" : "ended", system: provider, q: account, peek: id });
 }
 
 /** The login and the role the access review recorded, where its system states others now. */
@@ -108,53 +110,114 @@ function reviewedOtherwise(listed: SystemAccount, reviewed: PersonAccount): Reac
   return value && <bdi>{translate("personRecord.inReview", { value })}</bdi>;
 }
 
-function ListedAccountRow({ listed, reviewed }: { listed: SystemAccount; reviewed?: PersonAccount }) {
-  const { t } = useTranslation("people");
+/** What a row says of one account, whether its connected system lists it or only an access review does. */
+type AccountFacts = {
+  system: ReactNode;
+  login: ReactNode;
+  high: ReactNode;
+  roles: ReactNode;
+  /** With its name for a line of facts, and without it under the column that names it. */
+  mfa: { named: ReactNode; short: ReactNode };
+  /** What the newest access review adds. */
+  review: ReactNode[];
+  status: ReactNode;
+};
+
+/** What a row says while nothing states whether the account uses MFA; an access review does not record it. */
+const unknownMfa = () => ({ named: translate("accountList.mfaUnknown"), short: translate("accountList.unknown") });
+
+function listedFacts(listed: SystemAccount, reviewed?: PersonAccount): AccountFacts {
   const state = listedState(listed);
   const isStillListed = isRemovedButListed({ key: listed.id, listed, reviewed });
   const ended = state?.endedAt ? <DateText value={state.endedAt} /> : undefined;
-  return (
-    <ListRow
-      title={<bdi>{systemName(listed.provider)}</bdi>}
-      href={listedHref(listed)}
-      wrapMeta
-      meta={<InlineFacts items={[
-        <bdi key="account">{listed.account}</bdi>,
-        // The review's decision takes the mark's place, so the system's own word stands here.
-        reviewed && state && (listed.state === "open" ? <LateFact>{state.label}</LateFact> : <>{state.label} {ended}</>),
-        listed.reach === "high" && t("accountList.highAccess"),
-        listed.roles.length > 0 ? <bdi key="roles">{listed.roles.join(", ")}</bdi> : t("personRecord.roleUnknown"),
-        listed.mfa === null ? t("accountList.mfaUnknown") : listed.mfa ? t("accountList.mfaEnabled") : <LateFact>{t("accountList.noMfa")}</LateFact>,
-        reviewed && reviewedOtherwise(listed, reviewed),
-        isStillListed && reviewed?.removedOn && (
-          <LateFact>{t("personRecord.removalStillListed", { removed: formatDate(reviewed.removedOn), read: formatDate(listed.lastListedAt) })}</LateFact>
-        ),
-        reviewed && (
-          <Link href={accessReviewsHref({ reviewId: reviewed.reviewId })} type="supporting" color="inherit">
-            {t("personRecord.reviewedAsOf")} <DateText value={reviewed.asOf} />
-          </Link>
-        ),
-      ]} />}
-      status={reviewed ? <AccountStatus account={reviewed} />
-        : state && <StatusMark form={listed.state === "open" ? "attention" : "plain"} label={state.label} detail={ended} />}
-    />
-  );
+  const mfa = listed.mfa === null
+    ? unknownMfa()
+    : listed.mfa
+      ? { named: translate("accountList.mfaEnabled"), short: translate("accountList.mfaOn") }
+      : { named: <LateFact>{translate("accountList.noMfa")}</LateFact>, short: <LateFact>{translate("accountList.mfaOff")}</LateFact> };
+  return {
+    system: <Link href={listedHref(listed)}><Mark kind="connector" id={listed.provider} lazy>{systemName(listed.provider)}</Mark></Link>,
+    login: <bdi>{listed.account}</bdi>,
+    high: listed.reach === "high" && translate("accountList.highAccess"),
+    roles: listed.roles.length > 0 ? <bdi>{listed.roles.join(", ")}</bdi> : translate("personRecord.roleUnknown"),
+    mfa,
+    review: [
+      reviewed && reviewedOtherwise(listed, reviewed),
+      isStillListed && reviewed?.removedOn && (
+        <LateFact>
+          {translate("personRecord.removalStillListed", { removed: formatDate(reviewed.removedOn), read: formatDate(listed.lastListedAt) })}
+        </LateFact>
+      ),
+      reviewed && (
+        <Link href={accessReviewsHref({ reviewId: reviewed.reviewId })} type="supporting" color="inherit">
+          {translate("personRecord.reviewedAsOf")} <DateText value={reviewed.asOf} />
+        </Link>
+      ),
+    ].filter(Boolean),
+    // What the system says now, then what the review decided.
+    status: (state || reviewed) && (
+      <TightStack>
+        {state && <StatusMark form={listed.state === "open" || (listed.state === "unlisted" && listed.person?.leftOn) ? "attention" : "plain"} label={state.label} detail={ended} />}
+        {reviewed && <AccountStatus account={reviewed} />}
+      </TightStack>
+    ),
+  };
 }
 
-function ReviewedAccountRow({ account }: { account: PersonAccount }) {
+function reviewedFacts(account: PersonAccount): AccountFacts {
+  const system = accountSystem(account);
+  return {
+    system: (
+      <Link href={accessReviewsHref({ reviewId: account.reviewId })}>
+        {account.provider ? <Mark kind="connector" id={account.provider} lazy>{system}</Mark> : <bdi>{system}</bdi>}
+      </Link>
+    ),
+    // A workspace member's account is their member ID, which no screen shows.
+    login: account.source !== "workspace_members" && <bdi>{account.account}</bdi>,
+    high: null,
+    roles: heldRole(account) ?? translate("personRecord.roleUnknown"),
+    mfa: unknownMfa(),
+    review: [<>{translate("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>],
+    status: <AccountStatus account={account} />,
+  };
+}
+
+type AccountRow = { key: string; facts: AccountFacts };
+
+/** The accounts as columns: the system, the login with what the review adds, how far it reaches, and where it stands. */
+function AccountTable({ accounts }: { accounts: readonly KnownAccount[] }) {
   const { t } = useTranslation("people");
+  const rows: AccountRow[] = accounts.flatMap(({ key, listed, reviewed }) => {
+    const facts = listed ? listedFacts(listed, reviewed) : reviewed && reviewedFacts(reviewed);
+    return facts ? [{ key, facts }] : [];
+  });
+  const columns: TableColumn<AccountRow>[] = [
+    { key: "system", header: t("accountList.system"), width: proportional(3.4, { minWidth: 0 }), renderCell: ({ facts }) => facts.system },
+    {
+      key: "login", header: t("accountList.account"), width: proportional(4, { minWidth: 0 }),
+      renderCell: ({ facts }) => <FactLines lines={[facts.login, facts.review.length > 0 && <InlineFacts items={facts.review} />]} />,
+    },
+    { key: "role", header: t("accountList.role"), width: proportional(3, { minWidth: 0 }), renderCell: ({ facts }) => <FactLines lines={[facts.high, facts.roles]} /> },
+    { key: "mfa", header: t("accountList.mfa"), width: proportional(2, { minWidth: 0 }), renderCell: ({ facts }) => facts.mfa.short },
+    // Most people have no account that waits for anything, and an empty column would say nothing.
+    ...(rows.some(({ facts }) => facts.status)
+      ? [{ key: "status", header: t("accountList.state"), width: proportional(2.6, { minWidth: 0 }), renderCell: ({ facts }: AccountRow) => facts.status }] : []),
+  ];
   return (
-    <ListRow
-      title={<bdi>{accountSystem(account)}</bdi>}
-      href={accessReviewsHref({ reviewId: account.reviewId })}
-      wrapMeta
-      meta={<InlineFacts items={[
-        // A workspace member's account is their member ID, which no screen shows.
-        account.source !== "workspace_members" && <bdi>{account.account}</bdi>,
-        heldRole(account) ?? t("personRecord.roleUnknown"),
-        <>{t("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>,
-      ]} />}
-      status={<AccountStatus account={account} />}
+    <RegisterTable
+      aria-label={t("personRecord.accounts")}
+      data={rows}
+      idKey="key"
+      columns={columns}
+      narrowColumns={[{
+        key: "account",
+        header: t("accountList.account"),
+        width: proportional(1),
+        renderCell: ({ facts }) => (
+          <RowSummary wrapFacts title={facts.system} status={facts.status}
+            meta={<InlineFacts items={[facts.login, facts.high, facts.roles, facts.mfa.named, ...facts.review]} />} />
+        ),
+      }]}
     />
   );
 }
@@ -174,11 +237,7 @@ function Accounts({ record }: { record: PersonRecord }) {
     <ContentStack>
       <SourceNotices sources={systemSources} />
       {known.length > 0 ? (
-        <Rows aria-label={t("personRecord.accounts")}>
-          {known.map(({ key, listed, reviewed }) => listed
-            ? <ListedAccountRow key={key} listed={listed} reviewed={reviewed} />
-            : reviewed && <ReviewedAccountRow key={key} account={reviewed} />)}
-        </Rows>
+        <AccountTable accounts={known} />
       ) : (
         <Text color="secondary">
           {t(isRead ? "personRecord.accountsNone" : reviewedSystems === 0 ? "personRecord.noReviews" : "personRecord.noAccounts")}

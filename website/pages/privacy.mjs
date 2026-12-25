@@ -11,7 +11,7 @@ const vercelStats = () =>
 function body() {
   if (!analyticsEnabled()) {
     return markup`<p>This website sets no cookies and runs no tracking. It is a set of static pages.</p>
-<p>The hosting provider, Vercel, processes the technical data any web server needs to deliver a page, such as your IP address and browser, and keeps short-lived logs for security and operations. See <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>.</p>
+<p>The hosting provider, Vercel, processes the technical data any web server needs to deliver a page, such as your IP address and browser, and keeps short-lived logs for security and operations. See <a href="https://vercel.com/legal/privacy-notice">Vercel's privacy policy</a>.</p>
 ${vercelStats()}
 <p>Links to GitHub take you to GitHub's own site and privacy terms.</p>
 <p>The Open Compliance software itself is self-hosted: when you install it, your data stays on your own server and is never sent to us.</p>`;
@@ -23,11 +23,11 @@ ${vercelStats()}
 <p>This website is run by ${name}. Contact: <a href="mailto:${email}">${email}</a>.</p>
 
 <h2>What we collect without your consent</h2>
-<p>No cookies and nothing that identifies you. The hosting provider, Vercel, processes technical data such as your IP address and browser to deliver the pages and keeps short-lived logs for security and operations (legal basis: our legitimate interest in running a secure website). See <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>.</p>
+<p>No cookies and nothing that identifies you. The hosting provider, Vercel, processes technical data such as your IP address and browser to deliver the pages and keeps short-lived logs for security and operations (legal basis: our legitimate interest in running a secure website). See <a href="https://vercel.com/legal/privacy-notice">Vercel's privacy policy</a>.</p>
 ${vercelStats()}
 
 <h2>Analytics, only with your consent</h2>
-<p>If you click Accept in the cookie banner, we load analytics to count visits and see which pages help people. If you click Decline, or do nothing, no analytics script is loaded and no analytics cookie is set. Legal basis: your consent (GDPR Article 6(1)(a); KVKK Article 5(1)). You can change your choice at any time with <button type="button" class="link-button" data-consent-open>Cookie settings</button>.</p>
+<p>If you click Accept in the cookie banner, we load the analytics listed below to count visits and see which pages help people. If you click Decline, or do nothing, none of them is loaded and no analytics cookie is set. Legal basis: your consent (GDPR Article 6(1)(a); KVKK Article 5(1)). You can change your choice at any time with <button type="button" class="link-button" data-consent-open>Cookie settings</button>.</p>
 <ul>
 ${ga && markup`<li><strong>Google Analytics 4</strong> (Google Ireland Limited / Google LLC): pages viewed, referrer, approximate location, device and browser. Cookies: <code>_ga</code>, <code>_ga_*</code>, kept for up to 2 years. Advertising features and ad personalisation are turned off. Data may be transferred to the United States under the EU-US Data Privacy Framework. <a href="https://policies.google.com/privacy">Google's privacy policy</a>.</li>`}
 ${ph && markup`<li><strong>PostHog</strong> (PostHog Inc., EU Cloud hosted in Frankfurt): pages viewed, referrer, device and browser. Storage: a <code>ph_*</code> cookie and local storage entry, kept for up to 1 year. Session recording is turned off. <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.</li>`}
@@ -44,17 +44,17 @@ ${ph && markup`<li><strong>PostHog</strong> (PostHog Inc., EU Cloud hosted in Fr
 export default {
   path: "/privacy",
   title: "Privacy notice | Open Compliance",
-  description: "How the Open Compliance website handles your data: no analytics without consent, and the self-hosted software never sends your data to us.",
+  description: "How the Open Compliance website handles your data: no analytics cookies without your consent, and the self-hosted software never sends your data to us.",
   body: markup`
 <section class="page-head">
   <div class="wrap">
     <h1>Privacy notice</h1>
-    <p class="lead">Short version: no tracking without your consent, and the software never sends your data to us.</p>
+    <p class="lead">Short version: no analytics cookies without your consent, and the software never sends your data to us.</p>
   </div>
 </section>
 <section class="wrap prose os-body">
 ${body()}
-<p class="source-note">Last updated 14 December 2026.</p>
+<p class="source-note">Last updated 25 December 2026.</p>
 </section>
 `,
 };

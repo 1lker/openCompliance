@@ -14,7 +14,7 @@
     "save": "Controleer op GitHub de alleen-lezen rechten en kies Create GitHub App. Terug hier kies je „Opslaan in de verbinding”.",
     "install": "Kies „App installeren”. Selecteer op GitHub je organisatie of persoonlijke account, kies Only select repositories, selecteer onder Select repositories de repository’s binnen het toepassingsgebied en kies Install.",
     "connect": "GitHub brengt je hier terug. Eén installatie wordt automatisch verbonden. Kies „App is geïnstalleerd, verbinden” als daarom wordt gevraagd. Zijn er meerdere installaties, kies dan „{{button}}” en vul de installatie-ID voor deze werkruimte in.",
-    "enterprise": "GitHub Enterprise met een eigen adres: maak de App daar met de hand, zoals de handleiding beschrijft. Kies daarna „{{button}}” en vul de App-ID, installatie-ID, privésleutel en het GitHub-adres in."
+    "enterprise": "GitHub Enterprise met een eigen adres: maak de App daar met de hand, zoals de handleiding beschrijft. Kies daarna „{{button}}” en vul de App-ID, installatie-ID en privésleutel in, en onder GitHub Enterprise het GitHub-adres."
   },
   "gitlab": {
     "plan": "Voor groeps- en projecttokens op GitLab.com is Premium of Ultimate nodig. In een proefperiode kun je één projecttoken en geen groepstoken maken. Gebruik bij GitLab.com Free een aparte gebruiker: avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free heeft geen goedkeuringsregels en -instellingen voor projecten.",
@@ -116,7 +116,7 @@
     "create": "Maak een ClusterRole die alleen list toestaat op namespaces, pods, NetworkPolicies en ClusterRoleBindings.",
     "permissions": "Ken deze in alle namespaces toe met een ClusterRoleBinding. De connector leest verder niets, dus toegang tot Secrets, ConfigMaps of logs is niet nodig.",
     "slug": "Neem uit de vertrouwde clustervermelding in de kubeconfig het HTTPS-serveradres en het PEM-CA-certificaat. Decodeer certificate-authority-data uit base64 als het is ingesloten.",
-    "connect": "Voer voor het account kubectl -n NAMESPACE create token NAME uit. Kies „Verbinding maken met Kubernetes” en voer de server, CA en het token in. Vervang het token voordat het verloopt."
+    "connect": "Voer voor het account kubectl -n NAMESPACE create token NAME --duration=720h uit. Kies „Verbinding maken met Kubernetes” en voer de server, CA en het token in. Het cluster kan het token een kortere geldigheid geven. Vervang het token voordat het verloopt."
   },
   "sentry": {
     "role": "Je hebt de rol Manager of Owner in de Sentry-organisatie nodig om een interne integratie te maken.",

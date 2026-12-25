@@ -102,6 +102,7 @@ pub(crate) fn valid_clerk_id(value: &str, prefix: &str) -> bool {
 }
 
 /// Read-only HTTP client for one Clerk origin.
+#[derive(Clone)]
 pub struct Clerk {
     client: Client,
     origin: Url,

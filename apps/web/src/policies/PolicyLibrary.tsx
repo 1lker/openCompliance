@@ -713,8 +713,9 @@ export default function PolicyLibrary({
     />
   ) : undefined;
 
-  const showFilters = records.page !== undefined
-    && (policies.length > 0 || hasAnyFilter || searchBox.draft.trim().length > 0);
+  // A search on its way has no page yet: the box being typed in stays, or it would lose the focus and the next letters.
+  const showFilters = hasAnyFilter || searchBox.draft.trim().length > 0 || policies.length > 0
+    || (hasLoadedOnce && !records.page && records.status === "loading");
   const listedCount = sections && wholePolicies ? wholePolicies.length : policies.length;
   const countText = !records.page
     ? undefined
