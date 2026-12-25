@@ -3,7 +3,6 @@
 
 use std::{sync::Arc, time::Duration};
 
-use chrono::Utc;
 use sqlx::PgPool;
 
 use super::{
@@ -51,9 +50,9 @@ pub async fn run(
         }
         let settings =
             test_settings::resolve(&mut connection, config.workspace(), &ROSTER_PARAMETERS).await?;
-        drop(connection);
         // Before the people: an erasure between the two then ends the run.
-        let started_at = Utc::now();
+        let started_at = hr_roster::run_start(&mut connection).await?;
+        drop(connection);
         let mut tx = pool.begin().await?;
         let expected = expected_people(&mut tx, config.workspace()).await?;
         tx.commit().await?;

@@ -1390,6 +1390,15 @@ pub async fn record(
     Ok(())
 }
 
+/// When a run begins, for [`record_unless_erased`]: the earlier of this server's clock and the
+/// database's, whose clock dates an erasure. Read before the HR system is.
+pub async fn run_start(connection: &mut PgConnection) -> Result<DateTime<Utc>, sqlx::Error> {
+    let database: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+        .fetch_one(connection)
+        .await?;
+    Ok(database.min(Utc::now()))
+}
+
 /// [`record`] for a run that began reading the HR system at `started_at`. False when the
 /// workspace's roster of `provider` was erased since: the run would bring the erased people back,
 /// so the caller must roll back everything the run wrote, its receipt included.
