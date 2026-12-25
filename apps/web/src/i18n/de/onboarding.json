@@ -95,6 +95,27 @@
     "hrSystems": "Personalwesen",
     "deviceManagement": "Geräte"
   },
+  "start": {
+    "title": "Mit fertigen Entwürfen beginnen",
+    "lede": "Anhand Ihrer Antworten vorausgewählt. Sie können alles jetzt oder später ändern.",
+    "controls": "Maßnahmen",
+    "controlsDetail": "Was Ihre Regelwerke verlangen. Zunächst sind Sie verantwortlich.",
+    "policies": "Richtlinien",
+    "policiesDetail": "Entwürfe mit Ihren Unternehmensdaten. Nichts wird veröffentlicht.",
+    "risks": "Risiken",
+    "risksDetail": "Häufige Risiken mit Bewertungsvorschlägen, die Sie prüfen.",
+    "vendors": "Anbieter",
+    "vendorsDetail": "Aus den gewählten Tools, als vorgeschlagen hinzugefügt.",
+    "selected": "Ausgewählt: {{selected}} von {{total}}",
+    "choose": "Auswählen",
+    "showAll": "Alle {{total}} anzeigen",
+    "without": "Ohne Entwürfe beginnen",
+    "loading": "Entwürfe werden geladen…",
+    "failed": "Die Entwürfe konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "nothingLeft": "Alle Vorschläge sind bereits in Ihrem Arbeitsbereich vorhanden.",
+    "countryUnknown": "Noch nicht bekannt"
+  },
   "team": {
     "title": "Wer unterstützt Sie bei der Einrichtung?",
     "lede": "Personen, die für Maßnahmen, Richtlinien oder Nachweise verantwortlich sind. Sie können diesen Schritt überspringen und die Personen später einladen.",
@@ -132,7 +153,13 @@
     "policies": "Mit Richtlinienvorlagen beginnen",
     "policiesDetail": "Die von Ihren Regelwerken erwarteten Richtlinien.",
     "policiesAction": "Öffnen",
-    "open": "Arbeitsbereich öffnen"
+    "open": "Arbeitsbereich öffnen",
+    "risks": "Risiken prüfen",
+    "risksDetail": "Die Bewertungen sind Vorschläge. Passen Sie sie an Ihr Unternehmen an.",
+    "ownControls": "Maßnahmen durchsehen",
+    "ownControlsDetail": "Übergeben Sie jede Maßnahme der zuständigen Person.",
+    "drafts": "Richtlinienentwürfe fertigstellen",
+    "draftsDetail": "Ergänzen Sie fehlende Angaben und reichen Sie die Entwürfe zur Genehmigung ein."
   },
   "preview": {
     "caption": "Ihr Arbeitsbereich anhand Ihrer Antworten",
@@ -144,11 +171,12 @@
     "evidence": "Nachweise",
     "connectors": "Konnektoren",
     "people": "Personen",
-    "controlsReady": "Erste Maßnahmen zur Übernahme bereit"
+    "controlsReady": "Erste Maßnahmen zur Übernahme bereit",
+    "program": "Ihr Programm"
   },
   "resume": {
     "title": "Einrichtung abschließen",
-    "body": "Unternehmensdaten, Regelwerke, Tools und Team in wenigen Schritten.",
+    "body": "Unternehmensdaten, Regelwerke, Tools, erste Entwürfe und Team in wenigen Schritten.",
     "start": "Einrichtung starten",
     "continue": "Einrichtung fortsetzen",
     "hide": "Ausblenden"

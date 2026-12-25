@@ -95,6 +95,27 @@
     "hrSystems": "HR",
     "deviceManagement": "Apparaten"
   },
+  "start": {
+    "title": "Begin met kant-en-klare concepten",
+    "lede": "Voor je aangevinkt op basis van je antwoorden. Je kunt alles nu of later wijzigen.",
+    "controls": "Maatregelen",
+    "controlsDetail": "Wat je normenkaders vragen. In het begin ben jij de eigenaar.",
+    "policies": "Beleidsdocumenten",
+    "policiesDetail": "Concepten met je bedrijfsgegevens ingevuld. Er wordt niets gepubliceerd.",
+    "risks": "Risico's",
+    "risksDetail": "Veelvoorkomende risico's met voorgestelde scores om te controleren.",
+    "vendors": "Leveranciers",
+    "vendorsDetail": "Uit de tools die je koos, toegevoegd als voorgesteld.",
+    "selected": "Geselecteerd: {{selected}} van {{total}}",
+    "choose": "Kiezen",
+    "showAll": "Alle {{total}} tonen",
+    "without": "Beginnen zonder concepten",
+    "loading": "Concepten laden…",
+    "failed": "De concepten konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "nothingLeft": "Alles wat we zouden voorstellen staat al in je werkruimte.",
+    "countryUnknown": "Nog niet bekend"
+  },
   "team": {
     "title": "Wie helpt je bij het instellen?",
     "lede": "Eigenaren van maatregelen, beleid of bewijs. Je kunt deze stap overslaan en ze later uitnodigen.",
@@ -132,7 +153,13 @@
     "policies": "Beginnen met beleidssjablonen",
     "policiesDetail": "Het beleid dat je normenkaders verwachten.",
     "policiesAction": "Openen",
-    "open": "Werkruimte openen"
+    "open": "Werkruimte openen",
+    "risks": "Je risico's controleren",
+    "risksDetail": "De scores zijn voorstellen. Pas ze aan je bedrijf aan.",
+    "ownControls": "Je maatregelen doornemen",
+    "ownControlsDetail": "Draag elke maatregel over aan wie hem uitvoert.",
+    "drafts": "Je beleidsconcepten afmaken",
+    "draftsDetail": "Vul aan wat ontbreekt en stuur ze ter goedkeuring."
   },
   "preview": {
     "caption": "Je werkruimte op basis van je antwoorden",
@@ -144,11 +171,12 @@
     "evidence": "Bewijs",
     "connectors": "Connectors",
     "people": "Personen",
-    "controlsReady": "Basismaatregelen klaar voor gebruik"
+    "controlsReady": "Basismaatregelen klaar voor gebruik",
+    "program": "Je programma"
   },
   "resume": {
     "title": "Instellen afronden",
-    "body": "Stel je bedrijfsgegevens, normenkaders, tools en team in een paar stappen in.",
+    "body": "Stel je bedrijfsgegevens, normenkaders, tools, eerste concepten en team in een paar stappen in.",
     "start": "Instellen",
     "continue": "Doorgaan met instellen",
     "hide": "Verbergen"

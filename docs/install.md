@@ -40,7 +40,7 @@ docker compose logs app | grep -A1 "no administrator yet"
 
 Open the link on the same machine. Name the workspace and yourself, and enter your work email, which you need to set a password. Keep the link out of tickets and screenshots.
 
-The first sign-in opens a short setup beside a preview of your workspace. Enter your company's website to have the name and logo suggested from its public home page, check them, and pick the frameworks you are working towards. Choose **Set up later** to skip it; everything it asks can be changed afterwards in **Settings** and **Frameworks**.
+The first sign-in opens a short setup beside a preview of your workspace. Enter your company's website to have the name and logo suggested from its public home page, check them, and pick the frameworks you are working towards and the tools you use. **Start with ready drafts** then ticks starter controls, policies, common risks and vendors from your answers. Change the lists or choose **Start without drafts**; nothing is created before the last step. Policies are created as drafts, vendors as proposed, and risks with suggested ratings to check. Choose **Set up later** to skip it; everything it asks can be changed afterwards in **Settings** and **Frameworks**.
 
 **Home** and **My work** then ask you to set a password. Do it before you leave: the setup link works once, and without a password, a passkey or a connected sign-in provider the only administrator needs a [new code from the server](sign-in-and-access.md).
 

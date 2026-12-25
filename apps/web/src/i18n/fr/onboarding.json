@@ -97,6 +97,27 @@
     "hrSystems": "RH",
     "deviceManagement": "Appareils"
   },
+  "start": {
+    "title": "Commencer avec des brouillons prêts",
+    "lede": "Sélection établie d’après vos réponses. Modifiez-la maintenant ou plus tard.",
+    "controls": "Mesures",
+    "controlsDetail": "Ce que demandent vos référentiels. Vous en êtes d’abord responsable.",
+    "policies": "Politiques",
+    "policiesDetail": "Brouillons remplis avec les données de votre entreprise. Rien n’est publié.",
+    "risks": "Risques",
+    "risksDetail": "Risques courants avec des évaluations suggérées, à vérifier.",
+    "vendors": "Fournisseurs",
+    "vendorsDetail": "Issus des outils choisis, ajoutés comme proposés.",
+    "selected": "Sélection : {{selected}} sur {{total}}",
+    "choose": "Choisir",
+    "showAll": "Tout afficher ({{total}})",
+    "without": "Commencer sans brouillons",
+    "loading": "Chargement des brouillons…",
+    "failed": "Impossible de charger les brouillons.",
+    "retry": "Réessayer",
+    "nothingLeft": "Tout ce que nous pourrions suggérer figure déjà dans votre espace de travail.",
+    "countryUnknown": "Pas encore connu"
+  },
   "team": {
     "title": "Qui participe à la configuration ?",
     "lede": "Les responsables des mesures, des politiques ou des preuves. Vous pouvez passer cette étape et les inviter plus tard.",
@@ -135,7 +156,13 @@
     "policies": "Utiliser des modèles de politiques",
     "policiesDetail": "Les politiques attendues par vos référentiels.",
     "policiesAction": "Ouvrir",
-    "open": "Ouvrir l’espace de travail"
+    "open": "Ouvrir l’espace de travail",
+    "risks": "Vérifier vos risques",
+    "risksDetail": "Les évaluations sont des suggestions. Adaptez-les à votre entreprise.",
+    "ownControls": "Parcourir vos mesures",
+    "ownControlsDetail": "Confiez chacune à la personne qui l’applique.",
+    "drafts": "Terminer vos brouillons de politiques",
+    "draftsDetail": "Complétez ce qui manque, puis envoyez-les pour approbation."
   },
   "preview": {
     "caption": "Votre espace au fil de vos réponses",
@@ -147,11 +174,12 @@
     "evidence": "Preuves",
     "connectors": "Connecteurs",
     "people": "Personnes",
-    "controlsReady": "Mesures initiales à adopter"
+    "controlsReady": "Mesures initiales à adopter",
+    "program": "Votre programme"
   },
   "resume": {
     "title": "Terminer la configuration",
-    "body": "Entreprise, référentiels, outils et équipe en quelques étapes.",
+    "body": "Entreprise, référentiels, outils, premiers brouillons et équipe en quelques étapes.",
     "start": "Commencer la configuration",
     "continue": "Poursuivre la configuration",
     "hide": "Masquer"

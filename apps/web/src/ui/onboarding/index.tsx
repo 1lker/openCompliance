@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { WorkspaceBrandMark } from "../layout/BrandMark";
 import { Page } from "../layout/Page";
 import "./onboarding.css";
@@ -143,6 +143,50 @@ export function OptionCard({ mark, supporting, isSelected, isDisabled, isCompact
       </span>
       <Check />
     </button>
+  );
+}
+
+/**
+ * One group the flow filled in by itself: its name, one line on what comes in and how much of it is picked, a tick
+ * for the whole group, and `Choose`, which unfolds the group's own list under it. The tick shows while anything in
+ * the group is picked.
+ */
+export function OptionFold({ title, supporting, count, isSelected, onToggle, chooseLabel, isOpen, onOpenChange, children }: {
+  title: string;
+  supporting: string;
+  count: string;
+  isSelected: boolean;
+  onToggle: () => void;
+  chooseLabel?: string;
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  /** The group's choices; left out for a group taken whole. */
+  children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="oc-ob-fold" data-on={isSelected || undefined}>
+      <button type="button" className="oc-ob-option" aria-pressed={isSelected} onClick={onToggle}>
+        <span className="oc-ob-option-text">
+          <span className="oc-ob-option-lead">{title}</span>
+          <span className="oc-ob-sub">{supporting}</span>
+        </span>
+        <Check />
+      </button>
+      <div className="oc-ob-fold-foot">
+        <span className="oc-ob-sub">{count}</span>
+        {children !== undefined && onOpenChange && (
+          <button type="button" className="oc-ob-fold-choose" aria-expanded={isOpen} aria-controls={id}
+            aria-label={`${chooseLabel}: ${title}`} onClick={() => onOpenChange(!isOpen)}>
+            {chooseLabel}
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6.25L8 10.25L12 6.25" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
+      </div>
+      <div id={id} className="oc-ob-fold-body" hidden={!isOpen}>{isOpen && children}</div>
+    </div>
   );
 }
 

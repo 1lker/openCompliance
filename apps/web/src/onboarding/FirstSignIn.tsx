@@ -50,9 +50,14 @@ import {
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Notice } from "../ui/states";
 import { sessionNamesKeys, useSessionNames, type SessionNames } from "../workspace-session/sessionNames";
+import { ProgramStep, useProgramStart } from "./ProgramStep";
+import { createProgram, NO_PICKS, PROGRAM_GROUPS, type ProgramPicks } from "./programStart";
 import { readWebsiteProfile, websiteAddress, websiteHost } from "./websiteProfile";
 
-const STEP_COUNT = 5;
+const TOOLS_STEP = 3;
+const PROGRAM_STEP = 4;
+const TEAM_STEP = 5;
+const STEP_COUNT = 6;
 const DONE = STEP_COUNT;
 const SHOWN_FRAMEWORKS = 6;
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -91,10 +96,10 @@ function activationPack(entry: FrameworkEntry): PackSummary | undefined {
 
 /**
  * The first sign-in flow (DESIGN.md pattern 3, multi-step setup and first run): the workspace's administrator gives
- * the company's website, the server suggests a name, logo and markets from its home page, and four short steps
- * settle the company, its frameworks, its tools and its first teammates, with the workspace taking shape beside
- * them. Every suggestion is shown to be changed. Nothing is saved before Finish: then the name, website and logo,
- * the frameworks, the company profile and the invitations are written through the routes each already has, in an
+ * the company's website, the server suggests a name, logo and markets from its home page, and five short steps
+ * settle the company, its frameworks, its tools, the drafts its program starts with and its first teammates, with
+ * the workspace taking shape beside them. Every suggestion is shown to be changed. Nothing is saved before Finish: then the name, website and logo,
+ * the frameworks, the company profile, the drafts and the invitations are written through the routes each already has, in an
  * order that can be picked up again after a failure. Leaving early saves nothing; Home offers the flow again.
  */
 export default function FirstSignIn({ access, onNavigate, onClose }: {
@@ -169,7 +174,13 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const selected = chosen ?? ordered.filter((entry) => isSuggested(entry) && !isEntryActive(entry)).map((entry) => entry.key);
   const picked = ordered.filter((entry) => isEntryActive(entry) || selected.includes(entry.key));
   const suggestedCount = ordered.filter(isSuggested).length;
-  const tools = suggestedConnectors(answers);
+  const tools = useMemo(() => suggestedConnectors(answers), [answers]);
+  const pickedKeys = picked.map((entry) => entry.key).join();
+  const pickedPacks = useMemo(() => picked
+    .flatMap((entry) => (entry.kind === "family" && entry.active.length ? entry.active.map(({ pack }) => pack) : [activationPack(entry)]))
+    .filter((pack): pack is PackSummary => pack?.origin === "shipped"), [pickedKeys, packs.data]);
+  const start = useProgramStart({ access, isEnabled: step >= TOOLS_STEP, packs: pickedPacks, answers, tools });
+  const [created, setCreated] = useState<ProgramPicks>(NO_PICKS);
   const invitation = useMemo(() => readInvitationList(people), [people]);
 
   function takeLogo(file: File) {
@@ -287,6 +298,25 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           throw error;
         }
       });
+      if (PROGRAM_GROUPS.some((group) => start.picks[group].length > 0)) {
+        start.keep();
+        await once("program", async () => {
+          try {
+            await createProgram(access, queryClient, {
+              picks: start.picks, packs: pickedPacks, templates: start.templates, vendors: start.vendors, answers,
+              workspaceName: trimmed, language: start.language, countryUnknown: t("start.countryUnknown"),
+              requestIdFor: (content) => {
+                const id = requestIds.current.get(content) ?? createRequestId();
+                requestIds.current.set(content, id);
+                return id;
+              },
+            });
+          } finally {
+            void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+          }
+        });
+        setCreated(start.picks);
+      }
       const presets = asAdministrator ? ADMIN_PRESETS : CONTRIBUTOR_PRESETS;
       for (const person of invitation.people) {
         const key = person.email.toLowerCase();
@@ -404,15 +434,15 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           <PillQuestion label={t("company.markets")} tag={found.markets ? <FoundTag>{t("fromWebsite")}</FoundTag> : undefined}
             options={(Object.keys(MARKET_LABELS) as ProgramAnswers["markets"]).map((key) => ({ key, label: t(`company.market.${key}`) }))}
             value={answers.markets}
-            onToggle={(key) => { change({ markets: toggled(answers.markets, key) }); setChosen(undefined); }} />
+            onToggle={(key) => { change({ markets: toggled(answers.markets, key) }); setChosen(undefined); start.reset(); }} />
           <PillQuestion label={t("company.headcount")}
             options={(Object.keys(HEADCOUNT_LABELS) as NonNullable<ProgramAnswers["headcount"]>[]).map((key) => ({ key, label: t(`company.size.${key}`) }))}
             value={answers.headcount ? [answers.headcount] : []}
-            onToggle={(key) => { change({ headcount: answers.headcount === key ? null : key }); setChosen(undefined); }} />
+            onToggle={(key) => { change({ headcount: answers.headcount === key ? null : key }); setChosen(undefined); start.reset(); }} />
           <PillQuestion label={t("company.dataKinds")}
             options={(Object.keys(DATA_KIND_LABELS) as ProgramAnswers["dataKinds"]).map((key) => ({ key, label: t(`company.data.${key}`) }))}
             value={answers.dataKinds}
-            onToggle={(key) => { change({ dataKinds: toggled(answers.dataKinds, key) }); setChosen(undefined); }} />
+            onToggle={(key) => { change({ dataKinds: toggled(answers.dataKinds, key) }); setChosen(undefined); start.reset(); }} />
         </OnboardingStep>
         <OnboardingFooter start={back}><Button type="submit" label={t("continue")} variant="primary" /></OnboardingFooter>
       </form>
@@ -437,7 +467,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
                     <OptionCard key={entry.key} isSelected={active || selected.includes(entry.key)} isDisabled={active}
                       mark={<Mark kind="framework" id={entryPack(entry)?.framework ?? ""} inline>{entryName(entry)}</Mark>}
                       supporting={active ? t("frameworks.active") : isSuggested(entry) && i18n.exists(reason, { ns: "onboarding" }) ? t(reason) : undefined}
-                      onToggle={() => setChosen(toggled(selected, entry.key))} />
+                      onToggle={() => { setChosen(toggled(selected, entry.key)); start.reset(); }} />
                   );
                 })}
               </OptionGrid>
@@ -461,7 +491,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
                 {Object.entries(labels).filter(([key]) => key !== "other").map(([key, label]) => (
                   <OptionCard key={key} isCompact isSelected={value.includes(key)}
                     mark={<Mark kind="connector" id={key} inline>{label}</Mark>}
-                    onToggle={() => change({ [group]: toggled(value, key) } as Pick<ProgramAnswers, ToolGroup>)} />
+                    onToggle={() => { change({ [group]: toggled(value, key) } as Pick<ProgramAnswers, ToolGroup>); start.reset(); }} />
                 ))}
               </OptionGroup>
             );
@@ -470,7 +500,19 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
         <OnboardingFooter start={back}><Button label={t("continue")} variant="primary" onClick={next} /></OnboardingFooter>
       </>
     );
-  } else if (step === 4) {
+  } else if (step === PROGRAM_STEP) {
+    content = (
+      <>
+        <OnboardingStep title={t("start.title")} titleRef={titleRef} lede={t("start.lede")}>
+          <ProgramStep start={start} />
+          <Actions><Button label={t("start.without")} variant="ghost" onClick={() => { start.clear(); next(); }} /></Actions>
+        </OnboardingStep>
+        <OnboardingFooter start={back}>
+          <Button label={t("continue")} variant="primary" isDisabled={!start.isReady} onClick={next} />
+        </OnboardingFooter>
+      </>
+    );
+  } else if (step === TEAM_STEP) {
     const failed = finish.isError && !isAuthError(finish.error);
     content = (
       <form noValidate onSubmit={(event) => { event.preventDefault(); if (!busy) finish.mutate(); }}>
@@ -504,8 +546,14 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
             first && firstHref
               ? { key: "connect", lead: t("done.connect", { name: providerDisplay[first].label }), supporting: t("done.connectDetail"), action: <ActionLink href={firstHref} label={t("done.connectAction")} /> }
               : { key: "connect", lead: t("done.connectors"), supporting: t("done.connectorsDetail"), action: <ActionLink href={workspaceHref("connectors")} label={t("done.connectAction")} /> },
-            { key: "controls", lead: t("done.controls"), supporting: t("done.controlsDetail"), action: <ActionLink href={workspaceHref("controls", { starter: "frameworks" })} label={t("done.controlsAction")} /> },
-            { key: "policies", lead: t("done.policies"), supporting: t("done.policiesDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> },
+            created.controls.length === 0
+              ? { key: "controls", lead: t("done.controls"), supporting: t("done.controlsDetail"), action: <ActionLink href={workspaceHref("controls", { starter: "frameworks" })} label={t("done.controlsAction")} /> }
+              : created.risks.length > 0
+                ? { key: "risks", lead: t("done.risks"), supporting: t("done.risksDetail"), action: <ActionLink href={workspaceHref("risk-register")} label={t("done.controlsAction")} /> }
+                : { key: "controls", lead: t("done.ownControls"), supporting: t("done.ownControlsDetail"), action: <ActionLink href={workspaceHref("controls")} label={t("done.controlsAction")} /> },
+            created.policies.length > 0
+              ? { key: "policies", lead: t("done.drafts"), supporting: t("done.draftsDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> }
+              : { key: "policies", lead: t("done.policies"), supporting: t("done.policiesDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> },
           ]} />
         </OnboardingStep>
         <OnboardingFooter start={<Button label={t("done.open")} variant="primary" onClick={onClose} />}>{null}</OnboardingFooter>
@@ -514,6 +562,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   }
 
   const me = names.displayName ?? "";
+  const previewed = PROGRAM_GROUPS.filter((group) => start.picks[group].length > 0);
   const preview = (
     <WorkspacePreview
       isReading={read.isPending}
@@ -542,8 +591,8 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       }}
       people={{
         title: t("preview.people"),
-        isLive: step === 4,
-        content: step >= 4 ? (
+        isLive: step === TEAM_STEP,
+        content: step >= TEAM_STEP ? (
           <PreviewMarks>
             <PreviewAvatar initials={initials(me)} />
             {invitation.people.slice(0, 6).map((person) => <PreviewAvatar key={person.email} initials={initials(person.name)} isPending={step < DONE} />)}
@@ -551,9 +600,11 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
         ) : undefined,
       }}
       controls={{
-        title: t("preview.controls"),
-        isLive: false,
-        content: step === DONE ? <PreviewRow>{t("preview.controlsReady")}</PreviewRow> : undefined,
+        title: t(step >= PROGRAM_STEP && previewed.length ? "preview.program" : "preview.controls"),
+        isLive: step === PROGRAM_STEP,
+        content: step >= PROGRAM_STEP && previewed.length
+          ? previewed.map((group) => <PreviewRow key={group} count={String(start.picks[group].length)}>{t(`start.${group}`)}</PreviewRow>)
+          : step === DONE ? <PreviewRow>{t("preview.controlsReady")}</PreviewRow> : undefined,
       }}
     />
   );

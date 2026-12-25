@@ -90,6 +90,24 @@
   border: 1.5px solid var(--color-border-emphasized); color: transparent;
 }
 [aria-pressed="true"] > .oc-ob-check { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+/* A group the flow filled in: its tick on top, its own list folded under it. */
+.oc-ob-fold { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-container); }
+.oc-ob-fold[data-on] {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+  background: color-mix(in srgb, var(--color-accent) 5%, var(--color-background-surface));
+}
+.oc-ob-fold > .oc-ob-option { inline-size: 100%; border-color: transparent; background: transparent; padding-block-end: var(--spacing-1); }
+.oc-ob-fold-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-3); min-block-size: 32px; padding: 0 var(--spacing-2) var(--spacing-2) calc(var(--spacing-4) + var(--border-width)); }
+.oc-ob-fold-choose {
+  display: inline-flex; align-items: center; gap: 4px; min-block-size: 32px; padding: 0 var(--spacing-2);
+  border: 0; border-radius: var(--radius-element); background: transparent; color: var(--color-text-primary); cursor: pointer;
+  font: inherit; font-size: var(--text-supporting-size); font-weight: var(--font-weight-medium);
+}
+.oc-ob-fold-choose:hover { background: var(--color-overlay-hover); }
+.oc-ob-fold-choose:focus-visible { outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--color-accent)); outline-offset: 2px; }
+.oc-ob-fold-choose[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.oc-ob-fold-body { padding: var(--spacing-1) var(--spacing-4) var(--spacing-4); }
+
 .oc-ob-group-title { margin: 0; font-size: var(--text-supporting-size); font-weight: var(--font-weight-medium); color: var(--color-text-secondary); }
 .oc-ob-group { display: flex; flex-direction: column; gap: var(--spacing-2); }
 
@@ -166,6 +184,7 @@
   .oc-ob-progress > .oc-ob-sub { display: none; }
   .oc-ob-title { font-size: 1.375rem; line-height: 1.75rem; }
   .oc-ob-options { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-2); }
+  .oc-ob-fold-choose { min-block-size: 44px; }
   .oc-ob-company { align-items: flex-start; flex-wrap: wrap; }
   .oc-ob-logo:not([data-size]) { inline-size: 44px; block-size: 44px; border-radius: 11px; }
   .oc-ob-footer {

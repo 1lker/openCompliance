@@ -95,6 +95,27 @@
     "hrSystems": "İK",
     "deviceManagement": "Cihazlar"
   },
+  "start": {
+    "title": "Hazır taslaklarla başlayın",
+    "lede": "Cevaplarınıza göre sizin için seçildi. Şimdi ya da sonra değiştirebilirsiniz.",
+    "controls": "Kontroller",
+    "controlsDetail": "Çerçevelerinizin istedikleri. Başlangıçta sorumlusu siz olursunuz.",
+    "policies": "Politikalar",
+    "policiesDetail": "Şirket bilgileriniz doldurulmuş taslaklar. Hiçbiri yayımlanmaz.",
+    "risks": "Riskler",
+    "risksDetail": "Sık görülen riskler. Puanları öneridir, siz kontrol edersiniz.",
+    "vendors": "Tedarikçiler",
+    "vendorsDetail": "Seçtiğiniz araçlardan gelir, önerildi durumunda eklenir.",
+    "selected": "Seçilen: {{selected}} / {{total}}",
+    "choose": "Seç",
+    "showAll": "Tümünü göster ({{total}})",
+    "without": "Taslaksız başla",
+    "loading": "Taslaklar yükleniyor…",
+    "failed": "Taslaklar yüklenemedi.",
+    "retry": "Tekrar dene",
+    "nothingLeft": "Önereceğimiz her şey çalışma alanınızda zaten var.",
+    "countryUnknown": "Henüz bilinmiyor"
+  },
   "team": {
     "title": "Bunu sizinle kim kuruyor?",
     "lede": "Kontrollerin, politikaların ya da kanıtların sahibi olan kişiler. Bu adımı atlayıp onları sonra davet edebilirsiniz.",
@@ -132,7 +153,13 @@
     "policies": "Politika şablonlarından başlayın",
     "policiesDetail": "Çerçevelerinizin beklediği politikalar.",
     "policiesAction": "Aç",
-    "open": "Çalışma alanını aç"
+    "open": "Çalışma alanını aç",
+    "risks": "Risklerinizi kontrol edin",
+    "risksDetail": "Puanlar öneridir. Size uyanları belirleyin.",
+    "ownControls": "Kontrollerinize göz atın",
+    "ownControlsDetail": "Her birini yürüten kişiye devredin.",
+    "drafts": "Politika taslaklarınızı tamamlayın",
+    "draftsDetail": "Eksikleri doldurun, sonra onaya gönderin."
   },
   "preview": {
     "caption": "Cevap verdikçe çalışma alanınız",
@@ -144,11 +171,12 @@
     "evidence": "Kanıtlar",
     "connectors": "Entegrasyonlar",
     "people": "Kişiler",
-    "controlsReady": "Başlangıç kontrolleri eklenmeye hazır"
+    "controlsReady": "Başlangıç kontrolleri eklenmeye hazır",
+    "program": "Programınız"
   },
   "resume": {
     "title": "Kurulumu tamamlayın",
-    "body": "Şirket bilgileri, çerçeveler, araçlar ve ekibiniz tek kısa akışta.",
+    "body": "Şirket bilgileri, çerçeveler, araçlar, ilk taslaklar ve ekibiniz tek kısa akışta.",
     "start": "Kurulumu başlat",
     "continue": "Kuruluma devam et",
     "hide": "Gizle"

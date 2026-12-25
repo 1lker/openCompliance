@@ -95,6 +95,27 @@
     "hrSystems": "人事",
     "deviceManagement": "デバイス"
   },
+  "start": {
+    "title": "用意された下書きから始める",
+    "lede": "回答を基に選択済みです。今でも後からでも変更できます。",
+    "controls": "管理策",
+    "controlsDetail": "フレームワークが求める管理策です。最初はあなたが責任者になります。",
+    "policies": "方針",
+    "policiesDetail": "会社情報を入力済みの下書きです。公開はされません。",
+    "risks": "リスク",
+    "risksDetail": "よくあるリスクです。評価は提案なので、内容を確認してください。",
+    "vendors": "ベンダー",
+    "vendorsDetail": "選択したツールを基に「提案中」として追加します。",
+    "selected": "選択中: {{selected}} / {{total}}",
+    "choose": "選ぶ",
+    "showAll": "すべて表示 ({{total}})",
+    "without": "下書きなしで始める",
+    "loading": "下書きを読み込んでいます…",
+    "failed": "下書きを読み込めませんでした。",
+    "retry": "再試行",
+    "nothingLeft": "提案できる項目はすべてワークスペースにあります。",
+    "countryUnknown": "未確認"
+  },
   "team": {
     "title": "一緒に設定するのは誰ですか？",
     "lede": "管理策、方針、証拠の責任者を招待します。スキップして後で招待することもできます。",
@@ -132,7 +153,13 @@
     "policies": "方針テンプレートから開始",
     "policiesDetail": "フレームワークが求める方針です。",
     "policiesAction": "開く",
-    "open": "ワークスペースを開く"
+    "open": "ワークスペースを開く",
+    "risks": "リスクを確認",
+    "risksDetail": "評価は提案です。自社に合わせて設定してください。",
+    "ownControls": "管理策を確認",
+    "ownControlsDetail": "それぞれを実際の担当者に割り当ててください。",
+    "drafts": "方針の下書きを仕上げる",
+    "draftsDetail": "残りの項目を入力し、承認に送ってください。"
   },
   "preview": {
     "caption": "回答に応じたワークスペースのプレビュー",
@@ -144,11 +171,12 @@
     "evidence": "証拠",
     "connectors": "コネクタ",
     "people": "従業員",
-    "controlsReady": "導入できる初期管理策"
+    "controlsReady": "導入できる初期管理策",
+    "program": "プログラム"
   },
   "resume": {
     "title": "初期設定を完了",
-    "body": "会社情報、フレームワーク、ツール、チームをまとめて簡単に設定します。",
+    "body": "会社情報、フレームワーク、ツール、最初の下書き、チームをまとめて簡単に設定します。",
     "start": "設定を開始",
     "continue": "設定を続ける",
     "hide": "非表示"

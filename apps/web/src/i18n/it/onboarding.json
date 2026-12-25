@@ -97,6 +97,27 @@
     "hrSystems": "Risorse umane",
     "deviceManagement": "Dispositivi"
   },
+  "start": {
+    "title": "Iniziare con bozze pronte",
+    "lede": "Selezionate in base alle risposte. È possibile modificarle ora o in seguito.",
+    "controls": "Controlli",
+    "controlsDetail": "Quelli richiesti dai framework. All’inizio il responsabile è chi configura.",
+    "policies": "Politiche",
+    "policiesDetail": "Bozze con i dati aziendali già inseriti. Nulla viene pubblicato.",
+    "risks": "Rischi",
+    "risksDetail": "Rischi comuni con valutazioni suggerite da verificare.",
+    "vendors": "Fornitori",
+    "vendorsDetail": "Dagli strumenti scelti, aggiunti come proposti.",
+    "selected": "Selezionati: {{selected}} di {{total}}",
+    "choose": "Scegli",
+    "showAll": "Mostra tutto ({{total}})",
+    "without": "Inizia senza bozze",
+    "loading": "Caricamento delle bozze…",
+    "failed": "Impossibile caricare le bozze.",
+    "retry": "Riprova",
+    "nothingLeft": "Tutto ciò che potremmo suggerire è già nell’area di lavoro.",
+    "countryUnknown": "Non ancora noto"
+  },
   "team": {
     "title": "Chi partecipa alla configurazione?",
     "lede": "I responsabili di controlli, politiche o evidenze. È possibile saltare questo passaggio e invitarli in seguito.",
@@ -135,7 +156,13 @@
     "policies": "Inizia dai modelli di politica",
     "policiesDetail": "Le politiche previste dai framework.",
     "policiesAction": "Apri",
-    "open": "Apri area di lavoro"
+    "open": "Apri area di lavoro",
+    "risks": "Verifica i rischi",
+    "risksDetail": "Le valutazioni sono suggerimenti. Adattarle alla propria azienda.",
+    "ownControls": "Esamina i controlli",
+    "ownControlsDetail": "Affidare ciascuno alla persona che lo esegue.",
+    "drafts": "Completa le bozze delle politiche",
+    "draftsDetail": "Inserire ciò che manca, poi inviarle per l’approvazione."
   },
   "preview": {
     "caption": "Anteprima dell’area di lavoro in base alle risposte",
@@ -147,11 +174,12 @@
     "evidence": "Evidenze",
     "connectors": "Connettori",
     "people": "Persone",
-    "controlsReady": "Controlli iniziali pronti per l’adozione"
+    "controlsReady": "Controlli iniziali pronti per l’adozione",
+    "program": "Il programma"
   },
   "resume": {
     "title": "Completa configurazione",
-    "body": "Dati aziendali, framework, strumenti e team in pochi passaggi.",
+    "body": "Dati aziendali, framework, strumenti, prime bozze e team in pochi passaggi.",
     "start": "Avvia configurazione",
     "continue": "Continua configurazione",
     "hide": "Nascondi"
