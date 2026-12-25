@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{bind_actor, record_event, require_policy, summary};
+use super::{bind_actor, policy_retired, record_event, require_policy, summary};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -26,10 +26,10 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     independence, limits,
     notices::{self, Approvers, Change},
-    notification_events::NotificationEventKind,
+    notification_events::{NotificationEventKind, POLICY_EXCEPTION_TARGET},
     people::{self, NamesPeople, PersonRef, person_json},
     people_register::departures::open_membership_sql,
-    route_guard::APPROVE,
+    route_guard::{ADMINISTER, APPROVE},
 };
 
 pub mod ending;
@@ -94,7 +94,27 @@ pub fn independent_approver_left_sql(exception: &str) -> String {
     )
 }
 
-/// SQL: whether the exception `{exception}` has a renewal that waits for its decision or was approved.
+/// SQL: the place in the list of those that wait, those in force and the rest, highest first.
+fn group_sql(exception: &str, decision: &str) -> String {
+    format!(
+        "CASE {} WHEN 'pending' THEN 2 WHEN 'approved' THEN 1 ELSE 0 END",
+        state_sql(exception, decision)
+    )
+}
+
+/// SQL: whether the exception `{exception}` with its decision `{decision}` waits for a decision the caller may
+/// take. `$2` is the caller and `$3` whether they may approve.
+fn waits_for_caller_sql(exception: &str, decision: &str) -> String {
+    format!(
+        "($3::boolean AND {} = 'pending' AND ({} OR NOT {}))",
+        state_sql(exception, decision),
+        independent_sql(exception, "$2::text"),
+        independent_approver_left_sql(exception),
+    )
+}
+
+/// SQL: whether the exception `{exception}` has a renewal that waits for its decision or was approved, and was
+/// not ended early.
 pub fn renewed_sql(exception: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM policy_exceptions renewal
@@ -103,7 +123,7 @@ pub fn renewed_sql(exception: &str) -> String {
                     = (renewal.workspace_id, renewal.id)
                  WHERE (renewal.workspace_id, renewal.renews_exception_id)
                      = ({exception}.workspace_id, {exception}.id)
-                   AND {} NOT IN ('rejected', 'withdrawn', 'lapsed'))",
+                   AND {} NOT IN ('rejected', 'withdrawn', 'lapsed', 'ended'))",
         state_sql("renewal", "renewal_decision"),
     )
 }
@@ -121,7 +141,7 @@ pub enum PolicyExceptionState {
     Expired,
     /// Never decided before its last day passed: it was never in force.
     Lapsed,
-    /// Taken back by its proposer before a decision.
+    /// Taken back before a decision, by its proposer or an administrator.
     Withdrawn,
     /// Approved and ended before its last day.
     Ended,
@@ -164,6 +184,8 @@ pub struct PolicyExceptionSubject {
     person_id: Option<String>,
     /// The person's name as People says it now, or the words the proposer wrote.
     name: String,
+    /// Whether the exempt person has left, so that the exception cannot be renewed.
+    person_left: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
@@ -236,7 +258,8 @@ impl NamesPeople for PolicyException {
 pub struct PolicyExceptionPage {
     access: Member,
     policy_id: String,
-    /// Pending and approved ones first, each part with the newest first.
+    /// Those the caller may decide first, then the other pending ones, the approved ones and the rest, each
+    /// part with the newest first.
     exceptions: Vec<PolicyException>,
     #[schema(required = true)]
     next_before: Option<String>,
@@ -305,7 +328,8 @@ fn select() -> String {
     format!(
         "SELECT exception.id::text AS id, exception.policy_id::text AS policy_id, exception.policy_revision,
                 jsonb_build_object('personId', exception.person_id::text,
-                    'name', COALESCE(person.display_name, exception.subject)) AS subject,
+                    'name', COALESCE(person.display_name, exception.subject),
+                    'personLeft', COALESCE(NOT person.active, false)) AS subject,
                 exception.reason, exception.expires_on, to_jsonb({state}) AS state, exception.proposed_at,
                 {proposed_by} AS proposed_by, exception.renews_exception_id::text AS renews_exception_id,
                 {renewed} AS renewed,
@@ -382,7 +406,7 @@ fn change<'a>(member: &'a Member, id: &'a str, title: &'a str, link: &'a str) ->
     Change {
         workspace: &member.workspace_id,
         actor: Some(&member.member_id),
-        kind: "policy_exception",
+        kind: POLICY_EXCEPTION_TARGET,
         id,
         title,
         link,
@@ -414,8 +438,9 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_policy(&mut tx, &member, policy, false).await?;
     let place = format!(
-        "({} IN ('pending', 'approved'), exception.id)",
-        state_sql("exception", "decision")
+        "({}, {}, exception.id)",
+        waits_for_caller_sql("exception", "decision"),
+        group_sql("exception", "decision"),
     );
     let mut exceptions = sqlx::query_as::<_, PolicyException>(sqlx::AssertSqlSafe(format!(
         "{select} AND exception.policy_id = $4
@@ -427,8 +452,9 @@ pub async fn list(
          ORDER BY {place} DESC LIMIT $6",
         select = select(),
         anchor = format_args!(
-            "{} IN ('pending', 'approved'), anchor.id",
-            state_sql("anchor", "anchor_decision")
+            "{}, {}, anchor.id",
+            waits_for_caller_sql("anchor", "anchor_decision"),
+            group_sql("anchor", "anchor_decision")
         ),
     )))
     .bind(&member.workspace_id)
@@ -475,11 +501,11 @@ type SavedProposal = (
     responses(
         (status = 200, description = "The original proposal for an identical request by this member", body = PolicyExceptionResponse),
         (status = 201, description = "Exception proposed; an approver decides it", body = PolicyExceptionResponse),
-        (status = 400, description = "Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC) or a last day beyond the maximum length (expiry_beyond_maximum)", body = ApiError),
+        (status = 400, description = "Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC, or not after the last day of the exception it renews) or a last day beyond the maximum length (expiry_beyond_maximum)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused, or a member who does not manage the program", body = ApiError),
-        (status = 404, description = "Policy, person or renewed exception unavailable in this scope", body = ApiError),
-        (status = 409, description = "policy_retired, policy_revision_not_in_force (no version is in force), exception_already_renewed or request_id_reused", body = ApiError),
+        (status = 404, description = "Policy or renewed exception unavailable in this scope", body = ApiError),
+        (status = 409, description = "policy_retired, policy_revision_not_in_force (no version is in force), exempt_person_unavailable (nobody current in People has this ID), exception_already_renewed or request_id_reused", body = ApiError),
         (status = 500, description = "The exception could not be recorded", body = ApiError)
     )
 )]
@@ -514,7 +540,7 @@ pub async fn propose(
         .as_deref()
         .map(positive_id)
         .transpose()?;
-    require_policy(&mut tx, &member, policy, true).await?;
+    let retired = policy_retired(&mut tx, &member, policy, true).await?;
     let replay: Option<SavedProposal> = sqlx::query_as(
         "SELECT id, policy_id, person_id, subject, reason, expires_on, renews_exception_id
          FROM policy_exceptions
@@ -550,6 +576,9 @@ pub async fn propose(
             }),
         ));
     }
+    if retired {
+        return Err(conflict(ErrorCode::PolicyRetired));
+    }
     let (today, latest) = expiry_bounds(&mut tx).await?;
     if input.expires_on <= today {
         return Err(invalid_code(ErrorCode::InvalidExpiryDate));
@@ -571,11 +600,20 @@ pub async fn propose(
         .await
         .map_err(errors::database_unavailable)?;
         if !current {
-            return Err(not_found());
+            return Err(conflict(ErrorCode::ExemptPersonUnavailable));
         }
     }
     if let Some(renews) = renews {
-        require_renewable(&mut tx, &member, policy, renews, person, subject.as_deref()).await?;
+        require_renewable(
+            &mut tx,
+            &member,
+            policy,
+            renews,
+            person,
+            subject.as_deref(),
+            input.expires_on,
+        )
+        .await?;
     }
     let saved: i64 = sqlx::query_scalar(
         "INSERT INTO policy_exceptions
@@ -656,8 +694,8 @@ async fn in_force_revision(
     .map_err(errors::database_unavailable)
 }
 
-/// Refuses to renew an exception that was never in force, was ended early, exempts somebody else or has a
-/// renewal already.
+/// Refuses to renew an exception that was never in force, was ended early, exempts somebody else, lasts at least
+/// as long as the renewal would or has a renewal already.
 async fn require_renewable(
     connection: &mut PgConnection,
     member: &Member,
@@ -665,11 +703,12 @@ async fn require_renewable(
     renews: i64,
     person: Option<i64>,
     subject: Option<&str>,
+    expires_on: NaiveDate,
 ) -> Result<(), AppError> {
-    let (same, in_force_once, renewed): (bool, bool, bool) =
+    let (same, in_force_once, renewed, ends): (bool, bool, bool, NaiveDate) =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT (exception.person_id, exception.subject) IS NOT DISTINCT FROM ($4::bigint, $5::text),
-                    {} IN ('approved', 'expired'), {}
+                    {} IN ('approved', 'expired'), {}, exception.expires_on
              {FROM} AND exception.policy_id = $2 AND exception.id = $3",
             state_sql("exception", "decision"),
             renewed_sql("exception"),
@@ -688,6 +727,9 @@ async fn require_renewable(
     }
     if renewed {
         return Err(conflict(ErrorCode::ExceptionAlreadyRenewed));
+    }
+    if expires_on <= ends {
+        return Err(invalid_code(ErrorCode::InvalidExpiryDate));
     }
     Ok(())
 }
@@ -727,7 +769,7 @@ pub async fn decide(
     }
     let reason = text(&input.reason, limits::TEXT_MAX)
         .map_err(|_| invalid_code(ErrorCode::InvalidReason))?;
-    require_policy(&mut tx, &member, policy, true).await?;
+    let retired = policy_retired(&mut tx, &member, policy, true).await?;
     let target = find(&mut tx, &member, policy, number).await?;
     let replay: Option<(i64, String, String, bool)> = sqlx::query_as(
         "SELECT exception_id, decision, reason, single_operator FROM policy_exception_decisions
@@ -755,6 +797,9 @@ pub async fn decide(
             access: member,
             exception: target,
         }));
+    }
+    if retired {
+        return Err(conflict(ErrorCode::PolicyRetired));
     }
     match target.state {
         PolicyExceptionState::Pending => {}
@@ -810,10 +855,10 @@ pub async fn decide(
     params(("id" = String, Path, description = "Policy ID"), ("exception_id" = String, Path, description = "Exception ID")),
     request_body = EndPolicyException,
     responses(
-        (status = 200, description = "A pending exception withdrawn by its proposer or an approved one ended today, or the original answer for an identical request", body = PolicyExceptionResponse),
+        (status = 200, description = "A pending exception withdrawn by its proposer or an administrator, or an approved one ended today, or the original answer for an identical request", body = PolicyExceptionResponse),
         (status = 400, description = "Invalid fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed (not_exception_proposer)", body = ApiError),
+        (status = 403, description = "Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed, for a member who is no administrator (not_exception_proposer)", body = ApiError),
         (status = 404, description = "Policy or exception unavailable in this scope", body = ApiError),
         (status = 409, description = "policy_retired, exception_already_decided (it was rejected), exception_withdrawn (it was withdrawn or ended), exception_expired or request_id_reused", body = ApiError),
         (status = 500, description = "The end could not be recorded", body = ApiError)
@@ -835,7 +880,7 @@ pub async fn end(
         &input.member_id,
         &input.request_id,
     )?;
-    require_policy(&mut tx, &member, policy, true).await?;
+    let retired = policy_retired(&mut tx, &member, policy, true).await?;
     let target = find(&mut tx, &member, policy, number).await?;
     let replay: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM policy_exceptions
@@ -857,8 +902,13 @@ pub async fn end(
             exception: target,
         }));
     }
+    if retired {
+        return Err(conflict(ErrorCode::PolicyRetired));
+    }
     let kind = match target.state {
-        PolicyExceptionState::Pending if target.proposed_by.id != member.member_id => {
+        PolicyExceptionState::Pending
+            if target.proposed_by.id != member.member_id && !ADMINISTER.admits(&member) =>
+        {
             return Err(forbidden(ErrorCode::NotExceptionProposer));
         }
         PolicyExceptionState::Pending => "policy_exception_withdrawn",

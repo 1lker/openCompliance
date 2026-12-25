@@ -96,6 +96,10 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     const count = Number(/^(\d+) new access requests in the Trust Center$/.exec(title)?.[1] ?? 1);
     return notice("batch.trustAccess", { count, value: formatCount(count) });
   }
+  if ((event === "approval_requested" || event === "approval_decided") && /^\/policies\/\d+\?tab=exceptions$/.test(linkPath)) {
+    const exception = headline(event === "approval_requested" ? "policy_exception_asked" : "policy_exception_decided", title);
+    if (exception) return exception;
+  }
   if (event === "approval_requested" || event === "policy_approval_requested") {
     const match = /^Your approval is asked for (\d+) items$/.exec(title);
     if (match) return notice("batch.approvals", { value: formatCount(Number(match[1])) });

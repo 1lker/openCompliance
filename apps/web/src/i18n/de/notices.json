@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} ist gültig bis {{date}}. Danach zeigt Ihr Trust Center nur den Namen des Regelwerks, ohne „Konform“.",
     "trust_center_proof_expired": "{{title}} war gültig bis {{date}}. Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks, ohne „Konform“.",
     "policy_exception_ending": "Eine Ausnahme von {{title}} endet nach dem {{date}}",
-    "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}"
+    "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}",
+    "policy_exception_asked": "Ihre Genehmigung für eine Ausnahme von {{title}} wird erbeten",
+    "policy_exception_decided": "Eine Entscheidung über eine Ausnahme von {{title}} wurde erfasst"
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

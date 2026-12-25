@@ -3,10 +3,11 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { MemberPerson } from "../people/useMemberPeople";
+import { focusFirstInvalid } from "../shared/formFocus";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
@@ -31,16 +32,27 @@ export default function PolicyExceptionDecisionForm({ exception, policyTitle, bu
   const [reason, setReason] = useState("");
   const [singleOperator, setSingleOperator] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<"decision" | "reason" | "alone"> | null>(null);
+  const [focusInvalid, setFocusInvalid] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
   const serverError = useServerError(error, problem);
   const alone = exception.decidableAs === "single_operator";
+
+  useEffect(() => {
+    if (focusInvalid) focusFirstInvalid(form.current);
+  }, [focusInvalid]);
+
+  function refuse(next: NonNullable<typeof problem>) {
+    setProblem(next);
+    setFocusInvalid((count) => count + 1);
+  }
 
   function submit() {
     if (busy) return;
     const why = normalizePolicyReason(reason);
-    if (!decision) { setProblem({ field: "decision", message: t("exceptions.chooseDecision") }); return; }
-    if (!why) { setProblem({ field: "reason", message: t("exceptions.invalidRationale", { limit: formatNumber(TEXT_MAX) }) }); return; }
-    if (alone && decision === "rejected") { setProblem({ field: "decision", message: t("policyExceptions.withdrawInstead") }); return; }
-    if (alone && !singleOperator) { setProblem({ field: "alone", message: t("policyExceptions.confirmAlone") }); return; }
+    if (!decision) { refuse({ field: "decision", message: t("exceptions.chooseDecision") }); return; }
+    if (!why) { refuse({ field: "reason", message: t("exceptions.invalidRationale", { limit: formatNumber(TEXT_MAX) }) }); return; }
+    if (alone && decision === "rejected") { refuse({ field: "decision", message: t("policyExceptions.withdrawInstead") }); return; }
+    if (alone && !singleOperator) { refuse({ field: "alone", message: t("policyExceptions.confirmAlone") }); return; }
     setProblem(null);
     serverError.submitted();
     onSave({ decision, reason: why, singleOperator: alone });
@@ -48,7 +60,7 @@ export default function PolicyExceptionDecisionForm({ exception, policyTitle, bu
 
   return (
     <FormDrawer title={t("exceptions.recordDecision")} subtitle={policyTitle} submitLabel={t("exceptions.saveDecision")}
-      isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited}
+      isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited} formRef={form}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={onClose}>
       <FormSection title={t("exceptions.proposal")}>
         <Facts placement="peek">

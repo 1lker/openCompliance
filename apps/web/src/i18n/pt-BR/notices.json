@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} é válido até {{date}}. Depois disso, seu Trust Center mostra apenas o nome do referencial, sem “Conformidade declarada”.",
     "trust_center_proof_expired": "{{title}} foi válido até {{date}}. Seu Trust Center agora mostra apenas o nome do referencial, sem “Conformidade declarada”.",
     "policy_exception_ending": "Uma exceção a {{title}} termina após {{date}}",
-    "requested_task_finished": "A tarefa que você solicitou foi concluída: {{title}}"
+    "requested_task_finished": "A tarefa que você solicitou foi concluída: {{title}}",
+    "policy_exception_asked": "Sua aprovação é solicitada para uma exceção a {{title}}",
+    "policy_exception_decided": "Uma decisão foi registrada sobre uma exceção a {{title}}"
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

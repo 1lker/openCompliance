@@ -17,7 +17,7 @@ CREATE TABLE policy_exceptions (
     proposed_by_member_id text NOT NULL,
     request_id text NOT NULL,
     renews_exception_id bigint,
-    -- Withdrawn by its proposer before a decision, or ended early after its approval.
+    -- Withdrawn by its proposer or an administrator before a decision, or ended early after its approval.
     ended_at timestamptz,
     ended_by_member_id text,
     end_request_id text,
@@ -55,6 +55,18 @@ CREATE TABLE policy_exception_decisions (
     FOREIGN KEY (workspace_id, exception_id) REFERENCES policy_exceptions (workspace_id, id),
     CHECK (NOT single_operator OR decision = 'approved')
 );
+
+CREATE TRIGGER policy_exception_decisions_append_only BEFORE UPDATE OR DELETE ON policy_exception_decisions
+    FOR EACH ROW EXECUTE FUNCTION soc2_documents_append_only();
+-- An exception changes once: when it is withdrawn or ended.
+CREATE TRIGGER policy_exceptions_append_only BEFORE DELETE ON policy_exceptions
+    FOR EACH ROW EXECUTE FUNCTION soc2_documents_append_only();
+CREATE TRIGGER policy_exceptions_ended_once BEFORE UPDATE ON policy_exceptions
+    FOR EACH ROW WHEN (
+        OLD.ended_at IS NOT NULL OR NEW.ended_at IS NULL
+        OR to_jsonb(OLD) - ARRAY['ended_at', 'ended_by_member_id', 'end_request_id']
+           IS DISTINCT FROM to_jsonb(NEW) - ARRAY['ended_at', 'ended_by_member_id', 'end_request_id']
+    ) EXECUTE FUNCTION soc2_documents_append_only();
 
 -- Keep the event kinds and target rules that other migrations installed.
 DO $$

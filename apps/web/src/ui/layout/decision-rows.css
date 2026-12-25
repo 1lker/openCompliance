@@ -303,6 +303,8 @@
 }
 
 .oc-decision-row:has(> .oc-decision-toggle) > .oc-decision-end {
+  grid-column: -2;
+  grid-row: 1;
   padding-inline-end: 2.5rem;
 }
 
@@ -362,11 +364,20 @@
     grid-column: 2;
   }
 
-  .oc-decision-end {
+  .oc-decision-end,
+  .oc-decision-row:has(> .oc-decision-toggle) > .oc-decision-end {
     grid-column: 2 / -1;
+    grid-row: auto;
     flex-wrap: wrap;
     justify-content: start;
     margin-block-start: var(--spacing-1);
+    padding-inline-end: 0;
+  }
+
+  /* The name shares its line with the arrow. */
+  .oc-decision-row:has(> .oc-decision-end):has(> .oc-decision-toggle) > .oc-decision-who {
+    grid-row: 1;
+    padding-inline-end: 2.5rem;
   }
 }
 
@@ -389,6 +400,10 @@
 
   .oc-decision-row:has(> .oc-decision-end) > :nth-child(n + 2) {
     grid-column: 2;
+  }
+
+  .oc-decision-row:has(> .oc-decision-end):has(> .oc-decision-toggle) > .oc-decision-mark {
+    grid-row: 1;
   }
 
   .oc-decision-row[data-selected] > .oc-decision-end,

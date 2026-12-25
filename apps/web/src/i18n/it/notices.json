@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} è valido fino al {{date}}. Dopo, il suo Trust Center mostra solo il nome del framework, senza «Conforme».",
     "trust_center_proof_expired": "{{title}} era valido fino al {{date}}. Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme».",
     "policy_exception_ending": "Un’eccezione a {{title}} termina dopo il {{date}}",
-    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}"
+    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}",
+    "policy_exception_asked": "È richiesta la sua approvazione per un’eccezione a {{title}}",
+    "policy_exception_decided": "È stata registrata una decisione su un’eccezione a {{title}}"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

@@ -842,6 +842,12 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
         (-15, 5, "approved"),
         (-25, -1, "expired"),
     ] {
+        // Only the clock moves an exception, so its guard is lifted to move it here.
+        let mut moved = pool.begin().await.unwrap();
+        sqlx::query("ALTER TABLE policy_exceptions DISABLE TRIGGER policy_exceptions_ended_once")
+            .execute(&mut *moved)
+            .await
+            .unwrap();
         sqlx::query(
             "UPDATE policy_exceptions
              SET proposed_at = statement_timestamp() + make_interval(days => $3), expires_on = $4::date
@@ -851,9 +857,14 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
         .bind(&exception)
         .bind(proposed)
         .bind(utc_day(pool, ends).await)
-        .execute(pool)
+        .execute(&mut *moved)
         .await
         .unwrap();
+        sqlx::query("ALTER TABLE policy_exceptions ENABLE TRIGGER policy_exceptions_ended_once")
+            .execute(&mut *moved)
+            .await
+            .unwrap();
+        moved.commit().await.unwrap();
         sweep(pool, Some(workspace)).await.unwrap();
         sweep(pool, Some(workspace)).await.unwrap();
         let (status, page) = call(app, &path, Some(alice), None).await;
@@ -874,6 +885,42 @@ async fn exceptions_need_an_independent_approver_and_end_by_themselves(
         told.push(events);
     }
     assert_eq!(told, [0, 1, 1]);
+
+    // What was decided stays as it was.
+    let changed = sqlx::query(
+        "UPDATE policy_exception_decisions SET decision = 'rejected' WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await;
+    assert!(changed.is_err());
+
+    // A proposal nobody can reject, because the only approver left made it or its proposer is gone, is ended by
+    // an administrator and by no other manager of the program.
+    sqlx::query(
+        "UPDATE workspace_members SET presets = CASE member_id
+             WHEN 'bob' THEN '{compliance_manager}' ELSE '{administrator,compliance_manager}' END::member_preset[]
+         WHERE workspace_id = $1 AND member_id IN ('bob', 'carol')",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    let left = json!({"subject": "Old laptops", "reason": "Replaced soon.", "expiresOn": last_day});
+    let (status, stuck) = call(app, &path, Some(alice), body("alice", "exempt-3", left)).await;
+    assert_eq!(status, StatusCode::CREATED, "{stuck}");
+    let end = format!("{path}/{}/end", stuck["exception"]["id"].as_str().unwrap());
+    let refused = call(app, &end, Some(bob), body("bob", "end-1", json!({}))).await;
+    assert_eq!(
+        refused,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error": "not_exception_proposer"})
+        )
+    );
+    let (status, ended) = call(app, &end, Some(carol), body("carol", "end-1", json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert_eq!(ended["exception"]["state"], "withdrawn");
 }
 
 #[tokio::test]

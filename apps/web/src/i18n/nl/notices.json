@@ -30,7 +30,9 @@
     "trust_center_proof_expiring": "{{title}} is geldig tot en met {{date}}. Daarna toont je Trust Center alleen de naam van het normenkader, zonder ‘Voldoet’.",
     "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}. Je Trust Center toont nu alleen de naam van het normenkader, zonder ‘Voldoet’.",
     "policy_exception_ending": "Een uitzondering op {{title}} eindigt na {{date}}",
-    "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}"
+    "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}",
+    "policy_exception_asked": "Je goedkeuring wordt gevraagd voor een uitzondering op {{title}}",
+    "policy_exception_decided": "Er is een beslissing vastgelegd over een uitzondering op {{title}}"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",

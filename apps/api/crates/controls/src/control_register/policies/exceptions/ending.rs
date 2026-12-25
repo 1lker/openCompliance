@@ -12,7 +12,8 @@ use crate::{
     control_register::{TODAY_UTC, member_admitted},
     limits::TITLE_MAX,
     notification_events::{
-        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget,
+        POLICY_EXCEPTION_TARGET, RecipientScope,
     },
     route_guard::MANAGE_PROGRAM,
 };
@@ -89,7 +90,7 @@ pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::E
             // Told once: the emit ignores a key it already holds.
             format!("{}:{id}", kind.as_str()),
             NotificationTarget::new(
-                "policy_exception",
+                POLICY_EXCEPTION_TARGET,
                 id.to_string(),
                 title.chars().take(TITLE_MAX).collect::<String>(),
                 link(policy),

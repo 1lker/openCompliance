@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { ChevronDown, CircleCheck, KeyRound, UserRound } from "lucide-react";
+import { Boxes, ChevronDown, CircleCheck, KeyRound, UserRound } from "lucide-react";
 import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DescriptionTip } from "../DescriptionTip";
@@ -84,13 +84,15 @@ export type DecisionSelection = {
  * of it, with the decision in the same place on every row. A row says what needs a look and one quiet fact; the rest is
  * its `details`, one press away. On a phone the parts stand under one another.
  */
-export function DecisionRow({ id, person, isService = false, title, detail, holds, note, details, end, choices, selection, isBusy }: {
+export function DecisionRow({ id, person, isService = false, isThing = false, title, detail, holds, note, details, end, choices, selection, isBusy }: {
   /** Lets the page put the focus on this row's first control once the row before it is decided and gone. */
   id?: string;
   /** The person's name behind the initials; an account whose name nobody gave shows a plain figure in the same place. */
   person?: string;
   /** An account a program uses: a key takes the place of the person. */
   isService?: boolean;
+  /** A team, system or device, not a person: its own figure takes the place of the person. */
+  isThing?: boolean;
   title: ReactNode;
   detail?: ReactNode;
   holds?: ReactNode;
@@ -117,7 +119,8 @@ export function DecisionRow({ id, person, isService = false, title, detail, hold
   return (
     <li id={id} className="oc-decision-row" aria-busy={isBusy || undefined} data-selected={selection?.isSelected || undefined}>
       <span className="oc-decision-mark" data-selecting={selection?.isSelecting || undefined}>
-        {person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" /> : <UserRound aria-hidden="true" />}
+        {person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" />
+          : isThing ? <Boxes aria-hidden="true" /> : <UserRound aria-hidden="true" />}
         {selection && (
           // The press carries Shift; a Shift-press would also select the text between the two rows.
           <span className="oc-decision-select" onMouseDown={(event) => event.shiftKey && event.preventDefault()}>

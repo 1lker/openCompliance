@@ -32,6 +32,7 @@ function isDecision(value: unknown) {
 function isException(value: unknown, policyId: string): value is PolicyException {
   return isRecord(value) && isProgramRecordId(value.id) && value.policyId === policyId && isPositiveSafeInteger(value.policyRevision)
     && isRecord(value.subject) && isNonEmptyString(value.subject.name)
+    && typeof value.subject.personLeft === "boolean"
     && (value.subject.personId === null || isProgramRecordId(value.subject.personId))
     && isNonEmptyString(value.reason) && isControlDate(value.expiresOn) && STATES.includes(value.state as PolicyExceptionState)
     && isTimestamp(value.proposedAt) && isPerson(value.proposedBy) && typeof value.renewed === "boolean"
@@ -44,7 +45,7 @@ function exceptionsPath(policyId: string) {
   return `/api/program/policies/${encodeURIComponent(policyId)}/exceptions`;
 }
 
-/** One page of the policy's exceptions: those waiting or in force first, then the newest. */
+/** One page of the policy's exceptions: those the caller may decide first, then the others that wait, those in force and the rest. */
 export async function listPolicyExceptions(
   access: WorkspaceAccess, policyId: string, before: string | null, signal: AbortSignal,
 ): Promise<PolicyExceptionPage> {

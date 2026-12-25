@@ -89,7 +89,9 @@ export default function PolicyExceptionForm({ access, policyTitle, renews, limit
     if (!why) next.reason = t("policyExceptions.enterReason", { limit: formatNumber(TEXT_MAX) });
     if (dateRejected || !expiresOn) next.expiresOn = t("exceptions.missingDate");
     else if (expiresOn <= utcTodayIso()) next.expiresOn = t("policies.chooseADateAfterTodayUTC");
-    else if (expiresOn > limits.latestExpiresOn) {
+    else if (renews && expiresOn <= renews.expiresOn) {
+      next.expiresOn = t("policyExceptions.afterEarlier", { date: formatInlineDate(renews.expiresOn) });
+    } else if (expiresOn > limits.latestExpiresOn) {
       next.expiresOn = t("exceptions.chooseExpiry", { count: limits.maximumMonths, value: formatInlineCount(limits.maximumMonths) });
     }
     setProblems(next);

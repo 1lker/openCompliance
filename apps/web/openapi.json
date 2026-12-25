@@ -73182,7 +73182,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC) or a last day beyond the maximum length (expiry_beyond_maximum)",
+            "description": "Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC, or not after the last day of the exception it renews) or a last day beyond the maximum length (expiry_beyond_maximum)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73212,7 +73212,7 @@
             }
           },
           "404": {
-            "description": "Policy, person or renewed exception unavailable in this scope",
+            "description": "Policy or renewed exception unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -73222,7 +73222,7 @@
             }
           },
           "409": {
-            "description": "policy_retired, policy_revision_not_in_force (no version is in force), exception_already_renewed or request_id_reused",
+            "description": "policy_retired, policy_revision_not_in_force (no version is in force), exempt_person_unavailable (nobody current in People has this ID), exception_already_renewed or request_id_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -73394,7 +73394,7 @@
         },
         "responses": {
           "200": {
-            "description": "A pending exception withdrawn by its proposer or an approved one ended today, or the original answer for an identical request",
+            "description": "A pending exception withdrawn by its proposer or an administrator, or an approved one ended today, or the original answer for an identical request",
             "content": {
               "application/json": {
                 "schema": {
@@ -73424,7 +73424,7 @@
             }
           },
           "403": {
-            "description": "Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed (not_exception_proposer); or the route does not admit the member's role",
+            "description": "Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed, for a member who is no administrator (not_exception_proposer); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -148612,6 +148612,7 @@
           "exception_not_eligible",
           "exception_pending",
           "exception_withdrawn",
+          "exempt_person_unavailable",
           "exclusion_rationale_required",
           "exercise_already_approved",
           "exercise_approver_is_owner",
@@ -192071,7 +192072,7 @@
             "items": {
               "$ref": "#/components/schemas/PolicyException"
             },
-            "description": "Pending and approved ones first, each part with the newest first."
+            "description": "Those the caller may decide first, then the other pending ones, the approved ones and the rest, each\npart with the newest first."
           },
           "latestExpiresOn": {
             "type": "string",
@@ -192127,7 +192128,8 @@
         "description": "Who or what is exempt.",
         "required": [
           "personId",
-          "name"
+          "name",
+          "personLeft"
         ],
         "properties": {
           "name": {
@@ -192140,6 +192142,10 @@
               "null"
             ],
             "description": "The person in People, or null for a team, system or device."
+          },
+          "personLeft": {
+            "type": "boolean",
+            "description": "Whether the exempt person has left, so that the exception cannot be renewed."
           }
         }
       },

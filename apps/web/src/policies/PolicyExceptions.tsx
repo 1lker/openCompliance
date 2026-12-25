@@ -1,14 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
-import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
+import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
 import { myWorkKeys } from "../my-work/queries";
+import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { apiErrorCode } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -17,8 +15,9 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions, ContentStack, EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows, TightStack,
+  Actions, ContentStack, DividerRows, EmptyState, PageFailure, RecordPages, Region, TimelineEntry,
 } from "../ui/layout";
+import { DecisionFlags, DecisionGroup, DecisionLines, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { PersonRecord } from "../ui/Person";
@@ -74,24 +73,66 @@ function PersonOn({ i18nKey, person, date }: { i18nKey: string; person: PersonRe
   );
 }
 
-function rowFacts(exception: PolicyException): ReactNode[] {
+/** Where an exception stands for its reader: it waits, it is in force, or it is over. */
+const GROUPS = [
+  { key: "waiting", title: "policyExceptions.waitingGroup", holds: ({ state }: PolicyException) => state === "pending" },
+  { key: "inForce", title: "policyExceptions.inForceGroup", holds: ({ state }: PolicyException) => state === "approved" },
+  { key: "ended", title: "policyExceptions.endedGroup", holds: (exception: PolicyException) => !isOpenException(exception) },
+] as const;
+
+/** The last thing somebody did about the exception, and when. */
+function LastStep({ exception }: { exception: PolicyException }) {
   const { decision, end, state } = exception;
-  const dateLabel = state === "expired" ? null : expiryLabel(state);
+  if (end) {
+    return (
+      <PersonOn i18nKey={state === "withdrawn" ? "policyExceptions.withdrawnByOn" : "policyExceptions.endedByOn"}
+        person={end.endedBy} date={end.endedAt} />
+    );
+  }
+  if (decision) {
+    return (
+      <PersonOn i18nKey={decision.decision === "approved" ? "policyExceptions.approvedByOn" : "policyExceptions.rejectedByOn"}
+        person={decision.decidedBy} date={decision.decidedAt} />
+    );
+  }
+  return <PersonOn i18nKey="policyExceptions.proposedByOn" person={exception.proposedBy} date={exception.proposedAt} />;
+}
+
+/** What a reader must see without opening the row. */
+function warnings({ decision, decidableAs, subject }: PolicyException): string[] {
   return [
-    dateLabel && <Fragment key="expires">{dateLabel} <DateText value={exception.expiresOn} /></Fragment>,
-    <PersonOn key="proposed" i18nKey="policyExceptions.proposedByOn" person={exception.proposedBy} date={exception.proposedAt} />,
-    decision && (
-      <PersonOn key="decided" person={decision.decidedBy} date={decision.decidedAt}
-        i18nKey={decision.decision === "approved" ? "policyExceptions.approvedByOn" : "policyExceptions.rejectedByOn"} />
-    ),
-    decision?.singleOperator && translate("exceptions.noIndependentApprover"),
-    end && (
-      <PersonOn key="ended" person={end.endedBy} date={end.endedAt}
-        i18nKey={state === "withdrawn" ? "policyExceptions.withdrawnByOn" : "policyExceptions.endedByOn"} />
-    ),
-    translate("policies.atRevision", { value: formatInlineCount(exception.policyRevision) }),
-    exception.decidableAs === "involved" && translate("policyExceptions.anotherApprover"),
-  ].filter(Boolean);
+    ...(decision?.singleOperator ? [translate("exceptions.noIndependentApprover")] : []),
+    ...(decidableAs === "involved" ? [translate("policyExceptions.anotherApprover")] : []),
+    ...(subject.personLeft ? [translate("policyExceptions.personLeft")] : []),
+  ];
+}
+
+/** The course of an exception: its proposal, the decision with its reason, and its early end. */
+function Course({ exception }: { exception: PolicyException }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const { decision, end } = exception;
+  const by = (person: PersonRecord, at: string) => [
+    <MemberPerson key="who" person={person} inline />, <DateText key="at" value={at} withTime />,
+  ];
+  return (
+    <DividerRows aria-label={t("policyExceptions.title")}>
+      <TimelineEntry title={t("policyExceptions.proposed")} isMetaInline meta={[
+        ...by(exception.proposedBy, exception.proposedAt),
+        t("policies.atRevision", { value: formatInlineCount(exception.policyRevision) }),
+        <Fragment key="until">{t("exceptions.requestedUntil")} <DateText value={exception.expiresOn} /></Fragment>,
+      ]} />
+      {decision && (
+        <TimelineEntry title={t(decision.decision === "approved" ? "policyExceptions.approved" : "policyExceptions.rejected")}
+          isMetaInline meta={by(decision.decidedBy, decision.decidedAt)}>
+          <WrittenText as="p">{decision.reason}</WrittenText>
+        </TimelineEntry>
+      )}
+      {end && (
+        <TimelineEntry title={t(exception.state === "withdrawn" ? "policyExceptions.withdrawn" : "policyExceptions.ended")}
+          isMetaInline meta={by(end.endedBy, end.endedAt)} />
+      )}
+    </DividerRows>
+  );
 }
 
 /** Who or what need not follow the policy, why, until when, and who approved it. */
@@ -127,6 +168,7 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
   const retired = policy.retiredAt !== null;
   const canManage = reachesSection(access, "proposePolicyException") && !retired;
   const canDecide = reachesSection(access, "decidePolicyException") && !retired;
+  const canAdminister = reachesSection(access, "administerWorkspace");
   const canPropose = canManage && policy.inForceRevision !== null;
   const exceptions = records.page?.items;
   const limits = records.sourcePage as PolicyExceptionPage | undefined;
@@ -170,8 +212,13 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
         show(null);
         readAgain();
         toast.failed(t("policyExceptions.changed"));
+      } else if (code === "exempt_person_unavailable") {
+        setError(t("policyExceptions.personUnavailable"));
+        readAgain();
       } else if (code === "invalid_expiry_date") {
-        setDateError(t("policies.chooseADateAfterTodayUTC"));
+        const renews = open?.form === "propose" ? open.renews : undefined;
+        setDateError(renews ? t("policyExceptions.afterEarlier", { date: formatInlineDate(renews.expiresOn) })
+          : t("policies.chooseADateAfterTodayUTC"));
       } else if (code === "expiry_beyond_maximum") {
         const months = limits?.maximumMonths;
         setDateError(months ? t("exceptions.chooseExpiry", { count: months, value: formatInlineCount(months) }) : t("exceptions.earlierExpiry"));
@@ -186,30 +233,68 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
     }
   }
 
-  function menu(exception: PolicyException) {
-    const items: DropdownMenuOption[] = [];
-    if (canPropose && !exception.renewed && (exception.state === "approved" || exception.state === "expired")) {
-      items.push({ label: t("exceptions.renew"), isDisabled: !canWrite, onClick: () => show({ form: "propose", renews: exception }) });
-    }
-    if (canManage && exception.state === "approved") {
-      items.push({
-        label: t("policyExceptions.end"), variant: "destructive", isDisabled: !canWrite, onClick: () => show({ form: "end", exception }),
-      });
-    }
-    if (canManage && exception.state === "pending" && exception.proposedBy.id === access.memberId) {
-      items.push({
-        label: t("exceptions.withdraw"), variant: "destructive", isDisabled: !canWrite, onClick: () => show({ form: "end", exception }),
-      });
-    }
-    return items.length > 0 ? <MoreMenu label={t("policies.actionsFor", { title: exception.subject.name })} items={items} /> : undefined;
+  /** What a program manager may do about the exception besides deciding it, at the end of its course. */
+  function followUps(exception: PolicyException) {
+    const { state, renewed, subject, proposedBy } = exception;
+    const canRenew = canPropose && !renewed && !subject.personLeft && (state === "approved" || state === "expired");
+    const canEnd = canManage && state === "approved";
+    const canWithdraw = canManage && state === "pending" && (canAdminister || proposedBy.id === access.memberId);
+    if (!canRenew && !canEnd && !canWithdraw) return null;
+    return (
+      <Actions>
+        {canRenew && (
+          <Button label={t("exceptions.renew")} variant="secondary" isDisabled={!canWrite || busy}
+            onClick={() => show({ form: "propose", renews: exception })} />
+        )}
+        {(canEnd || canWithdraw) && (
+          <Button label={t(canEnd ? "policyExceptions.end" : "exceptions.withdraw")} variant="secondary" isDisabled={!canWrite || busy}
+            onClick={() => show({ form: "end", exception })} />
+        )}
+      </Actions>
+    );
   }
 
   const mayDecide = (exception: PolicyException) =>
     canDecide && (exception.decidableAs === "independent" || exception.decidableAs === "single_operator");
 
+  /** One exception. Where a row of its group has a decision to record, each keeps the room for the button. */
+  function row(exception: PolicyException, hasDecision: boolean) {
+    const { state, subject } = exception;
+    const dateLabel = state === "expired" ? null : expiryLabel(state);
+    return (
+      <DecisionRow
+        key={exception.id}
+        person={subject.personId === null ? undefined : subject.name}
+        isThing={subject.personId === null}
+        title={<bdi>{subject.name}</bdi>}
+        holds={(
+          <>
+            <WrittenText as="p">{exception.reason}</WrittenText>
+            <DecisionLines lines={[dateLabel && <>{dateLabel} <DateText value={exception.expiresOn} /></>]} />
+          </>
+        )}
+        note={(
+          <>
+            {(state === "expired" || state === "lapsed") && (
+              <ExceptionStateText state={state} expiresAt={exception.expiresOn} />
+            )}
+            <DecisionValue><LastStep exception={exception} /></DecisionValue>
+            <DecisionFlags reasons={warnings(exception)} />
+          </>
+        )}
+        end={hasDecision ? mayDecide(exception) && (
+          <Button label={t("exceptions.recordDecision")} variant="secondary" isDisabled={!canWrite || busy}
+            onClick={() => show({ form: "decide", exception })} />
+        ) : undefined}
+        details={<ContentStack><Course exception={exception} />{followUps(exception)}</ContentStack>}
+      />
+    );
+  }
+
   return (
     <Region
       title={t("policyExceptions.title")}
+      isTitleHidden
       actions={canPropose && (
         <Button label={t("exceptions.propose")} variant="secondary" isDisabled={!canWrite || !limits || busy}
           onClick={() => show({ form: "propose" })} />
@@ -227,37 +312,14 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
             {t("policyExceptions.none")}
           </EmptyState>
         )}
-        {exceptions && exceptions.length > 0 && (
-          <Rows aria-label={t("policyExceptions.title")}>
-            {exceptions.map((exception) => (
-              <ListRow
-                key={exception.id}
-                title={<bdi>{exception.subject.name}</bdi>}
-                status={<ExceptionStateText state={exception.state} proposedAt={exception.proposedAt} expiresAt={exception.expiresOn} />}
-                menu={menu(exception)}
-                keepsMenuSlot={canManage}
-                body={(
-                  <TightStack>
-                    <InlineFacts items={rowFacts(exception)} />
-                    <WrittenText as="p">{exception.reason}</WrittenText>
-                    {exception.decision && (
-                      <>
-                        <Text type="label">{t("exceptions.decisionRationale")}</Text>
-                        <WrittenText as="p" color="secondary">{exception.decision.reason}</WrittenText>
-                      </>
-                    )}
-                    {mayDecide(exception) && (
-                      <Actions>
-                        <Button label={t("exceptions.recordDecision")} variant="secondary" isDisabled={!canWrite || busy}
-                          onClick={() => show({ form: "decide", exception })} />
-                      </Actions>
-                    )}
-                  </TightStack>
-                )}
-              />
-            ))}
-          </Rows>
-        )}
+        {exceptions && GROUPS.map(({ key, title, holds }) => {
+          const rows = exceptions.filter(holds);
+          return rows.length > 0 && (
+            <DecisionGroup key={key} title={t(title)} count={records.pageNumber > 1 || records.hasNext ? undefined : rows.length}>
+              {rows.map((exception) => row(exception, rows.some(mayDecide)))}
+            </DecisionGroup>
+          );
+        })}
         {exceptions && (records.pageNumber > 1 || records.hasNext) && (
           <RecordPages label={t("exceptions.pages")} page={records.pageNumber} hasMore={records.hasNext}
             pageSize={REGISTER_PAGE_SIZE} itemCount={exceptions.length} isDisabled={records.busy} onChange={records.goTo}
