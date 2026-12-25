@@ -552,7 +552,6 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
       <Selector label={t("dataShared")} status={missingStatus("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
       <Selector label={t("processingRole")} status={missingStatus("processingRole")} value={fields.processingRole} options={processingRoleOptions}
-        labelTooltip={t("subprocessorHint")}
         onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
       </FieldPair>
       {pick.chosen?.category === "ai-providers" && !fields.dataShared && (
@@ -789,7 +788,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
         );
       })}
       </FormSection>
-      <FormSection title={t("result")} description={t("tierScopeHint")}>
+      <FormSection title={t("result")}>
       <Facts
         placement="stack"
         items={[
