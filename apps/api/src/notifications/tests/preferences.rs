@@ -220,8 +220,9 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         sqlx::query(
             "INSERT INTO checks
                  (workspace_id, id, title, description, repository, checked_at, status, rule)
-             VALUES ($1, 'chk-backup', 'Backups are encrypted', 'Fixture', 'northwind/api',
-                     statement_timestamp(), 'failed', 'Fixture')",
+             SELECT $1, id, 'Backups are encrypted', 'Fixture', 'northwind/api',
+                    statement_timestamp(), 'failed', 'Fixture'
+             FROM unnest(ARRAY['chk-backup', 'chk-2', 'chk-3', 'chk-4']) id",
         )
         .bind(&workspace)
         .execute(&pool)
@@ -258,6 +259,37 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
                 Some("role".into()),
             )]
         );
+        // An address that is refused for good gets no second digest, and one that a fault keeps back
+        // ends after some days, so neither collects updates without end: only the newest is left.
+        let waiting = || {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM notification_digest_items
+                 WHERE workspace_id = $1 AND member_id = 'priya' AND digested_at IS NULL",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+        };
+        let (refusing, _) = super::fake_smtp_answering(b"550 no such mailbox\r\n").await;
+        let (busy, _) = super::fake_smtp_answering(b"451 try later\r\n").await;
+        for (step, port, first_digest_days_ago, left) in [(2, refusing, 0, 0), (3, busy, 0, 1), (4, busy, 5, 1)] {
+            super::github_installation::advance_digest_day(&pool, &workspace, step).await;
+            let key = format!("chk-{step}");
+            emit_check_failed(&pool, &workspace, &key, "Disks are encrypted").await;
+            sqlx::query(
+                "WITH item AS (
+                     UPDATE notification_digest_items SET occurred_at = occurred_at - make_interval(days => $2)
+                     WHERE workspace_id = $1 AND member_id = 'priya' AND digested_at IS NULL)
+                 UPDATE notification_digests SET prepared_at = prepared_at - make_interval(days => $2)
+                 WHERE workspace_id = $1 AND member_id = 'priya'",
+            )
+            .bind(&workspace)
+            .bind(first_digest_days_ago)
+            .execute(&pool)
+            .await
+            .unwrap();
+            worker::run_once(&state, &super::config(Some(port), None)).await.unwrap();
+            assert_eq!(waiting().await.unwrap(), left, "after digest {step}");
+        }
         // The reviewer and the participant are not told about failed checks at all.
         assert!(received_by(&received, "rhea@auditor.example").is_empty());
         let messages = received_by(&received, "pat@northwind.example");

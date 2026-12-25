@@ -176,14 +176,14 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
                 page: super::message::policy_links_page(language, &deliveries),
                 logo: logo(&state.pool, workspace).await,
             };
-            if transport::send_email(smtp, &address, language, email, None)
+            match transport::send_email(smtp, &address, language, email, None)
                 .await
                 .result
-                .is_ok()
             {
-                sent = issued_ids;
-            } else {
-                retry.extend(issued_ids);
+                Ok(()) => sent = issued_ids,
+                // Nothing more is due, so the list says at once that the address needs a correction.
+                Err(Failure::Refused | Failure::NoContactAddress) => {}
+                Err(_) => retry.extend(issued_ids),
             }
         }
         // A workspace suspended after the claim refuses the link; keep the invitation due so the

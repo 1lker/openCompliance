@@ -15,7 +15,9 @@ use crate::email_page::Email;
 pub enum MailFailure {
     /// The address cannot be written as one mailbox.
     InvalidAddress,
-    /// The mail server refused the message, timed out or could not be reached.
+    /// The mail server refused the message or its address for good; another attempt would not help.
+    Refused,
+    /// The mail server refused the message for now, timed out or could not be reached.
     NotSent,
 }
 
@@ -35,6 +37,13 @@ pub const UNTRANSLATED: &str = "en";
 /// email is all they get, and a relay can be down for a weekend, so together the waits pass four days:
 /// RFC 5321, section 4.5.4.1, puts the time to give up at four to five days at least.
 pub const OUTSIDE_RETRY_WAITS_MINUTES: [i32; 6] = [1, 15, 60, 6 * 60, 24 * 60, 3 * 24 * 60];
+
+/// How long after the first attempt the last one is made, when each waits as
+/// [`OUTSIDE_RETRY_WAITS_MINUTES`] says.
+pub const OUTSIDE_RETRY_TOTAL_MINUTES: i32 = {
+    let [first, second, third, fourth, fifth, sixth] = OUTSIDE_RETRY_WAITS_MINUTES;
+    first + second + third + fourth + fifth + sixth
+};
 
 /// The server's mailer, present as an extension only when email is configured.
 pub type Mailer = Arc<dyn OutboundMail>;

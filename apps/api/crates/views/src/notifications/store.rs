@@ -2,7 +2,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use sqlx::{Connection, FromRow, PgConnection, types::Json as DbJson};
 
-use open_compliance_core::mail_language_sql;
+use open_compliance_core::{mail_language_sql, outbound_mail::OUTSIDE_RETRY_TOTAL_MINUTES};
 use utoipa::ToSchema;
 
 use super::{
@@ -439,7 +439,7 @@ pub(crate) async fn claim_next(
 
 /// Records the result of one attempt. A retryable failure before the last attempt waits
 /// `retry_seconds` times the attempts made; the last one is recorded as failed. The updates of a
-/// digest that was not sent wait for the member's next one.
+/// digest that a passing fault kept from its member wait for the next one.
 pub(crate) async fn finish(
     connection: &mut PgConnection,
     claimed: &Claimed,
@@ -472,14 +472,16 @@ pub(crate) async fn finish(
     .execute(&mut *tx)
     .await?
     .rows_affected();
-    if recorded > 0 && matches!(status, "failed" | "suppressed") {
+    if recorded > 0 && status == "failed" && failure.is_some_and(Failure::passes) {
         return_digest_items(&mut tx, claimed).await?;
     }
     tx.commit().await
 }
 
 /// Lets the updates of a digest that reached its member on no channel wait for their next digest.
-/// Any other delivery is left alone, a digest an administrator sent again by hand included.
+/// Any other delivery is left alone, a digest an administrator sent again by hand included. An update
+/// whose first digest is older than email to people without an account is tried ends here: each new
+/// digest would only add to the same list.
 async fn return_digest_items(
     connection: &mut PgConnection,
     claimed: &Claimed,
@@ -509,6 +511,11 @@ async fn return_digest_items(
          WHERE item.workspace_id = $1 AND item.member_id = $2
            AND item.digested_at BETWEEN $4 AND $5
            AND NOT EXISTS (
+               SELECT FROM notification_digests first
+               WHERE first.workspace_id = item.workspace_id AND first.member_id = item.member_id
+                 AND first.prepared_at >= item.occurred_at
+                 AND first.prepared_at < statement_timestamp() - make_interval(mins => $8))
+           AND NOT EXISTS (
                SELECT FROM notification_deliveries other
                WHERE other.workspace_id = item.workspace_id AND other.status IN ('pending', 'sent')
                  AND other.dedupe_key IN (
@@ -522,6 +529,7 @@ async fn return_digest_items(
     .bind(queued_at)
     .bind(EMAIL)
     .bind(WEBHOOK)
+    .bind(OUTSIDE_RETRY_TOTAL_MINUTES)
     .execute(connection)
     .await?;
     Ok(())

@@ -4,7 +4,7 @@ use std::{sync::LazyLock, time::Duration};
 
 use open_compliance_core::{
     email_page::{Email, Link, Page},
-    outbound_mail::OUTSIDE_RETRY_WAITS_MINUTES,
+    outbound_mail::{MailFailure, OUTSIDE_RETRY_WAITS_MINUTES},
     workspace_logo::PrintLogo,
 };
 
@@ -103,6 +103,8 @@ struct Delivery {
     site: String,
     title: Option<String>,
     body: Option<String>,
+    /// No attempt follows this one.
+    is_last: bool,
 }
 
 impl Delivery {
@@ -206,7 +208,8 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
              next_attempt =
                  statement_timestamp() + make_interval(mins => ($3::integer[])[attempts + 1])
          FROM due WHERE m.id = due.id
-         RETURNING m.id, m.workspace_id, due.language, due.email, due.site, due.title, due.body",
+         RETURNING m.id, m.workspace_id, due.language, due.email, due.site, due.title, due.body,
+                   m.next_attempt IS NULL AS is_last",
         super::is_public_sql("m.workspace_id")
     )))
     .bind(DEFAULT_TITLE)
@@ -232,24 +235,40 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
         Some(stored) => stored.print().await,
         None => None,
     };
-    if mailer
+    let sent = mailer
         .send(
             &delivery.email,
             &delivery.language,
             delivery.message(&state.access, &token, logo),
         )
-        .await
-        .is_ok()
-    {
-        sqlx::query(
-            "UPDATE trust_center_mail SET next_attempt = NULL WHERE id = $1 AND token_digests @> ARRAY[$2::bytea]",
-        )
-        .bind(delivery.id)
-        .bind(digest.as_slice())
-        .execute(&state.pool)
-        .await
-        .map_err(errors::database_unavailable)?;
+        .await;
+    if sent == Err(MailFailure::NotSent) {
+        if delivery.is_last {
+            tracing::warn!(
+                workspace = %delivery.workspace_id,
+                mail = delivery.id,
+                "A Trust Center email was given up after its last attempt"
+            );
+        }
+        return Ok(true);
     }
+    // A confirmation link is valid for 24 hours from its email, however late the relay took it.
+    sqlx::query(
+        "WITH ended AS (
+             UPDATE trust_center_mail SET next_attempt = NULL
+             WHERE id = $1 AND token_digests @> ARRAY[$2::bytea]
+             RETURNING workspace_id, subscriber_id, update_id)
+         UPDATE trust_center_subscribers s SET requested_at = statement_timestamp()
+         FROM ended
+         WHERE $3 AND ended.update_id IS NULL AND s.confirmed_at IS NULL
+           AND (s.workspace_id, s.id) = (ended.workspace_id, ended.subscriber_id)",
+    )
+    .bind(delivery.id)
+    .bind(digest.as_slice())
+    .bind(sent.is_ok())
+    .execute(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?;
     Ok(true)
 }
 
