@@ -51,6 +51,7 @@ pub(super) struct Words {
     reply_subject: String,
     proof_expiring: String,
     proof_expired: String,
+    backup_overdue: String,
     signal: String,
     signal_line: String,
     signals_many: Counted,
@@ -61,6 +62,7 @@ pub(super) struct Words {
     pub(super) relay_subject: String,
     pub(super) relay_body: String,
     pub(super) open: String,
+    pub(super) backup_guide: String,
     pub(super) choose: String,
     pub(super) turn_off: String,
     pub(super) page: PageWords,
@@ -211,7 +213,16 @@ impl Said {
     /// The text in `language`, or `None` when this version has no words for it: a stored message may be older or
     /// newer than the words.
     pub(super) fn text(&self, language: &str) -> Option<String> {
-        self.fill(self.template(language)?, language)
+        let text = self.fill(self.template(language)?, language)?;
+        let consequence = self
+            .key
+            .strip_prefix("headline.")
+            .and_then(|kind| NOTICES.get(language)?.get("consequence")?.get(kind));
+        Some(match consequence {
+            Some(consequence) if language == "ja" => format!("{text}。{consequence}"),
+            Some(consequence) => format!("{text}. {consequence}"),
+            None => text,
+        })
     }
 
     /// The text for a subject line, which is shorter for some events.
@@ -223,6 +234,7 @@ impl Said {
             "reminder_overdue" => &words.reminder_overdue_subject,
             "headline.trust_center_proof_expiring" => &words.proof_expiring,
             "headline.trust_center_proof_expired" => &words.proof_expired,
+            "headline.backup_overdue" => &words.backup_overdue,
             key if key.starts_with("mention.") => &words.mention_subject,
             key if key.starts_with("reply.") => &words.reply_subject,
             _ => return self.text(language),

@@ -780,6 +780,7 @@
     "auditRequestMessage": "Audit request message",
     "auditCompleted": "Audit completed",
     "trustCenterProofExpiring": "Trust Center proof ends soon",
+    "backupOverdue": "Nightly backup overdue",
     "trustCenterProofExpired": "Trust Center proof expired",
     "commentReply": "Reply to a comment",
     "requestedTaskFinished": "Requested task finished"
@@ -790,6 +791,8 @@
     "unavailable": "This notification is no longer available.",
     "resizePane": "Resize notification pane",
     "openRecord": "Open record",
+    "openBackupGuide": "Open the backup guide",
+    "backupCommand": "Run on the server to see why",
     "viewFailedChecks": "View failed checks",
     "viewChecks": "View checks",
     "searchLoaded": "Search loaded notifications",

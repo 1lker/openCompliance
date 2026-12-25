@@ -270,6 +270,9 @@ fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
         NotificationEventKind::TrustCenterProofExpired => {
             Some("Your Trust Center now shows only the framework's name, without \"Compliant\"")
         }
+        NotificationEventKind::BackupOverdue => {
+            Some("On the server, \"docker compose logs backup\" says why")
+        }
         _ => None,
     }
 }
@@ -469,6 +472,21 @@ pub(super) fn notification_path(path: &str) -> &str {
     }
 }
 
+/// Where the app keeps a notice about a missing backup. Whoever may open this page gets the notice.
+pub(crate) const BACKUP_PATH: &str = "/setup-check?item=backup";
+
+/// Where such a notice leads: what to do is on the server, not on a page of the app.
+const BACKUP_GUIDE: &str = "https://secoa.ai/docs/workspace-recovery#back-up-every-night";
+
+/// The address a notice's path stands for outside the app.
+fn address(origin: &str, path: &str) -> String {
+    if path == BACKUP_PATH {
+        BACKUP_GUIDE.to_owned()
+    } else {
+        format!("{origin}{path}")
+    }
+}
+
 impl Message {
     /// The digest of a member's due work and the updates they chose to get in it, or nothing
     /// when there is neither.
@@ -545,6 +563,18 @@ impl Message {
         }
     }
 
+    /// The title of the message in the inbox. The backup's leaves out the command, which the reading pane shows.
+    pub(crate) fn inbox_title(&self) -> String {
+        match self {
+            Self::Update {
+                kind: NotificationEventKind::BackupOverdue,
+                headline,
+                ..
+            } => headline.clone(),
+            _ => self.digest_line(),
+        }
+    }
+
     /// The record the message is about, for the inbox: its kind and id, or the message's own key
     /// when it is about no one record.
     pub(crate) fn target(&self, key: &str) -> (String, String) {
@@ -606,7 +636,20 @@ impl Message {
 
     /// The canonical signed-in view the message points to. Opening it still requires sign-in.
     fn link(&self, origin: &str) -> String {
-        format!("{origin}{}", self.link_path())
+        address(origin, &self.link_path())
+    }
+
+    /// What the link of [`Self::link`] says on a channel, which is always in English.
+    fn link_label(&self) -> String {
+        if self.leads_to_guide() {
+            "Open the backup guide".to_owned()
+        } else {
+            format!("Open in {PRODUCT}")
+        }
+    }
+
+    fn leads_to_guide(&self) -> bool {
+        self.link_path() == BACKUP_PATH
     }
 
     /// The path of [`Self::link`], without the origin.
@@ -889,7 +932,10 @@ impl Message {
                     body.push_str(&format!("{}\n\n", words.updates));
                     for update in updates {
                         let text = update.text(language);
-                        body.push_str(&format!("- {text}\n  {origin}{}\n", update.link_path));
+                        body.push_str(&format!(
+                            "- {text}\n  {}\n",
+                            address(origin, &update.link_path)
+                        ));
                     }
                     if *more_updates > 0 {
                         body.push_str(&format!("- {}\n", words.more(*more_updates)));
@@ -933,7 +979,12 @@ impl Message {
                 body.push_str(&format!("{told}\n"));
             }
         }
-        body.push_str(&format!("\n{}\n{}\n", words.open, self.link(origin)));
+        let open = if self.leads_to_guide() {
+            format!("{}:", words.backup_guide)
+        } else {
+            words.open.clone()
+        };
+        body.push_str(&format!("\n{open}\n{}\n", self.link(origin)));
         let subject = subject.unwrap_or_else(|| self.title());
         (sanitize_email_header(&subject), body)
     }
@@ -969,7 +1020,11 @@ impl Message {
             .and_then(|said| said.text(language));
         let plain = Page {
             heading: headline.trim_end_matches(['.', '。']).to_owned(),
-            button: link(&words.page.details),
+            button: link(if self.leads_to_guide() {
+                &words.backup_guide
+            } else {
+                &words.page.details
+            }),
             why: Some(words.page.why_notice.clone()),
             ..Page::default()
         };
@@ -1004,7 +1059,7 @@ impl Message {
                         .text(language)
                         .trim_end_matches(['.', '。'])
                         .to_owned(),
-                    url: Some(format!("{origin}{}", update.link_path)),
+                    url: Some(address(origin, &update.link_path)),
                     ..Row::default()
                 });
                 let mut groups = Vec::new();
@@ -1293,7 +1348,7 @@ impl Message {
                             .iter()
                             .map(|update| json!({
                                 "text": update.text,
-                                "link": format!("{origin}{}", update.link_path),
+                                "link": address(origin, &update.link_path),
                             }))
                             .collect::<Vec<_>>()
                     );
@@ -1360,7 +1415,7 @@ impl Message {
         let header_text = clamp_chars(&title, SLACK_HEADER_MAX);
         let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
-        let open = format!("<{}|Open in {PRODUCT}>", escape_slack_mrkdwn(&link));
+        let open = format!("<{}|{}>", escape_slack_mrkdwn(&link), self.link_label());
         let (fallback, section_text) = if says_the_same(&header_text, &summary) {
             (format!("{title} ({link})"), open)
         } else {
@@ -1448,7 +1503,7 @@ impl Message {
                         "actions": [
                             {
                                 "type": "Action.OpenUrl",
-                                "title": format!("Open in {PRODUCT}"),
+                                "title": self.link_label(),
                                 "url": link,
                             },
                         ],

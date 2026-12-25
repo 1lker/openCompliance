@@ -800,6 +800,7 @@
     "auditRequestMessage": "Mensagem em solicitação de auditoria",
     "auditCompleted": "Auditoria concluída",
     "trustCenterProofExpiring": "Documento de apoio do Trust Center perto de vencer",
+    "backupOverdue": "Backup noturno atrasado",
     "trustCenterProofExpired": "Documento de apoio do Trust Center vencido",
     "commentReply": "Resposta a um comentário",
     "requestedTaskFinished": "Tarefa solicitada concluída"
@@ -810,6 +811,8 @@
     "unavailable": "Esta notificação não está mais disponível.",
     "resizePane": "Redimensionar o painel de notificações",
     "openRecord": "Abrir registro",
+    "openBackupGuide": "Abrir o guia de backup",
+    "backupCommand": "Execute no servidor para ver o motivo",
     "viewFailedChecks": "Ver verificações com falha",
     "viewChecks": "Ver verificações",
     "searchLoaded": "Pesquisar notificações carregadas",
