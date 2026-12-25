@@ -396,6 +396,7 @@ impl Receipt {
             ("Signed", self.signed.to_rfc3339()),
         ];
         let document = pdf::Document {
+            link_addresses: true,
             title: title.clone(),
             facts: facts.clone(),
             content: doc.content.clone(),
@@ -415,7 +416,7 @@ impl Receipt {
             ("Ed25519 public key", hex_lower(key)),
             ("Ed25519 signature", hex_lower(seal)),
         ]);
-        let cert=pdf::Document{title:"Completion certificate".to_owned(),facts,
+        let cert=pdf::Document{link_addresses: true, title:"Completion certificate".to_owned(),facts,
             content:"Verify the detached signature over the original PDF bytes using the public key in the workspace copy of this certificate.".to_owned(),
             pictures:Pictures::default(),footer:self.reference};
         Ok((

@@ -14,7 +14,7 @@ Connect one cluster to a private workspace. The connector sends only HTTPS GET r
 
 2. This [ClusterRole](https://kubernetes.io/docs/reference/access-authn-authz/rbac/) lets the account list namespaces, pods, NetworkPolicies and ClusterRoleBindings, which is all the connector reads. The built-in `view` role is broader: it also reads ConfigMaps and pod logs. Without `list` on `clusterrolebindings` the bindings check has insufficient evidence. Do not grant cluster-admin.
 3. In a trusted [kubeconfig](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/), find the selected cluster’s `server` and the PEM CA file referenced by `certificate-authority`. If embedded, decode `certificate-authority-data` from base64. Use an HTTPS DNS name with an optional port and no path. Private networks are supported for self-hosted clusters. Localhost, IP literals, link-local destinations and redirects are rejected.
-4. Issue a [short-lived token](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_token/) with `kubectl -n evidence create token oc-reader`. Keep it private and rotate it before expiry. In **Connectors** open **Kubernetes**, choose **Connect Kubernetes**, enter the server, CA and token and save. Run the checks and review each permission before enabling a schedule.
+4. Issue a [token](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_token/) for 30 days with `kubectl -n evidence create token oc-reader --duration=720h`. Without `--duration` the cluster chooses the lifetime, usually one hour, and the next daily read fails. The cluster may also allow less than you ask for: add `-o json` to get the token with the time it ends, in `status.token` and `status.expirationTimestamp`. Keep the token private and replace it before it expires. In **Connectors** open **Kubernetes**, choose **Connect Kubernetes**, enter the server, CA and token and save. The server reads right after the save and then every 24 hours. Review each permission after the first run.
 
 ### Narrow a cluster you connected before
 
@@ -29,7 +29,7 @@ Run the checks once afterwards. A permission that is missing reads insufficient 
 
 ## Kubernetes settings
 
-For server-managed configuration set `OPEN_COMPLIANCE_KUBERNETES_WORKSPACE` to the owning workspace ID and `OPEN_COMPLIANCE_KUBERNETES_URL` to the API origin. Set `OPEN_COMPLIANCE_KUBERNETES_CA_FILE` and `OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE` to paths outside the checkout. Add `-f deploy/compose/kubernetes.yaml` to the existing Compose invocation to mount both files read-only. Each run reads them again.
+For server-managed configuration set `OPEN_COMPLIANCE_KUBERNETES_WORKSPACE` to the owning workspace ID and `OPEN_COMPLIANCE_KUBERNETES_URL` to the API origin. Set `OPEN_COMPLIANCE_KUBERNETES_CA_FILE` and `OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE` to paths outside the checkout. Add `-f deploy/compose/kubernetes.yaml` to the existing Compose invocation to mount both files read-only. Each run reads them again, so where the cluster allows only short tokens, a job of your own can renew the token file before each read.
 
 | Check | Evidence and limits |
 | --- | --- |

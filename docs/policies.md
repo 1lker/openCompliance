@@ -56,7 +56,7 @@ When only one text changes, the policy says that the other may be out of date. T
 
 A reader's text opens in the language they use the app in when the policy has it, and otherwise in the text that prevails. They can switch. The acknowledgement records the language that was on the screen, also through an email link, and **Acknowledge all** names the language of each policy it records. A policy in two languages can't be acknowledged from Slack, which links to its page instead. The roster and the audit package show the language of each of these acknowledgements. An acknowledgement of a policy with one text names no language, and earlier ones stay as they are.
 
-Policy downloads, signed copies and the audit package hold both texts, the prevailing one first. A reader's own PDF holds the text they were reading. Search, the Trust Center, questionnaire suggestions and AI drafting use the first text only.
+Policy downloads, signed copies and the audit package hold both texts, the prevailing one first. A reader's own PDF holds the text they were reading. A policy [published on the Trust Center](trust-center.md#publish-policies) shows both too. Search, questionnaire suggestions and AI drafting use the first text only.
 
 ## Review and assign
 

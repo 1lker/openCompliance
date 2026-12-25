@@ -583,6 +583,7 @@ async fn finish(
         content: String::new(),
         pictures: super::pictures::Pictures::default(),
         footer: format!("Signature request {}", doc.id),
+        link_addresses: true,
     };
     let source = store
         .read(&doc.source_hash)

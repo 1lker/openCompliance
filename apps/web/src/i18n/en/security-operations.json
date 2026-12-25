@@ -818,7 +818,7 @@
     "changeStatus": "Change status",
     "add": "Add vulnerability",
     "moreActions": "More vulnerability register actions",
-    "importCsv": "Import CSV",
+    "importCsv": "Import from CSV",
     "deadlinePolicy": "Deadline policy",
     "refreshFailed": "Could not refresh vulnerabilities",
     "lastList": "Showing the last loaded list.",
@@ -1631,7 +1631,7 @@
     "searchPlaceholder": "Title, ticket or system",
     "period": "Period",
     "newChange": "New change",
-    "importCsv": "Import CSV",
+    "importCsv": "Import from CSV",
     "registerActions": "More change register actions",
     "clearFilters": "Clear filters",
     "filterChanges": "Filter changes",
@@ -2315,7 +2315,22 @@
     "mib": "{{value}} MiB",
     "insufficientEvidenceCount": "{{value}} insufficient",
     "excepted": "Excepted",
-    "active": "Active"
+    "active": "Active",
+    "say": {
+      "failed_one": "{{value}} of {{total}} finding failed.",
+      "failed_other": "{{value}} of {{total}} findings failed.",
+      "insufficient_one": "The evidence is insufficient for {{value}} of {{total}} finding.",
+      "insufficient_other": "The evidence is insufficient for {{value}} of {{total}} findings.",
+      "passed_one": "{{value}} of {{total}} finding passed.",
+      "passed_other": "{{value}} of {{total}} findings passed.",
+      "suppressed_one": "The report suppresses {{value}} finding.",
+      "suppressed_other": "The report suppresses {{value}} findings.",
+      "noFindings": "The scan holds no findings.",
+      "noScope": "What the scan should cover is not set.",
+      "scopeAssessed": "It covered everything it was expected to.",
+      "scopeMissing_one": "It did not assess {{value}} of {{total}} expected item.",
+      "scopeMissing_other": "It did not assess {{value}} of {{total}} expected items."
+    }
   },
   "permissions": {
     "autoscalingDescribeLaunchConfigurations": "Autoscaling describe launch configurations",

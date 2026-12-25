@@ -193,6 +193,7 @@ pub(super) fn revision_document(
         facts,
         content,
         pictures,
+        link_addresses: true,
     }
 }
 
@@ -219,8 +220,22 @@ pub(super) async fn respond(
     logo: Option<StoredLogo>,
     query: &PdfQuery,
 ) -> Result<Response, AppError> {
+    respond_in_turn(title, documents, file_name, logo, query, ()).await
+}
+
+/// As [`respond`], with a `turn` that the writing itself holds until it ends, also when the reader
+/// has left by then.
+async fn respond_in_turn(
+    title: String,
+    documents: Vec<Document>,
+    file_name: &str,
+    logo: Option<StoredLogo>,
+    query: &PdfQuery,
+    turn: impl Send + 'static,
+) -> Result<Response, AppError> {
     // The logo is decoded here too: the caller's transaction has ended.
     let bytes = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let logo = logo.and_then(StoredLogo::decode);
         render::render(&title, &documents, logo.as_ref())
     })
@@ -258,6 +273,7 @@ pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
             content,
             pictures: Pictures::default(),
             footer,
+            link_addresses: true,
         };
         render::render(&title, &[document], None)
     })
@@ -287,11 +303,42 @@ pub async fn report_response(
         content,
         pictures: Pictures::default(),
         footer,
+        link_addresses: true,
     };
     let query = PdfQuery {
         allow_missing_characters,
     };
     respond(title, vec![document], file_name, logo, &query).await
+}
+
+/// Sends `report` as a PDF attachment to a reader outside the workspace: the `pictures` its text
+/// names are in it, links print their text only, and a character the PDF cannot show prints as a
+/// mark. The writing holds `turn` until it ends.
+pub async fn public_report_response(
+    report: Report,
+    pictures: Pictures,
+    file_name: &str,
+    logo: Option<StoredLogo>,
+    turn: impl Send + 'static,
+) -> Result<Response, AppError> {
+    let Report {
+        title,
+        facts,
+        content,
+        footer,
+    } = report;
+    let document = Document {
+        title: title.clone(),
+        facts,
+        content,
+        pictures,
+        footer,
+        link_addresses: false,
+    };
+    let query = PdfQuery {
+        allow_missing_characters: true,
+    };
+    respond_in_turn(title, vec![document], file_name, logo, &query, turn).await
 }
 
 #[utoipa::path(

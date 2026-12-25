@@ -37,7 +37,8 @@
     "pages": "Páginas de documentos SOC 2",
     "pageFailed": "Não foi possível carregar mais documentos",
     "loading": "Carregando documentos SOC 2",
-    "failed": "Não foi possível carregar os documentos SOC 2"
+    "failed": "Não foi possível carregar os documentos SOC 2",
+    "status": "Status"
   },
   "create": {
     "title": "Novo documento",
@@ -159,5 +160,23 @@
     "recordsChanged": "Seus registros mudaram depois desta redação. Feche esta janela e recarregue a página para compará-los.",
     "periodOpen": "O período coberto por este documento ainda não terminou, portanto ele não pode ser aprovado.",
     "failed": "Não foi possível salvar. Tente novamente."
+  },
+  "opening": {
+    "gaps_one": "Resta {{value}} lacuna a preencher.",
+    "gaps_other": "Restam {{value}} lacunas a preencher.",
+    "gaps_many": "Restam {{value}} lacunas a preencher.",
+    "changed_one": "Os registros mudaram em {{value}} seção.",
+    "changed_other": "Os registros mudaram em {{value}} seções.",
+    "changed_many": "Os registros mudaram em {{value}} seções.",
+    "noGaps": "Não restam lacunas.",
+    "notApproved": "O documento ainda não foi aprovado.",
+    "approvableFrom": "Pode ser aprovado a partir de {{date}}.",
+    "noSignedCopy": "Nenhuma cópia assinada foi adicionada ainda.",
+    "signedCopy": "A cópia assinada foi adicionada.",
+    "approvedOn": "O texto foi aprovado em {{date}}.",
+    "steps": "Etapas deste documento",
+    "stepText": "Texto completo",
+    "stepApproved": "Aprovado",
+    "stepSigned": "Cópia assinada adicionada"
   }
 }

@@ -102,6 +102,8 @@ struct Builder<'p> {
     italic: u32,
     /// Each open link's address and where its text starts in `spans`.
     links: Vec<(String, usize)>,
+    /// Whether a link leaves its text only.
+    omits_addresses: bool,
     /// Each open list: the next number of a numbered list, or none for bullets.
     lists: Vec<Option<u64>>,
     /// The open item's bullet or number, until its first paragraph takes it.
@@ -256,10 +258,13 @@ pub(crate) fn blocks(markdown: &str) -> Vec<Block> {
     read(markdown, Builder::default())
 }
 
-/// The blocks of `markdown` with those of its pictures that `pictures` holds.
-pub(super) fn blocks_with(markdown: &str, pictures: &Pictures) -> Vec<Block> {
+/// The blocks of `markdown` with those of its pictures that `pictures` holds. Without
+/// `link_addresses` each link is its text alone, as the policy screens show it: for readers outside
+/// the workspace, who should not learn where an internal link leads.
+pub(super) fn blocks_with(markdown: &str, pictures: &Pictures, link_addresses: bool) -> Vec<Block> {
     let builder = Builder {
         pictures: Some(pictures),
+        omits_addresses: !link_addresses,
         ..Builder::default()
     };
     read(markdown, builder)
@@ -470,7 +475,11 @@ impl Builder<'_> {
                 if let Some((address, start)) = self.links.pop() {
                     let text = self.text_since(start);
                     let shown = address.strip_prefix("mailto:").unwrap_or(&address);
-                    if !address.is_empty() && !address.starts_with('#') && text.trim() != shown {
+                    if !self.omits_addresses
+                        && !address.is_empty()
+                        && !address.starts_with('#')
+                        && text.trim() != shown
+                    {
                         self.text(&format!(" ({address})"));
                     }
                 }

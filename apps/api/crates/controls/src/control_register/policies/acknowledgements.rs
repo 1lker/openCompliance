@@ -658,6 +658,7 @@ pub async fn assigned_pdf(
         policy.policy_id, policy.revision
     );
     let document = pdf::Document {
+        link_addresses: true,
         footer: format!("{}, revision {}", pdf::isolated(&title), policy.revision),
         title: title.clone(),
         facts,

@@ -83,6 +83,8 @@ pub(in crate::control_register::policies) struct Document {
     /// The pictures the text names. One that is not among them prints as its description.
     pub(in crate::control_register::policies) pictures: Pictures,
     pub(in crate::control_register::policies) footer: String,
+    /// Whether the text's links print their addresses beside them.
+    pub(in crate::control_register::policies) link_addresses: bool,
 }
 
 impl Document {
@@ -553,7 +555,11 @@ impl<'f> Composer<'f> {
         self.rule(MARGIN, MARGIN + CONTENT_WIDTH, y);
         self.y -= FACT_GAP;
         self.pictures = document.pictures.clone();
-        let blocks = markdown::blocks_with(&document.content, &document.pictures);
+        let blocks = markdown::blocks_with(
+            &document.content,
+            &document.pictures,
+            document.link_addresses,
+        );
         self.blocks(&blocks);
     }
 
