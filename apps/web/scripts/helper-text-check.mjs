@@ -1,7 +1,8 @@
 // A helper sentence has at most 12 words (DESIGN.md "Words on a screen", product owner 25 Dec 2026). This check reads
 // the English text behind the props that hold one (`description`, `labelTooltip`, `hint`, `subtitle`) and fails when a
 // new one is longer, or an old one grows. It leaves out what the rule leaves out: notices, failures and confirmations.
-// It cannot tell whether a short sentence is needed; a reviewer does.
+// It cannot tell whether a short sentence is needed; a reviewer does. It does not see a text passed through a constant or
+// a key put together at run time.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +11,7 @@ import ts from "typescript";
 const MAX_WORDS = 12;
 const helperProps = new Set(["description", "labelTooltip", "hint", "subtitle"]);
 // These say what failed, what was refused or what an act will do.
-const exemptElements = /(Banner|Notice|Failure|Refusal|Error|Dialog)/;
+const exemptElements = /(Banner|Notice|Failure|Refusal|Error|ConfirmDialog)/;
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const baselinePath = fileURLToPath(new URL("./helper-text-baseline.json", import.meta.url));
@@ -36,6 +37,12 @@ for (const file of readdirSync(join(src, "i18n/en"))) {
   if (file.endsWith(".json")) read(file.slice(0, -".json".length), join(src, "i18n/en", file));
 }
 
+// The namespace each `i18n/<file>.ts` reads: `i18n/securityOperations` holds the text of `security-operations`.
+const moduleNamespaces = new Map(readdirSync(join(src, "i18n")).filter((file) => /\.tsx?$/.test(file)).flatMap((file) => {
+  const namespace = /getFixedT\(null, "([\w-]+)"\)/.exec(readFileSync(join(src, "i18n", file), "utf8"))?.[1];
+  return namespace ? [[file.replace(/\.tsx?$/, ""), namespace]] : [];
+}));
+
 const found = new Map();
 const places = new Map();
 function check(path) {
@@ -43,7 +50,7 @@ function check(path) {
   // The namespaces this file reads from: `useTranslation("people")`, or a `translate` imported from `i18n/people`.
   const namespaces = [
     ...[...text.matchAll(/useTranslation\(\s*\[?([^)\]]*)/g)].flatMap((match) => [...match[1].matchAll(/["'`]([\w-]+)["'`]/g)].map((name) => name[1])),
-    ...[...text.matchAll(/from\s+["'][./]*\/i18n\/([\w-]+)["']/g)].map((match) => match[1]),
+    ...[...text.matchAll(/from\s+["'][./]*\/i18n\/([\w-]+)["']/g)].flatMap((match) => moduleNamespaces.get(match[1]) ?? []),
     "",
   ];
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -69,7 +76,7 @@ function check(path) {
   };
   // `<SettingRow status="error" description={...}>`: the text says what went wrong.
   const saysFailure = (element) => exemptElements.test(element.tagName.getText())
-    || element.attributes.properties.some((attribute) => /^status="(error|warning)"$/.test(attribute.getText()));
+    || element.attributes.properties.some((attribute) => /^(status="(error|warning)"|variant="no-permission")$/.test(attribute.getText()));
   const visit = (node) => {
     if (ts.isJsxAttribute(node) && node.initializer && helperProps.has(node.name.getText()) && !saysFailure(node.parent.parent)) {
       keysIn(node.initializer);
@@ -97,6 +104,6 @@ const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
 const failures = [...found].filter(([entry, words]) => words > (baseline[entry] ?? 0))
   .map(([entry, words]) => `${places.get(entry)}: "${entry}" has ${words} words`);
 if (failures.length) {
-  console.error(`${failures.length} helper sentence(s) over ${MAX_WORDS} words (DESIGN.md "Words on a screen"). Say it in the name, as a fact, or shorter:\n${failures.join("\n")}`);
+  console.error(`${failures.length} helper sentence(s) over ${MAX_WORDS} words (DESIGN.md "Words on a screen"). Say it in the name, as a fact, or shorter. A text that says what failed belongs in PageFailure or a Banner, which this check leaves out:\n${failures.join("\n")}`);
   process.exit(1);
 }
