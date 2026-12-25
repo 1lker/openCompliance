@@ -12,6 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0930_policy_exceptions`.
+- The auditor sees a policy's approved exceptions that were in force during the audit's period, in the audit and in its
+  package. An audit that shares redacted copies only leaves out who is exempt and why.
 
 ## 0.4.0 (2026-12-25)
 
@@ -134,8 +136,6 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
   for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
-- The auditor sees a policy's approved exceptions that were in force during the audit's period, in the audit and in its
-  package. An audit that shares redacted copies only leaves out who is exempt and why.
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
   it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,
