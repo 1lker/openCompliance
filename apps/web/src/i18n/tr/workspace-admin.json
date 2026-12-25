@@ -244,6 +244,13 @@
     "settings": "bildirim ayarlarından"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} öğe çözülemedi.",
+    "openUnresolved_other": "{{number}} öğe çözülemedi.",
+    "openMigrated_one": "{{number}} kayıt aktarıldı.",
+    "openMigrated_other": "{{number}} kayıt aktarıldı.",
+    "openNone": "Çözülemeyen öğe kalmadı.",
+    "openNoRecords": "Hiçbir kayıt aktarılmadı.",
+    "barMigrated": "Aktarılan",
     "upload": "Dışa aktarılan dosyayı yükle",
     "previewFindings": "Bulguları önizle",
     "report": "İçe aktarma raporu",

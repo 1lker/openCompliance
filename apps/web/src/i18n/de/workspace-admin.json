@@ -244,6 +244,13 @@
     "settings": "Benachrichtigungseinstellungen"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} Eintrag ist ungeklärt.",
+    "openUnresolved_other": "{{number}} Einträge sind ungeklärt.",
+    "openMigrated_one": "{{number}} Datensatz wurde migriert.",
+    "openMigrated_other": "{{number}} Datensätze wurden migriert.",
+    "openNone": "Nichts ist ungeklärt geblieben.",
+    "openNoRecords": "Kein Datensatz wurde migriert.",
+    "barMigrated": "Migriert",
     "upload": "Export hochladen",
     "previewFindings": "Vorschau der Feststellungen",
     "report": "Importbericht",

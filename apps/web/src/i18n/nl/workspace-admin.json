@@ -244,6 +244,13 @@
     "settings": "meldingsinstellingen"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} item is onopgelost.",
+    "openUnresolved_other": "{{number}} items zijn onopgelost.",
+    "openMigrated_one": "{{number}} record is gemigreerd.",
+    "openMigrated_other": "{{number}} records zijn gemigreerd.",
+    "openNone": "Er is niets onopgelost gebleven.",
+    "openNoRecords": "Er is geen record gemigreerd.",
+    "barMigrated": "Gemigreerd",
     "upload": "Export uploaden",
     "previewFindings": "Bevindingen vooraf bekijken",
     "report": "Importrapport",
