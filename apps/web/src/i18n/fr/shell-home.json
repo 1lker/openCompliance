@@ -800,6 +800,7 @@
     "auditRequestMessage": "Message sur une demande d’audit",
     "auditCompleted": "Audit terminé",
     "trustCenterProofExpiring": "Justificatif du Trust Center bientôt expiré",
+    "backupOverdue": "Sauvegarde nocturne en retard",
     "trustCenterProofExpired": "Justificatif du Trust Center expiré",
     "commentReply": "Réponse à un commentaire",
     "requestedTaskFinished": "Tâche demandée terminée"
@@ -810,6 +811,8 @@
     "unavailable": "Cette notification n’est plus disponible.",
     "resizePane": "Redimensionner le volet des notifications",
     "openRecord": "Ouvrir la fiche",
+    "openBackupGuide": "Ouvrir le guide de sauvegarde",
+    "backupCommand": "À exécuter sur le serveur pour en voir la raison",
     "viewFailedChecks": "Voir les vérifications en échec",
     "viewChecks": "Voir les vérifications",
     "searchLoaded": "Rechercher dans les notifications chargées",

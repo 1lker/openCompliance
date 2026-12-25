@@ -1,13 +1,12 @@
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
-import { Icon } from "@astryxdesign/core/Icon";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { assignmentLanguage, assignmentTitle, textIn } from "../policies/secondText";
 import type { Assignment } from "../policy-acknowledgements/transport";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ActionLink, HomeCard, HomeNote, InlineRow, TightStack } from "../ui/layout";
+import { HomeLeadAction, InlineFacts, StartCard } from "../ui/layout";
 import { firstSentenceLine, withoutTitleHeading } from "../ui/forms/markdownSource";
 import { WrittenText } from "../ui/WrittenText";
 import { myWorkKeys } from "./queries";
@@ -17,7 +16,10 @@ import { Why, type QueueRow } from "./WorkTable";
 /** Longest preview of a policy on the start card, in characters. */
 const PREVIEW_MAX = 180;
 
-/** Only the leading assignment needs a preview. The full revision and acknowledgement stay on Assigned policies. */
+/**
+ * The policy a participant reads next, on the surface an outside role's My work opens with (`StartCard`).
+ * Only the leading assignment needs a preview. The full revision and acknowledgement stay on Assigned policies.
+ */
 export function ParticipantPolicy({ access, item, assignment, asOf }: {
   access: WorkspaceAccess;
   item: QueueRow;
@@ -41,26 +43,31 @@ export function ParticipantPolicy({ access, item, assignment, asOf }: {
     refetchOnWindowFocus: false,
     meta: { shellBackground: true },
   });
+  const href = workRowHref(item, item.group, access);
   return (
-    <HomeCard
-      title={t("myWork.step.acknowledge_policy")}
-      level={3}
-      footer={<ActionLink label={t("myWork.openPolicy")} href={workRowHref(item, item.group, access)} />}
-    >
-      <InlineRow wrap="nowrap" vAlign="start">
-        <Icon icon="oc:policies" color="secondary" />
-        <TightStack>
-          <WrittenText type="large" weight="semibold">{title}</WrittenText>
-          <HomeNote>
-            <Trans ns="workspace-admin" i18nKey="myWork.assigned"
-              values={{ revision: formatInlineCount(assignment.revision) }}
-              components={{ date: <DateText value={assignment.assignedAt} /> }}
-            />
-          </HomeNote>
+    <StartCard
+      title={title}
+      href={href}
+      facts={(
+        <>
+          <InlineFacts
+            items={[
+              t("myWork.step.acknowledge_policy"),
+              <Trans
+                key="assigned"
+                ns="workspace-admin"
+                i18nKey="myWork.assigned"
+                values={{ revision: formatInlineCount(assignment.revision) }}
+                components={{ date: <DateText value={assignment.assignedAt} /> }}
+              />,
+            ]}
+          />
           {item.dueOn && <Why item={item} asOf={asOf} />}
-        </TightStack>
-      </InlineRow>
+        </>
+      )}
+      action={<HomeLeadAction label={t("myWork.openPolicy")} title={title} href={href} />}
+    >
       {preview.isSuccess && preview.data && <WrittenText>{preview.data}</WrittenText>}
-    </HomeCard>
+    </StartCard>
   );
 }

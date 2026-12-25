@@ -11,6 +11,8 @@
 5. Open the test's **Settings** and set **Staff organizations**: the IDs (`org_…`) of the Clerk organizations whose administrators are your own staff, such as an internal admin organization. Clerk Dashboard > **Organizations** lists them. If this Clerk instance signs in only your customers, choose **Confirm none**: the test then reads Not applicable, because your customers' organization administrators are not your staff. Until you choose, the test records insufficient evidence.
 6. Choose **Run now** and open **Clerk organization administrator MFA**. Check the result and coverage separately from connection health. Enable a schedule if you want repeat runs.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Clerk instance with its own secret key, and no other workspace can see or use them.
+
 ## Clerk settings
 
 | Setting | Value |

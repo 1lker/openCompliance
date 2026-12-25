@@ -122,6 +122,10 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     const match = /^Trust Center proof (?:was )?valid until (\d+ \w+ \d{4}): (.+)\. (?:After that day|Your Trust Center now) /.exec(title);
     if (match) return notice(`headline.${event}`, { title: match[2], date: formatDate(isoDay(match[1]!)) });
   }
+  if (event === "backup_overdue") {
+    const match = /^No nightly backup has finished since (\d+ \w+ \d{4})$/.exec(title);
+    if (match) return notice("headline.backup_overdue", { date: formatDate(isoDay(match[1]!)) });
+  }
   if (event === "work_digest") {
     const match = /^(\d+) items? due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);
     if (match) {

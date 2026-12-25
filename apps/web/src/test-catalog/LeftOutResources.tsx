@@ -15,7 +15,8 @@ const PREVIEW_ROWS = 5;
 
 /**
  * What a test did not judge because a member left it out, counted apart from its results: each resource with the
- * reason and who decided. An auditor reads the same, without the way to the asset.
+ * reason and who decided. An auditor reads the same, without the way to the asset, and beside a redacted copy without
+ * the name and the reason.
  */
 export function LeftOutResources({ resources, access }: { resources: readonly LeftOutResource[]; access?: WorkspaceAccess }) {
   const { t } = useTranslation("security-operations");
@@ -29,7 +30,7 @@ export function LeftOutResources({ resources, access }: { resources: readonly Le
           tone="idle"
           title={resource.name}
           detail={<InlineFacts items={[resource.service, resource.region].filter(Boolean)} />}
-          body={<WrittenText as="p">{resource.reason}</WrittenText>}
+          body={resource.reason && <WrittenText as="p">{resource.reason}</WrittenText>}
           state={<InlineFacts items={[personName(resource.decidedBy), <DateText key="at" value={resource.decidedAt} />]} />}
           href={opensAssets ? assetHref(resource.assetId, null) : undefined}
         />
