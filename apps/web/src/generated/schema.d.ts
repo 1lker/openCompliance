@@ -20884,6 +20884,11 @@ export interface components {
              */
             approverResolvedId?: string | null;
             reason: string;
+            /**
+             * @description The display name of the member who recorded the approval, only on the connector's page.
+             *     Evidence keeps the member ID alone.
+             */
+            recordedByName?: string | null;
         };
         AzureDevopsRetrospectiveApprovalBadRequest: components["schemas"]["AzureDevopsRetrospectiveApproverError"] | components["schemas"]["ApiError"];
         AzureDevopsRetrospectiveApprovalRequest: {
@@ -21395,6 +21400,11 @@ export interface components {
             /** Format: int64 */
             pullRequestId: number;
             reason: string;
+            /**
+             * @description The display name of the member who recorded the approval, only on the connector's page.
+             *     Evidence keeps the member ID alone.
+             */
+            recordedByName?: string | null;
             repositoryUuid: string;
         };
         /**
@@ -31340,6 +31350,7 @@ export interface components {
             approvalUrl?: string | null;
             /** Format: date-time */
             approvedAt: string;
+            /** @description The recorder's email address, only in evidence from before it was left out. */
             approverEmail: string | null;
             approverGitlabUsername: string | null;
             approverMemberId: string;

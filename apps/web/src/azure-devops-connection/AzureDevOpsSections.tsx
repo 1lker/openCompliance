@@ -417,7 +417,8 @@ export function EmergencyChangesSection({
   const prApproval = (row: EmergencyPrRow) => {
     const approval = row.retrospectiveApproval;
     if (!approval) return <Text color="secondary">{t("providers.common.noneRecorded")}</Text>;
-    const approverId = approval.approverAdoId?.trim();
+    const givenId = approval.approverAdoId?.trim();
+    const approverId = givenId && !givenId.includes("@") ? givenId : approval.approverResolvedId;
     return (
       <TightStack>
         <DateText value={approval.approvedAt} withTime />
@@ -425,6 +426,7 @@ export function EmergencyChangesSection({
           approverId
             ? <MachineText key="approver" type="supporting">{approverId}</MachineText>
             : t("providers.azureDevops.approverRecorded"),
+          approval.recordedByName ? `${t("providers.github.recordedBy")} ${approval.recordedByName}` : null,
           approval.reason,
         ]} />
       </TightStack>

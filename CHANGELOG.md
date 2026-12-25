@@ -70,6 +70,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in the evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
   link to the comment or ticket where the approval was given. No result changes
   ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
+- The same holds for Bitbucket Cloud and Azure DevOps, whose pages now name who recorded the approval
+  ([Bitbucket Cloud](docs/connectors/bitbucket-cloud-setup.md),
+  [Azure DevOps](docs/connectors/azure-devops-services-setup.md)).
+- An approval of a GitLab emergency change no longer keeps the email of the member who recorded it, and erasing a member
+  removes it from older approvals; a legal hold on one of these blocks the erasure. Azure DevOps evidence names an approver
+  recorded by address by their Azure DevOps ID ([Privacy](docs/privacy.md)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`

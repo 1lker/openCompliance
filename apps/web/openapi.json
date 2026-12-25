@@ -124959,6 +124959,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           }
         }
       },
@@ -126664,6 +126671,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           },
           "repositoryUuid": {
             "type": "string"
@@ -160712,7 +160726,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The recorder's email address, only in evidence from before it was left out."
           },
           "approverGitlabUsername": {
             "type": [
