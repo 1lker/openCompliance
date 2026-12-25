@@ -45,9 +45,9 @@ pub fn unguarded(cell: &str) -> Cow<'_, str> {
         .strip_prefix('\'')
         .filter(|value| matches!(safe_cell(value), Cow::Owned(_)))
         .unwrap_or(cell);
-    map_inner_parts(cell, |part| {
+    map_inner_parts(cell, |part, is_last| {
         part.strip_prefix('\'')
-            .filter(|value| is_inner_formula(value))
+            .filter(|value| is_inner_formula(value, is_last))
             .map(Cow::Borrowed)
     })
 }
@@ -55,8 +55,8 @@ pub fn unguarded(cell: &str) -> Cow<'_, str> {
 /// The cell with a `'` before each part a spreadsheet could read as a formula, also when it splits
 /// the file at another separator than the file uses: `note;=1+1` is then two cells.
 pub(crate) fn safe_parts(value: &str) -> Cow<'_, str> {
-    let inner = map_inner_parts(value, |part| {
-        is_inner_formula(part).then(|| Cow::Owned(format!("'{part}")))
+    let inner = map_inner_parts(value, |part, is_last| {
+        is_inner_formula(part, is_last).then(|| Cow::Owned(format!("'{part}")))
     });
     match safe_cell(&inner) {
         Cow::Owned(guarded) => Cow::Owned(guarded),
@@ -65,9 +65,10 @@ pub(crate) fn safe_parts(value: &str) -> Cow<'_, str> {
 }
 
 /// Replaces the parts of `cell` after its first cell end for which `change` gives another text.
+/// `change` also learns whether the cell ends with the part.
 fn map_inner_parts<'a>(
     cell: &'a str,
-    change: impl Fn(&'a str) -> Option<Cow<'a, str>>,
+    change: impl Fn(&'a str, bool) -> Option<Cow<'a, str>>,
 ) -> Cow<'a, str> {
     let mut out: Option<String> = None;
     let mut start = 0;
@@ -75,7 +76,7 @@ fn map_inner_parts<'a>(
         // The end that closes a part stays outside it.
         let text = part.strip_suffix(CELL_ENDS).unwrap_or(part);
         if start > 0
-            && let Some(changed) = change(text)
+            && let Some(changed) = change(text, text.len() == cell.len() - start)
         {
             let out = out.get_or_insert_with(|| cell[..start].to_owned());
             out.push_str(&changed);
@@ -88,11 +89,12 @@ fn map_inner_parts<'a>(
     out.map_or(Cow::Borrowed(cell), Cow::Owned)
 }
 
-/// Whether a part inside a cell reads as a formula once it is a cell of its own. A quote before the
-/// sign does not count: splitting the cell elsewhere can take it away.
-fn is_inner_formula(part: &str) -> bool {
+/// Whether a part inside a cell reads as a formula once it begins a cell of its own. A quote before
+/// the sign does not count: splitting the cell elsewhere can take it away. A negative number is
+/// safe only at the end of the cell: a program that splits at semicolons reads `-1,1+1` in one.
+fn is_inner_formula(part: &str, is_last: bool) -> bool {
     let bare = part.trim_start_matches(|c: char| c == '"' || c.is_whitespace());
-    matches!(safe_cell(bare), Cow::Owned(_))
+    matches!(safe_cell(bare), Cow::Owned(_)) || (!is_last && bare.starts_with('-'))
 }
 
 /// The cell with a leading `'` when a spreadsheet could read it as a formula.
@@ -140,7 +142,9 @@ mod tests {
             ("=1,+2", "'=1,'+2"),
             ("list:\n=1", "list:\n'=1"),
             ("\t=1", "'\t'=1"),
-            ("7,5; -5, a-b", "7,5; -5, a-b"),
+            ("x;-1,1+1", "x;'-1,1+1"),
+            ("7,5; -5, a-b", "7,5;' -5, a-b"),
+            ("7,5; a-b, -5", "7,5; a-b, -5"),
         ] {
             assert_eq!(safe_parts(value), cell);
             assert_eq!(unguarded(cell), value);
