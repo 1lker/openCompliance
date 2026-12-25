@@ -128,7 +128,8 @@
       "not_public": "Niet gepubliceerd",
       "public": "Gepubliceerd",
       "waiting_for_revision": "Update wacht",
-      "not_in_force": "Niet meer van kracht"
+      "not_in_force": "Niet meer van kracht",
+      "page_hidden": "Gepubliceerd, pagina verborgen"
     },
     "trust_center_domain": {
       "unverified": "Niet geverifieerd",

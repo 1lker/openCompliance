@@ -35,6 +35,27 @@ const BIND_SETTING: &str = "OPEN_COMPLIANCE_TRUST_CENTER_BIND";
 /// The workspace a fresh installation uses, served when the operator names none.
 const DEFAULT_WORKSPACE: &str = "default";
 
+/// An SQL expression for whether the Trust Center of a workspace is public: what its settings say,
+/// or, while they were never saved, how the workspace started. A new workspace starts closed.
+/// `$workspace` is an SQL expression for the workspace ID, given as a string literal.
+#[macro_export]
+macro_rules! trust_center_is_public_sql {
+    ($workspace:literal) => {
+        concat!(
+            "COALESCE(
+             (SELECT saved.public_visible FROM trust_center_settings saved
+              WHERE saved.workspace_id = ",
+            $workspace,
+            "),
+             (SELECT unsaved.trust_center_open_by_default FROM workspaces unsaved
+              WHERE unsaved.id = ",
+            $workspace,
+            "),
+             false)"
+        )
+    };
+}
+
 /// Which surface a page request arrived on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Surface {
