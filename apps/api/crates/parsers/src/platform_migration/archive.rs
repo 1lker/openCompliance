@@ -25,8 +25,8 @@ use crate::{ErrorCode, evidence_documents::unsafe_file_name_char, evidence_store
 
 use super::constants::{
     DEFAULT_SOURCE_WORKSPACE_ID, ENTRY_PATH_BYTES_MAX, HELD_BYTES_FLOOR, HELD_BYTES_PER_COMPRESSED,
-    HELD_BYTES_PER_ENTRY, HELD_BYTES_PER_PATH_PART, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES,
-    MAX_MANIFEST_BYTES,
+    HELD_BYTES_PER_ENTRY, HELD_BYTES_PER_PATH_PART, HELD_PATH_COPIES, MAX_ARCHIVE_TAR_BYTES,
+    MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
 };
 
 pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
@@ -419,7 +419,9 @@ fn held_bytes_max(compressed_bytes: u64) -> u64 {
 
 /// What an entry counts for beside its content while the archive is read.
 fn held_for_entry(path: &[u8], segments: &[String]) -> u64 {
-    HELD_BYTES_PER_ENTRY + path.len() as u64 + HELD_BYTES_PER_PATH_PART * segments.len() as u64
+    HELD_BYTES_PER_ENTRY
+        + HELD_PATH_COPIES * path.len() as u64
+        + HELD_BYTES_PER_PATH_PART * segments.len() as u64
 }
 
 /// Streams regular file entries directly out of a gzipped tar stream.

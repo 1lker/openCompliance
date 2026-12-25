@@ -21,6 +21,10 @@ pub const ENTRY_PATH_BYTES_MAX: usize = 4096;
 /// lists made from it keep for the entry itself.
 pub const HELD_BYTES_PER_ENTRY: u64 = 512;
 
+/// How many copies of an entry's path the reader keeps at once: the path among the known names, the
+/// attachment's own and the keys it is found under, its file name, and its parts.
+pub const HELD_PATH_COPIES: u64 = 6;
+
 /// What each part of an entry's path counts for beside its text, in bytes: a `String` and its
 /// allocation.
 pub const HELD_BYTES_PER_PATH_PART: u64 = 64;
