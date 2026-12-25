@@ -14,7 +14,7 @@ use super::{
     choices,
     config::Config,
     destinations, inbox,
-    message::{Failures, Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
+    message::{Ask, Failures, Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
     notice_mail::Said,
     store::{self, NewDelivery},
     transport::Failure,
@@ -22,6 +22,7 @@ use super::{
 };
 use crate::{
     access::{DEMO_WORKSPACE, Member},
+    my_work,
     notification_events::{
         ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind,
         POLICY_EXCEPTION_TARGET, RecipientScope,
@@ -226,17 +227,23 @@ async fn deliver(
         }
     }
     for (member, events) in own_events {
-        let message = message_for(kind, category, &events);
         let mut own = sqlx::Acquire::begin(&mut *connection).await?;
-        let queued = worker::queue_for(
-            &mut own,
-            config,
-            workspace,
-            &member,
-            &key,
-            &message,
-            BeforeSetup::default(),
-        )
+        let queued = async {
+            let mut message = message_for(kind, category, &events);
+            if kind == NotificationEventKind::Assignment {
+                message.ask(asks(&mut own, workspace, &member, &events).await?);
+            }
+            worker::queue_for(
+                &mut own,
+                config,
+                workspace,
+                &member,
+                &key,
+                &message,
+                BeforeSetup::default(),
+            )
+            .await
+        }
         .await;
         match queued {
             Ok(_) => own.commit().await?,
@@ -275,6 +282,26 @@ async fn deliver(
         .await?;
     }
     Ok(handed)
+}
+
+/// What each assignment a message names asks of `member`, and by when.
+async fn asks(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    events: &[EventRow],
+) -> Result<Vec<Ask>, sqlx::Error> {
+    let due = my_work::sources::assigned_due_days(connection, workspace, member).await?;
+    Ok(events
+        .iter()
+        .take(BATCH_ITEMS_LISTED)
+        .map(|event| Ask {
+            due_on: due
+                .get(&(event.target_kind.clone(), event.target_id.clone()))
+                .copied(),
+            of: event.target_kind.clone(),
+        })
+        .collect())
 }
 
 /// The active members an event concerns, without whoever caused it. A workspace-wide event goes
@@ -685,6 +712,7 @@ fn message_for(
         said,
         items,
         items_said,
+        asks: Vec::new(),
         failures,
         more_failures,
         at: Some(first.occurred_at),
