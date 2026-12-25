@@ -10,10 +10,11 @@
   },
   "github": {
     "owner": "GitHub kuruluşunun sahibi (owner) olmanız ya da kişisel hesabınızı kullanmanız gerekir.",
-    "create": "Bu sayfanın üstündeki “GitHub App oluştur”u seçin. Kuruluşun kullanıcı adını (kişisel hesap için boş bırakın) ve en fazla 34 karakterden oluşan benzersiz bir uygulama adı girin. “GitHub ile devam et”i seçin.",
+    "create": "github.com için bu sayfanın üstündeki “GitHub App oluştur”u seçin. Kuruluşun kullanıcı adını (kişisel hesap için boş bırakın) ve en fazla 34 karakterden oluşan benzersiz bir uygulama adı girin. “GitHub ile devam et”i seçin.",
     "save": "GitHub'da salt okunur izinleri kontrol edip Create GitHub App'i seçin. Buraya dönünce “Bağlantıya kaydet”i seçin.",
     "install": "“Uygulamayı yükle”yi seçin. GitHub’da kuruluşunuzu veya kişisel hesabınızı seçin. Only select repositories seçeneğini işaretleyin, Select repositories listesinden kapsamdaki depoları seçip Install’a basın.",
-    "connect": "GitHub sizi bu sayfaya geri getirir. Tek kurulum varsa bağlantı otomatik olarak kurulur. İstenirse “Kurdum, bağlan”ı seçin. Birden fazla kurulum varsa “{{button}}” düğmesini seçip bu çalışma alanına ait kurulum kimliğini girin."
+    "connect": "GitHub sizi bu sayfaya geri getirir. Tek kurulum varsa bağlantı otomatik olarak kurulur. İstenirse “Kurdum, bağlan”ı seçin. Birden fazla kurulum varsa “{{button}}” düğmesini seçip bu çalışma alanına ait kurulum kimliğini girin.",
+    "enterprise": "Kendi adresi olan GitHub Enterprise için: Uygulamayı orada, rehberde anlatıldığı gibi elle oluşturun. Ardından “{{button}}” düğmesini seçip uygulama kimliğini, kurulum kimliğini, özel anahtarı ve GitHub adresini girin."
   },
   "gitlab": {
     "plan": "GitLab.com’da grup ve proje belirteçleri için Premium veya Ultimate gerekir. Deneme süresinde yalnızca bir proje belirteci oluşturabilirsiniz. GitLab.com Free’de bu iş için ayrılmış kullanıcının profil resmine tıklayıp Edit profile > Access > Personal access tokens > Generate token > Legacy token yolunu izleyin. Free planında proje onay kuralları ve ayarları yoktur.",
@@ -115,7 +116,7 @@
     "create": "Yalnızca ad alanları, podlar, NetworkPolicy ve ClusterRoleBinding nesneleri için list izni veren bir ClusterRole oluşturun.",
     "permissions": "Bu rolü bir ClusterRoleBinding ile tüm ad alanlarında geçerli olacak şekilde atayın. Entegrasyon başka bir şey okumaz; Secret, ConfigMap veya günlük erişimi gerekmez.",
     "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
-    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. “Kubernetes bağlantısını kur”u seçip sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
+    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI --duration=720h komutunu çalıştırın. “Kubernetes bağlantısını kur”u seçip sunucu adresini, CA sertifikasını ve belirteci girin. Küme, belirtece daha kısa bir geçerlilik süresi verebilir. Belirteci süresi dolmadan yenileyin."
   },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",

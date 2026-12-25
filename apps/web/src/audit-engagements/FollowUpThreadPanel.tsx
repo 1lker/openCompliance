@@ -27,7 +27,7 @@ import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from 
 import { Region } from "../ui/Region";
 import { ReferenceText } from "../ui/ReferenceText";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FeedbackKindText } from "./FeedbackKindText";
 import {
@@ -55,11 +55,11 @@ const NO_ATTACHMENT_VALUE = "__none__";
 
 export function FollowUpTurnStateText({ state }: { state: FollowUpTurnState }) {
   const { t: auditT } = useTranslation("audit-engagements");
-  if (state === "resolved") return <AuditLifecycleText kind="follow_up" state="resolved" />;
+  if (state === "resolved") return <LifecycleText kind="follow_up" state="resolved" />;
   if (state === "waiting_on_reviewer") {
-    return <AuditLifecycleText kind="follow_up" state="responded" detail={auditT("waitingOnReviewer")} />;
+    return <LifecycleText kind="follow_up" state="responded" detail={auditT("waitingOnReviewer")} />;
   }
-  return <AuditLifecycleText kind="follow_up" state="open" detail={auditT("waitingOnOperator")} />;
+  return <LifecycleText kind="follow_up" state="open" detail={auditT("waitingOnOperator")} />;
 }
 
 export function FeedbackAttachments({

@@ -45,7 +45,7 @@ pub(super) mod notices;
 use notices::About;
 
 /// Requests one engagement may hold.
-const MAX_REQUESTS: i64 = 2_000;
+pub(super) const MAX_REQUESTS: i64 = 2_000;
 /// Requests one import may carry.
 const MAX_IMPORT: usize = 200;
 const TITLE_MAX: usize = 200;

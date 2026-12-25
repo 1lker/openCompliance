@@ -11,19 +11,21 @@ import { useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, PageFailure, RowSection, RowSections, TightStack } from "../ui/layout";
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { AuditRequestReadinessText } from "./AuditStatus";
+import { AuditRequestReadinessText } from "../ui/status/AuditRequestReadinessText";
 import { auditEngagementKeys } from "./queries";
 import {
   importRequests,
   listStarterLists,
   readStarterList,
+  type AuditRequestListSummary,
   type ReadyRequest,
 } from "./requestsTransport";
 import type { AuditEngagement } from "./types";
-import { useMissingInput } from "../ui/forms/useMissingInput";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 function kindLabels(): Record<ReadyRequest["kind"], string> {
   return {
@@ -41,23 +43,26 @@ function itemsFact(request: ReadyRequest) {
   return translate("currentOfQuantityCurrent", { current: inlineCount(current), quantity: translate("counts.evidenceItem", { count: adopted.length, value: formatCount(adopted.length) }) });
 }
 
-function countLabels(): [ReadyRequest["readiness"], string][] {
-  return [
-    ["ready", translate("ready")],
-    ["due_soon", translate("dueSoon")],
-    ["stale", translate("stale")],
-    ["missing", translate("missingEvidence")],
-    ["not_set_up", translate("noControlCovers")],
-    ["not_applicable", translate("notApplicable2")],
-  ];
-}
+/** The groups of the list, in the order it shows them: what can be answered now first. */
+const READINESS_GROUPS = [
+  ["ready", "good"],
+  ["due_soon", "neutral"],
+  ["stale", "attention"],
+  ["missing", "attention"],
+  ["not_set_up", "idle"],
+  ["not_applicable", "idle"],
+] as const satisfies readonly (readonly [ReadyRequest["readiness"], GroupTone])[];
 
-/** How the requests still on offer stand, so the counts never describe ones already added. */
-function countsFacts(requests: readonly ReadyRequest[]) {
-  return countLabels().map(([readiness, label]) => {
-    const count = requests.filter((request) => request.readiness === readiness).length;
-    return count > 0 && translate("countedState", { value: formatCount(count), label });
-  });
+/** The ISO/IEC 27001 pack's framework: the list for every audit of that type, whichever pack it is tied to. */
+const ISO_27001_FRAMEWORK = "iso-iec-27001";
+
+/** The list to open on: the one for the engagement's framework, else for its audit type, else the first. */
+function suggestedList(lists: readonly AuditRequestListSummary[] | undefined, engagement: AuditEngagement) {
+  const listFor = (framework: string | undefined) =>
+    lists?.find((list) => framework !== undefined && list.frameworks.includes(framework));
+  return listFor(engagement.frameworkPack?.framework)
+    ?? listFor(engagement.assuranceType?.startsWith("iso27001_") ? ISO_27001_FRAMEWORK : undefined)
+    ?? lists?.[0];
 }
 
 /**
@@ -80,7 +85,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
     queryFn: ({ signal }) => listStarterLists(withRequestTimeout(signal)),
   });
   const [listId, setListId] = useState<string | null>(null);
-  const chosenId = listId ?? lists.data?.[0]?.id ?? null;
+  const chosenId = listId ?? suggestedList(lists.data, engagement)?.id ?? null;
   const list = useQuery({
     queryKey: auditEngagementKeys.starterList(access, chosenId ?? ""),
     queryFn: ({ signal }) => readStarterList(chosenId ?? "", withRequestTimeout(signal)),
@@ -134,10 +139,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
           options={lists.data.map((option) => ({ value: option.id, label: option.name }))}
           onChange={(value) => { if (value) setListId(value); }} />
       )}
-      <TightStack>
-        <Text as="p" color="secondary">{auditT("requestsAnAuditorCommonlyMakesWrittenByThisProject")}</Text>
-        {offered.length > 0 && <InlineFacts items={countsFacts(offered)} />}
-      </TightStack>
+      <Text as="p" color="secondary">{auditT("requestsAnAuditorCommonlyMakesWrittenByThisProject")}</Text>
       {alreadyAdded > 0 && (
         <Text color="secondary">
           {translate("counts.requestFromThisListIsAlreadyOnTheEngagementAndIsNotOfferedAgain", { count: alreadyAdded, value: inlineCount(alreadyAdded) })}
@@ -155,23 +157,37 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
             <Button label={auditT("clear")} variant="ghost" isDisabled={busy || chosen.length === 0}
               onClick={() => setSelected([])} />
           </InlineRow>
-          <CheckboxList label={auditT("nameRequests", { name: list.data.name })} status={missingStatus("requests")} isLabelHidden isDisabled={busy}
-            value={chosen} onChange={(value) => { setSelected(value); setError(""); }}>
-            {offered.map((request) => (
-              <CheckboxListItem key={request.key} value={request.key} align="first-line"
-                label={<Text as="span" weight="semibold" dir="auto">{request.title}</Text>}
-                description={(
-                  <TightStack>
-                    {request.detail && <Text color="secondary">{request.detail}</Text>}
-                    <InlineFacts items={[
-                      <AuditRequestReadinessText key="readiness" readiness={request.readiness} size="supporting" />,
-                      itemsFact(request),
-                      kindLabels()[request.kind],
-                    ]} />
-                  </TightStack>
-                )} />
-            ))}
-          </CheckboxList>
+          <MissingNote status={missingStatus("requests")} />
+          <RowSections aria-label={auditT("nameRequests", { name: list.data.name })}>
+            {READINESS_GROUPS.map(([readiness, tone]) => {
+              const group = offered.filter((request) => request.readiness === readiness);
+              if (group.length === 0) return null;
+              const label = auditT(`states.readiness.${readiness}`);
+              const keys = new Set(group.map(({ key }) => key));
+              return (
+                <RowSection key={readiness} label={label} mark={<GroupMark tone={tone} />} count={group.length}>
+                  <CheckboxList label={label} isLabelHidden isDisabled={busy}
+                    value={chosen.filter((key) => keys.has(key))}
+                    onChange={(value) => { setSelected([...chosen.filter((key) => !keys.has(key)), ...value]); setError(""); }}>
+                    {group.map((request) => (
+                      <CheckboxListItem key={request.key} value={request.key} align="first-line"
+                        label={<Text as="span" weight="semibold" dir="auto">{request.title}</Text>}
+                        description={(
+                          <TightStack>
+                            {request.detail && <Text color="secondary">{request.detail}</Text>}
+                            <InlineFacts items={[
+                              <AuditRequestReadinessText key="readiness" readiness={request.readiness} size="supporting" />,
+                              itemsFact(request),
+                              kindLabels()[request.kind],
+                            ]} />
+                          </TightStack>
+                        )} />
+                    ))}
+                  </CheckboxList>
+                </RowSection>
+              );
+            })}
+          </RowSections>
         </>
       )}
     </ContentStack>
@@ -181,7 +197,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
     <FormDrawer
       isOpen={isOpen}
       title={auditT("addFromAStarterList")}
-      subtitle={list.data?.name ?? engagement.title}
+      subtitle={engagement.title}
       size="wide"
       onClose={onClose}
       onSubmit={offered.length > 0 ? () => void submit() : undefined}

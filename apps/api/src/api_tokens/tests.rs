@@ -1582,7 +1582,7 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     .execute(&pool)
     .await
     .unwrap();
-    for (mapped, refused) in [("helper", false), ("lead", true)] {
+    for (mapped, refused) in [("lead", true), ("helper", false)] {
         let connection = json!({"team": "T1", "secret": "synthetic-signing-secret",
             "users": [{"remote": "U1", "memberId": mapped}]});
         let answer = send(
@@ -1593,12 +1593,14 @@ async fn a_token_tracks_administration_from_a_custom_role() {
             Some(connection),
         )
         .await;
-        assert_eq!(
-            answer.body["error"] == "member_has_more_rights",
-            refused,
-            "{mapped}: {}",
-            answer.body
-        );
+        if refused {
+            assert_eq!(answer.status, StatusCode::CONFLICT);
+            assert_eq!(answer.error(), "member_has_more_rights");
+        } else if answer.status != StatusCode::OK {
+            // The fixture need not have a server encryption secret. This check follows permission.
+            assert_eq!(answer.status, StatusCode::CONFLICT);
+            assert_eq!(answer.error(), "encryption_not_configured");
+        }
     }
     let (_, value) = create(&app, &cookie, "Operations").await;
     let token = Credentials::Token(&value);
@@ -2588,6 +2590,19 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                     (
                         Method::POST,
                         format!("/api/trust-center/documents/{request}/withdraw"),
+                        actor.clone(),
+                    ),
+                    (
+                        Method::PUT,
+                        "/api/trust-center/policies/1".to_owned(),
+                        json!({
+                            "workspaceId": w, "memberId": manager,
+                            "revision": 1, "automaticUpdates": true
+                        }),
+                    ),
+                    (
+                        Method::POST,
+                        "/api/trust-center/policies/1/withdraw".to_owned(),
                         actor,
                     ),
                     (
