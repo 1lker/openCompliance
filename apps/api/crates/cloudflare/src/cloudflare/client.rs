@@ -787,6 +787,9 @@ impl Cloudflare {
     ) -> Listing<T> {
         let mut page = 1u32;
         let mut items = Vec::new();
+        let mut largest_count: Option<u64> = None;
+        // A gap never stops the reading: the pages after it can still fail a test.
+        let mut gap = false;
         let per_page_text = per_page.to_string();
         loop {
             let mut url = match self.url(segments) {
@@ -812,7 +815,15 @@ impl Cloudflare {
                     Ok(envelope) => {
                         let page_items = envelope.result;
                         let page_empty = page_items.is_empty();
+                        let page_full = page_items.len() >= per_page as usize;
                         items.extend(page_items);
+                        // `total_count` ignores our filter on `/zones`, so there only its fall
+                        // says something: a record deleted between pages moves one not read yet
+                        // onto a page already read.
+                        let stated_count =
+                            envelope.result_info.as_ref().and_then(|i| i.total_count);
+                        gap |= stated_count.is_some() && stated_count < largest_count;
+                        largest_count = largest_count.max(stated_count);
                         // `/zones` returns `total_pages` + `total_count`; `/members`,
                         // `/iam/user_groups`, and `/iam/user_groups/{id}/members` return
                         // `result_info: { count, page, per_page, total_count }` without
@@ -850,10 +861,18 @@ impl Cloudflare {
                                     false
                                 }
                             }
+                            // A full page without a stated total may not be the last one.
+                            _ if page_full => {
+                                gap = true;
+                                false
+                            }
                             _ => true,
                         };
                         if done {
-                            return Listing { items, error: None };
+                            return Listing {
+                                items,
+                                error: gap.then_some(SourceError::PaginationGap),
+                            };
                         }
                         if page >= MAX_PAGES {
                             SourceError::PaginationGap

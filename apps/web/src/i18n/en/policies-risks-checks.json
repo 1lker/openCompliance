@@ -2018,7 +2018,21 @@
     "savedRule": "Saved {{title}}",
     "saveFailed": "Could not save the rule. Try again.",
     "retiredRule": "Retired {{title}}",
-    "retireFailed": "Could not retire the rule. Try again."
+    "retireFailed": "Could not retire the rule. Try again.",
+    "say": {
+      "failed_one": "{{value}} of {{total}} subject failed.",
+      "failed_other": "{{value}} of {{total}} subjects failed.",
+      "insufficient_one": "The evidence is insufficient for {{value}} of {{total}} subject.",
+      "insufficient_other": "The evidence is insufficient for {{value}} of {{total}} subjects.",
+      "passed_one": "{{value}} of {{total}} subject passed.",
+      "passed_other": "{{value}} of {{total}} subjects passed.",
+      "noneApplied": "The rule applied to none of its subjects.",
+      "retired": "Retired on {{date}}, so no new result is expected.",
+      "late": "No result arrived in the expected time.",
+      "waits": "The rule is waiting for its first result.",
+      "noLongerCount": "The last results no longer count.",
+      "shared": "The newest result shared with you is from {{date}}."
+    }
   },
   "exceptions": {
     "compensatingControl": "Compensating control",
@@ -2373,6 +2387,24 @@
       "fleet_devices": "Fleet devices",
       "rippling_devices": "Rippling devices"
     },
-    "ticket": "Ticket"
+    "ticket": "Ticket",
+    "say": {
+      "failed_one": "The conditions are not met on {{value}} of {{total}} resource.",
+      "failed_other": "The conditions are not met on {{value}} of {{total}} resources.",
+      "alsoUndecided_one": "{{value}} more is undecided.",
+      "alsoUndecided_other": "{{value}} more are undecided.",
+      "undecided_one": "The result is undecided on {{value}} of {{total}} resource.",
+      "undecided_other": "The result is undecided on {{value}} of {{total}} resources.",
+      "passed_one": "The conditions are met on the one resource the test applies to.",
+      "passed_other": "The conditions are met on all {{value}} resources the test applies to.",
+      "notDecided": "The latest result decides nothing.",
+      "earlierPage": "Earlier results are listed below.",
+      "noLongerCounts": "The last result no longer counts.",
+      "late": "The test did not run when expected.",
+      "undecidedPart": "Undecided",
+      "waits": "The test is waiting for its first run.",
+      "unread": "Not all data was read, so the test cannot decide.",
+      "outdated": "The data is too old for the test to decide."
+    }
   }
 }

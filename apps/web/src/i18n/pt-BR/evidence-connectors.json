@@ -1071,8 +1071,6 @@
     "permissionsItNeeds": "Permissões necessárias",
     "adminConnect": "Um administrador faz a conexão aqui. O servidor criptografa as chaves e não volta a exibi-las.",
     "setItUpOnTheServerInstead": "Configurar no servidor",
-    "degradedRateLimitedOrPartial": "Degradado: limite de requisições ou leitura parcial",
-    "failingAccessRefusedOrUnreachable": "Com falha: acesso negado ou fonte inacessível",
     "noRepositorySelected": "Nenhum repositório selecionado",
     "validatedOnly": "{{repositories}}, apenas validação",
     "collectedValidatedOnly": "Coleta em {{repository}}, apenas validação em {{others}}",

@@ -2018,7 +2018,21 @@
     "savedRule": "{{title}} gespeichert",
     "saveFailed": "Regel konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "retiredRule": "{{title}} stillgelegt",
-    "retireFailed": "Regel konnte nicht stillgelegt werden. Versuchen Sie es erneut."
+    "retireFailed": "Regel konnte nicht stillgelegt werden. Versuchen Sie es erneut.",
+    "say": {
+      "failed_one": "Nicht bestanden: {{value}} von {{total}} Prüfobjekt.",
+      "failed_other": "Nicht bestanden: {{value}} von {{total}} Prüfobjekten.",
+      "insufficient_one": "Unzureichende Nachweise bei {{value}} von {{total}} Prüfobjekt.",
+      "insufficient_other": "Unzureichende Nachweise bei {{value}} von {{total}} Prüfobjekten.",
+      "passed_one": "Bestanden: {{value}} von {{total}} Prüfobjekt.",
+      "passed_other": "Bestanden: {{value}} von {{total}} Prüfobjekten.",
+      "noneApplied": "Die Regel galt für keines der Prüfobjekte.",
+      "retired": "Am {{date}} stillgelegt, daher wird kein neues Ergebnis erwartet.",
+      "late": "In der erwarteten Zeit kam kein Ergebnis an.",
+      "waits": "Die Regel wartet auf ihr erstes Ergebnis.",
+      "noLongerCount": "Die letzten Ergebnisse zählen nicht mehr.",
+      "shared": "Das neueste mit Ihnen geteilte Ergebnis ist vom {{date}}."
+    }
   },
   "exceptions": {
     "compensatingControl": "Kompensierende Maßnahme",
@@ -2373,6 +2387,24 @@
       "fleet_devices": "Fleet-Geräte",
       "rippling_devices": "Rippling-Geräte"
     },
-    "ticket": "Ticket"
+    "ticket": "Ticket",
+    "say": {
+      "failed_one": "Die Bedingungen sind bei {{value}} von {{total}} Ressource nicht erfüllt.",
+      "failed_other": "Die Bedingungen sind bei {{value}} von {{total}} Ressourcen nicht erfüllt.",
+      "alsoUndecided_one": "{{value}} weitere ist offen.",
+      "alsoUndecided_other": "{{value}} weitere sind offen.",
+      "undecided_one": "Bei {{value}} von {{total}} Ressource ist das Ergebnis offen.",
+      "undecided_other": "Bei {{value}} von {{total}} Ressourcen ist das Ergebnis offen.",
+      "passed_one": "Die Bedingungen sind bei der einzigen Ressource erfüllt, für die der Test gilt.",
+      "passed_other": "Die Bedingungen sind bei allen {{value}} Ressourcen erfüllt, für die der Test gilt.",
+      "notDecided": "Das neueste Ergebnis entscheidet nichts.",
+      "earlierPage": "Unten stehen frühere Ergebnisse.",
+      "noLongerCounts": "Das letzte Ergebnis zählt nicht mehr.",
+      "late": "Der Test lief nicht zur erwarteten Zeit.",
+      "undecidedPart": "Offen",
+      "waits": "Der Test wartet auf seinen ersten Lauf.",
+      "unread": "Nicht alle Daten wurden gelesen, daher kann der Test nicht entscheiden.",
+      "outdated": "Die Daten sind zu alt, der Test kann nicht entscheiden."
+    }
   }
 }

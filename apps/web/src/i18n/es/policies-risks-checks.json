@@ -2101,7 +2101,24 @@
     "savedRule": "Se guardó {{title}}",
     "saveFailed": "No se pudo guardar la regla. Inténtelo de nuevo.",
     "retiredRule": "Se retiró {{title}}",
-    "retireFailed": "No se pudo retirar la regla. Inténtelo de nuevo."
+    "retireFailed": "No se pudo retirar la regla. Inténtelo de nuevo.",
+    "say": {
+      "failed_one": "Resultado fallido en {{value}} de {{total}} objetivo.",
+      "failed_many": "Resultado fallido en {{value}} de {{total}} objetivos.",
+      "failed_other": "Resultado fallido en {{value}} de {{total}} objetivos.",
+      "insufficient_one": "Evidencia insuficiente en {{value}} de {{total}} objetivo.",
+      "insufficient_many": "Evidencia insuficiente en {{value}} de {{total}} objetivos.",
+      "insufficient_other": "Evidencia insuficiente en {{value}} de {{total}} objetivos.",
+      "passed_one": "Resultado aprobado en {{value}} de {{total}} objetivo.",
+      "passed_many": "Resultado aprobado en {{value}} de {{total}} objetivos.",
+      "passed_other": "Resultado aprobado en {{value}} de {{total}} objetivos.",
+      "noneApplied": "La regla no se aplicó a ningún objetivo.",
+      "retired": "Retirada el {{date}}, por lo que no se espera ningún resultado nuevo.",
+      "late": "No llegó ningún resultado en el plazo previsto.",
+      "waits": "La regla espera su primer resultado.",
+      "noLongerCount": "Los últimos resultados ya no cuentan.",
+      "shared": "El resultado más reciente compartido con usted es del {{date}}."
+    }
   },
   "exceptions": {
     "compensatingControl": "Control compensatorio",
@@ -2466,6 +2483,28 @@
       "fleet_devices": "Dispositivos de Fleet",
       "rippling_devices": "Dispositivos de Rippling"
     },
-    "ticket": "Ticket"
+    "ticket": "Ticket",
+    "say": {
+      "failed_one": "Las condiciones no se cumplen en {{value}} de {{total}} recurso.",
+      "failed_many": "Las condiciones no se cumplen en {{value}} de {{total}} recursos.",
+      "failed_other": "Las condiciones no se cumplen en {{value}} de {{total}} recursos.",
+      "alsoUndecided_one": "{{value}} más está sin determinar.",
+      "alsoUndecided_many": "{{value}} más están sin determinar.",
+      "alsoUndecided_other": "{{value}} más están sin determinar.",
+      "undecided_one": "El resultado está sin determinar en {{value}} de {{total}} recurso.",
+      "undecided_many": "El resultado está sin determinar en {{value}} de {{total}} recursos.",
+      "undecided_other": "El resultado está sin determinar en {{value}} de {{total}} recursos.",
+      "passed_one": "Las condiciones se cumplen en el único recurso al que se aplica la prueba.",
+      "passed_many": "Las condiciones se cumplen en los {{value}} recursos a los que se aplica la prueba.",
+      "passed_other": "Las condiciones se cumplen en los {{value}} recursos a los que se aplica la prueba.",
+      "notDecided": "El último resultado no decide nada.",
+      "earlierPage": "Abajo figuran resultados anteriores.",
+      "noLongerCounts": "El último resultado ya no cuenta.",
+      "late": "La prueba no se ejecutó cuando se esperaba.",
+      "undecidedPart": "Sin determinar",
+      "waits": "La prueba espera su primera ejecución.",
+      "unread": "No se leyeron todos los datos, así que la prueba no puede decidir.",
+      "outdated": "Los datos son demasiado antiguos para que la prueba decida."
+    }
   }
 }
