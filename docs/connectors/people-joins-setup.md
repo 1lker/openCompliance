@@ -1,6 +1,6 @@
 # People joins setup
 
-People joins combines the workspace's shared HR people roster (`hr_rosters`, composed across one or more connected HR connectors such as Rippling, BambooHR, and Deel) with operator-uploaded structured pre-employment screening records and security awareness training completion records to run three automated checks:
+People joins combines the workspace's shared HR people roster (`hr_rosters`, composed across one or more connected HR connectors such as Rippling, BambooHR, Deel, and Personio) with operator-uploaded structured pre-employment screening records and security awareness training completion records to run three automated checks:
 
 - **Every joiner completed a pre-employment background check before starting** (`people-joins-background-check-before-start@1`, pinned to starter control `background-checks`)
 - **Every joiner completed security awareness training within the onboarding window** (`people-joins-training-completed-on-hire@1`, pinned to starter control `awareness-training`)

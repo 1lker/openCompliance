@@ -522,9 +522,9 @@
     "person": "氏名",
     "statusAsOfDate": "指定日現在の状況",
     "recipient": "受信者",
-    "export": "エクスポート",
-    "exportCSV": "CSVをエクスポート",
-    "exportJSON": "JSONをエクスポート",
+    "export": "ダウンロード",
+    "exportCSV": "CSV をダウンロード",
+    "exportJSON": "JSON をダウンロード",
     "rosterAsOfDate": "指定日現在の名簿",
     "asOfDateUTC": "基準日（UTC）",
     "rosterDateHint": "この日までの配布対象者と確認記録です。",
@@ -757,8 +757,8 @@
     "replacesRevision": "第{{value}}版を置換",
     "reviewReasonText": "理由：{{reason}}",
     "changeWithReason": "{{change}}。{{reason}}",
-    "exported": "第{{revision}}版の名簿を{{fileType}}形式でエクスポートしました。",
-    "exportFailed": "名簿を{{fileType}}形式でエクスポートできませんでした。",
+    "exported": "第{{revision}}版の名簿を{{fileType}}形式でダウンロードしました。",
+    "exportFailed": "名簿を{{fileType}}形式でダウンロードできませんでした。",
     "groupName": "グループ：{{name}}",
     "rosterTitle": "確認対象者名簿 · 第{{value}}版",
     "acknowledgedRatio": "確認済み {{acknowledged}} / {{assigned}} 名",
@@ -891,7 +891,21 @@
     "textsMatch": "両方の本文を読み、同じ内容であることを確認しました。",
     "chooseLanguage": "言語を選択してください。",
     "chooseAnotherLanguage": "最初の言語とは別の言語を選択してください。",
-    "choosePrevailingText": "優先する本文を選択してください。"
+    "choosePrevailingText": "優先する本文を選択してください。",
+    "trustCenter": {
+      "open": "トラストセンターで公開",
+      "change": "トラストセンターでの公開設定",
+      "automatic": "公開中。新しい版は自動で公開されます。",
+      "manual": "新しい版が発効するまで公開",
+      "approveAutomatic": "この内容は、発効するとトラストセンターで公開されます。",
+      "approveManual": "この版が発効すると、誰かが新しい版を公開するまで、この方針はトラストセンターに表示されません。",
+      "batchAutomatic": "トラストセンターでも公開されます：{{titles}}。",
+      "batchManual": "誰かが新しい版を公開するまでトラストセンターから外れます：{{titles}}。",
+      "waiting": "現在ページに表示されていません。版 {{value}} が公開待ちです",
+      "approveWaiting": "この方針は現在トラストセンターに表示されていません。この版も、誰かが公開するまで表示されません。",
+      "batchWaiting": "発効中の版を誰かが公開するまでトラストセンターに表示されません：{{titles}}。",
+      "name": "トラストセンター"
+    }
   },
   "ack": {
     "groupBy": "グループ化",
@@ -1112,8 +1126,8 @@
     "exclusionFailed": "除外を記録できませんでした。再試行してください。",
     "selectionsConflict": "このリクエストは以前の提出と競合しています。選択内容を確認して再試行してください。",
     "addRecipientsFailed": "この配布回に受信者を追加できませんでした。再試行してください。",
-    "exportCsv": "CSVをエクスポート",
-    "exportJson": "JSONをエクスポート",
+    "exportCsv": "CSV をダウンロード",
+    "exportJson": "JSON をダウンロード",
     "addToRound": "配布回に受信者を追加",
     "sendReminders": "リマインダーを送信",
     "startRenewal": "更新の配布を開始",
@@ -1319,8 +1333,8 @@
     "dueOn": "期限 <date/>",
     "renewalDueOn": "更新期限：<date/>",
     "directCount": "直接割り当て（{{value}}）",
-    "exported": "第{{round}}回を{{format}}形式でエクスポートしました。",
-    "exportFailed": "第{{round}}回を{{format}}形式でエクスポートできませんでした。",
+    "exported": "第{{round}}回を{{format}}形式でダウンロードしました。",
+    "exportFailed": "第{{round}}回を{{format}}形式でダウンロードできませんでした。",
     "startedRenewal": "第{{round}}回の更新配布を開始しました（第{{revision}}版）。",
     "excludedPolicy": "{{name}}をこの方針から除外しました。",
     "addedToRound_one": "{{value}}名を第{{round}}回に追加しました。",
@@ -2018,7 +2032,21 @@
     "savedRule": "「{{title}}」を保存しました",
     "saveFailed": "ルールを保存できませんでした。再試行してください。",
     "retiredRule": "「{{title}}」を廃止しました",
-    "retireFailed": "ルールを廃止できませんでした。再試行してください。"
+    "retireFailed": "ルールを廃止できませんでした。再試行してください。",
+    "say": {
+      "failed_one": "対象{{total}}件中{{value}}件が不合格です。",
+      "failed_other": "対象{{total}}件中{{value}}件が不合格です。",
+      "insufficient_one": "対象{{total}}件中{{value}}件は証拠が不十分です。",
+      "insufficient_other": "対象{{total}}件中{{value}}件は証拠が不十分です。",
+      "passed_one": "対象{{total}}件中{{value}}件が合格です。",
+      "passed_other": "対象{{total}}件中{{value}}件が合格です。",
+      "noneApplied": "ルールが当てはまる対象はありませんでした。",
+      "retired": "{{date}}に廃止されたため、新しい結果は届きません。",
+      "late": "予定の期間内に結果が届いていません。",
+      "waits": "ルールは最初の結果を待っています。",
+      "noLongerCount": "前回の結果は無効になりました。",
+      "shared": "共有された最新の結果は{{date}}のものです。"
+    }
   },
   "exceptions": {
     "compensatingControl": "代替管理策",
@@ -2210,7 +2238,33 @@
     "countPassed_one": "テスト合格済み{{value}}件",
     "countPassed_other": "テスト合格済み{{value}}件",
     "decideOnCheck": "チェックを開いて決定する",
-    "openCheck": "チェックを開く"
+    "openCheck": "チェックを開く",
+    "say": {
+      "pending": "例外は{{date}}から判断待ちです。",
+      "asks": "不合格の結果を{{date}}まで受け入れるよう求めています。",
+      "approved": "不合格の結果は{{date}}まで受け入れられています。",
+      "rejected": "例外は却下されたため、この例外は不合格の結果を受け入れません。",
+      "withdrawn": "提案は取り下げられたため、この提案は不合格の結果を受け入れません。",
+      "expired": "不合格の結果の受け入れは{{date}}で終了しました。",
+      "lapsed": "{{date}}までに判断がなく、例外は有効になりませんでした。",
+      "undecidable": "提案後に証拠が変わったため、もう判断できません。",
+      "passed": "その後、テストは合格しています。",
+      "alone": "独立した担当者による承認ではありません。",
+      "steps": "例外の流れ",
+      "proposed": "提案",
+      "ends": "終了",
+      "approvedNamed_one": "リソース{{value}}件の不合格は{{date}}まで受け入れられています。",
+      "approvedNamed_other": "リソース{{value}}件の不合格は{{date}}まで受け入れられています。",
+      "asksNamed_one": "リソース{{value}}件の不合格を{{date}}まで受け入れるよう求めています。",
+      "asksNamed_other": "リソース{{value}}件の不合格を{{date}}まで受け入れるよう求めています。",
+      "expiredNamed_one": "リソース{{value}}件の不合格の受け入れは{{date}}で終了しました。",
+      "expiredNamed_other": "リソース{{value}}件の不合格の受け入れは{{date}}で終了しました。",
+      "notNamed_one": "ほかに不合格のリソース{{value}}件が対象に含まれないため、結果全体は受け入れられません。",
+      "notNamed_other": "ほかに不合格のリソース{{value}}件が対象に含まれないため、結果全体は受け入れられません。",
+      "other": "別の例外が不合格の結果を{{date}}まで受け入れています。",
+      "onlyNamed": "それ以外の不合格は引き続き数えられます。",
+      "passedEnds": "その後テストは合格しており、それ以降の不合格は対象外です。"
+    }
   },
   "policyExceptions": {
     "title": "例外",
@@ -2415,6 +2469,24 @@
       "fleet_devices": "Fleet デバイス",
       "rippling_devices": "Rippling デバイス"
     },
-    "ticket": "チケット"
+    "ticket": "チケット",
+    "say": {
+      "failed_one": "{{total}}件のリソースのうち{{value}}件が条件を満たしていません。",
+      "failed_other": "{{total}}件のリソースのうち{{value}}件が条件を満たしていません。",
+      "alsoUndecided_one": "ほかに{{value}}件は判定できません。",
+      "alsoUndecided_other": "ほかに{{value}}件は判定できません。",
+      "undecided_one": "{{total}}件のリソースのうち{{value}}件は判定できません。",
+      "undecided_other": "{{total}}件のリソースのうち{{value}}件は判定できません。",
+      "passed_one": "対象のリソース{{value}}件は条件を満たしています。",
+      "passed_other": "対象のリソース{{value}}件はすべて条件を満たしています。",
+      "notDecided": "最新の結果では判定できません。",
+      "earlierPage": "以前の結果を下に表示しています。",
+      "noLongerCounts": "前回の結果は無効になりました。",
+      "late": "テストは予定どおりに実行されていません。",
+      "undecidedPart": "判定不可",
+      "waits": "テストは最初の実行を待っています。",
+      "unread": "すべてのデータを読み取れていないため、テストは判定できません。",
+      "outdated": "データが古いため、テストは判定できません。"
+    }
   }
 }

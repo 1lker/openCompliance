@@ -2560,6 +2560,19 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                     (
                         Method::POST,
                         format!("/api/trust-center/documents/{request}/withdraw"),
+                        actor.clone(),
+                    ),
+                    (
+                        Method::PUT,
+                        "/api/trust-center/policies/1".to_owned(),
+                        json!({
+                            "workspaceId": w, "memberId": manager,
+                            "revision": 1, "automaticUpdates": true
+                        }),
+                    ),
+                    (
+                        Method::POST,
+                        "/api/trust-center/policies/1/withdraw".to_owned(),
                         actor,
                     ),
                     (

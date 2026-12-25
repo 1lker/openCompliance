@@ -434,6 +434,9 @@ export const policyEventLabelResolvers = new Map([
   ["policy_exception_rejected", () => translate("events.policy_exception_rejected")],
   ["policy_exception_withdrawn", () => translate("events.policy_exception_withdrawn")],
   ["policy_exception_ended", () => translate("events.policy_exception_ended")],
+  ["trust_center_policy_published", () => translate("events.trust_center_policy_published")],
+  ["trust_center_policy_updated", () => translate("events.trust_center_policy_updated")],
+  ["trust_center_policy_withdrawn", () => translate("events.trust_center_policy_withdrawn")],
 ]);
 
 /** Signature request events, which name no policy: the request keeps the document it is about. */

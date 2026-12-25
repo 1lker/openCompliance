@@ -125,6 +125,7 @@ export default function AccessRequestsSection({
   return (
     <Region
       title={t("requests.title")}
+      isTitleHidden
       meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
     >
       {refreshFailed && (

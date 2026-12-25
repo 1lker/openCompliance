@@ -244,6 +244,13 @@
     "settings": "通知設定"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}}件の項目が未解決です。",
+    "openUnresolved_other": "{{number}}件の項目が未解決です。",
+    "openMigrated_one": "{{number}}件の記録を移行しました。",
+    "openMigrated_other": "{{number}}件の記録を移行しました。",
+    "openNone": "未解決の項目はありません。",
+    "openNoRecords": "移行した記録はありません。",
+    "barMigrated": "移行済み",
     "upload": "エクスポートをアップロード",
     "previewFindings": "指摘事項をプレビュー",
     "report": "インポートレポート",

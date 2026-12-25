@@ -55,6 +55,7 @@ import EditAccessSettingsDialog, { type EditAccessSettingsInput } from "./EditAc
 import EditContactDialog, { type EditContactInput } from "./EditContactDialog";
 import EditCustomDomainDialog from "./EditCustomDomainDialog";
 import { CommitmentsRegion } from "./CommitmentsRegion";
+import { PREVIEW_LINES } from "./constants";
 import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
@@ -74,6 +75,7 @@ import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
+import PoliciesPage from "./PoliciesPage";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
@@ -793,6 +795,10 @@ export default function TrustCenterView({
     />
   ) : undefined;
 
+  if (route.section === "policies") {
+    return <PoliciesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;
+  }
+
   if (route.section === "updates") {
     return <UpdatesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;
   }
@@ -804,6 +810,7 @@ export default function TrustCenterView({
       primaryAction={route.section === "documents" && overview.documentStorageAvailable ? (
         <Button
           id={PUBLISH_DOCUMENT_BUTTON_ID}
+          data-create-action="true"
           label={tc("publish.action")}
           variant="primary"
           onClick={openPublish}
@@ -1597,7 +1604,7 @@ export default function TrustCenterView({
                   <ListRow
                     key={`${index}:${faq.question}`}
                     title={<bdi>{faq.question}</bdi>}
-                    body={<Text color="secondary" maxLines={1}><bdi>{faq.answer}</bdi></Text>}
+                    body={<Text color="secondary" maxLines={PREVIEW_LINES}><bdi>{faq.answer}</bdi></Text>}
                     onActivate={() => { setFaqsError(""); setEditingFaq({ item: faq, at: index }); }}
                     activateLabel={tc("faq.editQuestion", { question: faq.question })}
                     menu={(

@@ -522,9 +522,9 @@
     "person": "Kişi",
     "statusAsOfDate": "Belirtilen tarihteki durum",
     "recipient": "Alıcı",
-    "export": "Dışa aktar",
-    "exportCSV": "CSV olarak dışa aktar",
-    "exportJSON": "JSON olarak dışa aktar",
+    "export": "İndir",
+    "exportCSV": "CSV indir",
+    "exportJSON": "JSON indir",
     "rosterAsOfDate": "Belirtilen tarihteki liste",
     "asOfDateUTC": "Liste tarihi (UTC)",
     "rosterDateHint": "Bu tarihe kadar hedef kitleye alınan kişiler ve kaydedilen okundu onayları.",
@@ -757,8 +757,8 @@
     "replacesRevision": "Yerine geçtiği revizyon: {{value}}",
     "reviewReasonText": "Gerekçe: {{reason}}",
     "changeWithReason": "{{change}}. {{reason}}",
-    "exported": "Revizyon {{revision}} listesi {{fileType}} olarak dışa aktarıldı.",
-    "exportFailed": "Liste {{fileType}} olarak dışa aktarılamadı.",
+    "exported": "Revizyon {{revision}} listesi {{fileType}} olarak indirildi.",
+    "exportFailed": "Liste {{fileType}} olarak indirilemedi.",
     "groupName": "Grup: {{name}}",
     "rosterTitle": "Okundu onayı listesi · Revizyon {{value}}",
     "acknowledgedRatio": "{{assigned}} kişiden {{acknowledged}} tanesi okuduğunu onayladı",
@@ -891,7 +891,21 @@
     "textsMatch": "İki metni de okudum, aynı şeyi söylüyorlar.",
     "chooseLanguage": "Bir dil seçin.",
     "chooseAnotherLanguage": "İlk metnin dilinden farklı bir dil seçin.",
-    "choosePrevailingText": "Esas alınacak metni seçin."
+    "choosePrevailingText": "Esas alınacak metni seçin.",
+    "trustCenter": {
+      "open": "Güven Merkezi’nde yayımla",
+      "change": "Güven Merkezi yayını",
+      "automatic": "Yayımlandı. Yeni revizyonlar otomatik yayımlanır.",
+      "manual": "Yeni bir revizyon yürürlüğe girene kadar yayında",
+      "approveAutomatic": "Bu metin yürürlüğe girince Güven Merkezi’nde herkese açık olur.",
+      "approveManual": "Bu revizyon yürürlüğe girince politika, biri yeni revizyonu yayımlayana kadar Güven Merkezi’nde görünmez.",
+      "batchAutomatic": "Güven Merkezi’nde de herkese açık olur: {{titles}}.",
+      "batchManual": "Biri yeni revizyonu yayımlayana kadar Güven Merkezi’nden kalkar: {{titles}}.",
+      "waiting": "Şu anda sayfada değil: revizyon {{value}} yayımlanmayı bekliyor",
+      "approveWaiting": "Güven Merkezi şu anda bu politikayı göstermiyor. Bu revizyon da biri yayımlayana kadar bekler.",
+      "batchWaiting": "Biri yürürlükteki revizyonu yayımlayana kadar Güven Merkezi’nde görünmez: {{titles}}.",
+      "name": "Güven Merkezi"
+    }
   },
   "ack": {
     "groupBy": "Gruplama",
@@ -1112,8 +1126,8 @@
     "exclusionFailed": "Hariç tutma kaydedilemedi. Tekrar deneyin.",
     "selectionsConflict": "Bu istek önceki bir gönderimle çakıştı. Seçimlerinizi gözden geçirip tekrar deneyin.",
     "addRecipientsFailed": "Alıcılar bu tura eklenemedi. Tekrar deneyin.",
-    "exportCsv": "CSV olarak dışa aktar",
-    "exportJson": "JSON olarak dışa aktar",
+    "exportCsv": "CSV indir",
+    "exportJson": "JSON indir",
     "addToRound": "Tura alıcı ekle",
     "sendReminders": "Hatırlatma gönder",
     "startRenewal": "Yenileme turu başlat",
@@ -1319,8 +1333,8 @@
     "dueOn": "Son tarih <date/>",
     "renewalDueOn": "Yenileme tarihi <date/>",
     "directCount": "Doğrudan atamalar ({{value}})",
-    "exported": "{{round}} numaralı tur {{format}} olarak dışa aktarıldı.",
-    "exportFailed": "{{round}} numaralı tur {{format}} olarak dışa aktarılamadı.",
+    "exported": "{{round}} numaralı tur {{format}} olarak indirildi.",
+    "exportFailed": "{{round}} numaralı tur {{format}} olarak indirilemedi.",
     "startedRenewal": "{{revision}} numaralı revizyon için {{round}} numaralı yenileme turu başlatıldı.",
     "excludedPolicy": "{{name}} bu politikadan hariç tutuldu.",
     "addedToRound_one": "{{round}} numaralı tura {{value}} kişi eklendi.",
@@ -2018,7 +2032,21 @@
     "savedRule": "{{title}} kaydedildi",
     "saveFailed": "Kural kaydedilemedi. Tekrar deneyin.",
     "retiredRule": "{{title}} kullanımdan kaldırıldı",
-    "retireFailed": "Kural kullanımdan kaldırılamadı. Tekrar deneyin."
+    "retireFailed": "Kural kullanımdan kaldırılamadı. Tekrar deneyin.",
+    "say": {
+      "failed_one": "{{total}} hedeften {{value}} tanesi başarısız.",
+      "failed_other": "{{total}} hedeften {{value}} tanesi başarısız.",
+      "insufficient_one": "{{total}} hedeften {{value}} tanesinde kanıt yetersiz.",
+      "insufficient_other": "{{total}} hedeften {{value}} tanesinde kanıt yetersiz.",
+      "passed_one": "{{total}} hedeften {{value}} tanesi başarılı.",
+      "passed_other": "{{total}} hedeften {{value}} tanesi başarılı.",
+      "noneApplied": "Kural hiçbir hedefe uygulanmadı.",
+      "retired": "{{date}} tarihinde kaldırıldı, yeni sonuç beklenmiyor.",
+      "late": "Beklenen sürede sonuç gelmedi.",
+      "waits": "Kural ilk sonucunu bekliyor.",
+      "noLongerCount": "Son sonuçlar artık sayılmıyor.",
+      "shared": "Sizinle paylaşılan en yeni sonuç {{date}} tarihli."
+    }
   },
   "exceptions": {
     "compensatingControl": "Telafi edici kontrol",
@@ -2210,7 +2238,33 @@
     "countPassed_one": "{{value}} istisnanın testi başarılı oldu",
     "countPassed_other": "{{value}} istisnanın testi başarılı oldu",
     "decideOnCheck": "Karar vermek için doğrulamayı aç",
-    "openCheck": "Doğrulamayı aç"
+    "openCheck": "Doğrulamayı aç",
+    "say": {
+      "pending": "İstisna {{date}} tarihinden beri karar bekliyor.",
+      "asks": "Başarısız sonucun {{date}} tarihine kadar kabul edilmesini istiyor.",
+      "approved": "Başarısız sonuç {{date}} tarihine kadar kabul ediliyor.",
+      "rejected": "İstisna reddedildi, bu yüzden başarısız sonucu kabul etmiyor.",
+      "withdrawn": "Öneri geri çekildi, bu yüzden başarısız sonucu kabul etmiyor.",
+      "expired": "Başarısız sonuç {{date}} tarihine kadar kabul edilmişti ve süre doldu.",
+      "lapsed": "{{date}} tarihine kadar kimse karar vermedi, istisna hiç yürürlüğe girmedi.",
+      "undecidable": "Kanıt öneriden sonra değişti, artık karar verilemez.",
+      "passed": "Test o tarihten sonra başarılı oldu.",
+      "alone": "Bağımsız bir kişi onaylamadı.",
+      "steps": "İstisnanın adımları",
+      "proposed": "Önerildi",
+      "ends": "Bitiş",
+      "approvedNamed_one": "{{value}} kaynağın başarısızlığı {{date}} tarihine kadar kabul ediliyor.",
+      "approvedNamed_other": "{{value}} kaynağın başarısızlığı {{date}} tarihine kadar kabul ediliyor.",
+      "asksNamed_one": "{{value}} kaynağın başarısızlığının {{date}} tarihine kadar kabul edilmesini istiyor.",
+      "asksNamed_other": "{{value}} kaynağın başarısızlığının {{date}} tarihine kadar kabul edilmesini istiyor.",
+      "expiredNamed_one": "{{value}} kaynağın başarısızlığı {{date}} tarihine kadar kabul edilmişti ve süre doldu.",
+      "expiredNamed_other": "{{value}} kaynağın başarısızlığı {{date}} tarihine kadar kabul edilmişti ve süre doldu.",
+      "notNamed_one": "Başarısız olan {{value}} kaynak daha var ve istisnada adı geçmiyor, bu yüzden sonucun tamamı kabul edilmiyor.",
+      "notNamed_other": "Başarısız olan {{value}} kaynak daha var ve istisnada adı geçmiyor, bu yüzden sonucun tamamı kabul edilmiyor.",
+      "other": "Başka bir istisna başarısız sonucu {{date}} tarihine kadar kabul ediyor.",
+      "onlyNamed": "Diğer başarısızlıklar yine sayılır.",
+      "passedEnds": "Test daha sonra başarılı oldu, bundan sonraki bir başarısızlık kapsam dışında."
+    }
   },
   "policyExceptions": {
     "title": "İstisnalar",
@@ -2415,6 +2469,24 @@
       "fleet_devices": "Fleet cihazları",
       "rippling_devices": "Rippling cihazları"
     },
-    "ticket": "İş kaydı"
+    "ticket": "İş kaydı",
+    "say": {
+      "failed_one": "{{total}} kayıttan {{value}} tanesi koşulları karşılamıyor.",
+      "failed_other": "{{total}} kayıttan {{value}} tanesi koşulları karşılamıyor.",
+      "alsoUndecided_one": "{{value}} kayıt daha belirsiz.",
+      "alsoUndecided_other": "{{value}} kayıt daha belirsiz.",
+      "undecided_one": "{{total}} kayıttan {{value}} tanesinin sonucu belirsiz.",
+      "undecided_other": "{{total}} kayıttan {{value}} tanesinin sonucu belirsiz.",
+      "passed_one": "Testin uygulandığı tek kayıt koşulları karşılıyor.",
+      "passed_other": "Testin uygulandığı {{value}} kaydın hepsi koşulları karşılıyor.",
+      "notDecided": "Son sonuç karar vermeye yetmiyor.",
+      "earlierPage": "Aşağıda önceki sonuçlar var.",
+      "noLongerCounts": "Son sonuç artık sayılmıyor.",
+      "late": "Test beklenen zamanda çalışmadı.",
+      "undecidedPart": "Belirsiz",
+      "waits": "Test ilk çalışmasını bekliyor.",
+      "unread": "Verilerin tamamı okunamadı, bu yüzden test karar veremiyor.",
+      "outdated": "Veriler testin karar vermesi için çok eski."
+    }
   }
 }

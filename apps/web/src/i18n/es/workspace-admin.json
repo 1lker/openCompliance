@@ -244,6 +244,15 @@
     "settings": "ajustes de notificaciones"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} elemento está sin resolver.",
+    "openUnresolved_many": "{{number}} elementos están sin resolver.",
+    "openUnresolved_other": "{{number}} elementos están sin resolver.",
+    "openMigrated_one": "Se migró {{number}} registro.",
+    "openMigrated_many": "Se migraron {{number}} registros.",
+    "openMigrated_other": "Se migraron {{number}} registros.",
+    "openNone": "No queda nada sin resolver.",
+    "openNoRecords": "No se migró ningún registro.",
+    "barMigrated": "Migrados",
     "upload": "Subir exportación",
     "previewFindings": "Vista previa de hallazgos",
     "report": "Informe de importación",
