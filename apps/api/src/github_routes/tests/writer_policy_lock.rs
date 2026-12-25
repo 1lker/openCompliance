@@ -2788,6 +2788,27 @@ fn writers() -> [Writer; 303] {
             event: Some("trust_center_document_updated"),
         },
         Writer {
+            name: "publish a policy on the Trust Center",
+            method: Method::PUT,
+            path: "/api/trust-center/policies/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "revision": 1,
+                    "automaticUpdates": false,
+                })
+            },
+            event: Some("trust_center_policy_published"),
+        },
+        Writer {
+            name: "withdraw a policy from the Trust Center",
+            method: Method::POST,
+            path: "/api/trust-center/policies/1/withdraw",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("trust_center_policy_withdrawn"),
+        },
+        Writer {
             name: "check the Trust Center custom domain",
             method: Method::POST,
             path: CUSTOM_DOMAIN_CHECK,

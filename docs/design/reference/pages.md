@@ -35,6 +35,9 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   Reserve the shell bar for navigation. Prefer the nearest parent, omit distant ancestors first and keep
   breadcrumbs on one line. Check at 360 px in English, Turkish and a longer translation. Check the last
   row and keyboard focus above the action bar.
+  The bar appears only when the page has an action with a label, a button or a link. When the "…" is the only
+  action it stands at the end of the title's row, and there is no bar and no space kept for one. `PageHeader` decides
+  this from what the page shows, so a screen passes its actions as usual.
 
 - The ancestors joined by `›` (`Breadcrumbs`) sit in the shell's top row, after the workspace's name, on every page
   (`TopBarTrail`; `Page` puts them there, a screen only passes `breadcrumbs`). Never a trail above the title in the

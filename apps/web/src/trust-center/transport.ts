@@ -3,7 +3,7 @@ import { ControlScopeError, isControlDate } from "../controls/transport";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isNullableTimestamp, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isNullableTimestamp, isOneOf, isPositiveSafeInteger, isProgramRecordId, isRecord, isTimestamp } from "../shared/decoders";
 import { EMAILED_WRITE_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { ACCESS_LINK_EMAILS, isTrustCenterUpdate } from "./types";
 import type {
@@ -13,11 +13,14 @@ import type {
   PublishDocumentInput,
   PublishTrustCenterUpdate,
   PublishUpdateInput,
+  PublishPolicyInput,
   PublishTrustCenterDocumentBody,
+  PublishTrustCenterPolicyBody,
   TrustCenterDocument,
   TrustCenterDocumentStatus,
   TrustCenterFramework,
   TrustCenterOverview,
+  TrustCenterPolicy,
   TrustCenterSettings,
   TrustCenterUpdate,
   TrustCenterUpdatePage,
@@ -28,6 +31,7 @@ import type {
   CheckCustomDomainBody,
   UnprovenStatus,
   WithdrawTrustCenterDocumentBody,
+  WithdrawTrustCenterPolicyBody,
 } from "./types";
 
 const TRUST_CENTER_PATH = "/api/trust-center";
@@ -412,6 +416,77 @@ export async function withdrawTrustCenterDocument(
     throw new Error("Invalid withdrawn Trust Center document response");
   }
   return payload.document;
+}
+
+function isPolicyStatus(value: unknown): value is TrustCenterPolicy["status"] {
+  return value === "not_public" || value === "public" || value === "waiting_for_revision" || value === "not_in_force";
+}
+
+function isTrustCenterPolicy(value: unknown): value is TrustCenterPolicy {
+  return isRecord(value)
+    && isProgramRecordId(value.policyId)
+    && typeof value.title === "string"
+    && isPolicyStatus(value.status)
+    && (value.inForceRevision === null || isPositiveSafeInteger(value.inForceRevision))
+    && (value.effectiveFrom === null || isControlDate(value.effectiveFrom))
+    && (value.scheduledRevision === null || isPositiveSafeInteger(value.scheduledRevision))
+    && (value.scheduledOn === null || isControlDate(value.scheduledOn))
+    && (value.publishedRevision === null || isPositiveSafeInteger(value.publishedRevision))
+    && (value.automaticUpdates === null || typeof value.automaticUpdates === "boolean")
+    && (value.publicSummary === null || typeof value.publicSummary === "string")
+    && isNullableTimestamp(value.updatedAt)
+    && (value.updatedBy === null || isPerson(value.updatedBy));
+}
+
+/** Loads the policies that can be published on the Trust Center or are, with what visitors see of each. */
+export async function loadTrustCenterPolicies(access: WorkspaceAccess, signal: AbortSignal): Promise<TrustCenterPolicy[]> {
+  const { policies } = await requestJson(`${TRUST_CENTER_PATH}/policies`, access, { method: "GET", signal });
+  if (!Array.isArray(policies) || !policies.every(isTrustCenterPolicy)) {
+    throw new Error("Invalid Trust Center policies response");
+  }
+  return policies;
+}
+
+async function writeTrustCenterPolicy(
+  access: WorkspaceAccess,
+  policyId: string,
+  path: string,
+  method: "PUT" | "POST",
+  body: PublishTrustCenterPolicyBody | WithdrawTrustCenterPolicyBody,
+): Promise<TrustCenterPolicy> {
+  const { policy } = await requestJson(`${TRUST_CENTER_PATH}/policies/${encodeURIComponent(policyId)}${path}`, access, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: new AbortController().signal,
+  });
+  if (!isTrustCenterPolicy(policy) || policy.policyId !== policyId) {
+    throw new Error("Invalid Trust Center policy response");
+  }
+  return policy;
+}
+
+/** Publishes the revision in force as `read` showed it, or changes how the policy is published. */
+export function publishTrustCenterPolicy(
+  access: WorkspaceAccess,
+  read: TrustCenterPolicy & { inForceRevision: number },
+  input: PublishPolicyInput,
+): Promise<TrustCenterPolicy> {
+  return writeTrustCenterPolicy(access, read.policyId, "", "PUT", {
+    ...input,
+    revision: read.inForceRevision,
+    expectedUpdatedAt: read.updatedAt,
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+  });
+}
+
+/** Takes a policy off the public Trust Center immediately. */
+export function withdrawTrustCenterPolicy(access: WorkspaceAccess, policyId: string): Promise<TrustCenterPolicy> {
+  return writeTrustCenterPolicy(access, policyId, "/withdraw", "POST", {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+  });
 }
 
 /** Public anonymous download path for a published Trust Center document. */

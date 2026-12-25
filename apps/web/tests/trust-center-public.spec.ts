@@ -59,6 +59,7 @@ function createTrustCenterHarness() {
       summary,
       updatedAt,
       documents: activeDocuments,
+      policies: [],
       updates: [],
       emailEnabled: false,
       questionnaireUploadsEnabled: false,

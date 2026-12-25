@@ -68766,7 +68766,7 @@
           {
             "name": "standing",
             "in": "query",
-            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "description": "`all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -68774,6 +68774,7 @@
               "enum": [
                 "all",
                 "attention",
+                "partly_reported",
                 "not_reported",
                 "meets",
                 "unassigned"
@@ -85129,7 +85130,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Published document titles and summaries",
+            "description": "Titles and summaries of published documents, then of published policies",
             "content": {
               "application/json": {
                 "schema": {
@@ -85237,6 +85238,82 @@
           },
           "404": {
             "description": "No logo is uploaded, or the Trust Center is not public",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/policies/{id}/download": {
+      "get": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "downloadPublicTrustCenterPolicy",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Published policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The policy text in force as a PDF attachment, without the names of its owner and approvers",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published policy not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many policy files are being written; try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be read or written as PDF",
             "content": {
               "application/json": {
                 "schema": {
@@ -95892,6 +95969,261 @@
           },
           "500": {
             "description": "Document could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/policies": {
+      "get": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "listTrustCenterPolicies",
+        "responses": {
+          "200": {
+            "description": "Every policy with a revision in force, and published policies that have none any more, with what visitors see of each",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterPolicies"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policies could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/policies/{policyId}": {
+      "put": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "publishTrustCenterPolicy",
+        "parameters": [
+          {
+            "name": "policyId",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishTrustCenterPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy is published with these settings, recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The revision is not the one in force (policy_revision_not_in_force), or the publication changed since it was read (revision_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/policies/{policyId}/withdraw": {
+      "post": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "withdrawTrustCenterPolicy",
+        "parameters": [
+          {
+            "name": "policyId",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawTrustCenterPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy is no longer public, recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy not found in this workspace, or never published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be withdrawn",
             "content": {
               "application/json": {
                 "schema": {
@@ -115747,7 +116079,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an Anthropic organization configured."
+            "description": "Whether this workspace has an Anthropic organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and Admin API key\nit saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -128999,7 +129331,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Clerk instance configured."
+            "description": "Whether this workspace has a Clerk instance configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the instance ID and secret key it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -141722,6 +142054,15 @@
           "other"
         ]
       },
+      "DeviceSetting": {
+        "type": "string",
+        "description": "A security setting beside disk encryption that some device managers state about a device.",
+        "enum": [
+          "screen_lock",
+          "firewall",
+          "antivirus"
+        ]
+      },
       "DeviceSource": {
         "type": "object",
         "description": "A connected device manager and when it last read its devices.",
@@ -141753,6 +142094,7 @@
         "enum": [
           "meets",
           "attention",
+          "partly_reported",
           "not_reported"
         ]
       },
@@ -141763,6 +142105,7 @@
           "total",
           "meets",
           "attention",
+          "partlyReported",
           "notReported",
           "unassigned"
         ],
@@ -141776,6 +142119,10 @@
             "format": "int64"
           },
           "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partlyReported": {
             "type": "integer",
             "format": "int64"
           },
@@ -145573,7 +145920,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Doppler workplace configured."
+            "description": "Whether this workspace has a Doppler workplace configured: in the deployment settings or,\non a server that hosts several workspaces, with the workplace ID and tokens it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -170518,6 +170865,13 @@
               }
             ]
           },
+          "protections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemProtection"
+            },
+            "description": "Firewall and antivirus of each computer. No test judges them; the device register shows\nthem. Empty when System Insights is not readable and in receipts recorded before they were read."
+          },
           "providerId": {
             "type": [
               "string",
@@ -170864,6 +171218,41 @@
               "boolean",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudSystemProtection": {
+        "type": "object",
+        "description": "What System Insights reports of one computer's firewall and antivirus: on a Mac the application\nfirewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says\n(`GET /api/v2/systeminsights/windows_security_center`).",
+        "required": [
+          "systemId",
+          "firewall",
+          "antivirus",
+          "collectionTime"
+        ],
+        "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the JumpCloud agent collected these values, as JumpCloud wrote it."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "systemId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -186245,7 +186634,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an OpenAI organization configured."
+            "description": "Whether this workspace has an OpenAI organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and admin key it\nsaved."
           },
           "disconnected": {
             "type": "boolean",
@@ -194624,7 +195013,8 @@
           "effectiveFrom",
           "nextReviewOn",
           "reviewDue",
-          "retiredAt"
+          "retiredAt",
+          "trustCenter"
         ],
         "properties": {
           "createdAt": {
@@ -194720,6 +195110,17 @@
           },
           "title": {
             "type": "string"
+          },
+          "trustCenter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrustCenterPublication",
+                "description": "How the policy is published on the public Trust Center; null while it is not."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -195784,10 +196185,21 @@
           "owner",
           "userNamed",
           "diskEncrypted",
+          "screenLock",
+          "firewall",
+          "antivirus",
+          "outdated",
           "standing",
           "sourceComplete"
         ],
         "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether an antivirus is in place as required; false also when it is out of date."
+          },
           "deviceId": {
             "type": "string",
             "description": "The device manager's own ID for the device."
@@ -195798,6 +196210,12 @@
               "null"
             ],
             "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "lastSeenAt": {
             "type": [
@@ -195818,6 +196236,13 @@
               "null"
             ]
           },
+          "outdated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the device reported them before the operator's window."
+          },
           "owner": {
             "oneOf": [
               {
@@ -195834,6 +196259,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "screenLock": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the device locks itself after inactivity as its device manager requires; false also\nwhen it locks later than required. Null when the manager does not state it or has not seen the\ndevice within the operator's window. The same holds for the next two."
           },
           "serialNumber": {
             "type": [
@@ -199394,6 +199826,7 @@
           "summary",
           "updatedAt",
           "documents",
+          "policies",
           "updates",
           "emailEnabled",
           "privacyRequestsEnabled",
@@ -199488,6 +199921,13 @@
             "type": "boolean",
             "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
           },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicTrustCenterPolicy"
+            },
+            "description": "Published policies with a revision in force, by title."
+          },
           "privacyRequestsEnabled": {
             "type": "boolean"
           },
@@ -199578,6 +200018,44 @@
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PublicTrustCenterPolicy": {
+        "type": "object",
+        "description": "One policy as anonymous visitors see it.",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "revision",
+          "effectiveFrom",
+          "downloadPath"
+        ],
+        "properties": {
+          "downloadPath": {
+            "type": "string",
+            "description": "Anonymous download path of the text as a PDF."
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
           },
           "summary": {
             "type": [
@@ -199713,6 +200191,49 @@
             ],
             "format": "int32",
             "description": "Specific evidence document version to publish; defaults to the document's latest version."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublishTrustCenterPolicy": {
+        "type": "object",
+        "description": "Publish a policy, or change how it is published.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "automaticUpdates"
+        ],
+        "properties": {
+          "automaticUpdates": {
+            "type": "boolean",
+            "description": "True: each later revision becomes public when it takes effect. False: the policy leaves the\npage when a later revision takes effect, until a member publishes that one."
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`updatedAt` as last read; null for a policy nobody published yet."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown under the title, up to 2,000 characters."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision in force that the member read; refused when another one is in force by now."
           },
           "workspaceId": {
             "type": "string"
@@ -221478,6 +221999,7 @@
         "required": [
           "access",
           "statement",
+          "standing",
           "entries",
           "nextBefore"
         ],
@@ -221496,6 +222018,9 @@
               "string",
               "null"
             ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/StatementStanding"
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
@@ -221691,6 +222216,40 @@
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
+          }
+        }
+      },
+      "StatementStanding": {
+        "type": "object",
+        "description": "Where every pinned control of a statement stood when it was recorded, whichever page of them is read.",
+        "required": [
+          "excluded",
+          "implemented",
+          "inProgress",
+          "notImplemented",
+          "notRecorded"
+        ],
+        "properties": {
+          "excluded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "implemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notImplemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notRecorded": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Applicable controls recorded without an implementation status."
           }
         }
       },
@@ -230400,6 +230959,157 @@
           }
         }
       },
+      "TrustCenterPolicies": {
+        "type": "object",
+        "required": [
+          "access",
+          "policies"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterPolicy"
+            }
+          }
+        }
+      },
+      "TrustCenterPolicy": {
+        "type": "object",
+        "description": "A policy as the members who run the Trust Center see it.",
+        "required": [
+          "policyId",
+          "title",
+          "status",
+          "inForceRevision",
+          "effectiveFrom",
+          "scheduledRevision",
+          "scheduledOn",
+          "publishedRevision",
+          "automaticUpdates",
+          "publicSummary",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "automaticUpdates": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether later revisions become public when they take effect; null for a policy nobody\npublished."
+          },
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "inForceRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publishedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision a member last published; null for a policy nobody published."
+          },
+          "scheduledOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it takes effect (UTC)."
+          },
+          "scheduledRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The approved revision that takes effect next; null when none is scheduled."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TrustCenterPolicyStatus"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the revision in force, or of the one last published here."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Send it back with a change; null for a policy nobody published."
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TrustCenterPolicyResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "policy"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/TrustCenterPolicy"
+          }
+        }
+      },
+      "TrustCenterPolicyStatus": {
+        "type": "string",
+        "description": "What visitors see of a policy.",
+        "enum": [
+          "not_public",
+          "public",
+          "waiting_for_revision",
+          "not_in_force"
+        ]
+      },
+      "TrustCenterPublication": {
+        "type": "string",
+        "description": "How a published policy stands on the public Trust Center, and what a new revision does to it there.",
+        "enum": [
+          "automatic",
+          "manual",
+          "waiting"
+        ]
+      },
       "TrustCenterSettings": {
         "type": "object",
         "description": "Workspace Trust Center display and subprocessor publication settings.",
@@ -236871,6 +237581,22 @@
               }
             ]
           },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WithdrawTrustCenterPolicy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
           "memberId": {
             "type": "string"
           },
