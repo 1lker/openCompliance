@@ -1,14 +1,15 @@
 import { workspaceHref } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
+import type { AccountFilter } from "./accountsTransport";
 import type { DeviceFilter } from "./devicesTransport";
-import { DEVICE_FILTERS, SOURCE_VIEWS } from "./listFilters";
+import { ACCOUNT_FILTERS, DEVICE_FILTERS, SOURCE_VIEWS } from "./listFilters";
 import type { SourceView } from "./sourceTransport";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
-export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "new-hires" | "leavers" | "source";
+export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "new-hires" | "leavers" | "source" | "accounts";
 
-const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "new-hires", "leavers", "source"];
+const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "new-hires", "leavers", "source", "accounts"];
 
 export function isPeopleTab(value: string | null): value is PeopleTab {
   return TABS.includes(value as PeopleTab);
@@ -41,8 +42,8 @@ export function isNewHireState(value: string | null): value is NewHireStateFilte
 
 /**
  * The People page's URL state: the tab, the people filters and page, and the record open in the peek
- * (`?peek=<person id>` on People, `?peek=<provider>:<device id>` on Devices, `?peek=<training id>` on Trainings,
- * `?peek=<new hire id>` on New hires, `?peek=<departure id>` on Leavers), the Devices tab's standing, the period and state of the New hires and Leavers tabs, and which of the
+ * (`?peek=<person id>` on People, `?peek=<account id>` on Accounts, `?peek=<provider>:<device id>` on Devices, `?peek=<training id>` on Trainings,
+ * `?peek=<new hire id>` on New hires, `?peek=<departure id>` on Leavers), the Devices tab's standing, what the Accounts tab shows and of which system, the period and state of the New hires and Leavers tabs, and which of the
  * directory's accounts the Source tab lists (null: what needs an answer, else the people).
  */
 export type PeopleRoute = PeopleQuery & {
@@ -53,9 +54,12 @@ export type PeopleRoute = PeopleQuery & {
   newHireState: NewHireStateFilter;
   standing: DeviceFilter;
   accounts: SourceView | null;
+  show: AccountFilter;
+  system: string | null;
 };
 
 const ID = /^[1-9][0-9]{0,18}$/;
+const SYSTEM = /^[a-z0-9_]{1,40}$/;
 const DEVICE_KEY = /^[a-z_]{1,40}:\S{1,256}$/;
 
 export function parsePeopleRoute(search: string): PeopleRoute {
@@ -68,6 +72,8 @@ export function parsePeopleRoute(search: string): PeopleRoute {
   const state = params.get("state");
   const standing = params.get("standing");
   const accounts = params.get("accounts");
+  const show = params.get("show");
+  const system = params.get("system");
   const parsedTab = isPeopleTab(tab) ? tab : "people";
   return {
     tab: parsedTab,
@@ -76,6 +82,8 @@ export function parsePeopleRoute(search: string): PeopleRoute {
     newHireState: parsedTab === "new-hires" && isNewHireState(state) ? state : "all",
     standing: DEVICE_FILTERS.includes(standing as DeviceFilter) ? standing as DeviceFilter : "all",
     accounts: SOURCE_VIEWS.includes(accounts as SourceView) ? accounts as SourceView : null,
+    show: ACCOUNT_FILTERS.includes(show as AccountFilter) ? show as AccountFilter : "open",
+    system: system && SYSTEM.test(system) ? system : null,
     q: (params.get("q") ?? "").slice(0, TITLE_MAX),
     status: status === "left" || status === "all" ? status : "active",
     overdue: params.get("overdue") === "true",
@@ -92,6 +100,8 @@ function params(next: Partial<PeopleRoute>): Record<string, string> {
   if (next.tab === "leavers" && next.leaverState && next.leaverState !== "all") result.state = next.leaverState;
   if (next.tab === "new-hires" && next.newHireState && next.newHireState !== "all") result.state = next.newHireState;
   if (next.tab === "devices" && next.standing && next.standing !== "all") result.standing = next.standing;
+  if (next.tab === "accounts" && next.show && next.show !== "open") result.show = next.show;
+  if (next.tab === "accounts" && next.system) result.system = next.system;
   if (next.tab === "source" && next.accounts) result.accounts = next.accounts;
   if (next.q?.trim()) result.q = next.q.trim();
   if (next.status && next.status !== "active") result.status = next.status;

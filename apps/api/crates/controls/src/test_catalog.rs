@@ -43,7 +43,7 @@ use crate::{
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
-    tailscale, tenable_vm,
+    tailscale, tenable_vm, terraform,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
     zendesk,
@@ -478,6 +478,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[2],
     entra::M365_CATALOG[3],
     entra::CATALOG_RISK_DETECTIONS_TRIAGED,
+    entra::CATALOG_LEAVERS_DISABLED,
     okta_connector::rules::CATALOG,
     okta_connector::log_streams::CATALOG,
     okta_connector::posture::CATALOG[0],
@@ -485,6 +486,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::posture::CATALOG[2],
     okta_connector::posture::CATALOG[3],
     okta_connector::posture::CATALOG[4],
+    okta_connector::posture::CATALOG[5],
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
     jumpcloud_connector::rules::CATALOG[0],
@@ -656,6 +658,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     hetzner::rules::CATALOG[2],
     hetzner::rules::CATALOG[3],
     hetzner::rules::CATALOG[4],
+    terraform::rules::CATALOG[0],
+    terraform::rules::CATALOG[1],
+    terraform::rules::CATALOG[2],
     kubernetes::rules::CATALOG[0],
     kubernetes::rules::CATALOG[1],
     kubernetes::rules::CATALOG[2],
@@ -802,6 +807,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(clerk::rules::RULES);
     rules.extend(doppler::rules::RULES);
     rules.extend(hetzner::rules::RULES);
+    rules.extend(terraform::rules::RULES);
     rules.extend(kubernetes::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(posthog::rules::RULES);
@@ -896,6 +902,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(entra::PARAMETERS)
         .chain(entra::M365_PARAMETERS)
         .chain(entra::IDENTITY_PROTECTION_PARAMETERS)
+        .chain([entra::LEAVERS_PARAMETERS])
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
@@ -910,6 +917,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(clerk::rules::PARAMETERS)
         .chain(doppler::rules::PARAMETERS)
         .chain(hetzner::rules::PARAMETERS)
+        .chain(terraform::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
@@ -1023,6 +1031,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::HISTORICAL_JUDGES)
         .chain(entra::M365_JUDGES)
         .chain(entra::IDENTITY_PROTECTION_JUDGES)
+        .chain([entra::LEAVERS_JUDGE])
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)
@@ -1037,6 +1046,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(clerk::rules::JUDGES)
         .chain(doppler::rules::JUDGES)
         .chain(hetzner::rules::JUDGES)
+        .chain(terraform::rules::JUDGES)
         .chain(kubernetes::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(posthog::rules::JUDGES)

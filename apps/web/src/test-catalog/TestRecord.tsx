@@ -79,6 +79,7 @@ import {
 import { ConnectionFact } from "./ConnectionFact";
 import { failureFix } from "./PeekGuidance";
 import { hasUnanswerableGap, type Applicability } from "./applicability";
+import { LeftOutResources } from "./LeftOutResources";
 import { MarkNotApplicable, TestApplicability } from "./TestApplicability";
 import { TestOutcome, TestTargets } from "./TestOutcome";
 import { formatPermission } from "./permissions";
@@ -763,6 +764,7 @@ export default function TestRecord({
             access={access}
             ruleId={entry.ruleId}
             owner={owner}
+            hasControls={mergeMappedControls(loaded).length > 0}
             onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
             onReload={() => void detail.load()}
             onAccessChange={onAccessChange}
@@ -819,6 +821,7 @@ export default function TestRecord({
       )}
       <TestApplicability access={access} ruleId={entry.ruleId} applicability={applicability} onChanged={decided} onAccessChange={onAccessChange} />
       {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} isUnderOutcome={activeTab === "runs"} />}
+      <LeftOutResources resources={loaded.leftOut} access={access} />
       {(fix || summary || why) && (
         <ContentStack>
           {fix && (

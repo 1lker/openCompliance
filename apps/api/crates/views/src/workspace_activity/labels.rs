@@ -707,6 +707,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Google Workspace roster decision recorded",
     ),
     (
+        "google_cloud_exclusion_added",
+        "Google Cloud project or folder left out",
+    ),
+    (
+        "google_cloud_exclusion_removed",
+        "Google Cloud project or folder read again",
+    ),
+    (
         "google_cloud_schedule_configured",
         "Google Cloud schedule updated",
     ),
@@ -811,6 +819,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("hetzner_collected", "Hetzner check run"),
     ("doppler_schedule_configured", "Doppler schedule updated"),
     ("hetzner_schedule_configured", "Hetzner schedule updated"),
+    ("terraform_collected", "Terraform check run"),
+    (
+        "terraform_schedule_configured",
+        "Terraform schedule updated",
+    ),
     ("kubernetes_collected", "Kubernetes check run"),
     ("sentry_collected", "Sentry check run"),
     ("posthog_collected", "PostHog check run"),
@@ -838,6 +851,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("asset_recorded", "Asset recorded"),
     ("asset_updated", "Asset updated"),
     ("asset_retired", "Asset retired"),
+    ("asset_left_out_of_tests", "Asset left out of the tests"),
+    ("asset_tested_again", "Asset tested again"),
     ("ad_hoc_task_recorded", "Task recorded"),
     ("ad_hoc_task_created", "Task created"),
     ("ad_hoc_task_updated", "Task updated"),

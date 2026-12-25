@@ -13,15 +13,18 @@ use super::{
     Config, apps,
     auth::{self, AuthError},
     collect::{self, PopulateStop, Read, Snapshot},
-    m365, roster,
+    leavers, m365, roster,
     rules::{self, EssentialEightSettings, Evidence, IdentityProtectionSettings, M365Settings},
     schedule::{self, Claim, Renewal},
-    source::{Fetch, Graph, SourceError},
+    source::{Fetch, Graph, Listing, SourceError},
 };
-use crate::connector_contract::{
-    CheckResult, CoverageReason, Provider,
-    health::{self, HealthChange, HealthState},
-    store,
+use crate::{
+    connector_contract::{
+        CheckResult, CoverageReason, Provider,
+        health::{self, HealthChange, HealthState},
+        store,
+    },
+    hr_roster, test_settings,
 };
 
 /// How the run ended, for the run record and health.
@@ -527,6 +530,13 @@ fn failed_read<T>(error: SourceError, at: chrono::DateTime<Utc>) -> Read<T> {
     }
 }
 
+fn unread_users(error: SourceError) -> Listing {
+    Listing {
+        items: Vec::new(),
+        gap: Some(error),
+    }
+}
+
 /// Runs the rules once for the tenant and records the run, checks and health. A run that cannot
 /// read records insufficient evidence; it never stops the schedule.
 pub async fn execute(
@@ -541,10 +551,19 @@ pub async fn execute(
     let identity_protection_settings =
         IdentityProtectionSettings::resolve(&mut connection, &config.workspace).await?;
     let decisions = roster::read(&mut connection, &config.workspace).await?;
+    let leaver_settings = test_settings::resolve(
+        &mut connection,
+        &config.workspace,
+        &leavers::LEAVERS_PARAMETERS,
+    )
+    .await?;
+    let people =
+        hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
     drop(connection);
     let lease = Lease { pool, claim };
     let mut read_apps = AppsRead::Failed;
-    let (results, sign_in) =
+    let started_at = Utc::now();
+    let (mut results, users, sign_in) =
         match auth::token_raw(client, &config.tenant_id, &config.credentials).await {
             Ok(token) => {
                 let graph = Graph::new(client.clone(), token);
@@ -558,10 +577,23 @@ pub async fn execute(
                     Some(lease),
                 )
                 .await?;
-                // The lease was just renewed. No check reads the apps: the vendor register does.
+                // The lease was just renewed.
+                graph.renew_deadline();
+                let users = match leavers::read(&graph, Some((&config.workspace, lease))).await {
+                    Ok(users) => users,
+                    // Nothing of a disconnected run is stored.
+                    Err(PopulateStop::Disconnected) => unread_users(SourceError::Unavailable),
+                    Err(PopulateStop::Closed) => return Err(RunError::Closed),
+                    Err(PopulateStop::Database(error)) => return Err(RunError::Database(error)),
+                };
+                match schedule::renew_lease(pool, &config.workspace, claim).await? {
+                    Renewal::Renewed | Renewal::Disconnected => {}
+                    Renewal::Closed => return Err(RunError::Closed),
+                }
+                // No check reads the apps: the vendor register does.
                 graph.renew_deadline();
                 read_apps = apps::read(&graph, &config.tenant_id).await;
-                (results, None)
+                (results, users, None)
             }
             Err(error) => {
                 use open_compliance_connectors::microsoft_graph::auth::AuthError as GraphAuthError;
@@ -581,10 +613,19 @@ pub async fn execute(
                         &identity_protection_settings,
                         source_error,
                     ),
+                    unread_users(source_error),
                     Some(AuthError::from(error)),
                 )
             }
         };
+    results.additional.push(leavers::result(
+        config,
+        &users,
+        &people,
+        &leaver_settings,
+        started_at,
+        Utc::now(),
+    ));
     let summary = record_run_all(pool, config, claim, &results, sign_in).await?;
     if !summary.disconnected {
         let mut write = pool.begin().await?;

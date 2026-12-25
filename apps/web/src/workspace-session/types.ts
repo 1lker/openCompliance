@@ -102,6 +102,7 @@ export type WorkspaceView =
   | "clerk"
   | "doppler"
   | "hetzner"
+  | "terraform"
   | "kubernetes"
   | "sentry"
   | "posthog"

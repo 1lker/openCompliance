@@ -71,6 +71,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   clerk: { route: "GET /api/connectors/clerk", requires: "workspace_administration:workspace" },
   doppler: { route: "GET /api/connectors/doppler", requires: "workspace_administration:workspace" },
   hetzner: { route: "GET /api/connectors/hetzner", requires: "workspace_administration:workspace" },
+  terraform: { route: "GET /api/connectors/terraform", requires: "workspace_administration:workspace" },
   kubernetes: { route: "GET /api/connectors/kubernetes", requires: "workspace_administration:workspace" },
   sentry: { route: "GET /api/connectors/sentry", requires: "workspace_administration:workspace" },
   posthog: { route: "GET /api/connectors/posthog", requires: "workspace_administration:workspace" },
@@ -240,6 +241,7 @@ export const sectionRequirements = {
     route: "PUT /api/test-catalog/{ruleId}/owner", requires: "program_management:workspace",
   },
   decideApplicability: { route: "PUT /api/test-catalog/{ruleId}/applicability", requires: "approval:workspace" },
+  decideAssetTests: { route: "PUT /api/assets/{id}/tests", requires: "program_management:workspace & approval:workspace" },
   testTicket: { route: "GET /api/test-catalog/{ruleId}/ticket", requires: "contribution:own_controls" },
   openTicket: { route: "POST /api/test-catalog/{ruleId}/ticket", requires: "program_management:workspace" },
   respondToFollowUp: {

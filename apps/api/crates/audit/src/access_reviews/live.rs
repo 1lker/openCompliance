@@ -127,11 +127,19 @@ async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>
     Some(rows)
 }
 
-pub(super) struct Snapshot {
+pub(crate) struct Snapshot {
     provider: Provider,
-    reader: accounts::Reader,
-    fetched_at: DateTime<Utc>,
-    rows: Vec<ReviewIdentity>,
+    pub(crate) reader: accounts::Reader,
+    pub(crate) fetched_at: DateTime<Utc>,
+    pub(crate) rows: Vec<ReviewIdentity>,
+}
+
+/// A source as the server can open it now.
+pub(crate) enum Source {
+    NotConnected,
+    /// Connected, but what is stored for it cannot be read.
+    Unreadable,
+    Connected(Box<accounts::Reader>),
 }
 
 impl Connections {
@@ -192,8 +200,7 @@ impl Connections {
     }
 
     /// The source as the list of sources shows it, `None` when it is not connected. A source whose
-    /// stored data cannot be read is listed as failing and does not hide the others. The savepoint
-    /// keeps the transaction usable after PostgreSQL refused that data.
+    /// stored data cannot be read is listed as failing.
     pub(super) async fn listed(
         &self,
         db: &mut PgConnection,
@@ -201,11 +208,29 @@ impl Connections {
         workspace: &str,
         provider: Provider,
     ) -> Result<Option<accounts::AccountSource>, sqlx::Error> {
+        Ok(match self.source(db, state, workspace, provider).await? {
+            Source::NotConnected => None,
+            Source::Unreadable => Some(accounts::AccountSource::unreadable(provider)),
+            Source::Connected(reader) => Some(reader.source),
+        })
+    }
+
+    /// Opens one of several sources. One whose stored data cannot be read does not hide the others:
+    /// the savepoint keeps the transaction usable after PostgreSQL refused that data.
+    pub(crate) async fn source(
+        &self,
+        db: &mut PgConnection,
+        state: &AppState,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<Source, sqlx::Error> {
         let mut savepoint = db.begin().await?;
         match self.open(&mut savepoint, state, workspace, provider).await {
             Ok(reader) => {
                 savepoint.commit().await?;
-                Ok(reader.map(|reader| reader.source))
+                Ok(reader.map_or(Source::NotConnected, |reader| {
+                    Source::Connected(Box::new(reader))
+                }))
             }
             Err(error) if source_data_failed(&error) => {
                 savepoint.rollback().await?;
@@ -214,9 +239,30 @@ impl Connections {
                     kind = error_kind(&error),
                     "An access review source could not be read from the database"
                 );
-                Ok(Some(accounts::AccountSource::unreadable(provider)))
+                Ok(Source::Unreadable)
             }
             Err(error) => Err(error),
+        }
+    }
+
+    /// What tells the connection `reader` was opened for from an earlier one, for the sources whose
+    /// account the reader itself does not name.
+    pub(crate) fn account(&self, state: &AppState, provider: Provider) -> String {
+        match provider {
+            Provider::Github => github_routes::connection(state)
+                .map(|c| c.installation_id().to_string())
+                .unwrap_or_default(),
+            Provider::Aws => self
+                .aws
+                .as_ref()
+                .map(|c| c.account_id().to_owned())
+                .unwrap_or_default(),
+            Provider::GoogleWorkspace => self
+                .google
+                .as_ref()
+                .map(|c| c.customer().to_owned())
+                .unwrap_or_default(),
+            _ => String::new(),
         }
     }
 
@@ -301,7 +347,7 @@ impl Connections {
     /// read. When our own database fails the whole read ends in an error, which names no source
     /// ([`source_data_failed`]). A source not read within [`SOURCE_WAIT`] counts as unreadable, whatever
     /// it waited for.
-    pub(super) async fn fetch(
+    pub(crate) async fn fetch(
         &self,
         state: &AppState,
         workspace: &str,
@@ -343,7 +389,7 @@ impl Connections {
 }
 
 impl Snapshot {
-    pub(super) async fn check(
+    pub(crate) async fn check(
         &self,
         db: &mut PgConnection,
         workspace: &str,
@@ -363,19 +409,19 @@ impl Snapshot {
         Ok(())
     }
 
-    pub(super) async fn freeze(
-        self,
+    /// The workspace members each account belongs to, by what the review calls the account.
+    pub(crate) async fn linked(
+        &self,
         db: &mut PgConnection,
         workspace: &str,
-        id: i64,
-        reviewers: &BTreeMap<String, String>,
-    ) -> Result<(), AppError> {
+    ) -> Result<BTreeMap<String, Vec<String>>, AppError> {
         use open_compliance_github::github_tests::linked_people;
         let mut links = BTreeMap::<String, Vec<String>>::new();
         if self.provider == Provider::Github {
-            let settings = crate::test_settings::resolve(db, workspace, &linked_people::PARAMETERS)
-                .await
-                .map_err(errors::database_unavailable)?;
+            let settings =
+                crate::test_settings::resolve(&mut *db, workspace, &linked_people::PARAMETERS)
+                    .await
+                    .map_err(errors::database_unavailable)?;
             for link in settings
                 .names(linked_people::ACCOUNT_LINKS.key)
                 .unwrap_or_default()
@@ -388,9 +434,19 @@ impl Snapshot {
                 }
             }
         }
-        let matched = linked_members(&mut *db, workspace, &self.rows, &links)
+        linked_members(db, workspace, &self.rows, &links)
             .await
-            .map_err(errors::database_unavailable)?;
+            .map_err(errors::database_unavailable)
+    }
+
+    pub(super) async fn freeze(
+        self,
+        db: &mut PgConnection,
+        workspace: &str,
+        id: i64,
+        reviewers: &BTreeMap<String, String>,
+    ) -> Result<(), AppError> {
+        let matched = self.linked(&mut *db, workspace).await?;
         sqlx::query(
             "INSERT INTO access_review_accounts
               (workspace_id, review_id, provider, fetched_at, account, display_name, email,

@@ -23,11 +23,12 @@ export type ResultRow = {
   standing: ReactNode;
 };
 
-function ResultTable({ rows, label, nameHeader, detailHeader }: {
+function ResultTable({ rows, label, nameHeader, detailHeader, standingHeader }: {
   rows: readonly ResultRow[];
   label: string;
   nameHeader: string;
   detailHeader: string | null;
+  standingHeader?: string;
 }) {
   const { t } = useTranslation("workspace-admin");
   const columns: TableColumn<ResultRow>[] = [
@@ -39,7 +40,7 @@ function ResultTable({ rows, label, nameHeader, detailHeader }: {
       key: "detail", header: detailHeader, width: proportional(0.8, { minWidth: 0 }),
       renderCell: (row: ResultRow) => row.detail ?? <Quiet>{t("connections.notReported")}</Quiet>,
     }]),
-    { key: "standing", header: t("connections.result"), width: proportional(1.2, { minWidth: 0 }), renderCell: (row) => row.standing },
+    { key: "standing", header: standingHeader ?? t("connections.result"), width: proportional(1.2, { minWidth: 0 }), renderCell: (row) => row.standing },
   ];
   const narrowColumns: TableColumn<ResultRow>[] = [{
     key: "id", header: nameHeader, width: proportional(1),
@@ -60,7 +61,7 @@ function ResultTable({ rows, label, nameHeader, detailHeader }: {
 }
 
 /** The region of an account-listing connector: the test's settings, the latest run's figures, and the rows it judged. */
-export function ResultRegion({ provider, title, ruleId, disconnected, parameters, unsetNamed, hasSettings, resultNamed = false, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, unreadText, emptyText, suggestion }: {
+export function ResultRegion({ provider, title, ruleId, disconnected, parameters, unsetNamed, hasSettings, resultNamed = false, assessment, rows, figuresLabel, figures, nameHeader, detailHeader, standingHeader, unreadText, emptyText, suggestion }: {
   provider: ConnectorProvider;
   title: string;
   ruleId: string;
@@ -77,6 +78,8 @@ export function ResultRegion({ provider, title, ruleId, disconnected, parameters
   figures: readonly RunFigure[];
   nameHeader: string;
   detailHeader: string | null;
+  /** The last column's name where it says something other than a result, such as a role. */
+  standingHeader?: string;
   unreadText: string;
   emptyText: string;
   suggestion?: ReactNode;
@@ -94,7 +97,7 @@ export function ResultRegion({ provider, title, ruleId, disconnected, parameters
         <>
           <RunFigures label={figuresLabel} figures={figures} />
           {listed.length > 0
-            ? <ResultTable rows={listed} label={title} nameHeader={nameHeader} detailHeader={detailHeader} />
+            ? <ResultTable rows={listed} label={title} nameHeader={nameHeader} detailHeader={detailHeader} standingHeader={standingHeader} />
             : <Quiet>{emptyText}</Quiet>}
         </>
       ))}

@@ -84,6 +84,7 @@ pub(super) async fn seed(
                 json!({
                     "requestId": format!("example-person-{index}"),
                     "displayName": name, "department": team, "joinedOn": joined,
+                    "email": format!("{}@example.com", name.to_lowercase().replace(' ', ".")),
                 }),
             ),
         )

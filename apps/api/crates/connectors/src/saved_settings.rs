@@ -933,6 +933,16 @@ const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
         "OPEN_COMPLIANCE_TAILSCALE_TAILNET",
         None,
     ),
+    (
+        Provider::Terraform,
+        "OPEN_COMPLIANCE_TERRAFORM_URL",
+        Some(""),
+    ),
+    (
+        Provider::Terraform,
+        "OPEN_COMPLIANCE_TERRAFORM_ORGANIZATION",
+        None,
+    ),
     (Provider::Vercel, "OPEN_COMPLIANCE_VERCEL_TEAM_ID", None),
     (
         Provider::Zendesk,
@@ -1281,18 +1291,23 @@ const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT",
     "OPEN_COMPLIANCE_SNYK_REGION",
     "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+    "OPEN_COMPLIANCE_TERRAFORM_URL",
     "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN",
 ];
 
-/// A certificate the form keeps like a secret. Sending it to another server gives nothing away, but
-/// it says which server is trusted with the token, so replacing it moves the token like an address.
-pub const PUBLIC_CERTIFICATE: &str = "OPEN_COMPLIANCE_KUBERNETES_CA_FILE";
+/// Certificates a form keeps like a secret. Sending one to another server gives nothing away, but
+/// it says which server is trusted with the secret, so replacing it moves the secret like an
+/// address.
+pub const PUBLIC_CERTIFICATES: &[&str] = &[
+    "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+    "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
+];
 
 /// Whether a new value of `key` sends the connector's kept secrets to another address, or trusts
 /// another server with them, so that they have to be entered again with it.
 pub fn moves_secrets(key: &str) -> bool {
     ADDRESSES.contains(&key)
-        || key == PUBLIC_CERTIFICATE
+        || PUBLIC_CERTIFICATES.contains(&key)
         // The sealed connection checks its key in the region it is saved with.
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
@@ -1310,7 +1325,7 @@ pub fn has_address(connection: &Connection) -> bool {
 /// again or remove it, whether the connector runs or is turned off.
 pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
     let moved = fields.iter().any(|current| {
-        let certificate = current.field.key == PUBLIC_CERTIFICATE;
+        let certificate = PUBLIC_CERTIFICATES.contains(&current.field.key);
         (certificate || ADDRESSES.contains(&current.field.key))
             && changes.iter().any(|(key, change)| {
                 key == current.field.key
@@ -1324,7 +1339,7 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
     moved
         && fields.iter().any(|current| {
             current.field.secret
-                && current.field.key != PUBLIC_CERTIFICATE
+                && !PUBLIC_CERTIFICATES.contains(&current.field.key)
                 && current.source != Source::Unset
                 && !changes.iter().any(|(key, _)| key == current.field.key)
         })

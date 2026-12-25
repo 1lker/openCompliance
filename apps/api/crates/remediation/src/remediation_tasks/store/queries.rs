@@ -6,7 +6,7 @@ use sqlx::{Postgres, Transaction};
 
 use super::{
     models::{RemediationClosureWithoutProof, RemediationTask},
-    sql::task_select,
+    sql::{CLOSED_WITHOUT_PROOF, task_select},
     types::{
         DueDateDefaults, Error, Filter, PAGE_SIZE, RemediationListStatus, Severity,
         SeverityDueDate, SourceKind,
@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     access::Member,
-    checks::{TASK_OPEN, follows_check, left_behind},
+    checks::{TASK_OPEN, follows_check, left_behind, on_earlier_failure, settles_until},
     control_register::TODAY_UTC,
     github_inventory,
     people::person_json,
@@ -45,7 +45,13 @@ pub(crate) async fn list(
     let organization_rules = github_inventory::organization_rule_ids();
     let mut tasks = sqlx::query_as::<_, RemediationTask>(sqlx::AssertSqlSafe(format!(
         "{} AND ($2::bigint IS NULL OR task.id < $2)
-           AND ($4::text IS NULL OR {follows})
+           AND ($4::text IS NULL OR ({follows}
+                AND NOT EXISTS (
+                    SELECT 1 FROM checks named
+                    WHERE (named.workspace_id, named.id) = ($1, $4)
+                      AND (named.checked_at > task.closed_resources_left_out_at
+                           OR (closure.proof_id IS NULL AND {earlier}
+                               AND (task.verified_at IS NULL OR named.checked_at <= task.verified_at))))))
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
            AND ($7::text IS NULL OR task.owner_member_id = $7)
@@ -60,6 +66,7 @@ pub(crate) async fn list(
          ORDER BY task.id DESC LIMIT $3",
         task_select(),
         follows = follows_check("$4"),
+        earlier = on_earlier_failure("task", "$4"),
         current_org = github_inventory::current_organization_check(
             "task.workspace_id",
             "task.failure_check_id",
@@ -118,11 +125,14 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
                    OR (
                        closed.source_kind = 'connector_check'
                        AND closed.source_id = {subject_sql}
-                       AND {check_alias}.checked_at <= closed.verified_at
+                       AND {check_alias}.checked_at <= {settled}
+                       AND NOT {earlier}
                    )
                )
                AND {current_org_sql}
-         )"
+         )",
+        settled = settles_until("closed"),
+        earlier = on_earlier_failure("closed", &format!("{check_alias}.id")),
     )
 }
 
@@ -190,6 +200,7 @@ pub(super) async fn source(
                    AND earlier.tombstoned_at IS NULL
                    AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
                    AND connector_check_fixed_by($1, earlier.id) IS NULL
+                   AND NOT connector_check_fixed_before($1, earlier.id, c.id)
                    AND NOT {earlier_settled}
                  ORDER BY earlier.checked_at, earlier.id
                  LIMIT 1
@@ -409,6 +420,7 @@ pub async fn closures_without_proof(
                 task.opened_at,
                 task.due_on,
                 task.closed_connector_disconnected_at AS connector_disconnected_at,
+                task.closed_resources_left_out_at AS resources_left_out_at,
                 task.verified_at AS closed_at,
                 {closed_by} AS closed_by,
                 task.closure_note AS reason
@@ -422,7 +434,7 @@ pub async fn closures_without_proof(
          WHERE task.workspace_id = $1
            AND task.source_kind IN ('connector_check', 'github_scheduled_check')
            AND task.closure_note IS NOT NULL
-           AND task.closed_connector_disconnected_at IS NOT NULL
+           AND {CLOSED_WITHOUT_PROOF}
            AND task.verified_at IS NOT NULL
            AND task.failure_check_id IS NOT NULL
            AND (
@@ -432,8 +444,9 @@ pub async fn closures_without_proof(
                    task.source_kind = 'connector_check'
                    AND task.source_id = connector_check_subject($1, $2)
                    AND selected.status = 'failed'
+                   AND NOT {earlier}
                    AND (
-                       selected.checked_at <= task.verified_at
+                       selected.checked_at <= {settled}
                        OR (failure.checked_at IS NOT NULL AND selected.checked_at <= failure.checked_at)
                    )
                    AND (first_failure.checked_at IS NULL OR selected.checked_at >= first_failure.checked_at)
@@ -441,6 +454,8 @@ pub async fn closures_without_proof(
            )
          ORDER BY task.verified_at, task.id",
         closed_by = person_json("$1", "task.verified_by"),
+        settled = settles_until("task"),
+        earlier = on_earlier_failure("task", "$2"),
     );
     sqlx::query_as::<_, RemediationClosureWithoutProof>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)

@@ -78,6 +78,8 @@ export type RemediationTask = {
   connectorDisconnected?: boolean;
   connectorDisconnectedAt?: string | null;
   closedConnectorDisconnectedAt?: string | null;
+  /** When the open task's test began to pass with resources left out of it, which proves no fix. */
+  resourcesLeftOutAt?: string | null;
   failedAt: string;
   owner: PersonRecord | null;
   unowned: boolean;
@@ -195,10 +197,11 @@ function decodeTask(value: unknown): RemediationTask {
     || !isOptionalPerson(value.verifiedBy) || !isOptionalPerson(value.fixedBy) || (value.history != null && !Array.isArray(value.history))) {
     throw new ApiError(500);
   }
-  const { connectorDisconnected, connectorDisconnectedAt, closedConnectorDisconnectedAt } = value;
+  const { connectorDisconnected, connectorDisconnectedAt, closedConnectorDisconnectedAt, resourcesLeftOutAt } = value;
   if ((connectorDisconnected !== undefined && typeof connectorDisconnected !== "boolean")
     || !isOptionalString(connectorDisconnectedAt)
-    || !isOptionalString(closedConnectorDisconnectedAt)) {
+    || !isOptionalString(closedConnectorDisconnectedAt)
+    || !isOptionalString(resourcesLeftOutAt)) {
     throw new ApiError(500);
   }
   const history = ((value.history ?? []) as unknown[]).map(decodeHistoryEntry);
@@ -216,6 +219,7 @@ function decodeTask(value: unknown): RemediationTask {
     ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
     ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
     ...(closedConnectorDisconnectedAt !== undefined ? { closedConnectorDisconnectedAt } : {}),
+    ...(resourcesLeftOutAt !== undefined ? { resourcesLeftOutAt } : {}),
     failedAt: value.failedAt,
     owner: value.owner ?? null,
     unowned: value.unowned,

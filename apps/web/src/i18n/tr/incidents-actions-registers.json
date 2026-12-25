@@ -2284,5 +2284,23 @@
   "scopeSetFor_one": "{{number}} varlığın kapsamı belirlendi.",
   "scopeSetFor_other": "{{number}} varlığın kapsamı belirlendi.",
   "assetsDownloaded_one": "{{number}} varlık indirildi.",
-  "assetsDownloaded_other": "{{number}} varlık indirildi."
+  "assetsDownloaded_other": "{{number}} varlık indirildi.",
+  "assetTests": {
+    "leaveOut": "Testlerin dışında bırak",
+    "title": "Testler",
+    "leftOut": "Testlerin dışında bırakıldı",
+    "leftOutFact": "Dışarıda bırakıldı",
+    "back": "Yeniden testlere alındı",
+    "testAgain": "Yeniden test et",
+    "consequence": "Sonraki çalıştırmadan itibaren testler bu varlığı değerlendirmez. Hiçbir zaman geçti sayılmaz: testler onu gerekçeniz ve adınızla listeler.",
+    "consequenceBucket": "Sonraki çalıştırmadan itibaren testler bu varlığı değerlendirmez. Hiçbir zaman geçti sayılmaz: testler onu gerekçeniz ve adınızla listeler. Ayarlarınızda yedekler için belirtilen bir bucket Object Lock açısından, CloudTrail günlüklerini tutan bir bucket da bu günlüklerin korunması açısından test edilmeye devam eder.",
+    "reason": "Gerekçe",
+    "placeholder": "Örneğin, bu gerçek veri içermeyen bir deneme sunucusu.",
+    "reasonMissing": "Neden dışarıda bırakıldığını yazın.",
+    "saved": "{{name}} sonraki çalıştırmadan itibaren testlerin dışında.",
+    "savedAgain": "{{name}} sonraki çalıştırmadan itibaren yeniden test edilecek.",
+    "againTitle": "{{name}} yeniden test edilsin mi?",
+    "againBody": "Sonraki çalıştırma onu yeniden değerlendirir. Karar geçmişte kalır.",
+    "alwaysTested": "Kaynağı artık listelemediği için şu anda dışarıda bırakılamaz."
+  }
 }

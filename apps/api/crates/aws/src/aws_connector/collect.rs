@@ -675,6 +675,19 @@ pub(crate) struct Evaluation {
 }
 
 impl Evaluation {
+    /// Puts what the test left out before what it found.
+    pub(crate) fn left_out(&mut self, detail: String) {
+        self.facts.insert(
+            0,
+            fact(
+                "left-out-of-test",
+                "Left out of this test",
+                detail,
+                "Asset inventory",
+            ),
+        );
+    }
+
     /// A partial read can still prove a failure. Keep its named items independent of
     /// the exhaustive exception list, which is deliberately cleared on coverage gaps.
     fn item_finding(&self) -> Option<CheckFinding> {
@@ -2220,152 +2233,151 @@ pub(crate) async fn run_all<S: Source>(
         organization: identity_center_reads.organization.clone(),
         ..evaluation
     });
-    (
-        vec![
-            (rules::S3_PUBLIC_ACCESS, s3),
-            (rules::CLOUDTRAIL, trails),
-            (rules::ROOT_MFA, root_mfa(&iam)),
-            (rules::ROOT_ACCESS_KEYS, root_access_keys(&iam)),
-            (
-                rules::PASSWORD_POLICY,
-                password_policy(policy, &iam, standard),
-            ),
-            (rules::GUARDDUTY, guardduty),
-            (rules::EBS_ENCRYPTION, ebs),
-            (rules::ACCESS_ANALYZER, analyzer),
-            (rules::CONFIG_RECORDER, recorder),
-            (rules::SECURITY_HUB, hub),
-            (rules::CONSOLE_USERS_MFA, iam::console_users_mfa(&iam)),
-            (rules::ADMIN_USERS_MFA, iam::admin_users_mfa(&iam)),
-            (
-                rules::FULL_ADMIN_POLICIES,
-                iam::full_admin_policies(&iam.authorization),
-            ),
-            (rules::ADMIN_PORTS, admin_ports),
-            (rules::HIGH_RISK_PORTS, high_risk_ports),
-            (rules::VOLUMES_ENCRYPTED, volumes),
-            (rules::PUBLIC_SNAPSHOTS, snapshots),
-            (rules::PUBLIC_IMAGES, images),
-            (rules::RDS_NOT_PUBLIC, rds_public),
-            (rules::RDS_ENCRYPTED, rds_encrypted),
-            (rules::RDS_SNAPSHOTS_NOT_PUBLIC, rds_snapshots_public),
-            (rules::RDS_SNAPSHOTS_ENCRYPTED, rds_snapshots_encrypted),
-            (rules::DOCUMENTDB_ENCRYPTED, documentdb_encrypted),
-            (
-                rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
-                documentdb_snapshots_public,
-            ),
-            (rules::NEPTUNE_ENCRYPTED, neptune_encrypted),
-            (
-                rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
-                neptune_snapshots_public,
-            ),
-            (rules::QUEUE_POLICY, queues),
-            (rules::TOPIC_POLICY, topics),
-            (rules::KEY_POLICY, keys),
-            (rules::FUNCTION_POLICY, functions),
-            (rules::FUNCTION_URL_AUTH, function_urls),
-            (rules::REPOSITORY_POLICY, repositories),
-            (rules::PUBLIC_DOCUMENTS, documents),
-            (rules::EFS_ENCRYPTED, file_systems),
-            (rules::ELASTICACHE_ENCRYPTED, replication_groups),
-            (rules::OPENSEARCH_ENCRYPTED, domains),
-            (rules::REDSHIFT_ENCRYPTED, redshift),
-            (rules::DAX_ENCRYPTED, dax),
-            (rules::RECOVERY_POINTS_ENCRYPTED, recovery_points),
-            (rules::REDSHIFT_NOT_PUBLIC, redshift_public),
-            (rules::REDSHIFT_PORT_NOT_OPEN, redshift_ports),
-            (rules::REDSHIFT_SERVERLESS_NOT_PUBLIC, workgroups),
-            (rules::INSPECTOR_VULNERABILITY_SLA, inspector_sla),
-            (rules::BACKUP_VAULT_ACCESS_CONTROLS, backup_vault_access),
-            (rules::INSPECTOR_SCANNING_COVERAGE, inspector_coverage),
-            (rules::SSM_WINDOWS_FEATURE_INVENTORY, ssm_windows_features),
-            (rules::SSM_APP_CONTROL_COMPLIANCE, ssm_app_control),
-            (rules::SSM_OS_VERSION_AND_EOL, ssm_os_eol),
-            (rules::SSM_OS_RELEASE_CURRENCY, ssm_os_currency),
-            (rules::BACKUP_PLAN_COVERAGE_AND_JOBS, backup_plan_coverage),
-            (rules::BACKUP_RESTORE_TESTING, backup_restore_test),
-            (rules::BACKUP_VAULT_LOCK_IMMUTABILITY, backup_vault_lock),
-            (
-                rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-                backup_vault_resilience,
-            ),
-            (
-                rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
-                cw_app_control_logs,
-            ),
-            (rules::S3_OBJECT_LOCK_COMPLIANCE, s3_object_lock),
-            (
-                rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-                unsupported_runtimes,
-            ),
-            (
-                rules::ACCOUNT_SECURITY_CONTACT,
-                account_security_contact_eval,
-            ),
-            (
-                rules::CLOUDTRAIL_LOG_PROTECTION,
-                cloudtrail_log_protection_eval,
-            ),
-            (
-                rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
-                cw_log_group_protection_eval,
-            ),
-            (
-                rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
-                cw_server_log_forwarding_eval,
-            ),
-            (
-                rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
-                guardduty_runtime_eval,
-            ),
-            (
-                rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
-                security_findings_triage_eval,
-            ),
-            (
-                rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
-                identity_center_privileged_access,
-            ),
-            (
-                rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
-                identity_center_leavers,
-            ),
-            (
-                rules::IDENTITY_CENTER_SESSION_DURATION,
-                identity_center_session_duration,
-            ),
-            (rules::S3_BUCKETS_NOT_PUBLIC, s3_buckets_public),
-            (
-                rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP,
-                autoscaling_public_ip,
-            ),
-            (rules::BEDROCK_AGENTCORE_RUNTIME_VPC, agentcore_runtime_vpc),
-            (
-                rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
-                agentcore_gateway_auth,
-            ),
-            (rules::BEDROCK_AGENTCORE_BROWSER_VPC, agentcore_browser_vpc),
-            (
-                rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
-                agentcore_code_interpreter_private,
-            ),
-            (
-                rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS,
-                codebuild_plaintext_creds,
-            ),
-            (rules::DMS_REPLICATION_INSTANCE_NOT_PUBLIC, dms_not_public),
-            (rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP, emr_primary_public_ip),
-            (rules::EMR_BLOCK_PUBLIC_ACCESS, emr_block_public),
-            (rules::OPENSEARCH_IN_VPC, domains_in_vpc),
-            (rules::MSK_NOT_PUBLIC, msk_public),
-            (
-                rules::SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
-                sagemaker_direct_internet,
-            ),
-        ],
-        finished_at,
-    )
+    let mut evaluations = vec![
+        (rules::S3_PUBLIC_ACCESS, s3),
+        (rules::CLOUDTRAIL, trails),
+        (rules::ROOT_MFA, root_mfa(&iam)),
+        (rules::ROOT_ACCESS_KEYS, root_access_keys(&iam)),
+        (
+            rules::PASSWORD_POLICY,
+            password_policy(policy, &iam, standard),
+        ),
+        (rules::GUARDDUTY, guardduty),
+        (rules::EBS_ENCRYPTION, ebs),
+        (rules::ACCESS_ANALYZER, analyzer),
+        (rules::CONFIG_RECORDER, recorder),
+        (rules::SECURITY_HUB, hub),
+        (rules::CONSOLE_USERS_MFA, iam::console_users_mfa(&iam)),
+        (rules::ADMIN_USERS_MFA, iam::admin_users_mfa(&iam)),
+        (
+            rules::FULL_ADMIN_POLICIES,
+            iam::full_admin_policies(&iam.authorization),
+        ),
+        (rules::ADMIN_PORTS, admin_ports),
+        (rules::HIGH_RISK_PORTS, high_risk_ports),
+        (rules::VOLUMES_ENCRYPTED, volumes),
+        (rules::PUBLIC_SNAPSHOTS, snapshots),
+        (rules::PUBLIC_IMAGES, images),
+        (rules::RDS_NOT_PUBLIC, rds_public),
+        (rules::RDS_ENCRYPTED, rds_encrypted),
+        (rules::RDS_SNAPSHOTS_NOT_PUBLIC, rds_snapshots_public),
+        (rules::RDS_SNAPSHOTS_ENCRYPTED, rds_snapshots_encrypted),
+        (rules::DOCUMENTDB_ENCRYPTED, documentdb_encrypted),
+        (
+            rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+            documentdb_snapshots_public,
+        ),
+        (rules::NEPTUNE_ENCRYPTED, neptune_encrypted),
+        (
+            rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+            neptune_snapshots_public,
+        ),
+        (rules::QUEUE_POLICY, queues),
+        (rules::TOPIC_POLICY, topics),
+        (rules::KEY_POLICY, keys),
+        (rules::FUNCTION_POLICY, functions),
+        (rules::FUNCTION_URL_AUTH, function_urls),
+        (rules::REPOSITORY_POLICY, repositories),
+        (rules::PUBLIC_DOCUMENTS, documents),
+        (rules::EFS_ENCRYPTED, file_systems),
+        (rules::ELASTICACHE_ENCRYPTED, replication_groups),
+        (rules::OPENSEARCH_ENCRYPTED, domains),
+        (rules::REDSHIFT_ENCRYPTED, redshift),
+        (rules::DAX_ENCRYPTED, dax),
+        (rules::RECOVERY_POINTS_ENCRYPTED, recovery_points),
+        (rules::REDSHIFT_NOT_PUBLIC, redshift_public),
+        (rules::REDSHIFT_PORT_NOT_OPEN, redshift_ports),
+        (rules::REDSHIFT_SERVERLESS_NOT_PUBLIC, workgroups),
+        (rules::INSPECTOR_VULNERABILITY_SLA, inspector_sla),
+        (rules::BACKUP_VAULT_ACCESS_CONTROLS, backup_vault_access),
+        (rules::INSPECTOR_SCANNING_COVERAGE, inspector_coverage),
+        (rules::SSM_WINDOWS_FEATURE_INVENTORY, ssm_windows_features),
+        (rules::SSM_APP_CONTROL_COMPLIANCE, ssm_app_control),
+        (rules::SSM_OS_VERSION_AND_EOL, ssm_os_eol),
+        (rules::SSM_OS_RELEASE_CURRENCY, ssm_os_currency),
+        (rules::BACKUP_PLAN_COVERAGE_AND_JOBS, backup_plan_coverage),
+        (rules::BACKUP_RESTORE_TESTING, backup_restore_test),
+        (rules::BACKUP_VAULT_LOCK_IMMUTABILITY, backup_vault_lock),
+        (
+            rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            backup_vault_resilience,
+        ),
+        (
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            cw_app_control_logs,
+        ),
+        (rules::S3_OBJECT_LOCK_COMPLIANCE, s3_object_lock),
+        (
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            unsupported_runtimes,
+        ),
+        (
+            rules::ACCOUNT_SECURITY_CONTACT,
+            account_security_contact_eval,
+        ),
+        (
+            rules::CLOUDTRAIL_LOG_PROTECTION,
+            cloudtrail_log_protection_eval,
+        ),
+        (
+            rules::CLOUDWATCH_LOG_GROUP_PROTECTION,
+            cw_log_group_protection_eval,
+        ),
+        (
+            rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+            cw_server_log_forwarding_eval,
+        ),
+        (
+            rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+            guardduty_runtime_eval,
+        ),
+        (
+            rules::SECURITY_FINDINGS_TIMELY_TRIAGE,
+            security_findings_triage_eval,
+        ),
+        (
+            rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+            identity_center_privileged_access,
+        ),
+        (
+            rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+            identity_center_leavers,
+        ),
+        (
+            rules::IDENTITY_CENTER_SESSION_DURATION,
+            identity_center_session_duration,
+        ),
+        (rules::S3_BUCKETS_NOT_PUBLIC, s3_buckets_public),
+        (
+            rules::AUTOSCALING_LAUNCHCONFIG_NO_PUBLIC_IP,
+            autoscaling_public_ip,
+        ),
+        (rules::BEDROCK_AGENTCORE_RUNTIME_VPC, agentcore_runtime_vpc),
+        (
+            rules::BEDROCK_AGENTCORE_GATEWAY_AUTHORIZER,
+            agentcore_gateway_auth,
+        ),
+        (rules::BEDROCK_AGENTCORE_BROWSER_VPC, agentcore_browser_vpc),
+        (
+            rules::BEDROCK_AGENTCORE_CODE_INTERPRETER_PRIVATE,
+            agentcore_code_interpreter_private,
+        ),
+        (
+            rules::CODEBUILD_NO_PLAINTEXT_AWS_CREDENTIALS,
+            codebuild_plaintext_creds,
+        ),
+        (rules::DMS_REPLICATION_INSTANCE_NOT_PUBLIC, dms_not_public),
+        (rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP, emr_primary_public_ip),
+        (rules::EMR_BLOCK_PUBLIC_ACCESS, emr_block_public),
+        (rules::OPENSEARCH_IN_VPC, domains_in_vpc),
+        (rules::MSK_NOT_PUBLIC, msk_public),
+        (
+            rules::SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
+            sagemaker_direct_internet,
+        ),
+    ];
+    source.left_out().describe(&mut evaluations);
+    (evaluations, finished_at)
 }
 
 /// Every test recorded as insufficient evidence for a run that could not read the account.

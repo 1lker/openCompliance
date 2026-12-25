@@ -105,7 +105,7 @@ fn replaces_saved_secrets(
     changes: &[(String, Change)],
 ) -> bool {
     let secret = |key: &str| {
-        key != saved_settings::PUBLIC_CERTIFICATE
+        !saved_settings::PUBLIC_CERTIFICATES.contains(&key)
             && fields.iter().any(|current| {
                 current.field.key == key && current.field.secret && current.source == Source::App
             })
@@ -207,6 +207,7 @@ pub(super) async fn verify(
         Provider::Clerk => configs.clerk.is_some(),
         Provider::Doppler => configs.doppler.is_some(),
         Provider::Hetzner => configs.hetzner.is_some(),
+        Provider::Terraform => configs.terraform.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
@@ -410,10 +411,25 @@ pub(super) async fn verify(
                 configs.entra.clone(),
                 workspace
             )),
-            Provider::GoogleCloud => verify_file!(crate::google_cloud::routes::configured_for(
-                configs.google_cloud.clone(),
-                workspace
-            )),
+            Provider::GoogleCloud => {
+                let config = crate::google_cloud::routes::configured_for(
+                    configs.google_cloud.clone(),
+                    workspace,
+                )
+                .ok_or_else(changed)?;
+                let left_out = {
+                    let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+                    crate::google_cloud::exclusions::standing(&mut conn, &config)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                };
+                Box::pin(open_compliance_connectors::saved_settings::verify_file(
+                    key,
+                    value.trim(),
+                    config.verify_credential(&left_out),
+                ))
+                .await
+            }
             Provider::Intune => verify_file!(crate::intune::routes::configured_for(
                 &configs.intune,
                 workspace
@@ -426,6 +442,7 @@ pub(super) async fn verify(
             }
 
             Provider::Posthog => verify!(posthog),
+            Provider::Terraform => verify!(terraform),
             Provider::Snyk => {
                 let config = crate::snyk::routes::configured_for(&configs.snyk, workspace)
                     .ok_or_else(changed)?;

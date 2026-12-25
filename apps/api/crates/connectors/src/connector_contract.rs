@@ -96,6 +96,7 @@ pub enum Provider {
     Clerk,
     Doppler,
     Hetzner,
+    Terraform,
     Kubernetes,
     Sentry,
     Posthog,
@@ -150,6 +151,7 @@ impl Provider {
                 | Self::Clerk
                 | Self::Doppler
                 | Self::Hetzner
+                | Self::Terraform
                 | Self::Kubernetes
                 | Self::Sentry
                 | Self::Posthog
@@ -212,6 +214,7 @@ impl Provider {
             Self::Clerk => "clerk",
             Self::Doppler => "doppler",
             Self::Hetzner => "hetzner",
+            Self::Terraform => "terraform",
             Self::Kubernetes => "kubernetes",
             Self::Sentry => "sentry",
             Self::Posthog => "posthog",
@@ -362,6 +365,8 @@ pub enum CoverageReason {
     TooEarly,
     /// The source's answer contradicts itself, for example an incident resolved before it began.
     Contradictory,
+    /// An administrator left out everything the connection lists, so a run has nothing to read.
+    EverythingLeftOut,
 }
 
 impl CoverageReason {
@@ -381,6 +386,7 @@ impl CoverageReason {
             Self::NotInUse => "not_in_use",
             Self::TooEarly => "too_early",
             Self::Contradictory => "contradictory",
+            Self::EverythingLeftOut => "everything_left_out",
         }
     }
 
@@ -398,6 +404,7 @@ impl CoverageReason {
                 | Self::NotInUse
                 | Self::TooEarly
                 | Self::Contradictory
+                | Self::EverythingLeftOut
         )
     }
 
