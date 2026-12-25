@@ -1601,6 +1601,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Gösterilen",
     "assessment": "Değerlendirme",
     "riskAssessment": "Risk değerlendirmesi",
     "navigation": "Değerlendirme gezintisi",

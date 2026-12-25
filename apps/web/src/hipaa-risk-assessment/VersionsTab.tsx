@@ -8,7 +8,7 @@ import type { VersionSummary } from "./transport";
 /**
  * Every version of the assessment, newest first, on the shared timeline: the version and its state, who completed or
  * opened it and when, and how far it got. Each version but the one on the page, which is
- * plain text, opens the assessment at that version; a completed one reads only.
+ * marked as shown, opens the assessment at that version; a completed one reads only.
  */
 export function VersionsTab({ versions, shownVersion, hrefFor }: {
   versions: readonly VersionSummary[];
@@ -26,7 +26,12 @@ export function VersionsTab({ versions, shownVersion, hrefFor }: {
           title={version.version === shownVersion
             ? <Text weight="semibold" aria-current="true">{versionText(version.version)}</Text>
             : <TextLink href={hrefFor(version.version)}>{versionText(version.version)}</TextLink>}
-          status={<VersionStateText state={version.state} />}
+          status={(
+            <>
+              <VersionStateText state={version.state} />
+              {version.version === shownVersion && <Text color="secondary">{t("hipaa.shownVersion")}</Text>}
+            </>
+          )}
           at={versionDateFact(version)}
           by={[<Person key="person" person={version.completedBy ?? version.openedBy} inline />]}
         >

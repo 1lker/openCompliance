@@ -1642,6 +1642,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Exibida",
     "assessment": "Avaliação",
     "riskAssessment": "Processo de avaliação de riscos",
     "navigation": "Navegação da avaliação",
