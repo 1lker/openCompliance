@@ -56,7 +56,6 @@
     "sectionDecision": "Karar"
   },
   "automation": {
-    "scopes": "Yalnızca betiğin ihtiyaç duyduğu izinleri seçin. Dakikada en fazla {{count}} istek gönderilebilir. Anahtar bir kez gösterilir.",
     "read_records": {
       "label": "Kayıtları oku",
       "description": "Doğrulama sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."

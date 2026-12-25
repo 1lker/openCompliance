@@ -35,6 +35,7 @@
     "trust_center_proof_expired": "{{title}} war gültig bis {{date}}",
     "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}",
     "returned_for_changes": "{{title}} wurde zur Überarbeitung an Sie zurückgegeben",
+    "returned_unassigned": "{{title}} wurde zurückgegeben und muss neu zugewiesen werden",
     "retest_ready": "Die Behebung ist verifiziert, der Wiederholungstest kann beginnen: {{title}}"
   },
   "consequence": {
