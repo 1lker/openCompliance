@@ -402,6 +402,14 @@
     "provider_no_member": {
       "title": "Questo account non appartiene a nessun membro qui",
       "description": "Chiedere a un amministratore di aggiungervi con l’indirizzo e-mail di questo account, oppure accedere in un altro modo."
+    },
+    "too_many_attempts": {
+      "title": "Troppi tentativi di accesso",
+      "description": "Attendere qualche minuto, poi riprovare."
+    },
+    "server_busy": {
+      "title": "Il server non ha potuto completare l’accesso",
+      "description": "Non è stato modificato nulla. Riprovare tra un momento. Se il problema persiste, rivolgersi a un amministratore."
     }
   },
   "session": {

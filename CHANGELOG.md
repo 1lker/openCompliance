@@ -94,6 +94,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after it was refused. The page of the check showed only the renewal.
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
+- A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
+  complete, goes back to the sign-in screen, which says why. The page that asks to confirm a sign-in from your identity
+  provider follows the language of your browser ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).

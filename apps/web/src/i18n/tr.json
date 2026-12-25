@@ -528,6 +528,14 @@
     "provider_no_member": {
       "title": "Bu hesap buradaki bir üyeye ait değil",
       "description": "Yöneticinizden sizi bu hesabın e-posta adresiyle eklemesini isteyin veya başka bir yolla giriş yapın."
+    },
+    "too_many_attempts": {
+      "title": "Çok fazla giriş denemesi yapıldı",
+      "description": "Birkaç dakika bekleyip yeniden deneyin."
+    },
+    "server_busy": {
+      "title": "Sunucu bu girişi tamamlayamadı",
+      "description": "Hiçbir şey değişmedi. Birazdan yeniden deneyin. Sorun sürerse yöneticinize danışın."
     }
   },
   "session": {

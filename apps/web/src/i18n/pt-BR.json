@@ -538,6 +538,14 @@
     "provider_no_member": {
       "title": "Essa conta não pertence a nenhum membro daqui",
       "description": "Peça a um administrador que adicione você com o endereço de e-mail dessa conta, ou entre de outra forma."
+    },
+    "too_many_attempts": {
+      "title": "Tentativas de acesso demais",
+      "description": "Aguarde alguns minutos e tente novamente."
+    },
+    "server_busy": {
+      "title": "O servidor não conseguiu concluir essa entrada",
+      "description": "Nada foi alterado. Tente novamente em instantes. Se continuar acontecendo, fale com um administrador."
     }
   },
   "session": {

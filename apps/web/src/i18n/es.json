@@ -538,6 +538,14 @@
     "provider_no_member": {
       "title": "Esa cuenta no pertenece a ningún miembro de aquí",
       "description": "Pida a un administrador que le añada con la dirección de correo de esa cuenta, o inicie sesión de otra forma."
+    },
+    "too_many_attempts": {
+      "title": "Demasiados intentos de inicio de sesión",
+      "description": "Espere unos minutos y vuelva a intentarlo."
+    },
+    "server_busy": {
+      "title": "El servidor no pudo completar ese inicio de sesión",
+      "description": "No se ha cambiado nada. Inténtelo de nuevo en un momento. Si sigue ocurriendo, consulte a un administrador."
     }
   },
   "session": {

@@ -528,6 +528,14 @@
     "provider_no_member": {
       "title": "Dieses Konto gehört hier zu keinem Mitglied",
       "description": "Bitten Sie einen Administrator, Sie mit der E-Mail-Adresse dieses Kontos hinzuzufügen, oder melden Sie sich auf anderem Weg an."
+    },
+    "too_many_attempts": {
+      "title": "Zu viele Anmeldeversuche",
+      "description": "Warten Sie einige Minuten und versuchen Sie es dann erneut."
+    },
+    "server_busy": {
+      "title": "Der Server konnte diese Anmeldung nicht abschließen",
+      "description": "Es wurde nichts geändert. Versuchen Sie es gleich noch einmal. Wenn es weiterhin passiert, wenden Sie sich an einen Administrator."
     }
   },
   "session": {

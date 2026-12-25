@@ -410,17 +410,19 @@ async fn repeated_starts_stop_before_writing_another_request() {
         )
     };
     let oversized = || "x".repeat(crate::limits::BODY_LIMIT_256K + 1);
-    assert_eq!(
-        callback("192.0.2.1:8000", "198.51.100.1", oversized())
+    assert!(refused(
+        &callback("192.0.2.1:8000", "198.51.100.1", oversized())
             .await
             .unwrap()
-            .status(),
-        StatusCode::PAYLOAD_TOO_LARGE
-    );
+    ));
     let limited = callback("192.0.2.1:8001", "198.51.100.2", oversized())
         .await
         .unwrap();
-    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        limited.headers()[header::LOCATION],
+        "/?signIn=too_many_attempts"
+    );
     assert!(limited.headers().contains_key(header::RETRY_AFTER));
     assert!(refused(
         &callback(

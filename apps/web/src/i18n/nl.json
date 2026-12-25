@@ -528,6 +528,14 @@
     "provider_no_member": {
       "title": "Dat account hoort hier bij geen enkel lid",
       "description": "Vraag een beheerder om je toe te voegen met het e-mailadres van dat account, of log op een andere manier in."
+    },
+    "too_many_attempts": {
+      "title": "Te veel inlogpogingen",
+      "description": "Wacht een paar minuten en probeer het dan opnieuw."
+    },
+    "server_busy": {
+      "title": "De server kon het inloggen niet afronden",
+      "description": "Er is niets gewijzigd. Probeer het zo opnieuw. Vraag een beheerder als het blijft gebeuren."
     }
   },
   "session": {

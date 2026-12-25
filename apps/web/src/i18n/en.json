@@ -528,6 +528,14 @@
     "provider_no_member": {
       "title": "That account does not belong to a member here",
       "description": "Ask an administrator to add you with the email address of that account, or sign in another way."
+    },
+    "too_many_attempts": {
+      "title": "Too many sign-in attempts",
+      "description": "Wait a few minutes, then try again."
+    },
+    "server_busy": {
+      "title": "The server could not finish that sign-in",
+      "description": "Nothing was changed. Try again in a moment. If it keeps happening, ask an administrator."
     }
   },
   "session": {
