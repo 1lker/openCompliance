@@ -85,7 +85,7 @@ pub(super) async fn probes(
             if paused {
                 return vec![paused_probe(ProbeId::GithubApp)];
             }
-            if let Some(conflict) = conflict(pool, connection).await {
+            if let Some(conflict) = recorded_conflict(pool, connection).await {
                 return vec![match conflict {
                     ServerConflict::Installation => Probe::failed(
                         ProbeId::GithubApp,
@@ -126,7 +126,10 @@ pub(super) async fn probes(
 
 /// Why the server would refuse this connection at its next start. `None` when the database cannot be
 /// read, which its own check reports.
-async fn conflict(pool: Option<&PgPool>, connection: &Connection) -> Option<ServerConflict> {
+async fn recorded_conflict(
+    pool: Option<&PgPool>,
+    connection: &Connection,
+) -> Option<ServerConflict> {
     let mut database = pool?.acquire().await.ok()?;
     server_conflict(&mut database, connection)
         .await
