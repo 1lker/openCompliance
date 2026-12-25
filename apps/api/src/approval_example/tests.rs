@@ -365,7 +365,7 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn every_example_role_starts_with_assigned_content() {
+async fn every_example_role_starts_with_assigned_content_and_no_other_workspace_reads_it() {
     let (pool, _turn) = shared_example_pool().await;
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
@@ -491,6 +491,219 @@ async fn every_example_role_starts_with_assigned_content() {
             .unwrap()
             > 0
     );
+
+    another_workspace::reads_none_of_the_example(&app, &pool, &operator).await;
+}
+
+/// Reads every record route of the filled example workspace as an administrator of another one.
+/// A record of the example must answer exactly like one that never existed, and no route may name
+/// the example. It shows what a query without its workspace condition, or with the wrong
+/// workspace bound, gives away.
+mod another_workspace {
+    use std::collections::HashMap;
+
+    use open_compliance_core::route_guard::Requirement;
+
+    use super::{
+        PgPool, Role, Router, StatusCode, Value, WORKSPACE, access, send, signed_in, state,
+    };
+
+    /// How many IDs of a list are tried for one that opens the record.
+    const CANDIDATES: usize = 8;
+    /// The record routes the example has a record for, or more. Raise it when the example grows; a
+    /// fall means that the walk lost its way, not that the routes are safe.
+    const RECORD_ROUTES_READ: usize = 65;
+    /// Routes whose records ship with the server: another workspace opens them too, with its own state.
+    const SHIPPED: [&str; 3] = [
+        "/audit-request-lists/{id}",
+        "/test-catalog/{ruleId}",
+        "/test-catalog/{ruleId}/ticket",
+    ];
+    /// A number no record has.
+    const MISSING_NUMBER: &str = "9223372036854775806";
+
+    struct Answer {
+        status: StatusCode,
+        raw: String,
+    }
+
+    async fn read(app: &Router, cookie: &str, path: &str) -> Answer {
+        let response = send(app, "GET", path, Some(cookie), None).await;
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        Answer {
+            status,
+            raw: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    /// An ID of the same shape that no record has.
+    fn missing(id: &str) -> String {
+        if id.bytes().all(|byte| byte.is_ascii_digit()) {
+            return MISSING_NUMBER.to_owned();
+        }
+        // The last eight characters: a digest keeps its prefix, and a UUID its groups.
+        let kept = id.len().saturating_sub(8);
+        format!("{}{}", id.get(..kept).unwrap_or_default(), "deadbeef")
+    }
+
+    /// The values under `id` or the parameter's own name, in the order the answer has them.
+    fn ids(value: &Value, key: &str, found: &mut Vec<String>) {
+        match value {
+            Value::Object(fields) => {
+                for (name, field) in fields {
+                    match field {
+                        Value::String(text) if name == "id" || name == key => {
+                            found.push(text.clone())
+                        }
+                        Value::Number(number) if name == key => found.push(number.to_string()),
+                        _ => ids(field, key, found),
+                    }
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| ids(item, key, found)),
+            _ => {}
+        }
+    }
+
+    fn camel_case(name: &str) -> String {
+        let mut words = name.split('_');
+        let mut joined = words.next().unwrap_or_default().to_owned();
+        for word in words {
+            joined.push_str(&word[..1].to_uppercase());
+            joined.push_str(&word[1..]);
+        }
+        joined
+    }
+
+    /// The example's records, found by reading its lists as its administrator.
+    struct Records<'a> {
+        app: &'a Router,
+        cookie: &'a str,
+        /// The paths that are themselves a route a member reads.
+        readable: Vec<&'a str>,
+        /// A record's ID by the path up to and including its parameter; none when no list has one.
+        found: HashMap<String, Option<String>>,
+    }
+
+    impl Records<'_> {
+        /// The path with IDs of the example, and the same path with the last ID a missing one.
+        async fn paths(&mut self, template: &str) -> Option<(String, String)> {
+            let mut own = String::from("/api");
+            let mut other = String::new();
+            let mut walked = String::new();
+            for segment in template.split('/').skip(1) {
+                let Some(name) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) else {
+                    walked = format!("{walked}/{segment}");
+                    own = format!("{own}/{segment}");
+                    other = format!("{other}/{segment}");
+                    continue;
+                };
+                let key = format!("{walked}/{segment}");
+                let id = match self.found.get(&key) {
+                    Some(id) => id.clone(),
+                    None => {
+                        let id = self.open(&own, &key, &camel_case(name)).await;
+                        self.found.insert(key.clone(), id.clone());
+                        id
+                    }
+                }?;
+                other = format!("{own}/{}", missing(&id));
+                own = format!("{own}/{id}");
+                walked = key;
+            }
+            Some((own, other))
+        }
+
+        async fn open(&self, list: &str, template: &str, key: &str) -> Option<String> {
+            let answer = read(self.app, self.cookie, list).await;
+            let mut candidates = Vec::new();
+            ids(
+                &serde_json::from_str(&answer.raw).unwrap_or(Value::Null),
+                key,
+                &mut candidates,
+            );
+            candidates.retain(|id| {
+                !id.is_empty()
+                    && id
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:".contains(&byte))
+            });
+            candidates.truncate(CANDIDATES);
+            if !self.readable.contains(&template) {
+                return candidates.into_iter().next();
+            }
+            for id in candidates {
+                if read(self.app, self.cookie, &format!("{list}/{id}"))
+                    .await
+                    .status
+                    .is_success()
+                {
+                    return Some(id);
+                }
+            }
+            None
+        }
+    }
+
+    pub(super) async fn reads_none_of_the_example(app: &Router, pool: &PgPool, operator: &str) {
+        let workspace = access::random_token().unwrap();
+        let stranger = signed_in(app, pool, &workspace, "stranger", Role::Operator).await;
+        let state = state(pool, true);
+        let routes = crate::api_routes(&state.access).declared().to_vec();
+        let readable: Vec<&str> = routes
+            .iter()
+            .filter(|route| {
+                route.method == "GET"
+                    && route.requirement.admits().is_some()
+                    && !matches!(route.requirement, Requirement::Token(_))
+            })
+            .map(|route| route.path.as_str())
+            .collect();
+        let mut records = Records {
+            app,
+            cookie: operator,
+            readable: readable.clone(),
+            found: HashMap::new(),
+        };
+        let mut failures = Vec::new();
+        let mut read_records = 0;
+        for path in readable {
+            if !path.contains('{') {
+                let answer = read(app, &stranger, &format!("/api{path}")).await;
+                if answer.raw.contains(WORKSPACE) {
+                    failures.push(format!(
+                        "GET {path}: named the example to another workspace"
+                    ));
+                }
+                continue;
+            }
+            let Some((own, missing)) = records.paths(path).await else {
+                continue;
+            };
+            if !read(app, operator, &own).await.status.is_success() {
+                continue;
+            }
+            read_records += 1;
+            let foreign = read(app, &stranger, &own).await;
+            let missing = read(app, &stranger, &missing).await;
+            let same = SHIPPED.contains(&path)
+                || (foreign.status, &foreign.raw) == (missing.status, &missing.raw);
+            if foreign.raw.contains(WORKSPACE) || !same {
+                failures.push(format!(
+                    "GET {path}: a record of the example answered {} and a missing one {}",
+                    foreign.status, missing.status
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        assert!(
+            read_records >= RECORD_ROUTES_READ,
+            "only {read_records} record routes were read"
+        );
+    }
 }
 
 async fn operator(app: &Router) -> String {

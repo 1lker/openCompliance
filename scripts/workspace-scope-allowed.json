@@ -1,0 +1,279 @@
+{
+  "statements": [
+    {
+      "file": "apps/api/crates/audit/src/audit_engagement/policy_rosters.rs",
+      "statement": "SELECT r.id, r.policy_id, r.revision, r.round_id, r.round_number, r.as_of_on, r.policy_title, r.revi",
+      "reason": "The start of a statement; each use adds the workspace condition."
+    },
+    {
+      "file": "apps/api/crates/audit/src/platform_migration/uploads.rs",
+      "statement": "SELECT id FROM migration_upload_sessions",
+      "reason": "The sweep for orphaned files keeps the uploads of every workspace."
+    },
+    {
+      "file": "apps/api/crates/audit/src/platform_migration/uploads.rs",
+      "statement": "DELETE FROM migration_upload_sessions WHERE updated_at < statement_timestamp() - make_interval(secs",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/audit/src/processing_activities/assessments/write.rs",
+      "statement": "INSERT INTO processing_activity_dpia_risks SELECT $1,$2,unnest($3::bigint[])",
+      "reason": "$1 is the workspace, the first column of the table."
+    },
+    {
+      "file": "apps/api/crates/audit/src/processing_activities/assessments/write.rs",
+      "statement": "INSERT INTO dpia_additional_activities SELECT $1,$2,unnest(array_remove($3::bigint[],$4))",
+      "reason": "$1 is the workspace, the first column of the table."
+    },
+    {
+      "file": "apps/api/crates/audit/src/trust_center/custom_domain.rs",
+      "statement": "UPDATE trust_center_settings SET custom_domain_certificate = $2, custom_domain_certificate_at = stat",
+      "reason": "A verified domain belongs to one workspace; the certificate job knows only the domain."
+    },
+    {
+      "file": "apps/api/crates/audit/src/trust_center/mail.rs",
+      "statement": "DELETE FROM trust_center_subscribers WHERE confirmed_at IS NULL AND requested_at <= statement_timest",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/audit/src/trust_center/subscriptions.rs",
+      "statement": "DELETE FROM trust_center_mail WHERE id = $1 AND token_digests @> ARRAY[$2::bytea]",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/audit/src/trust_center.rs",
+      "statement": "SELECT v.name, v.processing_role, v.status FROM vendor_current v WHERE {} ORDER BY lower(v.name) ASC",
+      "reason": "listed_subprocessor_condition adds the workspace condition."
+    },
+    {
+      "file": "apps/api/crates/connectors/src/checks.rs",
+      "statement": "SELECT EXISTS ( SELECT 1 FROM checks WHERE {check_scope} AND checks.id = $3 )",
+      "reason": "check_scope adds the workspace condition."
+    },
+    {
+      "file": "apps/api/crates/connectors/src/checks.rs",
+      "statement": "SELECT checks.retention_due_at FROM checks WHERE {check_scope} AND checks.id = $3",
+      "reason": "check_scope adds the workspace condition."
+    },
+    {
+      "file": "apps/api/crates/connectors/src/saved_settings.rs",
+      "statement": "SELECT DISTINCT provider FROM connector_settings_removals WHERE restored_at IS NULL",
+      "reason": "The server's environment sets the connector again, which holds for every workspace."
+    },
+    {
+      "file": "apps/api/crates/connectors/src/saved_settings.rs",
+      "statement": "UPDATE connector_settings_removals SET restored_at = statement_timestamp() WHERE provider = $1 AND r",
+      "reason": "The server's environment sets the connector again, which holds for every workspace."
+    },
+    {
+      "file": "apps/api/crates/controls/src/control_register/starter_controls/library.rs",
+      "statement": "INSERT INTO shipped_starter_control_tests (entry_id, rule_id, removed_at) SELECT DISTINCT adopted.li",
+      "reason": "Reads which library tests any workspace adopted; the library belongs to the installation."
+    },
+    {
+      "file": "apps/api/crates/controls/src/custom_tests/evaluate.rs",
+      "statement": "FROM assets asset",
+      "reason": "The words another statement replaces, not a statement."
+    },
+    {
+      "file": "apps/api/crates/controls/src/evidence_prechecks/worker.rs",
+      "statement": "UPDATE evidence_prechecks SET state = 'failed', finished_at = now() WHERE state = 'running' AND trie",
+      "reason": "The worker gives up what stalled, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/access/sessions.rs",
+      "statement": "SELECT authentication_method = 'preview' AND local_method IS NULL AND embedded_origin IS NULL AND st",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/access/sessions.rs",
+      "statement": "SELECT authentication_method = 'preview' AND embedded_origin IS NULL AND local_method IS DISTINCT FR",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/oidc_store.rs",
+      "statement": "DELETE FROM sessions WHERE digest IN ( SELECT digest FROM sessions WHERE expires_at <= statement_tim",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/oidc_store.rs",
+      "statement": "DELETE FROM access_codes WHERE digest IN ( SELECT digest FROM access_codes WHERE expires_at <= state",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/oidc_store.rs",
+      "statement": "DELETE FROM identity_invitations WHERE digest IN ( SELECT digest FROM identity_invitations WHERE exp",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/oidc_store.rs",
+      "statement": "DELETE FROM oidc_login_attempts WHERE expires_at <= statement_timestamp()",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/route_guard/record_writes.rs",
+      "statement": "DELETE FROM api_token_record_writes WHERE ctid IN ( SELECT ctid FROM api_token_record_writes WHERE e",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/core/src/route_guard/record_writes.rs",
+      "statement": "DELETE FROM ai_assistant_write_receipts WHERE ctid IN ( SELECT ctid FROM ai_assistant_write_receipts",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/google/src/google_routes.rs",
+      "statement": "SELECT 1 FROM sessions WHERE digest=$1 AND expires_at>statement_timestamp() FOR SHARE",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/google/src/google_routes.rs",
+      "statement": "UPDATE sessions SET google_state_digest=$2,google_pkce_verifier=$3,google_consent_scope=$4,google_co",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/google/src/google_routes.rs",
+      "statement": "SELECT google_pkce_verifier FROM sessions WHERE digest=$1 AND google_state_digest=$2 AND google_cons",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/google/src/google_routes.rs",
+      "statement": "UPDATE sessions SET google_pkce_verifier=NULL,google_state_digest=NULL,google_consent_scope=NULL,goo",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/ai_assistant/oauth.rs",
+      "statement": "DELETE FROM oauth_clients k WHERE k.created_at < statement_timestamp() - interval '1 day' AND NOT EX",
+      "reason": "Removes clients no workspace uses; a client belongs to the installation."
+    },
+    {
+      "file": "apps/api/crates/identity/src/ai_assistant/oauth.rs",
+      "statement": "DELETE FROM oauth_authorization_codes WHERE code_digest = $1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/ai_assistant/oauth.rs",
+      "statement": "UPDATE oauth_authorization_codes SET used_at = statement_timestamp(), api_token_id = $2 WHERE code_d",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/embedding.rs",
+      "statement": "DELETE FROM embed_links WHERE challenge=$1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in/passkeys.rs",
+      "statement": "UPDATE member_passkeys SET passkey = $2, last_used_at = statement_timestamp() WHERE id = $1",
+      "reason": "The ID of the passkey this sign-in was just verified against."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in/providers.rs",
+      "statement": "DELETE FROM provider_sign_ins WHERE state_digest IN ( SELECT state_digest FROM provider_sign_ins WHE",
+      "reason": "Limits the sign-ins started on the installation, before a workspace is known."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in/providers.rs",
+      "statement": "SELECT count(*), count(*) FILTER (WHERE source = $1) FROM provider_sign_ins",
+      "reason": "Limits the sign-ins started on the installation, before a workspace is known."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in/providers.rs",
+      "statement": "DELETE FROM provider_sign_ins WHERE state_digest IN ( SELECT state_digest FROM provider_sign_ins ORD",
+      "reason": "Limits the sign-ins started on the installation, before a workspace is known."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in/reset.rs",
+      "statement": "DELETE FROM password_resets WHERE digest IN ( SELECT digest FROM password_resets WHERE expires_at <=",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in/reset.rs",
+      "statement": "DELETE FROM password_resets WHERE digest = $1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in/reset.rs",
+      "statement": "UPDATE password_resets SET failures = failures + 1 WHERE digest = $1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in.rs",
+      "statement": "DELETE FROM sign_in_challenges WHERE digest IN ( SELECT digest FROM sign_in_challenges WHERE expires",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in.rs",
+      "statement": "SELECT failures FROM sign_in_challenges WHERE digest = $1 AND expires_at > statement_timestamp() FOR",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in.rs",
+      "statement": "DELETE FROM sign_in_challenges WHERE digest = $1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/password_sign_in.rs",
+      "statement": "UPDATE sign_in_challenges SET failures = failures + 1 WHERE digest = $1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/platform/delivery.rs",
+      "statement": "DELETE FROM platform_invitation_deliveries WHERE expires_at<=statement_timestamp()",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/saml/login.rs",
+      "statement": "DELETE FROM saml_requests WHERE expires_at<=now()",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/saml/login.rs",
+      "statement": "DELETE FROM saml_assertions WHERE expires_at<=now()",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/identity/src/session_settings.rs",
+      "statement": "UPDATE sessions SET last_active_at = statement_timestamp() WHERE digest = $1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/crates/views/src/notifications/worker.rs",
+      "statement": "DELETE FROM policy_acknowledgement_links WHERE expires_at <= now()",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
+      "file": "apps/api/crates/views/src/notifications/worker.rs",
+      "statement": "UPDATE policy_distribution_recipients SET link_mail_due=NULL WHERE link_mail_due<=now()",
+      "reason": "Without a mail relay no invitation can be sent, in any workspace."
+    },
+    {
+      "file": "apps/api/crates/views/src/test_tickets.rs",
+      "statement": "UPDATE test_tickets SET state = $2, remote_id = $3, remote_key = $4, url = $5, status_name = $6, sta",
+      "reason": "The ID is a random UUID of a ticket read before with its workspace."
+    },
+    {
+      "file": "apps/api/crates/views/src/test_tickets.rs",
+      "statement": "UPDATE test_tickets SET state = 'unconfirmed' WHERE id = $1::uuid AND state = 'sending'",
+      "reason": "The ID is a random UUID of a ticket read before with its workspace."
+    },
+    {
+      "file": "apps/api/crates/views/src/test_tickets.rs",
+      "statement": "DELETE FROM test_tickets WHERE id = $1::uuid AND state IN ('sending', 'unconfirmed')",
+      "reason": "The ID is a random UUID of a ticket read before with its workspace."
+    },
+    {
+      "file": "apps/api/crates/views/src/test_tickets.rs",
+      "statement": "UPDATE test_tickets SET status_tried_at = statement_timestamp() WHERE id = $1::uuid",
+      "reason": "The ID is a random UUID of a ticket read before with its workspace."
+    },
+    {
+      "file": "apps/api/src/approval_example/content.rs",
+      "statement": "DELETE FROM sessions WHERE digest = $1",
+      "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
+    },
+    {
+      "file": "apps/api/src/deployment_check/recovery.rs",
+      "statement": "SELECT EXISTS (SELECT FROM sessions) OR EXISTS (SELECT FROM access_codes) OR EXISTS (SELECT FROM oid",
+      "reason": "Asks whether a restored database still holds any sign-in, in every workspace."
+    }
+  ]
+}
