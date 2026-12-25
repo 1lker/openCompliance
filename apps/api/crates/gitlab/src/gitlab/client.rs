@@ -742,9 +742,9 @@ impl GitLabClient {
                 &query,
                 EndpointKind::Project,
                 deadline,
-                |read: &Vec<RawMergeRequest>| {
+                Some(|read: &Vec<RawMergeRequest>| {
                     read.iter().map(|mr| mr.iid).collect::<BTreeSet<_>>().len()
-                },
+                }),
             )
             .await;
         let mut seen = BTreeSet::new();
@@ -864,12 +864,15 @@ impl GitLabClient {
             ("sort", "asc".to_owned()),
         ];
         let raw: Listing<RawMrNote> = self
-            .get_paginated(
+            .get_counted(
                 token,
                 &["projects", &pid, "merge_requests", &iid, "notes"],
                 &query,
                 EndpointKind::Project,
                 deadline,
+                // GitLab counts the notes before it leaves out those the token may not read, such
+                // as a mention in a private project, so its total proves nothing here.
+                None,
             )
             .await;
         Listing {
@@ -987,7 +990,7 @@ impl GitLabClient {
         kind: EndpointKind,
         deadline: Option<Instant>,
     ) -> Listing<T> {
-        self.get_counted(token, segments, extra_query, kind, deadline, Vec::len)
+        self.get_counted(token, segments, extra_query, kind, deadline, Some(Vec::len))
             .await
     }
 
@@ -1001,7 +1004,7 @@ impl GitLabClient {
         extra_query: &[(&str, String)],
         kind: EndpointKind,
         deadline: Option<Instant>,
-        count: impl Fn(&Vec<T>) -> usize,
+        count: Option<fn(&Vec<T>) -> usize>,
     ) -> Listing<T> {
         let mut stated_total: Option<usize> = None;
         let mut items = Vec::new();
@@ -1074,7 +1077,9 @@ impl GitLabClient {
                     };
                 }
                 Ok(None) => {
-                    let missed = stated_total.is_some_and(|total| count(&items) < total);
+                    let missed = count
+                        .zip(stated_total)
+                        .is_some_and(|(count, total)| count(&items) < total);
                     return Listing {
                         items,
                         error: missed.then_some(SourceError::PaginationGap),

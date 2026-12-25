@@ -453,6 +453,25 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     undecided.services_error = gap;
     undecided.incidents_error = gap;
     assert_eq!(outcomes(&undecided), [Outcome::InsufficientEvidence; 3]);
+    // An incident merged into one that was read never counts itself, also when that one was
+    // merged into an unread incident or its own review was not read.
+    for unread_review in [false, true] {
+        let mut chain = undecided.clone();
+        let mut source = chain.incidents[0].clone();
+        source.id = "PINC1-MERGED".to_owned();
+        source.acknowledgements.clear();
+        source.log_acknowledged_at = None;
+        source.merged_into = Some(chain.incidents[0].id.clone());
+        if unread_review {
+            chain.reviews_error = gap;
+            chain.incident_reviews[0].incident_id = source.id.clone();
+            chain.incident_reviews[0].status = "started".to_owned();
+        } else {
+            chain.incidents[0].merged_into = Some("PUNREAD".to_owned());
+        }
+        chain.incidents.push(source);
+        assert_eq!(outcomes(&chain), [Outcome::InsufficientEvidence; 3]);
+    }
     // What an unread policy, responder, incident or review may settle is no failure.
     undecided.escalation_policies.clear();
     undecided.escalation_policies_error = gap;
