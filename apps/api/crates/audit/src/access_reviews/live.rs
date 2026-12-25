@@ -127,6 +127,31 @@ async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>
     Some(rows)
 }
 
+/// Azure states no second factor, but its users are Entra ID's, with the same object ID. An account the
+/// list of accounts does not hold from Entra ID stays unknown.
+async fn with_entra_mfa(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    mut rows: Vec<ReviewIdentity>,
+) -> Result<Vec<ReviewIdentity>, sqlx::Error> {
+    let known: BTreeMap<String, bool> = sqlx::query_as::<_, (String, bool)>(
+        "SELECT account_key, mfa FROM system_accounts
+         WHERE (workspace_id, provider) = ($1, $2) AND mfa IS NOT NULL
+           AND closed_at IS NULL AND superseded_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(Provider::Entra.as_str())
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|(id, mfa)| (id.to_ascii_lowercase(), mfa))
+    .collect();
+    for row in &mut rows {
+        row.mfa = row.subject.as_ref().and_then(|id| known.get(id).copied());
+    }
+    Ok(rows)
+}
+
 pub(crate) struct Snapshot {
     provider: Provider,
     pub(crate) reader: accounts::Reader,
@@ -311,6 +336,12 @@ impl Connections {
                         fetched_at = Some(stored.fetched_at);
                         stored.rows
                     })
+                }
+                Provider::Azure => {
+                    match self.inventory.read(&state.pool, workspace, source).await? {
+                        Some(rows) => Some(with_entra_mfa(&state.pool, workspace, rows).await?),
+                        None => None,
+                    }
                 }
                 _ => self.inventory.read(&state.pool, workspace, source).await?,
             }

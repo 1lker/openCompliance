@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
+  projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
+  listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
+  ([People](docs/people.md#see-every-account-in-one-list)).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,

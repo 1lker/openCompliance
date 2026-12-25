@@ -53,6 +53,8 @@ pub const READERS: &[Provider] = &[
     Provider::Entra,
     Provider::Github,
     Provider::Aws,
+    Provider::GoogleCloud,
+    Provider::Azure,
     Provider::Onepassword,
     Provider::Anthropic,
     Provider::AzureDevops,
@@ -252,6 +254,8 @@ impl Reader {
             Provider::Slack => (Some("Owner"), Some("Member"), true),
             Provider::Entra => (Some("Global Administrator"), Some("Member"), true),
             Provider::Aws => (Some("platform"), Some("developers"), true),
+            Provider::GoogleCloud => (Some("roles/owner"), Some("roles/viewer"), false),
+            Provider::Azure => (Some("Owner"), Some("Reader"), false),
             _ => (None, None, false),
         };
         // The leaver of the example: blocked where the company's accounts come from, forgotten in two systems.

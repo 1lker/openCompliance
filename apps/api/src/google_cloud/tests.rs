@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::{
     Parameters, Scope,
+    accounts::accounts,
     collect::{self, AncestorPolicies, Project},
     exclusions::Exclusion,
     routes::{reads_every_target, verify_with},
@@ -904,6 +905,34 @@ async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() 
         format!("{RM}/organizations/1234:getIamPolicy"),
         Ok(json!({ "bindings": [{ "role": "roles/owner", "members": ["user:former-admin@northwind.example"] }] })),
     );
+    // An account review lists that owner and the folder's group, and no service account.
+    let scope = Scope::Organization("1234".into());
+    let held = accounts(&source, &scope, &[]).await.unwrap();
+    let held: Vec<_> = held
+        .iter()
+        .map(|row| {
+            (
+                row.account.as_str(),
+                row.roles.join(","),
+                row.members_unnamed,
+            )
+        })
+        .collect();
+    assert!(held.contains(&(
+        "former-admin@northwind.example",
+        "roles/owner".to_owned(),
+        false
+    )));
+    assert!(held.contains(&(
+        "group:platform@northwind.example",
+        "roles/compute.viewer".to_owned(),
+        true
+    )));
+    assert!(
+        !held
+            .iter()
+            .any(|(account, ..)| account.contains("gserviceaccount"))
+    );
     let read = read_project(&source, project).await;
     assert!(failed(&read, rules::BASIC_ROLES));
     assert!(
@@ -914,6 +943,10 @@ async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() 
     source.set(
         format!("{RM}/folders/77:getIamPolicy"),
         Err(SourceError::PermissionDenied),
+    );
+    assert!(
+        accounts(&source, &scope, &[]).await.is_none(),
+        "a policy that is not read never yields a shorter list"
     );
     source.set(
         format!("{RM}/organizations/1234:getIamPolicy"),

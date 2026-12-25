@@ -23,6 +23,15 @@ A person's side panel has **Open full record**: what they still owe, and the acc
 - **Person left** marks an account that is still open for someone who left.
 - **Access ended** lists accounts the system reports as blocked, and accounts a complete read no longer finds. The date is that of the first read that saw it, so access may have ended up to a day earlier. A failed read never closes an account.
 
+**Google Cloud and Azure** list the people who hold a role there, with the access the connectors already have:
+
+- **Google Cloud** reads the allow policies of the connected projects and, when an organization is connected, of the organization and the folders above them. It does not read roles granted on one resource, such as a bucket. When you connect single projects, roles granted on a folder or the organization above them are not read either. A group or domain is one line, such as `group:platform@example.com`, because the policy does not name its members.
+- **Azure** reads the role assignments of the connected subscriptions, also those on a resource group or one resource. Roles that are only eligible in Privileged Identity Management are not read. When Microsoft Entra ID is connected for the same tenant, a group's members are listed one by one. Otherwise the group is one line with its object ID. Names come from Microsoft Graph with the `User.Read.All` permission of the Azure connector; without it the list cannot be read.
+- **MFA** is unknown for both. For Azure it is taken from the same account in Microsoft Entra ID when that is connected.
+- While a list names a group whose members are unknown, an account that is no longer listed is removed from the page and not shown under **Access ended**: the person may still have access through the group.
+
+Service accounts and app registrations are not listed.
+
 An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person.
 
 ## Follow new hires

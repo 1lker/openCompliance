@@ -243,7 +243,8 @@ async fn fail(
 
 /// Brings the kept list in line with a complete one. An account missing from it lost its access
 /// between the two reads, but only when both read the same scope: otherwise the new list says nothing
-/// about the accounts of the earlier one, and they are superseded. A list that names no account of
+/// about the accounts of the earlier one, and they are superseded. So they are while the list names a
+/// group whose members it does not. A list that names no account of
 /// the earlier one could come from anywhere, so it closes nothing either.
 async fn keep(
     db: &mut PgConnection,
@@ -269,6 +270,8 @@ async fn keep(
     let Some((same_scope, false)) = current else {
         return Ok(());
     };
+    // Somebody the list lacks may now hold the same access through a group it does not open.
+    let can_close = same_scope && !snapshot.rows.iter().any(|row| row.members_unnamed);
     let linked = snapshot.linked(&mut *db, workspace).await?;
     let reach: Vec<&str> = snapshot
         .rows
@@ -327,7 +330,7 @@ async fn keep(
     .bind(workspace)
     .bind(provider.as_str())
     .bind(snapshot.fetched_at)
-    .bind(same_scope)
+    .bind(can_close)
     .bind(&connection.aws_accounts)
     .execute(&mut *db)
     .await
