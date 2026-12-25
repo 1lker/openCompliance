@@ -1736,6 +1736,7 @@
     "thing": "Bir ekip, sistem veya cihaz",
     "withheld": "Bu denetim yalnızca maskelenmiş kopyaları paylaştığı için ad ve gerekçeler gösterilmiyor.",
     "until": "<date/> tarihine kadar",
+    "policyRetired": "Politika kullanımdan kaldırıldı",
     "ended": "Erken sonlandırıldı",
     "proposed": "Önerildi",
     "approved": "Onaylandı",

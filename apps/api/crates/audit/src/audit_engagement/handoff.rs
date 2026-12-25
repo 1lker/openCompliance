@@ -1779,7 +1779,16 @@ fn render_policy_exception(out: &mut String, exception: &AuditedPolicyException)
         words(&exception.approval_reason)
     );
     let _ = writeln!(out, "    - Last day: {}", exception.expires_on);
-    let _ = writeln!(out, "    - In force until: {}", exception.in_force_until);
+    let _ = writeln!(
+        out,
+        "    - In force until: {}{}",
+        exception.in_force_until,
+        if exception.ended_by_retirement() {
+            ", when the policy was retired"
+        } else {
+            ""
+        }
+    );
     if let Some(end) = &exception.end {
         let _ = writeln!(
             out,

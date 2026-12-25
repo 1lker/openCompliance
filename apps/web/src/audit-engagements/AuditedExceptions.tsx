@@ -6,6 +6,11 @@ import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import type { AuditedPolicyException } from "./assurance";
 
+/** Whether the policy's retirement ended the exception: it stopped before the agreed day, and nobody ended it that day. */
+function endedByRetirement({ inForceUntil, expiresOn, end }: AuditedPolicyException): boolean {
+  return inForceUntil !== expiresOn && !end?.endedAt.startsWith(inForceUntil);
+}
+
 /** When an exception ended early, was approved and was proposed, and by whom, newest first. */
 function Course({ exception }: { exception: AuditedPolicyException }) {
   const { t } = useTranslation("audit-engagements");
@@ -54,6 +59,7 @@ export function AuditedExceptions({ exceptions }: { exceptions: readonly Audited
                     i18nKey="policyExceptions.until"
                     components={{ date: <DateText value={exception.inForceUntil} /> }}
                   />,
+                  endedByRetirement(exception) ? t("policyExceptions.policyRetired") : undefined,
                   exception.singleOperator ? t("noIndependentApprover") : undefined,
                 ]}
               />

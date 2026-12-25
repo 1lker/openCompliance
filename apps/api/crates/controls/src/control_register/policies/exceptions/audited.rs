@@ -64,6 +64,14 @@ pub struct AuditedPolicyException {
     pub end: Option<PolicyExceptionEnd>,
 }
 
+impl AuditedPolicyException {
+    /// Whether the policy's retirement ended it: it stopped before the agreed day, and nobody ended it that day.
+    pub fn ended_by_retirement(&self) -> bool {
+        let ended_on = self.end.as_ref().map(|end| end.ended_at.date_naive());
+        self.in_force_until != self.expires_on && ended_on != Some(self.in_force_until)
+    }
+}
+
 impl NamesPeople for AuditedPolicyException {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = vec![&mut self.proposed_by, &mut self.approved_by];

@@ -1803,6 +1803,7 @@
     "thing": "Un equipo, sistema o dispositivo",
     "withheld": "El nombre y los motivos no se muestran porque esta auditoría solo comparte copias con datos ocultos.",
     "until": "Hasta el <date/>",
+    "policyRetired": "Política retirada",
     "ended": "Terminada antes de tiempo",
     "proposed": "Propuesta",
     "approved": "Aprobada",

@@ -1803,6 +1803,7 @@
     "thing": "Uma equipe, sistema ou dispositivo",
     "withheld": "O nome e os motivos não são exibidos porque esta auditoria compartilha apenas cópias com ocultações.",
     "until": "Até <date/>",
+    "policyRetired": "Política desativada",
     "ended": "Encerrada antes do prazo",
     "proposed": "Proposta",
     "approved": "Aprovada",
