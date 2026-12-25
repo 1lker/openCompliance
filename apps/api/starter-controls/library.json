@@ -3235,7 +3235,7 @@
       "scope": "Repositories that deploy to production.",
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
-      "automatedRule": "github.change-approval@1",
+      "automatedRule": "github.change-approval@2",
       "connectorTests": [
         "github.production-branch-protected@1",
         "github.required-approving-reviews@1",

@@ -4086,7 +4086,20 @@
       "viewTests": "Voir les tests",
       "windowRange": "Plage de la fenêtre",
       "windowStatus": "État de la fenêtre",
-      "workspaceID": "ID de l’espace de travail"
+      "workspaceID": "ID de l’espace de travail",
+      "emergencyChanges": "Changements urgents",
+      "approvalWindowNotSet": "Délai d’approbation a posteriori non défini",
+      "emergencyChangesHint": "Fusionnés sans approbation indépendante et marqués avec le label d’urgence. Le test d’approbation des changements attend qu’une autre personne que l’auteur approuve le changement.",
+      "latestApprovalsShown": "Les {{v0}} approbations les plus récentes sont affichées.",
+      "approveBy": "À approuver avant le",
+      "githubUsername": "Nom d’utilisateur GitHub",
+      "enterTheApproverSGitHubUsername": "Saisissez le nom d’utilisateur GitHub de l’approbateur.",
+      "approverHasNoAccess": "Selon GitHub, cet utilisateur n’a pas accès au dépôt.",
+      "approverOpenedThePullRequest": "Cet utilisateur a ouvert la pull request et ne peut donc pas l’approuver.",
+      "noEmergencyChangeIsWaiting": "Aucun changement urgent n’attend d’approbation pour cette pull request. Vérifiez le label d’urgence, les deux paramètres d’urgence du test d’approbation des changements et l’échéance.",
+      "couldNotLoadEmergencyChanges": "Impossible de charger les changements urgents",
+      "unlistedRepository": "Dépôt non répertorié",
+      "recordedBy": "Enregistré par"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Une collecte GitLab est déjà en cours.",

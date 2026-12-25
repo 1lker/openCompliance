@@ -406,6 +406,7 @@
     "gitlab_connected": "Verbindung mit GitLab hergestellt",
     "gitlab_disconnected": "Verbindung mit GitLab getrennt",
     "gitlab_project_decided": "Entscheidung zum GitLab-Projekt erfasst",
+    "github_retrospective_approved": "Nachträgliche Genehmigung für GitHub erfasst",
     "gitlab_retrospective_approved": "Nachträgliche Genehmigung für GitLab erfasst",
     "gitlab_schedule_configured": "Zeitplan für GitLab aktualisiert",
     "google_cloud_schedule_configured": "Zeitplan für Google Cloud aktualisiert",

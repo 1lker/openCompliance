@@ -52,18 +52,36 @@ pub(crate) fn run_complete(collected: &Collected, check: &CheckResult) -> bool {
 }
 
 /// SQL: the people of workspace `$1`'s latest run that read everyone, as `person` in `listed`: those
-/// it was shown, and those it already missed. The service user of that run does not matter, because
+/// it was shown (`shown`), and those it already missed. The service user of that run does not matter, because
 /// the confirmation that nobody has left holds for the workspace, not for one service user. A run
 /// that stopped early or was shown nobody is passed over, as [`super::observe`] does not compare
 /// one, so it cannot make the next one forget anyone.
 const LISTED: &str = "listed AS (
-     SELECT jsonb_array_elements(latest.people || latest.missing) AS person
+     SELECT listed.person, listed.shown
      FROM (SELECT receipt #> '{inputs,people}' AS people,
                   receipt #> '{inputs,noLongerShown}' AS missing
            FROM hibob_runs
            WHERE workspace_id = $1 AND receipt #>> '{inputs,peopleError}' IS NULL
              AND receipt #> '{inputs,people}' <> '[]'
-           ORDER BY id DESC LIMIT 1) latest)";
+           ORDER BY id DESC LIMIT 1) latest
+     CROSS JOIN LATERAL (
+         SELECT jsonb_array_elements(latest.people) AS person, true AS shown
+         UNION ALL
+         SELECT jsonb_array_elements(latest.missing), false) listed)";
+
+/// Takes the lock on HiBob's stored roster that a run and an erasure both hold before they touch
+/// `hibob_erased_people`, so neither waits for the other in turn.
+pub(crate) async fn lock_roster(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT 1 FROM hr_rosters WHERE workspace_id = $1 AND provider = $2 FOR UPDATE")
+        .bind(workspace)
+        .bind(Provider::Hibob.as_str())
+        .execute(connection)
+        .await?;
+    Ok(())
+}
 
 /// The people the next run should still see, as they were last read, without those whose details
 /// were erased here.
@@ -106,6 +124,7 @@ pub async fn erase_person(
     workspace: &str,
     entry: i64,
 ) -> Result<(), sqlx::Error> {
+    lock_roster(connection, workspace).await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "WITH {LISTED}
          INSERT INTO hibob_erased_people (workspace_id, person_id)
@@ -130,19 +149,32 @@ pub async fn erase_person(
     Ok(())
 }
 
-/// Takes everyone read so far off the people later runs still expect, because the whole roster was
-/// erased. Whoever HiBob still shows comes back with the next run.
+/// Takes the people HiBob no longer shows, and those it shows as having left, off the people later
+/// runs still expect, because the whole roster was erased. Whoever HiBob shows as working here stays
+/// expected: they may leave before the next run, and their accounts must then be looked at. The
+/// caller holds the lock on the roster.
 pub async fn erase_roster(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "WITH {LISTED}
-         INSERT INTO hibob_erased_people (workspace_id, person_id)
-         SELECT DISTINCT $1, person->>'id' FROM listed
-         ON CONFLICT (workspace_id, person_id) DO UPDATE SET erased_at = EXCLUDED.erased_at"
+    let latest: Vec<(Json<Person>, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH {LISTED} SELECT person, shown FROM listed"
     )))
     .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await?;
+    let settled: Vec<String> = latest
+        .into_iter()
+        .filter(|(person, shown)| !shown || person.has_left())
+        .map(|(Json(person), _)| person.id)
+        .collect();
+    sqlx::query(
+        "INSERT INTO hibob_erased_people (workspace_id, person_id)
+         SELECT DISTINCT $1, person_id FROM unnest($2::text[]) AS person_id
+         ON CONFLICT (workspace_id, person_id) DO UPDATE SET erased_at = EXCLUDED.erased_at",
+    )
+    .bind(workspace)
+    .bind(&settled)
     .execute(connection)
     .await?;
     Ok(())
@@ -196,11 +228,13 @@ pub(crate) async fn write_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
-    // Whoever HiBob shows after an erasure works or worked here again, and counts as anybody else.
-    let shown: Vec<&str> = receipt
+    // Whoever HiBob shows after an erasure without having left works here again, and counts as anybody
+    // else. One it still lists as having left stays erased, also once it lists them no more.
+    let returned: Vec<&str> = receipt
         .inputs
         .people
         .iter()
+        .filter(|person| person.works_here())
         .map(|person| person.id.as_str())
         .collect();
     sqlx::query(
@@ -208,7 +242,7 @@ pub(crate) async fn write_run(
          WHERE workspace_id = $1 AND person_id = ANY($2) AND erased_at < $3",
     )
     .bind(config.workspace())
-    .bind(&shown)
+    .bind(&returned)
     .bind(collected.started_at)
     .execute(&mut *connection)
     .await?;

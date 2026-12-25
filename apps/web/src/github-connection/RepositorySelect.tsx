@@ -22,11 +22,13 @@ export function repositoryTarget(selected: SelectedRepository[], chosen: string)
 }
 
 /** Asks which selected repository to use, and only when there is more than one to choose from. */
-export function RepositorySelect({ selected, value, onChange, isDisabled }: {
+export function RepositorySelect({ selected, value, onChange, isDisabled, error }: {
   selected: SelectedRepository[];
   value: string;
   onChange: (repositoryId: string) => void;
   isDisabled?: boolean;
+  /** What is wrong with the choice, once the form was sent. */
+  error?: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
   if (selected.length < 2) return null;
@@ -38,6 +40,7 @@ export function RepositorySelect({ selected, value, onChange, isDisabled }: {
       onChange={onChange}
       isRequired
       isDisabled={isDisabled}
+      status={error ? { type: "error", message: error } : undefined}
     />
   );
 }

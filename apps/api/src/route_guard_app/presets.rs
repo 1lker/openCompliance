@@ -513,6 +513,14 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
             "/api/connectors/bitbucket/retrospective-approvals",
         ),
         (Method::POST, "/api/connectors/bitbucket/manual-evidence"),
+        (
+            Method::GET,
+            "/api/connectors/github/retrospective-approvals",
+        ),
+        (
+            Method::POST,
+            "/api/connectors/github/retrospective-approvals",
+        ),
         (Method::GET, "/api/connectors/gitlab"),
         (Method::POST, "/api/connectors/gitlab/connect"),
         (Method::POST, "/api/connectors/gitlab/disconnect"),

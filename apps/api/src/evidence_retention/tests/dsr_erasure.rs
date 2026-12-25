@@ -1008,7 +1008,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "peopleError": null,
         "people": [
             { "id": "h1", "email": "Skipped-1@example.test" },
-            { "id": "h2", "email": "present@example.test" },
+            { "id": "h2", "email": "present@example.test", "lifecycleStatus": "Employed" },
+            { "id": "h4", "email": "left@example.test", "lifecycleStatus": "Terminated" },
         ],
         "noLongerShown": [{ "id": "h3", "email": "missing@example.test" }],
     } }))
@@ -1107,7 +1108,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         assert_eq!(forgotten, expected, "{step}");
     }
 
-    // Erasing HiBob's roster settles everybody its last run read or missed.
+    // Erasing HiBob's roster settles whom its last run missed or read as having left. Somebody who
+    // still works there stays expected, or a later leave of theirs would go unnoticed.
     sqlx::query(
         "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
          VALUES ($1, 'hibob', statement_timestamp(), false, '{\"people\": []}')",
@@ -1135,7 +1137,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(forgotten, ["h1", "h2", "h3"]);
+    assert_eq!(forgotten, ["h1", "h3", "h4"]);
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
     let (status, replay_ok) = send_json(

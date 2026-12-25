@@ -259,6 +259,15 @@ impl Person {
         }
     }
 
+    pub(crate) fn has_left(&self) -> bool {
+        self.lifecycle() == Lifecycle::Terminated
+    }
+
+    /// Whether HiBob states a status other than having left. A status it hides says nothing.
+    pub(crate) fn works_here(&self) -> bool {
+        self.lifecycle_status.is_some() && !self.has_left()
+    }
+
     /// Whether the roster needs this field of this person: everyone's lifecycle status, the
     /// email and start date of active people, and the termination date of people who left.
     fn needs(&self, field: Field) -> bool {

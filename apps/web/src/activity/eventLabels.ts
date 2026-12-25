@@ -465,6 +465,7 @@ const labels = new Map<string, () => string>([
   ["gitlab_collected", () => translate("events.gitlab_collected")],
   ["gitlab_schedule_configured", () => translate("events.gitlab_schedule_configured")],
   ["gitlab_project_decided", () => translate("events.gitlab_project_decided")],
+  ["github_retrospective_approved", () => translate("events.github_retrospective_approved")],
   ["gitlab_retrospective_approved", () => translate("events.gitlab_retrospective_approved")],
   ["review_disposition_recorded", () => translate("events.review_disposition_recorded")],
   ["review_follow_up_opened", () => translate("events.review_follow_up_opened")],

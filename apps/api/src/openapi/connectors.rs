@@ -41,6 +41,8 @@ define_openapi! {
         github_routes::verify,
         github_routes::capture,
         github_routes::capture_window,
+        github_routes::retrospective::list,
+        github_routes::retrospective::record,
         github_repositories::routes::list,
         github_repositories::routes::verify,
         github_repositories::routes::decisions,

@@ -47,10 +47,12 @@ While somebody has an unknown status, or no roster is published, the tests that 
 
 A missing person stays on the list until HiBob shows them again or an administrator has their details erased here. So for a record that is gone from HiBob for good, such as a withdrawn offer, a test profile or an erased person, open a request under **Privacy → Data subject requests** and use **Execute evidence erasure**:
 
-- **The person is in People.** Record there first that they left. Then erase their entry in People.
-- **The person is not in People.** Erase the HR roster `hibob`. This settles everybody HiBob does not show at that moment, so first check that each of the missing people is really gone and not only hidden. Do the same when you connected a different company.
+- **The person is in People.** Record there first that they left. Then erase their entry in People. The stored HR roster `hibob` keeps their details until the next run: up to a week with the usual schedule, and for as long as no run comes when the schedule is off. Erase the roster as well to clear it at once.
+- **The person is not in People.** Erase the HR roster `hibob`. This settles everybody the last complete run did not find, and everybody it read as having left. People who still work for you stay expected. Do the same when you connected a different company.
 
-The next runs do not bring these people back, unless HiBob shows them again. To recognize them, Open Compliance keeps their HiBob ID and the time of the erasure, and no name, email or date.
+Before you erase, check that each missing person is really gone and not only hidden, and that their accounts are closed: the tests no longer look for them afterwards.
+
+The next runs do not carry these people over, unless HiBob shows them as working for you again. Somebody HiBob still lists as having left is on the roster until HiBob removes them, and then goes for good. To recognize them, Open Compliance keeps their HiBob ID and the time of the erasure, and no name, email or date.
 
 ## How people are read
 
