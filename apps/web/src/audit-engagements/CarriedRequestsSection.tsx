@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIsNarrow } from "../ui/breakpoints";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { formatCount } from "../ui/format";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
@@ -31,11 +32,13 @@ export function CarriedRequestsSection({ requests, chosen, disabled, onChange }:
     <ContentStack as="section" aria-labelledby="engagement-requests-heading">
       <InlineRow justify="between" {...(!narrow && { wrap: "nowrap", fill: "start" })}>
         <TightStack>
-          <Heading id="engagement-requests-heading" level={3} accessibilityLevel={2}>{auditT("requests")}</Heading>
+          <InlineRow>
+            <Heading id="engagement-requests-heading" level={3} accessibilityLevel={2}>{auditT("requests")}</Heading>
+            <DescriptionTip title={auditT("requests")} description={auditT("theNewAuditTeamReadsTheirTextsAsTheyStand")} />
+          </InlineRow>
           <Text as="p" color="secondary">
             {auditT("chosenOfTotalAskedAgain", { chosen: formatCount(chosen.length), total: formatCount(requests.length) })}
           </Text>
-          <Text as="p" color="secondary">{auditT("theNewAuditTeamReadsTheirTextsAsTheyStand")}</Text>
         </TightStack>
         <Actions stretchBelow="narrow">
           <Button
