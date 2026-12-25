@@ -690,6 +690,15 @@ impl SpotlightAccumulator {
     ) -> bool {
         let trimmed_id = id.trim();
         if !trimmed_id.is_empty() && !self.seen_ids.insert(trimmed_id.to_owned()) {
+            // Read again because it was updated during the read: only the newer time counts.
+            if let Some(updated) = updated_timestamp
+                && updated <= self.reference_time + MAX_CLOCK_SKEW
+                && self
+                    .newest_updated_timestamp
+                    .is_some_and(|newest| newest < updated)
+            {
+                self.newest_updated_timestamp = Some(updated);
+            }
             return true;
         }
         if !checked_inc(&mut self.evaluated_records) {

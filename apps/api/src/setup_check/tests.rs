@@ -143,6 +143,7 @@ fn disabled_target() -> Target {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     }
 }

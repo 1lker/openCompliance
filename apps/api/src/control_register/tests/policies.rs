@@ -59,6 +59,11 @@ async fn named_policy_votes_and_signatures_gate_publication() {
             );
         }
     }
+    // Two people who finish the first setup together do not each start the same policy.
+    let twice = json!({"workspaceId":ws,"memberId":"writer","requestId":"started-twice","title":"Access","content":"Check every request.","template":{"id":"access-control-policy","version":1},"onlyIfNew":true});
+    let refused = call(&app, POLICIES, Some(&writer), Some(twice)).await;
+    assert_eq!(refused.0, StatusCode::CONFLICT, "{refused:?}");
+    assert_eq!(refused.1["error"], "already_on_register");
     let id = created["revision"]["policyId"].as_str().unwrap();
     let base = format!("{POLICIES}/{id}/revisions/1");
     let participants = format!("{base}/participants");

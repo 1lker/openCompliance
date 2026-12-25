@@ -1794,6 +1794,8 @@
       "remediation_task": "Düzeltme",
       "exception_decision": "İstisna kararı",
       "expired_exception": "Süresi dolan istisna",
+      "policy_exception_decision": "Politika istisnası kararı",
+      "policy_exception_ending": "Politika istisnası yakında bitiyor",
       "policy_acknowledgement": "Politikayı okuma teyidi",
       "finding": "Dış denetim bulgusu",
       "engagement": "Denetim çalışması",

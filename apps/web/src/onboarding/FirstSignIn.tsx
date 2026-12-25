@@ -14,7 +14,7 @@ import {
 } from "../framework-packs/frameworkFamilies";
 import { packKeys, packsQuery } from "../framework-packs/queries";
 import { activatePacks, type PackSummary } from "../framework-packs/transport";
-import { hideFirstRun, markFirstRunOpened } from "../home/FirstRunGuide";
+import { hideFirstRun, markFirstRunOpened, markSetupFinishing } from "../home/FirstRunGuide";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "../members/BulkInviteResultsDialog";
 import { readInvitationList, type InvitedPerson } from "../members/bulkInvite";
@@ -27,7 +27,7 @@ import {
   IDENTITY_PROVIDER_LABELS, MARKET_LABELS, PROFILE_STEPS, suggestedConnectors, suggestedFrameworks,
 } from "../program-profile/options";
 import {
-  EMPTY_ANSWERS, programProfileKeys, programProfileQuery, saveProgramProfile, type ProgramAnswers, type ProgramProfile,
+  EMPTY_ANSWERS, programProfileKeys, programProfileQuery, saveProgramProfile, type ProgramAnswers,
 } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import {
@@ -50,11 +50,18 @@ import {
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Notice } from "../ui/states";
 import { sessionNamesKeys, useSessionNames, type SessionNames } from "../workspace-session/sessionNames";
+import { ProgramStep, useProgramStart } from "./ProgramStep";
+import { createProgram, ledgerPicks, NO_PICKS, PROGRAM_GROUPS, type ProgramPicks } from "./programStart";
 import { readWebsiteProfile, websiteAddress, websiteHost } from "./websiteProfile";
 
-const STEP_COUNT = 5;
+const TOOLS_STEP = 3;
+const PROGRAM_STEP = 4;
+const TEAM_STEP = 5;
+const STEP_COUNT = 6;
 const DONE = STEP_COUNT;
 const SHOWN_FRAMEWORKS = 6;
+/** The last page names the leftovers of an earlier try up to this many in a group, and counts more. */
+const LEFTOVERS_NAMED = 3;
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const ADMIN_PRESETS: readonly MemberPreset[] = ["administrator"];
 const CONTRIBUTOR_PRESETS: readonly MemberPreset[] = ["contributor"];
@@ -91,11 +98,12 @@ function activationPack(entry: FrameworkEntry): PackSummary | undefined {
 
 /**
  * The first sign-in flow (DESIGN.md pattern 3, multi-step setup and first run): the workspace's administrator gives
- * the company's website, the server suggests a name, logo and markets from its home page, and four short steps
- * settle the company, its frameworks, its tools and its first teammates, with the workspace taking shape beside
- * them. Every suggestion is shown to be changed. Nothing is saved before Finish: then the name, website and logo,
- * the frameworks, the company profile and the invitations are written through the routes each already has, in an
- * order that can be picked up again after a failure. Leaving early saves nothing; Home offers the flow again.
+ * the company's website, the server suggests a name, logo and markets from its home page, and five short steps
+ * settle the company, its frameworks, its tools, the drafts its program starts with and its first teammates, with
+ * the workspace taking shape beside them. Every suggestion is shown to be changed. Nothing is saved before Finish: then the name, website and logo,
+ * the frameworks, the company profile, the drafts and the invitations are written through the routes each already has, in an
+ * order that can be picked up again after a failure. Leaving early saves nothing. Home offers the flow again, also when
+ * the page closed before Finish was through: the answers are saved by then, and only what is missing is offered.
  */
 export default function FirstSignIn({ access, onNavigate, onClose }: {
   access: WorkspaceAccess;
@@ -136,7 +144,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const logoUrl = useRef<string | undefined>(undefined);
   // What Finish already wrote, so a retry after a failure writes only the rest.
-  const written = useRef(new Set<string>());
+  const written = useRef(new Map<string, string>());
   const requestIds = useRef(new Map<string, string>());
   const invited = useRef(new Map<string, BulkInviteOutcome>());
 
@@ -154,7 +162,10 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   }, [step]);
 
   const answers = draftAnswers ?? profile.data?.answers ?? EMPTY_ANSWERS;
-  const change = (patch: Partial<ProgramAnswers>) => setDraftAnswers({ ...answers, ...patch });
+  const change = (patch: Partial<ProgramAnswers>) => {
+    setDraftAnswers({ ...answers, ...patch });
+    start.release();
+  };
   const shownAddress = address ?? websiteHost(brand.data?.website ?? "");
   const shownName = name ?? names.workspaceName ?? "";
   const savedLogo = brand.data ? logoSource(brand.data) : undefined;
@@ -169,7 +180,15 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const selected = chosen ?? ordered.filter((entry) => isSuggested(entry) && !isEntryActive(entry)).map((entry) => entry.key);
   const picked = ordered.filter((entry) => isEntryActive(entry) || selected.includes(entry.key));
   const suggestedCount = ordered.filter(isSuggested).length;
-  const tools = suggestedConnectors(answers);
+  const tools = useMemo(() => suggestedConnectors(answers), [answers]);
+  const pickedKeys = picked.map((entry) => entry.key).join();
+  const pickedPacks = useMemo(() => picked
+    .flatMap((entry) => (entry.kind === "family" && entry.active.length ? entry.active.map(({ pack }) => pack) : [activationPack(entry)]))
+    .filter((pack): pack is PackSummary => pack?.origin === "shipped"), [pickedKeys, packs.data]);
+  const start = useProgramStart({ access, isEnabled: step >= TOOLS_STEP, packs: pickedPacks, answers, tools });
+  const [created, setCreated] = useState<ProgramPicks>(NO_PICKS);
+  // Added by a try that failed, then no longer picked: still in the registers, so the last page names them.
+  const [leftovers, setLeftovers] = useState<ProgramPicks>(NO_PICKS);
   const invitation = useMemo(() => readInvitationList(people), [people]);
 
   function takeLogo(file: File) {
@@ -229,40 +248,42 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
 
   const finish = useMutation({
     mutationFn: async () => {
-      const once = async (key: string, write: () => Promise<void>) => {
-        if (written.current.has(key)) return;
+      markSetupFinishing(access);
+      const once = async (key: string, content: string, write: () => Promise<void>) => {
+        if (written.current.get(key) === content) return;
+        written.current.delete(key);
         await write();
-        written.current.add(key);
+        written.current.set(key, content);
       };
       const signal = () => withRequestTimeout();
       const trimmed = shownName.trim();
       if (trimmed && trimmed !== (names.workspaceName ?? "")) {
-        await once(`name:${trimmed}`, async () => {
+        await once("name", trimmed, async () => {
           const saved = await renameWorkspace(access, trimmed, signal());
           queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, workspaceName: saved }));
         });
       }
       const mine = ownName.trim();
       if (asksOwnName && mine) {
-        await once(`me:${mine}`, async () => {
+        await once("me", mine, async () => {
           const saved = await setMyName(access, mine, signal());
           queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, displayName: saved }));
         });
       }
       if (website && website !== brand.data?.website) {
-        await once(`website:${website}`, async () => {
+        await once("website", website, async () => {
           queryClient.setQueryData(workspaceBrandKeys.read(access), await saveWorkspaceWebsite(access, website, signal()));
         });
       }
       if (logo) {
-        await once("logo", async () => {
+        await once("logo", logo.url, async () => {
           queryClient.setQueryData(workspaceBrandKeys.read(access), await uploadWorkspaceLogo(access, logo.file, signal()));
         });
       }
       const activate = ordered.filter((entry) => selected.includes(entry.key) && !isEntryActive(entry))
         .flatMap((entry) => activationPack(entry) ?? []);
       if (activate.length) {
-        await once(`frameworks:${activate.map((pack) => pack.framework).join(",")}`, async () => {
+        await once("frameworks", activate.map((pack) => pack.framework).join(","), async () => {
           try {
             await activatePacks(access, activate, requestIds.current, signal());
           } finally {
@@ -273,8 +294,9 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           }
         });
       }
-      await once("profile", async () => {
-        let revision = queryClient.getQueryData<ProgramProfile | null>(programProfileKeys.read(access))?.revision ?? 0;
+      // Named by the answers, so that an answer corrected after a failed Finish is saved as well.
+      await once("profile", JSON.stringify(answers), async () => {
+        let revision = (await queryClient.fetchQuery({ ...programProfileQuery(access), staleTime: Infinity }))?.revision ?? 0;
         try {
           for (const profileStep of PROFILE_STEPS) {
             const saved = await saveProgramProfile(access, revision, profileStep, answers, signal());
@@ -283,10 +305,32 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           }
         } catch (error) {
           // Someone else saved the profile meanwhile: the next try starts from what is saved now.
-          if (apiErrorCode(error) === "revision_changed") await queryClient.refetchQueries({ queryKey: programProfileKeys.read(access), exact: true });
+          if (apiErrorCode(error) === "revision_changed") await queryClient.invalidateQueries({ queryKey: programProfileKeys.read(access), exact: true, refetchType: "none" });
           throw error;
         }
       });
+      const added = ledgerPicks(start.ledger);
+      if (PROGRAM_GROUPS.some((group) => start.picks[group].length > 0 || added[group].length > 0)) {
+        start.keep();
+        await once("program", JSON.stringify([start.picks, answers, trimmed]), async () => {
+          try {
+            const left = await createProgram(access, queryClient, {
+              picks: start.picks, ledger: start.ledger, packs: pickedPacks, templates: start.templates, vendors: start.vendors, answers,
+              workspaceName: trimmed, language: start.language,
+              requestIdFor: (content) => {
+                const id = requestIds.current.get(content) ?? createRequestId();
+                requestIds.current.set(content, id);
+                return id;
+              },
+            });
+            setLeftovers(left);
+          } finally {
+            start.settle();
+            void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+          }
+        });
+        setCreated(start.picks);
+      }
       const presets = asAdministrator ? ADMIN_PRESETS : CONTRIBUTOR_PRESETS;
       for (const person of invitation.people) {
         const key = person.email.toLowerCase();
@@ -330,6 +374,12 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
 
   function next() {
     setStep(step + 1);
+  }
+
+  /** Also after a failed read, so that drafts that load later are not created unseen. */
+  function withoutDrafts() {
+    start.clear();
+    next();
   }
 
   function submitCompany(event: FormEvent<HTMLFormElement>) {
@@ -437,7 +487,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
                     <OptionCard key={entry.key} isSelected={active || selected.includes(entry.key)} isDisabled={active}
                       mark={<Mark kind="framework" id={entryPack(entry)?.framework ?? ""} inline>{entryName(entry)}</Mark>}
                       supporting={active ? t("frameworks.active") : isSuggested(entry) && i18n.exists(reason, { ns: "onboarding" }) ? t(reason) : undefined}
-                      onToggle={() => setChosen(toggled(selected, entry.key))} />
+                      onToggle={() => { setChosen(toggled(selected, entry.key)); start.release(); }} />
                   );
                 })}
               </OptionGrid>
@@ -470,7 +520,24 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
         <OnboardingFooter start={back}><Button label={t("continue")} variant="primary" onClick={next} /></OnboardingFooter>
       </>
     );
-  } else if (step === 4) {
+  } else if (step === PROGRAM_STEP) {
+    const offersDrafts = !start.isFailed && (!start.isReady || start.hasChoices);
+    content = (
+      <>
+        <OnboardingStep title={t("start.title")} titleRef={titleRef} lede={offersDrafts ? t("start.lede") : undefined}>
+          <ProgramStep start={start} onRetry={() => { start.retry(); titleRef.current?.focus(); }} />
+          {offersDrafts && (
+            <Actions><Button label={t("start.without")} variant="ghost" onClick={withoutDrafts} /></Actions>
+          )}
+        </OnboardingStep>
+        <OnboardingFooter start={back}>
+          {start.isFailed
+            ? <Button label={t("start.without")} variant="primary" onClick={withoutDrafts} />
+            : <Button label={t("continue")} variant="primary" isDisabled={!start.isReady} onClick={next} />}
+        </OnboardingFooter>
+      </>
+    );
+  } else if (step === TEAM_STEP) {
     const failed = finish.isError && !isAuthError(finish.error);
     content = (
       <form noValidate onSubmit={(event) => { event.preventDefault(); if (!busy) finish.mutate(); }}>
@@ -497,15 +564,30 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   } else {
     const first = tools.find((provider) => providerDisplay[provider].setup.href && canOpenProviderSetup(access, provider));
     const firstHref = first ? providerDisplay[first].setup.href : null;
+    const left = PROGRAM_GROUPS.filter((group) => leftovers[group].length > 0).map((group) => {
+      const ids = leftovers[group];
+      // A vendor of a tool that is no longer picked is not among the step's choices.
+      const nameOf = (id: string) => start.choices[group].find((choice) => choice.id === id)?.label ?? start.vendors.find((vendor) => vendor.id === id)?.name ?? id;
+      const named = group === "controls" || ids.length > LEFTOVERS_NAMED ? String(ids.length)
+        : new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(ids.map(nameOf));
+      return `${t(`start.${group}`)}: ${named}`;
+    });
     content = (
       <>
         <OnboardingStep title={t("done.title", { name: shownName.trim() || t("company.namePlaceholder") })} titleRef={titleRef} lede={t("done.lede")}>
+          {left.length > 0 && <Notice status="info" title={t("done.leftovers")} description={`${left.join(" · ")}. ${t("done.leftoversDetail")}`} />}
           <NextSteps label={t("done.next")} items={[
             first && firstHref
               ? { key: "connect", lead: t("done.connect", { name: providerDisplay[first].label }), supporting: t("done.connectDetail"), action: <ActionLink href={firstHref} label={t("done.connectAction")} /> }
               : { key: "connect", lead: t("done.connectors"), supporting: t("done.connectorsDetail"), action: <ActionLink href={workspaceHref("connectors")} label={t("done.connectAction")} /> },
-            { key: "controls", lead: t("done.controls"), supporting: t("done.controlsDetail"), action: <ActionLink href={workspaceHref("controls", { starter: "frameworks" })} label={t("done.controlsAction")} /> },
-            { key: "policies", lead: t("done.policies"), supporting: t("done.policiesDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> },
+            created.risks.length > 0 || start.held.risks
+              ? { key: "risks", lead: t("done.risks"), supporting: t("done.risksDetail"), action: <ActionLink href={workspaceHref("risk-register")} label={t("done.controlsAction")} /> }
+              : created.controls.length === 0 && !start.held.controls
+                ? { key: "controls", lead: t("done.controls"), supporting: t("done.controlsDetail"), action: <ActionLink href={workspaceHref("controls", { starter: "frameworks" })} label={t("done.controlsAction")} /> }
+                : { key: "controls", lead: t("done.ownControls"), supporting: t("done.ownControlsDetail"), action: <ActionLink href={workspaceHref("controls")} label={t("done.controlsAction")} /> },
+            created.policies.length > 0 || start.held.policies
+              ? { key: "policies", lead: t("done.drafts"), supporting: t("done.draftsDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> }
+              : { key: "policies", lead: t("done.policies"), supporting: t("done.policiesDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> },
           ]} />
         </OnboardingStep>
         <OnboardingFooter start={<Button label={t("done.open")} variant="primary" onClick={onClose} />}>{null}</OnboardingFooter>
@@ -514,6 +596,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   }
 
   const me = names.displayName ?? "";
+  const previewed = PROGRAM_GROUPS.filter((group) => start.picks[group].length > 0);
   const preview = (
     <WorkspacePreview
       isReading={read.isPending}
@@ -542,8 +625,8 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       }}
       people={{
         title: t("preview.people"),
-        isLive: step === 4,
-        content: step >= 4 ? (
+        isLive: step === TEAM_STEP,
+        content: step >= TEAM_STEP ? (
           <PreviewMarks>
             <PreviewAvatar initials={initials(me)} />
             {invitation.people.slice(0, 6).map((person) => <PreviewAvatar key={person.email} initials={initials(person.name)} isPending={step < DONE} />)}
@@ -551,9 +634,11 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
         ) : undefined,
       }}
       controls={{
-        title: t("preview.controls"),
-        isLive: false,
-        content: step === DONE ? <PreviewRow>{t("preview.controlsReady")}</PreviewRow> : undefined,
+        title: t(step >= PROGRAM_STEP && previewed.length ? "preview.program" : "preview.controls"),
+        isLive: step === PROGRAM_STEP,
+        content: step >= PROGRAM_STEP && previewed.length
+          ? previewed.map((group) => <PreviewRow key={group} count={String(start.picks[group].length)}>{t(`start.${group}`)}</PreviewRow>)
+          : step === DONE ? <PreviewRow>{t("preview.controlsReady")}</PreviewRow> : undefined,
       }}
     />
   );

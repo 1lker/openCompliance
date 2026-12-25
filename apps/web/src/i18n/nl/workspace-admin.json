@@ -1794,6 +1794,8 @@
       "remediation_task": "Herstel",
       "exception_decision": "Besluit over uitzondering",
       "expired_exception": "Verlopen uitzondering",
+      "policy_exception_decision": "Besluit over uitzondering op beleid",
+      "policy_exception_ending": "Uitzondering op beleid eindigt binnenkort",
       "policy_acknowledgement": "Bevestiging van kennisname van beleid",
       "finding": "Externe bevinding",
       "engagement": "Auditopdracht",

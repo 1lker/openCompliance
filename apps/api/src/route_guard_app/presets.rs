@@ -3779,6 +3779,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "vulnerability_decision",
             "risk_treatment_item",
             "policy_publication",
+            "policy_exception_decision",
             "document_signature"
         ]),
         "{queue}"

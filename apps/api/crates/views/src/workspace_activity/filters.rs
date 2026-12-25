@@ -6,6 +6,7 @@ use open_compliance_audit::{
     evidence_retention::SYSTEM_RETENTION_ACTOR, trust_center::privacy::TRUST_CENTER_ACTOR,
 };
 use open_compliance_controls::custom_rules::valid_rule_id;
+use open_compliance_core::csv_export::CsvSeparator;
 use open_compliance_core::{
     AppError, errors::invalid, limits::TITLE_MAX, people::profile_display_name_sql, valid_id,
     validation::positive_id,
@@ -258,6 +259,10 @@ pub struct ActivityExportQuery {
     pub reads: Option<ActivityReadFilter>,
     /// Case-insensitive text search.
     pub q: Option<String>,
+    /// What stands between the cells of a CSV file: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

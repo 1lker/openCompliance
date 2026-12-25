@@ -3691,7 +3691,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -36590,7 +36590,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -52292,6 +52292,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -52790,7 +52804,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -66506,6 +66520,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -68821,6 +68849,20 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -69757,6 +69799,20 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
             }
           }
         ],
@@ -72091,7 +72147,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for different content",
+            "description": "Request ID already used for different content, or onlyIfNew is set and the library holds a policy from the template (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73543,6 +73599,20 @@
                 "json"
               ]
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -74042,6 +74112,429 @@
           },
           "500": {
             "description": "Distribution settings could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions": {
+      "get": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "listPolicyExceptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 exceptions to the policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member who neither manages the program nor approves; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exceptions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "proposePolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposePolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original proposal for an identical request by this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Exception proposed; an approver decides it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, reason (invalid_reason), last day (invalid_expiry_date: not after today in UTC, or not after the last day of the exception it renews) or a last day beyond the maximum length (expiry_beyond_maximum)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or renewed exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, policy_revision_not_in_force (no version is in force), exempt_person_unavailable (nobody current in People has this ID), exception_already_renewed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The exception could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions/{exception_id}/decision": {
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "decidePolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecidePolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded decision, or the original one for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member without approval, or an approver who proposed the exception or is exempt by it: independent_approver_required, also with the single-operator mark while another approver is left; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, exception_already_decided, exception_withdrawn, exception_expired or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/program/policies/{id}/exceptions/{exception_id}/end": {
+      "post": {
+        "tags": [
+          "control_register::policies::exceptions"
+        ],
+        "operationId": "endPolicyException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndPolicyException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A pending exception withdrawn by its proposer or an administrator, or an approved one ended today, or the original answer for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, a member who does not manage the program, or a pending exception somebody else proposed, for a member who is no administrator (not_exception_proposer); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or exception unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "policy_retired, exception_already_decided (it was rejected), exception_withdrawn (it was withdrawn or ended), exception_expired or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The end could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -75733,6 +76226,20 @@
               "enum": [
                 "csv",
                 "json"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
               ]
             }
           }
@@ -77884,7 +78391,7 @@
           {
             "name": "treatment",
             "in": "query",
-            "description": "Only risks with this treatment strategy; not_set for risks without a strategy",
+            "description": "Only risks with this treatment strategy; not_set for risks without a strategy or with one that is only suggested",
             "required": false,
             "schema": {
               "type": "string",
@@ -77920,7 +78427,7 @@
           {
             "name": "rating",
             "in": "query",
-            "description": "Only risks with this peak inherent rating",
+            "description": "Only risks with this peak inherent rating. A suggested rating counts as not_assessed",
             "required": false,
             "schema": {
               "type": "string",
@@ -78245,7 +78752,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -89658,6 +90165,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -93208,7 +93729,7 @@
             }
           },
           "201": {
-            "description": "Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names",
+            "description": "Risks created at revision 1, active or as drafts, with the suggested assessment and treatment, each linked to the adopted controls its entry names",
             "content": {
               "application/json": {
                 "schema": {
@@ -102102,7 +102623,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for a different vendor",
+            "description": "Request ID already used for a different vendor, or onlyIfNew is set and a vendor on the register is linked to the catalog vendor (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -102271,7 +102792,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -103337,7 +103858,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason",
+            "description": "Invalid fields, the data shared, role or country is not stated (vendor_details_required), or personal data shared without a data processing agreement reference, link or recorded reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -104828,7 +105349,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
+            "description": "Invalid fields, the data shared, processing role or country left out although the vendor has it (vendor_details_required), or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -105877,7 +106398,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "description": "Expected revision is stale, the vendor has ended, nobody has said which data it receives (vendor_details_required), or the request ID belongs to a different change",
             "content": {
               "application/json": {
                 "schema": {
@@ -106731,7 +107252,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
               "enum": [
                 "comma",
                 "semicolon"
@@ -109321,6 +109842,20 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells of a CSV file: comma (default) or semicolon.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
             }
           }
         ],
@@ -115786,6 +116321,10 @@
               "ownerMemberId"
             ],
             "properties": {
+              "asDrafts": {
+                "type": "boolean",
+                "description": "Whether the risks stay drafts until someone reassesses them, for a caller that adopts them before anyone has\nlooked at the suggested ratings. Without it they start active."
+              },
               "entryIds": {
                 "type": "array",
                 "items": {
@@ -136855,6 +137394,10 @@
           "memberId": {
             "type": "string"
           },
+          "onlyIfNew": {
+            "type": "boolean",
+            "description": "Refuse the draft when the library already holds a policy from this template that is not retired."
+          },
           "requestId": {
             "type": "string"
           },
@@ -137853,6 +138396,10 @@
                   "null"
                 ],
                 "description": "The starter catalog vendor ID this record was created from, if any."
+              },
+              "onlyIfNew": {
+                "type": "boolean",
+                "description": "Refuse the vendor when one on the register is already linked to `catalogVendorId`."
               },
               "suggestionKey": {
                 "type": [
@@ -141425,6 +141972,39 @@
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider",
             "description": "The provider the accounts were listed from."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecidePolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/PolicyExceptionDecisionKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve as the proposer or the exempt person because no other approver is left. The decision keeps\nthis mark."
           },
           "workspaceId": {
             "type": "string"
@@ -149148,6 +149728,26 @@
         },
         "additionalProperties": false
       },
+      "EndPolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EngagementActor": {
         "type": "object",
         "required": [
@@ -150770,6 +151370,7 @@
           "ai_assistant_token_limit",
           "already_accepted",
           "already_anonymised",
+          "already_on_register",
           "answer_sender_is_preparer",
           "api_token_expired",
           "api_token_invalid",
@@ -150974,6 +151575,7 @@
           "exception_not_eligible",
           "exception_pending",
           "exception_withdrawn",
+          "exempt_person_unavailable",
           "exclusion_rationale_required",
           "exercise_already_approved",
           "exercise_approver_is_owner",
@@ -151535,6 +152137,7 @@
           "use_close_endpoint",
           "vendor_catalog_unavailable",
           "vendor_domain_limit",
+          "vendor_details_required",
           "vendor_ended",
           "vendor_not_ended",
           "vendor_not_proposed",
@@ -157524,6 +158127,7 @@
         "description": "Vendors that receive personal data, and transfers recorded on processing activities.",
         "required": [
           "personalDataVendors",
+          "dataNotRecorded",
           "withoutAgreement",
           "reviewOverdue",
           "subprocessorsInUse",
@@ -157535,6 +158139,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Active processing activities that record a transfer outside the EEA or UK."
+          },
+          "dataNotRecorded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors not ended for which nobody has recorded what data they receive. They are in no other count here."
           },
           "personalDataVendors": {
             "type": "integer",
@@ -175721,7 +176330,11 @@
         ],
         "properties": {
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null while nobody has stated where a proposed vendor processes data."
           },
           "id": {
             "type": "string"
@@ -195030,6 +195643,258 @@
         },
         "additionalProperties": false
       },
+      "PolicyException": {
+        "type": "object",
+        "required": [
+          "id",
+          "policyId",
+          "policyRevision",
+          "subject",
+          "reason",
+          "expiresOn",
+          "state",
+          "proposedAt",
+          "proposedBy",
+          "renewsExceptionId",
+          "renewed",
+          "decision",
+          "end",
+          "decidableAs"
+        ],
+        "properties": {
+          "decidableAs": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionDecider",
+                "description": "How the caller may decide it; null when it is not pending or they are no approver."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force."
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version in force when it was proposed."
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "renewed": {
+            "type": "boolean",
+            "description": "Whether a renewal of it waits for a decision or was approved."
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyExceptionState"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/PolicyExceptionSubject"
+          }
+        }
+      },
+      "PolicyExceptionDecider": {
+        "type": "string",
+        "description": "How the caller may decide a pending exception.",
+        "enum": [
+          "independent",
+          "single_operator",
+          "involved"
+        ]
+      },
+      "PolicyExceptionDecision": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "decidedAt",
+          "decidedBy",
+          "singleOperator"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PolicyExceptionDecisionKind"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or the exempt person approved it because no other approver was left."
+          }
+        }
+      },
+      "PolicyExceptionDecisionKind": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "rejected"
+        ]
+      },
+      "PolicyExceptionEnd": {
+        "type": "object",
+        "description": "Its withdrawal before a decision, or its early end after the approval.",
+        "required": [
+          "endedAt",
+          "endedBy"
+        ],
+        "properties": {
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "PolicyExceptionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "policyId",
+          "exceptions",
+          "nextBefore",
+          "latestExpiresOn",
+          "maximumMonths"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyException"
+            },
+            "description": "Those the caller may decide first, then the other pending ones, the approved ones and the rest, each\npart with the newest first."
+          },
+          "latestExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The latest last day an exception proposed today may have."
+          },
+          "maximumMonths": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest an exception may run, in months."
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policyId": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyExceptionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "exception"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exception": {
+            "$ref": "#/components/schemas/PolicyException"
+          }
+        }
+      },
+      "PolicyExceptionState": {
+        "type": "string",
+        "description": "Where an exception stands today, in UTC.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "expired",
+          "lapsed",
+          "withdrawn",
+          "ended"
+        ]
+      },
+      "PolicyExceptionSubject": {
+        "type": "object",
+        "description": "Who or what is exempt.",
+        "required": [
+          "personId",
+          "name",
+          "personLeft"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The person's name as People says it now, or the words the proposer wrote."
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person in People, or null for a team, system or device."
+          },
+          "personLeft": {
+            "type": "boolean",
+            "description": "Whether the exempt person has left, so that the exception cannot be renewed."
+          }
+        }
+      },
       "PolicyFeedbackTarget": {
         "oneOf": [
           {
@@ -197785,6 +198650,14 @@
           "id": {
             "$ref": "#/components/schemas/ProbeId"
           },
+          "lastBackupAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest finished nightly backup was started."
+          },
           "status": {
             "$ref": "#/components/schemas/Status"
           }
@@ -197908,6 +198781,7 @@
           "qualys_vmdr_workspace",
           "tls_certificate",
           "evidence_directory",
+          "nightly_backup",
           "clock_skew",
           "database_role",
           "active_operator"
@@ -198935,7 +199809,7 @@
           },
           "draft": {
             "type": "boolean",
-            "description": "Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
+            "description": "Adopted from the starter risk library as a draft and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
           },
           "exceptions": {
             "type": "array",
@@ -199080,6 +199954,10 @@
             "items": {
               "$ref": "#/components/schemas/RiskScopeEntry"
             }
+          },
+          "suggested": {
+            "type": "boolean",
+            "description": "A draft the first setup added: its likelihood, impact and treatment count as not assessed and not set."
           },
           "title": {
             "type": "string"
@@ -199309,6 +200187,59 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProposePolicyException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force: after today and at most 12 months away."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exempt person's ID in People. Give either this or `subject`."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved or expired exception of the same person or subject that this one follows."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exempt team, system or device. Give either this or `personId`.",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -235352,7 +236283,10 @@
             "format": "date"
           },
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -235372,7 +236306,15 @@
             ]
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Null, like `processingRole` and `country`, until someone states it. A vendor needs all three before approval."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dispositionConfirmation": {
             "type": [
@@ -235449,7 +236391,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "publicSignals": {
             "oneOf": [
@@ -235807,10 +236756,7 @@
         "required": [
           "name",
           "service",
-          "ownerMemberId",
-          "dataShared",
-          "processingRole",
-          "country"
+          "ownerMemberId"
         ],
         "properties": {
           "contacts": {
@@ -235838,11 +236784,22 @@
             "format": "date"
           },
           "country": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Country where the vendor processes data, up to 160 characters."
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Leave out, like `processingRole` and `country`, while it is not known. An approved vendor needs all three."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dpaReference": {
             "type": [
@@ -235880,7 +236837,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "risk": {
             "oneOf": [
@@ -239216,6 +240180,8 @@
           "open_risk_treatment",
           "review_risk",
           "record_policy_review",
+          "decide_policy_exception",
+          "renew_policy_exception",
           "revise_policy",
           "sign_document",
           "review_governance_record",
@@ -239545,6 +240511,8 @@
           "policy_review",
           "policy_publication",
           "policy_changes",
+          "policy_exception_decision",
+          "policy_exception_ending",
           "document_signature",
           "privacy_approval",
           "ai_system_review",

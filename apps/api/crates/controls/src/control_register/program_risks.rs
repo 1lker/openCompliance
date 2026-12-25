@@ -44,17 +44,42 @@ pub mod snapshots;
 pub mod treatment_controls;
 pub mod treatment_items;
 
-// Version 1 adoptions were drafts until reassessed. Keep that history and the
-// outstanding drafts intact when later catalogues start active.
-macro_rules! legacy_adoptions {
+// Adoptions whose risks carry the draft mark until reassessed: those of library version 1 and those the first
+// setup makes. Every other adoption starts active.
+macro_rules! draft_adoptions {
     () => {
         "FROM starter_risk_adoption_entries adopted
          JOIN starter_risk_adoptions batch
            ON (batch.workspace_id, batch.id) = (adopted.workspace_id, adopted.adoption_id)
          WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
-           AND batch.library_version = 1"
+           AND (batch.library_version = 1 OR batch.as_drafts)"
     };
 }
+
+// Whether `risk` had not been reassessed by `snapshot.revision`.
+macro_rules! not_reassessed_sql {
+    () => {
+        " AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)"
+    };
+}
+
+// Only the first setup's drafts: those of library version 1 have always been read as rated, also in finished
+// audits, and an update must not change that.
+macro_rules! suggested_sql {
+    () => {
+        concat!(
+            "EXISTS (SELECT 1 ",
+            draft_adoptions!(),
+            " AND batch.as_drafts",
+            not_reassessed_sql!(),
+            ")"
+        )
+    };
+}
+
+/// SQL: whether the ratings and treatment of `risk` at `snapshot.revision` are the library's suggestions, which
+/// nobody has confirmed. A reader that reports them as an assessment leaves them out.
+pub const SUGGESTED_SQL: &str = suggested_sql!();
 
 macro_rules! risk_fields_head {
     () => {
@@ -64,11 +89,12 @@ macro_rules! risk_fields_head {
     snapshot.likelihood_score, snapshot.impact_score, snapshot.residual_likelihood_score,
     snapshot.residual_impact_score, snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
-    EXISTS (
-        SELECT 1 ",
-            legacy_adoptions!(),
-            " AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)
-    ) AS draft, ",
+    EXISTS (SELECT 1 ",
+            draft_adoptions!(),
+            not_reassessed_sql!(),
+            ") AS draft, ",
+            suggested_sql!(),
+            " AS suggested, ",
             person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
             " AS owner, ",
             person_sql!("risk.workspace_id", "risk.created_by_member_id"),
@@ -435,11 +461,14 @@ struct ProgramRisk {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
-    /// Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,
+    /// Adopted from the starter risk library as a draft and not reassessed by this revision: its likelihood,
     /// impact and treatment are the library's suggestions until the team reassesses it. A revision
     /// that only changes the owner does not end the draft.
     #[schema(required = false)]
     draft: bool,
+    /// A draft the first setup added: its likelihood, impact and treatment count as not assessed and not set.
+    #[schema(required = false)]
+    suggested: bool,
     /// The owner by display name.
     #[sqlx(json)]
     owner: PersonRef,
@@ -613,10 +642,10 @@ pub enum RiskSort {
     TitleAsc,
     /// Risk title Z to A (case-insensitive), then newest ID first.
     TitleDesc,
-    /// Highest inherent rating first (unassessed last), then the higher score product, then newest
+    /// Highest inherent rating first (unassessed and suggested last), then the higher score product, then newest
     /// ID first.
     RatingDesc,
-    /// Lowest inherent rating first (unassessed last), then the lower score product, then newest ID
+    /// Lowest inherent rating first (unassessed and suggested last), then the lower score product, then newest ID
     /// first.
     RatingAsc,
 }
@@ -628,7 +657,9 @@ impl RiskSort {
             Self::TitleAsc => "lower(snapshot.title) ASC, snapshot.title ASC, risk.id DESC",
             Self::TitleDesc => "lower(snapshot.title) DESC, snapshot.title DESC, risk.id DESC",
             Self::RatingDesc => {
-                "GREATEST(\
+                concat!(
+                    suggested_sql!(),
+                    " ASC, GREATEST(\
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) DESC, \
                 (CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END \
@@ -637,9 +668,13 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 risk.id DESC"
+                )
             }
             Self::RatingAsc => {
-                "(snapshot.likelihood IS NULL AND snapshot.impact IS NULL) ASC, \
+                concat!(
+                    "(",
+                    suggested_sql!(),
+                    " OR (snapshot.likelihood IS NULL AND snapshot.impact IS NULL)) ASC, \
                 GREATEST(\
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) ASC, \
@@ -649,6 +684,7 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 risk.id DESC"
+                )
             }
         }
     }
@@ -708,28 +744,32 @@ fn facets_sql(
          AND (${owner}::text IS NULL OR snapshot.owner_member_id = ${owner})
          AND (
              ${treatment}::text IS NULL
-             OR (${treatment} = 'not_set' AND snapshot.treatment_strategy IS NULL)
-             OR (${treatment} <> 'not_set' AND snapshot.treatment_strategy::text = ${treatment})
+             OR (${treatment} = 'not_set' AND (snapshot.treatment_strategy IS NULL OR {SUGGESTED_SQL}))
+             OR (${treatment} <> 'not_set' AND snapshot.treatment_strategy::text = ${treatment}
+                 AND NOT {SUGGESTED_SQL})
          )
          AND (
              ${rating}::text IS NULL
-             OR (${rating} = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
-             OR (${rating} = 'medium'
-                 AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
-                 AND COALESCE(snapshot.likelihood::text, '') <> 'high'
-                 AND COALESCE(snapshot.impact::text, '') <> 'high')
-             OR (${rating} = 'low'
-                 AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
-                 AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
-                 AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
-             OR (${rating} = 'not_assessed' AND snapshot.likelihood IS NULL AND snapshot.impact IS NULL)
+             OR (${rating} = 'not_assessed'
+                 AND ({SUGGESTED_SQL} OR (snapshot.likelihood IS NULL AND snapshot.impact IS NULL)))
+             OR (NOT {SUGGESTED_SQL} AND (
+                 (${rating} = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
+                 OR (${rating} = 'medium'
+                     AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
+                     AND COALESCE(snapshot.likelihood::text, '') <> 'high'
+                     AND COALESCE(snapshot.impact::text, '') <> 'high')
+                 OR (${rating} = 'low'
+                     AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
+                     AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
+                     AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
+             ))
          )"
     )
 }
 
 /// The register's status filter bound to `$status`; a missing value matches every risk.
 fn status_sql(status: u8) -> String {
-    let legacy = legacy_adoptions!();
+    let adopted_as_draft = draft_adoptions!();
     let own_review_on = reviews::OWN_REVIEW_ON_SQL;
     format!(
         "(
@@ -743,7 +783,7 @@ fn status_sql(status: u8) -> String {
              OR (${status} = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
                  AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
              OR (${status} = 'draft' AND risk.closed_at IS NULL AND EXISTS (
-                 SELECT 1 {legacy}
+                 SELECT 1 {adopted_as_draft}
                    AND adopted.reassessed_revision IS NULL))
          )"
     )
@@ -788,9 +828,9 @@ pub struct RiskListQuery {
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)"),
         ("q" = Option<String>, Query, description = "Case-insensitive text search across risk title and risk statement"),
         ("owner" = Option<String>, Query, description = "Only risks whose current revision names this owner"),
-        ("treatment" = inline(Option<RiskTreatmentFilter>), Query, description = "Only risks with this treatment strategy; not_set for risks without a strategy"),
+        ("treatment" = inline(Option<RiskTreatmentFilter>), Query, description = "Only risks with this treatment strategy; not_set for risks without a strategy or with one that is only suggested"),
         ("status" = inline(Option<RiskStatusFilter>), Query, description = "Only risks in this lifecycle or acceptance status"),
-        ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating"),
+        ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating. A suggested rating counts as not_assessed"),
         ("sort" = inline(Option<RiskSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc"),
         ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
         ("pageSize" = Option<usize>, Query, minimum = 1, maximum = 300, description = "Risks in one page; 30 when omitted")

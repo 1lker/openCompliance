@@ -1829,6 +1829,8 @@
       "remediation_task": "Correção",
       "exception_decision": "Decisão de exceção",
       "expired_exception": "Exceção expirada",
+      "policy_exception_decision": "Decisão sobre exceção a uma política",
+      "policy_exception_ending": "Exceção a uma política perto do fim",
       "policy_acknowledgement": "Confirmação de ciência da política",
       "finding": "Constatação externa",
       "engagement": "Trabalho de auditoria",

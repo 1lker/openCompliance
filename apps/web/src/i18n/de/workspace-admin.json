@@ -1794,6 +1794,8 @@
       "remediation_task": "Behebung",
       "exception_decision": "Entscheidung über Ausnahme",
       "expired_exception": "Abgelaufene Ausnahme",
+      "policy_exception_decision": "Entscheidung über Richtlinienausnahme",
+      "policy_exception_ending": "Richtlinienausnahme endet bald",
       "policy_acknowledgement": "Richtlinienbestätigung",
       "finding": "Externe Feststellung",
       "engagement": "Auditauftrag",
