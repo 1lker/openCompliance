@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The owner of an open remediation task for an external finding reads on the task what the finding is about: its scope,
+  its severity, and the summary and assessment date of the latest report. They still cannot open the finding or a report
+  file. This applies after the update to tasks that are already open, so check who owns them if a finding is
+  confidential. The forms that choose an owner say so, and each reading is in the activity record.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or

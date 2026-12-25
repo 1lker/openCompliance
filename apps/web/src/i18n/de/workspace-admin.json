@@ -1544,6 +1544,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Wer eine Aufgabe zur Behebung einer externen Feststellung übernimmt, liest darin, bis sie geschlossen wird, Geltungsbereich, Schweregrad und die Zusammenfassung des neuesten Berichts.",
     "task": {
       "repeat": {
         "none": "Keine Wiederholung",

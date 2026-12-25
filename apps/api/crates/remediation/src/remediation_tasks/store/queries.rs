@@ -16,7 +16,7 @@ use crate::{
     access::Member,
     checks::{TASK_OPEN, follows_check, left_behind, on_earlier_failure, settles_until},
     control_register::TODAY_UTC,
-    github_inventory,
+    external_findings, github_inventory,
     people::person_json,
 };
 
@@ -409,14 +409,15 @@ pub(crate) async fn read(
 }
 
 /// The external finding the task `id` was opened from, for the member who owns the task until it
-/// closes. Anyone else, a former owner included, reads none of it here.
+/// closes. Anyone else, a former owner included, reads none of it here. The read is recorded like
+/// opening the finding.
 async fn finding_for_owner(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: i64,
 ) -> Result<Option<TaskFinding>, Error> {
-    Ok(sqlx::query_as(
-        "SELECT finding.scope, latest.summary AS report_summary, latest.assessed_on
+    let detail: Option<TaskFinding> = sqlx::query_as(
+        "SELECT finding.id, finding.scope, latest.summary AS report_summary, latest.assessed_on
          FROM remediation_tasks task
          JOIN external_findings finding
            ON (finding.workspace_id, finding.id) = (task.workspace_id, task.source_id)
@@ -432,7 +433,11 @@ async fn finding_for_owner(
     .bind(id)
     .bind(&member.member_id)
     .fetch_optional(&mut **tx)
-    .await?)
+    .await?;
+    if let Some(finding) = &detail {
+        external_findings::record_read(tx, member, &finding.id).await?;
+    }
+    Ok(detail)
 }
 
 /// Closed-without-proof connector remediation tasks following `check_id` in `workspace`, oldest

@@ -351,7 +351,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "Não foi possível obter ou verificar a captura arquivada da evidência.",
   "dueFromAssessment": "Define o prazo padrão a partir da data de avaliação do relatório original.",
   "dueFromRecord": "Define o prazo padrão a partir do registro da constatação.",
-  "ownerSeesFinding": "Na própria tarefa, o responsável lê o escopo da constatação, a gravidade e o resumo do último relatório.",
+  "ownerSeesFinding": "Na própria tarefa, até que ela seja encerrada, o responsável lê o escopo da constatação, a gravidade e o resumo do último relatório.",
   "assignRemediation": "Atribuir correção",
   "recordRegression": "Registrar regressão",
   "createFinding": "Criar constatação",

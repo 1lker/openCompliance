@@ -335,7 +335,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "The archived evidence snapshot could not be retrieved or verified.",
   "dueFromAssessment": "Sets the default due date, counted from the original report's assessment date.",
   "dueFromRecord": "Sets the default due date, counted from the day the finding was recorded.",
-  "ownerSeesFinding": "On their task, the owner reads the finding's scope, its severity and the summary of the latest report.",
+  "ownerSeesFinding": "On their task, the owner reads the finding's scope, its severity and the summary of the latest report until the task closes.",
   "assignRemediation": "Assign remediation",
   "recordRegression": "Record regression",
   "createFinding": "Create finding",

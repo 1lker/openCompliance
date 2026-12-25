@@ -202,6 +202,8 @@ pub(crate) struct TaskObservation {
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TaskFinding {
+    #[serde(skip)]
+    pub(super) id: String,
     scope: String,
     /// The summary of the newest report; absent before the first one.
     #[schema(required = true)]

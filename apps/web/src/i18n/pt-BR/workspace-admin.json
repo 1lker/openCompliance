@@ -1565,6 +1565,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "O responsável por uma tarefa de correção de uma constatação externa lê nela o escopo, a gravidade e o resumo do último relatório até que a tarefa seja encerrada.",
     "task": {
       "repeat": {
         "none": "Não se repete",

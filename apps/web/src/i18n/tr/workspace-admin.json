@@ -1544,6 +1544,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Dış denetim bulgusu için açılan düzeltme görevinin sorumlusu, görev kapanana kadar bulgunun kapsamını, önem derecesini ve son raporun özetini görevinde okur.",
     "task": {
       "repeat": {
         "none": "Tekrarlanmaz",

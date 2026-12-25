@@ -1565,6 +1565,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "El responsable de una tarea de corrección de un hallazgo externo lee en ella su alcance, su gravedad y el resumen del último informe hasta que la tarea se cierre.",
     "task": {
       "repeat": {
         "none": "No se repite",

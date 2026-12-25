@@ -1565,6 +1565,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Le responsable d’une tâche de remédiation liée à un constat externe y lit son périmètre, sa gravité et le résumé du dernier rapport jusqu’à la clôture de la tâche.",
     "task": {
       "repeat": {
         "none": "Ne se répète pas",
