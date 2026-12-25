@@ -43,6 +43,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
   which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
   in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Vulnerabilities known to be exploited.** A vulnerability that names a CVE from CISA's public catalogue says so, with
+  the date CISA listed it. Filter and sort by it on **Vulnerabilities**; the CSV download has the date too. Severity and
+  due date stay as recorded. The list ships with each release, and the server reads the whole of it once a day from
+  CISA's repository on GitHub. Nothing about the installation is sent. `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` turns
+  the reading off. Migration `1030` adds a column to the vulnerabilities table, which takes a moment on a large register.
 
 ## 0.4.0 (2026-12-25)
 

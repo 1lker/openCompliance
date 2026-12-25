@@ -16,6 +16,14 @@ The policy also decides what a complete scan does. When **Close missing findings
 
 When the scanner later rates a finding differently, the record shows both ratings and keeps the recorded severity and due date.
 
+## See what is being exploited
+
+A finding is marked **Known exploited**, with the date, when a CVE it names is in the [CISA catalogue of known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). Filter the list by it, or sort by **Known exploited first**. The mark changes neither the severity nor the due date.
+
+- The CVE is read from the title, the scanner's key and the references, not from the description. A finding without one reads **No CVE to compare**. Findings from Qualys VMDR carry no CVE unless you add it to the references.
+- **Not listed** means that CISA's list of the date shown does not have it. It can still be exploited.
+- The list comes with each release and is [read again every day](self-hosting.md#known-exploited-vulnerabilities) when the server may reach the internet. After two weeks without a newer list the record says that it may be out of date.
+
 ## Close a finding
 
 - **Mark fixed** needs a closure note, a reference or an evidence document. A fix after the due date stays recorded as late. A finding that a later scan of a connected scanner still sees is opened again.

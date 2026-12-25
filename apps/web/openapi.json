@@ -106070,9 +106070,18 @@
             }
           },
           {
+            "name": "exploited",
+            "in": "query",
+            "description": "Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.\nA vulnerability without a CVE is in neither answer.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency.",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency\nor exploited_first.",
             "required": false,
             "schema": {
               "type": "string",
@@ -106083,7 +106092,8 @@
                 "severity_asc",
                 "due_asc",
                 "due_desc",
-                "urgency"
+                "urgency",
+                "exploited_first"
               ]
             }
           },
@@ -106474,6 +106484,15 @@
             }
           },
           {
+            "name": "exploited",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "Order of the rows, as on the list",
@@ -106487,7 +106506,8 @@
                 "severity_asc",
                 "due_asc",
                 "due_desc",
-                "urgency"
+                "urgency",
+                "exploited_first"
               ]
             }
           },
@@ -154587,6 +154607,28 @@
         },
         "additionalProperties": false
       },
+      "ExploitedList": {
+        "type": "object",
+        "description": "Which list of known exploited vulnerabilities the register is compared with.",
+        "required": [
+          "releasedAt",
+          "isOld"
+        ],
+        "properties": {
+          "isOld": {
+            "type": "boolean",
+            "description": "CISA was not asked for two weeks, so later additions can be missing."
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When CISA released it; null when this server has no list, and nothing was compared."
+          }
+        }
+      },
       "ExportAccessReview": {
         "type": "object",
         "required": [
@@ -172844,6 +172886,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "KnownExploited": {
+        "type": "object",
+        "description": "A CVE that the CISA catalogue lists as exploited in attacks.",
+        "required": [
+          "cveId",
+          "addedOn"
+        ],
+        "properties": {
+          "addedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day CISA added it to the catalogue."
+          },
+          "cveId": {
+            "type": "string"
+          }
+        }
       },
       "KubernetesAssessment": {
         "type": "object",
@@ -236914,6 +236974,8 @@
           "closureEvidenceDocumentTitle",
           "closureScanBatchId",
           "references",
+          "cveIds",
+          "knownExploited",
           "scannerName",
           "externalKey",
           "importBatchId",
@@ -237030,6 +237092,13 @@
           "createdByMemberId": {
             "type": "string"
           },
+          "cveIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The CVEs that the title, the external key and the references name."
+          },
           "cvssScore": {
             "type": [
               "number",
@@ -237081,6 +237150,13 @@
               "string",
               "null"
             ]
+          },
+          "knownExploited": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnownExploited"
+            },
+            "description": "Those of them that the CISA catalogue lists as exploited in attacks, the earliest first."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -237221,7 +237297,8 @@
           "falsePositiveProposals",
           "history",
           "historyNextBefore",
-          "reviewerSelections"
+          "reviewerSelections",
+          "exploitedList"
         ],
         "properties": {
           "acceptances": {
@@ -237232,6 +237309,9 @@
           },
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "exploitedList": {
+            "$ref": "#/components/schemas/ExploitedList"
           },
           "falsePositiveProposals": {
             "type": "array",
@@ -237646,11 +237726,15 @@
           "vulnerabilities",
           "nextBefore",
           "hasMore",
-          "summary"
+          "summary",
+          "exploitedList"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "exploitedList": {
+            "$ref": "#/components/schemas/ExploitedList"
           },
           "hasMore": {
             "type": "boolean",
@@ -237872,7 +237956,8 @@
           "fixedOnTime",
           "fixedLate",
           "accepted",
-          "falsePositive"
+          "falsePositive",
+          "openExploited"
         ],
         "properties": {
           "accepted": {
@@ -237898,6 +237983,11 @@
           "open": {
             "type": "integer",
             "format": "int64"
+          },
+          "openExploited": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open or in progress, and known to be exploited in attacks."
           },
           "openPastDue": {
             "type": "integer",

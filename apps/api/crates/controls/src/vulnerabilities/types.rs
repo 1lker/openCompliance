@@ -4,9 +4,12 @@ use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use super::constants::{
-    CVSS_VECTOR_MAX, DESCRIPTION_MAX, EXTERNAL_KEY_MAX, MAX_REFERENCES, MIN_DEADLINE_DAYS,
-    REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
+use super::{
+    constants::{
+        CVSS_VECTOR_MAX, DESCRIPTION_MAX, EXTERNAL_KEY_MAX, MAX_REFERENCES, MIN_DEADLINE_DAYS,
+        REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
+    },
+    exploited::{ExploitedList, KnownExploited, LISTED_ON_SQL},
 };
 use crate::{
     AppError, ErrorCode,
@@ -383,6 +386,10 @@ pub struct Vulnerability {
     #[schema(required = true)]
     pub closure_scan_batch_id: Option<String>,
     pub references: Vec<String>,
+    /// The CVEs that the title, the external key and the references name.
+    pub cve_ids: Vec<String>,
+    /// Those of them that the CISA catalogue lists as exploited in attacks, the earliest first.
+    pub known_exploited: Vec<KnownExploited>,
     #[schema(required = true)]
     pub scanner_name: Option<String>,
     #[schema(required = true)]
@@ -430,6 +437,8 @@ pub struct VulnerabilitySummary {
     pub fixed_late: i64,
     pub accepted: i64,
     pub false_positive: i64,
+    /// Open or in progress, and known to be exploited in attacks.
+    pub open_exploited: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -442,6 +451,7 @@ pub struct VulnerabilityPage {
     /// Whether another page follows under the active search, filters and sort.
     pub has_more: bool,
     pub summary: VulnerabilitySummary,
+    pub exploited_list: ExploitedList,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -501,6 +511,7 @@ pub struct VulnerabilityDetail {
     #[schema(required = true)]
     pub history_next_before: Option<String>,
     pub reviewer_selections: Vec<VulnerabilityReviewerSelection>,
+    pub exploited_list: ExploitedList,
 }
 
 /// Query parameters for `GET /api/vulnerabilities/{id}/history`.
@@ -541,7 +552,11 @@ pub struct VulnerabilityListQuery {
     pub owner_member_id: Option<String>,
     pub found_from: Option<NaiveDate>,
     pub found_to: Option<NaiveDate>,
-    /// Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency.
+    /// Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.
+    /// A vulnerability without a CVE is in neither answer.
+    pub exploited: Option<bool>,
+    /// Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency
+    /// or exploited_first.
     #[param(inline)]
     pub sort: Option<VulnerabilitySort>,
     /// 1-based page number; cannot be combined with before.
@@ -566,11 +581,13 @@ pub enum VulnerabilitySort {
     /// Critical first, then high, medium and low, then the earliest due date first, then newest
     /// first.
     Urgency,
+    /// Known to be exploited first, the latest listed first, then by urgency.
+    ExploitedFirst,
 }
 
 impl VulnerabilitySort {
-    pub const fn order_sql(self) -> &'static str {
-        match self {
+    pub fn order_sql(self) -> String {
+        let order = match self {
             Self::Newest => "v.id DESC",
             Self::SeverityDesc => {
                 "CASE v.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC, v.id DESC"
@@ -583,7 +600,14 @@ impl VulnerabilitySort {
             Self::Urgency => {
                 "CASE v.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC, v.due_date ASC, v.id DESC"
             }
-        }
+            Self::ExploitedFirst => {
+                return format!(
+                    "{LISTED_ON_SQL} DESC NULLS LAST, {}",
+                    Self::Urgency.order_sql()
+                );
+            }
+        };
+        order.to_owned()
     }
 }
 
@@ -602,6 +626,7 @@ pub struct NormalizedListQuery {
     pub owner_member_id: Option<String>,
     pub found_from: Option<NaiveDate>,
     pub found_to: Option<NaiveDate>,
+    pub exploited: Option<bool>,
 }
 
 impl VulnerabilityListQuery {
@@ -652,6 +677,7 @@ impl VulnerabilityListQuery {
             owner_member_id: self.owner_member_id,
             found_from,
             found_to,
+            exploited: self.exploited,
         })
     }
 }

@@ -795,6 +795,19 @@
     "more": "Sonuçları daraltmak için adın birkaç harfini daha yazın."
   },
   "vulnerabilities": {
+    "exploited": {
+      "label": "Saldırılarda kullanılıyor",
+      "row": "Saldırılarda kullanılıyor, listeye giriş <date/>",
+      "listed": "CISA listesinde",
+      "listedOn": "CISA listesine giriş <date/>",
+      "notListed": "Listede yok",
+      "noCve": "Karşılaştırılacak CVE yok",
+      "notCompared": "Karşılaştırılmadı",
+      "list": "CISA listesi, <date/>",
+      "oldList": "CISA listesi, <date/>, güncel olmayabilir",
+      "count": "{{number}} açık, saldırılarda kullanılıyor",
+      "sort": "Önce saldırılarda kullanılanlar"
+    },
     "selectionUnavailable": "Seçilen güvenlik açıklarından birine artık erişilemiyor. Sayfayı yenileyip tekrar deneyin.",
     "statusRequestReused": "Bu istek kimliği başka bir durum değişikliği için zaten kullanıldı. Pencereyi kapatıp tekrar deneyin.",
     "statusChangeFailed": "Seçilen güvenlik açıklarının durumu değiştirilemedi. Hiçbir değişiklik yapılmadı. Tekrar deneyin.",

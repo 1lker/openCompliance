@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{ApiError, AppError, AppState, config::DueSoonWindow, errors, limits::EXPORT_ROWS_MAX};
 
-const HEADER: [&str; 18] = [
+const HEADER: [&str; 19] = [
     "Title",
     "Severity",
     "Status",
@@ -38,6 +38,7 @@ const HEADER: [&str; 18] = [
     "CVSS score",
     "CVSS vector",
     "References",
+    "Known exploited, listed on",
     "Description",
     "Updated at (UTC)",
 ];
@@ -64,6 +65,7 @@ fn cells(item: &Vulnerability, file: &RegisterCsv) -> [String; HEADER.len()] {
         file.decimal(item.cvss_score),
         text(&item.cvss_vector),
         list(&item.references),
+        day(item.known_exploited.first().map(|listed| listed.added_on)),
         item.description.clone(),
         moment(Some(item.updated_at)),
     ]
@@ -81,6 +83,7 @@ fn cells(item: &Vulnerability, file: &RegisterCsv) -> [String; HEADER.len()] {
         ("ownerMemberId" = Option<String>, Query, description = "As on the list"),
         ("foundFrom" = Option<chrono::NaiveDate>, Query, description = "As on the list"),
         ("foundTo" = Option<chrono::NaiveDate>, Query, description = "As on the list"),
+        ("exploited" = Option<bool>, Query, description = "As on the list"),
         ("sort" = inline(Option<VulnerabilitySort>), Query, description = "Order of the rows, as on the list"),
         ("separator" = inline(Option<CsvSeparator>), Query, description = "What stands between the cells: comma (default) or semicolon")
     ),

@@ -29,6 +29,7 @@ use crate::{
 pub mod bulk;
 pub mod closure;
 pub mod constants;
+pub mod exploited;
 pub mod export;
 pub mod import;
 pub mod policy;
@@ -36,6 +37,7 @@ pub mod store;
 pub mod types;
 
 pub use constants::BODY_LIMIT;
+pub use exploited::{ExploitedList, KnownExploited};
 pub use types::{
     AcceptanceDecision, AcceptanceDecisionKind, AcceptanceState, ApplyVulnerabilityImport,
     ChangeVulnerabilityOwner, ClosedTimeliness, CreateVulnerability, DecideFalsePositive,
@@ -56,6 +58,7 @@ pub use types::{
 
 use closure::require_version_read;
 use constants::PAGE_SIZE;
+use exploited::LISTED_ON_SQL;
 use policy::effective_policy;
 use store::{
     EFFECTIVE_STATUS_SQL, Reader, VulnerabilityRow, bind_session, check_history_replay,
@@ -130,6 +133,7 @@ async fn read_page(
            AND ($10::text IS NULL OR v.owner_member_id = $10)
            AND ($11::date IS NULL OR v.found_at >= $11)
            AND ($12::date IS NULL OR v.found_at <= $12)
+           AND ($16::boolean IS NULL OR (cardinality(v.cve_ids) > 0 AND ({LISTED_ON_SQL} IS NOT NULL) = $16))
          ORDER BY {order}
          LIMIT $14 OFFSET $15",
         order = filters.sort.order_sql(),
@@ -149,6 +153,7 @@ async fn read_page(
     .bind(due_soon)
     .bind((page_size + 1) as i64)
     .bind(filters.offset)
+    .bind(filters.exploited)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -176,7 +181,9 @@ async fn read_page(
             COUNT(*) FILTER (WHERE ({summary_timeliness}) = 'on_time')::bigint AS fixed_on_time,
             COUNT(*) FILTER (WHERE ({summary_timeliness}) = 'late')::bigint AS fixed_late,
             COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'accepted')::bigint AS accepted,
-            COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'false_positive')::bigint AS false_positive
+            COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'false_positive')::bigint AS false_positive,
+            COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) IN ('open', 'in_progress')
+                             AND {LISTED_ON_SQL} IS NOT NULL)::bigint AS open_exploited
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
            AND {visible}
@@ -192,6 +199,8 @@ async fn read_page(
     .await
     .map_err(errors::database_unavailable)?;
 
+    let exploited_list = exploited::read_list(tx).await?;
+
     people::as_seen_by(member.role, &mut vulnerabilities);
     names_as_seen_by(&member, &mut vulnerabilities);
 
@@ -201,6 +210,7 @@ async fn read_page(
         next_before,
         has_more,
         summary,
+        exploited_list,
     })
 }
 
