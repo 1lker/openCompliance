@@ -11,7 +11,7 @@ const SIGNS: readonly (readonly [RegExp, EventSign])[] = [
   [/(_read|_viewed)$/, { icon: "oc:preview" }],
   [/(_downloaded|_exported)$/, { icon: "oc:download" }],
   [/^(signed_(in|out)|break_glass_sign_in|sign_in_|password_|passkey_|recovery_code)|_(role|access)_(changed|assigned)$/, { icon: "oc:locked" }],
-  [/^api_token_|_token_|_secret_/, { icon: "oc:apiTokens" }],
+  [/_token_|_secret_/, { icon: "oc:apiTokens" }],
   [/(_disconnected|_turned_off)$/, { icon: "oc:notConnected" }],
   [/(_connected|_reconnected|_collected|_captured|_synced|_turned_on)$|schedule_(configured|changed)$|scim_sync$/, { icon: "oc:connected" }],
   [/(_requested|_submitted|_sent|_reminded|_proposed|_issued|_invited|_released|_published)$/, { icon: "oc:sent" }],

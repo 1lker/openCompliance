@@ -1499,7 +1499,15 @@ fn kept_secrets_sent_elsewhere<'a>(
                             value,
                         ),
                         // Without it only public authorities vouch for the same address.
-                        Change::Clear => !certificate && current.source != Source::Unset,
+                        Change::Clear => {
+                            !certificate
+                                && current.source != Source::Unset
+                                && !same_address(
+                                    current.field.key,
+                                    current.value.as_deref().unwrap_or_default(),
+                                    "",
+                                )
+                        }
                     }
             })
     });

@@ -64,7 +64,7 @@ import {
   type ReviewState,
   type ReviseProcessingActivityInput,
 } from "./types";
-import { parseFilename } from "../shared/download";
+import { csvSeparator, parseFilename } from "../shared/download";
 
 const BASE_PATH = "/api/processing-activities";
 
@@ -95,7 +95,7 @@ function decodeOptionalPerson(value: unknown): PersonRecord | null {
 }
 
 function decodeLinkedVendor(value: unknown): LinkedVendorRef {
-  if (!isRecord(value) || !isNonEmptyString(value.id) || typeof value.name !== "string" || typeof value.country !== "string") {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || typeof value.name !== "string" || (value.country !== null && typeof value.country !== "string")) {
     throw new ControlScopeError();
   }
   return { id: value.id, name: value.name, country: value.country };
@@ -764,6 +764,7 @@ export async function exportProcessingActivitiesRegister(
 ): Promise<DownloadedExport> {
   const params = new URLSearchParams({ role: options.role, format: options.format });
   if (options.asOf?.trim()) params.set("asOf", options.asOf.trim());
+  if (options.format === "csv") params.set("separator", csvSeparator());
   const response = await fetch(`${BASE_PATH}/export?${params}`, {
     method: "GET",
     cache: "no-store",
