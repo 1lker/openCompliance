@@ -99,14 +99,13 @@ export function EngagementOutcome({ access, engagement, facts, summary, hasReque
     id: "open-requests",
     form: isOperator ? "attention" : "progress",
     label: translate("outcome.openRequests", { count: unansweredRequests.length, value: inlineCount(unansweredRequests.length) }),
-    detail: overdue > 0 ? translate("counts.overdueRequest", { count: overdue, value: inlineCount(overdue) }) : auditT("outcome.openRequestsDetail"),
+    detail: overdue > 0 ? translate("counts.overdueRequest", { count: overdue, value: inlineCount(overdue) }) : undefined,
     section: "requests",
   }] : [];
   const answered: OpenPoint[] = answeredRequests.length > 0 ? [{
     id: "answered-requests",
     form: isOperator ? "progress" : "attention",
-    label: translate("outcome.answeredRequests", { count: answeredRequests.length, value: inlineCount(answeredRequests.length) }),
-    detail: auditT(isOperator ? "outcome.answeredWaits" : "outcome.answeredCheck"),
+    label: translate(isOperator ? "outcome.answersWait" : "outcome.answersToCheck", { count: answeredRequests.length, value: inlineCount(answeredRequests.length) }),
     section: "requests",
   }] : [];
   const points = [...blockers, ...(isOperator ? [...unanswered, ...answered] : [...answered, ...unanswered]), ...openPoints];

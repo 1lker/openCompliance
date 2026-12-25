@@ -132,12 +132,7 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
   if (runs.length === 0) return null;
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
-      <TightStack>
-        <Text type="label" id={headingId}>{t("exceptions.laterRuns")}</Text>
-        <Text as="p" color="secondary">
-          {t("exceptions.laterRunsHint")}
-        </Text>
-      </TightStack>
+      <Text type="label" id={headingId}>{t("exceptions.laterRuns")}</Text>
       <Rows aria-labelledby={headingId}>
         {runs.map((run) => (
           <ListRow

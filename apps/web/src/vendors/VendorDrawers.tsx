@@ -240,8 +240,8 @@ type LinkField = (typeof linkFields)[number][0];
  * The form's fields. On add, data shared and processing role start empty until the operator answers; the legal entity
  * and the links are empty text until given.
  */
-type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "legalEntity" | LinkField>
-  & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; legalEntity: string } & Record<LinkField, string>;
+type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "country" | "legalEntity" | LinkField>
+  & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; country: string; legalEntity: string } & Record<LinkField, string>;
 
 /** What the form holds: its fields and the recorded reason for a missing data processing agreement. */
 type FormValues = FormFields & { dpaExemptionReason: string };
@@ -756,7 +756,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
         onClose={onClose}
         title={t("setTierTitle", { level: tierLabels[baselineTier] })}
         description={t(baselineRule ? "tierWithInterval" : "tierExplanation", {
-          data: dataSharedLabels[vendor.dataShared],
+          data: vendor.dataShared && dataSharedLabels[vendor.dataShared],
           name: vendor.name,
           level: tierLabels[baselineTier],
           interval: baselineRule && reviewIntervalLabels[baselineRule.reviewInterval].toLocaleLowerCase(i18n.language),
@@ -771,7 +771,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
     );
   }
   return (
-    <Shell task="tier" subtitle={t("tierSubtitle", { name: vendor.name, data: dataSharedLabels[vendor.dataShared] })} busy={write.busy}
+    <Shell task="tier" subtitle={t("tierSubtitle", { name: vendor.name, data: vendor.dataShared && dataSharedLabels[vendor.dataShared] })} busy={write.busy}
       error={write.error} onMissing={showMissing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
       onSubmit={saveTier}>
       <FormSection title={t("questions")}>

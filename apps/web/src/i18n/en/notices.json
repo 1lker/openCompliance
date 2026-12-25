@@ -27,14 +27,19 @@
     "audit_request_returned": "An auditor returned the answer to {{title}}",
     "audit_request_message": "There is a new message on the audit request {{title}}",
     "audit_completed": "The auditor completed the audit {{title}}",
-    "trust_center_proof_expiring": "{{title}} is valid until {{date}}. After that day your Trust Center shows only the framework’s name, without “Compliant”.",
+    "trust_center_proof_expiring": "{{title}} is valid until {{date}}",
     "backup_overdue": "No nightly backup has finished since {{date}}",
-    "trust_center_proof_expired": "{{title}} was valid until {{date}}. Your Trust Center now shows only the framework’s name, without “Compliant”.",
+    "policy_exception_ending": "An exception to {{title}} ends after {{date}}",
+    "policy_exception_asked": "Your approval is asked for an exception to {{title}}",
+    "policy_exception_decided": "A decision was recorded on an exception to {{title}}",
+    "trust_center_proof_expired": "{{title}} was valid until {{date}}",
     "requested_task_finished": "The task you asked for is done: {{title}}",
     "returned_for_changes": "{{title}} was sent back to you for changes",
     "retest_ready": "The fix is verified and ready for your retest: {{title}}"
   },
   "consequence": {
+    "trust_center_proof_expiring": "After that day your Trust Center shows only the framework’s name.",
+    "trust_center_proof_expired": "Your Trust Center now shows only the framework’s name.",
     "backup_overdue": "On the server, “docker compose logs backup” says why."
   },
   "mention": {

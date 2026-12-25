@@ -269,6 +269,7 @@
   "recordReview": "Registra riesame",
   "startReview": "Avvia riesame",
   "editDetails": "Modifica dettagli",
+  "addDetails": "Aggiungi dettagli",
   "assessRisk": "Valuta rischio",
   "reopenVendor": "Riapri fornitore",
   "offboard": "Termina rapporto",
@@ -411,6 +412,7 @@
   "vendor_not_proposed": "È già stata presa una decisione sull’approvazione del fornitore.",
   "approval_required": "Approvare il fornitore prima di contrassegnarlo come in uso.",
   "tier_required": "Rispondere alle domande sul livello prima di registrare un riesame.",
+  "vendor_details_required": "Indicare prima quali dati riceve questo fornitore, il suo ruolo nel trattamento e il Paese.",
   "role_not_allowed": "Il ruolo attuale non consente di modificare i fornitori.",
   "review_date_in_future": "La data del riesame non può essere successiva a oggi.",
   "review_evidence_required": "Il riesame deve esaminare quanto richiesto dal livello del fornitore.",
@@ -678,7 +680,9 @@
     "overdueFindings": "Rilievi scaduti",
     "openFindings": "Rilievi aperti",
     "closedFindings": "Rilievi chiusi",
-    "late": "In ritardo"
+    "late": "In ritardo",
+    "noDetails": "Le informazioni su questo fornitore sono incomplete.",
+    "detailsWhy": "Il livello e l’approvazione richiedono i dati condivisi, il ruolo nel trattamento e il Paese."
   },
   "signalChanges": {
     "title": "Cosa è cambiato",

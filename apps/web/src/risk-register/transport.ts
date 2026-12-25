@@ -600,7 +600,8 @@ function decodeRisk(value: unknown): Risk {
     || !decodedScore(raw.residualLikelihoodScore, residualLikelihood)
     || !decodedScore(raw.residualImpactScore, residualImpact)
     || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX
-    || (raw.draft !== undefined && typeof raw.draft !== "boolean")) {
+    || (raw.draft !== undefined && typeof raw.draft !== "boolean")
+    || (raw.suggested !== undefined && typeof raw.suggested !== "boolean")) {
     throw new ControlScopeError();
   }
   const scenarios: unknown = raw.scenarios === undefined ? [] : raw.scenarios;
@@ -633,6 +634,7 @@ function decodeRisk(value: unknown): Risk {
     treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
     ...(raw.draft === true ? { draft: true } : {}),
+    ...(raw.suggested === true ? { suggested: true } : {}),
     ...(review ? { review } : {}),
     acceptance: decodeAcceptance(raw.acceptance, revision),
     ownerAcceptance: decodeOwnerAcceptance(raw.ownerAcceptance, revision),

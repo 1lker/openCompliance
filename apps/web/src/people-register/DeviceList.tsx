@@ -307,7 +307,15 @@ function EncryptionValue({ device }: { device: PostureDevice }) {
   return <Text color="secondary">{t("deviceList.notDecided", { source: device.source })}</Text>;
 }
 
-/** One of the other settings: met, not met, reported too long ago to count, or not reported by the device manager. */
+/** Why a setting has no value: it waits for the tests' settings, its report is too old, or the device manager left it out. */
+function missingReason(device: PostureDevice, setting: DeviceSetting) {
+  if (device.leftOut.includes(setting)) return "deviceList.leftOut";
+  if (device.needsSetup.includes(setting)) return "deviceList.needsSetup";
+  if (device.outdated.includes(setting)) return "deviceList.reportTooOld";
+  return device.standing === "partly_reported" && device.reportable.includes(setting) ? "deviceList.reportMissing" : "deviceList.noReport";
+}
+
+/** One of the other settings: met, not met, or why it is unknown. */
 function SettingValue({ device, setting, value, met, unmet }: {
   device: PostureDevice;
   setting: DeviceSetting;
@@ -316,15 +324,7 @@ function SettingValue({ device, setting, value, met, unmet }: {
   unmet: string;
 }) {
   const { t } = useTranslation("people");
-  if (value === null) {
-    return (
-      <Text color="secondary">
-        {device.outdated.includes(setting)
-          ? t("deviceList.reportTooOld", { source: device.source })
-          : t("deviceList.noReport", { source: device.source })}
-      </Text>
-    );
-  }
+  if (value === null) return <Text color="secondary">{t(missingReason(device, setting), { source: device.source })}</Text>;
   return <StatusMark form={value ? "done" : "attention"} label={value ? met : unmet} />;
 }
 

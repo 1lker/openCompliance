@@ -157,7 +157,8 @@ impl GitHubTransport {
 
     /// Every page of a settings listing narrowed by `query` (such as an organization's members
     /// filtered by their two-factor authentication), classifying documented 403 bodies separately
-    /// from real permission refusals.
+    /// from real permission refusals. A list of more than one page is checked with a second look at
+    /// all but its last page (see [`all_listed`]).
     pub async fn read_setting_pages_where(
         &self,
         token: &str,
@@ -168,6 +169,8 @@ impl GitHubTransport {
         let mut records = Vec::new();
         let mut last_page = None;
         let mut page = 0;
+        // The page that ended the list, once the pages before it are read again.
+        let mut ended = None;
         loop {
             page += 1;
             let request = self
@@ -213,11 +216,18 @@ impl GitHubTransport {
             let next = next_page(response.headers(), &endpoint, page, &mut last_page);
             let batch: Vec<Value> = decode(response).await.map_err(SettingsPageError::Source)?;
             let oversized_page = batch.len() > PAGE_SIZE;
-            records.extend(batch);
-            if oversized_page || next.is_err() {
+            let missed = ended.is_some() && !all_listed(&records, &batch);
+            if ended.is_none() {
+                records.extend(batch);
+            }
+            if missed || oversized_page || next.is_err() {
                 return Err(SettingsPageError::Source(SourceError::InvalidResponse));
             }
-            if next == Ok(false) {
+            if next == Ok(false) && ended.is_none() {
+                ended = Some(page);
+                page = 0;
+            }
+            if ended.is_some_and(|ended| page + 1 >= ended) {
                 return Ok(records);
             }
         }
@@ -251,6 +261,9 @@ impl GitHubTransport {
         }
         let mut records = Vec::new();
         let mut seen = BTreeSet::from([url.to_string()]);
+        let mut pages = vec![url.clone()];
+        // The pages still to be read again, once the list has ended.
+        let mut again: Option<std::vec::IntoIter<Url>> = None;
         loop {
             let request = self.client.get(url.clone()).bearer_auth(token);
             let response = self
@@ -289,14 +302,33 @@ impl GitHubTransport {
             if batch.len() > PAGE_SIZE {
                 return Err(invalid);
             }
-            records.extend(batch);
-            let Some(next) = linked.map_err(Unlisted::Failed)? else {
-                return Ok(records);
-            };
-            if !seen.insert(next.to_string()) {
-                return Err(invalid);
+            if again.is_some() {
+                if !all_listed(&records, &batch) {
+                    return Err(invalid);
+                }
+            } else {
+                records.extend(batch);
+                if let Some(next) = linked.map_err(Unlisted::Failed)? {
+                    if !seen.insert(next.to_string()) {
+                        return Err(invalid);
+                    }
+                    pages.push(next.clone());
+                    url = next;
+                    continue;
+                }
+                // A cursor skips nothing when a record leaves the list; a page number does.
+                pages.pop();
+                if url.query_pairs().any(|(key, _)| key == "after") {
+                    pages.clear();
+                }
             }
-            url = next;
+            match again
+                .get_or_insert_with(|| std::mem::take(&mut pages).into_iter())
+                .next()
+            {
+                Some(next) => url = next,
+                None => return Ok(records),
+            }
         }
     }
 
@@ -318,6 +350,20 @@ impl GitHubTransport {
             .pointer("/data/organization/requiresTwoFactorAuthentication")
             .and_then(Value::as_bool))
     }
+}
+
+/// Whether every row of `page`, read a second time, is among `records`. GitHub states no total: a
+/// record that left the list while its pages were read moved one that was not read yet onto an
+/// earlier page, where only this second look finds it.
+fn all_listed(records: &[Value], page: &[Value]) -> bool {
+    // An alert has a number and no ID. Rows with neither, such as the rules of a branch, are
+    // compared whole.
+    let key = |row: &Value| {
+        let id = row.get("id").or_else(|| row.get("number"));
+        id.unwrap_or(row).to_string()
+    };
+    let listed: BTreeSet<String> = records.iter().map(key).collect();
+    page.iter().all(|row| listed.contains(&key(row)))
 }
 
 /// How GitHub names the next page of a listing.
