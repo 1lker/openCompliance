@@ -523,6 +523,21 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
     let cara = refused_cookies[0].1.as_str();
     let dan = refused_cookies[1].1.as_str();
     let task = remediation_task(&pool, &workspace, "cara").await;
+    sqlx::query(
+        "WITH finding AS (
+             INSERT INTO external_findings (workspace_id,id,title,scope,created_by_member_id,
+                 tester_member_id,remediation_owner_member_id,request_id)
+             VALUES ($1,'finding-cara','Weak password rule','Sign-in','priya','tara','cara','finding')
+             RETURNING workspace_id,id)
+         INSERT INTO external_finding_reports (workspace_id,finding_id,revision_number,
+             recorded_by_member_id,request_id,assessed_on,document_reference,document_digest,summary,outcome)
+         SELECT workspace_id,id,1,'tara','report','2026-02-01','report.pdf',
+             'sha256:' || repeat('d',64),'Synthetic summary','finding_confirmed' FROM finding",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let first = stored_document(&pool, &workspace, "first-fix", "cara").await;
     let second = stored_document(&pool, &workspace, "second-fix", "cara").await;
 
@@ -673,6 +688,31 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
     assert_eq!(
         verified["history"][3]["fixDocument"]["id"],
         second.to_string()
+    );
+
+    // The assignee was told that the fix came back, and the tester that the retest can start.
+    let told: Vec<(String, String, Value)> = sqlx::query_as(
+        "SELECT event_kind, link_path, recipient_scope->'ids' FROM notification_events
+         WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        told,
+        [
+            (
+                "returned_for_changes".to_owned(),
+                format!("/my-work?peek=remediation_task%3A{task}"),
+                json!(["cara"]),
+            ),
+            (
+                "retest_ready".to_owned(),
+                "/audits/findings?finding=finding-cara".to_owned(),
+                json!(["tara"]),
+            ),
+        ]
     );
 
     // A verified task cannot be sent back.

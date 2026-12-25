@@ -343,6 +343,85 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
         taken["questions"][0]["sourceOrigin"]["givenTo"],
         "Northwind"
     );
+
+    // A later import replaces both answers. Undoing the first then the second brings back what a
+    // person wrote, never the first import's text; the question keeps the answer it took.
+    let imports =
+        |id: &str, action: &str| format!("/api/questionnaire-answers/imports/{id}{action}");
+    let first = taken["questions"][0]["sourceOrigin"]["importId"].clone();
+    let mut later = past(&ours);
+    later["file"] = json!(file(
+        "Question,Answer\n\
+         Müşteri verilerini yedekliyor musunuz?,Bazen\n\
+         Do you train staff?,Monthly\n"
+    ));
+    let (_, read) = call(&app, Method::POST, preview, &op, Some(later.clone())).await;
+    let mut body = take("k", json!([1, 2]), &read["digest"]);
+    body["questionnaire"] = later;
+    let (status, imported) = call(&app, Method::POST, import, &op, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["replaced"], 2);
+    let second = library(op.clone()).await[0]["origin"]["importId"].clone();
+    let (first, second) = (first.as_str().unwrap(), second.as_str().unwrap());
+    let corrected = |workspace: &str| {
+        json!({"workspaceId": workspace, "memberId": "op", "revision": 1,
+               "givenTo": "Fabrikam", "answeredOn": "2023-01-02"})
+    };
+    let undone = |workspace: &str| json!({"workspaceId": workspace, "memberId": "op"});
+    for (method, action, body) in [
+        (Method::GET, "", None),
+        (Method::PUT, "", Some(corrected(&theirs))),
+        (Method::POST, "/undo", Some(undone(&theirs))),
+    ] {
+        let theirs = raw(
+            &app,
+            method.clone(),
+            &imports(first, action),
+            &other,
+            body.clone(),
+        )
+        .await;
+        let nobodys = raw(&app, method, &imports(&missing, action), &other, body).await;
+        assert_eq!(theirs.0, StatusCode::NOT_FOUND);
+        assert_eq!((theirs.0, theirs.1), (nobodys.0, nobodys.1));
+    }
+    for expected in [StatusCode::OK, StatusCode::CONFLICT] {
+        let path = imports(first, "");
+        let (status, found) = call(&app, Method::PUT, &path, &op, Some(corrected(&ours))).await;
+        assert_eq!(status, expected, "{found}");
+    }
+    for (import, counts, answers) in [
+        (first, [0, 0, 1], vec!["Bazen", "Monthly"]),
+        (second, [1, 1, 0], vec!["Evet, her gün."]),
+        (second, [0, 0, 0], vec!["Evet, her gün."]),
+    ] {
+        let (_, found) = call(&app, Method::GET, &imports(import, ""), &op, None).await;
+        let found = &found["import"];
+        assert_eq!(
+            json!([found["removed"], found["restored"], found["inUse"]]),
+            json!(counts)
+        );
+        let path = imports(import, "/undo");
+        let (status, body) = call(&app, Method::POST, &path, &op, Some(undone(&ours))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let entries = library(op.clone()).await;
+        let mut left: Vec<_> = entries
+            .iter()
+            .map(|entry| entry["answer"].as_str().unwrap())
+            .collect();
+        left.sort_unstable();
+        assert_eq!(left, answers);
+    }
+    assert_eq!(library(op.clone()).await[0]["origin"], Value::Null);
+    let path = format!("/api/security-questionnaires/{mine}");
+    let (_, detail) = call(&app, Method::GET, &path, &op, None).await;
+    assert_eq!(detail["questions"][0]["answer"], "Hayır");
+    assert_eq!(
+        detail["questions"][0]["sourceOrigin"]["givenTo"],
+        "Fabrikam"
+    );
+    let (_, read) = call(&app, Method::POST, preview, &op, Some(past(&ours))).await;
+    assert_eq!(read["answers"][3]["library"], Value::Null);
 }
 
 #[tokio::test]

@@ -787,7 +787,7 @@
     "effectiveOn": "発効日：<date/>",
     "supersededOn": "置換日：<date/>",
     "approvalBy": "承認者：<person/>",
-    "draftDetails": "下書き作成者：<person/> · <date/>",
+    "draftedBy": "下書き作成者：<person/>",
     "effectiveFromDate": "発効日：<date/>",
     "nextReviewDate": "次回レビュー：<date/>",
     "acknowledgedAt": "確認日：<date/>",
@@ -2268,7 +2268,8 @@
       "notNamed_other": "ほかに不合格のリソース{{value}}件が対象に含まれないため、結果全体は受け入れられません。",
       "other": "別の例外が不合格の結果を{{date}}まで受け入れています。",
       "onlyNamed": "それ以外の不合格は引き続き数えられます。",
-      "passedEnds": "その後テストは合格しており、それ以降の不合格は対象外です。"
+      "passedEnds": "その後テストは合格しており、それ以降の不合格は対象外です。",
+      "runIncomplete": "実行ですべてを読み取れなかったため、例外は結果全体を受け入れません。"
     }
   },
   "status": {

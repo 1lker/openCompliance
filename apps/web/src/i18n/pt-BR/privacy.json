@@ -752,7 +752,6 @@
     "revisionTitle": "{{name}} · Revisão {{number}}",
     "revisionNumber": "Revisão {{number}}",
     "revisionEvent": "Revisão {{number}} · {{change}}",
-    "fullRevisionHint": "Mostrar revisão completa {{number}}",
     "versionNumber": "Versão {{number}}",
     "screeningEvent": "Triagem da DPIA · {{outcome}}",
     "dpiaEvent": "DPIA versão {{number}} · {{decision}}",
@@ -2660,7 +2659,23 @@
         "theirs": "Preenchida pelo cliente"
       },
       "numberUnsure": "A célula pode mostrar este número de outra forma, por exemplo com uma unidade. Compare com o seu arquivo.",
-      "tooMany": "Uma importação comporta até {{limit}} respostas e {{limit}} perguntas sem resposta. Deixe uma planilha de fora ou divida o arquivo."
+      "tooMany": "Uma importação comporta até {{limit}} respostas e {{limit}} perguntas sem resposta. Deixe uma planilha de fora ou divida o arquivo.",
+      "editDetails": "Editar os detalhes da importação",
+      "corrected": "Detalhes da importação salvos.",
+      "correctedElsewhere": "Outra pessoa alterou esses detalhes. Confira e salve novamente.",
+      "correctFailed": "Não foi possível salvar os detalhes da importação. Tente novamente.",
+      "readFailed": "Não foi possível carregar esta importação. Feche e tente novamente.",
+      "undo": "Desfazer importação",
+      "undoConfirm": "Desfazer esta importação?",
+      "undone": "Importação desfeita. Os questionários mantêm suas respostas.",
+      "undoFailed": "Não foi possível desfazer a importação. Tente novamente.",
+      "effect": {
+        "removed": "Respostas que saem da biblioteca",
+        "restored": "Respostas que voltam ao texto anterior",
+        "kept": "Respostas editadas depois, que ficam",
+        "inUse_one": "{{value}} pergunta em questionários abertos mantém uma resposta desta importação. Confira antes de enviar.",
+        "inUse_other": "{{value}} perguntas em questionários abertos mantêm respostas desta importação. Confira antes de enviar."
+      }
     },
     "updated": "Atualizada",
     "answeredAt": "Respondida em <date/>",

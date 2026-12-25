@@ -183,7 +183,7 @@
     "privacy": "Privacidad",
     "program": "Programa",
     "sections": "Secciones de privacidad",
-    "data-subject-requests": "Solicitudes de ejercicio de derechos",
+    "data-subject-requests": "Solicitudes de derechos",
     "dpias": "EIPD",
     "transfer-assessments": "Evaluaciones de transferencias",
     "processing-activities": "Actividades de tratamiento"
@@ -752,7 +752,6 @@
     "revisionTitle": "{{name}} · Revisión {{number}}",
     "revisionNumber": "Revisión {{number}}",
     "revisionEvent": "Revisión {{number}} · {{change}}",
-    "fullRevisionHint": "Mostrar revisión {{number}} completa",
     "versionNumber": "Versión {{number}}",
     "screeningEvent": "Análisis previo de la EIPD · {{outcome}}",
     "dpiaEvent": "EIPD versión {{number}} · {{decision}}",
@@ -2660,7 +2659,23 @@
         "theirs": "Rellenada por el cliente"
       },
       "numberUnsure": "Es posible que la celda muestre este número de otra forma, por ejemplo con una unidad. Compárelo con su archivo.",
-      "tooMany": "Una importación admite hasta {{limit}} respuestas y {{limit}} preguntas sin respuesta. Excluya una hoja o divida el archivo."
+      "tooMany": "Una importación admite hasta {{limit}} respuestas y {{limit}} preguntas sin respuesta. Excluya una hoja o divida el archivo.",
+      "editDetails": "Editar los datos de la importación",
+      "corrected": "Datos de la importación guardados.",
+      "correctedElsewhere": "Otra persona cambió estos datos. Revíselos y guarde de nuevo.",
+      "correctFailed": "No se pudieron guardar los datos de la importación. Inténtelo de nuevo.",
+      "readFailed": "No se pudo cargar esta importación. Cierre e inténtelo de nuevo.",
+      "undo": "Deshacer la importación",
+      "undoConfirm": "¿Deshacer esta importación?",
+      "undone": "Importación deshecha. Los cuestionarios conservan sus respuestas.",
+      "undoFailed": "No se pudo deshacer la importación. Inténtelo de nuevo.",
+      "effect": {
+        "removed": "Respuestas que salen de la biblioteca",
+        "restored": "Respuestas que recuperan su texto anterior",
+        "kept": "Respuestas editadas después, que se quedan",
+        "inUse_one": "{{value}} pregunta de cuestionarios abiertos conserva una respuesta de esta importación. Revísela antes de enviarla.",
+        "inUse_other": "{{value}} preguntas de cuestionarios abiertos conservan respuestas de esta importación. Revíselas antes de enviarlas."
+      }
     },
     "updated": "Actualizada",
     "answeredAt": "Respondida el <date/>",

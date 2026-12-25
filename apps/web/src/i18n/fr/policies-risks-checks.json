@@ -789,7 +789,7 @@
     "effectiveOn": "En vigueur le <date/>",
     "supersededOn": "Remplacée le <date/>",
     "approvalBy": "Approuvée par <person/>",
-    "draftDetails": "Rédigée par <person/> · <date/>",
+    "draftedBy": "Rédigée par <person/>",
     "effectiveFromDate": "En vigueur à partir du <date/>",
     "nextReviewDate": "Prochain examen le <date/>",
     "acknowledgedAt": "Lecture confirmée le <date/>",
@@ -2368,7 +2368,8 @@
       "notNamed_other": "{{value}} autres ressources en échec ne sont pas désignées : elle n’accepte pas tout le résultat.",
       "other": "Une autre exception accepte l’échec jusqu’au {{date}}.",
       "onlyNamed": "Tout autre échec compte toujours.",
-      "passedEnds": "Le test a réussi ensuite, et un échec ultérieur n’est pas couvert."
+      "passedEnds": "Le test a réussi ensuite, et un échec ultérieur n’est pas couvert.",
+      "runIncomplete": "L’exécution n’a pas tout lu : l’exception n’accepte pas tout le résultat."
     }
   },
   "status": {
