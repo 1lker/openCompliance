@@ -224,10 +224,7 @@ impl Hetzner {
                     .ok_or(SourceError::InvalidResponse)?;
                 let records: Vec<R> =
                     serde_json::from_value(records).map_err(|_| SourceError::InvalidResponse)?;
-                // Hetzner counts the whole listing on every page. Another count than on the first page
-                // means something was created or deleted between two pages, and a deletion moves the
-                // records after it: one of them may be on neither page.
-                if answered != number || *counted.get_or_insert(total_entries) != total_entries {
+                if answered != number {
                     return Err(SourceError::PaginationGap);
                 }
                 for record in records {
@@ -239,8 +236,16 @@ impl Hetzner {
                     }
                     items.push(item);
                 }
+                // Hetzner counts the whole listing on every page. Another count than on the first page
+                // means something was created or deleted between two pages, and a deletion moves the
+                // records after it: one of them may be on neither page.
+                // The page is kept, so a failure on it still shows.
+                if *counted.get_or_insert(total_entries) != total_entries {
+                    return Err(SourceError::PaginationGap);
+                }
                 match next_page {
-                    Some(next) if next == number + 1 => {}
+                    // Without a count, nothing shows whether a record moved between two pages.
+                    Some(next) if next == number + 1 && total_entries.is_some() => {}
                     Some(_) => return Err(SourceError::PaginationGap),
                     // Another number of records than Hetzner counts: a record may be missing.
                     None if total_entries.is_some_and(|total| total != items.len()) => {
