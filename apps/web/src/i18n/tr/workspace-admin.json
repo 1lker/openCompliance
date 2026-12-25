@@ -1848,7 +1848,7 @@
     "workspace": "Çalışma alanı",
     "multiple": "Birden çok kayıt",
     "step": {
-      "acknowledge_policy": "Oku ve onayla",
+      "acknowledge_policy": "Oku ve okuduğunu onayla",
       "complete_training": "Eğitimi tamamla",
       "complete_task": "Görevi tamamla",
       "upload_evidence": "Kanıt yükle",
