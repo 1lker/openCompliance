@@ -630,6 +630,13 @@ mod tests {
             assert_eq!(judged(tx, number, merged(1, marked)).await, Outcome::Failed);
             assert_eq!(latest(tx, number).await, "failed", "{number}");
         }
+        // An incomplete read that comes back does not hide the failure read in full after it.
+        for read_in_full in [false, true, false, true] {
+            let mut capture = merged(1, marked);
+            capture.review_failure = (!read_in_full).then_some(SourceError::Unavailable);
+            judged(tx, 6, capture).await;
+        }
+        assert_eq!(latest(tx, 6).await, "failed");
         let open = github_emergency::open_changes(tx, workspace, id(REPOSITORY))
             .await
             .unwrap();

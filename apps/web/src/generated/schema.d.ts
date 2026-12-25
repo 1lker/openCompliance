@@ -72694,7 +72694,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, the repository is not selected, or the pull request is not an emergency change inside its approval window; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description The connector is disconnected, the repository is not selected, the pull request is not an emergency change inside its approval window, or its approval is already recorded; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;

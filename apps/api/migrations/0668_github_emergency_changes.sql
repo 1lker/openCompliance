@@ -1,6 +1,6 @@
 -- An emergency change merged on GitHub may be approved afterwards. The approval is recorded here by
--- a member and names the approver's GitHub account by its immutable ID, as GitHub reported it. A
--- later approval replaces an earlier one.
+-- a member and names the approver's GitHub account by its immutable ID, as GitHub reported it. The
+-- first approval of a change stands.
 CREATE TABLE github_retrospective_approvals (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     repository_id numeric(20, 0) NOT NULL CHECK (repository_id BETWEEN 1 AND 18446744073709551615),

@@ -77,7 +77,7 @@ pub async fn list(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
         (status = 404, description = "No connection in the workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected, the repository is not selected, or the pull request is not an emergency change inside its approval window", body = ApiError),
+        (status = 409, description = "The connector is disconnected, the repository is not selected, the pull request is not an emergency change inside its approval window, or its approval is already recorded", body = ApiError),
         (status = 429, description = "GitHub rate limited the call", body = ApiError),
         (status = 502, description = "GitHub could not supply the pull request or the account", body = ApiError)
     )

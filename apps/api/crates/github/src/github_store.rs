@@ -423,7 +423,8 @@ pub(crate) fn prepare_capture(
 /// [`prepare_capture`] for a pull request that may have been captured before. A label or a setting
 /// can go back to what it was: the content then equals an older record, which keeps its time and
 /// would leave the one in between as the latest. So the capture counts as a return and gets a
-/// record of its own, unless nothing but incomplete reads came after the older record.
+/// record of its own, unless nothing but incomplete reads came after the older record. An
+/// incomplete read is never a return: a new record of it would hide the complete result before it.
 pub(crate) async fn prepare_latest(
     connection: &mut PgConnection,
     workspace: &str,
@@ -435,6 +436,9 @@ pub(crate) async fn prepare_latest(
     let target = connector_contract::github::target_id(capture.repository_id, &name, number);
     loop {
         let prepared = prepare_capture(workspace, repository, number, capture.clone(), None)?;
+        if prepared.coverage.state() != connector_contract::CoverageState::Complete {
+            return Ok(prepared);
+        }
         let outdated: bool = sqlx::query_scalar(
             "SELECT EXISTS (
                  SELECT 1 FROM checks older
