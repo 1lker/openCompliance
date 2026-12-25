@@ -1,4 +1,5 @@
 import { BackLink } from "../layout/BackLink";
+import { Facts, type FactItem } from "../layout/Facts";
 import { i18n } from "../../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -386,6 +387,8 @@ export type ConfirmDialogProps = {
   description: ReactNode;
   /** The records the action touches, one per line, where the title only counts them. */
   items?: readonly string[];
+  /** What the action confirms, as labelled rows, where the reader has to check each value. */
+  facts?: readonly FactItem[];
   actionLabel: string;
   actionVariant?: "primary" | "destructive";
   cancelLabel?: string;
@@ -411,6 +414,7 @@ export function ConfirmDialog({
   title,
   description,
   items,
+  facts,
   actionLabel,
   actionVariant,
   cancelIsBack,
@@ -424,6 +428,7 @@ export function ConfirmDialog({
   const titleId = useId();
   const descriptionId = useId();
   const itemsId = useId();
+  const factsId = useId();
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
     effectiveOpen,
@@ -437,7 +442,7 @@ export function ConfirmDialog({
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
-    { title, description, items, actionLabel, actionVariant, cancelLabel, cancelIsBack, error },
+    { title, description, items, facts, actionLabel, actionVariant, cancelLabel, cancelIsBack, error },
     renderedOpen,
   );
 
@@ -470,7 +475,7 @@ export function ConfirmDialog({
       purpose="form"
       role="alertdialog"
       aria-labelledby={renderedOpen ? titleId : undefined}
-      aria-describedby={renderedOpen ? `${descriptionId}${retained.items?.length ? ` ${itemsId}` : ""}` : undefined}
+      aria-describedby={renderedOpen ? `${descriptionId}${retained.items?.length ? ` ${itemsId}` : ""}${retained.facts?.length ? ` ${factsId}` : ""}` : undefined}
     >
       {renderedOpen ? (
         <OverlayPresenceReset>
@@ -486,6 +491,9 @@ export function ConfirmDialog({
                         <div key={`${index}-${item}`} role="listitem"><Text wordBreak="break-word"><bdi>{item}</bdi></Text></div>
                       ))}
                     </VStack>
+                  )}
+                  {retained.facts && retained.facts.length > 0 && (
+                    <div id={factsId}><Facts placement="peek" items={retained.facts} /></div>
                   )}
                   {retained.error && <Banner status="error" role="alert" title={retained.error} />}
                 </VStack>

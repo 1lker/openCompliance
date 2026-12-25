@@ -45,17 +45,15 @@
   },
   "request": {
     "sentTitle": "Revise su bandeja de entrada",
-    "sent": "Un correo enviado a {{email}} le pide que confirme su solicitud. El equipo la verá después. Si no llega nada en unos minutos, revise la carpeta de correo no deseado. Una dirección recibe como máximo tres de estos correos al día.",
+    "sent": "Confirme su solicitud desde el correo que enviamos a esa dirección, como máximo tres al día.",
     "title": "Confirme su solicitud",
     "description": "El equipo verá su solicitud de documentos cuando la confirme.",
-    "asked": "Ha pedido documentos con {{email}} y los datos siguientes. El equipo los verá cuando confirme. Si no los introdujo usted, no confirme.",
+    "asked": "El equipo verá estos datos cuando confirme. Si no los introdujo usted, no confirme.",
     "submit": "Confirmar solicitud",
     "done": "Solicitud enviada. Recibirá un enlace privado si se aprueba.",
     "invalid": "Si ya confirmó, su solicitud se envió. Si no, vuelva a pedir los documentos para recibir un enlace nuevo.",
     "failure": "No se pudo confirmar su solicitud. Inténtelo de nuevo.",
-    "line": "{{label}}: {{value}}",
-    "purpose": "Motivo",
-    "document": "Documento"
+    "purpose": "Motivo"
   },
   "privacy": {
     "title": "Solicitud de privacidad",

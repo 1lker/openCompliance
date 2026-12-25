@@ -45,17 +45,15 @@
   },
   "request": {
     "sentTitle": "Consultez votre boîte de réception",
-    "sent": "Un e-mail envoyé à {{email}} vous demande de confirmer votre demande. L’équipe la verra ensuite. Si rien n’arrive d’ici quelques minutes, vérifiez vos courriers indésirables. Une adresse reçoit au plus trois de ces e-mails par jour.",
+    "sent": "Confirmez votre demande depuis l’e-mail envoyé à cette adresse, trois par jour au plus.",
     "title": "Confirmer votre demande",
     "description": "L’équipe voit votre demande de documents une fois que vous l’avez confirmée.",
-    "asked": "Vous avez demandé des documents avec l’adresse {{email}} et les informations ci-dessous. L’équipe les verra une fois que vous aurez confirmé. Si vous ne les avez pas saisies, ne confirmez pas.",
+    "asked": "L’équipe verra ces informations une fois que vous aurez confirmé. Si vous ne les avez pas saisies, ne confirmez pas.",
     "submit": "Confirmer la demande",
     "done": "Demande envoyée. Vous recevrez un lien privé si elle est approuvée.",
     "invalid": "Si vous avez déjà confirmé, votre demande a été envoyée. Sinon, demandez à nouveau les documents pour recevoir un nouveau lien.",
     "failure": "Impossible de confirmer votre demande. Réessayez.",
-    "line": "{{label}} : {{value}}",
-    "purpose": "Motif",
-    "document": "Document"
+    "purpose": "Motif"
   },
   "privacy": {
     "title": "Demande d’exercice des droits",
@@ -86,7 +84,7 @@
     "emailHint": "L’équipe conserve votre nom, votre adresse e-mail et votre fichier pour vous répondre, jusqu’à ce qu’elle les efface ou refuse votre questionnaire.",
     "file": "Questionnaire de sécurité",
     "format": "CSV, XLSX, DOCX ou formulaire PDF, jusqu’à {{size}} Mo",
-    "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions. Dans un PDF, chaque champ de formulaire doit indiquer sa question.",
+    "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions. Dans un PDF, chaque champ de formulaire doit indiquer sa question.",
     "submit": "Envoyer le questionnaire",
     "sent": "Questionnaire envoyé à l’équipe.",
     "invalidName": "Saisissez votre nom en 160 caractères au maximum.",
@@ -104,7 +102,7 @@
   },
   "language": {
     "title": "Langue",
-    "label": "Langue : {{language}}"
+    "label": "Langue : {{language}}"
   },
   "links": {
     "title": "Liens"

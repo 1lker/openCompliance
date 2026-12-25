@@ -83,7 +83,12 @@ In **Audits → Questionnaires → Answer library**, choose **Import answers** a
 
 An imported answer shows who it was given to and when. Until you edit it, a newer answer to the same question is suggested before it. A question that took the answer keeps showing whom that answer had been given to, also after a later import replaces it in the library. The file itself is not kept. No AI provider is needed.
 
-An Excel date is read as `2024-03-12`, a time as `4:00` and a percentage as `99.9%`. A number in any other format, such as one with a unit or a currency, is read as the plain number, starts without a tick and says that the cell may show it differently. A cell whose formula failed, such as `#N/A`, counts as no answer. A CSV file may be separated by commas, semicolons or tabs and has to be UTF-8: in Excel, choose **CSV UTF-8**. A file may hold up to 2,000 answers and 2,000 questions without one. An import can't be undone as a whole, and its customer and date can't be changed: archive or edit the answers one by one.
+An Excel date is read as `2024-03-12`, a time as `4:00` and a percentage as `99.9%`. A number in any other format, such as one with a unit or a currency, is read as the plain number, starts without a tick and says that the cell may show it differently. A cell whose formula failed, such as `#N/A`, counts as no answer. A CSV file may be separated by commas, semicolons or tabs and has to be UTF-8: in Excel, choose **CSV UTF-8**. A file may hold up to 2,000 answers and 2,000 questions without one.
+
+To put a wrong import right, open the menu of any answer it brought in:
+
+- **Edit import details** corrects who the answers were given to and when. The correction shows on every answer of the import and in open questionnaires that took one. A completed questionnaire stays as it was sent.
+- **Undo import** takes the answers it added out of the library and gives the ones it replaced their earlier text back. An answer you edited since stays. A questionnaire keeps every answer it took; before you confirm, the app says how many questions in open questionnaires that concerns, so that you can check them.
 
 ### Give the customer's own Excel, Word or PDF file back
 

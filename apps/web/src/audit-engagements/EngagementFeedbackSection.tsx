@@ -1,4 +1,3 @@
-import { translate } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -6,9 +5,8 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
-import { formatDateTime } from "../ui/format";
-import { Actions, ContentStack, InlineRow, ListRow, PageFailure, ProseMeasure, Rows, TightStack } from "../ui/layout";
-import { Person, personName, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
+import { Actions, ContentStack, PageFailure, Timeline, TimelineEntry, type TimelineEntryProps } from "../ui/layout";
+import { Person, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -18,10 +16,12 @@ import { formatSelectionLabel, roleLabel, type SelectionTitles } from "./helpers
 import type { AuditFeedbackEvent, FeedbackSelection, FollowUpTurnState } from "./types";
 import { EmptyState } from "../ui/states";
 
-function feedbackAuthorLabel(entry: AuditFeedbackEvent): string {
-  if (entry.author) return personName(entry.author);
-  const trimmed = entry.authorDisplayName?.trim();
-  return trimmed || translate("unknownMember");
+/** An entry's sign: a review's outcome, or a question, an answer and its end. */
+function feedbackSign({ kind, disposition }: AuditFeedbackEvent): Pick<TimelineEntryProps, "icon" | "tone"> {
+  if (kind === "follow_up" || kind === "response") return { icon: "oc:markChat" };
+  if (kind === "resolution") return { icon: "oc:statusOn", tone: "success" };
+  if (disposition === "accepted") return { icon: "oc:approved", tone: "success" };
+  return { icon: "oc:needsAttention", tone: "warning" };
 }
 
 export function EngagementFeedbackSection({
@@ -84,7 +84,7 @@ export function EngagementFeedbackSection({
           <EmptyState variant="first-use">{auditT("noFeedbackEventsHaveBeenRecordedForThisEngagement")}</EmptyState>
         )}
         {entries.length > 0 && (
-          <Rows aria-label={auditT("feedbackEntries")}>
+          <Timeline aria-label={auditT("feedbackEntries")}>
             {entries.map((entry) => {
               const selectionLabel = formatSelectionLabel(entry.selection, titles);
               const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
@@ -92,30 +92,30 @@ export function EngagementFeedbackSection({
               const isException = entry.kind === "disposition" && entry.disposition === "exception_noted";
               const linkedNonconformityId = isException ? nonconformitiesByFeedbackId?.get(entry.id) : undefined;
               const summary = feedbackEntryLabel(entry.kind, entry.disposition);
-              const metaTitle = `${feedbackAuthorLabel(entry)} · ${roleLabel(entry.authorRole)} · ${formatDateTime(entry.recordedAt)} · ${selectionLabel}`;
               const menuItems = [
                 { label: auditT("inspectSelectionLabel", { selectionLabel }), onClick: () => onInspectSelection(entry.selection) },
                 ...(isException && !linkedNonconformityId && operator && onRaiseNonconformity
                   ? [{ label: auditT("raiseNonconformity"), onClick: () => onRaiseNonconformity(entry) }]
                   : []),
               ];
-              const hasBody = Boolean(
-                entry.message
-                || entry.sourceReference?.trim()
-                || entry.attachment
-                || (isException && (linkedNonconformityId || (operator && nonconformitiesByFeedbackId && onRaiseNonconformity))),
-              );
               return (
-                <ListRow
+                <TimelineEntry
                   key={entry.id}
-                  title={(
-                    <InlineRow>
+                  {...feedbackSign(entry)}
+                  title={selectionLabel}
+                  onActivate={targetThreadId ? () => onOpenFollowUp(targetThreadId) : undefined}
+                  activateLabel={auditT("viewThreadForSelectionLabel", { selectionLabel })}
+                  status={(
+                    <>
                       <FeedbackKindText kind={entry.kind} disposition={entry.disposition} />
                       {turnState && <FollowUpTurnStateText state={turnState} />}
-                    </InlineRow>
+                    </>
                   )}
-                  onActivate={targetThreadId ? () => onOpenFollowUp(targetThreadId) : undefined}
-                  activateHint={targetThreadId ? auditT("viewThreadForSelectionLabel", { selectionLabel }) : undefined}
+                  by={[
+                    <FeedbackAuthor key="by" memberId={entry.authorMemberId} person={entry.author} displayName={entry.authorDisplayName} />,
+                    roleLabel(entry.authorRole),
+                  ]}
+                  at={<CheckTimestamp value={entry.recordedAt} />}
                   menu={(
                     <MoreMenu
                       label={auditT("actionsForSummaryOnSelectionLabel", { summary, selectionLabel })}
@@ -123,38 +123,19 @@ export function EngagementFeedbackSection({
                       items={menuItems}
                     />
                   )}
-                  meta={(
-                    <FeedbackAuthor
-                      memberId={entry.authorMemberId}
-                      person={entry.author}
-                      displayName={entry.authorDisplayName}
-                      secondary={[
-                        roleLabel(entry.authorRole),
-                        <CheckTimestamp key="recorded" value={entry.recordedAt} />,
-                        selectionLabel,
-                      ]}
-                    />
+                >
+                  {entry.message && <WrittenText as="p">{entry.message}</WrittenText>}
+                  <FeedbackAttachments engagementId={engagementId} entry={entry} />
+                  {isException && linkedNonconformityId && (
+                    <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">{auditT("viewNonconformity")}</Link>
                   )}
-                  wrapMeta
-                  metaTitle={metaTitle}
-                  body={hasBody ? (
-                    <ProseMeasure>
-                      <TightStack>
-                        {entry.message && <WrittenText>{entry.message}</WrittenText>}
-                        <FeedbackAttachments engagementId={engagementId} entry={entry} />
-                        {isException && linkedNonconformityId && (
-                          <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">{auditT("viewNonconformity")}</Link>
-                        )}
-                        {isException && nonconformitiesByFeedbackId && !linkedNonconformityId && operator && onRaiseNonconformity && (
-                          <Text type="supporting" color="secondary">{auditT("noCorrectiveActionYet")}</Text>
-                        )}
-                      </TightStack>
-                    </ProseMeasure>
-                  ) : undefined}
-                />
+                  {isException && nonconformitiesByFeedbackId && !linkedNonconformityId && operator && onRaiseNonconformity && (
+                    <Text type="supporting" color="secondary">{auditT("noCorrectiveActionYet")}</Text>
+                  )}
+                </TimelineEntry>
               );
             })}
-          </Rows>
+          </Timeline>
         )}
         {nextBefore && (
           <Actions stretchBelow="narrow">

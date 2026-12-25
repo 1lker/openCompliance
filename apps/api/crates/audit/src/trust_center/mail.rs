@@ -381,6 +381,13 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
         }
         return Ok(true);
     }
+    if sent.is_err() {
+        tracing::warn!(
+            workspace = %delivery.workspace_id,
+            mail = delivery.id,
+            "The mail server refused a Trust Center email, so it is not sent again"
+        );
+    }
     // A confirmation link is valid for 24 hours from its email, however late the relay took it.
     sqlx::query(
         "WITH ended AS (

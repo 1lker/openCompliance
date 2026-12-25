@@ -7,7 +7,7 @@ import { InfoDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Clock, Mail, ShieldCheck } from "lucide-react";
 import { DateText } from "../../ui/DateText";
-import { EmptyState, PageFailure, PublicMeta, PublicMetaItem, PublicPortalFrame, PublicTrustCenterFrame, TextLink, type PublicNavItem } from "../../ui/layout";
+import { EmptyState, PageFailure, PublicMeta, PublicMetaItem, PublicPortalFrame, PublicTrustCenterFrame, TextLink, TightStack, type PublicNavItem } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
@@ -230,7 +230,10 @@ export function PublicTrustCenterPage({
       <OverlayPresence value={unconfirmed}>
         {(email) => (
           <InfoDialog title={t("request.sentTitle")} closeLabel={t("close")} onClose={() => setUnconfirmed(null)}>
-            <Text wordBreak="break-word">{t("request.sent", { email })}</Text>
+            <TightStack>
+              <Text weight="semibold" wordBreak="break-word"><bdi>{email}</bdi></Text>
+              <Text>{t("request.sent")}</Text>
+            </TightStack>
           </InfoDialog>
         )}
       </OverlayPresence>

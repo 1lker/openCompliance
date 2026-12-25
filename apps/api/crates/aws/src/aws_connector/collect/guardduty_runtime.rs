@@ -18,10 +18,12 @@ use tokio::time::Instant;
 use super::{
     ELB_V2_LOAD_BALANCERS_CALL, Ec2Exposure, Evaluation, Gap, RegionVerdict, RegionalElbExposure,
     RegionalGuardDutyState, all_pages, by, classify_ec2_exposure, count_running_ec2_by_exposure,
-    essential_eight::RegionalEc2, regional,
+    essential_eight::{RegionalEc2, not_applicable_when_nothing_left, other},
+    regional,
 };
 use crate::aws_connector::{
     essential_eight_constants::normalize_token,
+    left_out, rules,
     source::{
         CallError, Ec2Instance, GuardDutyCoverageResource, GuardDutyDetector,
         GuardDutyDetectorFeature, Source,
@@ -76,7 +78,12 @@ enum CoverageHealth {
 struct RegionEc2Inventory<'a> {
     running: BTreeMap<String, (&'a Ec2Instance, Option<Ec2Exposure>)>,
     non_running: BTreeSet<String>,
+    /// The running servers the test judges.
     running_total: usize,
+    /// Those and the ones left out: any of them needs the detector's features.
+    any_running: usize,
+    /// "other " where servers were left out.
+    other: &'static str,
     exposure_counts: Option<(usize, usize)>,
 }
 
@@ -381,6 +388,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         .map(|(region, res)| (region.as_str(), res))
         .collect();
 
+    let mut judged: usize = 0;
     let mut verdicts = Vec::with_capacity(guardduty_state.detectors_by_region.len());
 
     for (region, detectors_res) in &guardduty_state.detectors_by_region {
@@ -471,7 +479,8 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         {
             Some(Ok(instances)) => {
                 read_any = true;
-                let running_total = instances.iter().filter(|i| i.running).count();
+                let running_total = instances.iter().filter(|i| i.judged()).count();
+                judged = judged.saturating_add(running_total);
                 let resolved_targets = if running_total == 0 {
                     None
                 } else {
@@ -504,6 +513,9 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                 let mut running = BTreeMap::new();
                 let mut non_running = BTreeSet::new();
                 for inst in instances {
+                    if inst.left_out {
+                        continue;
+                    }
                     let norm_id = normalize_token(&inst.id);
                     if norm_id.is_empty() {
                         if inst.running {
@@ -526,6 +538,8 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                     running,
                     non_running,
                     running_total,
+                    any_running: instances.iter().filter(|i| i.running).count(),
+                    other: other(Some(instances)),
                     exposure_counts,
                 })
             }
@@ -539,7 +553,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
             }
         };
 
-        let running_ec2_count = ec2_state.as_ref().map(|inv| inv.running_total);
+        let running_ec2_count = ec2_state.as_ref().map(|inv| inv.any_running);
 
         // Track EC2 coverage entries aggregated across enabled detectors in this Region.
         let mut ec2_coverage_by_id: BTreeMap<String, Vec<GuardDutyCoverageResource>> =
@@ -549,6 +563,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
 
         for det in enabled_detectors {
             let mut cluster_count: usize = 0;
+            let mut other_clusters = "";
             let mut det_has_eks = false;
             let mut det_has_ecs_any = false;
             let mut det_has_ecs_fargate = false;
@@ -568,6 +583,33 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                     read_any = true;
                     det_coverage_read_succeeded = true;
                     any_coverage_read_succeeded = true;
+                    let mut resources = resources;
+                    let of_kind = |res: &GuardDutyCoverageResource, kind: &str| {
+                        res.resource_type
+                            .as_deref()
+                            .is_some_and(|found| normalize_token(found) == kind)
+                    };
+                    // A cluster left out needs the add-on management too.
+                    det_has_eks = resources.iter().any(|res| of_kind(res, "eks"));
+                    for (service, kind) in
+                        [(left_out::SERVERS, "ec2"), (left_out::KUBERNETES, "eks")]
+                    {
+                        resources = source.left_out().keep(
+                            &[rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE],
+                            (service, region),
+                            resources,
+                            |res| {
+                                if of_kind(res, kind) {
+                                    &res.resource_id
+                                } else {
+                                    ""
+                                }
+                            },
+                        );
+                    }
+                    if det_has_eks && !resources.iter().any(|res| of_kind(res, "eks")) {
+                        other_clusters = "other ";
+                    }
                     for res in resources {
                         let res_type_norm = res.resource_type.as_deref().map(normalize_token);
                         match res_type_norm.as_deref() {
@@ -583,7 +625,6 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 ec2_coverage_by_id.entry(norm_id).or_default().push(res);
                             }
                             Some("eks") => {
-                                det_has_eks = true;
                                 cluster_count = cluster_count.saturating_add(1);
                                 record_cluster_coverage(
                                     region,
@@ -610,6 +651,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 );
                             }
                             _ => {
+                                judged = judged.saturating_add(1);
                                 let raw_type = res
                                     .resource_type
                                     .as_deref()
@@ -633,6 +675,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                 }
             }
 
+            judged = judged.saturating_add(cluster_count);
             let workload_scope = DetectorWorkloadScope {
                 running_ec2_count,
                 has_eks: det_has_eks,
@@ -651,28 +694,30 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
             let ec2_summary = match &ec2_state {
                 Some(inv) => match inv.exposure_counts {
                     Some((internet_facing, non_internet_facing)) => format!(
-                        "running EC2: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)"
+                        "{}running EC2: {internet_facing} internet-facing (ISM-1906), {non_internet_facing} non-internet-facing (ISM-1907)",
+                        inv.other
                     ),
                     None => format!(
-                        "running EC2: {} (load-balancer exposure unread)",
-                        inv.running_total
+                        "{}running EC2: {} (load-balancer exposure unread)",
+                        inv.other, inv.running_total
                     ),
                 },
                 None => "running EC2: unread".to_owned(),
             };
             if workload_scope.has_confirmed_workloads() {
                 info.push(format!(
-                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}.",
+                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; {other_clusters}covered EKS/ECS clusters: {cluster_count}.",
                     det.id
                 ));
             } else if workload_scope.confirmed_zero_workloads() {
                 info.push(format!(
-                    "GuardDuty detector {}: no running EC2 instances or EKS/ECS clusters in this Region, so runtime and network log feature requirements do not apply ({feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}).",
-                    det.id
+                    "GuardDuty detector {}: no {}running EC2 instances or EKS/ECS clusters in this Region, so runtime and network log feature requirements do not apply ({feature_summary}; {ec2_summary}; {other_clusters}covered EKS/ECS clusters: {cluster_count}).",
+                    det.id,
+                    ec2_state.as_ref().map_or("", |inv| inv.other)
                 ));
             } else {
                 info.push(format!(
-                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; covered EKS/ECS clusters: {cluster_count}; workload presence was not completely read.",
+                    "GuardDuty detector {}: {feature_summary}; {ec2_summary}; {other_clusters}covered EKS/ECS clusters: {cluster_count}; workload presence was not completely read.",
                     det.id
                 ));
             }
@@ -736,6 +781,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 == CoverageHealth::Unhealthy
                             {
                                 let meta = format_coverage_metadata(entry);
+                                judged = judged.saturating_add(1);
                                 failures.push(Failure::regional("ec2-instance", region, &entry.resource_id, format!(
                                     "EC2 instance {} (exposure unclassified) reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
                                     entry.resource_id
@@ -753,6 +799,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                             if classify_coverage_health(entry.coverage_status.as_deref())
                                 == CoverageHealth::Unhealthy
                             {
+                                judged = judged.saturating_add(1);
                                 failures.push(Failure::regional("ec2-instance", region, &entry.resource_id, format!(
                                     "EC2 instance {} (exposure unread) reports GuardDuty coverageStatus=UNHEALTHY{meta}.",
                                     entry.resource_id
@@ -776,9 +823,14 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
         ));
     }
 
-    regional(
-        "GuardDuty Runtime Monitoring and server coverage",
-        "GuardDuty GetDetector, ListCoverage, EC2 DescribeInstances and Elastic Load Balancing DescribeLoadBalancers, DescribeTargetGroups, DescribeTargetHealth",
-        verdicts,
+    not_applicable_when_nothing_left(
+        regional(
+            "GuardDuty Runtime Monitoring and server coverage",
+            "GuardDuty GetDetector, ListCoverage, EC2 DescribeInstances and Elastic Load Balancing DescribeLoadBalancers, DescribeTargetGroups, DescribeTargetHealth",
+            verdicts,
+        ),
+        source.left_out(),
+        rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+        judged,
     )
 }

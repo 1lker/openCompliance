@@ -1346,6 +1346,7 @@ pub async fn confirm(
             .await
             .is_err()
         {
+            tracing::warn!(workspace = %slug, request = %request_id, "The email with a Trust Center access link was not sent");
             // The visitor never received the link: the request waits for a member instead.
             return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
         }
@@ -1998,7 +1999,10 @@ impl LinkDelivery {
         .write(link, logo);
         match mailer.send(email, &language, message).await {
             Ok(()) => LinkEmail::Sent,
-            Err(_) => LinkEmail::Failed,
+            Err(_) => {
+                tracing::warn!(request = %request.id, "The email with a Trust Center access link was not sent");
+                LinkEmail::Failed
+            }
         }
     }
 }

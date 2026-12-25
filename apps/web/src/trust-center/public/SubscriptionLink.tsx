@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../shared/apiError";
 import { useActionToast } from "../../ui/feedback";
+import { TightStack } from "../../ui/layout";
 import { ConfirmDialog, InfoDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
+import { WrittenText } from "../../ui/WrittenText";
 import { codeFromFragment } from "../../workspace-session/signInLink";
 import { loadUnconfirmedRequest, postVisitorRequest } from "./transport";
 
@@ -74,12 +76,12 @@ function LinkDecision({ slug, link, onClose }: {
     gcTime: 0,
     staleTime: Infinity,
   });
-  const line = (label: string, value: string) => t("request.line", { label, value });
   const asked = request.data && [
-    line(tc("fullName"), request.data.name),
-    line(tc("visitor.company"), request.data.organisation),
-    ...(request.data.purpose ? [line(t("request.purpose"), request.data.purpose)] : []),
-    ...request.data.documents.map((title) => line(t("request.document"), title)),
+    { label: t("email"), value: <bdi>{request.data.email}</bdi> },
+    { label: tc("fullName"), value: <bdi>{request.data.name}</bdi> },
+    { label: tc("visitor.company"), value: <bdi>{request.data.organisation}</bdi> },
+    { label: t("request.purpose"), value: request.data.purpose && <WrittenText>{request.data.purpose}</WrittenText> },
+    { label: tc("tabs.documents"), value: <TightStack>{request.data.documents.map((title, index) => <Text key={index}><bdi>{title}</bdi></Text>)}</TightStack> },
   ];
   const error = change.error ?? request.error;
   const status = error instanceof ApiError ? error.status : null;
@@ -93,8 +95,8 @@ function LinkDecision({ slug, link, onClose }: {
   return (
     <ConfirmDialog
       title={t(`${action}.title`)}
-      description={request.data ? t("request.asked", { email: request.data.email }) : t(`${action}.description`)}
-      items={asked}
+      description={request.data ? t("request.asked") : t(`${action}.description`)}
+      facts={asked}
       isChecking={request.isFetching}
       actionLabel={request.isError ? t("shell-home:shell.retry") : t(`${action}.submit`)}
       actionVariant="primary"

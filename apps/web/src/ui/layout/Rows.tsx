@@ -235,7 +235,7 @@ export function FoldedRows({ label, defaultIsOpen = false, isIndented = false, i
  */
 export function RowGoEnd({ count }: { count?: number | string }) {
   return (
-    <span className="oc-row-go-end">
+    <span className="oc-row-go-end" data-words={typeof count === "string" || undefined}>
       {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{typeof count === "number" ? formatCount(count) : count}</Text>}
       <Icon icon="chevronRight" size="sm" color="secondary" />
     </span>

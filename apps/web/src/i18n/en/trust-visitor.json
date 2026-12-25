@@ -62,17 +62,15 @@
   },
   "request": {
     "sentTitle": "Check your inbox",
-    "sent": "An email to {{email}} asks you to confirm your request. The team sees it after that. If nothing arrives in a few minutes, check your spam folder. One address gets at most three of these emails a day.",
+    "sent": "Confirm your request from the email we send there, at most three a day.",
     "title": "Confirm your request",
     "description": "The team sees your request for documents once you confirm it.",
-    "asked": "You asked for documents as {{email}} with the details below. The team sees them once you confirm. If you did not enter them, do not confirm.",
+    "asked": "The team sees these details once you confirm. If you did not enter them, do not confirm.",
     "submit": "Confirm request",
     "done": "Request sent. You get a private link if it is approved.",
     "invalid": "If you already confirmed, your request was sent. If not, request the documents again to get a new link.",
     "failure": "Could not confirm your request. Try again.",
-    "line": "{{label}}: {{value}}",
-    "purpose": "Purpose",
-    "document": "Document"
+    "purpose": "Purpose"
   },
   "privacy": {
     "title": "Privacy request",

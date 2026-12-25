@@ -6,7 +6,7 @@
   "unsubscribe": "Se désabonner des actualités",
   "request": {
     "confirm": "Confirmez votre demande de documents",
-    "instructions": "Ouvrez le lien ci-dessous et choisissez « Confirmer la demande » pour envoyer votre demande de documents à {{site}}. Le lien expire dans 24 heures.",
+    "instructions": "Ouvrez le lien ci-dessous et choisissez « Confirmer la demande » pour envoyer votre demande de documents à {{site}}. Le lien expire dans 24 heures.",
     "text": "Confirmez que vous avez demandé des documents à {{site}}. L’équipe voit votre demande une fois que vous l’avez confirmée.",
     "button": "Confirmer la demande",
     "note": "Le lien est valable 24 heures.",

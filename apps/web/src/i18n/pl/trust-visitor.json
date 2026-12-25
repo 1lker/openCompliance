@@ -62,17 +62,15 @@
   },
   "request": {
     "sentTitle": "Sprawdź skrzynkę odbiorczą",
-    "sent": "Wiadomość wysłana na adres {{email}} zawiera prośbę o potwierdzenie. Zespół zobaczy Twoją prośbę dopiero potem. Jeśli nic nie nadejdzie w ciągu kilku minut, sprawdź folder ze spamem. Na jeden adres wysyłamy najwyżej trzy takie wiadomości dziennie.",
+    "sent": "Potwierdź prośbę w wiadomości wysłanej na ten adres, najwyżej trzy dziennie.",
     "title": "Potwierdź swoją prośbę",
     "description": "Zespół zobaczy Twoją prośbę o dokumenty, gdy ją potwierdzisz.",
-    "asked": "Prośba o dokumenty została wysłana z adresu {{email}} z poniższymi danymi. Zespół zobaczy je, gdy potwierdzisz. Jeśli to nie Twoje dane, nie potwierdzaj.",
+    "asked": "Zespół zobaczy te dane, gdy potwierdzisz. Jeśli to nie Twoje dane, nie potwierdzaj.",
     "submit": "Potwierdź prośbę",
     "done": "Prośba wysłana. Po jej zatwierdzeniu otrzymasz prywatny link.",
     "invalid": "Jeśli prośba została już potwierdzona, zespół ją otrzymał. W przeciwnym razie poproś o dokumenty ponownie, aby otrzymać nowy link.",
     "failure": "Nie udało się potwierdzić prośby. Spróbuj ponownie.",
-    "line": "{{label}}: {{value}}",
-    "purpose": "Cel",
-    "document": "Dokument"
+    "purpose": "Cel"
   },
   "privacy": {
     "title": "Wniosek dotyczący prywatności",

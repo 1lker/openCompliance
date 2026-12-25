@@ -11,6 +11,14 @@ import { safeLink } from "./policyMarkdown";
 
 const bubbleOptions = { placement: "top", offset: 8 } as const;
 
+/** Whether the marks of the floating menu have text to act on, which a selected picture has not. */
+function hasSelectedText({ editor, element, view, state, from, to }: {
+  editor: Editor; element: HTMLElement; view: Editor["view"]; state: Editor["state"]; from: number; to: number;
+}) {
+  return editor.isEditable && (view.hasFocus() || element.contains(document.activeElement))
+    && state.doc.textBetween(from, to).length > 0;
+}
+
 function Tool({ label, icon: Icon, action, active, disabled }: {
   label: string; icon: LucideIcon; action: () => void; active?: boolean; disabled?: boolean;
 }) {
@@ -124,7 +132,8 @@ export function PolicyToolbar({ editor }: { editor: Editor }) {
         </div>
       ) : null}
       </div>
-      {link === undefined && <BubbleMenu editor={editor} className="pe-tools pe-bubble" options={bubbleOptions}>
+      {link === undefined && <BubbleMenu editor={editor} className="pe-tools pe-bubble" options={bubbleOptions}
+        shouldShow={hasSelectedText}>
         {marks}
       </BubbleMenu>}
     </>
