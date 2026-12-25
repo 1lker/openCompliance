@@ -1,5 +1,5 @@
 import { translate, inlineCount } from "../i18n/auditEngagements";
-import { formatCount } from "../ui/format";
+import { formatCount, formatDateTime } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -15,10 +15,11 @@ import { readSampledNewHire } from "../people-register/newHiresTransport";
 import { readSampledOffboarding } from "../people-register/offboardingTransport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ActionLink, Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -79,7 +80,7 @@ function populationTitle(population: PopulationSummary) {
 }
 
 function sourceKey(source: PopulationSource) {
-  const id = source.repositoryId ?? source.rosterId;
+  const id = source.repositoryId ?? source.rosterId ?? source.directory;
   return id ? `${source.kind}:${id}` : source.kind;
 }
 
@@ -102,7 +103,24 @@ function generateInput(source: PopulationSource, controlId: string | null): Gene
   if (source.kind === "policy_acknowledgements") {
     return source.rosterId ? { kind: source.kind, rosterId: source.rosterId, ...control } : null;
   }
+  if (source.kind === "administrator_accounts") {
+    return source.directory ? { kind: source.kind, directory: source.directory, ...control } : null;
+  }
   return { kind: source.kind, ...control };
+}
+
+/** An administrator list is one moment: when it was read, or that no read reached its end. */
+function sourceDescription(source: PopulationSource) {
+  if (source.kind !== "administrator_accounts") return undefined;
+  return source.readAt
+    ? translate("administratorsReadInFull", { date: formatDateTime(source.readAt) })
+    : translate(source.needsRun ? "administratorsNeedRun" : "administratorsNotReadInFull");
+}
+
+/** The connection that says why its administrators were not read in full; undefined when they were. */
+function unreadConnectionHref(source: PopulationSource) {
+  if (source.kind !== "administrator_accounts" || source.readAt) return undefined;
+  return source.directory === "okta" || source.directory === "entra" ? workspaceHref(source.directory) : undefined;
 }
 
 function CompletenessDetail({ population }: { population: PopulationSummary }) {
@@ -180,6 +198,7 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
       setError(
         code === "population_period_not_started" ? auditT("theAuditPeriodHasNotStartedSoThereIs")
           : code === "population_too_large" ? auditT("thisSourceHasMoreThan10000ItemsIn")
+            : code === "administrators_not_read_in_full" ? auditT("noCompleteListOfAdministrators")
             : code === "engagement_completed" || code === "engagement_revoked"
               ? auditT("populationsCannotBeGeneratedAfterTheEngagementIsCompleted")
               : auditT("thePopulationCouldNotBeGeneratedTryAgain"),
@@ -206,9 +225,19 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
         onChange={(value) => { setSource(value); setError(""); }}
         status={submitted && missing ? { type: "error", message: missing } : undefined}>
         {sources.map((item) => (
-          <RadioListItem key={sourceKey(item)} value={sourceKey(item)} label={sourceLabel(item)} />
+          <RadioListItem key={sourceKey(item)} value={sourceKey(item)} label={sourceLabel(item)}
+            description={sourceDescription(item)} align="first-line"
+            isDisabled={item.kind === "administrator_accounts" && !item.readAt} />
         ))}
       </RadioList>
+      {sources.some(unreadConnectionHref) && (
+        <Actions isFlush>
+          {sources.map((item) => {
+            const href = unreadConnectionHref(item);
+            return href && <ActionLink key={sourceKey(item)} href={href} label={auditT("openDirectoryConnection", { name: item.label })} />;
+          })}
+        </Actions>
+      )}
       {controls.length > 0 && (
         <Selector
           label={auditT("controlItTests")}

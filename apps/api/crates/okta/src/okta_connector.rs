@@ -639,8 +639,9 @@ pub async fn store_run(
     .await?;
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO okta_runs (workspace_id, org, trigger, requested_by_member_id, started_at,
-             finished_at, outcome, complete, failure, check_id, receipt)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             finished_at, outcome, complete, failure, check_id, receipt,
+             administrators_read_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id",
     )
     .bind(&config.workspace)
@@ -659,6 +660,7 @@ pub async fn store_run(
     .bind(collected.failure.map(Failure::as_str))
     .bind(&check_id)
     .bind(Json(receipt))
+    .bind(receipt.inputs.administrators_read_at())
     .fetch_one(&mut *connection)
     .await?;
     roster::record_accounts(
