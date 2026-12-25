@@ -2349,5 +2349,30 @@
     "againTitle": "Tester à nouveau {{name}} ?",
     "againBody": "La prochaine exécution l’évalue de nouveau. La décision reste dans l’historique.",
     "alwaysTested": "Il ne peut pas être exclu pour le moment, car sa source ne le liste plus."
+  },
+  "findingOpening": {
+    "noReport": "Aucun rapport n’est encore enregistré.",
+    "finding_confirmed": "Le rapport du {{date}} a confirmé ce constat.",
+    "still_open": "Selon le rapport du {{date}}, il est toujours ouvert.",
+    "inconclusive": "Le rapport du {{date}} n’a pas pu établir s’il est corrigé.",
+    "resolved": "Selon le rapport du {{date}}, il est résolu.",
+    "notAssigned": "La remédiation n’est pas encore attribuée.",
+    "notAssignedAgain": "Aucune nouvelle remédiation n’est attribuée.",
+    "noOwner": "La remédiation n’a pas de responsable.",
+    "needsOwner": "La remédiation a besoin d’un nouveau responsable.",
+    "sentBack": "Le correctif enregistré a été renvoyé le {{date}}.",
+    "late": "Le correctif était attendu le {{date}} et n’est pas enregistré.",
+    "wasDue": "Il était attendu le {{date}}.",
+    "due": "Le correctif est attendu le {{date}}.",
+    "noFix": "Aucun correctif n’est encore enregistré.",
+    "fixed": "Un correctif est enregistré et attend sa vérification.",
+    "fixedLate": "Il a été enregistré après son échéance du {{date}}.",
+    "verified": "Le correctif a été vérifié le {{date}}.",
+    "noRetest": "Aucun nouveau test n’a encore suivi.",
+    "unknown": "L’état de la remédiation n’a pas pu être chargé.",
+    "steps": "Étapes de ce constat",
+    "stepReport": "Dernier rapport",
+    "stepFix": "Correctif enregistré",
+    "stepVerified": "Correctif vérifié"
   }
 }

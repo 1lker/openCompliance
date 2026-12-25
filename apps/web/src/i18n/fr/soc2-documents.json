@@ -159,5 +159,23 @@
     "recordsChanged": "Vos enregistrements ont changé depuis la rédaction. Fermez cette fenêtre et rechargez la page pour les comparer.",
     "periodOpen": "La période couverte par ce document n’est pas encore terminée : il ne peut pas être approuvé.",
     "failed": "L’enregistrement a échoué. Réessayez."
+  },
+  "opening": {
+    "gaps_one": "{{value}} lacune reste à combler.",
+    "gaps_other": "{{value}} lacunes restent à combler.",
+    "gaps_many": "{{value}} lacunes restent à combler.",
+    "changed_one": "Des enregistrements ont changé pour {{value}} section.",
+    "changed_other": "Des enregistrements ont changé pour {{value}} sections.",
+    "changed_many": "Des enregistrements ont changé pour {{value}} sections.",
+    "noGaps": "Il ne reste aucune lacune.",
+    "notApproved": "Le document n’est pas encore approuvé.",
+    "approvableFrom": "Il peut être approuvé à partir du {{date}}.",
+    "noSignedCopy": "Aucun exemplaire signé n’a encore été ajouté.",
+    "signedCopy": "L’exemplaire signé a été ajouté.",
+    "approvedOn": "Le texte a été approuvé le {{date}}.",
+    "steps": "Étapes de ce document",
+    "stepText": "Texte complet",
+    "stepApproved": "Approuvé",
+    "stepSigned": "Exemplaire signé ajouté"
   }
 }

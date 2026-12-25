@@ -2301,5 +2301,30 @@
     "againTitle": "Test {{name}} again?",
     "againBody": "The next run judges it again. The decision stays in the history.",
     "alwaysTested": "It can't be left out now, because its source no longer lists it."
+  },
+  "findingOpening": {
+    "noReport": "No report is recorded.",
+    "finding_confirmed": "The report of {{date}} confirmed this finding.",
+    "still_open": "The report of {{date}} found it still open.",
+    "inconclusive": "The report of {{date}} could not tell whether it is fixed.",
+    "resolved": "The report of {{date}} found it resolved.",
+    "notAssigned": "Remediation is not assigned yet.",
+    "notAssignedAgain": "No new remediation is assigned.",
+    "noOwner": "The remediation has no owner.",
+    "needsOwner": "The remediation needs a new owner.",
+    "sentBack": "The recorded fix was sent back on {{date}}.",
+    "late": "The fix was due on {{date}} and is not recorded.",
+    "wasDue": "It was due on {{date}}.",
+    "due": "The fix is due on {{date}}.",
+    "noFix": "No fix is recorded yet.",
+    "fixed": "A fix is recorded and waits for verification.",
+    "fixedLate": "It was recorded after its due date, {{date}}.",
+    "verified": "The fix was verified on {{date}}.",
+    "noRetest": "No retest has followed yet.",
+    "unknown": "The state of the remediation could not be loaded.",
+    "steps": "Steps of this finding",
+    "stepReport": "Latest report",
+    "stepFix": "Fix recorded",
+    "stepVerified": "Fix verified"
   }
 }
