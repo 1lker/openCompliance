@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
+  and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
+  it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
@@ -31,6 +34,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- Controls and control reviews explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Privacy screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter. The form of a data subject request said that the requester's details are left out of exports. That was wrong:
+  the workspace export contains them. The text now says that only members with privacy access see them, never auditors.
 - Evidence screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
   shorter.
 - Tests, exceptions, custom rules and tickets explain less: helper texts that repeated a label or a button are gone, and
@@ -135,6 +143,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
+- Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
+  once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
+  team's note, and one notification attempt no longer promises a retry.
 
 ## 0.4.0 (2026-12-25)
 

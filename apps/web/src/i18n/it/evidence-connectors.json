@@ -1495,7 +1495,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Indirizzo API",
-        "hint": "L'indirizzo API del cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com o https://api.laggar.gcw.crowdstrike.com"
+        "hint": "L’indirizzo API del cloud: https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com o https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "ID client",
@@ -1554,7 +1554,7 @@
         "hint": "Vuoto per sentry.io, altrimenti il tuo server"
       },
       "SENTRY_ORGANIZATION": {
-        "label": "Slug dell'organizzazione",
+        "label": "Slug dell’organizzazione",
         "hint": "Ad esempio example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
@@ -1590,7 +1590,7 @@
         "hint": "Ad esempio example in example.atlassian.net"
       },
       "CONFLUENCE_EMAIL": {
-        "label": "Email dell'account",
+        "label": "Email dell’account",
         "hint": "Del proprietario del token"
       },
       "CONFLUENCE_API_TOKEN_FILE": {
@@ -1610,7 +1610,7 @@
         "hint": "Mostrato una sola volta al salvataggio del client"
       },
       "ZENDESK_EMAIL": {
-        "label": "Email dell'amministratore",
+        "label": "Email dell’amministratore",
         "hint": "Del proprietario del token"
       },
       "ZENDESK_API_TOKEN_FILE": {
@@ -1711,7 +1711,7 @@
       },
       "KNOWBE4_BASE_URL": {
         "label": "Indirizzo API per i report",
-        "hint": "Per regione: https://us.api.knowbe4.com oppure l'indirizzo eu, ca, uk o de"
+        "hint": "Per regione: https://us.api.knowbe4.com oppure l’indirizzo eu, ca, uk o de"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Chiave API per i report",
@@ -1719,7 +1719,7 @@
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organizzazione",
-        "hint": "La parte dopo linear.app/ nell'indirizzo Linear"
+        "hint": "La parte dopo linear.app/ nell’indirizzo Linear"
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
@@ -2215,7 +2215,7 @@
     "whichTestsCount": "Quali test contano",
     "editConnection": "Modifica connessione",
     "githubEnterprise": "GitHub Enterprise",
-    "connectionSaved": "Salvato. {{name}} rilegge l'account.",
+    "connectionSaved": "Salvato. {{name}} rilegge l’account.",
     "saveConnection": "Salva connessione",
     "issue": "Problema",
     "neededToConnect": "Necessario per collegare",
@@ -2378,7 +2378,7 @@
       "loggingSetup": "Sostituire <region/>, <account/>, <parameter/> (omettere l’eventuale <code>/</code> iniziale dopo <code>parameter/</code>) e <log/> con i valori delle risorse, quindi configurare <code>cw_app_control_parameter</code> e <code>cw_app_control_event_window_hours</code> nella pagina Impostazioni del test.",
       "longestAllowedSessionLength1To12Hours": "Durata massima consentita per la sessione (da 1 a 12 ore).",
       "maximumSessionDuration": "Durata massima della sessione",
-      "mfaHelp": "La sua MFA non viene letta. Verificala in <okta/>, <entra/> o <google/>, oppure <evidence>carica un’evidenza</evidence>.",
+      "mfaHelp": "L’MFA di Identity Center non viene letta. Verificarla in <okta/>, <entra/> o <google/>, oppure <evidence>caricare un’evidenza</evidence>.",
       "missingPermissions_one": "Manca {{amount}} autorizzazione",
       "missingPermissions_many": "Mancano {{amount}} autorizzazioni",
       "missingPermissions_other": "Mancano {{amount}} autorizzazioni",
@@ -4469,7 +4469,7 @@
       "rosterAccounts": "Account nell’elenco",
       "scheduleDisabled": "Pianificazione disattivata.",
       "runStarted": "Esecuzione avviata. I risultati compariranno qui tra circa un minuto.",
-      "couldNotStartTheRunTryAgain": "Impossibile avviare l'esecuzione. Riprova.",
+      "couldNotStartTheRunTryAgain": "Impossibile avviare l’esecuzione. Riprova.",
       "scheduleSaved2": "Pianificazione salvata.",
       "scheduledCollection": "Raccolta pianificata",
       "scheduledCollectionIsNotSetUpOnThis": "Nessun token viene conservato: questo server non ha una raccolta pianificata",
@@ -5269,7 +5269,7 @@
       "theConnectionChangedDuringTheRunTryRunning": "La connessione è cambiata durante l’esecuzione. Riprovare.",
       "theMongoDBAtlasConnectionCouldNotBeVerified": "Impossibile verificare la connessione a MongoDB Atlas",
       "theMongoDBAtlasTestsCouldNotRun": "Impossibile eseguire i test di MongoDB Atlas.",
-      "theOAuth20ServiceAccountClientID": "Vuoto usa l'ID client del server, se presente",
+      "theOAuth20ServiceAccountClientID": "Vuoto usa l’ID client del server, se presente",
       "theServiceAccountSecretCouldNotBeOpened": "Impossibile aprire il segreto dell’account di servizio",
       "thisAtlasTierDidNotAllowVerification": "Questo livello di Atlas non ha consentito la verifica",
       "tryAgainWorkspaceSettingsListsServerSetupIssues": "Riprovare. Le impostazioni dell’area di lavoro elencano i problemi di configurazione del server.",
@@ -5769,7 +5769,7 @@
       "renderRefusedTheOrganizationAuditLogKey": "Render ha rifiutato la chiave del log di audit dell’organizzazione",
       "renderRefusedTheStoredAPIKey": "Render ha rifiutato la chiave API salvata",
       "renderRefusedTheWorkspaceAPIKeyFromThe": "Render ha rifiutato la chiave API dell’area di lavoro presente nel file della chiave sul server.",
-      "renderSAPIDoesNotReportBillingTiers": "Alcuni test dipendono dal piano, che l'API di Render non indica",
+      "renderSAPIDoesNotReportBillingTiers": "Alcuni test dipendono dal piano, che l’API di Render non indica",
       "renderStaticSitesSetAStrictTransportSecurity": "I siti statici di Render impostano l’intestazione di risposta Strict-Transport-Security (HSTS)",
       "renderTestsCouldNotRun": "Impossibile eseguire i test di Render.",
       "renderTestsRan": "Test di Render eseguiti",
@@ -6131,8 +6131,8 @@
     "signingSecret": "Segreto di firma",
     "secretHint": {
       "linear": "Il segreto di firma del webhook Linear, almeno 16 caratteri.",
-      "asana": "Salva un valore casuale di almeno 32 caratteri, registra il webhook, poi salva l'X-Hook-Secret restituito da Asana.",
-      "slack": "Il segreto di firma dell'app Slack."
+      "asana": "Salva un valore casuale di almeno 32 caratteri, registra il webhook, poi salva l’X-Hook-Secret restituito da Asana.",
+      "slack": "Il segreto di firma dell’app Slack."
     },
     "secretTooShort": "Inserisci almeno 16 caratteri.",
     "workflowStates": "Stati del flusso di lavoro",
@@ -6142,12 +6142,12 @@
     "statesMustDiffer": "Usa uno stato diverso per il lavoro completato.",
     "slackTeam": "Workspace Slack",
     "teamId": "ID del team",
-    "teamIdHint": "L'ID del workspace Slack in cui è installato il comando, ad esempio T0123ABCD.",
+    "teamIdHint": "L’ID del workspace Slack in cui è installato il comando, ad esempio T0123ABCD.",
     "addPerson": "Aggiungi persona",
     "member": "Membro",
     "chooseMember": "Scegli un membro.",
     "userId": "ID utente {{name}}",
-    "userIdHint": "L'ID permanente di questa persona presso il provider, non il nome o l'email.",
+    "userIdHint": "L’ID permanente di questa persona presso il provider, non il nome o l’email.",
     "userAlreadyMapped": "Questo ID utente è già associato.",
     "memberAlreadyMapped": "Già associato",
     "linkRecord": "Collega record",
@@ -6159,15 +6159,15 @@
       "action": "Azione correttiva · {{title}}"
     },
     "remoteId": "ID del record {{name}}",
-    "remoteIdHint": "L'ID della issue o dell'attività del provider: lettere, cifre e trattini.",
-    "enterRecordId": "Inserisci l'ID della issue o dell'attività di {{name}}.",
+    "remoteIdHint": "L’ID della issue o dell’attività del provider: lettere, cifre e trattini.",
+    "enterRecordId": "Inserisci l’ID della issue o dell’attività di {{name}}.",
     "remoteIdShape": "Usa solo lettere, cifre e trattini.",
     "remoteAlreadyLinked": "Questo record è già collegato.",
     "nothingToLink": "Non ci sono altre attività o azioni correttive aperte da collegare.",
     "setByTheServerFile": "Il file del server definisce la sincronizzazione attività",
-    "setByTheServerFileDetail": "Modificala nel file indicato da OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE oppure rimuovi quell'impostazione per gestirla qui.",
+    "setByTheServerFileDetail": "Modificala nel file indicato da OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE oppure rimuovi quell’impostazione per gestirla qui.",
     "aValueIsMissingOrAlreadyUsed": "Un valore manca, è troppo lungo o è già in uso.",
-    "settingChanged": "Un'altra persona ha cambiato {{field}} in {{value}}. La tua modifica non è stata salvata. Salva di nuovo per usare la tua.",
+    "settingChanged": "Un’altra persona ha cambiato {{field}} in {{value}}. La tua modifica non è stata salvata. Salva di nuovo per usare la tua.",
     "theChangeWasNotSaved": "La modifica non è stata salvata. Riprova.",
     "couldNotBeLoaded": "Impossibile caricare la sincronizzazione attività",
     "enterTheSecretsAgain": "Il segreto di cifratura del server è cambiato. Modifica la connessione e inserisci di nuovo i segreti di {{name}}.",
@@ -6199,7 +6199,7 @@
     "linkCount_other": "{{amount}} record",
     "linkCount_many": "{{amount}} record",
     "noLinks": "Nessun record collegato",
-    "noLinksHint": "Collega un'attività o un'azione correttiva a un record {{name}} per tenerli allineati.",
+    "noLinksHint": "Collega un’attività o un’azione correttiva a un record {{name}} per tenerli allineati.",
     "removeLink": "Rimuovi collegamento",
     "recordLinked": "Record collegato",
     "linkRemoved": "Collegamento rimosso",
@@ -6254,14 +6254,14 @@
       "issue": "{{name}} ha rifiutato il ticket. Il progetto potrebbe richiedere campi che Open Compliance non compila.",
       "unavailable": "Impossibile raggiungere {{name}}. Nessun ticket è stato aperto. Riprova.",
       "alreadyOpen": "Questo test ha già un ticket aperto.",
-      "notFailing": "Questo test non risulta più non superato. Ricarica la pagina per vedere l'ultimo risultato.",
+      "notFailing": "Questo test non risulta più non superato. Ricarica la pagina per vedere l’ultimo risultato.",
       "notConnected": "La connessione per i ticket è stata modificata o rimossa. Chiudi questo modulo e riaprilo.",
       "account": "Un valore manca o non è valido. Controlla sito, email e chiave.",
       "text": "Il titolo o la descrizione non è valido. Controlla entrambi e riprova.",
       "unknown": "{{name}} non ha risposto, quindi il ticket potrebbe già esistere. Controlla in {{name}} prima di riprovare.",
       "notSaved": "La richiesta non è andata a buon fine. Riprova.",
-      "mayExist": "L'ultimo ticket potrebbe essere ancora aperto. Controllalo, poi conferma che ne vuoi un altro.",
-      "site": "A questo indirizzo non c'è alcun sito Jira. Controlla il sito e riprova."
+      "mayExist": "L’ultimo ticket potrebbe essere ancora aperto. Controllalo, poi conferma che ne vuoi un altro.",
+      "site": "A questo indirizzo non c’è alcun sito Jira. Controlla il sito e riprova."
     },
     "connect": "Collega uno strumento",
     "editConnection": "Modifica la connessione dei ticket",
@@ -6279,12 +6279,12 @@
     "actions": "Azioni della connessione dei ticket",
     "tracker": "Strumento",
     "site": "Sito Jira",
-    "siteHint": "L'indirizzo del tuo sito Jira Cloud, ad esempio example.atlassian.net.",
+    "siteHint": "L’indirizzo del tuo sito Jira Cloud, ad esempio example.atlassian.net.",
     "workspace": "Spazio di lavoro Linear",
     "project": "Progetto",
     "team": "Team",
     "issueType": "Tipo di ticket",
-    "email": "Email dell'account Atlassian",
+    "email": "Email dell’account Atlassian",
     "emailHint": "L’account del token API. Usane uno che raggiunga solo questo progetto.",
     "openTickets": "Ticket aperti",
     "couldNotBeLoaded": "Impossibile caricare la connessione dei ticket",
@@ -6299,7 +6299,7 @@
       "jira": "Token API di Jira"
     },
     "tokenHint": {
-      "linear": "Dai alla chiave solo la lettura e la creazione di issue e limitala all'unico team che riceve i ticket.",
+      "linear": "Dai alla chiave solo la lettura e la creazione di issue e limitala all’unico team che riceve i ticket.",
       "jira": "Crea un token con i soli ambiti read:jira-work e write:jira-work."
     },
     "names": "Includi nomi e dettagli che possono identificare persone",
@@ -6308,10 +6308,10 @@
     "statusLastRead": "Ultima lettura dello stato",
     "another": "Apri comunque un altro ticket",
     "anotherHint": "{{key}} potrebbe essere ancora aperto in {{name}}. Controllalo prima lì.",
-    "anotherHintNoLink": "L'ultimo tentativo potrebbe aver creato un ticket in {{name}}. Controlla prima lì.",
+    "anotherHintNoLink": "L’ultimo tentativo potrebbe aver creato un ticket in {{name}}. Controlla prima lì.",
     "anotherRequired": "Conferma che vuoi un altro ticket.",
     "keyRefused": "{{name}} ha rifiutato la chiave salvata",
-    "keyRefusedHint": "Potrebbe essere scaduta o aver perso l'accesso a {{place}}. Finché non modifichi la connessione e inserisci una nuova chiave, non si possono aprire ticket e nessuno stato viene letto.",
+    "keyRefusedHint": "Potrebbe essere scaduta o aver perso l’accesso a {{place}}. Finché non modifichi la connessione e inserisci una nuova chiave, non si possono aprire ticket e nessuno stato viene letto.",
     "moved": "I ticket aperti restano in {{place}} e il loro stato non viene più letto qui.",
     "findProject": "Nome o chiave del progetto",
     "findProjectHint": "L’elenco sotto non contiene tutti i progetti.",
