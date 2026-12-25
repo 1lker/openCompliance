@@ -202,14 +202,24 @@ export function RecordPicker({
   noMatchText: string;
 }) {
   const [draft, setDraft] = useState(search);
-  const onSearchRef = useRef(onSearch);
-  onSearchRef.current = onSearch;
+  const lastSent = useRef(search);
+  const send = (text: string) => {
+    lastSent.current = text;
+    onSearch(text);
+  };
+  const sendRef = useRef(send);
+  sendRef.current = send;
   const isNarrow = useMediaQuery(NARROW_QUERY);
-  useEffect(() => setDraft(search), [search]);
+  // The host's answer to what was typed here is not written back: it is trimmed, and more may have been typed since.
+  useEffect(() => {
+    if (search === lastSent.current) return;
+    lastSent.current = search;
+    setDraft(search);
+  }, [search]);
   useEffect(() => {
     const trimmed = draft.trim();
     if (trimmed === search) return;
-    const timer = window.setTimeout(() => onSearchRef.current(trimmed), SEARCH_DEBOUNCE_MS);
+    const timer = window.setTimeout(() => sendRef.current(trimmed), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [draft, search]);
   const noun = label.toLowerCase();
@@ -320,9 +330,9 @@ export function RecordPicker({
       isDisabled={isDisabled}
       onChange={(text) => {
         setDraft(text);
-        if (text === "") onSearch("");
+        if (text === "") send("");
       }}
-      onEnter={() => onSearch(draft.trim())}
+      onEnter={() => send(draft.trim())}
       onKeyDown={(event) => {
         // The picker sits inside its host's form: Enter searches and never submits that form.
         if (event.key === "Enter") event.preventDefault();

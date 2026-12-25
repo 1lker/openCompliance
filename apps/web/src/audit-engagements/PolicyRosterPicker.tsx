@@ -180,6 +180,7 @@ export default function PolicyRosterPicker({
   const [rosterError, setRosterError] = useState("");
   const [rosterRetry, setRosterRetry] = useState(0);
 
+  const rosterFields = useRef<HTMLDivElement | null>(null);
   const policiesRequest = useRef<AbortController | null>(null);
   const timelineRequest = useRef<AbortController | null>(null);
   const rosterRequest = useRef<AbortController | null>(null);
@@ -634,8 +635,10 @@ export default function PolicyRosterPicker({
                           <Button
                             label={activeForRoster && hasRoster ? auditT("rosterSelected") : auditT("chooseForRoster")}
                             variant="ghost"
-                            isDisabled={disabled || activeForRoster}
+                            isDisabled={disabled || (activeForRoster && hasRoster)}
                             onClick={() => {
+                              rosterFields.current?.querySelector("input")?.focus();
+                              if (activeForRoster) return;
                               setRosterRevision(version.revision);
                               setRosterAsOf(defaultRosterDate({
                                 asOfDate,
@@ -653,7 +656,7 @@ export default function PolicyRosterPicker({
                 </DividerRows>
 
                 {activeRosterVersion && (
-                  <ContentStack>
+                  <ContentStack containerRef={rosterFields}>
                     <DateField
                       label={auditT("acknowledgementRosterAsOfDateVersionRevision", { revision: inlineCount(activeRosterVersion.revision) })}
                       labelTooltip={auditT("utcShowsWhoHadAcknowledgedThisVersionByThe")}
