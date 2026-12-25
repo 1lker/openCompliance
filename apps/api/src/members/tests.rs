@@ -866,17 +866,11 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
         assert!(changed["accessCode"].is_null());
         assert!(changed["member"]["codeExpiresAt"].is_null());
     }
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while outbox.0.lock().unwrap().len() < 2 {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("both addresses were told");
-    let told = outbox.0.lock().unwrap().clone();
-    let to: Vec<_> = told.iter().map(|(to, _)| to.as_str()).collect();
-    assert_eq!(to, ["ana@example.test", new_email.as_str()]);
-    for (_, body) in &told {
+    assert_eq!(
+        outbox.receivers(2).await,
+        ["ana@example.test", new_email.as_str()]
+    );
+    for (_, body) in outbox.0.lock().unwrap().iter() {
         assert!(
             body.contains("E-Mail-Adresse Ihres Kontos") && !body.contains("@example.test"),
             "{body}"
@@ -2102,7 +2096,22 @@ fn base64url(bytes: &[u8]) -> String {
 
 /// The emails a server under test handed to its mail server: who to, and what they said.
 #[derive(Default)]
-struct Outbox(std::sync::Mutex<Vec<(String, String)>>);
+pub(crate) struct Outbox(std::sync::Mutex<Vec<(String, String)>>);
+
+impl Outbox {
+    /// Who was written to, once `count` emails went out.
+    pub(crate) async fn receivers(&self, count: usize) -> Vec<String> {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while self.0.lock().unwrap().len() < count {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the emails went out");
+        let sent = self.0.lock().unwrap();
+        sent.iter().map(|(to, _)| to.clone()).collect()
+    }
+}
 
 impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
@@ -2354,6 +2363,7 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
     for guessable in [
         "PasswordPassword",
         "Qwerty123456!",
+        "Password000000000000",
         "abc!abc!abc!abc!",
         own_email.as_str(),
     ] {
@@ -3367,12 +3377,66 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "sign_in_again_required"})
         )
     );
+    // So is a password beside the passkey.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &old,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
+    // And so is removing the passkey, or the password would then count as the member's first.
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/account/passkeys/remove",
+            &old,
+            Some(json!({"id": passkey_id})),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
     // The device's answer is held to the same rule as the request for it: started in time and
-    // answered too late adds nothing.
+    // answered too late adds nothing. So is the code that confirms a password.
     let lapsing = sign_in(&pool, &app, &workspace, "pat", Role::Operator).await;
     let (status, started) = start_passkey(lapsing.clone()).await;
     assert_eq!(status, StatusCode::OK, "{started}");
+    let (status, setup) = call(
+        &app,
+        "POST",
+        "/api/account/password",
+        &lapsing,
+        Some(json!({"password": password})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
     age_sessions().await.unwrap();
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/account/password/confirm",
+            &lapsing,
+            Some(json!({"code": current_totp_code(setup["secret"].as_str().unwrap(), now())})),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "sign_in_again_required"})
+        )
+    );
     let late = Device::new().create(&started["publicKey"]);
     let (status, body) = add_passkey(lapsing, late).await;
     assert_eq!(

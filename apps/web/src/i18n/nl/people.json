@@ -1144,14 +1144,14 @@
       "late": "Te laat verwijderd",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "offboarding_checklist": {
       "on_time": "Op tijd",
       "late": "Na de termijn",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "new_hire": {
       "in_progress": "Bezig",

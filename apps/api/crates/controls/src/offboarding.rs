@@ -2680,7 +2680,7 @@ fn state_label(state: OffboardingState, checklist: bool) -> &'static str {
         OffboardingState::Late => "Removed late",
         OffboardingState::Open => "Open",
         OffboardingState::Overdue => "Overdue",
-        OffboardingState::NothingToCheck => "Nothing to check",
+        OffboardingState::NothingToCheck => "Nothing tracked",
     }
 }
 

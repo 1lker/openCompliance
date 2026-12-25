@@ -67,7 +67,7 @@ const AGENTCORE_NOT_AVAILABLE_IN_REGION: &str =
 
 /// Reads all pages of a regional AWS service that may not be deployed in every Region.
 /// Returns `NotAvailableInRegion` only on the first page; a later page reporting it fails closed.
-async fn all_regional_service_pages<T, F, Fut>(
+pub(crate) async fn all_regional_service_pages<T, F, Fut>(
     mut call: F,
 ) -> Result<RegionalService<Vec<T>>, CallError>
 where
@@ -164,7 +164,7 @@ fn sg_suffix(groups: &[String]) -> String {
     }
 }
 
-fn findings_verdict(
+pub(super) fn findings_verdict(
     failures: Vec<Failure>,
     unproven: Vec<String>,
     gaps: Vec<Gap>,

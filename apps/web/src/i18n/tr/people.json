@@ -1144,14 +1144,14 @@
       "late": "Geç kaldırıldı",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "offboarding_checklist": {
       "on_time": "Zamanında",
       "late": "Geç",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "new_hire": {
       "in_progress": "Sürüyor",

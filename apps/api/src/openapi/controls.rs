@@ -251,6 +251,8 @@ define_openapi! {
         framework_packs::gaps::for_control,
         framework_packs::control_tests::read,
         framework_packs::crosswalks::read,
+        framework_packs::suggestions::list,
+        framework_packs::suggestions::decide,
         check_drafts::read,
         check_drafts::generate,
         check_drafts::decide,

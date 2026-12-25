@@ -32,6 +32,7 @@ use crate::{
     route_guard::{ADMINISTER, APPROVE},
 };
 
+pub mod audited;
 pub mod ending;
 
 /// Longest name of a team, system or device that is exempt, in Unicode characters.
@@ -203,8 +204,8 @@ pub struct PolicyExceptionDecision {
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyExceptionEnd {
-    ended_at: DateTime<Utc>,
-    ended_by: PersonRef,
+    pub ended_at: DateTime<Utc>,
+    pub ended_by: PersonRef,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]

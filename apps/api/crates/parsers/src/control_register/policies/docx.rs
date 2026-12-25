@@ -24,12 +24,12 @@ use quick_xml::{
     events::{BytesRef, BytesStart, Event},
 };
 
-use super::super::pictures::{self, PICTURES_BYTES_MAX, PICTURES_MAX, Pictures, Shown};
+use super::pictures::{self, PICTURES_BYTES_MAX, PICTURES_MAX, Pictures, Shown};
 use super::{CONTENT_MAX, allowed_content_char};
 use crate::limits;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum DocxError {
+pub enum DocxError {
     /// Not a Word document this reader can read.
     Invalid,
     /// A part unpacks to more than its bound, or the text is longer than a
@@ -1362,16 +1362,16 @@ impl Converter<'_, '_> {
 
 /// What the import takes from a document.
 #[derive(Default)]
-pub(super) struct Taken {
+pub struct Taken {
     /// Its text as Markdown.
-    pub(super) markdown: String,
+    pub markdown: String,
     /// The pictures the text names.
-    pub(super) pictures: Pictures,
+    pub pictures: Pictures,
     /// How many of its pictures are not among them.
-    pub(super) pictures_left_out: usize,
+    pub pictures_left_out: usize,
 }
 
-pub(super) fn read(bytes: &[u8]) -> Result<Taken, DocxError> {
+pub fn read(bytes: &[u8]) -> Result<Taken, DocxError> {
     let mut package = Package::open(bytes)?;
     let main = match package.part("_rels/.rels")? {
         Some(xml) => relationships(&xml)?

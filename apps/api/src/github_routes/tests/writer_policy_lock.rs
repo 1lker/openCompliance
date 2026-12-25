@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 313] {
+fn writers() -> [Writer; 317] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -319,6 +319,27 @@ fn writers() -> [Writer; 313] {
             event: None,
         },
         Writer {
+            name: "replace vendor ICT contracts",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-contracts",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT provider",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-provider",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's entity",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/entity",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"requestId":"dora-lock","expectedRevision":0,"entity":{}}),
+            event: None,
+        },
+        Writer {
             name: "save SAML settings",
             method: Method::PUT,
             path: "/api/workspace/saml",
@@ -459,6 +480,19 @@ fn writers() -> [Writer; 313] {
                 })
             },
             event: Some("framework_draft_saved"),
+        },
+        Writer {
+            name: "decide suggested controls",
+            method: Method::POST,
+            path: "/api/framework-packs/shipped/iso-iec-27001/2022/control-suggestions",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "decide-suggestion",
+                    "accept": true,
+                    "suggestions": [{"requirementIdentifier": "A.5.18", "controlId": "1"}]
+                })
+            },
+            event: Some("framework_requirement_mapped"),
         },
         Writer {
             name: "drafting settings",

@@ -9,7 +9,10 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use open_compliance_core::api_tokens::{self, ApiToken, Settings};
+use open_compliance_core::{
+    api_tokens::{self, ApiToken, Settings},
+    outbound_mail::Mailer,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -147,6 +150,19 @@ async fn serve(
     kind: Kind,
     action: Action,
 ) -> Result<Response, AppError> {
+    serve_and_tell(state, None, headers, path, query, kind, action).await
+}
+
+/// [`serve`] for a request that can give an administrator another address: `mailer` tells them.
+async fn serve_and_tell(
+    state: AppState,
+    mailer: Option<Extension<Mailer>>,
+    headers: HeaderMap,
+    path: Params,
+    query: Result<Query<Page>, QueryRejection>,
+    kind: Kind,
+    action: Action,
+) -> Result<Response, AppError> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     if token.workspace_id != path.workspace {
         return Err(missing().into());
@@ -169,7 +185,7 @@ async fn serve(
         .execute(&mut *tx)
         .await
         .map_err(Failure::from)?;
-    let (id, action) = directory::write(
+    let (id, action, told) = directory::write(
         &mut tx,
         &token,
         state.access.oidc.is_none(),
@@ -199,6 +215,10 @@ async fn serve(
         }
     };
     tx.commit().await.map_err(Failure::from)?;
+    // The change is saved whether or not the mail server takes the emails, and does not wait.
+    if let Some((Extension(mailer), mail)) = mailer.zip(told) {
+        tokio::spawn(async move { mail.send(&mailer).await });
+    }
     Ok(result)
 }
 

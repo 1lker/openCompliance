@@ -7,6 +7,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
+  population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
+  which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
+  that was not read to its end is refused, never shortened. No new permission is needed. An Entra ID list is offered
+  after the first complete run that follows the update, also in a tenant without a licence for Privileged Identity
+  Management, where no role can be activated on demand. Migration `0695_administrator_populations`
+  ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
@@ -19,6 +27,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0687_policy_exceptions`.
+- The auditor sees a policy's approved exceptions that were in force during the audit's period, in the audit and in its
+  package. An audit that shares redacted copies only leaves out who is exempt and why.
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
   tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
@@ -32,6 +42,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
   `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
 - The summary of an audit package names each risk's treatment. The column was always empty.
+- The plan of a new audit engagement ends its follow-ups on the last day of the audit team's access. They used to start
+  after it, when the auditor could no longer resolve them. Access that ends before the audited period does leaves no such
+  day, so set those dates by hand. A plan whose dates were saved keeps them.
+- **Leavers** says **Nothing tracked** where no system or item applies to somebody, in place of **Nothing to check**, and
+  the side panel names the accounts still to check, as the person's own page does.
+- Suggested evidence that a control does not have reads **Not added** instead of **Missing**, since the control does not
+  require it. **Select all active people** leaves out external auditors and testers. Inviting somebody as an
+  administrator alone says that they cannot open controls, policies or audits.
 - In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
@@ -90,7 +108,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
-  So do the AI notes on new evidence.
+  Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
+  workspaces at the same time too.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
@@ -100,10 +119,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
   own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
   a repository.
+- When the directory (SCIM) gives an administrator another email address, the old and the new address both get an email
+  about it. Adding a password to an account that already signs in with a passkey, or removing a passkey, asks to sign
+  in again first when the last sign-in is more than ten minutes old ([Sign-in and access](docs/sign-in-and-access.md)).
 - While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
   the approved exception that is still in force.
 - An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
   after it was refused. The page of the check showed only the renewal.
+- Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
+  before ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -162,19 +186,35 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
+- **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
+  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Vendors > DORA register**, where DORA is one of your active frameworks: the facts about ICT contracts that Article 28(3)
+  asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
+  still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
+  package. Migration `0696_dora_register`
+  ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 - **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
   before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
-  remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
-  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
-  for security log groups names prefixes that match no log group in an account; its result stays the same.
+  remove it on the test's Settings page. The states and statuses that mean "approved" are looked up too, so a ticket that
+  fails because of a misspelled one says which. A ticket that fails still fails the test, without a complete list. Names
+  now match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings
+  spell them. GitHub's test for security issues does the same for its label. The AWS test for security log groups names
+  prefixes that match no log group in an account; its result stays the same.
 - A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
   or signs at its end, one short piece typed over and over, or little more than the member's own email, the
   workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
   Passwords members already have keep working.
+- Five new AWS tests: KMS keys rotate automatically, every VPC in use has a working flow log, certificates in use are not
+  about to expire (30 days unless you change it), and CloudFront distributions require HTTPS and have a web application
+  firewall. They run with the next run of a connected AWS account and may fail there. The AWS managed `SecurityAudit`
+  policy already covers what they read; a narrower role needs `kms:GetKeyRotationStatus`, `ec2:DescribeVpcs`,
+  `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
+  **Assets**, where one that needs no firewall can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
 
 ## 0.4.0 (2026-12-25)
 
@@ -319,7 +359,7 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - **People > Accounts** answers who had which role in a past month. Choose the month instead of **Now**; an account's side
   panel has its **History**. It starts with the last read before this update, names the times a system was not read, and is
-  kept for three years. Migration `0911_system_account_history` ([People](docs/people.md#who-had-access-in-a-past-month)).
+  kept for three years. Migration `0697_system_account_history` ([People](docs/people.md#who-had-access-in-a-past-month)).
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
   already could: the list as it is filtered, every page of it, and only what the person can see. The files open as columns
   in Excel in Turkish and German too, and all but the incidents can be imported into another workspace

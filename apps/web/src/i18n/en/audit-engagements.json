@@ -511,6 +511,11 @@
   "administratorAccounts": "Administrator accounts",
   "acknowledgementRosterOfLabel": "Acknowledgement roster of {{label}}",
   "administratorAccountsInLabel": "Administrator accounts in {{label}}",
+  "administratorsReadInFull": "Read in full on {{date}}",
+  "administratorsNotReadInFull": "Not read in full. The connection shows what is missing.",
+  "administratorsNeedRun": "No full read since the period started. Run the connection again.",
+  "openDirectoryConnection": "Open {{name}}",
+  "noCompleteListOfAdministrators": "No full list of administrators. Check the connection, then run it again.",
   "requestNumber": "Request R-{{number}}",
   "collectionFailed": "Collection failed",
   "notCollected": "Not collected",
@@ -1721,5 +1726,19 @@
   "chooseWhoLeadsTheAuditTeam": "Choose who leads the audit team.",
   "theEarlierLeadIsNotTakenOver": "The earlier lead reviewer is not taken over. Choose who leads the audit team.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "The new audit team reads their texts as they stand. Leave out what it should not see.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "A reviewer, a selected record or a request of the earlier audit is no longer available. Choose the earlier audit again."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "A reviewer, a selected record or a request of the earlier audit is no longer available. Choose the earlier audit again.",
+  "policyExceptions": {
+    "title": "Exceptions",
+    "none": "No exception to this policy was in force during the audit window.",
+    "person": "A person",
+    "thing": "A team, system or device",
+    "withheld": "The name and the reasons are withheld, because this engagement shares redacted copies only.",
+    "until": "Until <date/>",
+    "policyRetired": "Policy retired",
+    "ended": "Ended early",
+    "proposed": "Proposed",
+    "approved": "Approved",
+    "count_one": "{{value}} exception",
+    "count_other": "{{value}} exceptions"
+  }
 }

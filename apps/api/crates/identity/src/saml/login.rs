@@ -248,6 +248,21 @@ fn verify(xml: &str, expect: &sp::Expect<'_>) -> Result<sp::Assertion, AppError>
     Ok(result)
 }
 
+/// The two readers of untrusted XML, for the fuzz harness (`scripts/security-scan/fuzz`). cargo-fuzz
+/// sets `fuzzing`; no other build has this module.
+#[cfg(fuzzing)]
+pub mod fuzzing {
+    use nornir_auth_saml::sp;
+
+    pub fn verify(xml: &str, expect: &sp::Expect<'_>) -> Option<sp::Assertion> {
+        super::verify(xml, expect).ok()
+    }
+
+    pub fn metadata(xml: &str) {
+        let _ = super::super::parse(xml);
+    }
+}
+
 fn attribute<'a>(assertion: &'a sp::Assertion, key: &str) -> Result<&'a str, AppError> {
     match assertion.attributes.get(key).map(Vec::as_slice) {
         Some([value]) if !value.trim().is_empty() && !value.chars().any(char::is_control) => {
