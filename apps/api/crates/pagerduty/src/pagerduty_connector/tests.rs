@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use chrono::Utc;
+use serde_json::json;
 use url::Url;
 
 use super::{
@@ -13,21 +14,23 @@ use super::{
     },
     observe,
     rules::{
-        Outcome, RuleSettings, audit_trail_result, incident_timings_result,
-        post_incident_reviews_result, service_coverage_result,
+        MAJOR_INCIDENT_PRIORITIES, Outcome, POST_INCIDENT_REVIEWS_PARAMETERS, RuleSettings,
+        audit_trail_result, incident_timings_result, post_incident_reviews_result,
+        service_coverage_result,
     },
     run_complete,
     test_support::{
         ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN,
         AUDIT_RECORDS_FIRST_PAGE, CLIENT_ID, CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE,
-        ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, Page, REVIEWS_ACCESS_TOKEN, REVIEWS_FIRST_PAGE,
-        SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE, api_key_file, classic_page,
-        client_secret_file, secret_file_with, service_json,
+        ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, PRIORITIES_FIRST_PAGE, Page, REVIEWS_ACCESS_TOKEN,
+        REVIEWS_FIRST_PAGE, SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE,
+        api_key_file, classic_page, client_secret_file, secret_file_with, service_json,
     },
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{CoverageReason, health::HealthState, portable},
+    test_settings::Value as SettingValue,
 };
 
 fn policy(public_demo: bool) -> AccessPolicy {
@@ -328,6 +331,84 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     assert_eq!(assessed.incident_timings.outcome, Outcome::Failed);
     assert_eq!(assessed.post_incident_reviews.outcome, Outcome::Failed);
 
+    // A priority PagerDuty does not have marks no incident as major, so nothing is judged. One it
+    // has and nobody used is a real zero.
+    let named = |names: &[&str]| {
+        let mut settings = settings.clone();
+        settings.post_incident_reviews = settings.post_incident_reviews.with_for(
+            POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+            MAJOR_INCIDENT_PRIORITIES.key,
+            SettingValue::Names {
+                names: names.iter().map(|&name| name.to_owned()).collect(),
+            },
+        );
+        settings
+    };
+    fake.set(
+        PRIORITIES_FIRST_PAGE,
+        vec![Page::ok(
+            json!({"priorities": [{"name": "SEV1"}], "more": false, "total": 1}),
+        )],
+    );
+    for (name, outcome) in [
+        ("SEV-1", Outcome::InsufficientEvidence),
+        ("sev1", Outcome::Passed),
+    ] {
+        let run = observe(&key_config, &named(&[name]), deadline_in(10)).await;
+        let reviews = &run.receipt.assessments.post_incident_reviews;
+        assert_eq!((reviews.major_incidents, reviews.outcome), (0, outcome));
+        assert_eq!(run.health.state, HealthState::Verified);
+    }
+    fake.set(
+        PRIORITIES_FIRST_PAGE,
+        vec![Page::pd_error(StatusCode::FORBIDDEN, 2010, "Access denied")],
+    );
+    let run = observe(&key_config, &named(&["sev1"]), deadline_in(10)).await;
+    let reviews = &run.receipt.assessments.post_incident_reviews;
+    assert_eq!(reviews.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        reviews.coverage_reasons,
+        [CoverageReason::MissingPermission]
+    );
+    // Neither does a judged incident of another configured priority answer for such a name: a pass
+    // is undecided, and a failure stands without a full list of what fails.
+    let mut inputs = collected_key.receipt.inputs.clone();
+    for incident in &mut inputs.incidents {
+        incident.priority_name = Some("P1".to_owned());
+    }
+    let two = named(&["P1", "SEV-1"]);
+    let mut unreadable = inputs.clone();
+    unreadable.priorities_error = Some(super::SourceError::ScopeDenied);
+    inputs.priority_names = Some(vec!["P1".to_owned()]);
+    for (mut inputs, reason) in [
+        (unreadable, CoverageReason::MissingPermission),
+        (inputs, CoverageReason::NotStated),
+    ] {
+        for outcome in [Outcome::InsufficientEvidence, Outcome::Failed] {
+            let reviews = super::rules::assess_all(&inputs, &two).post_incident_reviews;
+            assert_eq!(reviews.outcome, outcome);
+            assert_eq!(reviews.coverage_reasons, [reason]);
+            let result = post_incident_reviews_result(
+                "northwind",
+                &key_config.target_id(),
+                &key_config.target_name(),
+                &inputs,
+                &reviews,
+                &two.post_incident_reviews,
+                collected_key.started_at,
+            );
+            assert!(result.failing_resources().is_empty());
+            assert!(
+                result
+                    .observations()
+                    .iter()
+                    .any(|fact| fact.detail.contains("sev-1"))
+            );
+            inputs.incident_reviews.clear();
+            inputs.action_items.clear();
+        }
+    }
+
     let mut inputs = collected_key.receipt.inputs.clone();
     inputs.services[0].escalation_policy_id = None;
     inputs.services[1].escalation_policy_id = None;
@@ -429,6 +510,20 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         chain.incidents.push(source);
         assert_eq!(outcomes(&chain), [Outcome::InsufficientEvidence; 3]);
     }
+    // Unread log entries of one incident leave the failure of another one standing.
+    let mut logs = collected_key.receipt.inputs.clone();
+    let mut unread = logs.incidents[0].clone();
+    unread.id = "PINC1-UNREAD".to_owned();
+    unread.acknowledgements.clear();
+    unread.log_acknowledged_at = None;
+    logs.incidents.push(unread);
+    logs.incident_logs_error = Some(super::rules::SourceError::Unavailable);
+    assert_eq!(outcomes(&logs)[1], Outcome::InsufficientEvidence);
+    logs.incident_logs_unread.insert("PINC1-UNREAD".to_owned());
+    assert_eq!(outcomes(&logs)[1], Outcome::InsufficientEvidence);
+    logs.incidents[0].acknowledgements.clear();
+    logs.incidents[0].log_acknowledged_at = None;
+    assert_eq!(outcomes(&logs)[1], Outcome::Failed);
     // What an unread policy, responder, incident or review may settle is no failure.
     undecided.escalation_policies.clear();
     undecided.escalation_policies_error = gap;

@@ -38,7 +38,6 @@ export const posthogScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.posthogRefused"); },
   },
-  get consequence() { return translate("connections.posthogRequired"); },
   runResult: (run, ruleId) => {
     const assessment = run.assessments.find((item) => item.ruleId === ruleId);
     return assessment ? { ...assessment, missingParameters: [], summary: null } : null;

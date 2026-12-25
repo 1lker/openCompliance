@@ -16,7 +16,6 @@
   "answered": "Já respondida",
   "source": "Fonte",
   "references": "Referências do site",
-  "domainHelp": "Também buscamos informações de segurança no site para sugerir respostas ao questionário.",
   "kinds": {
     "security": "Visão geral da segurança",
     "dpa": "Acordo de tratamento de dados",
@@ -29,8 +28,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "Avisos públicos de vazamento de dados",
-  "breachesNone": "Nenhum vazamento listado para este domínio.",
-  "breachesUnread": "O catálogo de vazamentos de dados não foi consultado.",
   "breachesUnreadable_one": "Não foi possível ler {{number}} vazamento listado.",
   "breachesUnreadable_other": "Não foi possível ler {{number}} vazamentos listados.",
   "breachesUnreadable_many": "Não foi possível ler {{number}} vazamentos listados.",

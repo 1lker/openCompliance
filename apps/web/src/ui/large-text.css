@@ -112,6 +112,11 @@
     font-size: var(--font-size-sm);
   }
 
+  /* A name on two lines fills the pill, so it cannot borrow from the padding as a short one does. */
+  .oc-area-nav-link[aria-current="page"] .oc-area-nav-label > span {
+    margin-inline: 0;
+    text-align: center;
+  }
 
   /* Two sort buttons share the line: only their words need room. */
   .oc-register-sort {
@@ -279,9 +284,12 @@
     overflow-wrap: normal;
   }
 
-  .oc-lead-facts > div {
-    flex-wrap: wrap;
-    column-gap: var(--spacing-2);
+  .oc-fact-pills .oc-fact-pills-rest,
+  .oc-fact-pills .oc-fact-pills-rest > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-fact-pills .oc-fact-pills-rest > div {
     row-gap: 0;
   }
 

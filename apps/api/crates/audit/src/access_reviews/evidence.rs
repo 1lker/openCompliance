@@ -34,7 +34,7 @@ use crate::{
 };
 use open_compliance_core::{
     attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
+    csv_export::{CRLF, CsvSeparator, write_row},
 };
 
 /// The file every signed-off review is stored as.
@@ -282,6 +282,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "account_list_source",
             "account_list_source_note",
         ],
+        CsvSeparator::Comma,
         CRLF,
     )
     .map_err(|_| unavailable())?;
@@ -350,6 +351,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                 source_word(review.source).to_owned(),
                 text(review.source_note.as_deref()),
             ],
+            CsvSeparator::Comma,
             CRLF,
         )
         .map_err(|_| unavailable())?;

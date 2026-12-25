@@ -2,7 +2,6 @@ import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
-import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -55,7 +54,6 @@ import {
   type MongodbAtlasConnectRequest,
 } from "./transport";
 
-const scheduleSubtitleText = () => connectorText("providers.common.scheduledRunsReadTheOrganizationAtThisInterval");
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
@@ -288,7 +286,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     return (
       <ConnectorScreen
         provider="mongodb_atlas"
-        setup={{ access, consequence: t("providers.mongodbAtlas.mongodbAtlasTestsCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -437,7 +435,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -447,7 +444,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.common.disconnect2", { v0: details?.orgName || "MongoDB Atlas" })}
-          description={t("providers.mongodbAtlas.theStoredServiceAccountConnectionIsDeletedAnd")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnecting}
@@ -479,7 +476,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationUsingARead")}
           >
             {disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas")}
           </EmptyState>
@@ -488,7 +484,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.mongodbAtlas.openComplianceAuthenticatesThroughAStrictlyReadOnly")}
         actions={active ? (
           <Button
             label={t("providers.common.verifyConnection")}

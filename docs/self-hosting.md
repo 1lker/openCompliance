@@ -76,7 +76,7 @@ Origin, sign-in, and optional connector settings use the same local validators a
 docker compose run --rm --no-deps app check-deployment --live
 ```
 
-`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, database clock skew, a database role with more rights than the app needs, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`; a `warning` does not fail it.
+`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, the [nightly backup](workspace-recovery.md#back-up-every-night) if you turned it on, database clock skew, a database role with more rights than the app needs, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`, which includes a nightly backup that is overdue; a `warning`, such as a single failed try of the backup, does not fail it.
 
 The probes call the real identity provider, GitHub, Google and the public origin, so run them from the host that will serve users. Signed-in operators see the same results in the browser under **Setup check**.
 
@@ -339,9 +339,13 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **Help → About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
+
+### What's new
+
+**Help** in the account menu names the newest features and opens the changelog of the version that is running. The server serves both itself, so they also show without internet access. Outside auditors, testers and participants do not see them. **Documentation** opens the guides on secoa.ai.
 
 ### Vendors' public signals
 
@@ -359,7 +363,7 @@ The server does not start with any other value. `OPEN_COMPLIANCE_VENDOR_BREACH_N
 
 ### Send feedback
 
-**Send feedback** in the account menu opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
+**Send feedback**, under **Help** in the account menu, opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
 
 `OPEN_COMPLIANCE_FEEDBACK` changes where it leads:
 

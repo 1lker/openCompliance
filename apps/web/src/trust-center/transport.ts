@@ -66,6 +66,7 @@ function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
     && (value.purpose === null || typeof value.purpose === "string")
     && typeof value.status === "string" && REQUEST_STATUSES.has(value.status)
     && isTimestamp(value.requestedAt)
+    && isNullableTimestamp(value.emailConfirmedAt)
     && isNullableTimestamp(value.decidedAt)
     && (value.decidedBy === null || isPerson(value.decidedBy))
     && isNullableTimestamp(value.expiresAt)
@@ -120,6 +121,7 @@ function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSetting
     links: Array.isArray(settings.links) ? settings.links : [],
     autoApproveDomains: Array.isArray(settings.autoApproveDomains) ? settings.autoApproveDomains : [],
     ndaExempt: Array.isArray(settings.ndaExempt) ? settings.ndaExempt : [],
+    blockedSenders: Array.isArray(settings.blockedSenders) ? settings.blockedSenders : [],
     brandAccent: settings.brandAccent ?? null,
     design: settings.design ?? "classic",
     faviconUrl: typeof settings.faviconUrl === "string" ? settings.faviconUrl : null,
@@ -297,6 +299,7 @@ export async function updateTrustCenterSettings(
     ...(input.autoApproveDomains !== undefined ? { autoApproveDomains: input.autoApproveDomains } : {}),
     ...(input.frameworks !== undefined ? { frameworks: input.frameworks } : {}),
     ...(input.ndaExempt !== undefined ? { ndaExempt: input.ndaExempt } : {}),
+    ...(input.blockedSenders !== undefined ? { blockedSenders: input.blockedSenders } : {}),
     ...(input.brandAccent !== undefined ? { brandAccent: input.brandAccent } : {}),
     ...(input.design !== undefined ? { design: input.design } : {}),
     ...(input.favicon !== undefined ? { favicon: input.favicon } : {}),
@@ -504,6 +507,33 @@ export async function loadAccessRequests(
     throw new Error("Invalid Trust Center access request list");
   }
   return payload.requests;
+}
+
+/** The most requests the server declines in one call; more can wait once unconfirmed ones were handed over. */
+const DECLINE_WAITING_MAX = 200;
+
+/** Declines the named requests that still wait and returns how many that were. */
+export async function declineWaitingRequests(
+  access: WorkspaceAccess,
+  requestIds: readonly string[],
+  signal: AbortSignal,
+): Promise<number> {
+  let declined = 0;
+  for (let start = 0; start < requestIds.length; start += DECLINE_WAITING_MAX) {
+    const payload = await requestJson(`${TRUST_CENTER_PATH}/access-requests/decline-waiting`, access, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: access.workspaceId,
+        memberId: access.memberId,
+        requestIds: requestIds.slice(start, start + DECLINE_WAITING_MAX),
+      }),
+      signal,
+    });
+    if (typeof payload.declined !== "number") throw new Error("Invalid declined Trust Center access requests");
+    declined += payload.declined;
+  }
+  return declined;
 }
 
 export type AccessRequestAction = "approve" | "decline" | "revoke" | "link" | "erase-requester";

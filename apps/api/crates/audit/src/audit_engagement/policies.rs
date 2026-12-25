@@ -10,7 +10,7 @@ use axum::{
     extract::{Path, State},
     http::HeaderMap,
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::ToSchema;
@@ -533,9 +533,12 @@ pub(super) fn count(selected: &[SelectedPolicy]) -> usize {
     frozen_count + dynamic_policies.len()
 }
 
+/// `(policy, revision)` pairs with their approval, superseded dates as they stood at `as_of`, or
+/// today without one.
 async fn load_pinned_rows(
     connection: &mut PgConnection,
-    engagement: &AuditEngagement,
+    workspace_id: &str,
+    as_of: Option<DateTime<Utc>>,
     pairs: &[(i64, i32)],
     with_content: bool,
 ) -> Result<Vec<(i64, i32, SelectedPolicy)>, AppError> {
@@ -571,10 +574,10 @@ async fn load_pinned_rows(
         second_text = second_text_sql!("r"),
     );
     let rows = sqlx::query_as::<_, PinnedPolicyRow>(sqlx::AssertSqlSafe(&query[..]))
-        .bind(&engagement.workspace_id)
+        .bind(workspace_id)
         .bind(&policies)
         .bind(&revisions)
-        .bind(engagement.completed_at)
+        .bind(as_of)
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
@@ -582,7 +585,7 @@ async fn load_pinned_rows(
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let digest = revision_digest(
-            &engagement.workspace_id,
+            workspace_id,
             row.policy_id,
             row.revision,
             &row.title,
@@ -608,6 +611,28 @@ async fn load_pinned_rows(
         ));
     }
     Ok(out)
+}
+
+/// The approved text of every revision of `policy_ids` in force on some day of `window`, for a
+/// download outside an engagement.
+pub(crate) async fn in_force_texts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    policy_ids: &[i64],
+    window: EvidenceWindow,
+) -> Result<Vec<SelectedPolicy>, AppError> {
+    let pairs: Vec<(i64, i32)> = in_force(connection, workspace_id, policy_ids, window)
+        .await?
+        .into_iter()
+        .map(|(policy_id, revision, _)| (policy_id, revision))
+        .collect();
+    Ok(
+        load_pinned_rows(connection, workspace_id, None, &pairs, true)
+            .await?
+            .into_iter()
+            .map(|(_, _, policy)| policy)
+            .collect(),
+    )
 }
 
 /// Pinned revisions in `(policy_id, revision)` order, merging explicitly frozen
@@ -664,8 +689,14 @@ pub(super) async fn selected(
         .into_iter()
         .filter(|key| !merged.contains_key(key))
         .collect();
-    for (policy_id, revision, entry) in
-        load_pinned_rows(connection, engagement, &pin_pairs, with_content).await?
+    for (policy_id, revision, entry) in load_pinned_rows(
+        connection,
+        &engagement.workspace_id,
+        engagement.completed_at,
+        &pin_pairs,
+        with_content,
+    )
+    .await?
     {
         merged.entry((policy_id, revision)).or_insert(entry);
     }
@@ -757,7 +788,14 @@ pub(super) async fn find_selected(
         return Ok(None);
     }
 
-    let mut rows = load_pinned_rows(connection, engagement, &[(policy_id, revision)], true).await?;
+    let mut rows = load_pinned_rows(
+        connection,
+        &engagement.workspace_id,
+        engagement.completed_at,
+        &[(policy_id, revision)],
+        true,
+    )
+    .await?;
     Ok(rows.pop().map(|(_, _, entry)| SelectedPolicyDetail {
         policy_id: entry.policy_id,
         revision: entry.revision,

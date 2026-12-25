@@ -18,8 +18,8 @@ use super::{
     },
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, CapturedLogs, FakeFalcon, HOSTS_FIRST_PAGE, Page,
-        host, hosts_page, northwind_roster, offset_page, secret_file, secret_file_with,
-        sensor_update_policies_path, settings_with,
+        after_page, host, hosts_page, northwind_roster, offset_page, secret_file, secret_file_with,
+        sensor_update_policies_path, settings_with, spotlight_vulnerabilities_path,
     },
 };
 use crate::{
@@ -185,8 +185,46 @@ async fn expired_client_and_unreadable_secret_revoke_health_with_reason_none() {
             vec![],
         ))],
     );
+    // A cursor that brings an empty page does not prove that the rest closed, whatever total the
+    // empty page states.
+    let vulnerability = json!({
+        "id": "vuln-1",
+        "aid": "aid-1",
+        "status": "open",
+        "created_timestamp": now.to_rfc3339(),
+        "updated_timestamp": now.to_rfc3339(),
+    });
+    for (path, found, cursor, total) in [
+        (
+            spotlight_vulnerabilities_path(None),
+            vec![vulnerability],
+            Some("next"),
+            2,
+        ),
+        (
+            spotlight_vulnerabilities_path(Some("next")),
+            vec![],
+            None,
+            1,
+        ),
+    ] {
+        shrinking.set(
+            &path,
+            vec![Page::ok(after_page(
+                found,
+                cursor,
+                None,
+                Some(total),
+                vec![],
+            ))],
+        );
+    }
     let collected = run_fixture(&shrinking, Some(northwind_roster(now)), &settings).await;
     let mut inputs = collected.receipt.inputs;
+    assert_eq!(
+        inputs.spotlight_vulnerabilities_error,
+        Some(SourceError::PaginationGap)
+    );
     assert_eq!(
         inputs.sensor_update_policies_error,
         Some(SourceError::PaginationGap)

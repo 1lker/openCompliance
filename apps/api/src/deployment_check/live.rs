@@ -11,6 +11,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::secret_file;
+use open_compliance_views::backup_watch;
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -30,6 +31,7 @@ pub(crate) mod auth0;
 mod aws;
 pub(crate) mod azure;
 pub(crate) mod azure_devops;
+mod backup;
 pub(crate) mod bamboohr;
 pub(crate) mod bitbucket;
 pub(crate) mod clerk;
@@ -49,6 +51,7 @@ pub(crate) mod gitlab;
 pub(crate) mod google;
 pub(crate) mod google_cloud;
 pub(crate) mod hetzner;
+pub(crate) mod hibob;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
 pub(crate) mod jira;
@@ -147,6 +150,8 @@ pub(crate) enum ProbeId {
     FleetWorkspace,
     PersonioConnection,
     PersonioWorkspace,
+    HibobConnection,
+    HibobWorkspace,
     Auth0Connection,
     Auth0Workspace,
     TailscaleConnection,
@@ -217,6 +222,7 @@ pub(crate) enum ProbeId {
     QualysVmdrWorkspace,
     TlsCertificate,
     EvidenceDirectory,
+    NightlyBackup,
     ClockSkew,
     DatabaseRole,
     ActiveOperator,
@@ -235,6 +241,9 @@ pub(crate) struct Probe {
     /// When the served certificate stops being valid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) expires_at: Option<DateTime<Utc>>,
+    /// When the newest finished nightly backup was started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) last_backup_at: Option<DateTime<Utc>>,
     // Only the installation report exposes the TLS negotiation, not the setup API.
     #[serde(skip)]
     key_exchange: Option<rustls::NamedGroup>,
@@ -254,6 +263,7 @@ impl Probe {
             code,
             hint,
             expires_at: None,
+            last_backup_at: None,
             key_exchange: None,
             clock_skew_seconds: None,
             free_mebibytes: None,
@@ -428,6 +438,7 @@ pub(crate) struct Target {
     pub(crate) kandji: ConnectorSetup<Arc<crate::kandji::Config>, kandji::Issue>,
     pub(crate) fleet: ConnectorSetup<Arc<crate::fleet::Config>, fleet::Issue>,
     pub(crate) personio: ConnectorSetup<Arc<crate::personio::Config>, personio::Issue>,
+    pub(crate) hibob: ConnectorSetup<Arc<crate::hibob::Config>, hibob::Issue>,
     pub(crate) auth0: ConnectorSetup<Arc<crate::auth0::Config>, auth0::Issue>,
     pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
@@ -468,6 +479,9 @@ pub(crate) struct Target {
     pub(crate) tenable_vm: ConnectorSetup<Arc<crate::tenable_vm::Config>, tenable_vm::Issue>,
     pub(crate) qualys_vmdr: ConnectorSetup<Arc<crate::qualys_vmdr::Config>, qualys_vmdr::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
+    /// Where the nightly backup says how it goes, when it is turned on. Not on a server many organizations
+    /// share: their administrators cannot reach the backup.
+    pub(crate) backup_status: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
 
@@ -507,6 +521,7 @@ impl Target {
             kandji: kandji::load(policy),
             fleet: fleet::load(policy),
             personio: personio::load(policy),
+            hibob: hibob::load(policy),
             auth0: auth0::load(policy),
             tailscale: tailscale::load(policy),
             sentinelone: sentinelone::load(policy),
@@ -542,6 +557,7 @@ impl Target {
             tenable_vm: tenable_vm::load(policy),
             qualys_vmdr: qualys_vmdr::load(policy),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
+            backup_status: backup_watch::configured().filter(|_| !policy.multi_workspace),
             thresholds: Thresholds::from_environment(),
         }
     }
@@ -670,6 +686,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         kandji,
         fleet,
         personio,
+        hibob,
         auth0,
         tailscale,
         sentinelone,
@@ -699,6 +716,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         kandji::probes(&target.kandji, scope),
         fleet::probes(&target.fleet, scope),
         personio::probes(&target.personio, scope),
+        hibob::probes(&target.hibob, scope),
         auth0::probes(&target.auth0, scope),
         tailscale::probes(&target.tailscale, scope),
         sentinelone::probes(&target.sentinelone, scope),
@@ -729,6 +747,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(kandji);
     probes.extend(fleet);
     probes.extend(personio);
+    probes.extend(hibob);
     probes.extend(auth0);
     probes.extend(tailscale);
     probes.extend(sentinelone);
@@ -802,18 +821,20 @@ async fn host_and_database_probes(
     scope: Scope<'_>,
     issuer: Option<&str>,
 ) -> Vec<Probe> {
-    let (workspaces, evidence, clock, role, operator) = tokio::join!(
+    let (workspaces, evidence, backup, clock, role, operator) = tokio::join!(
         database::connector_workspaces(pool, target, scope),
         evidence::directory(
             target.evidence_directory.as_deref(),
             target.thresholds.min_free_mebibytes,
         ),
+        backup::nightly(target.backup_status.as_deref()),
         database::clock_skew(pool, target.thresholds.clock_skew_seconds),
         database::role(pool),
         database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
     );
     let mut probes = workspaces;
     probes.push(evidence);
+    probes.extend(backup);
     probes.push(clock);
     probes.extend(role);
     probes.push(operator);

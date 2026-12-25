@@ -472,6 +472,12 @@ pub struct DevicePosture {
     pub reportable: Vec<Setting>,
     /// The settings left `None` because the device reported them before the operator's window.
     pub outdated: Vec<Setting>,
+    /// The settings left `None` only because the connector's tests miss a setting an operator has to
+    /// fill in, such as how recent a report must be.
+    pub needs_setup: Vec<Setting>,
+    /// The settings left `None` because the settings of the connector's tests leave this device out,
+    /// such as an excluded computer group.
+    pub left_out: Vec<Setting>,
     pub os_version: Option<String>,
     /// When the device last checked in with the device manager.
     pub last_seen_at: Option<DateTime<Utc>>,
@@ -499,6 +505,12 @@ pub struct StoredPosture {
     /// [`DevicePosture::outdated`].
     #[serde(default)]
     pub outdated: Vec<Setting>,
+    /// [`DevicePosture::needs_setup`].
+    #[serde(default)]
+    pub needs_setup: Vec<Setting>,
+    /// [`DevicePosture::left_out`].
+    #[serde(default)]
+    pub left_out: Vec<Setting>,
     pub os_version: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -535,6 +547,8 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
                     antivirus: posture.antivirus,
                     reportable: posture.reportable.clone(),
                     outdated: posture.outdated.clone(),
+                    needs_setup: posture.needs_setup.clone(),
+                    left_out: posture.left_out.clone(),
                     os_version: posture
                         .os_version
                         .as_deref()

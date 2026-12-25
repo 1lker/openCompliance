@@ -4,6 +4,14 @@
   "instructions": "Aprire il link qui sotto per confermare la ricezione degli aggiornamenti via email. Il link scade tra 24 ore.",
   "ignore": "Se l’iscrizione non è stata richiesta, ignorare questo messaggio.",
   "unsubscribe": "Annulla l’iscrizione agli aggiornamenti",
+  "request": {
+    "confirm": "Conferma la tua richiesta di documenti",
+    "instructions": "Apri il link qui sotto e scegli “Conferma richiesta” per inviare la tua richiesta di documenti a {{site}}. Il link scade tra 24 ore.",
+    "text": "Conferma di aver chiesto documenti a {{site}}. Il team vede la richiesta dopo la tua conferma.",
+    "button": "Conferma richiesta",
+    "note": "Il link è valido per 24 ore.",
+    "ignore": "Se non hai chiesto documenti, puoi ignorare questo messaggio. Senza la tua conferma non viene inviato nulla."
+  },
   "access": {
     "subject": "Accesso ai documenti: {{site}}",
     "body": "I documenti richiesti su questa pagina sono disponibili: {{site}}. Aprirli con il link seguente, valido fino al {{expires}}.",

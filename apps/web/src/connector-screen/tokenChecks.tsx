@@ -51,9 +51,7 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
   tests: readonly (readonly [ruleId: string, titleKey: string])[];
   /** What the connected account is called: `common.team`, `common.organization`. */
   accountLabel: string;
-  accessDescription: string;
   refusedAdvice: string;
-  consequence: string;
   tokenUnreadable: readonly [title: string, description: string];
   tokenRefused: readonly [title: string, description: string];
   /** What a refused token means when the latest run did not fail on it. */
@@ -82,11 +80,8 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
     access: {
       grants: (connection) => connection.permissions,
       noun: "permission",
-      get setupDescription() { return text(options.accessDescription); },
-      get connectedDescription() { return text(options.accessDescription); },
       get refusedAdvice() { return text(options.refusedAdvice); },
     },
-    get consequence() { return text(options.consequence); },
     runResult: (run, ruleId) => {
       const check = run.checks.find((item) => item.ruleId === ruleId);
       return check ? {

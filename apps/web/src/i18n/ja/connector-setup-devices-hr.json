@@ -18,6 +18,14 @@
     "scope": "Access rightsで、EmployeesにRead onlyを選びます（personio:persons:read）。Readable employee attributesで、個人ID、仕事用メールアドレス、個人と雇用のステータス、雇用の開始日と終了日、退職日、上司のIDの各項目を選びます。",
     "connect": "Client IDとAPI secretをコピーします。「Personioに接続」を選び、クライアントIDとクライアントシークレットに貼り付けて、「保存して接続」を選びます。"
   },
+  "hibob": {
+    "admin": "HiBobの管理者アカウントが必要です。",
+    "serviceUser": "Settings > Integrations > Service usersに進み、サービスユーザーを作成します。名前をOpen Complianceにします。IDとトークンをコピーします。HiBobがトークンを表示するのは一度だけです。",
+    "group": "Settings > Account > Permission groupsに進み、サービスユーザー用のグループを作成します。新しいサービスユーザーを追加します。",
+    "leavers": "Access data forで条件による選択を選び、条件 Lifecycle status equals Employed を削除します。削除しないと、HiBobは退職者を表示しません。",
+    "fields": "People’s dataで、Email、Start date、Lifecycle status、Termination dateのViewだけを許可します。給与、健康、その他の項目は許可しないでください。",
+    "connect": "「HiBobに接続」を選び、サービスユーザーIDとサービスユーザートークンに値を入力して、「保存して接続」を選びます。"
+  },
   "rippling": {
     "owner": "会社でRipplingのAPI SKUが必要です。デバイスのチェックにはRippling ITも必要です。Create and manage API Tokensを持ち、すべての従業員、部門、デバイスを表示できるアカウントでサインインします。専用のサービス管理者アカウントを推奨します。トークンの所有者が退職すると、Ripplingはトークンを失効させます。",
     "token": "Developer > API credentials > New API tokenに進みます。Name、Unique identifier、API versionを入力します。次の読み取りスコープだけを選びます。",

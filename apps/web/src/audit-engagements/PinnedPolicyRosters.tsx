@@ -26,7 +26,8 @@ export default function PinnedPolicyRosters({
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={auditT("policyAcknowledgementRostersValue", { value: inlineCount(items.length) })}
+      title={auditT("policyAcknowledgementRostersValue")}
+      meta={inlineCount(items.length)}
       headingId="pinned-policy-rosters-heading"
       level={headingLevel}
     >

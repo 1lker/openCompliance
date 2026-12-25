@@ -16,11 +16,10 @@ import {
   withdrawnByPerson,
 } from "../audit-engagements/helpers";
 import { RedactionDetailsBlock } from "../audit-engagements/PinnedEvidencePanel";
-import { PinnedException } from "../audit-engagements/PinnedException";
+import { CheckExceptions } from "../audit-engagements/PinnedException";
 import type { FeedbackDrawerKind } from "../audit-engagements/ReviewerFeedbackForms";
 import { pinnedCheckEngagementHref } from "../audit-engagements/reviewerRunLinks";
 import type { AuditCheckEvidence } from "../audit-engagements/types";
-import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { inlineCount } from "../i18n/auditEngagements";
 import { testTitle } from "../i18n/testTitles";
@@ -43,7 +42,7 @@ import { checkCrumbs } from "./CheckDetail";
 import { REDACTED_VALUE } from "./checkFinding";
 import { CheckBasisHistory } from "./CheckDecisions";
 import { CheckOutcome } from "./CheckOutcome";
-import { CheckSourceFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
+import { checkSourceFacts, checkSourceLeadFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
 import { ObservationDetailText } from "./ObservationDetailText";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import type { SharedCheckItem } from "./sharedChecks";
@@ -169,7 +168,7 @@ export function SharedCheckRecord({
       ) : check && (
         <>
           <MetadataListItem label={subjectLabel}><CheckSubject check={check} /></MetadataListItem>
-          <CheckSourceFacts check={check} omitSubject omitGaps={check.status === "insufficient_evidence"} />
+          {checkSourceFacts({ check, omitSubject: true, omitGaps: check.status === "insufficient_evidence" })}
         </>
       )}
       {prowler?.accountId && (
@@ -230,7 +229,7 @@ export function SharedCheckRecord({
         </>
       ) : undefined}
       plainFacts
-      leadFacts={[prowler ? auditT("resource") : subjectLabel, auditT("disposition")]}
+      leadFacts={[prowler ? auditT("resource") : subjectLabel, auditT("disposition"), ...checkSourceLeadFacts()]}
       facts={facts}
     >
       {check && (
@@ -331,9 +330,7 @@ export function SharedCheckRecord({
               <Text as="p">{prowler ? <BreakAtSeparators value={check.rule} /> : check.rule}</Text>
             </OutcomeSection>
 
-            {evidence?.exception
-              ? <PinnedException exception={evidence.exception} level={2} />
-              : evidence?.coveredBy && <CoveredBy covering={evidence.coveredBy} linked={false} />}
+            {evidence && <CheckExceptions evidence={evidence} level={2} />}
 
             {(prowler || identifiers.length > 0) && (
               <OutcomeSection title={t("evidence.details")}>

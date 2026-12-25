@@ -29,7 +29,8 @@ pub use engine::{
     execute_retention_run, execute_retention_run_in_tx, list_tombstones, preview, run_manual,
 };
 pub use holders::{
-    RecordMeta, evaluate_blockers, lookup_record, lookup_record_for_share, record_status,
+    RecordMeta, document_titles, evaluate_blockers, lookup_record, lookup_record_for_share,
+    record_status,
 };
 pub use legal_holds::{list_holds, place_hold, release_hold};
 pub use rules::{overview, update_rule};
