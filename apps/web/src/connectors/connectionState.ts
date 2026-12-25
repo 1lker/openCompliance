@@ -29,6 +29,7 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   not_in_use: { get failing() { return connectorText("connectors.notInUse"); }, get degraded() { return connectorText("connectors.notInUse"); } },
   too_early: { get failing() { return connectorText("connectors.tooEarly"); }, get degraded() { return connectorText("connectors.tooEarly"); } },
   contradictory: { get failing() { return connectorText("connectors.contradictory"); }, get degraded() { return connectorText("connectors.contradictory"); } },
+  everything_left_out: { get failing() { return connectorText("connectors.everythingLeftOut"); }, get degraded() { return connectorText("connectors.everythingLeftOut"); } },
 };
 
 /** Whether a read ended without an answer: the source could not be reached, or it refused the saved credentials. */

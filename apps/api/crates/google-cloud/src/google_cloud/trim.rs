@@ -12,6 +12,7 @@ use serde_json::Value;
 use super::{
     collect::Project,
     essential_eight::{self, BACKUPDR_VAULT_IAM_CONTROLS},
+    exclusions::LEFT_OUT,
     rules::{COLLECTOR_VERSION, MAX_WORKSPACE_ID, RuleEvaluation},
 };
 use crate::{
@@ -178,7 +179,10 @@ pub(crate) const PASSING_OR_INFO_LABELS: &[&str] = &[
 ];
 
 pub(crate) fn priority(obs: &Observation) -> Priority {
-    if obs.key.starts_with("not-read-") || GAP_LABELS.contains(&obs.label.as_str()) {
+    if obs.key.starts_with("not-read-")
+        || obs.label == LEFT_OUT
+        || GAP_LABELS.contains(&obs.label.as_str())
+    {
         Priority::Gap
     } else if PASSING_OR_INFO_LABELS.contains(&obs.label.as_str()) {
         Priority::PassingOrInfo

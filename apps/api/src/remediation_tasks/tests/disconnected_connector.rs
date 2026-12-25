@@ -323,6 +323,129 @@ async fn disconnected_connector_close_refuses_unauthorized_roles_and_cross_works
     assert_eq!(still_open["status"], "open");
 }
 
+/// A test fails, then passes with a resource left out of it, then fails on another resource. The task
+/// on the first failure stays open, and still the new failure waits in My work and gets a task of its
+/// own from the job. The first task closes without proof, and nothing says the connector was
+/// disconnected.
+async fn a_failure_over_without_proof_hides_no_later_one(f: &DisconnectedFixture, operator: &str) {
+    let w = &f.workspace;
+    let rule = ADMINS_TWO_FACTOR;
+    let run = |hours: i64, outcome| {
+        f.record_rule_run(
+            rule,
+            "T01",
+            "Northwind",
+            Utc::now() - Duration::hours(hours),
+            outcome,
+        )
+    };
+    sqlx::query(
+        "INSERT INTO test_owners (workspace_id, rule_id, owner_member_id, set_by_member_id)
+         VALUES ($1, $2, 'operator', 'operator')",
+    )
+    .bind(w)
+    .bind(rule.id)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let first = run(5, Outcome::Failed).await;
+    let open = || crate::test_owners::open_for_workspace(&f.pool, w);
+    assert_eq!(open().await.unwrap(), 1);
+
+    let passed = run(4, Outcome::Passed).await;
+    let second = run(3, Outcome::Failed).await;
+    sqlx::query(
+        "WITH listed AS (
+             INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
+                                 details, first_seen_at, last_seen_at, changed_at)
+             VALUES ($1, 'system', 'aws', 'example', 'trial', 'trial', 'active', '{}', now(), now(), now())
+             RETURNING id
+         ), decided AS (
+             INSERT INTO asset_events (workspace_id, asset_id, at, event, after, member_id)
+             SELECT $1, id, now(), 'left_out_of_tests', '{\"reason\": \"A trial.\"}', 'operator' FROM listed
+             RETURNING asset_id, id
+         ), left_out AS (
+             INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
+             SELECT $1, check_id, asset_id, id FROM decided, unnest(ARRAY[$3, $4]) AS check_id
+         )
+         INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at, left_out)
+         VALUES ($1, $2, 'slack', now() - interval '210 minutes', true)",
+    )
+    .bind(w)
+    .bind(&first)
+    .bind(&passed)
+    .bind(&second)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, work) = f.call("/api/my-work", operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    let failed_checks: Vec<Value> = work["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().unwrap().clone())
+        .filter(|item| item["kind"] == "failed_check")
+        .map(|item| item["checkId"].clone())
+        .collect();
+    assert_eq!(failed_checks, [json!(second)], "{work}");
+
+    let of_check = |check: String| async move {
+        let (status, tasks) = f
+            .call(
+                &format!("/api/remediations?checkId={check}"),
+                operator,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{tasks}");
+        tasks["tasks"].as_array().unwrap().clone()
+    };
+    assert!(of_check(second.clone()).await.is_empty());
+    assert_eq!(open().await.unwrap(), 1);
+    let new = of_check(second.clone()).await;
+    assert_eq!(new.len(), 1);
+    assert_eq!(new[0]["checkId"], second.as_str());
+
+    let old = of_check(first.clone()).await.pop().unwrap();
+    assert_eq!(old["connectorDisconnected"], false);
+    assert!(old["resourcesLeftOutAt"].is_string(), "{old}");
+    let (status, closed) = f
+        .call(
+            &format!("/api/remediations/{}/close", old["id"].as_str().unwrap()),
+            operator,
+            Some(json!({"workspaceId": w, "memberId": "operator", "note": "A trial."})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["status"], "closed_without_proof");
+    assert_eq!(closed["closedConnectorDisconnectedAt"], Value::Null);
+    assert!(closed["closedResourcesLeftOutAt"].is_string(), "{closed}");
+
+    // The closure settles nothing that failed after the resource was left out.
+    let (status, due) = f
+        .call(
+            &format!("/api/remediations/due-dates?sourceKind=connector_check&sourceId={second}"),
+            operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{due}");
+    assert_eq!(of_check(second.clone()).await.len(), 1);
+
+    let mut tx = f.pool.begin().await.unwrap();
+    for (check, closures) in [(&first, 1), (&second, 0)] {
+        let found = crate::remediation_tasks::store::closures_without_proof(&mut tx, w, check)
+            .await
+            .unwrap();
+        assert_eq!(found.len(), closures);
+        assert!(found.iter().all(|closure| {
+            closure.connector_disconnected_at.is_none() && closure.resources_left_out_at.is_some()
+        }));
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplicate_task() {
@@ -330,6 +453,8 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
     let w = f.workspace.clone();
     let operator = f.login(&w, "operator", Role::Operator).await;
     let auditor = f.login(&w, "auditor", Role::Reviewer).await;
+
+    a_failure_over_without_proof_hides_no_later_one(&f, &operator).await;
 
     // c1 fails 45 days ago (past the 30-day high-severity default SLA).
     let c1_time = Utc::now() - Duration::days(45);

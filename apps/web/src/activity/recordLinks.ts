@@ -445,7 +445,7 @@ export function primaryRecordFilterTarget(
     return { recordType: "processing", recordId: null, label: event.processingActivityName ?? translate("processingActivity") };
   }
   if (isConnectorEvent(event)) {
-    return { recordType: "connector", recordId: null, label: event.githubRepositoryName ?? translate("connector") };
+    return { recordType: "connector", recordId: null, label: event.githubRepositoryName ?? event.googleCloudResource ?? translate("connector") };
   }
   return null;
 }
