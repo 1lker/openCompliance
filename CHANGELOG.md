@@ -23,6 +23,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
   for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
+- The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
+  it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
+  also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,
+  workspaces and GitHub captures deleted before the update cannot be found. Migration `0680_evidence_object_removals`
+  ([Privacy](docs/privacy.md)).
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
