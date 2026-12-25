@@ -95,7 +95,7 @@ function decodeOptionalPerson(value: unknown): PersonRecord | null {
 }
 
 function decodeLinkedVendor(value: unknown): LinkedVendorRef {
-  if (!isRecord(value) || !isNonEmptyString(value.id) || typeof value.name !== "string" || typeof value.country !== "string") {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || typeof value.name !== "string" || (value.country !== null && typeof value.country !== "string")) {
     throw new ControlScopeError();
   }
   return { id: value.id, name: value.name, country: value.country };

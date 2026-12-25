@@ -7,6 +7,23 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
+  the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
+  tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
+  saved. Policies start as drafts with the company's details filled in. Risks start as drafts with suggested ratings
+  and count as assessed once someone reassesses them. Vendors start as proposed: the data they receive, their role and
+  their country stay open until someone states them, which their tier and approval need
+  ([Installation](docs/install.md)). In the API, `dataShared`, `processingRole` and `country` of a vendor can be null
+  while it is proposed. Upgrade applies migration `0686_drafts_from_setup`.
+- A risk that the first setup added as a draft reads as not assessed and without a treatment until someone reassesses it:
+  in new risk snapshots, the risk assessment report, audit packages, past ratings, the ISO 27001 page and the filters,
+  rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
+  `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
+- The summary of an audit package names each risk's treatment. The column was always empty.
+- In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
+  holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
+  `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
+  has it.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected

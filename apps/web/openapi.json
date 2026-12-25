@@ -71858,7 +71858,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for different content",
+            "description": "Request ID already used for different content, or onlyIfNew is set and the library holds a policy from the template (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -77651,7 +77651,7 @@
           {
             "name": "treatment",
             "in": "query",
-            "description": "Only risks with this treatment strategy; not_set for risks without a strategy",
+            "description": "Only risks with this treatment strategy; not_set for risks without a strategy or with one that is only suggested",
             "required": false,
             "schema": {
               "type": "string",
@@ -77687,7 +77687,7 @@
           {
             "name": "rating",
             "in": "query",
-            "description": "Only risks with this peak inherent rating",
+            "description": "Only risks with this peak inherent rating. A suggested rating counts as not_assessed",
             "required": false,
             "schema": {
               "type": "string",
@@ -92975,7 +92975,7 @@
             }
           },
           "201": {
-            "description": "Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names",
+            "description": "Risks created at revision 1, active or as drafts, with the suggested assessment and treatment, each linked to the adopted controls its entry names",
             "content": {
               "application/json": {
                 "schema": {
@@ -101869,7 +101869,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for a different vendor",
+            "description": "Request ID already used for a different vendor, or onlyIfNew is set and a vendor on the register is linked to the catalog vendor (already_on_register)",
             "content": {
               "application/json": {
                 "schema": {
@@ -103104,7 +103104,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason",
+            "description": "Invalid fields, the data shared, role or country is not stated (vendor_details_required), or personal data shared without a data processing agreement reference, link or recorded reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -104595,7 +104595,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
+            "description": "Invalid fields, the data shared, processing role or country left out although the vendor has it (vendor_details_required), or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -105644,7 +105644,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "description": "Expected revision is stale, the vendor has ended, nobody has said which data it receives (vendor_details_required), or the request ID belongs to a different change",
             "content": {
               "application/json": {
                 "schema": {
@@ -115553,6 +115553,10 @@
               "ownerMemberId"
             ],
             "properties": {
+              "asDrafts": {
+                "type": "boolean",
+                "description": "Whether the risks stay drafts until someone reassesses them, for a caller that adopts them before anyone has\nlooked at the suggested ratings. Without it they start active."
+              },
               "entryIds": {
                 "type": "array",
                 "items": {
@@ -136621,6 +136625,10 @@
           "memberId": {
             "type": "string"
           },
+          "onlyIfNew": {
+            "type": "boolean",
+            "description": "Refuse the draft when the library already holds a policy from this template that is not retired."
+          },
           "requestId": {
             "type": "string"
           },
@@ -137619,6 +137627,10 @@
                   "null"
                 ],
                 "description": "The starter catalog vendor ID this record was created from, if any."
+              },
+              "onlyIfNew": {
+                "type": "boolean",
+                "description": "Refuse the vendor when one on the register is already linked to `catalogVendorId`."
               },
               "suggestionKey": {
                 "type": [
@@ -150536,6 +150548,7 @@
           "ai_assistant_token_limit",
           "already_accepted",
           "already_anonymised",
+          "already_on_register",
           "answer_sender_is_preparer",
           "api_token_expired",
           "api_token_invalid",
@@ -151300,6 +151313,7 @@
           "use_close_endpoint",
           "vendor_catalog_unavailable",
           "vendor_domain_limit",
+          "vendor_details_required",
           "vendor_ended",
           "vendor_not_ended",
           "vendor_not_proposed",
@@ -157289,6 +157303,7 @@
         "description": "Vendors that receive personal data, and transfers recorded on processing activities.",
         "required": [
           "personalDataVendors",
+          "dataNotRecorded",
           "withoutAgreement",
           "reviewOverdue",
           "subprocessorsInUse",
@@ -157300,6 +157315,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Active processing activities that record a transfer outside the EEA or UK."
+          },
+          "dataNotRecorded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors not ended for which nobody has recorded what data they receive. They are in no other count here."
           },
           "personalDataVendors": {
             "type": "integer",
@@ -175062,7 +175082,11 @@
         ],
         "properties": {
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null while nobody has stated where a proposed vendor processes data."
           },
           "id": {
             "type": "string"
@@ -198283,7 +198307,7 @@
           },
           "draft": {
             "type": "boolean",
-            "description": "Adopted from version 1 of the starter risk library and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
+            "description": "Adopted from the starter risk library as a draft and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
           },
           "exceptions": {
             "type": "array",
@@ -198428,6 +198452,10 @@
             "items": {
               "$ref": "#/components/schemas/RiskScopeEntry"
             }
+          },
+          "suggested": {
+            "type": "boolean",
+            "description": "A draft the first setup added: its likelihood, impact and treatment count as not assessed and not set."
           },
           "title": {
             "type": "string"
@@ -234700,7 +234728,10 @@
             "format": "date"
           },
           "country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -234720,7 +234751,15 @@
             ]
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Null, like `processingRole` and `country`, until someone states it. A vendor needs all three before approval."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dispositionConfirmation": {
             "type": [
@@ -234797,7 +234836,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "publicSignals": {
             "oneOf": [
@@ -235155,10 +235201,7 @@
         "required": [
           "name",
           "service",
-          "ownerMemberId",
-          "dataShared",
-          "processingRole",
-          "country"
+          "ownerMemberId"
         ],
         "properties": {
           "contacts": {
@@ -235186,11 +235229,22 @@
             "format": "date"
           },
           "country": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Country where the vendor processes data, up to 160 characters."
           },
           "dataShared": {
-            "$ref": "#/components/schemas/DataShared"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataShared",
+                "description": "Leave out, like `processingRole` and `country`, while it is not known. An approved vendor needs all three."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "dpaReference": {
             "type": [
@@ -235228,7 +235282,14 @@
             "type": "string"
           },
           "processingRole": {
-            "$ref": "#/components/schemas/ProcessingRole"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "risk": {
             "oneOf": [
