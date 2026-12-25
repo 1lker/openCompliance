@@ -35,8 +35,8 @@
     "retest_ready": "La corrección está verificada, lista para su nueva prueba: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Después, su Trust Center solo muestra el nombre del marco.",
-    "trust_center_proof_expired": "Su Trust Center ahora solo muestra el nombre del marco.",
+    "trust_center_proof_expiring": "Después, su Trust Center muestra este marco solo con su nombre, sin estado.",
+    "trust_center_proof_expired": "Su Trust Center ahora muestra este marco solo con su nombre, sin estado.",
     "backup_overdue": "En el servidor, «docker compose logs backup» muestra el motivo."
   },
   "mention": {

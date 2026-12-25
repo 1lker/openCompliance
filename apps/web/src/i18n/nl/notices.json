@@ -35,8 +35,8 @@
     "retest_ready": "De oplossing is geverifieerd, u kunt opnieuw testen: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Daarna toont je Trust Center alleen de naam van het normenkader.",
-    "trust_center_proof_expired": "Je Trust Center toont nu alleen de naam van het normenkader.",
+    "trust_center_proof_expiring": "Daarna toont je Trust Center dit normenkader alleen met de naam, zonder status.",
+    "trust_center_proof_expired": "Je Trust Center toont dit normenkader nu alleen met de naam, zonder status.",
     "backup_overdue": "Op de server laat ‘docker compose logs backup’ zien waarom."
   },
   "mention": {

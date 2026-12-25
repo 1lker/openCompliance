@@ -35,8 +35,8 @@
     "retest_ready": "La correzione è verificata, può ripetere il test: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra solo il nome del framework.",
-    "trust_center_proof_expired": "Il suo Trust Center ora mostra solo il nome del framework.",
+    "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra questo framework solo con il nome, senza stato.",
+    "trust_center_proof_expired": "Il suo Trust Center ora mostra questo framework solo con il nome, senza stato.",
     "backup_overdue": "Sul server, «docker compose logs backup» ne mostra il motivo."
   },
   "mention": {
