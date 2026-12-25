@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Die Zahlen stammen aus Ihren eigenen Datensätzen. Die Übersicht ordnet Nachweise und trifft keine Aussage zur Einhaltung gesetzlicher Vorgaben.",
     "empty": "Nichts erfasst",
-    "requirements": "Anforderungen",
-    "requirementsMet": "Erfüllte Anforderungen",
-    "requirementsLink": "Anforderungen: {{met}} von {{total}} erfüllt",
-    "noRequirement": "Keine Anforderung anwendbar",
     "records": "Verzeichnis von Verarbeitungstätigkeiten",
     "article30": "Artikel 30 nicht berücksichtigt",
     "noRecords": "Verzeichnis von Verarbeitungstätigkeiten: nichts erfasst",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Verzeichnis von Verarbeitungstätigkeiten: {{total}} Tätigkeit",
     "recordsLink_other": "Verzeichnis von Verarbeitungstätigkeiten: {{total}} Tätigkeiten",
     "retention": "Aufbewahrung",
+    "recordsAndRetention": "Verzeichnis von Verarbeitungstätigkeiten und Aufbewahrung",
     "noRetention": "Aufbewahrung: nichts erfasst",
     "withoutPeriod": "{{total}} ohne Frist",
     "noRequestPeriod": "Geschlossene Anfragen: keine Frist festgelegt",

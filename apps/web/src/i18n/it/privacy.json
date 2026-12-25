@@ -239,10 +239,6 @@
   "gdpr": {
     "overview": "Conteggi basati sui record dell’organizzazione. Il riepilogo organizza le evidenze senza determinare la conformità alla legge.",
     "empty": "Nessun dato registrato",
-    "requirements": "Requisiti",
-    "requirementsMet": "Requisiti soddisfatti",
-    "requirementsLink": "Requisiti soddisfatti, {{met}} su {{total}}",
-    "noRequirement": "Nessun requisito applicabile",
     "records": "Registro delle attività di trattamento",
     "article30": "Articolo 30 non trattato",
     "noRecords": "Registro delle attività di trattamento, nessun dato registrato",
@@ -256,6 +252,7 @@
     "recordsLink_many": "Registro delle attività di trattamento, {{total}} attività",
     "recordsLink_other": "Registro delle attività di trattamento, {{total}} attività",
     "retention": "Conservazione",
+    "recordsAndRetention": "Registro delle attività di trattamento e conservazione",
     "noRetention": "Conservazione, nessun dato registrato",
     "withoutPeriod": "{{total}} senza periodo",
     "noRequestPeriod": "Richieste chiuse, periodo non impostato",

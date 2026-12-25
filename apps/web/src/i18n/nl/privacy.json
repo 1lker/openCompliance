@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Aantallen uit je eigen records. Dit overzicht ordent het bewijs en doet geen uitspraak over de naleving van de wet.",
     "empty": "Niets vastgelegd",
-    "requirements": "Eisen",
-    "requirementsMet": "Eisen waaraan is voldaan",
-    "requirementsLink": "Eisen, aan {{met}} van {{total}} voldaan",
-    "noRequirement": "Geen eis van toepassing",
     "records": "Verwerkingsregister",
     "article30": "Artikel 30 niet behandeld",
     "noRecords": "Verwerkingsregister, niets vastgelegd",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Verwerkingsregister, {{total}} activiteit",
     "recordsLink_other": "Verwerkingsregister, {{total}} activiteiten",
     "retention": "Bewaartermijn",
+    "recordsAndRetention": "Verwerkingsregister en bewaartermijn",
     "noRetention": "Bewaartermijn, niets vastgelegd",
     "withoutPeriod": "{{total}} zonder termijn",
     "noRequestPeriod": "Gesloten verzoeken: geen termijn ingesteld",

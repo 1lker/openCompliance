@@ -40,7 +40,7 @@ A run asks Okta for a token with all four administrator scopes. When the app lac
 
 ## Connect the server
 
-The connector refuses to start in public demo mode. Put only the private key in a file readable by the app container's UID 10001 and mount it read-only. The key is read from the file when each run starts, so replacing the file needs no restart. The key, the signed client assertion and the access token stay in memory: they are never stored, returned, logged or written to a receipt.
+The connector refuses to start in public demo mode. Put only the private key in a file readable by the app container's UID 10001 and mount it read-only. The key is read from the file when each run starts, so replacing the file needs no restart. The key, the signed client assertion and the access token stay in memory: they are never stored, returned, logged or written to a receipt. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 | Setting | Value |
 | --- | --- |
@@ -59,7 +59,7 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
   -f deploy/compose/okta.yaml up -d
 ```
 
-The schedule is not a setting: an operator sets it on the Okta screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (the form offers 24 hours) (`POST /api/connectors/okta/schedule`). The first scheduled run starts at the next poll and the check then runs at that interval, in UTC. Once the schedule is on, **Edit schedule** and **Disable schedule** in the screen's menu change the interval or turn it off. **Run now** runs the check on demand whether or not a schedule is on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the org, and the schedule cannot be turned on. Every schedule change is an Activity entry.
+The schedule is not a setting: an operator sets it on the Okta screen. Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (the form offers 24 hours) (`POST /api/connectors/okta/schedule`). The first scheduled run starts at the next poll and the check then runs at that interval, in UTC. Once the schedule is on, **Edit schedule** and **Disable schedule** in the screen's menu change the interval or turn it off. **Run now** runs the check on demand whether or not a schedule is on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the org, and the schedule cannot be turned on. Every schedule change is an Activity entry.
 
 The Connectors screen lists Okta with its connection health, last run, next run (only while the schedule is on) and the private key file as its secret reference. Its name there opens the Okta screen.
 

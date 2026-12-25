@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Counts from your own records. It organizes evidence and does not decide whether you comply with the law.",
     "empty": "Nothing recorded",
-    "requirements": "Requirements",
-    "requirementsMet": "Requirements met",
-    "requirementsLink": "Requirements, {{met}} of {{total}} met",
-    "noRequirement": "No requirement applies",
     "records": "Records of processing",
     "article30": "Article 30 not addressed",
     "noRecords": "Records of processing, nothing recorded",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Records of processing, {{total}} activity",
     "recordsLink_other": "Records of processing, {{total}} activities",
     "retention": "Retention",
+    "recordsAndRetention": "Records of processing and retention",
     "noRetention": "Retention, nothing recorded",
     "withoutPeriod": "{{total}} without a period",
     "noRequestPeriod": "Closed requests: no period set",

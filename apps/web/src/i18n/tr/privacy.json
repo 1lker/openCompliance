@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Bu sayılar kendi kayıtlarınızdan alınır. Bu özet kanıtları düzenler, yasalara uygunluğunuzu belirlemez.",
     "empty": "Henüz kayıt yok",
-    "requirements": "Gereksinimler",
-    "requirementsMet": "Karşılanan gereksinimler",
-    "requirementsLink": "Gereksinimler, toplam {{total}} gereksinimin {{met}} tanesi karşılandı",
-    "noRequirement": "Uygulanabilir gereksinim yok",
     "records": "Veri işleme faaliyetleri kayıtları",
     "article30": "30. madde ele alınmadı",
     "noRecords": "Veri işleme faaliyetleri kayıtları, henüz kayıt yok",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Veri işleme faaliyetleri kayıtları, {{total}} faaliyet",
     "recordsLink_other": "Veri işleme faaliyetleri kayıtları, {{total}} faaliyet",
     "retention": "Saklama",
+    "recordsAndRetention": "Veri işleme faaliyetleri kayıtları ve saklama",
     "noRetention": "Saklama, henüz kayıt yok",
     "withoutPeriod": "Süresi belirtilmeyen {{total}} faaliyet",
     "noRequestPeriod": "Kapatılan başvurular için süre belirlenmedi",
