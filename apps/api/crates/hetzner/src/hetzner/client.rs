@@ -208,6 +208,7 @@ impl Hetzner {
         let mut items: Vec<T> = Vec::new();
         let mut seen = BTreeSet::new();
         let mut counted = None;
+        let mut gap = false;
         let mut read = async || {
             for number in 1..=MAX_PAGES {
                 let mut page = self
@@ -239,18 +240,18 @@ impl Hetzner {
                 // Hetzner counts the whole listing on every page. Another count than on the first page
                 // means something was created or deleted between two pages, and a deletion moves the
                 // records after it: one of them may be on neither page.
-                // The page is kept, so a failure on it still shows.
-                if *counted.get_or_insert(total_entries) != total_entries {
-                    return Err(SourceError::PaginationGap);
-                }
+                // Without a count, nothing shows it. The pages after it are still read, so a failure
+                // on them shows.
+                gap |= *counted.get_or_insert(total_entries) != total_entries
+                    || (next_page.is_some() && total_entries.is_none());
                 match next_page {
-                    // Without a count, nothing shows whether a record moved between two pages.
-                    Some(next) if next == number + 1 && total_entries.is_some() => {}
+                    Some(next) if next == number + 1 => {}
                     Some(_) => return Err(SourceError::PaginationGap),
                     // Another number of records than Hetzner counts: a record may be missing.
                     None if total_entries.is_some_and(|total| total != items.len()) => {
                         return Err(SourceError::PaginationGap);
                     }
+                    None if gap => return Err(SourceError::PaginationGap),
                     None => return Ok(()),
                 }
             }

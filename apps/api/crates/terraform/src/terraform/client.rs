@@ -746,7 +746,8 @@ pub struct Data {
     pub organization: Result<Organization, SourceError>,
     pub workspaces: Listing<Workspace>,
     pub projects: Result<BTreeMap<String, Project>, SourceError>,
-    /// The projects read before `projects` failed, which can show a failure but never a pass.
+    /// The projects read before `projects` failed, which can show a failure but never a pass: one
+    /// without automatic destroy leaves the setting unknown.
     #[serde(default)]
     pub projects_before_error: BTreeMap<String, Project>,
     pub teams: Listing<AdminTeam>,
@@ -814,7 +815,12 @@ pub(super) async fn collect(
     }
     let (projects, projects_before_error) = match projects_error {
         None => (Ok(projects), BTreeMap::new()),
-        Some(error) => (Err(error), projects),
+        Some(error) => {
+            for project in projects.values_mut() {
+                project.auto_destroy = project.auto_destroy.filter(|on| *on);
+            }
+            (Err(error), projects)
+        }
     };
     Data {
         organization,
