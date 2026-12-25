@@ -103,7 +103,7 @@ The server contacts the domains of the vendors in the register, and a public bre
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `OPEN_COMPLIANCE_EXPLOITED_LIST_READS` | `on` | `off` never reads the CISA catalogue online and keeps to the list of the release ([what is read](self-hosting.md#known-exploited-vulnerabilities)). Invalid values stop startup. |
+| `OPEN_COMPLIANCE_EXPLOITED_LIST_READS` | `on` | `off` never reads the CISA catalogue and the EPSS scores online and keeps to those of the release ([what is read](self-hosting.md#known-exploited-vulnerabilities)). Invalid values stop startup. |
 
 ## Sign-in throttling
 

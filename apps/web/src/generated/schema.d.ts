@@ -30131,6 +30131,17 @@ export interface components {
             testerMemberId: string;
             title: string;
         };
+        /** @description The EPSS score of a CVE. */
+        ExploitLikelihood: {
+            cveId: string;
+            /**
+             * Format: double
+             * @description The estimated chance, from 0 to 1, that it is exploited in the 30 days after `scoredAt`.
+             */
+            probability: number;
+            /** Format: date-time */
+            scoredAt: string;
+        };
         /** @description Which list of known exploited vulnerabilities the register is compared with. */
         ExploitedList: {
             /** @description CISA was not asked for two weeks, so later additions can be missing. */
@@ -35770,6 +35781,16 @@ export interface components {
             reason?: string | null;
             targetKind?: string | null;
             targetRef?: string | null;
+        };
+        /** @description Which EPSS scores the register is compared with. */
+        LikelihoodList: {
+            /** @description They are over two weeks old, so newer CVEs have none and others may have changed. */
+            isOld: boolean;
+            /**
+             * Format: date-time
+             * @description When they were computed; null when this server has none, and nothing was compared.
+             */
+            scoredAt: string | null;
         };
         /** @enum {string} */
         LimitUnit: "hours" | "months";
@@ -54663,6 +54684,7 @@ export interface components {
             /** Format: date */
             dueDate: string;
             everClosedLate: boolean;
+            exploitLikelihood: components["schemas"]["ExploitLikelihood"] | null;
             externalKey: string | null;
             falsePositiveProposal: components["schemas"]["FalsePositiveProposal"] | null;
             /** Format: date */
@@ -54719,6 +54741,7 @@ export interface components {
             history: components["schemas"]["VulnerabilityHistoryEntry"][];
             /** @description Pass to `GET /api/vulnerabilities/{id}/history` for older entries; null when there are none. */
             historyNextBefore: string | null;
+            likelihoodList: components["schemas"]["LikelihoodList"];
             reviewerSelections: components["schemas"]["VulnerabilityReviewerSelection"][];
             vulnerability: components["schemas"]["Vulnerability"];
         };
@@ -54834,6 +54857,7 @@ export interface components {
             exploitedList: components["schemas"]["ExploitedList"];
             /** @description Whether another page follows under the active search, filters and sort. */
             hasMore: boolean;
+            likelihoodList: components["schemas"]["LikelihoodList"];
             nextBefore: string | null;
             summary: components["schemas"]["VulnerabilitySummary"];
             vulnerabilities: components["schemas"]["Vulnerability"][];
@@ -141223,10 +141247,10 @@ export interface operations {
                  */
                 exploited?: boolean;
                 /**
-                 * @description Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency
-                 *     or exploited_first.
+                 * @description Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency,
+                 *     exploited_first or likelihood_first.
                  */
-                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first";
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first" | "likelihood_first";
                 /** @description 1-based page number; cannot be combined with before. */
                 page?: string;
             };
@@ -141481,7 +141505,7 @@ export interface operations {
                 /** @description As on the list */
                 exploited?: boolean;
                 /** @description Order of the rows, as on the list */
-                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first";
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first" | "likelihood_first";
                 /** @description What stands between the cells: comma (default) or semicolon */
                 separator?: "comma" | "semicolon";
             };

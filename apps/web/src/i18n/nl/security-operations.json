@@ -807,6 +807,16 @@
       "count": "{{number}} open met bekend misbruik",
       "sort": "Bekend misbruik eerst"
     },
+    "likelihood": {
+      "label": "Kans op misbruik",
+      "value": "{{percent}} binnen 30 dagen",
+      "row": "Kans op misbruik {{percent}}",
+      "noScore": "Geen score",
+      "rowNoScore": "Kans op misbruik: geen score",
+      "list": "EPSS van <date/>",
+      "oldList": "EPSS van <date/>, mogelijk verouderd",
+      "sort": "Hoogste kans op misbruik eerst"
+    },
     "selectionUnavailable": "Een van de geselecteerde kwetsbaarheden is niet meer beschikbaar. Laad opnieuw en probeer het nog eens.",
     "statusRequestReused": "Deze verzoek-ID is al gebruikt voor een andere statuswijziging. Sluit en probeer het opnieuw.",
     "statusChangeFailed": "Kan de status van de geselecteerde kwetsbaarheden niet wijzigen. Er is niets gewijzigd. Probeer het opnieuw.",

@@ -819,6 +819,16 @@
       "count": "{{number}} abiertas con explotación conocida",
       "sort": "Explotación conocida primero"
     },
+    "likelihood": {
+      "label": "Probabilidad de explotación",
+      "value": "{{percent}} en 30 días",
+      "row": "Probabilidad de explotación: {{percent}}",
+      "noScore": "Sin puntuación",
+      "rowNoScore": "Probabilidad de explotación: sin puntuación",
+      "list": "EPSS del <date/>",
+      "oldList": "EPSS del <date/>, puede estar desactualizado",
+      "sort": "Mayor probabilidad de explotación primero"
+    },
     "selectionUnavailable": "Una de las vulnerabilidades seleccionadas ya no está disponible. Vuelva a cargar la página e inténtelo de nuevo.",
     "statusRequestReused": "Este ID de solicitud ya se utilizó para otro cambio de estado. Cierre y vuelva a intentarlo.",
     "statusChangeFailed": "No se pudo cambiar el estado de las vulnerabilidades seleccionadas. No hubo cambios. Vuelva a intentarlo.",

@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{ApiError, AppError, AppState, config::DueSoonWindow, errors, limits::EXPORT_ROWS_MAX};
 
-const HEADER: [&str; 21] = [
+const HEADER: [&str; 23] = [
     "Title",
     "Severity",
     "Status",
@@ -42,6 +42,8 @@ const HEADER: [&str; 21] = [
     "Known exploited",
     "Known exploited, listed on",
     "CISA list of",
+    "EPSS score",
+    "EPSS scores of",
     "Description",
     "Updated at (UTC)",
 ];
@@ -60,10 +62,22 @@ fn exploited_word(item: &Vulnerability, has_list: bool) -> String {
     .to_owned()
 }
 
-/// `list_day` is the day CISA released the list this server compares with, none without a list.
+/// The EPSS score as published, or why there is none: an empty cell could be read as zero.
+fn likelihood_word(item: &Vulnerability, has_scores: bool, file: &RegisterCsv) -> String {
+    match &item.exploit_likelihood {
+        Some(scored) => file.decimal(Some(scored.probability)),
+        None if item.cve_ids.is_empty() => "No CVE to compare".to_owned(),
+        None if has_scores => "No score".to_owned(),
+        None => "Not compared".to_owned(),
+    }
+}
+
+/// `list_day` is the day CISA released the list this server compares with, `scores_day` the day of
+/// its EPSS scores; none without them.
 fn cells(
     item: &Vulnerability,
     list_day: Option<NaiveDate>,
+    scores_day: Option<NaiveDate>,
     file: &RegisterCsv,
 ) -> [String; HEADER.len()] {
     let text = |value: &Option<String>| value.clone().unwrap_or_default();
@@ -90,6 +104,8 @@ fn cells(
         exploited_word(item, list_day.is_some()),
         day(item.known_exploited.first().map(|listed| listed.added_on)),
         day(list_day.filter(|_| !item.cve_ids.is_empty())),
+        likelihood_word(item, scores_day.is_some(), file),
+        day(scores_day.filter(|_| !item.cve_ids.is_empty())),
         item.description.clone(),
         moment(Some(item.updated_at)),
     ]
@@ -136,8 +152,9 @@ pub async fn export(
     refuse_more(page.has_more)?;
     let mut file = RegisterCsv::new(separator, &HEADER);
     let list_day = page.exploited_list.released_at.map(|at| at.date_naive());
+    let scores_day = page.likelihood_list.scored_at.map(|at| at.date_naive());
     for item in &page.vulnerabilities {
-        file.row(&cells(item, list_day, &file));
+        file.row(&cells(item, list_day, scores_day, &file));
     }
     Ok(file.download("vulnerabilities"))
 }
