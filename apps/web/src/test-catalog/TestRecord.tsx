@@ -337,6 +337,7 @@ function Mappings({
   activeFrameworks: ReadonlySet<string> | null;
 }) {
   const { t } = useTranslation("security-operations");
+  const { t: frameworksT } = useTranslation("controls-frameworks");
   const { entry, starterControls, detachedControls } = detail;
   const mappedControls = mergeMappedControls(detail);
   const requirements = sortRequirementsActiveFirst(entry.requirements, activeFrameworks)
@@ -402,6 +403,7 @@ function Mappings({
           verticalAlign="top"
           data={requirements}
           idKey="key"
+          emptyState={<EmptyState title={frameworksT("noRequirementsMapped")} headingLevel={3} isCompact />}
           narrowColumns={requirementNarrowColumns}
           columns={[
             {
