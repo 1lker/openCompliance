@@ -812,6 +812,10 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     let past = format!("{archive}?from=2020-01-01&to=2020-12-31");
     let (_, summary) = call(&f.app, &past, Some(&f.operator), None).await;
     assert_eq!(summary["documents"], 0, "{summary}");
+    // A day the database cannot hold is a wrong request, not a failure of the server.
+    let out_of_range = format!("{archive}?from=-9999-01-01&to=2020-12-31");
+    let (status, _) = call(&f.app, &out_of_range, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     // A period keeps older evidence while it is valid and marks what expired in it, a partial scan says so beside
     // its verdict, and a statement approved later stays out.
     sqlx::query(

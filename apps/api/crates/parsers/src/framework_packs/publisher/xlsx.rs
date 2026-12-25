@@ -15,9 +15,9 @@ use quick_xml::events::{BytesStart, Event};
 use super::archive::Archive;
 
 /// Most rows read from one sheet.
-pub(crate) const ROWS_MAX: u32 = 20_000;
+pub const ROWS_MAX: u32 = 20_000;
 /// Most columns read from one row (A to CV).
-pub(crate) const COLUMNS_MAX: u32 = 100;
+pub const COLUMNS_MAX: u32 = 100;
 const VISITOR_ARCHIVE_BYTES: u64 = 8 * 1024 * 1024;
 /// Most text the cells of all sheets may hold together.
 const TEXT_BYTES_MAX: usize = 64 * 1024 * 1024;
@@ -27,9 +27,9 @@ const VISITOR_SHEETS: usize = 32;
 const VISITOR_TARGET_BYTES: usize = 512;
 
 /// Cells by row number, then by 0-based column index.
-pub(crate) type Cells = BTreeMap<u32, BTreeMap<u32, String>>;
+pub type Cells = BTreeMap<u32, BTreeMap<u32, String>>;
 
-pub(crate) struct Workbook {
+pub struct Workbook {
     archive: Archive,
     /// Sheet names with their part paths, in workbook order.
     sheets: Vec<(String, String)>,
@@ -106,7 +106,7 @@ struct Format {
 const NO_CELL: u32 = u32::MAX;
 
 /// How the cells of a sheet are formatted.
-pub(crate) struct Formats {
+pub struct Formats {
     styles: Arc<[Format]>,
     /// The style of each cell by row and then by column; `NO_CELL` where the sheet lists none.
     cells: HashMap<u32, Vec<u32>>,
@@ -134,12 +134,12 @@ impl Formats {
     }
 
     /// The font and fill of a cell, as a number that cells looking the same share.
-    pub(crate) fn look(&self, row: u32, column: u32) -> Option<u32> {
+    pub fn look(&self, row: u32, column: u32) -> Option<u32> {
         self.of(row, column).map(|format| format.look)
     }
 
     /// Whether the cell stays closed once its sheet is protected, as every cell does by default.
-    pub(crate) fn is_locked(&self, row: u32, column: u32) -> bool {
+    pub fn is_locked(&self, row: u32, column: u32) -> bool {
         self.of(row, column).is_none_or(|format| format.is_locked)
     }
 
@@ -275,11 +275,11 @@ fn cell_formats(text: &str) -> Option<Vec<Format>> {
 }
 
 impl Workbook {
-    pub(crate) fn open(bytes: Vec<u8>) -> Option<Self> {
+    pub fn open(bytes: Vec<u8>) -> Option<Self> {
         Self::read(Archive::open(bytes)?, false)
     }
 
-    pub(crate) fn visitor(bytes: Vec<u8>) -> Option<Self> {
+    pub fn visitor(bytes: Vec<u8>) -> Option<Self> {
         let mut archive = Archive::open(bytes)?;
         archive.restrict(VISITOR_ARCHIVE_BYTES);
         if archive.names().iter().any(|name| {
@@ -356,7 +356,7 @@ impl Workbook {
     /// Reads a cell styled as a date as `2026-03-31` instead of the day count it is stored as, one
     /// styled as a time as `4:00` and one styled as a percentage as `99.9%` instead of `0.999`.
     /// `doubtful` names the numbers of a sheet that may not read as the cell shows them.
-    pub(crate) fn show_numbers(&mut self) {
+    pub fn show_numbers(&mut self) {
         let is_1904 = self.archive.text("xl/workbook.xml").is_some_and(|book| {
             book.contains("date1904=\"1\"") || book.contains("date1904=\"true\"")
         });
@@ -374,29 +374,29 @@ impl Workbook {
             .map(|(styles, day_zero)| Shown { styles, day_zero });
     }
 
-    pub(crate) fn sheet_names(&self) -> impl Iterator<Item = &str> {
+    pub fn sheet_names(&self) -> impl Iterator<Item = &str> {
         self.sheets.iter().map(|(name, _)| name.as_str())
     }
 
     /// Whether the workbook hides the sheet with exactly this name.
-    pub(crate) fn is_hidden(&self, name: &str) -> bool {
+    pub fn is_hidden(&self, name: &str) -> bool {
         self.hidden.iter().any(|hidden| hidden == name)
     }
 
     /// The part that holds the sheet named `name` (case-insensitive), and its XML.
-    pub(crate) fn sheet_part(&mut self, name: &str) -> Option<(String, String)> {
+    pub fn sheet_part(&mut self, name: &str) -> Option<(String, String)> {
         let path = self.path(name)?;
         let text = self.archive.text(&path)?;
         Some((path, text))
     }
 
     /// The text of a part of the package, such as `xl/workbook.xml`.
-    pub(crate) fn part(&mut self, path: &str) -> Option<String> {
+    pub fn part(&mut self, path: &str) -> Option<String> {
         self.archive.text(path)
     }
 
     /// The path of the part that holds the sheet named `name` (case-insensitive).
-    pub(crate) fn path(&self, name: &str) -> Option<String> {
+    pub fn path(&self, name: &str) -> Option<String> {
         let named = |matches: &dyn Fn(&str) -> bool| {
             self.sheets
                 .iter()
@@ -410,7 +410,7 @@ impl Workbook {
 
     /// The cells of the sheet named `name` (case-insensitive), or `None` when it is missing or
     /// unreadable.
-    pub(crate) fn cells(&mut self, name: &str) -> Option<Cells> {
+    pub fn cells(&mut self, name: &str) -> Option<Cells> {
         let (_, text) = self.sheet_part(name)?;
         sheet_cells(
             &text,
@@ -423,7 +423,7 @@ impl Workbook {
 
     /// The cells of the sheet named `name`, as `cells` reads them, and how they are formatted when
     /// that can be told.
-    pub(crate) fn formatted_cells(&mut self, name: &str) -> Option<(Cells, Option<Formats>)> {
+    pub fn formatted_cells(&mut self, name: &str) -> Option<(Cells, Option<Formats>)> {
         let (_, text) = self.sheet_part(name)?;
         let cells = sheet_cells(
             &text,
@@ -436,7 +436,7 @@ impl Workbook {
     }
 
     /// How the cells of a sheet, given as its XML, are formatted.
-    pub(crate) fn formats(&mut self, sheet: &str) -> Option<Formats> {
+    pub fn formats(&mut self, sheet: &str) -> Option<Formats> {
         if self.formats.is_none() {
             let styles = self.archive.text_apart("xl/styles.xml");
             self.formats = Some(
@@ -450,22 +450,22 @@ impl Workbook {
 
     /// The row and 0-based column of each number in the sheet read last that may not read as its
     /// cell shows it.
-    pub(crate) fn doubtful(&self) -> &HashSet<(u32, u32)> {
+    pub fn doubtful(&self) -> &HashSet<(u32, u32)> {
         &self.reach.doubtful
     }
 
     /// Whether a sheet read so far has cells past the last row or column that is read.
-    pub(crate) fn is_cut(&self) -> bool {
+    pub fn is_cut(&self) -> bool {
         self.reach.is_cut
     }
 
     /// Whether a sheet could not be read because the cells hold too much text.
-    pub(crate) fn is_too_large(&self) -> bool {
+    pub fn is_too_large(&self) -> bool {
         self.reach.is_too_large
     }
 }
 
-pub(crate) fn relation_targets(text: &str) -> Option<BTreeMap<String, String>> {
+pub fn relation_targets(text: &str) -> Option<BTreeMap<String, String>> {
     let mut reader = Reader::from_str(text);
     let mut targets = BTreeMap::new();
     loop {
@@ -548,7 +548,7 @@ fn shared_strings(text: &str) -> Option<Vec<String>> {
 }
 
 /// Splits a cell reference such as `AB12` into a 0-based column index and a row number.
-pub(crate) fn cell_position(reference: &str) -> Option<(u32, u32)> {
+pub fn cell_position(reference: &str) -> Option<(u32, u32)> {
     let split = reference.find(|character: char| character.is_ascii_digit())?;
     let (letters, digits) = reference.split_at(split);
     if letters.is_empty() || letters.len() > 3 {

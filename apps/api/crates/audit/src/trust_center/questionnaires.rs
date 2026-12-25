@@ -159,27 +159,23 @@ pub async fn create(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let retry: Option<bool> = sqlx::query_scalar(
-        "SELECT title = $4 AND requester = $5 AND requester_email = $6 AND file_digest = $7
-         FROM security_questionnaires
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    // Only the same submission is a retry. The same ID with other content is a questionnaire of its
+    // own, so every sender gets one answer and nothing sent is lost.
+    let submission = serde_json::to_vec(&(&input.request_id, &title, &name, &email, &digest))
+        .map_err(|_| invalid())?;
+    let request_id = open_compliance_core::canonical_json::sha256_hex(&submission);
+    let retry: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM security_questionnaires
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3)",
     )
     .bind(&slug)
     .bind(privacy::TRUST_CENTER_ACTOR)
-    .bind(&input.request_id)
-    .bind(&title)
-    .bind(&name)
-    .bind(&email)
-    .bind(&digest)
-    .fetch_optional(&mut *tx)
+    .bind(&request_id)
+    .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some(same) = retry {
-        return if same {
-            Ok(StatusCode::ACCEPTED)
-        } else {
-            Err(invalid())
-        };
+    if retry {
+        return Ok(StatusCode::ACCEPTED);
     }
     let pending: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM security_questionnaires
@@ -204,7 +200,7 @@ pub async fn create(
          RETURNING id",
     )
     .bind(&slug)
-    .bind(&input.request_id)
+    .bind(&request_id)
     .bind(title)
     .bind(name)
     .bind(email)

@@ -420,14 +420,16 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
                     tracing::warn!("Could not expire unconfirmed Trust Center subscriptions");
                 }
                 if sqlx::query(sqlx::AssertSqlSafe(format!(
-                    // One whose email was never sent waits for the team, unless its page is hidden.
+                    // One whose email was never sent waits for the team, unless its page is hidden,
+                    // but not for ever.
                     "DELETE FROM trust_center_unconfirmed_requests u
                      WHERE u.requested_at <= statement_timestamp() - interval '24 hours'
                        AND (u.next_attempt IS NULL
+                            OR u.requested_at <= statement_timestamp() - make_interval(days => $1)
                             OR (u.requested_at <= statement_timestamp() - interval '5 days'
                                 AND NOT {}))",
                     super::is_public_sql("u.workspace_id")
-                ))).execute(&state.pool).await.is_err() {
+                ))).bind(access_requests::KEPT_DAYS).execute(&state.pool).await.is_err() {
                     tracing::warn!("Could not expire unconfirmed Trust Center requests");
                 }
             }

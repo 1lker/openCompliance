@@ -138,7 +138,7 @@ function FreezeSnapshotDialog({
     <FormDialog
       cancelLabel={t("cancel")}
       title={t("freezeRiskAssessmentSnapshot")}
-      subtitle={t("capturesAnImmutableDatedCopyOfThe")}
+      subtitle={t("laterEditsToLiveRisksTreatmentPlan")}
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -146,8 +146,6 @@ function FreezeSnapshotDialog({
       isSubmitting={busy}
       error={error || undefined}
     >
-      <Text color="secondary">
-        {t("laterEditsToLiveRisksTreatmentPlan")}</Text>
       <TextInput
         label={t("snapshotTitle")}
         value={title}

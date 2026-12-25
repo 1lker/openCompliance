@@ -403,7 +403,7 @@ export default function KandjiConnection({ access }: {
           permissions={connection.permissions.length > 0 && (
             <AccessRegion
               permissions={connection.permissions}
-              description={t("providers.kandji.createTheAPITokenUnderADedicatedService")}
+              description={t("providers.kandji.theReadOnlyGETPermissionsTheBearerAPI")}
             />
           )}
         />
@@ -525,7 +525,6 @@ export default function KandjiConnection({ access }: {
         parameters={connection.parameters}
         filevault={completedRun?.filevault ?? null}
         hasRun={run !== null}
-        disconnected={disconnected}
       />
 
       <AccessRegion

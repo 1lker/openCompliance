@@ -40,7 +40,9 @@ them against those rules.
   that is not counted as missing.
 - B_05.01.0010 holds no passport or national number. Add it here yourself, in every table that
   names the provider.
-- B_05.01.0100 adds up the provider's contracts, where their costs are in one currency.
+- B_05.01.0100 adds up the costs recorded on the provider's own contracts. It is empty where they
+  are in several currencies, where one lacks its cost, and where the costs stand on contracts of
+  another provider. Only a contract that lacks its cost is counted as missing.
 - The register does not know where a parent company is. One outside the Union needs an LEI.
 - B_06.01.0020 holds the licensed activity as it was typed, not checked against Annex II.
 - B_07.01 has contracts that support a critical or important function. A contract is assessed as a

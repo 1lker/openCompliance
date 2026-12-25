@@ -14,9 +14,9 @@ use tower::ServiceExt;
 use super::*;
 use crate::{
     access::AccessPolicy,
+    clock_skew::skewed_pool,
     connector_contract::Provider,
     control_register::tests::{ORIGIN, call, export_csv, import_csv, outcomes, sign_in},
-    github_routes::tests::harness::skewed_pool,
     my_work,
 };
 
