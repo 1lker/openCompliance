@@ -1551,7 +1551,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Owners can read the external finding while the task is open.",
+    "ownerSeesFinding": "Owners read its scope, severity and report summary while the task is open.",
     "task": {
       "repeat": {
         "none": "Does not repeat",

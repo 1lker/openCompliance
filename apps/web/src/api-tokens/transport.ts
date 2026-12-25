@@ -73,6 +73,7 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description?
   },
   manage_frameworks: {
     get label() { return translate("manageFrameworks"); },
+    get description() { return translate("manageFrameworksHint"); },
   },
   write_controls: {
     get label() { return translate("writeControls"); },
@@ -82,6 +83,7 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description?
   },
   write_policies: {
     get label() { return translate("writePolicies"); },
+    get description() { return translate("writePoliciesHint"); },
   },
   write_vendors: {
     get label() { return translate("writeVendors"); },

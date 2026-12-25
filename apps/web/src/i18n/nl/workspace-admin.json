@@ -1551,7 +1551,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Eigenaren kunnen de externe bevinding lezen zolang de taak openstaat.",
+    "ownerSeesFinding": "Eigenaren lezen toepassingsgebied, ernst en rapportsamenvatting zolang de taak openstaat.",
     "task": {
       "repeat": {
         "none": "Geen herhaling",

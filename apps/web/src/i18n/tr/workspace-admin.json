@@ -1551,7 +1551,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Sorumlular, görev açık olduğu sürece dış bulguyu okuyabilir.",
+    "ownerSeesFinding": "Sorumlular, görev açıkken bulgunun kapsamını, önem derecesini ve rapor özetini okur.",
     "task": {
       "repeat": {
         "none": "Tekrarlanmaz",

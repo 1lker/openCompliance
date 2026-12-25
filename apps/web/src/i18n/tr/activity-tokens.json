@@ -930,5 +930,7 @@
   "personDepartment": "Departman",
   "personNoValue": "yok",
   "personCorrected": "Düzeltilen: {{details}}",
-  "accessReview": "Erişim incelemesi"
+  "accessReview": "Erişim incelemesi",
+  "writePoliciesHint": "Taslak yazar, incelemeye gönderir, yürürlükten kaldırır; onaylamaz.",
+  "manageFrameworksHint": "Yalnızca çerçeveleri etkinleştirir veya devre dışı bırakır."
 }

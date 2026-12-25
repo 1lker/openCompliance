@@ -930,5 +930,7 @@
   "personDepartment": "部署",
   "personNoValue": "なし",
   "personCorrected": "訂正した項目: {{details}}",
-  "accessReview": "アクセス権レビュー"
+  "accessReview": "アクセス権レビュー",
+  "writePoliciesHint": "下書き、レビューへの提出、廃止のみ。承認はできません。",
+  "manageFrameworksHint": "フレームワークの有効化と無効化のみ。"
 }

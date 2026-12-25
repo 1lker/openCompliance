@@ -938,5 +938,7 @@
   "personDepartment": "Reparto",
   "personNoValue": "nessuno",
   "personCorrected": "Corretto: {{details}}",
-  "accessReview": "Riesame degli accessi"
+  "accessReview": "Riesame degli accessi",
+  "writePoliciesHint": "Redige bozze, le invia al riesame e ritira; non approva.",
+  "manageFrameworksHint": "Attiva o disattiva i framework, nient’altro."
 }

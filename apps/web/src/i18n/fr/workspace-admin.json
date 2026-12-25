@@ -1574,7 +1574,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Les responsables peuvent lire le constat externe tant que la tâche est ouverte.",
+    "ownerSeesFinding": "Les responsables lisent son périmètre, sa gravité et le résumé du rapport tant que la tâche est ouverte.",
     "task": {
       "repeat": {
         "none": "Ne se répète pas",

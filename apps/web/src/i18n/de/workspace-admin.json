@@ -1551,7 +1551,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Verantwortliche können die externe Feststellung lesen, solange die Aufgabe offen ist.",
+    "ownerSeesFinding": "Verantwortliche lesen Geltungsbereich, Schweregrad und Berichtszusammenfassung, solange die Aufgabe offen ist.",
     "task": {
       "repeat": {
         "none": "Keine Wiederholung",

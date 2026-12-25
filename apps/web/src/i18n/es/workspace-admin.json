@@ -1574,7 +1574,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Los responsables pueden leer el hallazgo externo mientras la tarea esté abierta.",
+    "ownerSeesFinding": "Los responsables leen su alcance, gravedad y resumen del informe mientras la tarea esté abierta.",
     "task": {
       "repeat": {
         "none": "No se repite",

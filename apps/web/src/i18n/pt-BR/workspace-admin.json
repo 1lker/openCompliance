@@ -1574,7 +1574,7 @@
     }
   },
   "myWork": {
-    "ownerSeesFinding": "Os responsáveis podem ler o achado externo enquanto a tarefa estiver aberta.",
+    "ownerSeesFinding": "Os responsáveis leem escopo, gravidade e resumo do relatório enquanto a tarefa estiver aberta.",
     "task": {
       "repeat": {
         "none": "Não se repete",

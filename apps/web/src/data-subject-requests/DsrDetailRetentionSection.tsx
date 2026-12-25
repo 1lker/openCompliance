@@ -167,10 +167,6 @@ function DsrErasureDrawer({
   const [legalBasis, setLegalBasis] = useState("");
   const [blockedItems, setBlockedItems] = useState<readonly DsrErasureBlockedItem[]>([]);
   const heldNotice = useRef<HTMLDivElement>(null);
-  // The answer comes after the button at the end of a long list, so what holds the record is brought into view.
-  useEffect(() => {
-    if (blockedItems.length > 0) heldNotice.current?.scrollIntoView({ block: "start" });
-  }, [blockedItems]);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [waitingForTarget, setWaitingForTarget] = useState(false);
@@ -191,6 +187,17 @@ function DsrErasureDrawer({
   }, [defaultEvidenceClass, isOpen, request.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+
+  // The answer comes after the button at the end of a long list, so what holds the record is brought into view and
+  // takes the focus once the button is no longer busy.
+  useEffect(() => {
+    if (blockedItems.length === 0 || busy) return;
+    const frame = window.requestAnimationFrame(() => {
+      heldNotice.current?.focus({ preventScroll: true });
+      heldNotice.current?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [blockedItems, busy]);
 
   const activeEvidenceClass = allowedClasses.includes(evidenceClass) ? evidenceClass : defaultEvidenceClass;
   const trimmedRecordId = recordId.trim();
@@ -351,6 +358,7 @@ function DsrErasureDrawer({
       {blockedItems.length > 0 && (
         <Banner
           ref={heldNotice}
+          tabIndex={-1}
           status="warning"
           role="status"
           title={t("dsr.heldRecord")}

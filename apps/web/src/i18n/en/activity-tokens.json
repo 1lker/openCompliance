@@ -930,5 +930,7 @@
   "personDepartment": "Department",
   "personNoValue": "none",
   "personCorrected": "Corrected: {{details}}",
-  "accessReview": "Access review"
+  "accessReview": "Access review",
+  "writePoliciesHint": "Drafts, sends for review and retires; does not approve.",
+  "manageFrameworksHint": "Turns frameworks on or off only."
 }
