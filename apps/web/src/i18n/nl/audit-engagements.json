@@ -1458,7 +1458,11 @@
     "followUp_one": "{{value}} vervolgvraag",
     "followUp_other": "{{value}} vervolgvragen",
     "redactedCopy_one": "{{value}} afgeschermde kopie",
-    "redactedCopy_other": "{{value}} afgeschermde kopieën"
+    "redactedCopy_other": "{{value}} afgeschermde kopieën",
+    "scopeEntry_one": "{{value}} onderdeel van het toepassingsgebied",
+    "scopeEntry_other": "{{value}} onderdelen van het toepassingsgebied",
+    "vendor_one": "{{value}} leverancier",
+    "vendor_other": "{{value}} leveranciers"
   },
   "selectionCount": "{{chosen}} van {{total}} geselecteerd",
   "applicabilityCounts": "{{applicable}} van toepassing · {{excluded}} uitgesloten",
@@ -1754,5 +1758,26 @@
     "left": "Geen onboardingchecklist: vertrokken voordat die was gemaakt",
     "not_workforce": "Geen onboardingchecklist: telt niet mee als personeel",
     "found_late": "Geen onboardingchecklist: pas meer dan 90 dagen na de start vermeld"
-  }
+  },
+  "startFromAnEarlierAudit": "Beginnen vanuit een eerdere audit",
+  "fillsInItsScopeTeamAndRequests": "Neemt het toepassingsgebied, het team en de verzoeken van die audit over, die u hier kunt wijzigen.",
+  "noEarlierAuditMatches": "Geen audit komt overeen met deze zoekopdracht",
+  "searchByTitleToSeeMoreAudits": "Zoek op titel om meer audits te zien.",
+  "earlierAuditsCouldNotBeLoaded": "De audits konden niet worden geladen",
+  "readingTheEarlierAudit": "De eerdere audit wordt gelezen",
+  "theEarlierAuditCouldNotBeRead": "De eerdere audit kon niet worden gelezen, dus er is niets overgenomen",
+  "takenOver": "Overgenomen",
+  "evidenceAnswersAndApprovalsStayBehind": "Bewijs, antwoorden, goedkeuringen en ondertekeningen blijven bij de eerdere audit.",
+  "notTakenOver": "Niet overgenomen",
+  "nameWasTakenOffTheEarlierAuditTeam": "{{name}} is uit het team van de eerdere audit gehaald.",
+  "nameIsNoLongerAReviewer": "{{name}} is geen beoordelaar meer in deze werkruimte.",
+  "nameCanNoLongerAnswerRequests": "{{name}} kan geen verzoeken meer beantwoorden, dus die beginnen zonder eigenaar.",
+  "titleEndedWithTheEarlierPeriod": "{{title}} is beëindigd vóór het einde van de eerdere auditperiode.",
+  "otherReviewers": "Andere beoordelaars",
+  "ownerName": "Eigenaar: {{name}}",
+  "chosenOfTotalAskedAgain": "{{chosen}} van {{total}} verzoeken worden opnieuw gesteld, open en zonder de eerdere antwoorden.",
+  "chooseRequests": "Verzoeken kiezen",
+  "hideRequests": "Verzoeken verbergen",
+  "startNextAudit": "Volgende audit vanuit deze beginnen",
+  "noEarlierAudits": "Er zijn geen eerdere audits"
 }

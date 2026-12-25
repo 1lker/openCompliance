@@ -1465,7 +1465,11 @@
     "followUp_one": "{{value}} follow-up",
     "followUp_other": "{{value}} follow-ups",
     "redactedCopy_one": "{{value}} redacted copy",
-    "redactedCopy_other": "{{value}} redacted copies"
+    "redactedCopy_other": "{{value}} redacted copies",
+    "scopeEntry_one": "{{value}} scope entry",
+    "scopeEntry_other": "{{value}} scope entries",
+    "vendor_one": "{{value}} vendor",
+    "vendor_other": "{{value}} vendors"
   },
   "selectionCount": "{{chosen}} of {{total}} selected",
   "applicabilityCounts": "{{applicable}} applicable · {{excluded}} excluded",
@@ -1754,5 +1758,26 @@
     "left": "No onboarding checklist: they left before one was made",
     "not_workforce": "No onboarding checklist: not counted as part of the workforce",
     "found_late": "No onboarding checklist: listed more than 90 days after they started"
-  }
+  },
+  "startFromAnEarlierAudit": "Start from an earlier audit",
+  "fillsInItsScopeTeamAndRequests": "Fills in that audit's scope, team and requests, which you can change here.",
+  "noEarlierAuditMatches": "No audit matches this search",
+  "searchByTitleToSeeMoreAudits": "Search by title to see more audits.",
+  "earlierAuditsCouldNotBeLoaded": "The audits could not be loaded",
+  "readingTheEarlierAudit": "Reading the earlier audit",
+  "theEarlierAuditCouldNotBeRead": "The earlier audit could not be read, so nothing was taken over",
+  "takenOver": "Taken over",
+  "evidenceAnswersAndApprovalsStayBehind": "Evidence, answers, approvals and sign-offs stay with the earlier audit.",
+  "notTakenOver": "Not taken over",
+  "nameWasTakenOffTheEarlierAuditTeam": "{{name}} was taken off the earlier audit's team.",
+  "nameIsNoLongerAReviewer": "{{name}} is no longer a reviewer in this workspace.",
+  "nameCanNoLongerAnswerRequests": "{{name}} can no longer answer requests, so theirs start without an owner.",
+  "titleEndedWithTheEarlierPeriod": "{{title}} ended by the end of the earlier audit's period.",
+  "otherReviewers": "Other reviewers",
+  "ownerName": "Owner: {{name}}",
+  "chosenOfTotalAskedAgain": "{{chosen}} of {{total}} requests are asked again, open and without the earlier answers.",
+  "chooseRequests": "Choose requests",
+  "hideRequests": "Hide requests",
+  "startNextAudit": "Start next audit from this one",
+  "noEarlierAudits": "There are no earlier audits"
 }

@@ -1501,7 +1501,11 @@
     "followUp_other": "{{value}} approfondimenti",
     "redactedCopy_many": "{{value}} copie oscurate",
     "redactedCopy_one": "{{value}} copia oscurata",
-    "redactedCopy_other": "{{value}} copie oscurate"
+    "redactedCopy_other": "{{value}} copie oscurate",
+    "scopeEntry_one": "{{value}} voce dell'ambito",
+    "scopeEntry_other": "{{value}} voci dell'ambito",
+    "vendor_one": "{{value}} fornitore",
+    "vendor_other": "{{value}} fornitori"
   },
   "selectionCount": "Selezionati: {{chosen}} di {{total}}",
   "applicabilityCounts": "Applicabili: {{applicable}} · Esclusi: {{excluded}}",
@@ -1819,5 +1823,26 @@
     "left": "Nessuna lista di inserimento: uscita prima della creazione",
     "not_workforce": "Nessuna lista di inserimento: non fa parte del personale",
     "found_late": "Nessuna lista di inserimento: comparsa oltre 90 giorni dopo l’inizio"
-  }
+  },
+  "startFromAnEarlierAudit": "Inizia da un audit precedente",
+  "fillsInItsScopeTeamAndRequests": "Riprende ambito, team e richieste di quell'audit, che puoi modificare qui.",
+  "noEarlierAuditMatches": "Nessun audit corrisponde a questa ricerca",
+  "searchByTitleToSeeMoreAudits": "Cerca per titolo per vedere altri audit.",
+  "earlierAuditsCouldNotBeLoaded": "Impossibile caricare gli audit",
+  "readingTheEarlierAudit": "Lettura dell'audit precedente",
+  "theEarlierAuditCouldNotBeRead": "Impossibile leggere l'audit precedente, quindi non è stato ripreso nulla",
+  "takenOver": "Ripreso",
+  "evidenceAnswersAndApprovalsStayBehind": "Evidenze, risposte, approvazioni e firme restano nell'audit precedente.",
+  "notTakenOver": "Non ripreso",
+  "nameWasTakenOffTheEarlierAuditTeam": "{{name}} è stato rimosso dal team dell'audit precedente.",
+  "nameIsNoLongerAReviewer": "{{name}} non è più un revisore in questo spazio di lavoro.",
+  "nameCanNoLongerAnswerRequests": "{{name}} non può più rispondere alle richieste, quindi le sue iniziano senza responsabile.",
+  "titleEndedWithTheEarlierPeriod": "{{title}} è terminato entro la fine del periodo dell'audit precedente.",
+  "otherReviewers": "Altri revisori",
+  "ownerName": "Responsabile: {{name}}",
+  "chosenOfTotalAskedAgain": "{{chosen}} richieste su {{total}} vengono poste di nuovo, aperte e senza le risposte precedenti.",
+  "chooseRequests": "Scegli richieste",
+  "hideRequests": "Nascondi richieste",
+  "startNextAudit": "Inizia il prossimo audit da questo",
+  "noEarlierAudits": "Non ci sono audit precedenti"
 }

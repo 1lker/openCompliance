@@ -36,6 +36,7 @@ define_openapi! {
         audit_engagement::assurance::set,
         audit_engagement::added_evidence::add,
         audit_engagement::continuity::read,
+        audit_engagement::carry_over::read,
         audit_engagement::read_check,
         audit_engagement::read_report,
         audit_engagement::read_report_file,

@@ -7,8 +7,9 @@ use sha2::{Digest, Sha256};
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, CreateAuditEngagement, MAX_SELECTIONS,
-    applicability_statement, assurance, controls, document_versions, engagement_in_scope, event,
-    export_restrictions, github_window_sample, governance_records, iso27001_soa, manual_evidence,
+    applicability_statement, assurance, carry_over, controls, document_versions,
+    engagement_in_scope, event, export_restrictions, github_window_sample, governance_records,
+    iso27001_soa, manual_evidence,
     period::{self, PeriodRecord},
     policies, policy_rosters, prelock_checks_for_share, prowler, risk_snapshots, risks,
     selection_unavailable, team, validate,
@@ -121,7 +122,11 @@ pub async fn create(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &created, true).await?;
-    if let Some(reviewer) = &input.reviewer_member_id {
+    for reviewer in input
+        .reviewer_member_id
+        .iter()
+        .chain(&input.other_reviewer_member_ids)
+    {
         team::require_reviewer_member(&mut tx, &member.workspace_id, reviewer).await?;
     }
     assurance::store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
@@ -459,6 +464,12 @@ pub async fn create(
     .await?;
     if let Some(reviewer) = &input.reviewer_member_id {
         team::add_reviewer(&mut tx, &member, &engagement, reviewer, true).await?;
+    }
+    for reviewer in &input.other_reviewer_member_ids {
+        team::add_reviewer(&mut tx, &member, &engagement, reviewer, false).await?;
+    }
+    if let Some(carried) = &input.carried_requests {
+        carry_over::ask_again(&mut tx, &member, &engagement, carried).await?;
     }
     let engagement = engagement_in_scope(&mut tx, &member, &engagement.id, false).await?;
     super::phases::refresh(&mut tx, &engagement).await?;

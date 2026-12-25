@@ -1501,7 +1501,11 @@
     "followUp_many": "{{value}} acompanhamentos",
     "redactedCopy_many": "{{value}} cópias com ocultações",
     "redactedCopy_one": "{{value}} cópia com ocultações",
-    "redactedCopy_other": "{{value}} cópias com ocultações"
+    "redactedCopy_other": "{{value}} cópias com ocultações",
+    "scopeEntry_one": "{{value}} item do escopo",
+    "scopeEntry_other": "{{value}} itens do escopo",
+    "vendor_one": "{{value}} fornecedor",
+    "vendor_other": "{{value}} fornecedores"
   },
   "selectionCount": "{{chosen}} de {{total}} selecionados",
   "applicabilityCounts": "{{applicable}} aplicáveis · {{excluded}} excluídos",
@@ -1819,5 +1823,26 @@
     "left": "Sem lista de integração: saiu antes de ela ser criada",
     "not_workforce": "Sem lista de integração: não conta como parte da equipe",
     "found_late": "Sem lista de integração: listada mais de 90 dias após o início"
-  }
+  },
+  "startFromAnEarlierAudit": "Começar a partir de uma auditoria anterior",
+  "fillsInItsScopeTeamAndRequests": "Preenche o escopo, a equipe e as solicitações dessa auditoria, que você pode alterar aqui.",
+  "noEarlierAuditMatches": "Nenhuma auditoria corresponde a esta busca",
+  "searchByTitleToSeeMoreAudits": "Busque pelo título para ver mais auditorias.",
+  "earlierAuditsCouldNotBeLoaded": "Não foi possível carregar as auditorias",
+  "readingTheEarlierAudit": "Lendo a auditoria anterior",
+  "theEarlierAuditCouldNotBeRead": "Não foi possível ler a auditoria anterior, então nada foi trazido",
+  "takenOver": "Trazido",
+  "evidenceAnswersAndApprovalsStayBehind": "Evidências, respostas, aprovações e assinaturas ficam na auditoria anterior.",
+  "notTakenOver": "Não trazido",
+  "nameWasTakenOffTheEarlierAuditTeam": "{{name}} foi removido da equipe da auditoria anterior.",
+  "nameIsNoLongerAReviewer": "{{name}} não é mais revisor neste espaço de trabalho.",
+  "nameCanNoLongerAnswerRequests": "{{name}} não pode mais responder a solicitações, então as suas começam sem responsável.",
+  "titleEndedWithTheEarlierPeriod": "{{title}} terminou até o fim do período da auditoria anterior.",
+  "otherReviewers": "Outros revisores",
+  "ownerName": "Responsável: {{name}}",
+  "chosenOfTotalAskedAgain": "{{chosen}} de {{total}} solicitações são feitas de novo, abertas e sem as respostas anteriores.",
+  "chooseRequests": "Escolher solicitações",
+  "hideRequests": "Ocultar solicitações",
+  "startNextAudit": "Começar a próxima auditoria a partir desta",
+  "noEarlierAudits": "Não há auditorias anteriores"
 }

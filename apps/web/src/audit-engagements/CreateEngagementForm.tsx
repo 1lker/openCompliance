@@ -29,7 +29,10 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
+import { CarriedRequestsSection } from "./CarriedRequestsSection";
+import { carriedValues, readCarryOver, type EngagementCarryOver } from "./carryOver";
 import { AsOfDateContext, dayAfter, inScopeText, isPointInTime, type EngagementScopeEntry } from "./assurance";
+import { EarlierEngagementPicker, type EarlierEngagement } from "./EarlierEngagementPicker";
 import CreateEngagementWindow from "./CreateEngagementWindow";
 import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
 import {
@@ -65,7 +68,7 @@ import {
   listApprovedIso27001SoaVersions,
   listRiskAssessmentSnapshots,
 } from "./iso27001Transport";
-import { assuranceChoiceKeys, invalidateIso27001ReadinessForEngagement } from "./queries";
+import { assuranceChoiceKeys, auditEngagementKeys, invalidateIso27001ReadinessForEngagement } from "./queries";
 import { createAuditEngagement } from "./transport";
 import {
   EngagementApiError,
@@ -266,6 +269,8 @@ type Step = "scope" | "evidence";
 export function CreateEngagementDrawer({ isOpen, ...props }: {
   isOpen: boolean;
   access: WorkspaceAccess;
+  /** The earlier engagement the form starts from, when the drawer opens from its record. */
+  startFrom?: Pick<AuditEngagement, "id" | "title">;
   onCreated: (engagement: AuditEngagement) => void;
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -275,11 +280,13 @@ export function CreateEngagementDrawer({ isOpen, ...props }: {
 
 function CreateEngagementForm({
   access,
+  startFrom,
   onCreated,
   onCancel,
   onAuthFailure,
 }: {
   access: WorkspaceAccess;
+  startFrom?: Pick<AuditEngagement, "id" | "title">;
   onCreated: (engagement: AuditEngagement) => void;
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -288,6 +295,9 @@ function CreateEngagementForm({
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [leadMemberId, setLeadMemberId] = useState<string>();
+  const [otherReviewerIds, setOtherReviewerIds] = useState<string[]>([]);
+  const [earlier, setEarlier] = useState<EarlierEngagement>();
+  const [carriedRequestIds, setCarriedRequestIds] = useState<string[]>([]);
   const reviewerDirectory = useReviewerDirectory(access, true);
   const narrow = useIsNarrow();
   const [assurance, setAssurance] = useState<AssuranceInput>({ firm: "", scopeEntries: [] });
@@ -355,6 +365,60 @@ function CreateEngagementForm({
     if (isAuthError(failure)) guardAccess(failure);
     else if (failure instanceof ControlScopeError) guardAccess();
   }, [guardAccess]);
+
+  const applyCarryOver = useCallback((source: EngagementCarryOver) => {
+    const values = carriedValues(source);
+    setTitle(values.title);
+    setAssurance(values.assurance);
+    setPeriodFrom(values.period.from);
+    setPeriodUntil(values.period.until);
+    setLeadMemberId(values.leadMemberId);
+    setOtherReviewerIds(values.otherReviewerIds);
+    setRestrictedExportClasses(values.restrictedExportClasses);
+    setPinned((prev) => ({ ...prev, controls: values.controls, policies: values.policies }));
+    setSelectedVendors(values.vendors);
+    setCarriedRequestIds(values.requestIds);
+  }, [setPeriodFrom, setPeriodUntil]);
+
+  const earlierRead = useRef<AbortController | null>(null);
+  /** Reads what the earlier engagement offers and fills the form with it; the operator changes it from there. */
+  const startFromEarlier = useCallback(async ({ id, title: name }: Pick<AuditEngagement, "id" | "title">) => {
+    earlierRead.current?.abort();
+    const own = new AbortController();
+    earlierRead.current = own;
+    setEarlier({ id, title: name, status: "loading" });
+    try {
+      const source = await queryClient.fetchQuery({
+        queryKey: auditEngagementKeys.carryOver(access, id),
+        queryFn: ({ signal }) => readCarryOver(access, id, withRequestTimeout(signal, ENGAGEMENT_RECORDS_TIMEOUT_MS)),
+        // People and records may have changed since it was last read.
+        staleTime: 0,
+      });
+      if (own.signal.aborted) return;
+      applyCarryOver(source);
+      setEarlier({ id, title: name, status: "ready", source });
+    } catch (failure: unknown) {
+      if (own.signal.aborted) return;
+      setEarlier({ id, title: name, status: "error" });
+      handleScopeAccessError(failure);
+    }
+  }, [access, applyCarryOver, handleScopeAccessError, queryClient]);
+
+  /** Without an earlier engagement nothing of it stays chosen unseen: its requests and its other reviewers go. */
+  function clearEarlier() {
+    earlierRead.current?.abort();
+    setEarlier(undefined);
+    setCarriedRequestIds([]);
+    setOtherReviewerIds([]);
+  }
+
+  // Only the record the drawer opened from starts the form; choosing another one there is the operator's.
+  const startFromRef = useRef(startFrom);
+  const startRef = useRef(startFromEarlier);
+  useEffect(() => {
+    if (startFromRef.current) void startRef.current(startFromRef.current);
+    return () => earlierRead.current?.abort();
+  }, []);
 
   const scopeCountRef = useRef(assurance.scopeEntries.length);
   scopeCountRef.current = assurance.scopeEntries.length;
@@ -493,6 +557,14 @@ function CreateEngagementForm({
   const sortedVendorIds = useMemo(
     () => selectedVendors.map(({ id }) => id).sort(),
     [selectedVendors],
+  );
+  const sortedOtherReviewerIds = useMemo(
+    () => otherReviewerIds.filter((id) => id !== leadMemberId).sort(),
+    [leadMemberId, otherReviewerIds],
+  );
+  const carriedRequests = useMemo(
+    () => (earlier && carriedRequestIds.length ? { engagementId: earlier.id, requestIds: [...carriedRequestIds].sort() } : undefined),
+    [carriedRequestIds, earlier],
   );
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
@@ -684,7 +756,7 @@ function CreateEngagementForm({
   );
   const addsUnredactedChecks = canonicalSelections.some((selection) => selection.kind === "check")
     && !restrictedExportClasses.includes("check_receipts");
-  const isDirty = title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
+  const isDirty = earlier !== undefined || title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
     || assurance.pack !== undefined || assurance.scopeEntries.length > 0 || asOfOn !== "" || periodDates.from !== ""
     || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || restrictedExportClasses.length > 0
     || effectiveCount > 0;
@@ -700,6 +772,8 @@ function CreateEngagementForm({
         memberId: access.memberId,
         title: normalizedTitle,
         reviewerMemberId: normalizedReviewer,
+        otherReviewerMemberIds: sortedOtherReviewerIds,
+        carriedRequests,
         assuranceType: assurance.type,
         asOfOn: pointInTime ? asOfOn : undefined,
         periodFrom: pointInTime ? undefined : periodFrom,
@@ -746,6 +820,7 @@ function CreateEngagementForm({
       canonicalRestrictedClasses,
       canonicalSelections,
       canonicalWindow,
+      carriedRequests,
       firm,
       iso27001SoaVersionId,
       normalizedReviewer,
@@ -760,6 +835,7 @@ function CreateEngagementForm({
       sortedInternalAuditIds,
       sortedManagementReviewIds,
       sortedNonconformityIds,
+      sortedOtherReviewerIds,
       sortedPolicyIds,
       sortedRiskIds,
       sortedRiskSnapshotIds,
@@ -793,6 +869,8 @@ function CreateEngagementForm({
           requestId,
           title: normalizedTitle,
           ...(normalizedReviewer ? { reviewerMemberId: normalizedReviewer } : {}),
+          ...(sortedOtherReviewerIds.length ? { otherReviewerMemberIds: sortedOtherReviewerIds } : {}),
+          ...(carriedRequests ? { carriedRequests } : {}),
           ...(pointInTime ? { asOfOn } : { periodFrom, periodUntil }),
           ...(assurance.type ? { assuranceType: assurance.type } : {}),
           ...(firm ? { auditorFirm: firm } : {}),
@@ -924,7 +1002,7 @@ function CreateEngagementForm({
       submitLabel={onEvidenceStep ? auditT("createEngagement") : auditT("continue")}
       isSubmitting={onEvidenceStep && submitting}
       isDirty={isDirty}
-      onMissing={showMissing} disabledReason={onEvidenceStep ? blockedReason : undefined}
+      onMissing={showMissing} disabledReason={onEvidenceStep ? blockedReason : earlier?.status === "loading" ? auditT("readingTheEarlierAudit") : undefined}
       onBack={onEvidenceStep ? backToScope : undefined}
       isBackDisabled={onEvidenceStep ? pendingCheckCount > 0 : undefined}
       error={submitError || undefined} formRef={formRef}>
@@ -1070,6 +1148,15 @@ function CreateEngagementForm({
       ) : (
         <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label={auditT("scopeAndAccess")}>
           <FormSection title={auditT("basics")} description={auditT("theAuditTeamSeesItAfterYouReleaseIt")}>
+            <EarlierEngagementPicker
+              access={access}
+              value={earlier}
+              disabled={submitting}
+              onChoose={(engagement) => { if (engagement) void startFromEarlier(engagement); else clearEarlier(); }}
+              onRetry={() => { if (earlier) void startFromEarlier(earlier); }}
+              onAccessError={handleScopeAccessError}
+            />
+
             <TextInput
               label={auditT("engagementTitle")}
               value={title}
@@ -1169,6 +1256,22 @@ function CreateEngagementForm({
               isDisabled={submitting || reviewerOptions.length === 0}
             />
 
+            {earlier?.source && (
+              <MultiSelector
+                triggerDisplay="labels"
+                label={auditT("otherReviewers")}
+                placeholder={auditT("searchByName")}
+                options={reviewerOptions.filter(({ memberId }) => memberId !== leadMemberId)
+                  .map(({ memberId, displayName }) => ({ value: memberId, label: displayName }))}
+                value={sortedOtherReviewerIds}
+                onChange={setOtherReviewerIds}
+                isOptional
+                hasSearch
+                isLoading={reviewerDirectory.status === "loading"}
+                isDisabled={submitting || reviewerOptions.length === 0}
+              />
+            )}
+
             <CheckboxList
               label={auditT("restrictExportToRedactedCopies")}
               description={auditT("optionalForTheChosenRecordTypesReviewersAndHandoff")}
@@ -1180,6 +1283,17 @@ function CreateEngagementForm({
               <CheckboxListItem value="check_receipts" label={auditT("connectorCheckReceipts")} />
             </CheckboxList>
           </FormSection>
+
+          {earlier?.source && earlier.source.requests.length > 0 && (
+            <FormSection>
+              <CarriedRequestsSection
+                requests={earlier.source.requests}
+                chosen={carriedRequestIds}
+                disabled={submitting}
+                onChange={setCarriedRequestIds}
+              />
+            </FormSection>
+          )}
 
           <FormSection>
             <ContentStack as="section" aria-labelledby="engagement-iso27001-heading">

@@ -61,7 +61,8 @@ export function EngagementOutcome({ access, engagement, facts, summary, hasReque
   if (plan.isPending || (hasRequests && requests.isPending)) return <RegionSkeleton label={auditT("plan.loading")} rows={isSlim ? 1 : 3} />;
 
   const isOpen = !engagement.revokedAt && engagement.state !== "completed" && !engagement.completedAt;
-  const open = isOpen ? requests.data?.requests ?? [] : [];
+  // The tab's count fills the same query, so a draft's requests are in the cache even though this read is off.
+  const open = isOpen && hasRequests ? requests.data?.requests ?? [] : [];
   const unansweredRequests = open.filter(isWaitingOnOrganization);
   const answeredRequests = open.filter((request) => request.state === "submitted");
   const forOrganization: WaitingCount[] = [
