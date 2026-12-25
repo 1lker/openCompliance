@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 92,
+  "version": 94,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2585,7 +2585,8 @@
         "ado-collection-admins-approved@1",
         "bitbucket-workspace-admins-approved@1",
         "aws-identity-center-privileged-access-approved@1",
-        "okta.super-admin-count@1"
+        "okta.super-admin-count@1",
+        "terraform.admin-count@1"
       ],
       "mappings": [
         {
@@ -2898,6 +2899,7 @@
         "google-workspace.all-users-2sv@2",
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
+        "aws-iam-access-keys-rotated@1",
         "github.secret-alerts-resolved@2",
         "jumpcloud.users-mfa-configured@2",
         "supabase-auth-mfa-enabled@2",
@@ -2938,7 +2940,8 @@
         "doppler.service-account-tokens@1",
         "okta.users-mfa-required@1",
         "okta.password-policy@2",
-        "okta.session-limits@1"
+        "okta.session-limits@1",
+        "terraform.two-factor-required@1"
       ],
       "mappings": [
         {
@@ -6106,6 +6109,7 @@
         "google-cloud.backupdr-vault-security-and-resilience@2",
         "google-cloud.storage-bucket-lock-immutability@2",
         "aws-backup-vault-access-controls@2",
+        "aws-rds-backups-enabled@1",
         "aws-backup-plan-coverage-and-jobs@2",
         "aws-backup-restore-testing@2",
         "aws-backup-vault-lock-immutability@2",
@@ -12498,6 +12502,7 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "aws-iam-access-keys-rotated@1",
         "google-cloud.iam-sa-keys-rotated@1",
         "oci.api-key-age@1",
         "openai.project-keys@1",
@@ -12635,7 +12640,8 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "jira.change-and-access-approvals@2",
-        "linear.change-and-access-approvals@3"
+        "linear.change-and-access-approvals@3",
+        "terraform.apply-approval@1"
       ],
       "mappings": [
         {

@@ -51,7 +51,7 @@ use open_compliance_cloudflare::cloudflare;
 use open_compliance_confluence::confluence;
 use open_compliance_connectors::{
     checks, connector_contract, connector_inventory, device_roster, test_settings,
-    test_title_search,
+    test_title_search, token_account,
 };
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, framework_packs,
@@ -108,6 +108,7 @@ use open_compliance_sophos_central::sophos_central;
 use open_compliance_supabase::supabase;
 use open_compliance_tailscale::tailscale;
 use open_compliance_tenable_vm::tenable_vm;
+use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel;
 use open_compliance_zendesk::zendesk;
 

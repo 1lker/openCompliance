@@ -471,6 +471,7 @@ enum RawSnapshotsResponse {
 }
 
 /// Read-only Netlify REST API client bound to one origin.
+#[derive(Clone)]
 pub struct Netlify {
     client: Client,
     origin: Url,

@@ -1,4 +1,5 @@
 use chrono::{DateTime, TimeDelta, Utc};
+use open_compliance_connectors::token_account::TokenAccount;
 use sqlx::PgPool;
 
 use crate::access::DEMO_WORKSPACE;
@@ -244,6 +245,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let terraform = match &target.terraform {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let kubernetes = match &target.kubernetes {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -371,6 +376,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::ClerkWorkspace, clerk),
         (ProbeId::DopplerWorkspace, doppler),
         (ProbeId::HetznerWorkspace, hetzner),
+        (ProbeId::TerraformWorkspace, terraform),
         (ProbeId::KubernetesWorkspace, kubernetes),
         (ProbeId::SentryWorkspace, sentry),
         (ProbeId::PosthogWorkspace, posthog),

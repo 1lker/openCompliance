@@ -5,6 +5,7 @@ use open_compliance_connectors::{
     ReviewIdentity,
     connector_contract::Provider,
     connector_inventory::accounts::{Inventory, Read, Target},
+    token_account::{TokenAccount, configured_for},
 };
 use sqlx::{PgConnection, PgPool};
 use std::sync::Arc;
@@ -29,21 +30,27 @@ impl Inventory for Configs {
         Box::pin(async move {
             // The providers each workspace can set up. The platform binds the account the
             // workspace connected, as for every target in the database.
-            macro_rules! configured {
+            macro_rules! set_up {
                 ($name:ident) => {{
                     let config = self.0.get().cloned().map(Extension);
-                    crate::$name::routes::configured_for(&config, db, workspace).await?
+                    crate::$name::routes::configured_for(&config, db, workspace)
+                        .await?
+                        .map(|_| String::new())
                 }};
             }
-            macro_rules! set_up {
-                ($name:ident) => {
-                    configured!($name).map(|_| String::new())
-                };
+            macro_rules! account {
+                ($name:ident) => {{
+                    let connector = self.0.get::<Arc<crate::$name::Connector>>();
+                    configured_for(&connector.cloned().map(Extension), db, workspace)
+                        .await?
+                        .map(|account| account.target().to_owned())
+                }};
             }
             Ok(match provider {
-                Provider::Cloudflare => {
-                    configured!(cloudflare).map(|config| config.target().to_owned())
-                }
+                Provider::Cloudflare => account!(cloudflare),
+                Provider::Netlify => account!(netlify),
+                Provider::Supabase => account!(supabase),
+                Provider::Vercel => account!(vercel),
                 Provider::Jumpcloud => set_up!(jumpcloud_connector),
                 Provider::MongodbAtlas => set_up!(mongodb_atlas_connector),
                 Provider::Render => set_up!(render_connector),
@@ -106,9 +113,6 @@ impl Configs {
         // For a database-managed target the platform binds the current connection
         // under the workspace key. An empty filter never selects another workspace.
         Some(match provider {
-            Provider::Supabase => bound!(supabase).target().to_owned(),
-            Provider::Vercel => bound!(vercel).target().to_owned(),
-            Provider::Netlify => bound!(netlify).target().to_owned(),
             Provider::Sentry => bound!(sentry).target().to_owned(),
             Provider::Notion => bound!(notion).target().to_owned(),
             Provider::Zendesk => bound!(zendesk).target().to_owned(),

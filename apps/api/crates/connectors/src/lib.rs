@@ -29,6 +29,7 @@ pub mod startup;
 pub mod test_settings;
 pub mod test_title_search;
 pub mod ticketing_approval;
+pub mod token_account;
 pub mod training_roster;
 pub mod vendor_apps;
 pub mod vendor_names;

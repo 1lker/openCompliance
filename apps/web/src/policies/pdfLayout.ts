@@ -1,0 +1,586 @@
+/**
+ * Puts the text of a PDF back into the Markdown a policy is written in. A PDF only says which letters stand where, so
+ * headings, paragraphs, lists and tables are read from the size, weight and place of the text. In doubt the text stays:
+ * only a header or footer that is the same on the pages is left out, and the letters and digits of the result are
+ * compared with those of the pages.
+ */
+
+/** A run of text on a page. Distances are in points from the page's top left corner; `y` is the baseline. */
+export type PdfText = {
+  text: string; x: number; y: number; width: number; size: number; bold: boolean; font: string;
+  /** The table cell the file says the text belongs to, if it says so. */
+  cell: string | null;
+  /** The paragraph, heading or cell the file says the text belongs to. Such text comes in the file's reading order. */
+  block: string | null;
+  /** The footnote or endnote the file says the text is of. */
+  note: string | null;
+  /** The angle text stands at when it is far from level, else 0. Its `x` and `y` follow that angle. */
+  angle: number;
+  /** Whether it was filled in or written onto the page, and so comes after all the page's own text in the file. */
+  isAdded: boolean;
+};
+export type PdfPage = { height: number; texts: PdfText[] };
+
+type Piece = PdfText & { /** Whether the file has a space before it. */ isSpaced: boolean };
+/** Text on one baseline without a wide gap in it. */
+type Line = PdfText & {
+  page: number;
+  /** Where the lines of its column end at the latest. */
+  edge: number;
+  /** The number or bullet joined to the text after it, and that text, while they may still be two cells of a row. */
+  joinedOf?: [Line, Line];
+};
+type Cell = Line[];
+type Part = { kind: "line"; line: Line } | { kind: "row"; cells: Cell[] };
+type Block = { text: string; lines: Line[] };
+
+/** Text further apart than this many times its size on one baseline stands in another column. */
+const COLUMN_GAP = 1.5;
+/** The widest gap between the number or bullet of a list item or a heading and its text, in text sizes. */
+const MARKER_GAP = 4;
+/** The letter "o" is a bullet only in a font of its own and at least this far from its text, in text sizes. */
+const LETTER_BULLET_GAP = 0.6;
+/** A gap wider than this many times the text size is a space, also when the file holds no space there. */
+const WORD_GAP = 0.2;
+/** Baselines closer than this many times the text size are one line, which keeps note marks in their line. */
+const SAME_LINE = 0.5;
+/** Text drawn twice to look bold lies closer than this many times its size. */
+const SAME_PLACE = 0.1;
+/** Text this many times the size of its line, or less, and off the baseline is a note mark or an index. */
+const RAISED_SIZE = 0.85;
+/** How far off the baseline a note mark stands at least, in sizes of its line; one as large as its line stands further off. */
+const RAISED_BY = 0.12;
+const RAISED_BY_FULL_SIZE = 0.25;
+/** A line further below the one before than this many times the usual distance starts a paragraph. */
+const PARAGRAPH_GAP = 1.25;
+/** The share of the page's height, at its top and at its bottom, where running headers and footers stand. */
+const MARGIN_SHARE = 0.12;
+/** The share of the pages a running header or footer stands on at least. */
+const REPEATED_SHARE = 0.5;
+/** The distance between a running header or footer and the text, in text sizes, and in distances between the lines there. */
+const RUNNING_GAP = 1.8;
+const RUNNING_GAP_IN_LINES = 1.3;
+/** Places on two pages closer than this, in points, are the same. */
+const SAME_SPOT = 3;
+/** Text this many times the body's size is a heading. */
+const HEADING_SIZE = 1.12;
+/** The longest text read as a heading because it is larger, and because it is bold, in characters. */
+const LARGE_HEADING_MAX = 200;
+const BOLD_HEADING_MAX = 100;
+/** The deepest heading level written. */
+const HEADING_LEVEL_MAX = 4;
+/** A cell of more lines than this is a column of a page set in columns, not a cell of a table. */
+const CELL_LINES_MAX = 20;
+/** How far above the line it was drawn over the first cell of that line's row may start, in text sizes. */
+const ROW_REACH = 6;
+/** The largest distance between two lines of one cell or paragraph, in text sizes, and between two lines of a sentence. */
+const CELL_PITCH_MAX = 1.6;
+const SENTENCE_PITCH_MAX = 2.2;
+
+/** Bullets. Check marks and boxes are not among them, because they say something. */
+const BULLET = /^[•◦‣⁃∙·●○■▪▫➢➤❖]$/u;
+/** A dash or star is a bullet before a space, unless it may be the sign of a number. */
+const BULLET_START = /^(?:[•◦‣⁃∙·●○■▪▫➢➤❖]|[-–—*](?=\s+[^\s\d]))\s*/u;
+const SURE_BULLET_START = /^[•◦‣⁃∙·●○■▪▫➢➤❖]/u;
+/** What stands alone before the text of a list item or a numbered heading. */
+const LONE_MARKER = /^(?:[-–—*]|\(?(?:\d{1,3}|[a-z]|[ivxl]{1,6})[.)]|\d{1,3}(?:\.\d{1,3})+\.?)$/iu;
+const NUMBER_START = /^(\d{1,3})([.)])\s+/u;
+/** A lettered or many-level number at the start of a line, which starts a paragraph of its own. */
+const LABEL_START = /^(?:\(?(?:[a-z]|[ivxl]{1,6})[.)]|\(\d{1,3}\)|\d{1,3}(?:\.\d{1,3})+\.?)\s/iu;
+const LEADERS = /(?:\.\s?){4,}\s*\d*$/u;
+const SENTENCE_END = /[.:;!?。！？：；]["'”’)\]]?$/u;
+/** What follows the hyphen of "pre- and post-", in the languages of the app: that hyphen ends its word. */
+const SUSPENDED = /^(?:and|or|to|und|oder|bis|et|ou|e|ed|o|y|u|en|of|ve|veya)\s/iu;
+/** Letters of scripts written without spaces between words. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}、。，．・「」（）]/u;
+
+/** Note marks and indices keep apart from the number they stand at: 72 with the note mark 1 reads 72¹, never 721. */
+const RAISED: Record<string, string> = Object.fromEntries([..."0123456789+-=()"].map((plain, at) => [plain, "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾"[at]!]));
+const LOWERED: Record<string, string> = Object.fromEntries([..."0123456789+-=()"].map((plain, at) => [plain, "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎"[at]!]));
+
+function isBelow(line: PdfText, other: PdfText): boolean {
+  return line.y > other.y + SAME_LINE * Math.max(line.size, other.size);
+}
+
+function isLevel(line: PdfText, other: PdfText): boolean {
+  return Math.abs(line.y - other.y) <= SAME_LINE * Math.max(line.size, other.size);
+}
+
+const end = (line: PdfText) => line.x + line.width;
+const isOver = (line: PdfText, other: PdfText) => line.x < end(other) - 1 && other.x < end(line) - 1;
+
+/**
+ * Whether the piece belongs to the line of these pieces, next to one of them and over none. A piece the file writes
+ * `isLater`, after other lines, does only where the line has left room for it.
+ */
+function continues(pieces: Piece[], piece: Piece, isLater: boolean): boolean {
+  const base = pieces.reduce((most, other) => (other.size > most.size ? other : most));
+  if (base.cell !== piece.cell || base.block !== piece.block || base.angle !== piece.angle || !isLevel(piece, base)) return false;
+  let before = Infinity;
+  let after = Infinity;
+  for (const other of pieces) {
+    const gap = Math.max(piece.x - end(other), other.x - end(piece));
+    if (gap < -0.5 * Math.min(piece.size, other.size) && piece.width > 0) return false;
+    if (other.x < piece.x) before = Math.min(before, gap);
+    else after = Math.min(after, gap);
+  }
+  const reach = COLUMN_GAP * piece.size;
+  return isLater ? before < reach && after < reach : Math.min(before, after) < reach;
+}
+
+/** A piece off the baseline of its line, as a note mark or an index. */
+function offBaseline(piece: Piece, line: Piece, before: string): string {
+  const raisedBy = (line.y - piece.y) / line.size;
+  const isSmall = piece.size <= RAISED_SIZE * line.size;
+  if (Math.abs(raisedBy) < (isSmall ? RAISED_BY : RAISED_BY_FULL_SIZE)) return piece.text;
+  if (raisedBy < 0) return piece.text.replace(/[\d+\-=()]/gu, (sign) => LOWERED[sign]!);
+  // "5th" keeps its letters; a letter that marks a note does not join the word before it.
+  const isOrdinal = /\d\s*$/u.test(before) && /^\p{L}{2}/u.test(piece.text);
+  return (/^\p{L}/u.test(piece.text) && !isOrdinal ? "^" : "")
+    + piece.text.replace(/[\d+\-=()]/gu, (sign) => RAISED[sign]!);
+}
+
+function lineOf(pieces: Piece[], page: number): Line {
+  const ordered = [...pieces].sort((a, b) => a.x - b.x);
+  const letters = (piece: Piece) => piece.text.trim().length;
+  // Most of the text says where the baseline is; between equals, the larger text does.
+  const base = ordered.reduce((most, piece) => (
+    piece.size > most.size / RAISED_SIZE || (piece.size > RAISED_SIZE * most.size && letters(piece) > letters(most)) ? piece : most));
+  let text = "";
+  let previous: Piece | null = null;
+  for (const piece of ordered) {
+    if (previous) {
+      const gap = piece.x - end(previous);
+      const isNext = pieces.indexOf(piece) === pieces.indexOf(previous) + 1;
+      const isApart = gap > WORD_GAP * piece.size || (piece.isSpaced && (isNext || gap > SAME_PLACE * piece.size));
+      if (isApart && !/\s$/u.test(text) && !/^\s/u.test(piece.text)) text += " ";
+    }
+    text += offBaseline(piece, base, text);
+    previous = piece;
+  }
+  const count = ordered.reduce((sum, piece) => sum + letters(piece), 0);
+  const bold = ordered.reduce((sum, piece) => sum + (piece.bold ? letters(piece) : 0), 0);
+  const x = ordered[0]!.x;
+  return {
+    ...base, text: text.replace(/\s+/gu, " ").trim(), x, width: Math.max(...ordered.map(end)) - x, bold: bold > 0.9 * count, page, edge: 0,
+  };
+}
+
+/** Whether two lines, one written after the other, are of one paragraph, with no room for a line between them. */
+function isOneParagraph(line: Line, next: Line): boolean {
+  const pitch = (next.y - line.y) / next.size;
+  return line.angle === next.angle && line.bold === next.bold && isOver(line, next) && isBelow(next, line)
+    && (pitch < CELL_PITCH_MAX || (pitch < SENTENCE_PITCH_MAX && /^\p{Ll}/u.test(next.text)));
+}
+
+/** Where a line goes among those the file has written before it: last, unless it stands above some of them. */
+function placeOf(line: Line, lines: Line[], previous: Line | undefined): number {
+  const last = lines.at(-1);
+  if (line.block !== null) return lines.length;
+  // The next line of a paragraph follows it, also where a box stands beside the first lines only.
+  if (previous && !line.isAdded && isOneParagraph(previous, line)) return lines.indexOf(previous) + 1;
+  let at = lines.findIndex((other) => isOver(line, other) && isBelow(other, line));
+  if (at < 0) {
+    if (!last || !isBelow(last, line) || (!line.isAdded && line.x >= end(last))) return lines.length;
+    // Nothing stands under it, but the file has gone on below: it goes with the text beside it.
+    const beside = lines.reduce((found, other, index) => (isLevel(line, other) && other.x < line.x ? index : found), -1);
+    if (beside >= 0 && line.isAdded) return beside + 1;
+    at = beside >= 0 ? beside + 1 : lines.findIndex((other) => isLevel(line, other) || isBelow(other, line));
+  }
+  // As the first cell of a row, it goes before all of the text to its right, which may start a little higher.
+  const lowest = line.y + ROW_REACH * line.size;
+  const highest = line.y - ROW_REACH * line.size;
+  while (at > 0) {
+    const before = lines[at - 1]!;
+    const isLower = isBelow(before, line);
+    const isBeside = before.x >= end(line) && before.y > highest
+      && (isLevel(before, line) || (at < lines.length && lines[at]!.bold === before.bold && lines[at]!.y - before.y < CELL_PITCH_MAX * line.size));
+    if (!(isLower ? before.y < lowest : isBeside)) break;
+    at -= 1;
+  }
+  // A box beside a paragraph goes before it, never into it.
+  while (!line.isAdded && at > 0 && at < lines.length && isOneParagraph(lines[at - 1]!, lines[at]!)) at -= 1;
+  return at;
+}
+
+/**
+ * The lines of a page in reading order. That is the order the file writes them in, except for text the file writes later
+ * although it stands above text it has written before. `leftOut` gets the letters that are not text of their own.
+ */
+function linesOf(page: PdfPage, number: number, leftOut: string[]): Line[] {
+  const groups: Piece[][] = [];
+  const placed: Piece[] = [];
+  let isSpaced = false;
+  for (const text of page.texts) {
+    if (text.text.trim() === "") {
+      isSpaced = true;
+      continue;
+    }
+    const piece: Piece = { ...text, isSpaced };
+    isSpaced = false;
+    const near = SAME_PLACE * piece.size;
+    if (placed.some((other) => other.text === piece.text && other.angle === piece.angle
+      && Math.abs(other.x - piece.x) < near && Math.abs(other.y - piece.y) < near)) {
+      leftOut.push(piece.text);
+      continue;
+    }
+    placed.push(piece);
+    const last = groups.at(-1);
+    const group = last && continues(last, piece, false) ? last : groups.find((other) => continues(other, piece, true));
+    const lone = last?.length === 1 ? last[0]! : undefined;
+    const gap = lone ? piece.x - end(lone) : 0;
+    if (lone?.text.trim() === "o" && lone.font !== piece.font && isLevel(piece, lone)
+      && gap > LETTER_BULLET_GAP * piece.size && gap < MARKER_GAP * piece.size) {
+      lone.text = "•";
+      leftOut.push("o");
+    }
+    if (group) group.push(piece);
+    else groups.push([piece]);
+  }
+  const lines: Line[] = [];
+  const angled: Line[] = [];
+  let previous: Line | undefined;
+  for (const group of groups) {
+    const line = lineOf(group, number);
+    if (line.angle !== 0) {
+      angled.push(line);
+      continue;
+    }
+    lines.splice(placeOf(line, lines, previous), 0, line);
+    previous = line;
+  }
+  return [...lines, ...angled];
+}
+
+/** Whether two lines are the same but for numbers that count on with the pages. */
+function isRepeated(line: Line, other: Line): boolean {
+  if (line.angle !== other.angle || Math.abs(line.y - other.y) > SAME_SPOT || Math.abs(line.size - other.size) > 0.5) return false;
+  if (Math.abs(line.x - other.x) > SAME_SPOT + (line.text === other.text ? 0 : line.size)) return false;
+  if (line.text.replace(/\d+/gu, "#") !== other.text.replace(/\d+/gu, "#")) return false;
+  const numbers = other.text.match(/\d+/gu) ?? [];
+  return (line.text.match(/\d+/gu) ?? []).every((count, at) => (
+    count === numbers[at] || Number(count) - Number(numbers[at]) === line.page - other.page));
+}
+
+/** The lines from the top or the bottom of a page inwards, those on one baseline together. */
+function bandsFrom(lines: Line[], isTop: boolean): Line[][] {
+  const bands: Line[][] = [];
+  for (const line of [...lines].sort((a, b) => (isTop ? a.y - b.y : b.y - a.y))) {
+    const last = bands.at(-1);
+    if (last && isLevel(line, last[0]!)) last.push(line);
+    else bands.push([line]);
+  }
+  return bands;
+}
+
+/**
+ * The running headers and footers: whole lines at the edge of the page, clear of the text, that stand at the same place
+ * on half of the pages at least and differ only in the page number. A watermark at an angle is one too.
+ */
+function runningLines(pages: PdfPage[], lines: Line[][]): Set<Line> {
+  const running = new Set<Line>();
+  const least = Math.max(2, Math.ceil(REPEATED_SHARE * pages.length));
+  const isOnPages = (band: Line[], others: Line[][]) => others.filter((page) => (
+    band.every((line) => page.some((other) => isRepeated(line, other))))).length >= least;
+  const level = lines.map((page) => page.filter((line) => line.angle === 0));
+  for (const line of lines.flat()) if (line.angle !== 0 && isOnPages([line], lines)) running.add(line);
+  for (const isTop of [true, false]) {
+    level.forEach((page, number) => {
+      const zone = MARGIN_SHARE * pages[number]!.height;
+      const bands = bandsFrom(page, isTop);
+      const gap = (at: number) => (bands[at] && bands[at + 1] ? Math.abs(bands[at + 1]![0]!.y - bands[at]![0]!.y) : Infinity);
+      let count = 0;
+      while (count < bands.length) {
+        const band = bands[count]!;
+        const isInZone = isTop ? band[0]!.y < zone : band[0]!.y > pages[number]!.height - zone;
+        if (!isInZone || band.some((line) => line.cell !== null) || !isOnPages(band, level)) break;
+        count += 1;
+      }
+      // What stands as close to the text as the text's own lines is the first or last line of it.
+      while (count > 0 && count < bands.length) {
+        const clear = gap(count - 1);
+        const next = gap(count);
+        if (clear >= RUNNING_GAP * bands[count]![0]!.size && (next === Infinity || clear >= RUNNING_GAP_IN_LINES * next)) break;
+        count -= 1;
+      }
+      for (const line of bands.slice(0, count).flat()) running.add(line);
+    });
+    // One that is clear of the text on some page is a header or footer also where the text comes close to it.
+    const clear = [...running];
+    for (const page of level) {
+      for (const band of bandsFrom(page, isTop)) {
+        if (!band.every((line) => clear.some((other) => isRepeated(line, other)))) break;
+        for (const line of band) running.add(line);
+      }
+    }
+  }
+  return running;
+}
+
+/** Whether the file's own order puts text after some that stands below it in the same column. */
+function isOutOfOrder(lines: Line[]): boolean {
+  const ordered = lines.filter(({ block, note, angle }) => block !== null && note === null && angle === 0);
+  return ordered.some((line, at) => ordered.slice(0, at).some((before) => isOver(line, before) && isBelow(before, line)));
+}
+
+/** How often each letter and digit occurs, whatever form it is written in. */
+function letterCounts(texts: Iterable<string>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const text of texts) {
+    for (const letter of text.normalize("NFKD").match(/[\p{L}\p{N}]/gu) ?? []) counts.set(letter, (counts.get(letter) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Tells the rows of tables from the lines of text: a row goes on to the right without going down. */
+function partsOf(lines: Line[]): Part[] {
+  const parts: Part[] = [];
+  let row: Cell[] | null = null;
+  for (const line of lines) {
+    if (row) {
+      const cell: Cell = row.at(-1)!;
+      const last = cell.at(-1)!;
+      const before = row.at(-2)!;
+      const right = Math.max(...cell.map(end));
+      const isSameCell = line.cell !== null && line.cell === last.cell;
+      if (isSameCell) {
+        cell.push(line);
+        continue;
+      }
+      if (line.page === last.page && !isBelow(line, last) && line.x >= right) {
+        row.push([line]);
+        continue;
+      }
+      const isNext = isBelow(line, last) && line.y - last.y < 2 * line.size;
+      if (line.page === last.page && isNext && line.x > Math.max(...before.map(end))) {
+        cell.push(line);
+        continue;
+      }
+      row = null;
+    }
+    const previous = parts.at(-1);
+    if (previous?.kind === "line" && previous.line.page === line.page && !isBelow(line, previous.line)) {
+      const last = previous.line;
+      if (isLevel(line, last) && line.x >= end(last) && line.x < end(last) + MARKER_GAP * line.size
+        && last.cell === line.cell && (LONE_MARKER.test(last.text) || BULLET.test(last.text))) {
+        // The number or bullet of a list item or a heading, with its text after a tab.
+        const isBullet = BULLET.test(last.text);
+        Object.assign(last, {
+          joinedOf: [{ ...last }, line],
+          text: `${last.text} ${line.text}`, width: end(line) - last.x, size: line.size, bold: line.bold && (last.bold || isBullet),
+        });
+        continue;
+      }
+      // The first cell is made of the lines just written that do not stand above this one.
+      const first: Cell = [];
+      for (let at = parts.length - 1; at >= 0; at -= 1) {
+        const part = parts[at]!;
+        if (part.kind !== "line" || part.line.page !== line.page) break;
+        if (isBelow(line, part.line) || end(part.line) > line.x) break;
+        first.unshift(part.line);
+      }
+      if (first.length > 0) {
+        parts.length -= first.length;
+        // With a third text on the line, a number and the text after it were the first two cells.
+        const two = first.length === 1 && isLevel(line, last) ? last.joinedOf : undefined;
+        row = two ? [[two[0]], [two[1]], [line]] : [first, [line]];
+        parts.push({ kind: "row", cells: row });
+        continue;
+      }
+    }
+    parts.push({ kind: "line", line });
+  }
+  return parts;
+}
+
+/** The value most of the weight falls on. */
+function mostCommon(values: Iterable<[value: number, weight: number]>): number {
+  const weights = new Map<number, number>();
+  for (const [value, weight] of values) weights.set(value, (weights.get(value) ?? 0) + weight);
+  let best = 0;
+  let most = 0;
+  for (const [value, weight] of weights) if (weight > most) [best, most] = [value, weight];
+  return best;
+}
+
+/** Joins two lines of a paragraph. A word cut at the line's end is made whole when the document has it whole elsewhere. */
+function joined(text: string, next: string, words: ReadonlySet<string>): string {
+  const head = /([\p{L}]+)[-‐]$/u.exec(text)?.[1];
+  const tail = /^\p{Ll}+/u.exec(next)?.[0];
+  if (/[\p{L}\p{N}][-‐]$/u.test(text) && /^[\p{L}\p{N}]/u.test(next) && !SUSPENDED.test(next) && !(head && tail)) return text + next;
+  if (head && tail && !SUSPENDED.test(next)) return words.has((head + tail).toLowerCase()) && !words.has(`${head}-${tail}`.toLowerCase()) ? text.slice(0, -1) + next : text + next;
+  return UNSPACED.test(text.at(-1) ?? "") && UNSPACED.test(next[0] ?? "") ? text + next : `${text} ${next}`;
+}
+
+/** Whether `next` starts a paragraph of its own after `line`. */
+function isNewBlock(line: Line, next: Line, pitch: number): boolean {
+  if (SURE_BULLET_START.test(next.text) || NUMBER_START.test(next.text) || LABEL_START.test(next.text)) return true;
+  if (LEADERS.test(line.text) || line.angle !== next.angle) return true;
+  if (Math.abs(line.size - next.size) > 0.08 * line.size) return true;
+  if (next.page !== line.page || !isBelow(next, line)) {
+    return SENTENCE_END.test(line.text) || !/^\p{Ll}/u.test(next.text) || line.bold !== next.bold;
+  }
+  if (next.y - line.y > PARAGRAPH_GAP * pitch * line.size) return true;
+  // The next line's first word would have fitted on this line, so the writer ended the line.
+  const word = UNSPACED.test(next.text[0] ?? "") ? next.text[0]! : next.text.split(" ", 1)[0]!;
+  const wordWidth = (next.width * (word.length + 1)) / next.text.length;
+  const wouldFit = end(line) + wordWidth < line.edge - SAME_LINE * line.size;
+  return wouldFit && (line.bold !== next.bold || SENTENCE_END.test(line.text) || !/^\p{Ll}/u.test(next.text));
+}
+
+/** Puts escapes before what Markdown would read as formatting, as the import of Word files does. */
+function escaped(text: string): string {
+  return text.replace(/[\\*_`<~]|&(?=#?\w+;)|\](?=[([:])/gu, "\\$&");
+}
+
+/** A line that Markdown would read as a heading, a quote, a list or a rule keeps its text instead. */
+function plainStart(text: string): string {
+  if (/^(?:[#>]|[-+](?:\s|$)|[-=~\s]+$)/u.test(text)) return `\\${text}`;
+  return text.replace(/^(\d+)([.)])(?=\s|$)/u, "$1\\$2");
+}
+
+function tableOf(rows: Cell[][], words: ReadonlySet<string>): string {
+  const widest = rows.reduce((most, row) => (row.length > most.length ? row : most));
+  const columns = widest.map((cell) => ({ from: Math.min(...cell.map((line) => line.x)), to: Math.max(...cell.map(end)) }));
+  const texts = rows.map((row) => {
+    const cells = columns.map(() => "");
+    row.forEach((cell, index) => {
+      const from = Math.min(...cell.map((line) => line.x));
+      const to = Math.max(...cell.map(end));
+      const distances = columns.map((column) => Math.max(column.from - to, from - column.to, 0) + Math.abs(column.from - from) / 1000);
+      const at = row.length === columns.length ? index : distances.indexOf(Math.min(...distances));
+      const text = cell.map((line) => line.text).reduce((whole, next) => joined(whole, next, words));
+      cells[at] = cells[at] ? `${cells[at]} ${text}` : text;
+    });
+    return `| ${cells.map((text) => escaped(text).replace(/\|/gu, "\\|")).join(" | ")} |`;
+  });
+  return [texts[0], `|${" --- |".repeat(columns.length)}`, ...texts.slice(1)].join("\n");
+}
+
+/**
+ * The Markdown of the pages, how many characters of its own each page holds, the pages (from 0) whose order is in doubt, and whether every letter and digit on the
+ * pages, but for those of the running headers and footers, is in the Markdown as often as on the pages.
+ */
+export function pdfMarkdown(pages: PdfPage[]): {
+  markdown: string; pageCharacters: number[]; isWhole: boolean; disordered: Set<number>;
+} {
+  const leftOut: string[] = [];
+  const written = pages.map((page, number) => linesOf(page, number, leftOut));
+  const running = runningLines(pages, written);
+  for (const line of running) leftOut.push(line.text);
+  const lines = written.map((page) => page.filter((line) => !running.has(line)));
+  const pageCharacters = lines.map((page) => page.reduce((count, line) => count + line.text.length, 0));
+  const disordered = new Set(lines.flatMap((page, number) => (isOutOfOrder(page) ? [number] : [])));
+  // Notes come after all of the text, so that none cuts a sentence that goes on after its mark or on the next page.
+  const all = [...lines.flat().filter(({ note }) => note === null), ...lines.flat().filter(({ note }) => note !== null)];
+  for (const page of lines) {
+    const edge = Math.max(0, ...page.map(end));
+    for (const line of page) line.edge = edge;
+  }
+  const words = new Set(all.flatMap((line) => line.text.toLowerCase().match(/\p{L}+(?:-\p{L}+)*/gu) ?? []));
+  const bodySize = mostCommon(all.map((line) => [Math.round(line.size * 2) / 2, line.text.length]));
+  const isBodyBold = mostCommon(all.map((line) => [line.bold ? 2 : 1, line.text.length])) === 2;
+
+  // Rows that follow each other are a table. A row alone, or one of long columns, is text that stands side by side.
+  const sections: ({ kind: "text"; lines: Line[] } | { kind: "table"; rows: Cell[][] })[] = [];
+  const addText = (more: Line[]) => {
+    const last = sections.at(-1);
+    if (last?.kind === "text") last.lines.push(...more);
+    else sections.push({ kind: "text", lines: [...more] });
+  };
+  const parts = partsOf(all);
+  for (let at = 0; at < parts.length;) {
+    const part = parts[at]!;
+    if (part.kind === "line") {
+      addText([part.line]);
+      at += 1;
+      continue;
+    }
+    const rows: Cell[][] = [];
+    while (at < parts.length) {
+      const next = parts[at]!;
+      if (next.kind !== "row" || next.cells.some((cell) => cell.length > CELL_LINES_MAX)) break;
+      rows.push(next.cells);
+      at += 1;
+    }
+    if (rows.length > 1) sections.push({ kind: "table", rows });
+    else {
+      if (rows.length === 0) at += 1;
+      for (const cell of rows[0] ?? part.cells) {
+        const edge = Math.max(...cell.map(end));
+        addText(cell.map((line) => ({ ...line, edge })));
+      }
+    }
+  }
+
+  const steps = all.slice(1).flatMap((line, at): [number, number][] => {
+    const before = all[at]!;
+    const step = (line.y - before.y) / line.size;
+    return line.page === before.page && step > SAME_LINE && step < 2.5 ? [[Math.round(step * 20) / 20, 1]] : [];
+  });
+  const pitch = mostCommon(steps) || 1.2;
+
+  const blocks: (Block | string)[] = [];
+  for (const section of sections) {
+    if (section.kind === "table") {
+      blocks.push(tableOf(section.rows, words));
+      continue;
+    }
+    let block: Block | null = null;
+    for (const line of section.lines) {
+      const last: Line | undefined = block?.lines.at(-1);
+      if (block && last && !isNewBlock(last, line, pitch)) {
+        block.text = joined(block.text, line.text, words);
+        block.lines.push(line);
+      } else {
+        block = { text: line.text, lines: [line] };
+        blocks.push(block);
+      }
+    }
+  }
+
+  const headingRank = ({ text, lines: [line] }: Block): number | null => {
+    if (!line || !/\p{L}/u.test(text) || BULLET_START.test(text) || LEADERS.test(text)) return null;
+    const size = Math.round(line.size * 2) / 2;
+    if (size >= HEADING_SIZE * bodySize && text.length <= LARGE_HEADING_MAX) return size;
+    const isBold = line.bold && !isBodyBold && size >= bodySize && text.length <= BOLD_HEADING_MAX;
+    return isBold && !SENTENCE_END.test(text) && !text.endsWith(",") ? bodySize : null;
+  };
+  const ranks = [...new Set(blocks.flatMap((block) => (typeof block === "string" ? [] : headingRank(block) ?? [])))].sort((a, b) => b - a);
+
+  let markdown = "";
+  // The list items the next one may belong under, outermost first.
+  let list: { x: number; indent: string; width: number; number: number | null }[] = [];
+  for (const block of blocks) {
+    let text: string;
+    let isItem = false;
+    const rank = typeof block === "string" ? null : headingRank(block);
+    if (typeof block === "string") text = block;
+    else if (rank !== null) text = `${"#".repeat(Math.min(ranks.indexOf(rank) + 1, HEADING_LEVEL_MAX))} ${escaped(block.text)}`;
+    else {
+      const bullet = BULLET_START.exec(block.text);
+      const number = NUMBER_START.exec(block.text);
+      const x = block.lines[0]!.x;
+      const open = list.filter((item) => item.x < x - 4);
+      const sibling = list[open.length];
+      const count = number ? Number(number[1]) : null;
+      // Markdown counts on from a list's first number, so a number out of turn is written as text.
+      const isInTurn = sibling === undefined || sibling.number === null || count === sibling.number + 1;
+      if (bullet || (number && isInTurn)) {
+        const marker = bullet ? "-" : `${number![1]}${number![2]}`;
+        const parent = open.at(-1);
+        const indent = parent ? parent.indent + " ".repeat(parent.width) : "";
+        const isContinued = markdown !== "" && list.length > 0;
+        list = [...open, { x, indent, width: marker.length + 1, number: count }];
+        text = `${indent}${marker} ${escaped(block.text.slice((bullet ?? number)![0].length))}`;
+        isItem = isContinued;
+      } else text = plainStart(escaped(block.text));
+      if (!bullet && !text.startsWith(" ") && !NUMBER_START.test(text)) list = [];
+    }
+    if (typeof block === "string" || rank !== null) list = [];
+    markdown += (markdown === "" ? "" : isItem ? "\n" : "\n\n") + text;
+  }
+  const read = letterCounts(pages.flatMap((page) => page.texts.map(({ text }) => text)));
+  for (const [letter, count] of letterCounts([...leftOut, markdown])) read.set(letter, (read.get(letter) ?? 0) - count);
+  return { markdown, pageCharacters, disordered, isWhole: [...read.values()].every((count) => count === 0) };
+}
