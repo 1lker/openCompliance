@@ -715,6 +715,7 @@
   "toReview": "レビュー対象",
   "closedClosed": "終了済み {{closed}}",
   "allAll": "すべて {{all}}",
+  "requestColumn": "依頼",
   "requests": "依頼",
   "whatTheAuditTeamAskedForAssignEachRequest": "監査チームからの依頼です。各依頼を割り当てて回答を作成し、別の人に送信を依頼してください。",
   "whatYouAskedTheOrganizationForAcceptAnAnswer": "組織への依頼です。回答を受理するか、不足内容を添えて差し戻してください。",

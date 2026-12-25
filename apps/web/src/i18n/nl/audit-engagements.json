@@ -715,6 +715,7 @@
   "toReview": "Te beoordelen",
   "closedClosed": "Gesloten {{closed}}",
   "allAll": "Alle {{all}}",
+  "requestColumn": "Verzoek",
   "requests": "Verzoeken",
   "whatTheAuditTeamAskedForAssignEachRequest": "Wat het auditteam heeft gevraagd. Wijs elk verzoek toe, bereid het antwoord voor en laat iemand anders het versturen.",
   "whatYouAskedTheOrganizationForAcceptAnAnswer": "Wat je aan de organisatie hebt gevraagd. Accepteer een antwoord of stuur het terug en geef aan wat er ontbreekt.",
