@@ -8,7 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -416,16 +416,25 @@ function Mappings({
             {
               key: "identifier",
               header: t("tests.requirement"),
+              width: proportional(3, { minWidth: 0 }),
+              renderCell: (requirement) => <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>,
+            },
+            {
+              key: "title",
+              header: t("tests.title"),
+              width: proportional(5, { minWidth: 0 }),
+              renderCell: (requirement) => <Text>{requirement.title}</Text>,
+            },
+            {
+              key: "framework",
+              header: t("tests.framework"),
+              width: proportional(5, { minWidth: 0 }),
               renderCell: (requirement) => (
-                <TightStack>
-                  <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
-                  <Mark kind="framework" id={requirement.framework}>
-                    <Text color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
-                  </Mark>
-                </TightStack>
+                <Mark kind="framework" id={requirement.framework}>
+                  <Text color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
+                </Mark>
               ),
             },
-            { key: "title", header: t("tests.title"), renderCell: (requirement) => <Text>{requirement.title}</Text> },
           ]}
         />
       </Region>

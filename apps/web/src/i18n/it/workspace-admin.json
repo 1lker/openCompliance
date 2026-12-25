@@ -3279,7 +3279,7 @@
     "failed": "Impossibile salvare la modifica. Riprova.",
     "loading": "Caricamento dei test che contano",
     "unavailable": "Non disponibile",
-    "part": "Quali test contano",
+    "part": "quali test contano",
     "loadError": "Impossibile caricare quali test contano",
     "refreshError": "Impossibile aggiornare quali test contano"
   },
