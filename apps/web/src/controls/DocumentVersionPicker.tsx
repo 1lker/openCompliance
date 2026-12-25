@@ -78,6 +78,9 @@ export function canUploadDocuments(access: WorkspaceAccess): boolean {
 
 const anyDocument = () => true;
 
+/** Whether the version's file is still stored: one that retention or an erasure deleted can no longer be attached. */
+const isStored = (version: DocumentVersion) => !version.tombstonedAt;
+
 /** How a version reads wherever one is chosen: its number, upload date and the API token that sent it. */
 export function documentVersionLabel(item: DocumentVersion): string {
   return translate("version1Uploaded23", { value: item.version, second: formatDate(item.uploadedAt), third: item.uploadedThrough ? translate("throughToken", { token: item.uploadedThrough }) : "" });
@@ -223,7 +226,7 @@ export function useDocumentVersionPicker(
         if (controller.signal.aborted) return;
         setLimits(page.limits ?? null);
         setStorageSetUp(page.limits !== null);
-        const offered = page.documents.filter(isOffered);
+        const offered = page.documents.filter((item) => isOffered(item) && (choosesVersion || isStored(item.currentVersion)));
         for (const item of offered) {
           returnedDocs.current.set(item.id, item);
         }
@@ -259,11 +262,12 @@ export function useDocumentVersionPicker(
         if (controller.signal.aborted) return;
         setLimits(detail.limits ?? null);
         setStorageSetUp(detail.limits !== null);
+        const stored = detail.versions.filter(isStored);
         setVersions((current) => before && current
-          ? [...current, ...detail.versions.filter((item) => !current.some((existing) => existing.version === item.version))]
-          : detail.versions);
+          ? [...current, ...stored.filter((item) => !current.some((existing) => existing.version === item.version))]
+          : stored);
         setOlderVersions(detail.nextBefore);
-        if (!before) setVersion(detail.versions[0]?.version);
+        if (!before) setVersion(stored[0]?.version);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -360,7 +364,7 @@ export function useDocumentVersionPicker(
       if (controller.signal.aborted) return [];
       setLimits(page.limits ?? null);
       setStorageSetUp(page.limits !== null);
-      const offered = page.documents.filter(isOffered);
+      const offered = page.documents.filter((item) => isOffered(item) && (choosesVersion || isStored(item.currentVersion)));
       for (const item of offered) {
         returnedDocs.current.set(item.id, item);
       }
@@ -420,8 +424,8 @@ export function useDocumentVersionPicker(
       : undefined
     : waitingForVersions
       ? t("loadingDocumentVersions")
-      : version === undefined && versions !== undefined && versions.length === 0
-        ? t("thisDocumentHasNoVersions")
+      : version === undefined && versions !== undefined && versions.length === 0 && !olderVersions
+        ? t("theFileOfThisDocumentWasDeleted")
         : undefined;
   const { showMissing, missingStatus } = useMissingInput(
     mode === "upload" || existingBlock ? null
