@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Findings as SARIF, and their upload to GitHub code scanning, which only maintainers can read.
 
-    findings.py upload SARIF CATEGORY
+    findings.py upload SARIF
 
 This repository is public, and so are its job logs, run summaries and artifacts. A finding may be
 an unfixed hole, so the nightly scans say in public only how many there are. The upload goes to the
@@ -28,6 +28,8 @@ HIGH, MEDIUM = 8.0, 5.0
 # How often and how long to ask whether GitHub has read the upload.
 POLL_SECONDS, POLL_TIMES = 5, 36
 API_TIMEOUT_SECONDS = 60
+# The most runs GitHub reads from one upload.
+RUNS_MAX = 20
 
 
 @functools.cache
@@ -46,19 +48,28 @@ def at_operation(method, path):
     return {"subject": f"{method} {path}", "file": OPENAPI, "line": path_lines().get(path, 1)}
 
 
-def write_sarif(out, tool, rules, found):
-    """`rules` maps a rule id to (title, score). Each finding holds rule, subject, file, line, detail.
+def write_sarif(out, tool, category, rules, found, finished=()):
+    """Writes the findings and returns their number.
 
-    One result per rule, subject and, where a subject can have several faults, `place`, with a
-    fingerprint made from them: an alert stays the same alert, open or dismissed, from night to
-    night, and a new fault never lands on a dismissed one.
+    `rules` maps a rule id to (title, score). Each finding holds rule, subject, file, line, detail,
+    and may hold `place`, where a subject can have several faults, and `scan`, the script it is from.
+    Rule, subject and place make the fingerprint: an alert stays the same alert, open or
+    dismissed, from night to night, and a new fault never lands on a dismissed one.
+
+    GitHub closes an alert as fixed once a newer upload of the same category lacks it. So only a scan
+    named in `finished`, which looked everywhere again, has a category that each night replaces.
+    Every other finding gets a category of its own, which nothing replaces: a person closes it.
     """
-    results = {}
+    runs = {f"{category}-{scan}": [] for scan in finished}
+    seen = set()
     for item in found:
         key = " ".join(filter(None, (item["rule"], item["subject"], item.get("place"))))
-        if key in results:
+        if key in seen:
             continue
-        results[key] = {
+        seen.add(key)
+        digest = hashlib.sha256(key.encode()).hexdigest()[:16]
+        own = item.get("scan") in finished
+        runs.setdefault(f"{category}-{item['scan']}" if own else f"{category}-found-{digest}", []).append({
             "ruleId": item["rule"],
             "level": "error",
             "message": {"text": f"{item['subject']}: {item['detail']}"},
@@ -68,28 +79,27 @@ def write_sarif(out, tool, rules, found):
                     "region": {"startLine": item["line"]},
                 },
             }],
-            "partialFingerprints": {
-                "primaryLocationLineHash": hashlib.sha256(key.encode()).hexdigest()[:16] + ":1",
-            },
+            "partialFingerprints": {"primaryLocationLineHash": f"{digest}:1"},
+        })
+    driver = {"name": tool, "rules": [
+        {
+            "id": rule,
+            "shortDescription": {"text": title},
+            "properties": {"security-severity": str(score), "tags": ["security"]},
         }
+        for rule, (title, score) in rules.items()
+    ]}
     sarif = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
-        "runs": [{
-            "tool": {"driver": {"name": tool, "rules": [
-                {
-                    "id": rule,
-                    "shortDescription": {"text": title},
-                    "properties": {"security-severity": str(score), "tags": ["security"]},
-                }
-                for rule, (title, score) in rules.items()
-            ]}},
-            "results": list(results.values()),
-        }],
+        "runs": [
+            {"tool": {"driver": driver}, "automationDetails": {"id": f"{name}/"}, "results": results}
+            for name, results in runs.items()
+        ],
     }
     with open(out, "w", encoding="utf-8") as handle:
         json.dump(sarif, handle)
-    return len(results)
+    return len(seen)
 
 
 def public_summary(title, count, tool, lines, complete=True):
@@ -104,12 +114,9 @@ def public_summary(title, count, tool, lines, complete=True):
     return "\n".join(out)
 
 
-def upload(path, category):
-    """Sends the SARIF file and waits until GitHub has read it. Errors name an HTTP status only."""
-    with open(path, encoding="utf-8") as handle:
-        sarif = json.load(handle)
-    for run in sarif["runs"]:
-        run["automationDetails"] = {"id": f"{category}/"}
+def send(sarif):
+    """Sends one SARIF document and waits until GitHub has read it. Returns the state it ended in,
+    which names an HTTP status or a kind of error and nothing of the content."""
     base = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/code-scanning/sarifs"
 
     def call(url, body=None):
@@ -131,18 +138,27 @@ def upload(path, category):
             if state != "pending":
                 break
             time.sleep(POLL_SECONDS)
+        return state
     except urllib.error.HTTPError as error:
-        state = f"HTTP {error.code}"
+        return f"HTTP {error.code}"
     except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
-        state = type(error).__name__
-    if state != "complete":
-        print(f"::error::Code scanning did not take the results ({state}). Run the scan again.")
+        return type(error).__name__
+
+
+def upload(path):
+    with open(path, encoding="utf-8") as handle:
+        sarif = json.load(handle)
+    runs = sarif["runs"]
+    parts = [{**sarif, "runs": runs[at:at + RUNS_MAX]} for at in range(0, len(runs), RUNS_MAX)]
+    failed = sorted({state for part in parts if (state := send(part)) != "complete"})
+    if failed:
+        print(f"::error::Code scanning did not take all results ({', '.join(failed)}). Run the scan again.")
         return 1
     print("Code scanning has the results.")
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] != "upload":
+    if len(sys.argv) != 3 or sys.argv[1] != "upload":
         raise SystemExit(__doc__)
-    sys.exit(upload(*sys.argv[2:]))
+    sys.exit(upload(sys.argv[2]))
