@@ -1385,6 +1385,35 @@ pub async fn record(
     Ok(())
 }
 
+/// [`record`] for a run that began reading the HR system at `started_at`. False when the
+/// workspace's roster of `provider` was erased since: the run would bring the erased people back,
+/// so the caller must roll back everything the run wrote, its receipt included.
+///
+/// The tombstone an erasure leaves is looked up after the write, never before it: an erasure
+/// holds the roster's row until it commits, so the write waits for it and the next statement sees
+/// its tombstone.
+pub async fn record_unless_erased(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    roster: &Roster,
+    started_at: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    record(&mut *connection, workspace, provider, roster).await?;
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+             SELECT FROM evidence_retention_tombstones
+             WHERE workspace_id = $1 AND evidence_class = 'people_records'
+               AND record_id = 'hr_roster:' || $2 AND deleted_at >= $3
+         )",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(started_at)
+    .fetch_one(connection)
+    .await
+}
+
 /// Reads the active HR people roster state for `workspace` in one MVCC snapshot query, accounting
 /// for `configured` HR providers that have not yet recorded their first roster or
 /// `connector_inventory` row.
