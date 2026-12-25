@@ -12,7 +12,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -33,15 +32,16 @@ import {
   ContentStack,
   Facts,
   InlineFacts,
-  ItemLines,
   Page,
   PageFailure,
   RecordText,
   RecordTexts,
   Region,
-  Rows,
   TabPanel,
   TightStack,
+  Timeline,
+  TimelineEntry,
+  type TimelineEntryProps,
 } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -682,6 +682,7 @@ interface ActivityTimelineEvent {
   stream: ActivityStreamKind;
   at: string;
   atMs: number;
+  sign: Pick<TimelineEntryProps, "icon" | "tone">;
   title: string;
   actor: PersonRecord;
   singleOperator?: boolean;
@@ -732,6 +733,7 @@ function ActivityTab({
         stream: "revisions",
         at: rev.revisedAt,
         atMs: Date.parse(rev.revisedAt),
+        sign: { icon: rev.revision === 1 ? "oc:add" : rev.change === "reviewed" ? "oc:inReview" : "oc:draft" },
         title: t("processing.revisionEvent", {
           number: formatInlineCount(rev.revision),
           change: processingActivityChangeLabel(rev.change),
@@ -748,6 +750,7 @@ function ActivityTab({
         stream: "screenings",
         at: screening.screenedAt,
         atMs: Date.parse(screening.screenedAt),
+        sign: { icon: screening.awaitingApproval ? "oc:sent" : "oc:applicability" },
         title: t(screening.awaitingApproval ? "approval.screeningSentEvent" : "processing.screeningEvent", { outcome: t(dpiaScreeningOutcomeKeys[screening.outcome]) }),
         actor: screening.screenedBy,
         singleOperator: screening.singleOperator,
@@ -762,6 +765,7 @@ function ActivityTab({
         stream: "dpias",
         at: record.recordedAt,
         atMs: Date.parse(record.recordedAt),
+        sign: { icon: "oc:risks" },
         title: t("processing.dpiaEvent", {
           number: formatInlineCount(record.version),
           decision: t(dpiaDecisionKeys[record.decision]),
@@ -885,7 +889,7 @@ function ActivityTab({
   }
 
   return (
-    <Region title={t("processing.eventLog")}>
+    <Region title={t("processing.eventLog")} isTitleHidden>
       <ContentStack>
         {failed && (
           <PageFailure
@@ -912,27 +916,22 @@ function ActivityTab({
             }
           />
         ) : (
-          <Rows kind="log" aria-label={t("processing.events")}>
+          <Timeline aria-label={t("processing.events")}>
             {pageEvents.map((event) => (
-              <ListItem
+              <TimelineEntry
                 key={event.id}
-                label={<Text weight="semibold">{event.title}</Text>}
-                description={(
-                  <ItemLines>
-                    <Person
-                      person={event.actor}
-                      inline
-                      secondary={[
-                        event.singleOperator ? t("processing.noIndependentApprover") : null,
-                        <DateText value={event.at} withTime />,
-                      ]}
-                    />
-                    {event.detail && <WrittenText>{event.detail}</WrittenText>}
-                  </ItemLines>
-                )}
-              />
+                {...event.sign}
+                title={event.title}
+                at={<DateText value={event.at} withTime />}
+                by={[
+                  <Person key="by" person={event.actor} inline />,
+                  event.singleOperator && t("processing.noIndependentApprover"),
+                ]}
+              >
+                {event.detail && <WrittenText as="p">{event.detail}</WrittenText>}
+              </TimelineEntry>
             ))}
-          </Rows>
+          </Timeline>
         )}
 
         {showPagination && (

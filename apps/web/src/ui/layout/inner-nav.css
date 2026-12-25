@@ -232,6 +232,11 @@
   opacity: 0.85;
 }
 
+/* A count is as large as its tab's name, in a segment too. */
+.oc-area-nav-link > :not(.oc-area-nav-label) {
+  font-size: inherit;
+}
+
 /*
  * Forced colours paint every background in the system canvas, so the current pill would vanish: there the current
  * tab keeps a thin underline, drawn as a border in the system text colour.
@@ -323,14 +328,19 @@
 }
 
 /* On a phone the long current tab, the menu and the record switcher share one line: the switcher's own touch area is
- * the space between them. */
+ * the space between them, and a long tab name in another language keeps to one line. */
 @media (width < 40rem) {
   .oc-record-navigation {
     gap: 0;
   }
 
-  .oc-record-navigation .oc-tabs-more .astryx-button {
+  .oc-tabs-more .astryx-button {
     padding-inline: var(--spacing-2);
+  }
+
+  /* The room for the tabs' touch area is not space on the page, whether or not some tabs have folded. */
+  .oc-area-nav[data-folded="true"] {
+    margin-block: calc(-1 * var(--spacing-1-5));
   }
 }
 
@@ -385,7 +395,7 @@
 @media (width >= 40rem) {
   /* Filters under the tabs stand as far from them as from the list. */
   .oc-view-tabs[data-end-wrapped="true"] {
-    row-gap: var(--spacing-4);
+    row-gap: var(--spacing-6);
   }
 
   .oc-view-tabs[data-end-wrapped="true"] .oc-view-tabs-end:has(.oc-filter-bar) {

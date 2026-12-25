@@ -306,6 +306,9 @@
   line-height: var(--spacing-5);
 }
 .oc-lead-facts dd { margin: 0; min-inline-size: 0; }
+
+/* The owner selector's fill reaches over the space before the name: the label stands clear of it. */
+.oc-lead-facts > div:has(.oc-owner-field) { column-gap: var(--spacing-3); }
 /* A value over its quiet second line keeps its label beside the first line, not between the two. */
 .oc-lead-facts > div:has(> dd > .oc-tight-stack) {
   align-items: baseline;
