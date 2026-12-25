@@ -8,10 +8,10 @@ For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) o
 
 ## Start a local server
 
-Install Git, OpenSSL and Docker Engine 28 or later with Compose. Then run:
+Install Git, OpenSSL and Docker Engine 28 or later with Compose. `scripts/setup.sh` stops on an older Docker, which lets other machines on your network reach the server. Then run:
 
 ```sh
-git clone --depth 1 --branch v0.3.1 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.4.0 https://github.com/1lker/openCompliance.git
 cd openCompliance
 scripts/setup.sh
 docker compose up -d --wait
@@ -26,7 +26,9 @@ Copy both into your password manager. Git ignores them, so never add them to a c
 
 To open the app from other machines, give the script a host name: `scripts/setup.sh --https compliance.example.com` serves the app over HTTPS, with a free certificate that renews itself. The name must lead to this server, and ports 80 and 443 must be open to the internet. [Automatic certificate](self-hosting.md#automatic-certificate) has the details, and the way for a server the internet does not reach. You can run it later too.
 
-The server runs the published image, so nothing is built on your machine. It starts again on its own after a crash or a reboot, as long as Docker itself starts with the machine (`sudo systemctl enable docker` on most Linux servers). `docker compose stop` keeps it stopped.
+To back up the database and the documents every night, give it an empty folder, best on another disk: `scripts/setup.sh --nightly-backup /mnt/backups/open-compliance`. [Back up every night](workspace-recovery.md#back-up-every-night) says what is kept, and who is told when a backup fails.
+
+The server runs the published image, so nothing is built on your machine, except a small image for the [nightly backup](workspace-recovery.md#back-up-every-night) if you turn that on. It starts again on its own after a crash or a reboot, as long as Docker itself starts with the machine (`sudo systemctl enable docker` on most Linux servers). `docker compose stop` keeps it stopped.
 
 If the health check fails, inspect `docker compose ps` and `docker compose logs app`, and see the [operations guide](operations.md).
 
@@ -81,7 +83,7 @@ The script completes only a server that the quick start made in the same folder.
    ```sh
    COMPOSE_PROJECT_NAME=open-compliance-shared
    OPEN_COMPLIANCE_POSTGRES_PASSWORD='...'
-   OPEN_COMPLIANCE_VERSION=0.3.1
+   OPEN_COMPLIANCE_VERSION=0.4.0
    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/etc/open-compliance/encryption-secret
    COMPOSE_FILE=compose.yaml:compose.image.yaml:compose.https.yaml:compose.evidence-store.yaml:compose.encryption-secret.yaml
    ```

@@ -17,8 +17,8 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Person } from "../ui/Person";
 import { DateText } from "../ui/DateText";
 import {
-  ContentStack, DividerRow, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, MachineText,
-  Region, RegisterTable, TableRowButton, TightStack, TimelineEntry,
+  ContentStack, Facts, InlineFacts, InlineRow, ItemLines, MachineText,
+  Region, RegisterTable, TableRowButton, TightStack, Timeline, TimelineEntry,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
@@ -448,16 +448,17 @@ function TicketsTable({ tickets, kind, checkId }: {
         <PeekProperties label={item.identifier} rows={ticketFacts(item)} />
         {history.length > 0 && (
           <PeekBand title={t("evidence.history")}>
-            <DividerRows as="ol">
+            <Timeline>
               {history.map((event, index) => (
-                <DividerRow key={index}>
-                  <TimelineEntry
-                    title={event.fromState ? `${event.fromState} → ${event.toState}` : event.toState}
-                    meta={[event.actor && actorText(event.actor), <DateText value={event.createdAt} withTime />]}
-                  />
-                </DividerRow>
+                <TimelineEntry
+                  key={index}
+                  icon="oc:active"
+                  title={event.fromState ? `${event.fromState} → ${event.toState}` : event.toState}
+                  at={<DateText value={event.createdAt} withTime />}
+                  by={[event.actor && actorText(event.actor)]}
+                />
               ))}
-            </DividerRows>
+            </Timeline>
           </PeekBand>
         )}
         {item.linkedPullRequests.some((pr) => isHttpsLink(pr.url)) && (

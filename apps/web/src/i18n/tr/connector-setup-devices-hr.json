@@ -39,7 +39,7 @@
     "admin": "Kandji (Iru)'ya ayrı bir hizmet yöneticisiyle oturum açın: bir yönetici silinince token'ları da silinir.",
     "api": "Kiracınızda API erişimi açık olmalı. İlk okuma 404 dönerse Kandji (Iru) desteğinden açmasını isteyin.",
     "token": "Settings > Access bölümünde ilk belirteç için Add API Token, sonraki belirteçler için Add Token seçeneğini kullanın. Ad olarak Open Compliance yazın, bir açıklama girin ve Create ile oluşturun. Yalnızca bir kez gösterilen belirteci Copy Token ile kopyalayın.",
-    "permissions": "Next ile ilerleyin ve Manage API Permissions altında Configure seçeneğine tıklayın. Prism için yalnızca Device information ve FileVault okuma izinlerini verin. Kurtarma anahtarı, atlama kodu veya yazma izni vermeyin. Save ile kaydedip kuruluşunuzun API adresini kopyalayın.",
+    "permissions": "Next ile ilerleyin ve Manage API Permissions altında Configure seçeneğine tıklayın. Prism için yalnızca Device information, FileVault ve her Mac’in güvenlik duvarını görmek isterseniz Application firewall okuma izinlerini verin. Kurtarma anahtarı, atlama kodu veya yazma izni vermeyin. Save ile kaydedip kuruluşunuzun API adresini kopyalayın.",
     "connect": "Kandji (Iru) bağlantısını kur'u seçin, API URL'yi ve token'ı yapıştırın ve Kaydet ve bağlan'ı seçin."
   },
   "fleet": {

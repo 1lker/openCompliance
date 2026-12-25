@@ -3694,6 +3694,10 @@ pub(crate) struct CloudWatchServerLogsInputs {
     pub(crate) running_non_internet_facing_ec2: usize,
     pub(crate) failures: usize,
     pub(crate) unproven: usize,
+    /// Members left out what the test met and nothing else was judged, so it does not pass. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) nothing_left: bool,
 }
 
 impl CloudWatchServerLogsInputs {
@@ -3720,8 +3724,14 @@ impl CloudWatchServerLogsInputs {
             && self.running_internet_facing_ec2 == 0
             && self.running_non_internet_facing_ec2 == 0
             && self.failures == 0
-            && self.unproven == 0;
+            && self.unproven == 0
+            && !self.nothing_left;
         if self.region_count == 0 && !zero_counters {
+            return false;
+        }
+        if self.nothing_left
+            && (self.running_internet_facing_ec2 > 0 || self.running_non_internet_facing_ec2 > 0)
+        {
             return false;
         }
         match settings.get(SERVER_LOG_GROUPS.key).map(|s| &s.state) {
@@ -3731,7 +3741,7 @@ impl CloudWatchServerLogsInputs {
             Some(State::None) => {
                 let any_running = self.running_internet_facing_ec2 > 0
                     || self.running_non_internet_facing_ec2 > 0;
-                any_running == (self.failures > 0)
+                (any_running || self.nothing_left) == (self.failures > 0)
                     && self.failures <= self.region_count.saturating_sub(self.regions_with_gaps)
             }
             Some(State::Operator { .. }) => true,
@@ -3772,6 +3782,8 @@ pub(crate) fn cw_server_logs_outcome(
                 || missing_routing_target
             {
                 Outcome::InsufficientEvidence
+            } else if inputs.nothing_left {
+                Outcome::NotApplicable
             } else {
                 Outcome::Passed
             }
@@ -3810,6 +3822,10 @@ pub(crate) struct InspectorScanningCoverageInputs {
     pub(crate) unconditional_failures: usize,
     pub(crate) unproven: usize,
     pub(crate) ec2_ssm_agent_based_regions: usize,
+    /// Members left out what the test met and nothing else was judged, so it does not pass. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) nothing_left: bool,
 }
 
 impl InspectorScanningCoverageInputs {
@@ -3823,7 +3839,8 @@ impl InspectorScanningCoverageInputs {
             && (self.regions_with_gaps > 0
                 || self.unconditional_failures > 0
                 || self.unproven > 0
-                || self.ec2_ssm_agent_based_regions > 0)
+                || self.ec2_ssm_agent_based_regions > 0
+                || self.nothing_left)
         {
             return false;
         }
@@ -3844,6 +3861,8 @@ pub(crate) fn inspector_scanning_coverage_outcome(
         Outcome::Failed
     } else if inputs.region_count == 0 || inputs.regions_with_gaps > 0 || inputs.unproven > 0 {
         Outcome::InsufficientEvidence
+    } else if inputs.nothing_left {
+        Outcome::NotApplicable
     } else {
         Outcome::Passed
     }

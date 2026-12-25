@@ -92,6 +92,8 @@ export const GOOGLE_EXPORT_MAX_BYTES = BODY_LIMIT_64K;
 export const SHORT_REASON_MAX = 1000;
 /** Custom rule ID and Prowler check ID character limit (`apps/api/crates/controls/src/custom_rules.rs` `RULE_ID_MAX = 128`, `prowler_imports/parser.rs`). */
 export const CUSTOM_RULE_ID_MAX = 128;
+/** Largest request that imports a policy file (`apps/api/crates/core/src/limits.rs` `POLICY_IMPORT_BODY_BYTES`). */
+export const POLICY_IMPORT_BODY_BYTES = 9 * 1024 * 1024;
 /** DNS domain name limit, in characters (`apps/api/crates/email-domain/src/email_domain/records.rs` `DOMAIN_MAX = 253`, RFC 1035). */
 export const DOMAIN_MAX = 253;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
@@ -121,3 +123,5 @@ export const ASSET_DESCRIPTION_MAX = 1000;
 export const INBOX_MARK_LIMIT = 100;
 /** Most files the server has one workspace's model read in 24 hours (`apps/api/crates/controls/src/evidence_prechecks.rs` `CHECKS_PER_DAY = 100`). */
 export const PRECHECKS_PER_DAY = 100;
+/** Most answers, and most questions without one, that an import into the answer library reads (`apps/api/crates/controls/src/security_questionnaires/library_import.rs` `ANSWERS_MAX = 2_000`, `LEFT_OUT_MAX = 2_000`). */
+export const IMPORTED_ANSWERS_MAX = 2000;

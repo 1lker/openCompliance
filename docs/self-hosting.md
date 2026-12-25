@@ -50,7 +50,7 @@ Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset for `single`. Existing installatio
 
 For a shared installation set `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Generate a separate random key with at least 32 bytes of entropy, for example with `openssl rand -hex 32`. Mount the file read-only, readable only by the API process, and set `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` to its path inside the container. In Compose add the mount in an override file. The server accepts 32 to 256 printable ASCII characters without spaces, with an optional trailing newline. Never put the key itself in an environment variable or client configuration. Restart after replacing the file. There is no overlap between keys. Coordinate the restart with the backend credential change.
 
-Shared installations disable demo and example data, the first setup link and implicit workspace creation by access commands. Workspace administrators cannot read, save or switch installation-wide connector settings in the app. They can connect [Cloudflare](connectors/cloudflare-setup.md), [DigitalOcean](connectors/digitalocean-setup.md), [JumpCloud](connectors/jumpcloud-setup.md), [MongoDB Atlas](connectors/mongodb-atlas-setup.md), [Netlify](connectors/netlify-setup.md), [Render](connectors/render-setup.md), [Supabase](connectors/supabase-setup.md) and [Vercel](connectors/vercel-setup.md) with an account of their own, which needs the [server encryption secret](server-encryption.md). Other connectors that need a credential are not available yet. They can see the installation status without the confirming member’s ID. Only the server operator can confirm the installation identity with the `confirm-instance` command. Sign-in links identify the workspace. For identity sign-in without an invitation, give members their workspace ID.
+Shared installations disable demo and example data, the first setup link and implicit workspace creation by access commands. Workspace administrators cannot read, save or switch installation-wide connector settings in the app. They can connect [Anthropic](connectors/anthropic-setup.md), [Clerk](connectors/clerk-setup.md), [Cloudflare](connectors/cloudflare-setup.md), [DigitalOcean](connectors/digitalocean-setup.md), [Doppler](connectors/doppler-setup.md), [JumpCloud](connectors/jumpcloud-setup.md), [MongoDB Atlas](connectors/mongodb-atlas-setup.md), [Netlify](connectors/netlify-setup.md), [OpenAI](connectors/openai-setup.md), [Render](connectors/render-setup.md), [Supabase](connectors/supabase-setup.md) and [Vercel](connectors/vercel-setup.md) with an account of their own, which needs the [server encryption secret](server-encryption.md). Other connectors that need a credential are not available yet. They can see the installation status without the confirming member’s ID. Only the server operator can confirm the installation identity with the `confirm-instance` command. Sign-in links identify the workspace. For identity sign-in without an invitation, give members their workspace ID.
 
 Before starting in `multi`, remove [installation-wide connector settings](multi-workspace-connectors.md), including Prowler and task sync, and leave `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` and `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` unset. Omit the separate Trust Center site overlay, which sets both. `OPEN_COMPLIANCE_TRUST_CENTER_BIND` alone is allowed: it serves [each workspace’s Trust Center on its own address](#each-workspaces-own-address-on-a-shared-installation). Even one nonempty setting stops startup and the error names the setting. `check-deployment` reports the same name in `blockedSetting` without the value. Turning a connector off does not clear its settings. If the database already contains installation-wide connector settings, keep that installation in `single` and use a fresh database for shared hosting until workspace migration is available.
 
@@ -66,7 +66,7 @@ With PostgreSQL running, run the check using the app image and the same Compose 
 docker compose run --rm --no-deps app check-deployment
 ```
 
-The command prints one JSON object containing only status labels. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
+The command prints one JSON object containing only status labels. `databaseRole` appears only when the app has [more rights in the database](#rights-of-the-app-in-the-bundled-database) than it needs; it does not fail the check. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
 
 Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check unless you add `--live`.
 
@@ -76,7 +76,7 @@ Origin, sign-in, and optional connector settings use the same local validators a
 docker compose run --rm --no-deps app check-deployment --live
 ```
 
-`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, database clock skew, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`; a `warning` does not fail it.
+`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, database clock skew, a database role with more rights than the app needs, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`; a `warning` does not fail it.
 
 The probes call the real identity provider, GitHub, Google and the public origin, so run them from the host that will serve users. Signed-in operators see the same results in the browser under **Setup check**.
 
@@ -140,7 +140,7 @@ On a new install with Docker Compose, the cloud templates or the Helm trial, the
 docker compose exec db psql -U postgres -d portable
 ```
 
-An install made with 0.3.1 or earlier keeps `portable` as superuser, also after updates, and works as before. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
+An install made with 0.3.1 or earlier keeps `portable` as superuser, also after updates, and works as before. **Setup check** under **Settings > Server health** and `check-deployment --live` say so, and `sudo opencompliance update` does at its end. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
 
 ```sh
 docker compose stop app
@@ -149,6 +149,16 @@ docker compose up -d --wait
 ```
 
 It takes seconds, and data, password and settings stay the same. If it is interrupted, run it again before you start the app, which may not start until then. On a cloud install, run the same from `/opt/opencompliance/src` with `sudo opencompliance compose stop app`, `sudo scripts/restrict-database-role.sh` and `sudo opencompliance compose up -d --wait`. For an existing Helm trial, restore a backup into a new release instead.
+
+Updates, backups and restores work the same afterwards. To go back, for example because a tool of your own needs the old rights, give them back; the app need not stop:
+
+```sh
+docker compose exec db psql -U postgres -d portable -c 'ALTER ROLE portable SUPERUSER'
+```
+
+Running the script again takes them away once more.
+
+With a PostgreSQL of your own, let the app sign in with an ordinary role that owns its database, and that may create databases if you want the copy before an update. The same checks warn when that role is a superuser or may create other roles.
 
 ## Run shared deployments over HTTPS
 
@@ -313,6 +323,10 @@ Every member opens **My work** from the navigation to see only the work assigned
 
 An administrator chooses how many days ahead count as **Due soon** under **Reminders** on **Settings > Notifications**. The choice applies to every page and to the daily digest. `OPEN_COMPLIANCE_DUE_SOON_DAYS`, a whole number of days greater than zero, is the starting value of a workspace that has not saved these settings. Saving it empty turns **Due soon** off. Without either, dated work that is not overdue is listed as upcoming. Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: when the days are saved empty or not set at all, they still count as due soon that many days ahead. An invalid value stops the server at startup and fails `check-deployment`.
 
+### Periods
+
+Under **Periods** on **Settings > Workspace**, an administrator chooses how many days a failed check, a review finding or a nonconformity may stay open for each severity (30 for critical and high, 90 for medium and 180 for low until changed), how early the end of a document published on the Trust Center is announced, and the longest auditor access and API token life. A new choice applies from then on: dates already set stay.
+
 ### Optional areas
 
 A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off the menu for every member under **Settings → Workspace → Optional areas**. The pages still open from a link, their records stay, and an administrator can turn an area on again at any time. A published Trust Center stays public.
@@ -325,7 +339,7 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.3.2 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 

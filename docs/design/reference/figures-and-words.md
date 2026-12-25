@@ -28,7 +28,7 @@ verdict wording, a percentage only as an active framework's readiness and never 
 - One ratio: `ProgressBar` with `max` (lint) and a counted label, or `StatTile progress`. Never a ring or donut.
 - Part-to-whole: `SegmentedBar`, at most four parts (lint), parts sum to at most the total, the rest is track; 8 px
   track, rounded outer ends, 2 px gaps; the acted-on part in full ink, a neutral part light gray (dark mode keeps failed
-  parts solid); zero parts not drawn; legend of 8 px swatches, label, count; the total said once.
+  parts solid); zero parts not drawn, any other part at least 6 px wide; legend of 8 px swatches, label, count; the total said once.
 
 ### Register overview
 
@@ -44,8 +44,8 @@ verdict wording, a percentage only as an active framework's readiness and never 
 
 ### Timelines and time
 
-- History: `TimelineEntry` rows in `DividerRows`, one rail with a node per entry, no rules between them; meta = who ·
-  `DateText` with time; only the changed fields, label beside value, `old → new`; lifecycle events are entries too.
+- History: `TimelineEntry` in a `Timeline`, one rail with a round mark per entry, no rules between them; who ·
+  `DateText` with time end the name's line; only the changed fields, label beside value, `old → new`; lifecycle events are entries too.
 - `RelativeTime` only in lists read by recency (Inbox, a latest check, a latest run): `8 min ago`, `3 h ago`,
   `2 d ago`, then the date from seven days; the exact time as its title. Times show in the viewer's zone with the zone named (`12:00 GMT+3`), UTC in the tooltip. Governing dates use `DueText`, logs `DateText`.
 - Never raw ISO; a relative phrase never stands alone beside a governing date.
@@ -57,8 +57,8 @@ verdict wording, a percentage only as an active framework's readiness and never 
 
 ### Phase plans
 
-- A dated plan in phases (an audit engagement's plan): `PhasePlan` with each phase's name, date range, `PhaseStatusText`
-  and at most one line of what it waits for; never a `Stepper`. Done comes from the record's own work, days from the
+- A dated plan in phases (an audit engagement's plan): the steps of the record's panel (`OutcomePanel`) with each phase's
+  name, date and `PhaseStatusText`; never a `Stepper`. Done comes from the record's own work, days from the
   server's day. On Home the same plan is the vertical `PhaseList` beside the work (a mark, a name and one date per
   phase).
 
@@ -87,7 +87,7 @@ their height, and tiles wrap two per row on a phone. For any new chart, read the
 - **Bars.** A part-to-whole bar (`SegmentedBar`, at most four parts; lint) is one 8 px track with rounded outer ends, parts flush with 2 px gaps, the rest of the total as track; the part the reader acts on is in full ink and a neutral part in light gray (in dark mode failed parts stay solid); a legend of 8 px square swatches, label, then count, with the total said once. A single ratio is a `ProgressBar` with a `max` (lint), never a ring.
 - **Charts over time (22 Dec 2026).** Only for recorded history, and only from `src/ui/charts`; no chart library. `ResultColumns` shows counts by result: one column per day, week or month, parts 2 px apart, only the top rounded, failed on the baseline, then insufficient evidence, passed and no result, in the hues of the check badges (passed in the quiet `green 5` of `SegmentedBar`, so what failed leads). `ProgressTrend` is one framework's requirements met as a 2 px line in primary ink on a tile of its own; its top edge is every requirement that applied, so its height is honest. A step in which nothing was recorded is an empty slot or a break in the line with the words `Not collected` or `Not recorded`, never a zero and never a pass. Lines are solid hairlines, at most three. The counts above the plot are the legend and the readout: the last step at rest, the pointed step while the pointer or the arrow keys are on it (the plot is one slider); no floating tooltip. The same figures are one switch away as a `ChartTable`, and `ResultSpark` puts the small picture in a row beside its counts. Every step holds what stood at its end (a failure counts until a later run replaces it), so a step still under way compares like any other. Counts that miss a result deleted since say so (`Some results deleted`) and no change is counted against them. Never one figure for the workspace, never a framework in parts.
 - **Steppers.** 3 to 6 steps of one or two words; under 40rem one line `Step 2 of 4 · Frameworks`, never a vertical list above the form (lint refuses `orientation="vertical"`).
-- **Phase plans.** A dated plan in phases (an audit engagement's plan) is a `PhasePlan` (`ui/layout/PhasePlan.tsx`), never a `Stepper`, which is for a form's steps. From 46rem of its container the phases stand in one row of equal columns: a bar, the phase's name, its dates as a range, its status (`PhaseStatusText`: `Done`, `14 days left`, `7 days late`, `Starts in 12 days`, or `No requests made` for an evidence phase that ended without one) and one quiet line of what it still waits for (`6 of 8 requests waiting`). A done phase's bar is filled, a phase in progress is filled as far as the server's day, a late one is in the danger fill, an upcoming one is the empty track. The columns share one grid's rows, so a name on two lines keeps dates and statuses level. Narrower, the same phases are a list on one rail with a node each and the status at the end of the name's line. Whether a phase is done comes from the record's own work, never from a tick box, and days are counted from the server's day. Dates are edited in a `FormDrawer size="wide"`, one `FormSection` per phase with `First day` and `Last day` in a `FieldPair`.
+- **Phase plans.** A dated plan in phases (an audit engagement's plan) stands as steps in the record's `OutcomePanel`, never a `Stepper`, which is for a form's steps: each phase's name, its date and its status (`PhaseStatusText`: `Done`, `14 days left`, `7 days late`, `Starts in 12 days`, or `No requests made` for an evidence phase that ended without one). Whether a phase is done comes from the record's own work, never from a tick box, and days are counted from the server's day. Dates are edited in a `FormDrawer size="wide"`, one `FormSection` per phase with `First day` and `Last day` in a `FieldPair`.
 - Connector health, source coverage, check result and reviewer disposition are separate facts with separate labels; never merge two into one word, color or column. Do not call a record-level reviewer disposition an attestation.
 - Show people by display name. Labels name the relationship: `Owner`, `Reviewer`, `Assignee`, `Recorded by`, never `Member ID`. The ID follows as plain secondary text only where people can share a name.
 - Name records by their human title, never by a digest. Middle-truncate identifiers longer than 16 characters in monospace and pair them with a copy `IconButton` whose accessible name says what it copies.

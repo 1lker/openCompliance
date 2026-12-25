@@ -1,0 +1,76 @@
+/*
+ * A message of a conversation (MessageEntry.tsx). Names and texts share one edge beside the initials, and a reply's
+ * smaller initials stand on that edge, so a thread reads as one block without a frame or a line.
+ */
+.oc-message {
+  --oc-message-avatar: 2rem;
+  display: grid;
+  grid-template-columns: var(--oc-message-avatar) minmax(0, 1fr);
+  column-gap: var(--spacing-3);
+}
+
+.oc-message > .oc-avatar {
+  inline-size: var(--oc-message-avatar);
+  block-size: var(--oc-message-avatar);
+  font-size: 0.6875rem;
+}
+
+.oc-message .oc-message {
+  --oc-message-avatar: 1.5rem;
+}
+
+.oc-message .oc-message > .oc-avatar {
+  font-size: 0.5625rem;
+}
+
+.oc-message-body {
+  display: grid;
+  row-gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.oc-message-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  min-block-size: var(--oc-message-avatar);
+}
+
+.oc-message-head :is(.oc-person-text, .oc-person-name) {
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-message-head .oc-fact {
+  font-weight: var(--font-weight-normal);
+}
+
+/* The menu's button is taller than the line; it must not push the text away from the name. */
+.oc-message-end {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--spacing-2);
+  block-size: var(--oc-message-avatar);
+  margin-inline-start: auto;
+}
+
+/* Words beside the button take their own line under a name they don't fit beside; a menu alone stays on the first line. */
+.oc-message-head:has(> .oc-message-end > .astryx-text) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.oc-message-end:has(> .astryx-text) {
+  margin-inline-start: 0;
+}
+
+.oc-message-body > .oc-written-text {
+  max-inline-size: 42rem;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+
+.oc-message-body > ol {
+  margin-block-start: var(--spacing-3);
+}
