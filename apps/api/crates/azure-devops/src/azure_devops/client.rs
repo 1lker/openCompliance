@@ -1325,6 +1325,13 @@ impl AdoClient {
             }
         }
 
+        // The group always holds an administrator: an empty one was left out, not approved.
+        if members.is_empty() && unexpanded_groups.is_empty() && unresolved_members.is_empty() {
+            return Err(SourceError::InvalidResponse {
+                detail: "Project Collection Administrators listed no member at all".to_owned(),
+            });
+        }
+
         members.sort_by(|a, b| a.descriptor.cmp(&b.descriptor));
         unexpanded_groups.sort_by(|a, b| a.descriptor.cmp(&b.descriptor));
         unresolved_members.sort();
@@ -1425,6 +1432,13 @@ impl AdoClient {
                                 users.len(),
                                 total
                             ),
+                        });
+                    }
+                    // An organization always has a user: an empty list means that Azure DevOps
+                    // left them out, not that nobody has access.
+                    if users.is_empty() {
+                        return Err(SourceError::InvalidResponse {
+                            detail: "user entitlements listed no user at all".to_owned(),
                         });
                     }
                     users.sort_by(|a, b| a.id.cmp(&b.id));

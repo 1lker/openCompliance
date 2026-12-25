@@ -593,6 +593,39 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
         otherwise_complete.cspm_findings_error = found.cspm_findings_error;
         assert_eq!(otherwise_complete.health().state, state);
     }
+
+    // A firewall deleted while the pages are read lowers the total and moves another one, never
+    // read, onto the first page.
+    let firewall = json!({
+        "id": "fw-p1", "name": "fw-page-1", "status": "succeeded",
+        "droplet_ids": [], "tags": [], "inbound_rules": []
+    });
+    fake.set(
+        "/v2/firewalls?per_page=200&page=1",
+        vec![Page::ok(json!({
+            "firewalls": [firewall],
+            "links": { "pages": { "next": fake.link("/v2/firewalls?per_page=200&page=2") } },
+            "meta": { "total": 2 }
+        }))],
+    );
+    fake.set(
+        "/v2/firewalls?per_page=200&page=2",
+        vec![Page::ok(json!({ "firewalls": [], "meta": { "total": 1 } }))],
+    );
+    let shrunk = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(shrunk.firewalls_error, Some(SourceError::PaginationGap));
+    assert_eq!(
+        eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &shrunk).outcome(),
+        Outcome::InsufficientEvidence
+    );
 }
 
 // ============================================================================

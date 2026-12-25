@@ -72,7 +72,11 @@
     "erase": "Cancella dati di contatto",
     "erased": "Dati di contatto cancellati",
     "refreshFailed": "Impossibile aggiornare le richieste di accesso",
-    "titleWithdrawn": "{{title}} (ritirato)"
+    "titleWithdrawn": "{{title}} (ritirato)",
+    "columnRequester": "Richiedente",
+    "columnDocuments": "Documenti",
+    "columnActions": "Azioni",
+    "columnAccess": "Accesso"
   },
   "access": {
     "daysError": "Inserire un numero intero di giorni da 1 a {{max}}.",
@@ -387,6 +391,8 @@
   },
   "ready": {
     "publish": "Pubblica il Trust Center",
+    "heading": "Un’intestazione con il nome dell’azienda",
+    "editHeading": "Modifica intestazione",
     "summary": "Un riepilogo sotto l’intestazione",
     "addSummary": "Aggiungi riepilogo",
     "document": "Un documento pubblicato",

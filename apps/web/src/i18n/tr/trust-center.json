@@ -70,7 +70,11 @@
     "erase": "İletişim bilgilerini sil",
     "erased": "İletişim bilgileri silindi",
     "refreshFailed": "Erişim talepleri yenilenemedi",
-    "titleWithdrawn": "{{title}} (yayından kaldırıldı)"
+    "titleWithdrawn": "{{title}} (yayından kaldırıldı)",
+    "columnRequester": "Talep eden",
+    "columnDocuments": "Belgeler",
+    "columnActions": "İşlemler",
+    "columnAccess": "Erişim"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",
@@ -379,6 +383,8 @@
   },
   "ready": {
     "publish": "Güven Merkezi’ni yayımla",
+    "heading": "Şirketinizin adını taşıyan bir başlık",
+    "editHeading": "Başlığı düzenle",
     "summary": "Başlığın altında bir özet",
     "addSummary": "Özet ekle",
     "document": "Yayımlanmış bir belge",

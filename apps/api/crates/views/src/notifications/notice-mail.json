@@ -43,7 +43,7 @@
     "reminderSubject": "policy acknowledgement reminder ({{title}})",
     "reminderOverdueSubject": "overdue policy acknowledgement ({{title}})",
     "reminder": "Please review and acknowledge {{title}} (version {{revision}}), which is due on {{date}}.",
-    "reminderOverdue": "Please review and acknowledge {{title}} (version {{revision}}), which is overdue on {{date}}.",
+    "reminderOverdue": "Please review and acknowledge {{title}} (version {{revision}}), which was due on {{date}}.",
     "mentionSubject": "{{author}} mentioned you on {{title}}",
     "replySubject": "{{author}} replied to you on {{title}}",
     "proofExpiring": "Trust Center proof valid until {{date}}: {{title}}",

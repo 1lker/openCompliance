@@ -141,6 +141,7 @@ import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
 import { listAuditEngagements, withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./transport";
 import type {
+  AuditEngagement,
   AuditFeedbackEvent,
   AuditSelection,
   DispositionSelection,
@@ -251,6 +252,7 @@ export function EngagementDetailSheet({
   onOpenFollowUp,
   onCloseFollowUp,
   onRevoked,
+  onStartNext,
   onEngagementMissing,
   onAuthFailure,
   headingRef,
@@ -270,6 +272,8 @@ export function EngagementDetailSheet({
   onOpenFollowUp: (followUpId: string) => void;
   onCloseFollowUp: () => void;
   onRevoked: () => void;
+  /** Opens the create form with this engagement's scope, team and requests. */
+  onStartNext: (engagement: AuditEngagement) => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -981,6 +985,8 @@ export function EngagementDetailSheet({
     prowlerEvidence,
   );
   const menuItems = [
+    ...(canManageProgram && !engagement.revokedAt
+      ? [{ label: auditT("startNextAudit"), onClick: () => { clearActiveDrawers(); onStartNext(engagement); } }] : []),
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
       ? [{ label: auditT("setAuditType"), onClick: () => { clearActiveDrawers(); setSettingType(true); } }] : []),
     ...(canManageProgram && !locked
@@ -1587,6 +1593,7 @@ export function EngagementDetailSheet({
             selectionLabel={currentFeedback.label}
             activeDrawer={currentFeedback.mode}
             onClose={() => setActiveFeedback(null)}
+            onAskFollowUp={() => setActiveFeedback({ ...currentFeedback, mode: "follow_up" })}
             onCommitted={(kind, recordedDisposition) => {
               refreshLedger();
               refreshDetail();
@@ -1677,7 +1684,8 @@ export function EngagementDetailSheet({
   );
   const hasFeedbackSection = hasFeedbackTargets;
   const hasSamplesSection = canReadPinned && !draft && !isPointInTime(engagement.assuranceType);
-  const hasRequestsSection = canReadPinned && !draft;
+  // A draft can already hold requests: those asked again from an earlier engagement, or prepared before release.
+  const hasRequestsSection = canReadPinned;
 
   // The ledger's total from the detail, so the tab carries it on first paint; the ledger is append-only, so entries it
   // has read since the detail loaded only raise it. Without a total (an older server), the entries read so far, with
@@ -2042,7 +2050,8 @@ export function EngagementDetailSheet({
 
         {showEvidence && (
           <Region
-            title={auditT("selectedEvidenceSelectedEvidenceCount", { selectedEvidenceCount: inlineCount(selectedEvidenceCount) })}
+            title={auditT("selectedEvidenceHeading")}
+            meta={selectedEvidenceCount > 0 && inlineCount(selectedEvidenceCount)}
             headingId="selected-evidence-heading"
             level={2}
             isTitleHidden={!hasReviewSummary && !addEvidence}

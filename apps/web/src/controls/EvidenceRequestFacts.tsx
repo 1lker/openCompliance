@@ -33,13 +33,22 @@ export function SubmittedBy({ submission }: { submission: Submission }) {
   return <RecordedBy label={t("submitted")} person={submission.submittedBy} member={submission.submittedByMemberId} timestamp={submission.submittedAt} />;
 }
 
-/** The request's due, submitted or covered state, plus any returned or inactive-assignee notice. */
+/**
+ * The request's due, submitted, decided or covered state, plus any returned or inactive-assignee notice. A decided
+ * submission waits for nobody, so its due date stands beside the decision without a late mark; who decided stands with
+ * the review.
+ */
 export function EvidenceRequestStatus({ request }: { request: EvidenceRequest }) {
   const { t } = useTranslation("controls-frameworks");
   const waiting = awaitsSubmission(request);
   return (
     <InlineRow>
-      {request.status === "submitted"
+      {request.status === "submitted" && request.review
+        ? <>
+          <ReviewDecision decision={request.review.decision} />
+          <DueText date={request.dueOn} state="none" prefix={t("due")} />
+        </>
+        : request.status === "submitted"
         ? <LifecycleText kind="evidence_request" state="submitted" detail={<>{t("dueText")} <DateText value={request.dueOn} /></>} />
         : coveredBeforeAnswer(request)
           ? <LifecycleText kind="evidence_request" state="covered" />
@@ -51,11 +60,10 @@ export function EvidenceRequestStatus({ request }: { request: EvidenceRequest })
 }
 
 /** A review decision in the status kit: an acceptance or follow-up is a disposition; a return or rejection ends that submission. */
-function ReviewDecision({ review }: { review: Review }) {
-  const reviewer = review.reviewedBy?.displayName;
-  if (review.decision === "returned") return <LifecycleText kind="evidence_request" state="returned" detail={reviewer} />;
-  if (review.decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" detail={reviewer} />;
-  return <DispositionText disposition={review.decision} reviewer={reviewer} />;
+function ReviewDecision({ decision, reviewer }: { decision: Review["decision"]; reviewer?: string }) {
+  if (decision === "returned") return <LifecycleText kind="evidence_request" state="returned" detail={reviewer} />;
+  if (decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" detail={reviewer} />;
+  return <DispositionText disposition={decision} reviewer={reviewer} />;
 }
 
 export function ReviewFacts({ review }: { review: Review }) {
@@ -63,7 +71,7 @@ export function ReviewFacts({ review }: { review: Review }) {
   return (
     <TightStack>
       <InlineRow>
-        <ReviewDecision review={review} />
+        <ReviewDecision decision={review.decision} reviewer={review.reviewedBy?.displayName} />
         {review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
       </InlineRow>
       <RecordedBy label={t("reviewed")} person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />

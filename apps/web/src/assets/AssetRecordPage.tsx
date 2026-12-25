@@ -24,12 +24,12 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
+  DividerRows,
   Facts,
   ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
-  Rows,
   TimelineEntry,
   useTabPanelIds,
   type FactItem,
@@ -184,7 +184,7 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
   }
   const source = sourceLabel(asset);
   return (
-    <Rows aria-label={t("history")}>
+    <DividerRows aria-label={t("history")}>
       {history.map((event) => (
         <TimelineEntry
           key={event.id}
@@ -198,7 +198,7 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
           {event.event === "left_out_of_tests" && <WrittenText as="p">{String(field(event.after, "reason") ?? "")}</WrittenText>}
         </TimelineEntry>
       ))}
-    </Rows>
+    </DividerRows>
   );
 }
 

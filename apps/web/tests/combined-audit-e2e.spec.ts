@@ -179,9 +179,10 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     await signInUi(audPage, `/?view=engagements&engagement=${encodeURIComponent(engagementId)}&section=evidence`, "alpha", "alpha-auditor", "reviewer");
     await expect(audPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
-    await expect(audPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
+    await expect(audPage.getByRole("heading", { name: "Selected evidence", exact: true })).toBeVisible();
 
-    const audSelected = audPage.getByRole("region", { name: "Selected evidence (2)", exact: true });
+    const audSelected = audPage.getByRole("region", { name: "Selected evidence", exact: true });
+    await expect(audPage.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ })).toContainText("2");
     await audSelected.getByRole("link", { name: "Alpha in-window passed check", exact: true }).click();
     await expect(audPage.getByText("Pull request #42 approved on head commit.", { exact: true })).toBeVisible();
 
@@ -203,10 +204,11 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await dispDialog.getByRole("radio", { name: "Follow-up requested", exact: true }).check();
     await dispDialog.getByRole("textbox", { name: "Disposition rationale" }).fill("Need confirmation of fallback endpoint config.");
     await dispDialog.getByRole("button", { name: "Record disposition", exact: true }).click();
-    await expect(notifications(audPage).getByText("Disposition recorded.", { exact: true })).toBeVisible();
 
-    await audPage.getByRole("button", { name: "Open follow-up", exact: true }).click();
+    // The disposition alone reaches nobody on the team: the question goes on to the follow-up form.
     const followUpDialog = audPage.getByRole("dialog", { name: "Open follow-up question" });
+    await expect(followUpDialog.getByText(/^Your disposition is recorded\./)).toBeVisible();
+    await expect(followUpDialog.getByLabel(/^Follow-up prompt/i)).toHaveValue("Need confirmation of fallback endpoint config.");
     await followUpDialog.getByLabel(/^Follow-up prompt/i).fill("Please confirm fallback ingress port 8443 cipher policy.");
     await followUpDialog.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(notifications(audPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();

@@ -70,7 +70,11 @@
     "erase": "Kontaktdaten löschen",
     "erased": "Kontaktdaten gelöscht",
     "refreshFailed": "Zugriffsanfragen konnten nicht aktualisiert werden",
-    "titleWithdrawn": "{{title}} (zurückgezogen)"
+    "titleWithdrawn": "{{title}} (zurückgezogen)",
+    "columnRequester": "Angefragt von",
+    "columnDocuments": "Dokumente",
+    "columnActions": "Aktionen",
+    "columnAccess": "Zugriff"
   },
   "access": {
     "daysError": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",
@@ -379,6 +383,8 @@
   },
   "ready": {
     "publish": "Trust Center veröffentlichen",
+    "heading": "Eine Überschrift mit dem Namen Ihres Unternehmens",
+    "editHeading": "Überschrift bearbeiten",
     "summary": "Eine Zusammenfassung unter der Überschrift",
     "addSummary": "Zusammenfassung hinzufügen",
     "document": "Ein veröffentlichtes Dokument",

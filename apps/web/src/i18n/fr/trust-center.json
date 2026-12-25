@@ -72,7 +72,11 @@
     "erase": "Effacer les coordonnées",
     "erased": "Coordonnées effacées",
     "refreshFailed": "Impossible d’actualiser les demandes d’accès",
-    "titleWithdrawn": "{{title}} (retiré)"
+    "titleWithdrawn": "{{title}} (retiré)",
+    "columnRequester": "Demandeur",
+    "columnDocuments": "Documents",
+    "columnActions": "Actions",
+    "columnAccess": "Accès"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
@@ -387,6 +391,8 @@
   },
   "ready": {
     "publish": "Publier le Trust Center",
+    "heading": "Un en-tête qui nomme votre entreprise",
+    "editHeading": "Modifier l’en-tête",
     "summary": "Un résumé sous l’en-tête",
     "addSummary": "Ajouter un résumé",
     "document": "Un document publié",

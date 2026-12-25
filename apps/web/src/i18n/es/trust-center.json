@@ -72,7 +72,11 @@
     "erase": "Suprimir datos de contacto",
     "erased": "Datos de contacto suprimidos",
     "refreshFailed": "No se pudieron actualizar las solicitudes de acceso",
-    "titleWithdrawn": "{{title}} (retirado)"
+    "titleWithdrawn": "{{title}} (retirado)",
+    "columnRequester": "Solicitante",
+    "columnDocuments": "Documentos",
+    "columnActions": "Acciones",
+    "columnAccess": "Acceso"
   },
   "access": {
     "daysError": "Introduzca un número entero de días entre 1 y {{max}}.",
@@ -387,6 +391,8 @@
   },
   "ready": {
     "publish": "Publicar el Trust Center",
+    "heading": "Un encabezado con el nombre de su empresa",
+    "editHeading": "Editar encabezado",
     "summary": "Un resumen bajo el encabezado",
     "addSummary": "Añadir resumen",
     "document": "Un documento publicado",
