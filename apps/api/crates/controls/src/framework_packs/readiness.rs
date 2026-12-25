@@ -157,10 +157,6 @@ pub struct ReadinessFigure {
     pub level: Option<FrameworkLevel>,
 }
 
-fn is_zero(count: &i64) -> bool {
-    *count == 0
-}
-
 /// A mapped control's evidence today: its freshness, its pinned checks' outcomes and its
 /// required documents not collected.
 #[derive(Clone, Serialize, ToSchema)]
