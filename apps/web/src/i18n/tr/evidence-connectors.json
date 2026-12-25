@@ -1259,7 +1259,7 @@
     "taskClosedByDecision": "Görev kararla kapatıldı",
     "nothingLeftToAssign": "Siz seçim yaparken bu iş düzeltildi veya kapatıldı. Son durumu görmek için bu formu kapatın.",
     "takesNoTask": "Burada atanacak bir iş kalmadı",
-    "takesNoTaskReason": "Yerine daha yeni bir sonuç gelmiş veya düzeltmesi zaten kapatılmış olabilir.",
+    "takesNoTaskReason": "Yerine daha yeni bir sonuç gelmiş, düzeltmesi kapatılmış veya kaynağı artık okunmuyor olabilir.",
     "openedMeanwhile": "Siz seçim yaparken başka biri bu görevi açtı. Kaydederseniz görev sizin seçtiğiniz kişiye geçer.",
     "openedForSameOwner": "Siz seçim yaparken başka biri bu görevi aynı kişi için açtı. Kaydedilecek bir şey kalmadı.",
     "theDueDateWasFixedWhenThe": "Son tarih görev kaydedilirken belirlendi ve değiştirilemez.",

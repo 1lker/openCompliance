@@ -1259,7 +1259,7 @@
     "taskClosedByDecision": "Task closed by decision",
     "nothingLeftToAssign": "This was fixed or closed while you were choosing. Close this form to see where it stands.",
     "takesNoTask": "Nothing is left to assign here",
-    "takesNoTaskReason": "A newer result may have replaced this one, or its fix may already be closed.",
+    "takesNoTaskReason": "A newer result may have replaced this one, its fix may already be closed, or its source may no longer be read.",
     "openedMeanwhile": "Someone opened this task while you were choosing. Saving gives it to the person you chose.",
     "openedForSameOwner": "Someone opened this task for the same person while you were choosing. There is nothing left to save.",
     "theDueDateWasFixedWhenThe": "The due date was fixed when the task was recorded and cannot change.",

@@ -1259,7 +1259,7 @@
     "taskClosedByDecision": "Aufgabe per Entscheidung geschlossen",
     "nothingLeftToAssign": "Während Ihrer Auswahl wurde dies behoben oder geschlossen. Schließen Sie dieses Formular, um den aktuellen Stand zu sehen.",
     "takesNoTask": "Hier gibt es nichts mehr zuzuweisen",
-    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, oder die Behebung ist bereits geschlossen.",
+    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, die Behebung ist bereits geschlossen oder die Quelle wird nicht mehr gelesen.",
     "openedMeanwhile": "Während Ihrer Auswahl hat jemand diese Aufgabe eröffnet. Beim Speichern geht sie an die von Ihnen gewählte Person.",
     "openedForSameOwner": "Während Ihrer Auswahl hat jemand diese Aufgabe für dieselbe Person eröffnet. Es gibt nichts mehr zu speichern.",
     "theDueDateWasFixedWhenThe": "Das Fälligkeitsdatum wurde beim Erfassen der Aufgabe festgelegt und kann nicht geändert werden.",

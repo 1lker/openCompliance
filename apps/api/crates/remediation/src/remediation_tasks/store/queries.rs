@@ -107,6 +107,10 @@ pub(super) struct Source {
     pub(super) left_behind: bool,
 }
 
+/// SQL: whether the task `closed` was closed in a way that settles the failures of its test.
+const SETTLES: &str = "((closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL
+      OR closed.fix_document_id IS NOT NULL) AND closed.verified_at IS NOT NULL)";
+
 /// SQL: whether the failed connector check `check_alias` (whose subject is `subject_sql`) in
 /// workspace `$1` is already covered by a persisted closed task (`closed_without_proof` or a
 /// persisted proof closure whose proving check may have been tombstoned) — matched directly by
@@ -118,8 +122,7 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
              SELECT 1 FROM remediation_tasks closed
              WHERE closed.workspace_id = $1
                AND closed.source_kind IN ('connector_check', 'github_scheduled_check')
-               AND (closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL OR closed.fix_document_id IS NOT NULL)
-               AND closed.verified_at IS NOT NULL
+               AND {SETTLES}
                AND (
                    closed.failure_check_id = {check_alias}.id
                    OR (
@@ -134,6 +137,173 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
         settled = settles_until("closed"),
         earlier = on_earlier_failure("closed", &format!("{check_alias}.id")),
     )
+}
+
+/// Whether a connector check can take a task now, without the search for its first failure.
+#[derive(sqlx::FromRow)]
+struct CheckEligibility {
+    subject: String,
+    /// The UTC day of the check itself.
+    failed_on: NaiveDate,
+    /// It failed, no later run proved it fixed and no closed task settled it.
+    eligible: bool,
+    /// See [`Source::left_behind`].
+    left_behind: bool,
+}
+
+/// The eligibility of the connector check `check`, or none when it is missing here. `lock` is the
+/// row lock to take on the check, empty for a read that opens nothing.
+async fn check_eligibility(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    check: &str,
+    github_installation: Option<NonZeroU64>,
+    lock: &str,
+) -> Result<Option<CheckEligibility>, Error> {
+    let subject_sql = "COALESCE(connector_check_subject($1, c.id), jsonb_build_array('github', 'github.change-approval', c.id)::text)";
+    let current_closed = github_inventory::current_organization_check(
+        "closed.workspace_id",
+        "closed.failure_check_id",
+        "$3",
+        "$4",
+    );
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {subject_sql} AS subject, (c.checked_at AT TIME ZONE 'UTC')::date AS failed_on,
+                c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
+                AND NOT {settled}
+                AND (record.check_id IS NULL OR {current_record}) AS eligible,
+                COALESCE({left}, FALSE) AS left_behind
+         FROM checks c
+         LEFT JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
+         WHERE c.workspace_id = $1 AND c.id = $2
+           AND c.tombstoned_at IS NULL
+           AND (record.check_id IS NOT NULL
+                OR EXISTS (
+                    SELECT 1 FROM remediation_tasks legacy
+                    WHERE (legacy.workspace_id, legacy.failure_check_id) = (c.workspace_id, c.id)
+                      AND legacy.failure_run_id IS NOT NULL
+                ))
+         {lock}",
+        settled = settled_without_proof("c", subject_sql, &current_closed),
+        current_record = github_inventory::current_organization_record("record", "$3", "$4"),
+        left = left_behind(
+            "record.workspace_id",
+            "record.provider",
+            "record.target_id",
+            "c.checked_at"
+        ),
+    )))
+    .bind(workspace)
+    .bind(check)
+    .bind(github_inventory::organization_rule_ids())
+    .bind(github_installation.map(|installation| installation.to_string()))
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// SQL: whether a run in `passes` ended the failure `failure` before the run `run`, the rule of
+/// `connector_check_fixed_before`. Both name rows with `id` and `checked_at`.
+fn ended_before(failure: &str, run: &str) -> String {
+    format!(
+        "(pass.checked_at > {failure}.checked_at AND pass.checked_at < {run}.checked_at
+          AND CASE WHEN pass.leaves_out
+                        AND connector_check_leaves_out_more($1, pass.id, {failure}.id)
+                   THEN NOT connector_check_leaves_out_more($1, pass.id, {run}.id)
+                   ELSE pass.proves END)"
+    )
+}
+
+/// The day and ID of the first failing run of the check's rule and target that nothing ended
+/// before the check: no later run fixed it ([`ended_before`], `connector_check_fixed_by`) and no
+/// closed task settled it ([`settled_without_proof`]). None for a check without a connector record.
+///
+/// It applies those three rules to all runs at once: the functions read every run of the test for
+/// one failure, so asking them for each of N failing runs costs N times N.
+async fn first_failure(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    check: &str,
+    github_installation: Option<NonZeroU64>,
+) -> Result<Option<(NaiveDate, String)>, Error> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH runs AS MATERIALIZED (
+             SELECT run.id, run.checked_at, run.status, run.tombstoned_at, record.workspace_id,
+                    record.check_id, record.provider, record.rule_id, record.target_id, record.coverage
+             FROM connector_check_records named
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                = (named.workspace_id, named.provider, named.rule_id, named.target_id)
+             JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
+             WHERE (named.workspace_id, named.check_id) = ($1, $2)
+         ), passes AS MATERIALIZED (
+             SELECT run.id, run.checked_at,
+                    run.status = 'passed' AS proves,
+                    EXISTS (SELECT 1 FROM connector_check_left_out left_out
+                            WHERE (left_out.workspace_id, left_out.check_id) = ($1, run.id)
+                              AND NOT left_out.gone) AS leaves_out
+             FROM runs run
+             WHERE (run.status = 'passed' AND run.coverage = 'complete') OR run.status = 'not_applicable'
+         ), closures AS MATERIALIZED (
+             SELECT closed.failure_check_id, closed.source_kind, closed.proof_check_id,
+                    {settled_until} AS settled_until, failure.id, failure.checked_at
+             FROM remediation_tasks closed
+             LEFT JOIN runs failure ON failure.id = closed.failure_check_id
+             WHERE closed.workspace_id = $1
+               AND closed.source_kind IN ('connector_check', 'github_scheduled_check')
+               AND {settles}
+               AND (failure.id IS NOT NULL
+                    OR (closed.source_kind = 'connector_check'
+                        AND closed.source_id = (SELECT connector_check_subject($1, $2))))
+               AND {current_closed}
+         )
+         SELECT (earlier.checked_at AT TIME ZONE 'UTC')::date, earlier.id
+         FROM runs earlier
+         JOIN runs named ON named.id = $2
+         WHERE earlier.status = 'failed' AND earlier.tombstoned_at IS NULL
+           AND earlier.checked_at <= named.checked_at
+           AND {current_earlier}
+           AND NOT {left_earlier}
+           AND NOT EXISTS (
+               SELECT 1 FROM passes pass
+               WHERE {ended}
+                  OR (pass.proves AND pass.checked_at > earlier.checked_at
+                      AND NOT (pass.leaves_out
+                               AND connector_check_leaves_out_more($1, pass.id, earlier.id))))
+           AND NOT EXISTS (
+               SELECT 1 FROM closures closed
+               WHERE closed.failure_check_id = earlier.id
+                  OR (closed.source_kind = 'connector_check'
+                      AND earlier.checked_at <= closed.settled_until
+                      AND NOT (closed.proof_check_id IS NULL
+                               AND EXISTS (SELECT 1 FROM passes pass WHERE {closed_ended}))))
+         ORDER BY earlier.checked_at, earlier.id
+         LIMIT 1",
+        settled_until = settles_until("closed"),
+        settles = SETTLES,
+        current_closed = github_inventory::current_organization_check(
+            "closed.workspace_id",
+            "closed.failure_check_id",
+            "$3",
+            "$4",
+        ),
+        current_earlier =
+            github_inventory::current_organization_record("earlier", "$3", "$4"),
+        left_earlier = left_behind(
+            "earlier.workspace_id",
+            "earlier.provider",
+            "earlier.target_id",
+            "earlier.checked_at"
+        ),
+        ended = ended_before("earlier", "named"),
+        closed_ended = ended_before("closed", "earlier"),
+    )))
+    .bind(workspace)
+    .bind(check)
+    .bind(github_inventory::organization_rule_ids())
+    .bind(github_installation.map(|installation| installation.to_string()))
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
 /// The subject key of a source, the day it was discovered and whether it can take a task now: a
@@ -166,91 +336,22 @@ pub(super) async fn source(
         .bind(source)
         .execute(&mut **tx)
         .await?;
-        let organization_rules = github_inventory::organization_rule_ids();
-        let subject_sql = "COALESCE(connector_check_subject($1, c.id), jsonb_build_array('github', 'github.change-approval', c.id)::text)";
-        let current_closed = github_inventory::current_organization_check(
-            "closed.workspace_id",
-            "closed.failure_check_id",
-            "$3",
-            "$4",
-        );
-        let check_settled = settled_without_proof("c", subject_sql, &current_closed);
-        let earlier_settled = settled_without_proof("earlier", subject_sql, &current_closed);
-        let sql = format!(
-            "SELECT {subject_sql},
-                    (COALESCE(first.checked_at, c.checked_at) AT TIME ZONE 'UTC')::date, COALESCE(first.id, c.id),
-                    c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
-                    AND NOT {check_settled}
-                    AND (record.check_id IS NULL OR {current_record}),
-                    COALESCE({left}, FALSE)
-             FROM checks c
-             LEFT JOIN connector_check_records record
-               ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
-             LEFT JOIN LATERAL (
-                 SELECT earlier.id, earlier.checked_at
-                 FROM connector_check_records earlier_record
-                 JOIN checks earlier
-                   ON (earlier.workspace_id, earlier.id) = (earlier_record.workspace_id, earlier_record.check_id)
-                 WHERE record.check_id IS NOT NULL
-                   AND (earlier_record.workspace_id, earlier_record.provider, earlier_record.rule_id,
-                        earlier_record.target_id)
-                     = (record.workspace_id, record.provider, record.rule_id, record.target_id)
-                   AND {current_earlier}
-                   AND NOT {left_earlier}
-                   AND earlier.tombstoned_at IS NULL
-                   AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
-                   AND connector_check_fixed_by($1, earlier.id) IS NULL
-                   AND NOT connector_check_fixed_before($1, earlier.id, c.id)
-                   AND NOT {earlier_settled}
-                 ORDER BY earlier.checked_at, earlier.id
-                 LIMIT 1
-             ) first ON true
-             WHERE c.workspace_id = $1 AND c.id = $2
-               AND c.tombstoned_at IS NULL
-               AND (record.check_id IS NOT NULL
-                    OR EXISTS (
-                        SELECT 1 FROM remediation_tasks legacy
-                        WHERE (legacy.workspace_id, legacy.failure_check_id) = (c.workspace_id, c.id)
-                          AND legacy.failure_run_id IS NOT NULL
-                    ))
-             FOR SHARE OF c",
-            left = left_behind(
-                "record.workspace_id",
-                "record.provider",
-                "record.target_id",
-                "c.checked_at"
-            ),
-            left_earlier = left_behind(
-                "earlier_record.workspace_id",
-                "earlier_record.provider",
-                "earlier_record.target_id",
-                "earlier.checked_at"
-            ),
-            current_record = github_inventory::current_organization_record("record", "$3", "$4"),
-            current_earlier =
-                github_inventory::current_organization_record("earlier_record", "$3", "$4"),
-        );
-        let (subject, discovered_on, first_failure, eligible, left_behind) =
-            sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool, bool)>(
-                sqlx::AssertSqlSafe(&sql[..]),
-            )
-            .bind(workspace)
-            .bind(source)
-            .bind(&organization_rules)
-            .bind(github_installation.map(|installation| installation.to_string()))
-            .fetch_optional(&mut **tx)
+        let found = check_eligibility(tx, workspace, source, github_installation, "FOR SHARE OF c")
             .await?
             .ok_or(Error::NotFound)?;
-        return if eligible {
-            Ok(Source {
-                subject,
-                discovered_on,
-                first_failure,
-                left_behind,
-            })
-        } else {
-            Err(Error::NotEligible)
-        };
+        if !found.eligible {
+            return Err(Error::NotEligible);
+        }
+        let (discovered_on, first_failure) =
+            first_failure(tx, workspace, source, github_installation)
+                .await?
+                .unwrap_or_else(|| (found.failed_on, source.to_owned()));
+        return Ok(Source {
+            subject: found.subject,
+            discovered_on,
+            first_failure: Some(first_failure),
+            left_behind: found.left_behind,
+        });
     }
     let vendor_finding;
     let sql = match kind {
@@ -355,19 +456,11 @@ pub(crate) async fn takes_task(
     check: &str,
     github_installation: Option<NonZeroU64>,
 ) -> Result<bool, Error> {
-    match source(
-        tx,
-        workspace,
-        SourceKind::ConnectorCheck,
-        check,
-        github_installation,
+    Ok(
+        check_eligibility(tx, workspace, check, github_installation, "")
+            .await?
+            .is_some_and(|found| found.eligible && !found.left_behind),
     )
-    .await
-    {
-        Ok(found) => Ok(!found.left_behind),
-        Err(Error::NotEligible | Error::NotFound) => Ok(false),
-        Err(error) => Err(error),
-    }
 }
 
 /// The default due date of every severity for a source that can take a task now.

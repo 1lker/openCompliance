@@ -1274,7 +1274,7 @@
     "taskClosedByDecision": "Attività chiusa per decisione",
     "nothingLeftToAssign": "Il problema è stato risolto o chiuso durante la scelta. Chiudere questo modulo per vedere lo stato attuale.",
     "takesNoTask": "Qui non resta nulla da assegnare",
-    "takesNoTaskReason": "Un risultato più recente potrebbe aver sostituito questo, oppure la correzione potrebbe essere già chiusa.",
+    "takesNoTaskReason": "Un risultato più recente potrebbe aver sostituito questo, la correzione potrebbe essere già chiusa oppure la sua origine potrebbe non essere più letta.",
     "openedMeanwhile": "Qualcuno ha aperto questa attività durante la scelta. Salvando, passa alla persona scelta.",
     "openedForSameOwner": "Qualcuno ha aperto questa attività per la stessa persona durante la scelta. Non c’è più nulla da salvare.",
     "theDueDateWasFixedWhenThe": "La scadenza è stata fissata alla registrazione dell’attività e non può essere modificata.",
