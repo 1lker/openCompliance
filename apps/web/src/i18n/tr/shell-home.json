@@ -628,7 +628,7 @@
     "saturday": "Cumartesi",
     "sunday": "Pazar",
     "digestOff": "Özet yok. Özet e-postasına eklemeyi seçtiğiniz güncellemeler gönderilmez.",
-    "emailNotConfigured": "Bu sunucuda e-posta henüz kurulmadı. Gelen kutunuz çalışıyor.",
+    "emailNotConfigured": "E-posta seçimleri, bu sunucuda e-posta kurulunca geçerli olur.",
     "noContact": "Kayıtlı iletişim e-postası yok. Bir yönetici Üyeler bölümünden ekler.",
     "inTheApp": "Uygulamada",
     "unsavedChanges": "Kaydedilmemiş değişiklikler",

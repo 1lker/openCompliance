@@ -623,7 +623,7 @@
     "saturday": "Samstag",
     "sunday": "Sonntag",
     "digestOff": "Keine Zusammenfassung. Mitteilungen mit der Einstellung „Per E-Mail in der Zusammenfassung“ werden nicht gesendet.",
-    "emailNotConfigured": "E-Mail ist auf diesem Server noch nicht eingerichtet. Der Posteingang funktioniert.",
+    "emailNotConfigured": "E-Mail-Einstellungen gelten, sobald E-Mail auf diesem Server eingerichtet ist.",
     "noContact": "Keine Kontakt-E-Mail hinterlegt. Ein Administrator ergänzt sie unter „Mitglieder“.",
     "inTheApp": "In der App",
     "unsavedChanges": "Ungespeicherte Änderungen",

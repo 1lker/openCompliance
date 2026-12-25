@@ -623,7 +623,7 @@
     "saturday": "Zaterdag",
     "sunday": "Zondag",
     "digestOff": "Geen overzicht. Updates met de instelling In het e-mailoverzicht worden niet verstuurd.",
-    "emailNotConfigured": "E-mail is op deze server nog niet ingesteld. Je postvak werkt wel.",
+    "emailNotConfigured": "E-mailkeuzes gelden zodra e-mail op deze server is ingesteld.",
     "noContact": "Geen e-mailadres voor contact. Een beheerder voegt het toe onder Leden.",
     "inTheApp": "In de app",
     "unsavedChanges": "Niet-opgeslagen wijzigingen",

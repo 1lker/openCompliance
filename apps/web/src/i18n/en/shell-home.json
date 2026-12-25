@@ -628,7 +628,7 @@
     "saturday": "Saturday",
     "sunday": "Sunday",
     "digestOff": "No digest. Updates set to Email in the digest are not sent.",
-    "emailNotConfigured": "Email is not set up on this server yet. Your inbox works.",
+    "emailNotConfigured": "Email choices apply once email is set up on this server.",
     "noContact": "No contact email on file. An administrator adds it in Members.",
     "inTheApp": "In the app",
     "unsavedChanges": "Unsaved changes",

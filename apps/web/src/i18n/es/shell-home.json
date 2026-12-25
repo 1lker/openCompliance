@@ -636,7 +636,7 @@
     "saturday": "sábado",
     "sunday": "domingo",
     "digestOff": "Sin resumen. No se envían las novedades configuradas como Correo en el resumen.",
-    "emailNotConfigured": "El correo aún no está configurado en este servidor. Su bandeja de entrada funciona.",
+    "emailNotConfigured": "Las opciones de correo se aplican cuando el correo esté configurado en este servidor.",
     "noContact": "Sin correo de contacto. Un administrador lo añade en Miembros.",
     "inTheApp": "En la aplicación",
     "unsavedChanges": "Cambios sin guardar",

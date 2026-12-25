@@ -636,7 +636,7 @@
     "saturday": "Sabato",
     "sunday": "Domenica",
     "digestOff": "Nessun riepilogo. Gli aggiornamenti impostati su «Email nel riepilogo» non vengono inviati.",
-    "emailNotConfigured": "L’email non è ancora configurata su questo server. La posta in arrivo funziona.",
+    "emailNotConfigured": "Le scelte per l’email valgono quando l’email è configurata su questo server.",
     "noContact": "Nessuna email di contatto. Un amministratore la aggiunge in Membri.",
     "inTheApp": "Nell’app",
     "unsavedChanges": "Modifiche non salvate",
