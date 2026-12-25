@@ -69647,6 +69647,289 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/offboarding/{id}/vendors": {
+      "get": {
+        "tags": [
+          "offboarding::vendors"
+        ],
+        "operationId": "listOffboardingVendors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recorded vendors that are not on the leaver's list yet, neither themselves nor as a connected system or one tracked by hand. Vendors that ended before the person's last day are left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingVendorsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendors could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "offboarding::vendors"
+        ],
+        "operationId": "addOffboardingVendors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddOffboardingVendors"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The vendors are on this leaver's list, each a system whose removal a member confirms; one already on it stays as it is. The leaver's record as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No vendor or an invalid ID, or more than 100 vendors on the list (offboarding_system_limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver or vendor unavailable in this scope, or a vendor that ended before the person's last day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendors could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/{id}/vendors/{vendor_id}/remove": {
+      "post": {
+        "tags": [
+          "offboarding::vendors"
+        ],
+        "operationId": "removeOffboardingVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendor_id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The vendor is off this leaver's list, kept with who took it off and when; the leaver's record as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required, or the leaver changing their own list (offboarding_self_confirmation); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver unavailable in this scope, or the vendor is not on their list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The removal has a standing confirmation, which is withdrawn first (offboarding_already_confirmed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor could not be taken off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people": {
       "get": {
         "tags": [
@@ -113090,6 +113373,30 @@
             "type": "string",
             "format": "date",
             "description": "Their first day, from 2000 to a year ahead."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddOffboardingVendors": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "vendorIds"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "vendorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The vendors the person had an account at, up to 100."
           },
           "workspaceId": {
             "type": "string"
@@ -181213,6 +181520,7 @@
           "targetName",
           "provider",
           "systemId",
+          "vendorId",
           "serviceAccountId",
           "serviceAccountEnd",
           "owner",
@@ -181359,6 +181667,13 @@
               "null"
             ],
             "description": "For a connected system: the account, organisation or workspace its rule reads."
+          },
+          "vendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a recorded vendor on this leaver's list: the vendor's ID. Null for an audit team's\nsample."
           }
         }
       },
@@ -181761,6 +182076,55 @@
           },
           "system": {
             "$ref": "#/components/schemas/OffboardingSystem"
+          }
+        }
+      },
+      "OffboardingVendor": {
+        "type": "object",
+        "description": "A recorded vendor that is not on the leaver's list.",
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OffboardingVendorStatus"
+          }
+        }
+      },
+      "OffboardingVendorStatus": {
+        "type": "string",
+        "description": "Where the workspace stands with a vendor.",
+        "enum": [
+          "proposed",
+          "approved",
+          "in_use",
+          "ended"
+        ]
+      },
+      "OffboardingVendorsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "vendors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingVendor"
+            },
+            "description": "Those in use first, then by name."
           }
         }
       },

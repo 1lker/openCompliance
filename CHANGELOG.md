@@ -28,6 +28,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
   certificate of your own instead. Existing installs keep what they have
   ([Automatic certificate](docs/self-hosting.md#automatic-certificate)).
+- When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.
+  Choose those where the person had an account; each joins that person's list only. Migration
+  `0673_offboarding_vendor_systems` ([People](docs/people.md#record-that-someone-left)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
