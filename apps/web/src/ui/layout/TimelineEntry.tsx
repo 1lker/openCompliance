@@ -10,6 +10,7 @@ import { Facts } from "./Facts";
 import { InlineFacts, InlineRow } from "./InlineFacts";
 import { TightStack } from "./TextHelpers";
 import { translate as commonText } from "../../i18n/common";
+import { formatCount } from "../format";
 import "./timeline.css";
 
 /** One changed field of a revision, with its old and new value. */
@@ -58,7 +59,9 @@ export type TimelineEntryProps = {
   children?: ReactNode;
   /** The whole revision, behind `Show full revision`. */
   full?: ReactNode;
-  /** The toggle's text when one list holds several entries that need telling apart, such as `Show full revision 2`. */
+  /** The revision's number, which the toggle names (`Show full revision 2`), so no two in a history read the same. */
+  revision?: number;
+  /** The toggle's text where what opens is not a revision. */
   fullLabel?: string;
 };
 
@@ -95,7 +98,10 @@ export function TimelineEntry({
   noChanges,
   children,
   full,
-  fullLabel = commonText("timeline.showFull"),
+  revision,
+  fullLabel = revision === undefined
+    ? commonText("timeline.showFull")
+    : commonText("timeline.showFullNumbered", { number: formatCount(revision) }),
 }: TimelineEntryProps) {
   const title = onActivate && activateLabel
     ? <Button label={activateLabel} variant="ghost" className="oc-row-trigger" onClick={onActivate}>{name}</Button>

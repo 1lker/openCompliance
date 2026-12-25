@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Revizyonun tamamını göster",
+    "showFullNumbered": "{{number}}. revizyonun tamamını göster",
     "changedFields": "Değişen alanlar",
     "was": "Önce",
     "now": "Şimdi",
