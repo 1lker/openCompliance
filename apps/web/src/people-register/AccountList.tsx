@@ -6,7 +6,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { systemName, unnamedMembers } from "../access-reviews/accountText";
@@ -39,6 +38,7 @@ import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
+import { truncateMiddle } from "../ui/truncate";
 import type { AccountFilter, SystemAccount, SystemAccountSummary } from "./accountsTransport";
 import { SourceNotices, systemsText } from "./AccountParts";
 import { ACCOUNT_FILTERS } from "./listFilters";
@@ -79,9 +79,9 @@ function accountTitle(account: SystemAccount): string {
 }
 
 /** The account's login where the row's name does not tell it: it is neither the title nor the person's own email. */
-function otherLogin(account: SystemAccount): ReactNode {
+function otherLogin(account: SystemAccount): string | null {
   const group = unnamedMembers(account);
-  if (group) return group.isId ? <Identifier value={group.name} label={translate("accountList.groupId")} /> : group.name;
+  if (group) return group.isId ? truncateMiddle(group.name) : group.name;
   return account.account === accountTitle(account) || account.account.toLowerCase() === account.person?.email?.toLowerCase()
     ? null : account.account;
 }
@@ -145,7 +145,7 @@ export default function AccountList({
       ? t("accountList.shown", { total: inlineCount(data.total), shown: inlineCount(accounts.length) })
       : t("accountList.total", { count: data.total, value: inlineCount(data.total) })
     : undefined;
-  const showLogin = accounts.some((account) => otherLogin(account) !== null);
+  const showLogin = accounts.some(otherLogin);
   const isUnread = sources.length > 0 && sources.every(({ readAt, failed }) => !readAt && !failed);
 
   const columns: TableColumn<SystemAccount>[] = [{
@@ -166,7 +166,7 @@ export default function AccountList({
                 open(account.id);
               }}
             >
-              <PersonTitle name={accountTitle(account)} isNobody={!account.person} />
+              <PersonTitle name={accountTitle(account)} plain={account.person ? undefined : unnamedMembers(account) ? "group" : "person"} />
             </Link>
           )}
           status={<AccountMark account={account} />}
@@ -329,9 +329,10 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
   hasNavigation: boolean;
 }) {
   const { t } = useTranslation("people");
+  const group = account && unnamedMembers(account);
   return (
     <PeekPanel
-      title={account ? unnamedMembers(account)?.kind ?? account.account : t("accountList.account")}
+      title={account ? group?.kind ?? account.account : t("accountList.account")}
       subtitle={account && systemName(account.provider)}
       isOpen
       wholeTimes
@@ -384,7 +385,11 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
           <MetadataListItem label={t(account.provider === CONSOLE_SIGN_IN_ONLY ? "accountList.lastConsoleSignIn" : "accountList.lastActivity")}>
             {account.lastActivity ? <DateText value={account.lastActivity} withTime /> : <Text>{t("accountList.notReported")}</Text>}
           </MetadataListItem>
-          {unnamedMembers(account) && <MetadataListItem label={t("accountList.account")}>{otherLogin(account)}</MetadataListItem>}
+          {group && (
+            <MetadataListItem label={t("accountList.account")}>
+              {group.isId ? <Identifier value={group.name} label={t("accountList.groupId")} /> : <Text wordBreak="break-word">{group.name}</Text>}
+            </MetadataListItem>
+          )}
           {account.email && account.email !== account.account && (
             <MetadataListItem label={t("accountList.email")}><Text wordBreak="break-word">{account.email}</Text></MetadataListItem>
           )}

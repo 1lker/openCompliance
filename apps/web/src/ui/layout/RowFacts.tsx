@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { OcIconName } from "../icons";
 import "../icons";
 import { isShutOutOwner, personFact, personName, type PersonRecord } from "../Person";
-import { PersonAvatar } from "../PersonAvatar";
+import { PersonAvatar, PlainAvatar } from "../PersonAvatar";
 import { formatCount } from "../format";
 import "./row-facts.css";
 
@@ -49,11 +49,11 @@ export function FactLines({ lines }: { lines: readonly ReactNode[] }) {
   return <span className="oc-fact-lines">{lines.map((line, index) => line && <span key={index}>{line}</span>)}</span>;
 }
 
-/** A person as a list row's title: initials, then the name. What is nobody's, such as a group, has the plain figure in their place. */
-export function PersonTitle({ name, isNobody = false }: { name: string; isNobody?: boolean }) {
+/** A person as a list row's title: initials, then the name. An account of no known person has a plain figure in their place. */
+export function PersonTitle({ name, plain }: { name: string; plain?: "person" | "group" }) {
   return (
     <span className="oc-person-cell">
-      <PersonAvatar name={isNobody ? undefined : name} />
+      {plain ? <PlainAvatar isGroup={plain === "group"} /> : <PersonAvatar name={name} />}
       <bdi>{name}</bdi>
     </span>
   );

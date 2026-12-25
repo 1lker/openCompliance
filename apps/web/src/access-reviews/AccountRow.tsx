@@ -74,6 +74,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
       id={rowId}
       person={account.serviceAccount ? undefined : account.displayName ?? undefined}
       isService={Boolean(account.serviceAccount)}
+      isGroup={Boolean(group)}
       isBusy={isBusy}
       selection={selection}
       title={onOpen && openHref ? (
