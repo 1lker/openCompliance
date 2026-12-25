@@ -15,7 +15,7 @@ use chrono::{DateTime, Utc};
 use futures_util::future::{BoxFuture, join5};
 use open_compliance_core::{
     net_guard::{self, HttpGuardPolicy, NetGuardError},
-    validation::hides_or_reorders,
+    validation::{hides_or_reorders, seen_label},
 };
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -167,22 +167,20 @@ impl DomainSignals {
     }
 }
 
-/// Whether a character may stand in stored text: neither a control character nor one that hides or
-/// reorders the text around it.
-fn is_plain(character: char) -> bool {
-    !character.is_control() && !hides_or_reorders(character)
-}
-
-/// Text of [plain](is_plain) characters, at most [`MAX_STORED_TEXT`] characters long.
+/// Text without control characters and those that hide or reorder the text around them, at most
+/// [`MAX_STORED_TEXT`] characters long.
 fn clean(text: &str) -> String {
-    text.chars()
-        .filter(|c| is_plain(*c))
+    seen_label(text)
+        .chars()
+        .filter(|character| !character.is_control())
         .take(MAX_STORED_TEXT)
         .collect()
 }
 
 fn address_fits(address: &str) -> bool {
-    address.len() <= MAX_STORED_ADDRESS && address.chars().all(is_plain)
+    address.len() <= MAX_STORED_ADDRESS
+        && !address.chars().any(char::is_control)
+        && !hides_or_reorders(address)
 }
 
 /// Reads a domain's public signals. Behind a trait so route tests answer from recorded results

@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use chrono::NaiveDate;
-use open_compliance_core::validation::{is_blank, is_unseen, seen};
+use open_compliance_core::validation::{is_blank, is_unseen};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
@@ -221,6 +221,15 @@ struct Period {
     from: Option<String>,
     to: Option<String>,
     quote: Option<String>,
+}
+
+/// The text without what is never shown, and with a space for a letter that shows as one. Joiners
+/// go too, so that a quote is found however its letters are joined.
+fn seen(text: &str) -> String {
+    text.chars()
+        .filter(|character| !is_unseen(*character))
+        .map(|character| if is_blank(character) { ' ' } else { character })
+        .collect()
 }
 
 /// Characters that only change how text is shown could make a quote read as something else.

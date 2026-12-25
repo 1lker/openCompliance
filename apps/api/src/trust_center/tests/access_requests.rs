@@ -446,7 +446,7 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
 }
 
 /// Erasing the requester of the accepted request `accepted` reaches their other requests, whatever
-/// the case of the address: open access ends, a waiting request is declined, and only the
+/// the case of the address and in either spelling of its domain: open access ends, a waiting request is declined, and only the
 /// acceptance, its version and its time stay. A legal hold on every people record stops it.
 async fn the_requester_is_erased_from_every_request(
     fx: &Fixture,
@@ -483,6 +483,20 @@ async fn the_requester_is_erased_from_every_request(
     )
     .bind(&fx.workspace)
     .bind(&open)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    // Older requests keep a domain in its own letters, newer ones in ASCII.
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET requester_email = CASE id WHEN $2 THEN 'Ana@xn--mller-kva.example'
+             ELSE 'ana@m\u{fc}ller.example' END
+         WHERE workspace_id = $1 AND id = ANY($3)",
+    )
+    .bind(&fx.workspace)
+    .bind(&open)
+    .bind([accepted, &open, &waiting])
     .execute(&fx.pool)
     .await
     .unwrap();

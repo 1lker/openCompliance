@@ -1,7 +1,7 @@
 //! Email ownership is proved by an expiring, single-use link. Visiting a link never writes.
 //! Neither the public API nor the operator response reveals any subscriber address.
 use super::*;
-use crate::validation::valid_mailbox;
+use crate::validation::{mailbox_spellings, valid_mailbox};
 
 /// A language the Trust Center's emails are written in.
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
@@ -97,6 +97,18 @@ pub async fn subscribe(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(StatusCode::ACCEPTED);
     }
+    // The address keeps the spelling it was first stored in, so nobody stands in the list twice.
+    let stored: Option<String> = sqlx::query_scalar(
+        "SELECT email FROM trust_center_subscribers
+         WHERE workspace_id = $1 AND lower(email) = ANY($2)
+         ORDER BY confirmed_at, id LIMIT 1",
+    )
+    .bind(&slug)
+    .bind(mailbox_spellings(&email))
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let email = stored.unwrap_or(email);
     // A repeat request cannot change an active subscription or continually invalidate links.
     // Renewing a pending request discards its old confirmation and creates a fresh one, a few times
     // at most, so the form cannot fill a stranger's mailbox.

@@ -158,5 +158,23 @@ mod tests {
         assert!(extract(split.as_bytes(), Some(&key)).is_err());
         let tagged = hidden("Yes.\u{e0053}\u{e0065}\u{e0063}\u{e0072}\u{e0065}\u{e0074}");
         assert_eq!(extract(tagged.as_bytes(), Some(&key)).unwrap(), "Yes.");
+        // What shapes the letter or picture beside it stays: a Persian, a Sinhala and a Japanese
+        // name, a heart, a key and a family.
+        for shown in [
+            "\u{639}\u{644}\u{6cc}\u{200c}\u{631}\u{636}\u{627}",
+            "\u{dc1}\u{dca}\u{200d}\u{dbb}\u{dd3}",
+            "\u{845b}\u{e0100}",
+            "\u{2764}\u{fe0f}\u{200d}\u{1f525}",
+            "1\u{fe0f}\u{20e3}",
+            "\u{1f469}\u{1f3fd}\u{200d}\u{1f4bb}",
+        ] {
+            assert_eq!(seen(shown), shown);
+        }
+        // Beside other letters, or twice in a row, nobody sees it.
+        assert_eq!(seen("a\u{200c}b\u{200d}\u{fe0f}c\u{e0100}"), "abc");
+        assert_eq!(
+            seen("\u{2764}\u{fe0f}\u{fe0f}\u{e0101}"),
+            "\u{2764}\u{fe0f}"
+        );
     }
 }

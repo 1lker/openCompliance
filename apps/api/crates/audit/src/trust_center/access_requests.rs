@@ -41,7 +41,7 @@ use crate::{
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
-    validation::{hides_or_reorders, optional_text, single_line_text, valid_mailbox},
+    validation::{mailbox_spellings, optional_text, seen_label, single_line_text, valid_mailbox},
     workspace_logo::{self, PrintLogo, StoredLogo},
 };
 
@@ -328,14 +328,10 @@ struct CheckedRequest {
     document_ids: Vec<String>,
 }
 
-/// A name typed into a public form, without the characters that
-/// [hide or reorder](hides_or_reorders) the text around them.
+/// A name typed into a public form, without the characters that hide or reorder the text around
+/// them. One that shapes the letters beside it, as in some Persian names, stays.
 fn typed_name(value: &str) -> Option<String> {
-    let shown: String = value
-        .chars()
-        .filter(|character| !hides_or_reorders(*character))
-        .collect();
-    single_line_text(&shown, TITLE_MAX)
+    single_line_text(&seen_label(value), TITLE_MAX)
 }
 
 impl CreateAccessRequest {
@@ -1044,20 +1040,31 @@ pub async fn erase_requester(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    let address: Option<String> = sqlx::query_scalar(
+        "SELECT requester_email FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND id = $2 AND requester_email IS NOT NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let spellings = address
+        .as_deref()
+        .map(mailbox_spellings)
+        .unwrap_or_default();
     // One person can have asked more than once: every request of the address is locked, in one order.
     // now() is the same in both statements, so what is recorded is what was changed.
     let requests: Vec<(String, String, bool)> = sqlx::query_as(
         "SELECT r.id, r.status, coalesce(r.expires_at <= now(), false)
          FROM trust_center_access_requests r
          WHERE r.workspace_id = $1 AND r.requester_erased_at IS NULL
-           AND lower(r.requester_email) = (
-               SELECT lower(asked.requester_email) FROM trust_center_access_requests asked
-               WHERE asked.workspace_id = $1 AND asked.id = $2)
+           AND lower(r.requester_email) = ANY($2)
          ORDER BY r.id
          FOR UPDATE OF r",
     )
     .bind(&member.workspace_id)
-    .bind(&id)
+    .bind(&spellings)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1077,13 +1084,11 @@ pub async fn erase_requester(
         return Err(conflict(ErrorCode::LegalHoldActive));
     }
     sqlx::query(
-        "DELETE FROM trust_center_unconfirmed_requests u
-         USING trust_center_access_requests r
-         WHERE u.workspace_id = $1 AND (r.workspace_id, r.id) = ($1, $2)
-           AND lower(u.requester_email) = lower(r.requester_email)",
+        "DELETE FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $1 AND lower(requester_email) = ANY($2)",
     )
     .bind(&member.workspace_id)
-    .bind(&id)
+    .bind(&spellings)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1519,11 +1524,12 @@ async fn receive(
     // Locked, so that a decision made meanwhile leaves this submission a request of its own.
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'
+         WHERE workspace_id = $1 AND lower(requester_email) = ANY($2) AND status = 'pending'
+         ORDER BY id LIMIT 1
          FOR UPDATE",
     )
     .bind(slug)
-    .bind(email)
+    .bind(mailbox_spellings(email))
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1645,13 +1651,13 @@ async fn last_access_was_revoked(
 ) -> Result<bool, AppError> {
     let last: Option<String> = sqlx::query_scalar(
         "SELECT status FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = lower($2)
+         WHERE workspace_id = $1 AND lower(requester_email) = ANY($2)
            AND status IN ('approved', 'revoked')
          ORDER BY coalesce(revoked_at, decided_at) DESC, id DESC
          LIMIT 1",
     )
     .bind(slug)
-    .bind(email)
+    .bind(mailbox_spellings(email))
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?;
