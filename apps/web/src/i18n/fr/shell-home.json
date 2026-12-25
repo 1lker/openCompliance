@@ -802,7 +802,9 @@
     "trustCenterProofExpiring": "Justificatif du Trust Center bientôt expiré",
     "trustCenterProofExpired": "Justificatif du Trust Center expiré",
     "commentReply": "Réponse à un commentaire",
-    "requestedTaskFinished": "Tâche demandée terminée"
+    "requestedTaskFinished": "Tâche demandée terminée",
+    "returnedForChanges": "Renvoyé pour modification",
+    "retestReady": "Prêt pour un nouveau test"
   },
   "inbox": {
     "accessEnded": "Vous n’avez plus accès à cet enregistrement",

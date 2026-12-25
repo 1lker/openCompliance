@@ -782,7 +782,9 @@
     "trustCenterProofExpiring": "Bewijs in het Trust Center verloopt binnenkort",
     "trustCenterProofExpired": "Bewijs in het Trust Center verlopen",
     "commentReply": "Reactie op een opmerking",
-    "requestedTaskFinished": "Gevraagde taak afgerond"
+    "requestedTaskFinished": "Gevraagde taak afgerond",
+    "returnedForChanges": "Teruggestuurd voor wijzigingen",
+    "retestReady": "Klaar voor een hertest"
   },
   "inbox": {
     "accessEnded": "Je hebt geen toegang meer tot dit record",

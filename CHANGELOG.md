@@ -331,6 +331,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   say when backup is not in use there, instead of pointing at a missing setting or permission.
 - A corrective action can be opened from a scheduled GitHub check.
 - The page of a check says why its connection is broken and links to the connector.
+- Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
+  policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
+  verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - **Change for API clients.** The largest number of Slack owners and admins you accept is now a setting of its test, like
   every other limit, and not a field of the Slack connection. A limit you already set carries over (migration `0650`).
   `maxOwnersAndAdmins` is gone from the Slack connection and its schedule request; a request that sends it answers `400`.

@@ -100,6 +100,8 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get mention() { return t("notifications.mention"); },
   get comment_reply() { return t("notifications.commentReply"); },
   get requested_task_finished() { return t("notifications.requestedTaskFinished"); },
+  get returned_for_changes() { return t("notifications.returnedForChanges"); },
+  get retest_ready() { return t("notifications.retestReady"); },
   get test() { return t("notifications.testMessage"); },
 };
 

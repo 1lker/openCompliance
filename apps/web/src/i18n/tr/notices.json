@@ -29,7 +29,9 @@
     "audit_completed": "Denetçi denetimi tamamladı: {{title}}",
     "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}. O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir, “Uyum beyan edildi” yazmaz.",
     "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi. Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor.",
-    "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}"
+    "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}",
+    "returned_for_changes": "{{title}} değişiklik için size geri gönderildi",
+    "retest_ready": "Düzeltme doğrulandı, yeniden test edebilirsiniz: {{title}}"
   },
   "mention": {
     "control": "{{author}} şu kontrol ile ilgili bir yorumda sizden bahsetti: {{title}}.",

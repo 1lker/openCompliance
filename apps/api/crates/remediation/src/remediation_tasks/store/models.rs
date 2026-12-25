@@ -56,7 +56,7 @@ pub struct RemediationTask {
     /// Kept when the owner loses the operator role, cleared when the owner leaves the
     /// workspace; either way `unowned` says the task needs a new owner.
     #[sqlx(json)]
-    owner: Option<RemediationPerson>,
+    pub(super) owner: Option<RemediationPerson>,
     unowned: bool,
     /// Chosen when the task was opened; absent on GitHub scheduled-check tasks.
     severity: Option<Severity>,
@@ -294,7 +294,7 @@ pub(crate) struct RemediationHandover {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemediationPerson {
-    id: String,
+    pub(super) id: String,
     display_name: String,
     active: bool,
 }
