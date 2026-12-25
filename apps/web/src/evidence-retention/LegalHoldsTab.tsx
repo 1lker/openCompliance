@@ -213,7 +213,7 @@ export function LegalHoldsTab({
         <ItemLines
           lead={<Text>{t(`retention.classes.${hold.evidenceClass}`)}</Text>}
           supporting={hold.recordId
-            ? <TruncatedMachineValue value={hold.recordId} />
+            ? <InlineFacts items={[hold.documentTitle, <TruncatedMachineValue key="rec" value={hold.recordId} as="span" />]} />
             : t("retention.entireClass")}
         />
       ),
@@ -283,6 +283,7 @@ export function LegalHoldsTab({
                   ? <LifecycleText key="status" kind="retention" state="released" date={hold.releasedAt} size="supporting" />
                   : <LifecycleText key="status" kind="retention" state="active_hold" size="supporting" />,
                 t(`retention.classes.${hold.evidenceClass}`),
+                hold.documentTitle,
                 hold.recordId
                   ? <TruncatedMachineValue key="rec" value={hold.recordId} as="span" />
                   : t("retention.holds.whole"),

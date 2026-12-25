@@ -35,6 +35,7 @@ use crate::{
     route_guard, valid_id,
     validation::{page_start, positive_id, text},
 };
+use open_compliance_core::csv_export::CsvSeparator;
 
 /// Scope predicate shared with `audit_engagement.rs`: operators see every workspace engagement;
 /// reviewers see only open, released, non-revoked, non-completed engagements in their access
@@ -2247,6 +2248,7 @@ pub async fn build_export(
     processing_role: ProcessingActivityRole,
     format: ProcessingExportFormat,
     cutoff: Option<&AsOfCutoff>,
+    separator: CsvSeparator,
 ) -> Result<RenderedExport, AppError> {
     let cutoff_ts = cutoff.map(AsOfCutoff::inclusive_bound);
     let owner_name_sql = profile_display_name_sql!("p");
@@ -2387,6 +2389,7 @@ pub async fn build_export(
         format,
         cutoff.map(|c| c.label.as_str()),
         export_rows,
+        separator,
     )
 }
 
@@ -2447,6 +2450,7 @@ pub async fn create_saved_export(
         input.processing_role,
         input.format,
         cutoff.as_ref(),
+        CsvSeparator::Comma,
     )
     .await?;
 

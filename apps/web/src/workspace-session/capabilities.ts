@@ -205,6 +205,11 @@ export const sectionRequirements = {
   managePolicies: { route: "POST /api/program/policies", requires: "program_management:workspace" },
   reviewPolicy: { route: "POST /api/program/policies/{id}/revisions/{revision}/review", requires: "approval:workspace" },
   publishPolicy: { route: "POST /api/program/policies/{id}/revisions/{revision}/publish", requires: "approval:workspace" },
+  policyExceptions: { route: "GET /api/program/policies/{id}/exceptions", requires: "program_management:workspace | approval:workspace" },
+  proposePolicyException: { route: "POST /api/program/policies/{id}/exceptions", requires: "program_management:workspace" },
+  decidePolicyException: { route: "POST /api/program/policies/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
+  /** Beside managing the program: withdrawing what another member proposed. */
+  administerWorkspace: { route: "GET /api/members", requires: "workspace_administration:workspace" },
   manageVendors: { route: "POST /api/vendors", requires: "program_management:workspace" },
   approveVendor: { route: "POST /api/vendors/{id}/approval", requires: "approval:workspace" },
   remediationTasks: { route: "GET /api/remediations", requires: "contribution:assigned_work" },
