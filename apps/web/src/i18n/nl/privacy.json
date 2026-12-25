@@ -2512,7 +2512,7 @@
     "readPart": "Deze vragen lezen",
     "goesInto": "Komt in {{sheet}}, cel {{cell}}",
     "goesIntoBoth": "Komt in {{sheet}}: de keuze in {{cell}}, de tekst in {{comment}}",
-    "filePdfNoText": "In deze pdf is geen tekst te lezen, bijvoorbeeld omdat het een scan is. Vraag de klant om een Excel-werkmap of een Word-document.",
+    "filePdfNoText": "In deze pdf is geen tekst te lezen, bijvoorbeeld omdat het een scan is of van rechts naar links is geschreven. Vraag de klant om een Excel-werkmap of een Word-document.",
     "comparePdf": "Vergelijk de vragen met de pdf",
     "pdfAsCsv": "De pdf heeft geen formuliervelden om in te vullen, dus je antwoorden worden als CSV geëxporteerd.",
     "pdfNotRead": "Niet gelezen, bijvoorbeeld omdat het een scan is",

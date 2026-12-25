@@ -2512,7 +2512,7 @@
     "readPart": "Bu soruları oku",
     "goesInto": "Yazılacağı yer: {{sheet}}, {{cell}} hücresi",
     "goesIntoBoth": "Yazılacağı yer: {{sheet}}; seçim {{cell}}, metin {{comment}} hücresine",
-    "filePdfNoText": "Bu PDF'te okunabilen metin yok; örneğin tarama olabilir. Müşteriden Excel çalışma kitabı veya Word belgesi isteyin.",
+    "filePdfNoText": "Bu PDF'te okunabilen metin yok; örneğin tarama olabilir veya sağdan sola yazılmış olabilir. Müşteriden Excel çalışma kitabı veya Word belgesi isteyin.",
     "comparePdf": "Soruları PDF ile karşılaştırın",
     "pdfAsCsv": "PDF'te doldurulacak form alanı yok, bu nedenle yanıtlarınız CSV olarak dışa aktarılacak.",
     "pdfNotRead": "Okunamadı, örneğin tarama olduğu için",

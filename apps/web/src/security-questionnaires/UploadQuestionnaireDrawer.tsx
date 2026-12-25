@@ -89,6 +89,10 @@ export default function UploadQuestionnaireDrawer({
     try {
       const { found, text } = await preview(chosen, controller.signal);
       if (controller.signal.aborted) return;
+      if (!found.form && !found.sheets.length) {
+        setProblems((shown) => ({ ...shown, file: FILE_PROBLEMS.questionnaire_has_no_questions }));
+        return;
+      }
       setPdf(text);
       setUnfillable(found.fileProblem);
       setForm(found.form);

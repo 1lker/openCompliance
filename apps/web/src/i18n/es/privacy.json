@@ -2570,7 +2570,7 @@
     "readPart": "Leer estas preguntas",
     "goesInto": "Va en {{sheet}}, celda {{cell}}",
     "goesIntoBoth": "Va en {{sheet}}: la opción en {{cell}}, el texto en {{comment}}",
-    "filePdfNoText": "No se puede leer texto en este PDF, por ejemplo porque es un escaneo. Pida al cliente un libro de Excel o un documento de Word.",
+    "filePdfNoText": "No se puede leer texto en este PDF, por ejemplo porque es un escaneo o está escrito de derecha a izquierda. Pida al cliente un libro de Excel o un documento de Word.",
     "comparePdf": "Compare las preguntas con el PDF",
     "pdfAsCsv": "El PDF no tiene campos de formulario para rellenar, así que sus respuestas se exportarán en CSV.",
     "pdfNotRead": "Sin leer, por ejemplo por ser un escaneo",

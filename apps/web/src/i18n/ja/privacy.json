@@ -2512,7 +2512,7 @@
     "readPart": "これらの質問を読み込む",
     "goesInto": "入力先：{{sheet}}、セル {{cell}}",
     "goesIntoBoth": "入力先：{{sheet}}（選択肢は {{cell}}、テキストは {{comment}}）",
-    "filePdfNoText": "このPDFからはテキストを読み取れません。スキャン画像の可能性があります。ExcelブックまたはWord文書を顧客に依頼してください。",
+    "filePdfNoText": "このPDFからはテキストを読み取れません。スキャン画像か、右から左に書かれた文書の可能性があります。ExcelブックまたはWord文書を顧客に依頼してください。",
     "comparePdf": "質問をPDFと照らし合わせてください",
     "pdfAsCsv": "このPDFには記入できるフォーム欄がないため、回答はCSVでエクスポートされます。",
     "pdfNotRead": "読み取れませんでした（スキャンなど）",

@@ -2570,7 +2570,7 @@
     "readPart": "Lire ces questions",
     "goesInto": "Va dans {{sheet}}, cellule {{cell}}",
     "goesIntoBoth": "Va dans {{sheet}} : le choix en {{cell}}, le texte en {{comment}}",
-    "filePdfNoText": "Aucun texte n’est lisible dans ce PDF, par exemple parce qu’il est numérisé. Demandez au client un classeur Excel ou un document Word.",
+    "filePdfNoText": "Aucun texte n’est lisible dans ce PDF, par exemple parce qu’il est numérisé ou écrit de droite à gauche. Demandez au client un classeur Excel ou un document Word.",
     "comparePdf": "Comparez les questions avec le PDF",
     "pdfAsCsv": "Le PDF n’a pas de champs de formulaire à remplir : vos réponses seront exportées en CSV.",
     "pdfNotRead": "Non lu, par exemple parce qu’il s’agit d’une numérisation",

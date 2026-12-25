@@ -2570,7 +2570,7 @@
     "readPart": "Ler estas perguntas",
     "goesInto": "Vai para {{sheet}}, célula {{cell}}",
     "goesIntoBoth": "Vai para {{sheet}}: a opção em {{cell}}, o texto em {{comment}}",
-    "filePdfNoText": "Não é possível ler texto neste PDF, por exemplo porque é uma digitalização. Peça ao cliente uma pasta de trabalho do Excel ou um documento do Word.",
+    "filePdfNoText": "Não é possível ler texto neste PDF, por exemplo porque é uma digitalização ou está escrito da direita para a esquerda. Peça ao cliente uma pasta de trabalho do Excel ou um documento do Word.",
     "comparePdf": "Compare as perguntas com o PDF",
     "pdfAsCsv": "O PDF não tem campos de formulário para preencher, por isso suas respostas serão exportadas como CSV.",
     "pdfNotRead": "Não lido, por exemplo por ser uma digitalização",

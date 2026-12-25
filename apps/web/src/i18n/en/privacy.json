@@ -2512,7 +2512,7 @@
     "readPart": "Read these questions",
     "goesInto": "Goes into {{sheet}}, cell {{cell}}",
     "goesIntoBoth": "Goes into {{sheet}}: the choice in {{cell}}, the text in {{comment}}",
-    "filePdfNoText": "No text can be read in this PDF, for example because it is a scan. Ask the customer for an Excel workbook or a Word document.",
+    "filePdfNoText": "No text can be read in this PDF, for example because it is a scan or is written from right to left. Ask the customer for an Excel workbook or a Word document.",
     "comparePdf": "Compare the questions with the PDF",
     "pdfAsCsv": "The PDF has no form fields to fill in, so your answers will export as CSV.",
     "pdfNotRead": "Not read, for example because it is a scan",

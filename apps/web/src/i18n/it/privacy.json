@@ -2570,7 +2570,7 @@
     "readPart": "Leggi queste domande",
     "goesInto": "Va in {{sheet}}, cella {{cell}}",
     "goesIntoBoth": "Va in {{sheet}}: la scelta in {{cell}}, il testo in {{comment}}",
-    "filePdfNoText": "In questo PDF non è leggibile alcun testo, per esempio perché è una scansione. Chiedi al cliente una cartella di lavoro Excel o un documento Word.",
+    "filePdfNoText": "In questo PDF non è leggibile alcun testo, per esempio perché è una scansione o è scritto da destra a sinistra. Chiedi al cliente una cartella di lavoro Excel o un documento Word.",
     "comparePdf": "Confronta le domande con il PDF",
     "pdfAsCsv": "Il PDF non ha campi modulo da compilare, quindi le tue risposte verranno esportate in CSV.",
     "pdfNotRead": "Non letto, per esempio perché è una scansione",

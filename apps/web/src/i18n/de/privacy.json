@@ -2512,7 +2512,7 @@
     "readPart": "Diese Fragen lesen",
     "goesInto": "Kommt in {{sheet}}, Zelle {{cell}}",
     "goesIntoBoth": "Kommt in {{sheet}}: Auswahl in {{cell}}, Text in {{comment}}",
-    "filePdfNoText": "In dieser PDF-Datei ist kein Text lesbar, zum Beispiel weil sie ein Scan ist. Bitten Sie den Kunden um eine Excel-Arbeitsmappe oder ein Word-Dokument.",
+    "filePdfNoText": "In dieser PDF-Datei ist kein Text lesbar, zum Beispiel weil sie ein Scan ist oder von rechts nach links geschrieben ist. Bitten Sie den Kunden um eine Excel-Arbeitsmappe oder ein Word-Dokument.",
     "comparePdf": "Vergleichen Sie die Fragen mit der PDF-Datei",
     "pdfAsCsv": "Die PDF-Datei hat keine Formularfelder zum Ausfüllen, deshalb werden Ihre Antworten als CSV exportiert.",
     "pdfNotRead": "Nicht gelesen, zum Beispiel wegen eines Scans",
