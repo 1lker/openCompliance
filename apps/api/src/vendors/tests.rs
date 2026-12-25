@@ -15,7 +15,7 @@ use super::*;
 use crate::{
     access::AccessPolicy,
     connector_contract::Provider,
-    control_register::tests::{ORIGIN, call, import_csv, outcomes, sign_in},
+    control_register::tests::{ORIGIN, call, export_csv, import_csv, outcomes, sign_in},
     github_routes::tests::harness::skewed_pool,
     my_work,
 };
@@ -337,6 +337,12 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
     let (status, page) = call(&fx.app, VENDORS, Some(&reviewer), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids(&page["vendors"]), [selected["id"].as_str().unwrap()]);
+    let exported = format!("{VENDORS}/export");
+    let file = export_csv(&fx.app, &exported, &reviewer).await;
+    assert_eq!(file.lines().count(), 2, "{file}");
+    assert!(file.contains("Payments processor"), "{file}");
+    let file = export_csv(&fx.app, &exported, &foreign).await;
+    assert_eq!(file.lines().count(), 1, "{file}");
 
     let write = fx.vendor_body("refused", "Refused", "none", "none");
     for cookie in [&reviewer, &tester, &participant] {
@@ -1568,6 +1574,18 @@ async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
     )
     .await;
     assert!(proposed.to_string().contains("Parcel Print"), "{proposed}");
+
+    // A downloaded file holds the filtered list and is a file the import reads.
+    let exported = format!("{VENDORS}/export?separator=semicolon");
+    let some = export_csv(&fx.app, &format!("{exported}&status=ended"), &fx.operator).await;
+    assert!(some.contains("\r\nLegacy Fax;"), "{some}");
+    assert_eq!(some.lines().count(), 2, "{some}");
+    let mut file = file;
+    file["csv"] = json!(export_csv(&fx.app, &exported, &fx.operator).await);
+    let import = format!("{VENDORS}/import/preview");
+    let (status, preview) = call(&fx.app, &import, Some(&fx.operator), Some(file)).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(outcomes(&preview), ["existing"; 5], "{preview}");
 }
 
 mod catalog;

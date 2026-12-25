@@ -896,6 +896,7 @@ async fn tombstoned_checks_keep_readiness_needs_attention_and_my_work_healthy() 
                 },
                 NonZeroU64::new(pr_num).unwrap(),
                 crate::github_transport::Capture {
+                    server: None,
                     repository_id: Some(NonZeroU64::new(700 + pr_num).unwrap()),
                     snapshot,
                     review_failure: None,

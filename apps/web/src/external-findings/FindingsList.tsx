@@ -4,6 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { LIFECYCLES } from "../ui/status/LifecycleText";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -223,13 +224,12 @@ export function FindingsList({
       );
     }
     return (
-      <EmptyState
-        isCompact
-        title={t("noFindingsMatch")}
-        description={t("filterFindingsHint")}
+      <OcEmptyState variant="no-results"
         headingLevel={2}
-        actions={<Button label={t("clearFilters")} variant="secondary" onClick={onClearFilters} />}
-      />
+        hint={t("filterFindingsHint")}
+        action={<Button label={t("clearFilters")} variant="secondary" onClick={onClearFilters} />}>
+        {t("noFindingsMatch")}
+      </OcEmptyState>
     );
   }
 

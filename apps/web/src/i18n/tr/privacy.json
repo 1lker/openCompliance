@@ -1500,6 +1500,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Özet en fazla {{value}} karakter olabilir.",
     "referenceLimit": "Takma referans en fazla {{value}} karakter olabilir.",
+    "referenceCharacters": "Takma referansta yalnızca İngilizce harfler (A-Z), rakamlar, kısa çizgi ve alt çizgi kullanın.",
     "methodLimit": "Doğrulama yöntemi en fazla {{value}} karakter olabilir.",
     "nameLimit": "Ad ve soyad en fazla {{value}} karakter olabilir.",
     "emailLimit": "İletişim e-postası en fazla {{value}} karakter olabilir.",

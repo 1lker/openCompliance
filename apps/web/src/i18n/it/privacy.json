@@ -1535,6 +1535,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Usare al massimo {{value}} caratteri per la sintesi.",
     "referenceLimit": "Usare al massimo {{value}} caratteri per il riferimento pseudonimo.",
+    "referenceCharacters": "Usare solo le lettere dalla A alla Z senza accenti, numeri, trattini e trattini bassi nel riferimento pseudonimo.",
     "methodLimit": "Usare al massimo {{value}} caratteri per il metodo di verifica.",
     "nameLimit": "Usare al massimo {{value}} caratteri per il nome completo.",
     "emailLimit": "Usare al massimo {{value}} caratteri per l’email di contatto.",

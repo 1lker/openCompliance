@@ -1500,6 +1500,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "概要は{{value}}文字以内にしてください。",
     "referenceLimit": "仮名化された参照情報は{{value}}文字以内にしてください。",
+    "referenceCharacters": "仮名化された参照情報には、半角英字（A～Z）、数字、ハイフン、アンダースコアのみを使用してください。",
     "methodLimit": "本人確認方法は{{value}}文字以内にしてください。",
     "nameLimit": "氏名は{{value}}文字以内にしてください。",
     "emailLimit": "連絡先メールアドレスは{{value}}文字以内にしてください。",

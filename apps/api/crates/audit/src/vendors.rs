@@ -36,6 +36,7 @@ use types::{DRAFT_COLUMNS, Draft};
 pub mod attention;
 pub mod bulk;
 pub mod catalog;
+pub mod export;
 pub mod import;
 mod mutations;
 pub mod public_signals;
@@ -143,6 +144,21 @@ pub async fn list(
 ) -> Result<Json<VendorPage>, AppError> {
     let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let due = due_soon_days(window);
+    let page = read_page(&mut tx, member, reader, &query, due, PAGE_SIZE).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(page))
+}
+
+/// The list under `query`, `page_size` vendors at a time, as `reader` may see it.
+async fn read_page(
+    tx: &mut PgConnection,
+    member: Member,
+    reader: Reader,
+    query: &ListQuery,
+    due: Option<i32>,
+    page_size: usize,
+) -> Result<VendorPage, AppError> {
     let sort = query.sort.unwrap_or_default();
     let (before, offset) = page_start(query.before.as_deref(), query.page.as_deref())?;
     if before.is_some() && sort != VendorSort::Newest {
@@ -154,7 +170,7 @@ pub async fn list(
         .map(str::trim)
         .filter(|search| !search.is_empty());
     let catalog_vendor_id = optional_catalog_vendor_id(query.catalog_vendor_id.as_deref())?;
-    let filters = ListFilters::parse(&query)?;
+    let filters = ListFilters::parse(query)?;
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let filter = format!(
         "v.workspace_id=$1 AND ($2::text IS NULL OR strpos(lower(v.name),lower($2))>0)
@@ -204,8 +220,8 @@ pub async fn list(
     .bind(filters.no_tier)
     .bind(filters.owners.as_deref())
     .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .bind(due_soon_days(window))
+    .bind((page_size + 1) as i64)
+    .bind(due)
     .bind(offset)
     .fetch_all(&mut *tx)
     .await
@@ -232,14 +248,13 @@ pub async fn list(
         .into_iter()
         .map(|sqlx::types::Json(person)| person)
         .collect();
-    let has_more = vendors.len() > PAGE_SIZE;
+    let has_more = vendors.len() > page_size;
     if has_more {
-        vendors.truncate(PAGE_SIZE);
+        vendors.truncate(page_size);
     }
     let next_before = (has_more && sort == VendorSort::Newest)
         .then(|| vendors.last().map(|vendor| vendor.id.clone()))
         .flatten();
-    tx.commit().await.map_err(errors::database_unavailable)?;
     let mut page = VendorPage {
         access: member,
         tiering: tiering::rule()?.clone(),
@@ -250,7 +265,7 @@ pub async fn list(
         owners,
     };
     people::as_seen_by(page.access.role, [&mut page]);
-    Ok(Json(page))
+    Ok(page)
 }
 
 #[utoipa::path(

@@ -1535,6 +1535,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Use até {{value}} caracteres para o resumo.",
     "referenceLimit": "Use até {{value}} caracteres para a referência pseudonimizada.",
+    "referenceCharacters": "Use apenas letras de A a Z sem acento, números, hifens e sublinhados na referência pseudonimizada.",
     "methodLimit": "Use até {{value}} caracteres para o método de verificação.",
     "nameLimit": "Use até {{value}} caracteres para o nome completo.",
     "emailLimit": "Use até {{value}} caracteres para o e-mail de contato.",

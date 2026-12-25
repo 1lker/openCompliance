@@ -1500,6 +1500,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Keep the summary to {{value}} characters or fewer.",
     "referenceLimit": "Keep the pseudonymous reference to {{value}} characters or fewer.",
+    "referenceCharacters": "Use only the letters A to Z, numbers, hyphens and underscores in the pseudonymous reference.",
     "methodLimit": "Keep the verification method to {{value}} characters or fewer.",
     "nameLimit": "Keep the full name to {{value}} characters or fewer.",
     "emailLimit": "Keep the contact email to {{value}} characters or fewer.",

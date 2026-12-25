@@ -387,6 +387,12 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
             "{rating}: {page}"
         );
     }
+    // Nor does the downloaded file, whose matrix cells are the register's.
+    for (cell, rows) in [("unassessed", 1), ("inherent-5-5", 0)] {
+        let path = format!("/api/program/risks/export?matrix={cell}");
+        let file = crate::control_register::tests::export_csv(&app, &path, &manager).await;
+        assert_eq!(file.matches(",yes,").count(), rows, "{cell}: {file}");
+    }
     // Nor does a frozen risk assessment, which auditors read, state that rating or treatment.
     let (status, frozen) = call(
         &app,

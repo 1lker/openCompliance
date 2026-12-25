@@ -11,6 +11,7 @@ import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -630,18 +631,17 @@ function CatalogList({
     };
 
     const emptyTable = filtered.length === 0 ? (
-      <EmptyState
-        title={t("tests.noMatches")}
-        description={t("tests.trySearch")}
-        isCompact
-        actions={(
+      <OcEmptyState variant="no-results"
+        hint={t("tests.trySearch")}
+        action={(
           <Button
             label={t("tests.clearFilters")}
             variant="secondary"
             onClick={clearFilters}
           />
-        )}
-      />
+        )}>
+        {t("tests.noMatches")}
+      </OcEmptyState>
     ) : (
       <EmptyState
         title={t("tests.emptyPage")}

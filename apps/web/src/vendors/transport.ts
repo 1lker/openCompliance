@@ -742,8 +742,8 @@ export interface VendorQuery {
   sort?: VendorSort;
 }
 
-/** One page of vendors: the cursor pages the default newest order, `page` (from 1) every other order. */
-export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal, page = 1): Promise<VendorPage> {
+/** The register's filters and order, as its address and the CSV download name them. */
+export function vendorListParams(query: VendorQuery): URLSearchParams {
   const params = new URLSearchParams();
   if (query.view !== "all") params.set("view", query.view);
   if (query.search.trim()) params.set("search", query.search.trim());
@@ -752,6 +752,12 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
   if (query.owner && query.owner.length > 0) params.set("owner", query.owner.join(","));
   if (query.catalogVendorId?.trim()) params.set("catalogVendorId", query.catalogVendorId.trim().toLowerCase());
   if (query.sort && query.sort !== "newest") params.set("sort", query.sort);
+  return params;
+}
+
+/** One page of vendors: the cursor pages the default newest order, `page` (from 1) every other order. */
+export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal, page = 1): Promise<VendorPage> {
+  const params = vendorListParams(query);
   if (before) params.set("before", before);
   else if (page > 1) params.set("page", String(page));
   const suffix = params.size > 0 ? `?${params}` : "";

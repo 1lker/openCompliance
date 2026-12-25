@@ -1500,6 +1500,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Gebruik maximaal {{value}} tekens voor de samenvatting.",
     "referenceLimit": "Gebruik maximaal {{value}} tekens voor de gepseudonimiseerde referentie.",
+    "referenceCharacters": "Gebruik alleen de letters A tot en met Z, cijfers, koppeltekens en onderstrepingstekens in de gepseudonimiseerde referentie.",
     "methodLimit": "Gebruik maximaal {{value}} tekens voor de verificatiemethode.",
     "nameLimit": "Gebruik maximaal {{value}} tekens voor de volledige naam.",
     "emailLimit": "Gebruik maximaal {{value}} tekens voor het e-mailadres.",

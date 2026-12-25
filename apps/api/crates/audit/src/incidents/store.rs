@@ -639,6 +639,7 @@ pub struct ListFilters<'a> {
     pub sort: IncidentSort,
     /// Rows to skip before the page (a `page` number other than the first).
     pub offset: i64,
+    pub page_size: usize,
     pub search: Option<&'a str>,
     pub kinds: Vec<IncidentKind>,
     pub severities: Vec<IncidentSeverity>,
@@ -1006,7 +1007,7 @@ pub async fn list_incidents(
     list_qb.push(" ORDER BY ");
     list_qb.push(filters.sort.order_sql());
     list_qb.push(" LIMIT ");
-    list_qb.push_bind((PAGE_SIZE + 1) as i64);
+    list_qb.push_bind((filters.page_size + 1) as i64);
     list_qb.push(" OFFSET ");
     list_qb.push_bind(filters.offset);
 
@@ -1016,9 +1017,9 @@ pub async fn list_incidents(
         .await
         .map_err(errors::database_unavailable)?;
 
-    let has_more = rows.len() > PAGE_SIZE;
+    let has_more = rows.len() > filters.page_size;
     if has_more {
-        rows.truncate(PAGE_SIZE);
+        rows.truncate(filters.page_size);
     }
     let next_before = (has_more && filters.sort == IncidentSort::Newest)
         .then(|| rows.last().map(|r| r.id.to_string()))
