@@ -11,6 +11,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
   script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
+  or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
