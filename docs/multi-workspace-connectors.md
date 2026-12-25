@@ -1,7 +1,7 @@
 # Connector settings by workspace
 
-The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 58 providers.
-**56 are server-bound**. Each has an administrator form and one workspace selector.
+The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 59 providers.
+**57 are server-bound**. Each has an administrator form and one workspace selector.
 Five of them, [Cloudflare, DigitalOcean, JumpCloud, MongoDB Atlas and
 Render](#design-note-for-connector-groups), can also be connected by each workspace of a shared
 installation with its own account.
