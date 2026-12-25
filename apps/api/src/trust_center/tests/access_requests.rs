@@ -1005,13 +1005,12 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
             (StatusCode::ACCEPTED, Value::Null)
         );
     }
+    // Other content under the same ID is a questionnaire of its own.
     let mut changed = form.clone();
     changed["email"] = json!("elsewhere@example.org");
     assert_eq!(
-        call_json(&fx.app, Method::POST, &upload, None, Some(changed))
-            .await
-            .0,
-        StatusCode::BAD_REQUEST
+        call_json(&fx.app, Method::POST, &upload, None, Some(changed)).await,
+        (StatusCode::ACCEPTED, Value::Null)
     );
     let (_, list) = call_json(
         &fx.app,
@@ -1022,10 +1021,10 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     )
     .await;
     let records = list["questionnaires"].as_array().unwrap();
-    assert_eq!(records.len(), 1);
-    let record = &records[0];
+    assert_eq!(records.len(), 2);
+    let sent = |record: &&Value| record["requesterEmail"] == "ana@example.org";
+    let record = records.iter().find(sent).unwrap();
     assert_eq!(record["requester"], "Ana");
-    assert_eq!(record["requesterEmail"], "ana@example.org");
     assert_eq!(record["questionCount"], 2);
     let id = record["id"].as_str().unwrap();
     let path = format!("/api/security-questionnaires/{id}");
@@ -1074,11 +1073,11 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     }
     assert_eq!(refused[0], refused[1]);
 
-    // One genuine submission plus 199 filler records closes intake until the manager declines one.
+    // Two genuine submissions plus 198 filler records closes intake until the manager declines one.
     sqlx::query("INSERT INTO security_questionnaires
         (workspace_id,request_id,title,requester,requester_email,file_digest,created_by_member_id)
         SELECT $1, 'extra-' || n, 'Q', 'Sender', 'x@example.org', repeat('a',64), 'system:trust-center'
-        FROM generate_series(1,199) n")
+        FROM generate_series(1,198) n")
         .bind(slug).execute(&fx.pool).await.unwrap();
     let mut next = form.clone();
     next["requestId"] = json!("second");
@@ -1120,13 +1119,12 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
         StatusCode::ACCEPTED
     );
 
-    let second: i64 = sqlx::query_scalar(
-        "SELECT id FROM security_questionnaires WHERE workspace_id=$1 AND request_id='second'",
-    )
-    .bind(slug)
-    .fetch_one(&fx.pool)
-    .await
-    .unwrap();
+    let second: i64 =
+        sqlx::query_scalar("SELECT max(id) FROM security_questionnaires WHERE workspace_id=$1")
+            .bind(slug)
+            .fetch_one(&fx.pool)
+            .await
+            .unwrap();
     let path = format!("/api/security-questionnaires/{second}");
     let actor = json!({"workspaceId":slug,"memberId":"manager"});
     let mut answer = actor.clone();
@@ -1799,6 +1797,31 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
     )
     .bind(&fx.workspace)
     .bind(unsent)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    // As many unconfirmed ones as may wait neither lose it nor refuse a visitor who confirms.
+    sqlx::query(
+        "INSERT INTO trust_center_access_requests
+             (workspace_id, id, requester_name, requester_email, organisation)
+         SELECT $1, md5('full' || n), 'Filler', n || '@full.example', 'Filler'
+         FROM generate_series(1, 200) n",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    assert_eq!(kept(unsent).await, 1);
+    ask(fx, &fx.workspace, "flo@elsewhere.example", &[shared]).await;
+    let confirmed = confirm(fx, &fx.workspace, "flo@elsewhere.example").await;
+    assert_eq!(confirmed, StatusCode::NO_CONTENT);
+    assert!(listed("flo@elsewhere.example").await);
+    sqlx::query(
+        "DELETE FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND requester_email LIKE '%@full.example'",
+    )
+    .bind(&fx.workspace)
     .execute(&fx.pool)
     .await
     .unwrap();

@@ -1168,13 +1168,13 @@ pub async fn create(
     }
     // Every submission counts toward the hourly limit, also one that adds to a waiting request.
     limit_intake(&mut tx, &slug, IntakeForm::AccessRequest, &visitor).await?;
-    require_room(&mut tx, &slug).await?;
     // Without email nobody can confirm an address, so the request goes straight to the team. So it
     // does on a restored copy that nobody confirmed yet, which mails no visitor.
     let confirm_by_email = mailer.is_some()
         && !open_compliance_core::installation_identity::is_paused_held(&mut tx)
             .await
             .map_err(errors::database_unavailable)?;
+    require_room(&mut tx, &slug, confirm_by_email).await?;
     if !is_blocked(&mut tx, &slug, &request.email).await? {
         if confirm_by_email {
             ask_to_confirm(&mut tx, &slug, &request).await?;
@@ -1318,7 +1318,7 @@ pub async fn confirm(
     if request.document_ids.is_empty() {
         return Err(not_found());
     }
-    require_room(&mut tx, &slug).await?;
+    require_room(&mut tx, &slug, mailer.is_some()).await?;
     if is_blocked(&mut tx, &slug, &request.email).await? {
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(StatusCode::NO_CONTENT);
@@ -1418,8 +1418,8 @@ pub(super) async fn hand_over_due(state: &AppState, sends_email: bool) -> Result
 }
 
 /// Puts the kept requests of one workspace that no email will ask about on the team's list, marked
-/// as unconfirmed. The number that already waits is no reason to lose one: the hourly limit
-/// admitted it. A restored copy that nobody confirmed yet leaves them where they are.
+/// as unconfirmed, the oldest first. One that finds no [`room`] is not lost: it stays kept until the
+/// team has decided on others. A restored copy that nobody confirmed yet leaves them where they are.
 pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Result<(), AppError> {
     let mut tx = lock_intake(state, slug).await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx)
@@ -1428,16 +1428,21 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
     {
         return Ok(());
     }
+    let room = room(&mut tx, slug, false).await?;
     let kept: Vec<sqlx::types::Json<CreateAccessRequest>> =
         sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "WITH unsent AS (
                  DELETE FROM trust_center_unconfirmed_requests
-                 WHERE workspace_id = $3 AND {UNSENT_SQL} RETURNING id, request)
+                 WHERE workspace_id = $3 AND id IN (
+                     SELECT id FROM trust_center_unconfirmed_requests
+                     WHERE workspace_id = $3 AND {UNSENT_SQL} ORDER BY id LIMIT $4)
+                 RETURNING id, request)
              SELECT request FROM unsent ORDER BY id"
         )))
         .bind(sends_email)
         .bind(CONFIRMATION_ATTEMPTS)
         .bind(slug)
+        .bind(room)
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1472,18 +1477,31 @@ async fn on_request(
     .map_err(errors::database_unavailable)
 }
 
-/// Refuses a request while [`MAX_PENDING_REQUESTS`] wait, also for an address that already waits:
-/// another answer would tell who has asked.
-async fn require_room(connection: &mut PgConnection, slug: &str) -> Result<(), AppError> {
+/// How many more requests may wait for the team. Those from a confirmed address and the others
+/// have [`MAX_PENDING_REQUESTS`] each, so that made-up addresses never close the form for a
+/// visitor who confirms theirs.
+async fn room(connection: &mut PgConnection, slug: &str, confirmed: bool) -> Result<i64, AppError> {
     let pending: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND status = 'pending'",
+         WHERE workspace_id = $1 AND status = 'pending'
+           AND (email_confirmed_at IS NOT NULL) = $2",
     )
     .bind(slug)
+    .bind(confirmed)
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if pending >= MAX_PENDING_REQUESTS {
+    Ok((MAX_PENDING_REQUESTS - pending).max(0))
+}
+
+/// Refuses a request that finds no [`room`], also for an address that already waits: another
+/// answer would tell who has asked.
+async fn require_room(
+    connection: &mut PgConnection,
+    slug: &str,
+    confirmed: bool,
+) -> Result<(), AppError> {
+    if room(connection, slug, confirmed).await? == 0 {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
     Ok(())
