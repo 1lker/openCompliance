@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
+import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { VStack } from "@astryxdesign/core/VStack";
 import {
   Children,
   Fragment,
@@ -291,6 +293,9 @@ export function Facts({
       ))
     : filledFacts(children);
   const itemCount = facts.length;
+  // A pill reads its fact's label and value. A component that draws facts of its own has neither: the whole list then
+  // stands in place of the pills, so no fact is lost.
+  const hasUnreadableFact = facts.some((fact) => typeof (fact.props as { label?: unknown }).label !== "string");
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
   // A peek's label and value pairs put each label over its value while a word does not fit beside its label. A CSS
   // switch on the same elements, so no value remounts.
@@ -384,11 +389,11 @@ export function Facts({
     return () => observer.disconnect();
   });
 
-  if (lead) return <FactPills facts={facts} labels={lead.labels} status={lead.status} aria-label={ariaLabel} />;
+  if (lead && !hasUnreadableFact) return <FactPills facts={facts} labels={lead.labels} status={lead.status} aria-label={ariaLabel} />;
 
   if (itemCount === 0) return null;
 
-  if (placement === "peek") {
+  if (placement === "peek" || lead) {
     const list = (
       <MetadataList
         ref={rootRef}
@@ -402,6 +407,7 @@ export function Facts({
         {facts}
       </MetadataList>
     );
+    if (lead) return <VStack gap={3}>{lead.status && <HStack>{lead.status}</HStack>}{list}</VStack>;
     if (!asPanelCard) return list;
     return (
       <section className="oc-panel-card oc-panel-properties" aria-labelledby={propertiesHeadingId}>

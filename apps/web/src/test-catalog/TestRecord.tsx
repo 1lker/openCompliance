@@ -805,7 +805,7 @@ export default function TestRecord({
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
+      leadFacts={[t("tests.latestResult"), t("tests.connection"), t("common.owner"), t("tests.lastCompleteRun")]}
       keepsLeadFacts
     >
       {activeTab === "runs" && (

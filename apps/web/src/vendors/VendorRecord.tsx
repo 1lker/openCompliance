@@ -410,7 +410,7 @@ export function VendorRecord({
       tabs={navigation}
       facts={summaryFacts}
       plainFacts
-      leadFacts={[tVendor("owner"), tVendor("nextReview")]}
+      leadFacts={[tVendor("owner"), tVendor("nextReview"), tVendor("tier")]}
       notice={notice}
       overlays={overlays}
     >
