@@ -1369,19 +1369,19 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Under Integrations, open Directory if shown, then OAuth Application > Client credentials"
+        "hint": "OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "Shown when that app is created; give it only users.view and audit-events.view"
+        "hint": "Only users.view, audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Account ID",
-        "hint": "12 digits, from the account menu at the top right of the AWS console"
+        "hint": "12 digits, from the account menu"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "Access key ID",
-        "hint": "An IAM user's key, such as AKIA... Empty uses the server's own AWS identity"
+        "hint": "Empty uses the server's own AWS identity"
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Secret access key",
@@ -1389,7 +1389,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "Read-only role ARN",
-        "hint": "A role to assume, with SecurityAudit. Empty reads with the key itself"
+        "hint": "With SecurityAudit; empty reads with the key itself"
       },
       "AWS_EXTERNAL_ID": {
         "label": "External ID",
@@ -1397,27 +1397,27 @@
       },
       "AWS_REGIONS": {
         "label": "Regions",
-        "hint": "Comma-separated, such as eu-west-1,us-east-1. The first is where the server signs in"
+        "hint": "Sign-in Region first: eu-west-1,us-east-1"
       },
       "AZURE_TENANT_ID": {
         "label": "Tenant ID",
-        "hint": "Directory (tenant) ID, on the app registration's Overview page"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Subscriptions",
-        "hint": "Comma-separated subscription IDs, from az account list -o table"
+        "hint": "Comma-separated subscription IDs"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "Application (client) ID, on the app registration's Overview page"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "A client secret's Value, from Certificates & secrets. Or a certificate below"
+        "hint": "The secret's Value, or a certificate below"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
-        "hint": "PEM with the private key, instead of a secret"
+        "hint": "PEM with its key, instead of a secret"
       },
       "AZURE_DEVOPS_CLIENT_ID": {
         "label": "Client ID",
@@ -1425,7 +1425,7 @@
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "From the app registration's Certificates & secrets page in Microsoft Entra"
+        "hint": "App registration > Certificates & secrets"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1433,7 +1433,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Personal access token",
-        "hint": "From User settings > Personal access tokens; read-only, one organization; instead of an app"
+        "hint": "Read-only, instead of an app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Company subdomain",
@@ -1441,23 +1441,23 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API key",
-        "hint": "From the account menu > API Keys of a view-only user; or an access token below"
+        "hint": "Of a view-only user, or a token below"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth access token",
-        "hint": "A Bearer token from your BambooHR OAuth app, instead of an API key"
+        "hint": "Instead of an API key"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "Scoped API token",
-        "hint": "A scoped Bitbucket token from id.atlassian.com > Security > API tokens, read scopes only"
+        "hint": "Read-only, from Security > API tokens"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Account ID",
-        "hint": "32 characters: press Ctrl+K in the Cloudflare dashboard and choose Copy account ID"
+        "hint": "Ctrl+K > Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Account API token",
-        "hint": "Read-only, from Manage account > Settings > Account settings > Access management > Account API tokens"
+        "hint": "Read-only, from Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API address",
@@ -1465,11 +1465,11 @@
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "From Support and resources > API clients and keys in the Falcon console"
+        "hint": "Support and resources > API clients and keys"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "Shown once when that API client is created, with read-only scopes"
+        "hint": "With read access only"
       },
       "DATADOG_SITE": {
         "label": "Site",
@@ -1481,15 +1481,15 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Application key",
-        "hint": "Use the service account’s application key with the four read permissions. This field does not accept service access tokens"
+        "hint": "Not a service access token"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Organization API token",
-        "hint": "An Organization token with the Read-only preset, from Deel's Developer Center"
+        "hint": "With the Read-only preset"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Read-only token",
-        "hint": "Starts with dop_v1_, from API > Tokens with custom read scopes"
+        "hint": "Starts with dop_v1_"
       },
       "FLEET_URL": {
         "label": "Server address",
@@ -1497,7 +1497,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team ID",
-        "hint": "Fleet 4 team number. For Fleet 5, leave empty and limit the user’s access to the intended fleet."
+        "hint": "Fleet 4 only; empty reads all the user sees"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
@@ -1513,23 +1513,23 @@
       },
       "TAILSCALE_TAILNET": {
         "label": "Tailnet ID",
-        "hint": "Copy Tailnet ID from Settings > General in Tailscale"
+        "hint": "Settings > General > Tailnet ID"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "From Settings > Trust credentials > Credential > OAuth"
+        "hint": "Settings > Trust credentials > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
-        "hint": "Shown once; give the credential only Devices: Core with Read"
+        "hint": "Only Devices: Core, Read"
       },
       "AUTH0_DOMAIN": {
         "label": "Tenant domain",
-        "hint": "Domain on the application's Settings tab, such as example.eu.auth0.com. Not a custom domain"
+        "hint": "Such as example.eu.auth0.com, not a custom domain"
       },
       "AUTH0_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "On the same Settings tab of the machine-to-machine application"
+        "hint": "Applications > Settings > Client ID"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "Client secret",
@@ -1537,11 +1537,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "From the custom integration in Marketplace > Connected Integrations"
+        "hint": "Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "API secret of the custom integration with Employees read access"
+        "hint": "Only Employees: Read"
       },
       "HIBOB_SERVICE_USER_ID": {
         "label": "Service user ID",
@@ -1553,7 +1553,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHog address",
-        "hint": "Leave blank for US Cloud. Use https://eu.posthog.com for EU Cloud or your public HTTPS origin. Re-enter the key if you change the address."
+        "hint": "Empty for US Cloud, else https://eu.posthog.com or your server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Organization UUID",
@@ -1565,7 +1565,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Personal API key",
-        "hint": "Read access only for organization, organization members, project and access control"
+        "hint": "With read access only"
       },
       "OCI_TENANCY": {
         "label": "Tenancy OCID",
@@ -1593,7 +1593,7 @@
       },
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Admin API key",
-        "hint": "A Claude Console Admin API key can make changes across the organization. This connector only sends GET requests."
+        "hint": "It can also write; Open Compliance only reads"
       },
       "OPENAI_ORGANIZATION": {
         "label": "Organization ID",
@@ -1601,15 +1601,15 @@
       },
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "Admin key",
-        "hint": "An API Platform organization admin key with read access only"
+        "hint": "With read access only"
       },
       "CLERK_INSTANCE_ID": {
         "label": "Instance ID",
-        "hint": "The ID starting with ins_ returned by GET /v1/instance."
+        "hint": "Starts with ins_"
       },
       "CLERK_SECRET_KEY_FILE": {
         "label": "Secret key",
-        "hint": "Clerk has no read-only instance key. The secret key also allows writes. Open Compliance only sends GET requests."
+        "hint": "It can also write; Open Compliance only reads"
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "Workplace ID",
@@ -1617,19 +1617,19 @@
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Audit token",
-        "hint": "Starts with dp.audit. Read-only: it cannot see secrets or change anything."
+        "hint": "Starts with dp.audit"
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Service account token",
-        "hint": "Starts with dp.sa. Only for the token test; its role needs only View Service Accounts and View Service Account API Tokens."
+        "hint": "Starts with dp.sa; only for the token test"
       },
       "HETZNER_PROJECT": {
         "label": "Project name",
-        "hint": "The name you see in Hetzner Console. Hetzner does not send it, so results use the name you enter here."
+        "hint": "Results use the name you enter here"
       },
       "HETZNER_TOKEN_FILE": {
         "label": "API token",
-        "hint": "Made in this project under Security, API tokens, with the Read permission."
+        "hint": "Read-only, from Security > API tokens"
       },
       "HETZNER_PROJECT_2": {
         "label": "Name of project 2"
@@ -1661,7 +1661,7 @@
       },
       "KUBERNETES_URL": {
         "label": "API server",
-        "hint": "HTTPS address with a DNS name and optional port"
+        "hint": "HTTPS with a DNS name, port optional"
       },
       "KUBERNETES_CA_FILE": {
         "label": "Cluster CA",
@@ -1669,35 +1669,35 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount token",
-        "hint": "Bound to a ClusterRole that only lists namespaces, pods, NetworkPolicies and ClusterRoleBindings"
+        "hint": "With read access only"
       },
       "SENTRY_URL": {
         "label": "Sentry address",
-        "hint": "Leave empty for sentry.io; a self-hosted Sentry such as https://sentry.example.com"
+        "hint": "Empty for sentry.io, else your own server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organization slug",
-        "hint": "The name in your Sentry address, such as example in example.sentry.io"
+        "hint": "Such as example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth token",
-        "hint": "From Settings > Custom Integrations: an internal integration with Member set to Read"
+        "hint": "Only Member: Read"
       },
       "TERRAFORM_URL": {
         "label": "Terraform address",
-        "hint": "Leave empty for app.terraform.io; https://app.eu.terraform.io for Europe, or your own Terraform Enterprise address"
+        "hint": "Empty for app.terraform.io, else its https address"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Organization name",
-        "hint": "The part after /app/ in your Terraform address, such as example in app.terraform.io/app/example"
+        "hint": "Such as example in app.terraform.io/app/example"
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Team API token",
-        "hint": "From a team that can only read: runs Read, variables and state No access"
+        "hint": "Of a team that can only read"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Private certificate authority",
-        "hint": "PEM certificate, only for a Terraform Enterprise server that a public authority did not sign"
+        "hint": "PEM, only for a private authority"
       },
       "NOTION_NAME": {
         "label": "Notion workspace name",
@@ -1705,23 +1705,23 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integration token",
-        "hint": "Copy the API token from Configuration after selecting User information with email addresses."
+        "hint": "Only User information with email addresses"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "The first part of your Confluence address, such as example for example.atlassian.net. A pasted address works too."
+        "hint": "Such as example in example.atlassian.net"
       },
       "CONFLUENCE_EMAIL": {
         "label": "Account email",
-        "hint": "Of the Atlassian account the API token belongs to"
+        "hint": "Of the token's owner"
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "A classic token from id.atlassian.com > Security > API tokens, of an account that can view every space"
+        "hint": "Classic token of an account seeing every space"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomain",
-        "hint": "The first part of your zendesk.com address, such as example"
+        "hint": "Such as example in example.zendesk.com"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "OAuth client ID",
@@ -1733,7 +1733,7 @@
       },
       "ZENDESK_EMAIL": {
         "label": "Admin email",
-        "hint": "Email of the admin who owns the existing token"
+        "hint": "Of the token's owner"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API token",
@@ -1741,11 +1741,11 @@
       },
       "GITHUB_APP_ID": {
         "label": "App ID",
-        "hint": "On the App's settings page on GitHub, under About"
+        "hint": "App settings > About > App ID"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Installation ID",
-        "hint": "The number at the end of the App's installation page address"
+        "hint": "Such as 12345678 in /installations/12345678"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Private key",
@@ -1753,39 +1753,39 @@
       },
       "GITHUB_URL": {
         "label": "GitHub address",
-        "hint": "Leave empty for github.com; your GitHub Enterprise such as https://github.example.com or https://example.ghe.com"
+        "hint": "Empty for github.com, else https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Certificate authority",
-        "hint": "Only when your company's own authority signed your GitHub's certificate: that authority's PEM certificate"
+        "hint": "PEM, only for a private authority"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Access token",
-        "hint": "Use only read_api. For a group or project, go to Settings > Access tokens. For a personal token, choose Legacy token under Generate token"
+        "hint": "Only read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organization ID",
-        "hint": "Numeric, from gcloud organizations list. Fill in this or Projects, not both"
+        "hint": "Numeric; this or Projects, not both"
       },
       "GCP_PROJECTS": {
         "label": "Projects",
-        "hint": "Project IDs (not names), comma-separated, from gcloud projects list. Fill in this or Organization ID, not both"
+        "hint": "Comma-separated IDs; this or Organization ID, not both"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Service account key",
-        "hint": "Choose key.json, which the commands above downloaded, or paste all of it"
+        "hint": "Choose the downloaded key.json, or paste it"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Google Admin console > Account > Account settings > Profile. Such as C01234567, not my_customer"
+        "hint": "Such as C01234567, not my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "Google Auth Platform > Clients: a client of type Web application with the redirect address above"
+        "hint": "Google Auth Platform > Clients"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
-        "hint": "Shown with the client ID when the OAuth client is created"
+        "hint": "Shown only once, when it is created"
       },
       "JAMF_PRO_URL": {
         "label": "Server address",
@@ -1793,11 +1793,11 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API client ID",
-        "hint": "In Jamf Pro, open Settings > System > API Roles and Clients > API Clients"
+        "hint": "System > API Roles and Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API client secret",
-        "hint": "Shown when that client's secret is generated; give its role read privileges only"
+        "hint": "With read access only"
       },
       "JIRA_CLOUD_ID": {
         "label": "Cloud ID",
@@ -1805,19 +1805,19 @@
       },
       "JIRA_TOKEN_FILE": {
         "label": "API token or OAuth access token",
-        "hint": "Use a scoped Atlassian API token or an OAuth 2.0 (3LO) access token"
+        "hint": "A scoped token, or OAuth 2.0 (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "Account email",
-        "hint": "Required for a scoped API token. Enter the token owner’s email. Leave blank for OAuth 2.0"
+        "hint": "The token owner's; empty for OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Site address",
-        "hint": "For display only, e.g. https://example.atlassian.net without a path, query or fragment"
+        "hint": "For display only: https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Administrator API key",
-        "hint": "From your account menu > My API Key in the JumpCloud Admin Portal"
+        "hint": "Account menu > My API Key"
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
@@ -1825,11 +1825,11 @@
       },
       "KANDJI_URL": {
         "label": "API address",
-        "hint": "Your organization's API URL, from Settings > Access, such as https://example.api.kandji.io"
+        "hint": "Such as https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Settings > Access > API Token, with only Device information, FileVault and, optionally, Application firewall read permissions"
+        "hint": "Read-only, from Settings > Access > API Token"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting API address",
@@ -1837,7 +1837,7 @@
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Reporting API key",
-        "hint": "From Account Settings > Account Integrations > API > Reporting API in KnowBe4"
+        "hint": "Account Integrations > API > Reporting API"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organization",
@@ -1845,27 +1845,27 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "Only for a Linear OAuth app, with its client secret; leave empty when you use an API key"
+        "hint": "Leave empty when you use an API key"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
-        "hint": "Of a Linear OAuth app with Client credentials turned on and the read scope only"
+        "hint": "With Client credentials on, read scope only"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "API key",
-        "hint": "From Settings > Account > Security & Access in Linear, created with Read only; or an OAuth access token with the read scope"
+        "hint": "Read only, or an OAuth access token"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Tenant ID",
-        "hint": "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "The Application (client) ID on the same Overview page"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
+        "hint": "The secret's Value, or a certificate below"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1873,15 +1873,15 @@
       },
       "ENTRA_TENANT_ID": {
         "label": "Tenant ID",
-        "hint": "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "ENTRA_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "The Application (client) ID on the same Overview page"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
+        "hint": "The secret's Value, or a certificate below"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1889,15 +1889,15 @@
       },
       "INTUNE_TENANT_ID": {
         "label": "Tenant ID",
-        "hint": "The Directory (tenant) ID on the app registration's Overview page in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "INTUNE_CLIENT_ID": {
         "label": "Client ID",
-        "hint": "The Application (client) ID on the same Overview page"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Client secret",
-        "hint": "The secret's Value (not its ID) from Certificates & secrets, or a certificate below"
+        "hint": "The secret's Value, or a certificate below"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Client certificate",
@@ -1909,19 +1909,19 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Service account client ID",
-        "hint": "Of a service account, from Identity & Access > Applications in Atlas"
+        "hint": "Identity & Access > Applications"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Service account secret",
-        "hint": "Shown once when the service account is created; give it Organization Read Only"
+        "hint": "Only Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Team slug",
-        "hint": "The name after /teams/ in your team's app.netlify.com address"
+        "hint": "Such as example in app.netlify.com/teams/example"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "Personal access token",
-        "hint": "From User settings > Applications > Personal access tokens in Netlify"
+        "hint": "Applications > Personal access tokens"
       },
       "OKTA_ORG_URL": {
         "label": "Org address",
@@ -1929,23 +1929,23 @@
       },
       "OKTA_CLIENT_ID": {
         "label": "Service app client ID",
-        "hint": "On the General tab of the API Services app in the Okta Admin Console"
+        "hint": "General > Client Credentials > Client ID"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Private key",
-        "hint": "PEM private key: the one Okta generates (shown once) or your own RSA or P-256 key"
+        "hint": "PEM: Okta's, or your own RSA or P-256"
       },
       "OKTA_KEY_ID": {
         "label": "Key ID",
-        "hint": "Needed when the app has more than one key"
+        "hint": "Only when the app has several keys"
       },
       "PAGERDUTY_REGION": {
         "label": "Region",
-        "hint": "us, or eu if your PagerDuty address ends in .eu.pagerduty.com"
+        "hint": "us, or eu for .eu.pagerduty.com addresses"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Read-only API key",
-        "hint": "Use a read-only key from Integrations > Developer Tools > API Access Keys or the OAuth app below"
+        "hint": "Read-only, or the OAuth app below"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomain",
@@ -1953,7 +1953,7 @@
       },
       "PAGERDUTY_CLIENT_ID": {
         "label": "OAuth client ID",
-        "hint": "Of a private OAuth app, from Integrations > App Registration in PagerDuty"
+        "hint": "Integrations > App Registration"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
         "label": "OAuth client secret",
@@ -1961,11 +1961,11 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Use the platform URL in your registration email. Enter US1 for qualysguard.qualys.com or EU1 for qualysguard.qualys.eu."
+        "hint": "Such as US1, EU1 or your platform URL"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Username",
-        "hint": "Of a dedicated Qualys user with the Reader role and API access"
+        "hint": "With the Reader role and API access"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
         "label": "Password",
@@ -1973,27 +1973,27 @@
       },
       "RENDER_TOKEN_FILE": {
         "label": "API key",
-        "hint": "From Account Settings > API Keys in the Render Dashboard"
+        "hint": "Account Settings > API Keys"
       },
       "RENDER_ORG_ID": {
         "label": "Organization ID",
-        "hint": "Your Render organization's ID, only with an audit log key"
+        "hint": "Only with an audit log key"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "Audit log API key",
-        "hint": "From Organization Settings > Audit Logs > Audit Log API Keys, on Scale or Enterprise plans"
+        "hint": "Audit Logs > Audit Log API Keys"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API token",
-        "hint": "From Developer > API credentials > New API token in Rippling, owned by an account that stays"
+        "hint": "Owned by an account that stays"
       },
       "SLACK_TEAM_ID": {
         "label": "Team ID",
-        "hint": "The part of app.slack.com/client/… that starts with T, or E for an Enterprise organization"
+        "hint": "Starts with T, or E for Enterprise"
       },
       "SLACK_CLIENT_ID": {
         "label": "App client ID",
-        "hint": "From the app's Basic Information > App Credentials, with a client secret; or a token below"
+        "hint": "With a client secret, or a token below"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "App client secret",
@@ -2001,15 +2001,15 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "User OAuth token",
-        "hint": "OAuth & Permissions > OAuth Tokens. Use the user token starting with xoxp-"
+        "hint": "Starts with xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account identifier",
-        "hint": "In the Snowsight account selector, choose View account details and copy the identifier, such as myorg-myaccount"
+        "hint": "Such as myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "User",
-        "hint": "A service user with key-pair sign-in, such as OPEN_COMPLIANCE_SVC"
+        "hint": "Such as OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Role",
@@ -2017,7 +2017,7 @@
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Warehouse",
-        "hint": "A warehouse that role may use, such as COMPUTE_WH"
+        "hint": "Such as COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Private key",
@@ -2029,31 +2029,31 @@
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Service account token",
-        "hint": "Of a service account with a read-only role, from your Snyk group or organization settings"
+        "hint": "With read access only"
       },
       "SNYK_ORG_ID": {
         "label": "Organization ID",
-        "hint": "From the organization's Settings > General. Empty reads every organization the token reaches"
+        "hint": "Empty reads every organization the token reaches"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API client ID",
-        "hint": "In Sophos Fusion Admin, open Global Settings > Access Control > API Credentials"
+        "hint": "Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API client secret",
-        "hint": "Shown when that credential is added with the Service Principal Read-Only role"
+        "hint": "Only Service Principal Read-Only"
       },
       "SUPABASE_ORG_SLUG": {
         "label": "Organization slug",
-        "hint": "The name after /org/ in your organization's Supabase dashboard address"
+        "hint": "Such as example in /org/example"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Scoped access token",
-        "hint": "Read-only, starts with sbp_fc, from Account Settings > Access Tokens"
+        "hint": "Starts with sbp_fc"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Access key",
-        "hint": "In Tenable VM, open the user menu > My Profile > API Keys"
+        "hint": "My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Secret key",
@@ -2065,11 +2065,11 @@
       },
       "VERCEL_TEAM_ID": {
         "label": "Team ID",
-        "hint": "Starts with team_, from Team Settings > General in Vercel"
+        "hint": "Starts with team_"
       },
       "VERCEL_TOKEN_FILE": {
         "label": "Team access token",
-        "hint": "From Account Settings > Tokens in Vercel, scoped to that team"
+        "hint": "Account Settings > Tokens"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -3581,7 +3581,7 @@
       "addADomainFirst": "Add a domain first.",
       "addADomainToCheckItsPublicDNS": "Add a domain to check its public DNS records. No credentials needed.",
       "addDomain": "Add domain",
-      "checksThatAnUnusedParkedDomainAllowsNo": "Checks that an unused (parked) domain allows no senders (SPF) and rejects spoofed mail (DMARC).",
+      "checksThatAnUnusedParkedDomainAllowsNo": "Checks that it allows no senders and rejects spoofed mail.",
       "chooseRunNowToReadEachListedDomain": "Choose Run now to read each listed domain.",
       "dkimSelectorsYourDomainSignsMailWithSuch": "DKIM selectors your domain signs mail with, such as google or selector1 (one per line or comma-separated).",
       "dnssec": "DNSSEC: {{v0}}",
@@ -3623,7 +3623,7 @@
       "sendsMail": "Sends mail",
       "signingKeyNames": "Signing key names",
       "signingKeysDKIM": "Signing keys (DKIM): {{v0}}",
-      "someLookupsOfTheLastRunFailedOr": "Some lookups of the last run failed or timed out. Affected checks read as insufficient evidence until a later run reads every record.",
+      "someLookupsOfTheLastRunFailedOr": "Some lookups failed. Affected checks read insufficient evidence until a complete run.",
       "theChangeWasNotSavedTryAgain": "The change was not saved. Try again.",
       "theDomainIsNoLongerCheckedResultsAlready": "The domain is no longer checked. Results already recorded stay in the evidence.",
       "theLatestResultsCouldNotBeLoaded": "The latest results could not be loaded.",
