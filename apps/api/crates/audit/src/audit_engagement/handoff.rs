@@ -41,6 +41,7 @@ use crate::{
         applicability_statements::export::ApplicabilityStatementExport,
         iso27001_soa::Iso27001SoaExport,
         policies::{
+            exceptions::audited::AuditedPolicyException,
             roster::{RosterCounts, render_csv, render_json},
             second_text,
         },
@@ -1733,13 +1734,6 @@ fn render_policy_exception(out: &mut String, exception: &AuditedPolicyException)
             .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
             .unwrap_or_else(|| "withheld".to_owned())
     };
-    let named = |person: &crate::people::PersonRef| {
-        if person.display_name.is_empty() {
-            person.id.clone()
-        } else {
-            person.display_name.clone()
-        }
-    };
     let kind = if exception.exempts_person {
         "person"
     } else {
@@ -1755,13 +1749,13 @@ fn render_policy_exception(out: &mut String, exception: &AuditedPolicyException)
     let _ = writeln!(
         out,
         "    - Proposed by: {} at {}",
-        named(&exception.proposed_by),
+        exception.proposed_by.name_or_id(),
         exception.proposed_at.to_rfc3339()
     );
     let _ = writeln!(
         out,
         "    - Approved by: {} at {}{}",
-        named(&exception.approved_by),
+        exception.approved_by.name_or_id(),
         exception.approved_at.to_rfc3339(),
         if exception.single_operator {
             ", without an independent approver"
@@ -1779,7 +1773,7 @@ fn render_policy_exception(out: &mut String, exception: &AuditedPolicyException)
         let _ = writeln!(
             out,
             "    - Ended early by: {} at {}",
-            named(&end.ended_by),
+            end.ended_by.name_or_id(),
             end.ended_at.to_rfc3339()
         );
     }

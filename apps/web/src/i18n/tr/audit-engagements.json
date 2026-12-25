@@ -1740,5 +1740,18 @@
   "chooseWhoLeadsTheAuditTeam": "Denetim ekibine kimin liderlik edeceğini seçin.",
   "theEarlierLeadIsNotTakenOver": "Önceki baş denetçi aktarılmadı. Denetim ekibine kimin liderlik edeceğini seçin.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "Yeni denetim ekibi bu taleplerin metnini olduğu gibi okur. Görmemesi gerekenleri çıkarın.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Bir denetçi, seçilen bir kayıt veya önceki denetimin bir talebi artık kullanılamıyor. Önceki denetimi yeniden seçin."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Bir denetçi, seçilen bir kayıt veya önceki denetimin bir talebi artık kullanılamıyor. Önceki denetimi yeniden seçin.",
+  "policyExceptions": {
+    "title": "İstisnalar",
+    "none": "Denetim döneminde bu politika için yürürlükte bir istisna yoktu.",
+    "person": "Bir kişi",
+    "thing": "Bir ekip, sistem veya cihaz",
+    "withheld": "Bu denetim yalnızca maskelenmiş kopyaları paylaştığı için ad ve gerekçeler gösterilmiyor.",
+    "until": "<date/> tarihine kadar",
+    "ended": "{{name}} tarafından <date/> tarihinde erken sona erdirildi",
+    "proposed": "{{name}} tarafından <date/> tarihinde önerildi",
+    "approved": "{{name}} tarafından <date/> tarihinde onaylandı",
+    "count_one": "{{value}} istisna",
+    "count_other": "{{value}} istisna"
+  }
 }

@@ -1740,5 +1740,18 @@
   "chooseWhoLeadsTheAuditTeam": "監査チームの主任を選択してください。",
   "theEarlierLeadIsNotTakenOver": "以前の主任レビュー担当者は引き継がれません。監査チームの主任を選択してください。",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "新しい監査チームには依頼の本文がそのまま表示されます。見せたくないものは外してください。",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "レビュー担当者、選択した記録、または以前の監査の依頼が利用できなくなりました。以前の監査を選び直してください。"
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "レビュー担当者、選択した記録、または以前の監査の依頼が利用できなくなりました。以前の監査を選び直してください。",
+  "policyExceptions": {
+    "title": "例外",
+    "none": "監査対象期間中に有効だったこのポリシーの例外はありません。",
+    "person": "個人",
+    "thing": "チーム、システム、またはデバイス",
+    "withheld": "この監査ではマスキング済みのコピーのみを共有するため、名前と理由は表示されません。",
+    "until": "<date/>まで",
+    "ended": "<date/>に{{name}}が早期終了",
+    "proposed": "<date/>に{{name}}が提案",
+    "approved": "<date/>に{{name}}が承認",
+    "count_one": "{{value}}件の例外",
+    "count_other": "{{value}}件の例外"
+  }
 }

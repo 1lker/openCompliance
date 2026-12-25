@@ -34,6 +34,7 @@ import { textIn } from "../policies/secondText";
 import { fetchEngagementPolicy } from "./transport";
 import type { PolicyFeedbackTarget, SelectedPolicy, SelectedPolicyDetail } from "./types";
 import { PeekNotFound } from "../ui/states";
+import { AuditedExceptions } from "./AuditedExceptions";
 
 type LoadState =
   | { status: "idle" }
@@ -258,6 +259,10 @@ export default function PolicyInspectDrawer({
                 <Text>{policy.frozen ? auditT("frozenAtSelection") : auditT("pinnedToEngagementWindow")}</Text>
               </MetadataListItem>
             </Facts>
+          </PeekBlock>
+
+          <PeekBlock title={auditT("policyExceptions.title")}>
+            <AuditedExceptions exceptions={policy.exceptions} />
           </PeekBlock>
 
           <PeekBlock title={auditT("reviewerFeedback")}>

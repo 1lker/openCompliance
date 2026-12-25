@@ -1242,6 +1242,33 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     let p1_aid = assignment_for(&round, "p1");
     let (bilingual_id, bilingual_file) = f.bilingual_policy(&p1_cookie, &p1_aid).await;
     f.acknowledge(&p1_cookie, "p1", &p1_aid, "ho-ack-p1").await;
+    // Exempt in the window, and exempt until before it.
+    for (days_ago, last_day) in [(5, today + Days::new(30)), (60, today - Days::new(20))] {
+        sqlx::query(
+            "WITH person AS (
+                 INSERT INTO policy_directory_people (workspace_id, display_name)
+                 VALUES ($1, 'Exempt Person ' || $3::int) RETURNING id
+             ), proposed AS (
+                 INSERT INTO policy_exceptions (workspace_id, policy_id, policy_revision, person_id, reason,
+                     expires_on, proposed_at, proposed_by_member_id, request_id)
+                 SELECT $1, $2::bigint, 1, id, 'Private reason', $4,
+                        now() - make_interval(days => $3), 'operator', 'exempt-' || $3
+                 FROM person RETURNING id
+             )
+             INSERT INTO policy_exception_decisions (workspace_id, exception_id, decision, reason, decided_at,
+                 decided_by_member_id, request_id)
+             SELECT $1, id, 'approved', 'Private rationale', now() - make_interval(days => $3), 'approver',
+                    'decide-' || $3
+             FROM proposed",
+        )
+        .bind(&f.workspace)
+        .bind(&policy_id)
+        .bind(days_ago)
+        .bind(last_day)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
 
     let eng = f
         .create_and_release(json!({
@@ -1368,6 +1395,44 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     assert!(policy_md.contains("Vulnerability Management Policy"));
     assert!(policy_md.contains(rev_digest));
     assert!(policy_md.contains("Critical vulnerabilities are remediated within SLA."));
+    // The package and the page name the exception of the window, and neither names the older one.
+    assert_eq!(hp["exceptionCount"], 1, "{hp}");
+    assert_eq!(hp["exceptions"][0]["exempt"], "Exempt Person 5", "{hp}");
+    assert!(
+        policy_md.contains("Exempt Person 5 (person)"),
+        "{policy_md}"
+    );
+    assert!(!policy_md.contains("Exempt Person 60"), "{policy_md}");
+    let policy_of =
+        |engagement: &str| format!("{ENGAGEMENTS}/{engagement}/policies/{policy_id}/revisions/1");
+    let (_, shown) = call(&f.app, &policy_of(&eng_id), &f.auditor, None).await;
+    assert_eq!(shown["policy"]["exceptions"], hp["exceptions"], "{shown}");
+
+    // An engagement that shares redacted copies only says that there is one, not who or why.
+    let restricted = f
+        .create_and_release(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "eng-ho-restricted",
+            "title": "Redacted copies only",
+            "reviewerMemberId": "auditor",
+            "periodFrom": period_from,
+            "periodUntil": period_until,
+            "accessStartsOn": period_from,
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+            "policyVersionSelections": [{"policyId": policy_id, "revision": 1}],
+            "restrictedExportClasses": ["check_receipts"],
+        }))
+        .await;
+    let restricted_id = restricted["id"].as_str().unwrap();
+    let (status, shown) = call(&f.app, &policy_of(restricted_id), &f.auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    let exceptions = &shown["policy"]["exceptions"];
+    assert_eq!(exceptions.as_array().unwrap().len(), 1, "{shown}");
+    for secret in ["Exempt Person", "Private"] {
+        assert!(!exceptions.to_string().contains(secret), "{shown}");
+    }
 
     let roster_json_artifact: Value =
         serde_json::from_slice(&read_entry(&roster_json_file)).unwrap();

@@ -130,7 +130,12 @@ pub struct SelectedPolicy {
 impl NamesPeople for SelectedPolicy {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = self.approval.people();
-        people.extend(self.exceptions.iter_mut().flatten().flat_map(NamesPeople::people));
+        people.extend(
+            self.exceptions
+                .iter_mut()
+                .flatten()
+                .flat_map(NamesPeople::people),
+        );
         people
     }
 }
