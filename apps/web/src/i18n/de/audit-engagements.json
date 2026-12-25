@@ -1146,6 +1146,7 @@
   "chooseADisposition": "Wählen Sie eine Bewertung aus.",
   "addARationaleBeforeRecordingADisposition": "Begründen Sie die Bewertung vor dem Erfassen.",
   "followUpRequested": "Rückfrage gestellt",
+  "followUpRequestedNext": "Danach senden Sie Ihre Frage als Rückfrage an das Team.",
   "exceptionNoted": "Ausnahme vermerkt",
   "dispositionRationale": "Begründung der Bewertung",
   "upToLimitCharacters": "Höchstens {{limit}} Zeichen.",

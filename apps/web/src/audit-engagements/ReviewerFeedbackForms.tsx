@@ -37,7 +37,8 @@ type SharedFeedbackProps = {
 /**
  * Controlled sibling `FormDrawer`s for recording a reviewer disposition or opening a follow-up
  * question on a pinned check, external report, policy version, dated acknowledgement roster,
- * ISO 27001 Statement of Applicability, or frozen risk assessment snapshot.
+ * ISO 27001 Statement of Applicability, or frozen risk assessment snapshot. A disposition reaches nobody on the
+ * team, so "Follow-up requested" goes on to the follow-up form with the rationale as its question.
  */
 export function ReviewerFeedbackDrawers({
   access,
@@ -46,6 +47,7 @@ export function ReviewerFeedbackDrawers({
   selectionLabel,
   activeDrawer,
   onClose,
+  onAskFollowUp,
   onCommitted,
   onEngagementMissing,
   onAuthFailure,
@@ -53,6 +55,8 @@ export function ReviewerFeedbackDrawers({
   selectionLabel?: string;
   activeDrawer: FeedbackDrawerKind;
   onClose: () => void;
+  /** Shows the follow-up form for the same selection. */
+  onAskFollowUp: () => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
@@ -157,6 +161,10 @@ export function ReviewerFeedbackDrawers({
       // Retire committed form immediately before awaiting GET refresh.
       dispositionToken.rotateRequestId();
       closeDisposition();
+      if (disposition === "follow_up_requested") {
+        setPrompt(rationale.trim());
+        onAskFollowUp();
+      }
       toast.done(auditT("dispositionRecorded"));
       void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted("disposition", disposition);
@@ -293,7 +301,7 @@ export function ReviewerFeedbackDrawers({
           isRequired
         >
           <RadioListItem label={auditT("accepted")} value="accepted" />
-          <RadioListItem label={auditT("followUpRequested")} value="follow_up_requested" />
+          <RadioListItem label={auditT("followUpRequested")} description={auditT("followUpRequestedNext")} value="follow_up_requested" />
           <RadioListItem label={auditT("exceptionNoted")} value="exception_noted" />
         </RadioList>
         <TextArea
@@ -382,6 +390,7 @@ export function ReviewerFeedbackActions({
         selectionLabel={subjectLabel}
         activeDrawer={activeDrawer}
         onClose={() => setActiveDrawer(null)}
+        onAskFollowUp={() => setActiveDrawer("follow_up")}
         onCommitted={onCommitted}
         onEngagementMissing={onEngagementMissing}
         onAuthFailure={onAuthFailure}

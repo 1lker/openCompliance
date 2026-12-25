@@ -1153,6 +1153,7 @@
   "chooseADisposition": "Choose a disposition.",
   "addARationaleBeforeRecordingADisposition": "Add a rationale before recording a disposition.",
   "followUpRequested": "Follow-up requested",
+  "followUpRequestedNext": "Next, you send your question to the team as a follow-up.",
   "exceptionNoted": "Exception noted",
   "dispositionRationale": "Disposition rationale",
   "upToLimitCharacters": "Up to {{limit}} characters.",

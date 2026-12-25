@@ -1146,6 +1146,7 @@
   "chooseADisposition": "Scegliere una decisione.",
   "addARationaleBeforeRecordingADisposition": "Aggiungere una motivazione prima di registrare la decisione.",
   "followUpRequested": "Approfondimento richiesto",
+  "followUpRequestedNext": "Poi invia la domanda al team come approfondimento.",
   "exceptionNoted": "Eccezione segnalata",
   "dispositionRationale": "Motivazione della decisione",
   "upToLimitCharacters": "Fino a {{limit}} caratteri.",

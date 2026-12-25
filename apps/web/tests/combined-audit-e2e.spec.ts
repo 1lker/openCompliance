@@ -205,8 +205,9 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await dispDialog.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(notifications(audPage).getByText("Disposition recorded.", { exact: true })).toBeVisible();
 
-    await audPage.getByRole("button", { name: "Open follow-up", exact: true }).click();
+    // The disposition alone reaches nobody on the team: the question goes on to the follow-up form.
     const followUpDialog = audPage.getByRole("dialog", { name: "Open follow-up question" });
+    await expect(followUpDialog.getByLabel(/^Follow-up prompt/i)).toHaveValue("Need confirmation of fallback endpoint config.");
     await followUpDialog.getByLabel(/^Follow-up prompt/i).fill("Please confirm fallback ingress port 8443 cipher policy.");
     await followUpDialog.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(notifications(audPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();

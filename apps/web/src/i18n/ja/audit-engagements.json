@@ -1146,6 +1146,7 @@
   "chooseADisposition": "処置を選択してください。",
   "addARationaleBeforeRecordingADisposition": "処置の記録前に根拠を追加してください。",
   "followUpRequested": "追加依頼済み",
+  "followUpRequestedNext": "続けて、質問を追加依頼としてチームに送信します。",
   "exceptionNoted": "例外を記録済み",
   "dispositionRationale": "処置の根拠",
   "upToLimitCharacters": "{{limit}}文字以内。",

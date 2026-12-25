@@ -1153,6 +1153,7 @@
   "chooseADisposition": "Bir karar seçin.",
   "addARationaleBeforeRecordingADisposition": "Karar kaydetmeden önce gerekçe ekleyin.",
   "followUpRequested": "Takip istendi",
+  "followUpRequestedNext": "Ardından sorunuzu ekibe takip olarak gönderirsiniz.",
   "exceptionNoted": "İstisna kaydedildi",
   "dispositionRationale": "Karar gerekçesi",
   "upToLimitCharacters": "En fazla {{limit}} karakter.",

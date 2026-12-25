@@ -1146,6 +1146,7 @@
   "chooseADisposition": "Escolha uma decisão.",
   "addARationaleBeforeRecordingADisposition": "Inclua uma justificativa antes de registrar uma decisão.",
   "followUpRequested": "Acompanhamento solicitado",
+  "followUpRequestedNext": "Em seguida, você envia sua pergunta à equipe como acompanhamento.",
   "exceptionNoted": "Exceção registrada",
   "dispositionRationale": "Justificativa da decisão",
   "upToLimitCharacters": "Até {{limit}} caracteres.",
