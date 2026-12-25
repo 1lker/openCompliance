@@ -2516,6 +2516,7 @@
     "comparePdf": "Vergleichen Sie die Fragen mit der PDF-Datei",
     "pdfAsCsv": "Die PDF-Datei hat keine Formularfelder zum Ausfüllen, deshalb werden Ihre Antworten als CSV exportiert.",
     "pdfNotRead": "Nicht gelesen, zum Beispiel wegen eines Scans",
+    "pdfTables": "Einer Tabelle können Fragen fehlen, oder Fragen sind abgeschnitten",
     "pdfOnPages_one": "{{reason}} (Seite {{pages}}).",
     "pdfOnPages_other": "{{reason}} (Seiten {{pages}}).",
     "filePdfLocked": "Diese PDF-Datei ist mit einem Passwort geschützt. Entfernen Sie das Passwort und laden Sie sie erneut hoch.",

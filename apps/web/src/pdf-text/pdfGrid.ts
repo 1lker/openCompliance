@@ -22,6 +22,9 @@ const ROW_EDGES_MIN = 2;
 /** A drawing with more cells than this is no table a person fills in. */
 const CELLS_MAX = 20_000;
 
+/** More pairs of lines than this to compare are a drawing, and would keep the browser busy. */
+const LINE_PAIRS_MAX = 10_000_000;
+
 /** The lines of a painted shape: a thin bar is a line itself, and the outline of a box has four. */
 export function edgesOf(rule: Rule, isOutline: boolean): Rule[] {
   if (rule.thickness <= LINE_THICKNESS_MAX) return [rule];
@@ -60,6 +63,12 @@ function groups(count: number) {
 
 function gridOf(level: Edge[], upright: Edge[]): Grid | null {
   const [xs, ys] = [placesOf(upright), placesOf(level)];
+  // A row that a page break cuts has no line at the edge of the page, but the lines beside its cells run on to it.
+  const [first = 0, last = 0] = [ys[0], ys.at(-1)];
+  const above = upright.filter(({ start }) => start < first - SAME_EDGE);
+  const below = upright.filter(({ end }) => end > last + SAME_EDGE);
+  if (placesOf(above).length >= COLUMN_EDGES_MIN) ys.unshift(above.reduce((top, { start }) => Math.min(top, start), first));
+  if (placesOf(below).length >= COLUMN_EDGES_MIN) ys.push(below.reduce((bottom, { end }) => Math.max(bottom, end), last));
   const [columns, rows] = [xs.length - 1, ys.length - 1];
   if (xs.length < COLUMN_EDGES_MIN || ys.length < ROW_EDGES_MIN || columns * rows > CELLS_MAX) return null;
   // Cells with no line between them are one.
@@ -98,6 +107,7 @@ export function gridsOf(rules: Rule[]): Grid[] {
     if (Math.abs(from[1] - to[1]) < 1) level.push({ at: from[1], start: Math.min(from[0], to[0]), end: Math.max(from[0], to[0]) });
     else if (Math.abs(from[0] - to[0]) < 1) upright.push({ at: from[0], start: Math.min(from[1], to[1]), end: Math.max(from[1], to[1]) });
   }
+  if (level.length * upright.length > LINE_PAIRS_MAX) return [];
   const tables = groups(level.length + upright.length);
   level.forEach((row, at) => upright.forEach((column, other) => {
     if (covers(row, column.at) && covers(column, row.at)) tables.join(at, level.length + other);

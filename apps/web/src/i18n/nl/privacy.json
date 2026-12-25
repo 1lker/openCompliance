@@ -2516,6 +2516,7 @@
     "comparePdf": "Vergelijk de vragen met de pdf",
     "pdfAsCsv": "De pdf heeft geen formuliervelden om in te vullen, dus je antwoorden worden als CSV geëxporteerd.",
     "pdfNotRead": "Niet gelezen, bijvoorbeeld omdat het een scan is",
+    "pdfTables": "In een tabel kunnen vragen ontbreken of afgebroken zijn",
     "pdfOnPages_one": "{{reason}} (pagina {{pages}}).",
     "pdfOnPages_other": "{{reason}} (pagina’s {{pages}}).",
     "filePdfLocked": "Deze pdf is beveiligd met een wachtwoord. Verwijder het wachtwoord en upload de pdf opnieuw.",

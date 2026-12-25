@@ -15,6 +15,9 @@ use super::parse::{asks, heads_question, names_answer};
 /// The attribute of a paragraph that is a question, though it may not end like one.
 pub(super) const ASKED: &str = "asked";
 
+/// "Question" and "Answer": the names of a table whose answers are all empty.
+const HEADER_CELLS: usize = 2;
+
 /// A line of the text: a heading with its level, from 1, or a paragraph.
 struct Line {
     level: Option<usize>,
@@ -24,7 +27,8 @@ struct Line {
 
 enum Part {
     Line(Line),
-    Table(Vec<Vec<String>>),
+    /// The rows of a table and the most cells one has.
+    Table(Vec<Vec<String>>, usize),
 }
 
 /// The text as the main part of a Word document.
@@ -35,7 +39,7 @@ pub(super) fn body(markdown: &str) -> String {
     for part in &parts {
         match part {
             Part::Line(line) => paragraph(&mut xml, line),
-            Part::Table(rows) => {
+            Part::Table(rows, _) => {
                 xml.push_str("<w:tbl>");
                 for row in rows {
                     xml.push_str("<w:tr>");
@@ -83,8 +87,14 @@ fn parts(markdown: &str) -> Vec<Part> {
                 continue;
             }
             match parts.last_mut() {
-                Some(Part::Table(rows)) if is_same_table(rows, &cells) => rows.push(cells),
-                _ => parts.push(Part::Table(vec![cells])),
+                Some(Part::Table(rows, width)) if is_same_table(*width, &cells) => {
+                    *width = cells.len().max(*width);
+                    rows.push(cells);
+                }
+                _ => {
+                    let width = cells.len();
+                    parts.push(Part::Table(vec![cells], width));
+                }
             }
             continue;
         }
@@ -104,8 +114,7 @@ fn parts(markdown: &str) -> Vec<Part> {
 
 /// Whether a row right below a table goes on with it, as one that runs over a page does: it has as
 /// many cells, or a single one, which is a title across the table.
-fn is_same_table(rows: &[Vec<String>], next: &[String]) -> bool {
-    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+fn is_same_table(width: usize, next: &[String]) -> bool {
     next.len() == 1 || width <= 1 || next.len() == width
 }
 
@@ -173,10 +182,10 @@ fn regrouped(parts: Vec<Part>) -> Vec<Part> {
             parts.next();
             // The next page repeats the names of the columns.
             if !is_open {
-                whole.push(Part::Table(vec![header]));
+                whole.push(Part::Table(vec![header], HEADER_CELLS));
             }
             is_open = true;
-        } else if is_open && let Some(Part::Table(rows)) = whole.last_mut() {
+        } else if is_open && let Some(Part::Table(rows, _)) = whole.last_mut() {
             rows.push(if line.level.is_some() && !asks(&line.text) {
                 // A title between the questions stands across the table.
                 vec![line.text]

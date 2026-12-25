@@ -2516,6 +2516,7 @@
     "comparePdf": "Compare the questions with the PDF",
     "pdfAsCsv": "The PDF has no form fields to fill in, so your answers will export as CSV.",
     "pdfNotRead": "Not read, for example because it is a scan",
+    "pdfTables": "A table may lack questions or hold cut ones",
     "pdfOnPages_one": "{{reason}} (page {{pages}}).",
     "pdfOnPages_other": "{{reason}} (pages {{pages}}).",
     "filePdfLocked": "This PDF is protected with a password. Remove the password, then upload it again.",

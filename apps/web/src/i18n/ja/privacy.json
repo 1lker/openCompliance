@@ -2516,6 +2516,7 @@
     "comparePdf": "質問をPDFと照らし合わせてください",
     "pdfAsCsv": "このPDFには記入できるフォーム欄がないため、回答はCSVでエクスポートされます。",
     "pdfNotRead": "読み取れませんでした（スキャンなど）",
+    "pdfTables": "表の質問が欠けているか、途中で切れている可能性があります",
     "pdfOnPages_one": "{{reason}}（{{pages}}ページ）。",
     "pdfOnPages_other": "{{reason}}（{{pages}}ページ）。",
     "filePdfLocked": "このPDFはパスワードで保護されています。パスワードを解除してから、もう一度アップロードしてください。",

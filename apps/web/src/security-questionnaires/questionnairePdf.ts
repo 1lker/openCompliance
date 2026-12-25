@@ -1,12 +1,13 @@
 import { translate } from "../i18n/privacy";
 import type { PdfTextError } from "../pdf-text/pdfText";
 import { doubtLabel, pageRanges } from "../pdf-text/pages";
+import type { SheetPreview } from "./transport";
 
 /** Reading a questionnaire's PDF stops at this many characters: about 100 pages full of text. */
 const PDF_CHARACTERS_MAX = 400_000;
 
-/** The text of a PDF without form fields, and what to compare with its pages. */
-export type QuestionnairePdf = { file: File; toCompare: string[] };
+/** The text of a PDF without form fields, and what to compare with its pages once the server has found its tables. */
+export type QuestionnairePdf = { file: File; toCompare: (sheets: SheetPreview[]) => string[] };
 
 const PROBLEMS: Record<string, string> = {
   locked: "questionnaires.filePdfLocked",
@@ -26,6 +27,13 @@ function onPages(reason: string, pages: number[]): string {
   return translate("questionnaires.pdfOnPages", { count: pages.length, reason, pages: pageRanges(pages) });
 }
 
+/** The pages of the tables no question was found in. If the server tells the tables apart in another way, all their pages. */
+function pagesWithoutQuestions(tablePages: number[][], sheets: SheetPreview[]): number[] {
+  const tables = sheets.filter(({ name, tableNumber }) => name !== "" || tableNumber !== null);
+  if (!tables.some(({ questionCount }) => questionCount === 0) && tables.length === tablePages.length) return [];
+  return tablePages.filter((_, at) => tables.length !== tablePages.length || tables[at]!.questionCount === 0).flat();
+}
+
 /**
  * Reads the text of a PDF without form fields as Markdown. A page that can't be read is left out and named, as is text
  * that may not say what the page shows.
@@ -33,13 +41,17 @@ function onPages(reason: string, pages: number[]): string {
 export async function readQuestionnairePdf(pdf: File, signal: AbortSignal): Promise<QuestionnairePdf> {
   try {
     const { readPdfText } = await import("../pdf-text/pdfText");
-    const { markdown, doubts, unread } = await readPdfText(pdf, signal, { charactersMax: PDF_CHARACTERS_MAX, isForm: true });
+    const { markdown, doubts, unread, unsureTables, tablePages } = await readPdfText(pdf, signal, { charactersMax: PDF_CHARACTERS_MAX, isForm: true });
     return {
       file: new File([markdown], pdf.name, { type: "text/markdown" }),
-      toCompare: [
-        ...(unread.length ? [onPages(translate("questionnaires.pdfNotRead"), unread)] : []),
-        ...doubts.map(({ kind, pages }) => onPages(doubtLabel(kind), pages)),
-      ],
+      toCompare: (sheets) => {
+        const tables = [...new Set([...unsureTables, ...pagesWithoutQuestions(tablePages, sheets)])].sort((a, b) => a - b);
+        return [
+          ...(unread.length ? [onPages(translate("questionnaires.pdfNotRead"), unread)] : []),
+          ...(tables.length ? [onPages(translate("questionnaires.pdfTables"), tables)] : []),
+          ...doubts.map(({ kind, pages }) => onPages(doubtLabel(kind), pages)),
+        ];
+      },
     };
   } catch (failure) {
     // The reader's own code may also fail to load, which says nothing about the file.

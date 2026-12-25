@@ -19,12 +19,14 @@ import { FormSection } from "../ui/forms/FormSection";
 import { TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Notice } from "../ui/states/Notice";
-import { PdfTextProblem, readQuestionnairePdf, type QuestionnairePdf } from "./questionnairePdf";
+import { PdfTextProblem, readQuestionnairePdf } from "./questionnairePdf";
 import { asFound, choiceOf, FILE_PROBLEMS, fileProblem, SheetSection, type Sheet } from "./QuestionnaireSheets";
 import { createQuestionnaire, previewQuestionnaire, type FileProblem, type FormPreview, type QuestionnaireDetail } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "title" | "requester" | "file" | "dueOn";
+
+const isPdf = (file: File) => file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
 
 /**
  * DESIGN.md pattern 2 (create form): uploads a questionnaire a customer sent. Once a file is chosen the server reads
@@ -61,7 +63,7 @@ export default function UploadQuestionnaireDrawer({
   const [form, setForm] = useState<FormPreview | null>(null);
   const [sheetProblems, setSheetProblems] = useState<Record<number, string>>({});
   const [unfillable, setUnfillable] = useState<FileProblem | null>(null);
-  const [pdf, setPdf] = useState<QuestionnairePdf | null>(null);
+  const [pdf, setPdf] = useState<{ file: File; toCompare: string[] } | null>(null);
   const reading = useRef<AbortController | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
@@ -75,7 +77,8 @@ export default function UploadQuestionnaireDrawer({
       if (apiErrorCode(failure) !== "questionnaire_pdf_has_no_fields") throw failure;
     }
     const text = await readQuestionnairePdf(chosen, signal);
-    return { found: await previewQuestionnaire(access, await base64Of(text.file), withRequestTimeout(signal), { pdfText: true }), text };
+    const found = await previewQuestionnaire(access, await base64Of(text.file), withRequestTimeout(signal), { pdfText: true });
+    return { found, text: { file: text.file, toCompare: text.toCompare(found.sheets) } };
   }
 
   async function readSheets(chosen: File) {
@@ -101,6 +104,9 @@ export default function UploadQuestionnaireDrawer({
         onClose();
       } else if (problem || (failure instanceof ApiError && failure.status === 413)) {
         setProblems((shown) => ({ ...shown, file: problem ?? FILE_PROBLEMS.payload_too_large }));
+      } else if (isPdf(chosen)) {
+        // Its text is only read here, so nothing can be uploaded before that worked.
+        setProblems((shown) => ({ ...shown, file: "questionnaires.import.readAgain" }));
       }
       // Any other failure leaves no sheet cards: the upload then reads the sheets as the server finds them.
     } finally {
@@ -133,6 +139,11 @@ export default function UploadQuestionnaireDrawer({
     setProblems(next);
     setSheetProblems(columnMissing);
     if (Object.keys(next).length || Object.keys(columnMissing).length || !file) return;
+    if (isPdf(file) && !sheets && !form) {
+      // The file was chosen but could not be read: read it again, so that the person sees what was found before it is sent.
+      await readSheets(file);
+      return;
+    }
     const choices = chosen?.map(choiceOf);
 
     const controller = new AbortController();

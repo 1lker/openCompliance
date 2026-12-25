@@ -26,7 +26,11 @@ const WORD_LENGTH_MAX = 20;
 
 /** Text that was read although it may not say what the page shows, or a page left `unread`, and the numbers of the pages. */
 export type PdfDoubt = { kind: "letters" | "struck" | "order" | "hidden"; pages: number[] };
-export type PdfText = { markdown: string; doubts: PdfDoubt[]; /** The pages left out, from 1. */ unread: number[] };
+export type PdfText = { markdown: string; doubts: PdfDoubt[];
+  /** The pages left out, from 1. */ unread: number[];
+  /** Of a form, the pages (from 1) with a table that may lack a row or hold one that is cut, and the pages of each table. */
+  unsureTables: number[]; tablePages: number[][];
+};
 export type PdfTextOptions = {
   /** Reading stops once the pages hold more characters than this. */
   charactersMax: number;
@@ -80,7 +84,7 @@ async function read(opened: ReturnType<typeof openPdf>, signal: AbortSignal, { c
     pictures.forEach(leaveOut);
     layout = pdfMarkdown(pages, isForm);
   }
-  const { markdown, isWhole, disordered } = layout;
+  const { markdown, isWhole, disordered, unsureTables, tablePages } = layout;
   if (!/\p{L}/u.test(markdown)) throw new PdfTextError("empty");
   if (!isWhole || isRunTogether(markdown)) throw new PdfTextError("unreadable");
   const doubt = (kind: PdfDoubt["kind"], isDoubtful: (page: ReadPage, at: number) => boolean): PdfDoubt => (
@@ -91,7 +95,11 @@ async function read(opened: ReturnType<typeof openPdf>, signal: AbortSignal, { c
     doubt("order", (_, at) => disordered.has(at)),
     doubt("hidden", ({ hasHiddenText }) => hasHiddenText),
   ];
-  return { markdown, doubts: doubts.filter((found) => found.pages.length > 0), unread: [...left].sort((a, b) => a - b).map((at) => at + 1) };
+  const numbers = (found: Set<number>) => [...found].sort((a, b) => a - b).map((at) => at + 1);
+  return {
+    markdown, doubts: doubts.filter((found) => found.pages.length > 0), unread: numbers(left),
+    unsureTables: numbers(unsureTables), tablePages: tablePages.map(numbers),
+  };
 }
 
 /**
