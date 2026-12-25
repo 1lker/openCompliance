@@ -290,7 +290,7 @@ pub enum WorkScope {
 }
 
 /// What the member does to complete one kind of work. The web renders it as the row's button.
-#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum WorkAction {
     ReviewControl,
