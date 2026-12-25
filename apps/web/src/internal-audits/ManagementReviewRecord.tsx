@@ -780,10 +780,10 @@ export default function ManagementReviewRecord({
             ) : (
               <Rows aria-label={t("recordedDecisions")}>
                 {review.decisions.map((decision, idx) => (
-                  <ListItem
+                  <ListRow
                     key={`${decision.category}:${idx}`}
-                    label={DECISION_CATEGORY_LABELS[decision.category]}
-                    description={<WrittenText as="p">{decision.summary}</WrittenText>}
+                    title={<WrittenText as="span" type="inherit">{decision.summary}</WrittenText>}
+                    meta={<InlineFacts items={[DECISION_CATEGORY_LABELS[decision.category]]} />}
                   />
                 ))}
               </Rows>
