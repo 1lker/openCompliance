@@ -9,7 +9,9 @@ use sqlx::{Postgres, Transaction};
 
 use super::{
     Subject,
-    collect::{Collected, Evidence, Kind, Place, check_path, policy_file},
+    collect::{
+        Collected, Control, Evidence, Kind, Lapse, Place, TestResult, check_path, policy_file,
+    },
     too_large, unavailable,
 };
 use crate::{
@@ -30,6 +32,8 @@ use crate::{
 const DELETED: &str = "Not included: deleted under the workspace's retention rules";
 /// Why a file or policy the member may not open is named without its title.
 const NOT_OPEN: &str = "Not included: the person who made this archive may not open it";
+/// Attached check results read from the database at once.
+const RECEIPTS_PER_READ: usize = 500;
 const NO_FILE: &str = "Recorded without a stored file";
 /// Why a linked policy, or the linked statement, has no text here.
 const NOT_IN_FORCE: &str = "Not included: no approved version in force";
@@ -73,7 +77,7 @@ pub(super) async fn generate(
     files.push("README.txt".to_owned(), readme(found, facts).into_bytes())?;
     files.push("controls.csv".to_owned(), controls(found)?)?;
     files.push("evidence.csv".to_owned(), evidence(found, facts)?)?;
-    files.push("tests.csv".to_owned(), tests(found)?)?;
+    files.push("tests.csv".to_owned(), tests(found, facts)?)?;
     for policy in &found.policies {
         files.push(policy_file(policy), render_policy_markdown(policy))?;
     }
@@ -82,8 +86,10 @@ pub(super) async fn generate(
         let bytes = serde_json::to_vec_pretty(&approved).map_err(|_| unavailable())?;
         files.push(statement.path(), bytes)?;
     }
-    for (check, digest) in found.checks() {
-        let mut receipt = check_review_store::receipt(tx, member, check, digest)
+    // In groups: the sign-in policy row is held until the transaction ends.
+    let checks: Vec<(&str, &str)> = found.checks().into_iter().collect();
+    for group in checks.chunks(RECEIPTS_PER_READ) {
+        let receipts = check_review_store::receipts(tx, member, group)
             .await
             .map_err(|error| match error {
                 check_review_store::Error::Storage(error) => database_unavailable(error),
@@ -92,9 +98,11 @@ pub(super) async fn generate(
                     unavailable()
                 }
             })?;
-        receipt.evidence.sort_all_objects();
-        let bytes = serde_json::to_vec_pretty(&receipt).map_err(|_| unavailable())?;
-        files.push(check_path(digest), bytes)?;
+        for mut receipt in receipts {
+            receipt.evidence.sort_all_objects();
+            let bytes = serde_json::to_vec_pretty(&receipt).map_err(|_| unavailable())?;
+            files.push(check_path(&receipt.evidence_revision_digest), bytes)?;
+        }
     }
     Ok(files.files)
 }
@@ -109,9 +117,11 @@ fn readme(found: &Collected, facts: &Facts<'_>) -> String {
         None => "None: the evidence in use when the archive was made".to_owned(),
     };
     let tests = if facts.window.is_some() {
-        "the latest result each target had inside the period, as it was recorded"
+        "the latest result each target had inside the period, as it was
+               recorded. The note says when it did not count any more at the end of the period"
     } else {
-        "the result each test had when the archive was made"
+        "the result each test had when the archive was made, over all its
+               targets"
     };
     let meaning = if facts.window.is_some() {
         "The period keeps evidence that is about one of its days: evidence dated inside it, evidence
@@ -142,8 +152,10 @@ evidence.csv   Each piece of evidence, the control it supports, its file here an
                the workspace recorded.
                A check that passed when it was attached reads failed once a later run on the same
                target failed{by_then}. Coverage says how much the source read: a result with partial or
-               incomplete coverage says nothing about the rest
-tests.csv      {} automated test results: {tests}
+               incomplete coverage says nothing about the rest. The note says when evidence was
+               attached to an earlier revision of the control
+tests.csv      {} automated test results: {tests}.
+               Resources left out were not tested because a member decided so
 documents/     {} stored files, each version once
 checks/        {} check results attached to a control, with the facts they were read from
 policies/      {} policy revisions in force
@@ -252,9 +264,18 @@ const fn kind_label(kind: Kind) -> &'static str {
     }
 }
 
+/// The last day an archive speaks for: that of the period, or the day it is made while that is ahead.
+fn last_day(facts: &Facts<'_>) -> NaiveDate {
+    let today = facts.written_at.date_naive();
+    facts
+        .window
+        .and_then(days)
+        .map_or(today, |(_, last)| last.min(today))
+}
+
 /// What a reader of the row must know beside its result: how it was replaced, who reported it,
-/// whether it has expired, and why it has no file.
-fn notes(evidence: &Evidence, last_day: NaiveDate) -> String {
+/// whether the control changed or it has expired since, and why it has no file.
+fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String {
     let mut notes = Vec::new();
     if let Some(at) = evidence.replaced_at {
         notes.push(format!(
@@ -266,6 +287,18 @@ fn notes(evidence: &Evidence, last_day: NaiveDate) -> String {
     if let Some(token) = &evidence.reported_by {
         notes.push(format!(
             "Self-reported by a script through the API token {token}"
+        ));
+    }
+    if evidence.imported {
+        notes.push("Imported by a person from a scan file, not read by a connector".to_owned());
+    }
+    if let Some(revision) = evidence
+        .control_revision
+        .filter(|revision| *revision < control.revision)
+    {
+        notes.push(format!(
+            "Attached to revision {revision} of the control; the current one is {}",
+            control.revision
         ));
     }
     if let Some(until) = evidence.valid_until.filter(|until| *until < last_day) {
@@ -315,10 +348,7 @@ fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
         "Note",
     ])?;
     let day = |date: Option<NaiveDate>| date.map(|date| date.to_string()).unwrap_or_default();
-    let last_day = facts
-        .window
-        .and_then(days)
-        .map_or_else(|| facts.written_at.date_naive(), |(_, last)| last);
+    let last_day = last_day(facts);
     for control in &found.controls {
         let id = control.id.to_string();
         let mut write = |row: &Row<'_>| {
@@ -362,7 +392,7 @@ fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
                 reference: evidence.reference.clone().unwrap_or_default(),
                 file,
                 digest,
-                note: &notes(evidence, last_day),
+                note: &notes(evidence, control, last_day),
             })?;
         }
         for policy in found.policies_of(control.id) {
@@ -419,7 +449,25 @@ fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
     Ok(csv.0)
 }
 
-fn tests(found: &Collected) -> Result<Vec<u8>, AppError> {
+/// Why a result in a period did not count any more on its last day.
+fn lapse_note(test: &TestResult, last_day: NaiveDate) -> String {
+    let Some(lapse) = test.lapse else {
+        return String::new();
+    };
+    let reason = match lapse {
+        Lapse::TooOld => "no later run had confirmed the pass in time",
+        Lapse::SourceStopped => {
+            "its source had been disconnected, turned off or set up again since"
+        }
+        Lapse::TargetLeft => {
+            "what it was read from was no longer in scope, or not read again since"
+        }
+        Lapse::PullRequestsUnread => "not every pull request had been read",
+    };
+    format!("Did not count any more at the end of {last_day}: {reason}")
+}
+
+fn tests(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
     let mut csv = Csv::new(&[
         "Control IDs",
         "Test",
@@ -428,7 +476,11 @@ fn tests(found: &Collected) -> Result<Vec<u8>, AppError> {
         "Target",
         "Result",
         "Checked at",
+        "Coverage",
+        "Resources left out",
+        "Note",
     ])?;
+    let last_day = last_day(facts);
     for test in &found.tests {
         let controls: Vec<String> = test.control_ids.iter().map(i64::to_string).collect();
         csv.row(&[
@@ -439,6 +491,9 @@ fn tests(found: &Collected) -> Result<Vec<u8>, AppError> {
             test.target.as_deref().unwrap_or_default(),
             &test.result,
             &test.checked_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+            test.coverage.as_deref().unwrap_or_default(),
+            &test.left_out.to_string(),
+            &lapse_note(test, last_day),
         ])?;
     }
     Ok(csv.0)

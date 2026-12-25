@@ -180,6 +180,25 @@ impl Fixture {
         .unwrap();
     }
 
+    /// The ZIP of a control's evidence, whose own lists are stored as plain text.
+    async fn exported(&self, control: i64, period: Option<(NaiveDate, NaiveDate)>) -> String {
+        let mut body = json!({"workspaceId":self.workspace,"memberId":"operator"});
+        if let Some((from, to)) = period {
+            body["from"] = json!(from);
+            body["to"] = json!(to);
+        }
+        let request = Request::post(format!("/api/controls/{control}/evidence-archive"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &self.operator)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let zip = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        String::from_utf8_lossy(&zip).into_owned()
+    }
+
     async fn read_period(&self, period: &str) -> (StatusCode, Value) {
         call(
             &self.app,
@@ -774,21 +793,9 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         // The exported evidence reads the linked pass the same way, at the end of the period asked for.
         let before = today - Days::new(3);
         for (to, failed) in [(None, failed), (Some(before), 0)] {
-            let mut body = json!({"workspaceId":f.workspace,"memberId":"operator"});
-            if let Some(to) = to {
-                body["from"] = json!(today - Days::new(90));
-                body["to"] = json!(to);
-            }
-            let request = Request::post(format!("/api/controls/{control}/evidence-archive"))
-                .header(header::ORIGIN, ORIGIN)
-                .header(header::COOKIE, &f.operator)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap();
-            let response = f.app.clone().oneshot(request).await.unwrap();
-            assert_eq!(response.status(), StatusCode::OK);
-            let zip = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-            let zip = String::from_utf8_lossy(&zip);
+            let zip = f
+                .exported(control, to.map(|to| (today - Days::new(90), to)))
+                .await;
             let row = zip
                 .lines()
                 .find(|line| line.contains(",Check result,"))
@@ -798,6 +805,42 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         let (status, then) = f.read_period(&closed).await;
         assert_eq!(status, StatusCode::OK, "{then}");
         assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
+    }
+
+    // A period's own test results: a target that had nothing left to test does not bring back its
+    // earlier pass, and a pass that was too old at the end of the period says so.
+    let f = fixture().await;
+    let tested = f.evidenced_control(RULE).await;
+    for (run, status, days_ago) in [
+        ("stale", "passed", 30),
+        ("emptied", "passed", 30),
+        ("emptied-later", "not_applicable", 20),
+    ] {
+        f.connector_run(run, RULE, status, days_ago).await;
+    }
+    sqlx::query(
+        "UPDATE connector_check_records SET target_id='emptied', target_name='emptied'
+         WHERE workspace_id=$1 AND check_id='emptied-later'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for (days_ago, emptied, lapsed) in [(29, true, false), (10, false, true)] {
+        let zip = f
+            .exported(
+                tested,
+                Some((today - Days::new(60), today - Days::new(days_ago))),
+            )
+            .await;
+        let row = |target: &str| {
+            zip.lines()
+                .find(|line| line.contains(&format!(",aws,{target},")))
+        };
+        assert_eq!(row("emptied").is_some(), emptied, "{days_ago}");
+        let stale = row("stale").unwrap();
+        assert!(stale.contains(",passed,"), "{stale}");
+        assert_eq!(stale.contains("Did not count any more"), lapsed, "{stale}");
     }
 }
 

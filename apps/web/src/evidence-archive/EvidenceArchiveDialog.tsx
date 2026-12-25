@@ -156,6 +156,11 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
         </Facts>
       ) : counts ? (
         <Facts placement="peek" hasFigures aria-label={t("exportContents")}>
+          {counts.leftOut > 0 && (
+            <MetadataListItem label={t("exportLeftOut")}>
+              <Text>{t("exportLeftOutDetail", { amount: formatNumber(counts.leftOut) })}</Text>
+            </MetadataListItem>
+          )}
           {subject.kind === "framework" && <MetadataListItem label={t("controls")}>{count(counts.controls)}</MetadataListItem>}
           <MetadataListItem label={t("exportFiles")}>
             <Text hasTabularNumbers>
@@ -169,11 +174,6 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
           {counts.statements > 0 && <MetadataListItem label={t("exportStatement")}>{count(counts.statements)}</MetadataListItem>}
           <MetadataListItem label={t("exportRecordsWithoutFile")}>{count(counts.records)}</MetadataListItem>
           <MetadataListItem label={t("exportTestResults")}>{count(counts.tests)}</MetadataListItem>
-          {counts.leftOut > 0 && (
-            <MetadataListItem label={t("exportLeftOut")}>
-              <Text>{t("exportLeftOutDetail", { amount: formatNumber(counts.leftOut) })}</Text>
-            </MetadataListItem>
-          )}
         </Facts>
       ) : isPeriodUsable && summary.isPending ? (
         <RegionSkeleton label={t("exportCountingEvidence")} />

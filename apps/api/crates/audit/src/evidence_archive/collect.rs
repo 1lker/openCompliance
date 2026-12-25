@@ -14,12 +14,16 @@ use crate::{
         period::EvidenceWindow,
         policies::{self, SelectedPolicy},
     },
+    checks::{PASS_COUNTS_DAYS, result_counts, result_counts_at, source_gone},
+    connector_contract::github::RULE as PULL_REQUESTS,
     control_register::{
         self, PACK_ACTIVE,
+        document_pins::changed_control_revision,
         evidence_links::counted_link_join,
-        evidence_schedule::{OnDay, control_test_rules, current_tests_cte},
+        evidence_schedule::{OnDay, control_test_rules, current_tests_cte, unread_github_window},
         manual_evidence::ACCEPTING_DECISIONS,
     },
+    custom_rules::{cadence_in_force, reported_at},
     errors::{database_unavailable, invalid},
     evidence_documents::readable_sql,
     handoff_package::package::{PackageDocument, document_path, policy_path},
@@ -35,6 +39,7 @@ const TEST_ROWS_MAX: usize = 50_000;
 #[derive(FromRow)]
 pub(super) struct Control {
     pub(super) id: i64,
+    pub(super) revision: i32,
     pub(super) title: String,
     pub(super) applicability: String,
     pub(super) owner: String,
@@ -59,6 +64,9 @@ pub(super) enum Kind {
 pub(super) struct Evidence {
     pub(super) kind: Kind,
     pub(super) control_id: i64,
+    /// The control's revision it was attached to. A document's is given only when what the control
+    /// says changed since, as the control's page marks it.
+    pub(super) control_revision: Option<i32>,
     /// Absent for a file the member may not open.
     pub(super) title: Option<String>,
     pub(super) dated: NaiveDate,
@@ -73,6 +81,8 @@ pub(super) struct Evidence {
     pub(super) replaced_at: Option<DateTime<Utc>>,
     /// The API token of the script that reported the result, for one no connector read.
     pub(super) reported_by: Option<String>,
+    /// A person imported the result from a scan file; no connector read it.
+    pub(super) imported: bool,
     pub(super) reference: Option<String>,
     document_id: Option<i64>,
     document_version: Option<i32>,
@@ -107,7 +117,7 @@ impl Evidence {
             (Some((id, version)), _) => Place::File(document_path(
                 &id.to_string(),
                 version,
-                self.file_name.as_deref().unwrap_or_default(),
+                &portable_name(self.file_name.as_deref().unwrap_or_default()),
             )),
             (None, Some((_, digest))) => Place::File(check_path(digest)),
             (None, None) => Place::RowOnly,
@@ -123,9 +133,42 @@ impl Evidence {
     }
 }
 
+/// The device names Windows refuses as a file name, whatever extension follows.
+const WINDOWS_DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+/// The device names Windows refuses with a digit from 1 to 9 behind them.
+const WINDOWS_PORTS: [&str; 2] = ["COM", "LPT"];
+
+/// A stored file's name as Windows can also unpack it: a device name gets a `_` before it, and so
+/// does a final dot behind it. [`document_path`] replaces the other characters.
+fn portable_name(name: &str) -> String {
+    let name = name.trim_start_matches('.');
+    let stem = name.split('.').next().unwrap_or_default().to_uppercase();
+    let is_device = WINDOWS_DEVICES.contains(&stem.as_str())
+        || WINDOWS_PORTS.iter().any(|port| {
+            stem.strip_prefix(port)
+                .is_some_and(|digit| matches!(digit.as_bytes(), [b'1'..=b'9']))
+        });
+    format!(
+        "{}{name}{}",
+        if is_device { "_" } else { "" },
+        if name.ends_with('.') { "_" } else { "" }
+    )
+}
+
 /// The archive path of an attached check result.
 pub(super) fn check_path(digest: &str) -> String {
     format!("checks/{}.json", digest.trim_start_matches("sha256:"))
+}
+
+/// Why the latest result in a period did not count any more at its end.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub(super) enum Lapse {
+    /// The pass was older than a pass of the test counts.
+    TooOld,
+    SourceStopped,
+    TargetLeft,
+    PullRequestsUnread,
 }
 
 /// The latest result of an automated test: of the whole test without a period, of one target
@@ -139,6 +182,11 @@ pub(super) struct TestResult {
     pub(super) target: Option<String>,
     pub(super) result: String,
     pub(super) checked_at: DateTime<Utc>,
+    /// How much of its scope the run says it read; the least of the targets for a whole test.
+    pub(super) coverage: Option<String>,
+    /// Resources the runs did not test because a member left them out.
+    pub(super) left_out: i64,
+    pub(super) lapse: Option<Lapse>,
 }
 
 /// A policy that supports a control now, whatever became of its text.
@@ -351,7 +399,7 @@ async fn controls(
         Subject::Control { id, .. } => (each_framework.as_str(), "", "current.id = $2", *id),
     };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT current.id, current.definition->>'title' AS title,
+        "SELECT current.id, current.revision, current.definition->>'title' AS title,
                 current.definition->>'applicability' AS applicability,
                 COALESCE(NULLIF({owner}->>'displayName', ''), current.definition->>'ownerMemberId', '') AS owner,
                 {requirements} AS requirements
@@ -387,6 +435,7 @@ async fn evidence(
                    AND review.decision IN ({ACCEPTING_DECISIONS}))"
     );
     let counted = counted_link_join("link", Some(PERIOD_END));
+    let pin_changed = changed_control_revision("pin");
     let query = format!(
         "SELECT found.* FROM (
              SELECT 'document' AS kind, pin.control_id, CASE WHEN {pin_readable} THEN document.title END AS title,
@@ -395,7 +444,10 @@ async fn evidence(
                     NULL::timestamptz AS replaced_at, NULL::text AS reported_by, NULL::text AS reference,
                     pin.document_id, pin.document_version, stored.file_name, stored.size_bytes,
                     stored.content_digest AS digest, NULL::text AS check_id, {pin_readable} AS readable,
-                    stored.tombstoned_at IS NOT NULL AS deleted, pin.id AS position
+                    stored.tombstoned_at IS NOT NULL AS deleted, pin.id AS position,
+                    CASE WHEN {pin_changed} IS NOT NULL
+                         THEN COALESCE(pin.confirmed_control_revision, pin.control_revision) END AS control_revision,
+                    false AS imported
              FROM control_document_pins pin
              JOIN evidence_documents document
                ON (document.workspace_id, document.id) = (pin.workspace_id, pin.document_id)
@@ -409,7 +461,7 @@ async fn evidence(
                     CASE WHEN {answer_readable} THEN answer.document_reference END,
                     answer.document_id, answer.document_version, stored.file_name, stored.size_bytes,
                     stored.content_digest, NULL, {answer_readable}, stored.tombstoned_at IS NOT NULL,
-                    answer.evidence_request_id
+                    answer.evidence_request_id, answer.control_revision, false
              FROM control_evidence_request_submissions answer
              JOIN evidence_document_versions stored
                ON (stored.workspace_id, stored.document_id, stored.version)
@@ -418,7 +470,8 @@ async fn evidence(
              UNION ALL
              SELECT 'record', manual.control_id, manual.title, manual.evidence_on, manual.covers_from,
                     manual.covers_to, manual.valid_until, NULL, NULL, NULL, NULL, manual.document_reference,
-                    NULL, NULL, NULL, NULL, manual.document_digest, NULL, true, false, manual.id
+                    NULL, NULL, NULL, NULL, manual.document_digest, NULL, true, false, manual.id,
+                    manual.control_revision, false
              FROM control_manual_evidence manual
              WHERE manual.workspace_id = $1 AND manual.control_id = ANY($2)
                -- An answer to a request counts once accepted, and one with a file is listed above.
@@ -429,29 +482,34 @@ async fn evidence(
                      AND (answer.document_id IS NOT NULL OR NOT {accepted}))
              UNION ALL
              SELECT 'check', link.control_id, link.check_title, (link.checked_at AT TIME ZONE 'UTC')::date,
-                    NULL, NULL, NULL, counted.result::text, receipt.evidence->'selfReported'->>'coverage',
+                    NULL, NULL, NULL, counted.result::text,
+                    COALESCE(receipt.evidence->'selfReported'->>'coverage', record.coverage),
                     CASE WHEN counted.check_id <> link.check_id THEN counted.checked_at END,
                     receipt.evidence->'selfReported'->>'tokenName', link.check_id,
                     NULL, NULL, NULL, NULL, link.evidence_revision_digest, link.check_id, true,
-                    receipt.tombstoned_at IS NOT NULL, link.id
+                    receipt.tombstoned_at IS NOT NULL, link.id, link.control_revision,
+                    COALESCE(record.target_id LIKE 'prowler:%', false)
              FROM control_evidence_links link
              JOIN review_evidence_receipts receipt
                ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
                 = (link.workspace_id, link.check_id, link.evidence_revision_digest)
              {counted}
+             LEFT JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = (link.workspace_id, counted.check_id)
              WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.removed_at IS NULL
              UNION ALL
              SELECT 'scan_result', scan.control_id, scan.check_id, (scan.observed_at AT TIME ZONE 'UTC')::date,
                     NULL, NULL, NULL, scan.reported_verdict, scan.reported_coverage, NULL, NULL,
                     scan.account_id || ' ' || scan.resource_id,
-                    NULL, NULL, NULL, NULL, scan.source_digest, NULL, true, false, scan.id
+                    NULL, NULL, NULL, NULL, scan.source_digest, NULL, true, false, scan.id,
+                    scan.control_revision, true
              FROM control_prowler_evidence scan
              WHERE scan.workspace_id = $1 AND scan.control_id = ANY($2)
              UNION ALL
              SELECT 'restore_drill', link.control_id, 'Restore drill', (drill.performed_at AT TIME ZONE 'UTC')::date,
                     NULL, NULL, NULL, CASE WHEN drill.verify_recovery_passed THEN 'passed' ELSE 'failed' END, NULL, NULL, NULL,
                     'backup sha256:' || drill.source_backup_digest,
-                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, link.id
+                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, link.id, link.control_revision, false
              FROM control_restore_drill_links link
              JOIN restore_drills drill
                ON (drill.workspace_id, drill.id) = (link.workspace_id, link.restore_drill_id)
@@ -478,20 +536,56 @@ async fn evidence(
     Ok(rows)
 }
 
-/// The result each of the controls' tests has now, as the control's own page reads it.
+/// SQL: how many resources the run of the check `check` left out because a member decided so.
+fn left_out_of(check: &str) -> String {
+    format!(
+        "(SELECT count(*) FROM connector_check_left_out skipped
+          WHERE (skipped.workspace_id, skipped.check_id) = ($1, {check}) AND NOT skipped.gone)"
+    )
+}
+
+/// The result each of the controls' tests has now, as the control's own page reads it, with what the
+/// latest run on each of its targets left out.
 async fn current_tests(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
 ) -> Result<Vec<TestResult>, AppError> {
     let tests = current_tests_cte("own_tests", "$1", "$2");
+    let counts = result_counts(
+        "$1",
+        "own.provider",
+        "head.target_id",
+        "run.status::text",
+        "run.checked_at",
+    );
+    let left_out = left_out_of("head.check_id");
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH {tests}
-         SELECT array_agg(control_id ORDER BY control_id) AS control_ids, title, rule_id, provider,
-                NULL::text AS target, result, checked_at
-         FROM own_tests
-         GROUP BY title, rule_id, provider, result, checked_at
-         ORDER BY rule_id, provider LIMIT $3"
+        "WITH {tests}, own AS (
+             SELECT array_agg(control_id ORDER BY control_id) AS control_ids, title, rule_id, provider,
+                    result, checked_at
+             FROM own_tests
+             GROUP BY title, rule_id, provider, result, checked_at
+             ORDER BY rule_id, provider LIMIT $3
+         )
+         SELECT own.*, NULL::text AS target, NULL::text AS lapse, runs.coverage, runs.left_out
+         FROM own CROSS JOIN LATERAL (
+             SELECT COALESCE(sum({left_out}), 0)::bigint AS left_out,
+                    (array_agg(record.coverage ORDER BY
+                        array_position(ARRAY['unknown', 'partial', 'complete'], record.coverage)))[1] AS coverage
+             FROM (
+                 SELECT DISTINCT ON (live.target_id) live.target_id, live.check_id
+                 FROM live_connector_heads live
+                 WHERE (live.workspace_id, live.provider, live.rule_id) = ($1, own.provider, own.rule_id)
+                   AND live.target_id NOT LIKE 'prowler:%'
+                 ORDER BY live.target_id, live.checked_at DESC, live.check_id DESC
+             ) head
+             JOIN checks run ON (run.workspace_id, run.id) = ($1, head.check_id)
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = ($1, head.check_id)
+             WHERE run.tombstoned_at IS NULL AND run.status <> 'not_applicable' AND {counts}
+         ) runs
+         ORDER BY own.rule_id, own.provider"
     )))
     .bind(&member.workspace_id)
     .bind(controls)
@@ -501,40 +595,79 @@ async fn current_tests(
     .map_err(database_unavailable)
 }
 
-/// The latest result each target of the controls' tests had inside the period, as it was recorded.
+/// The latest result each target of the controls' tests had inside the period, as it was recorded,
+/// and why it did not count any more at the end of the period, by the rule the tests' own page
+/// follows. A target whose latest run found nothing to test has no result.
 async fn tests_within(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
     window: EvidenceWindow,
 ) -> Result<Vec<TestResult>, AppError> {
+    /// The end of the period; now while it still runs.
+    const END: &str = "LEAST($4::date::timestamp AT TIME ZONE 'UTC', statement_timestamp())";
     let rules = control_test_rules("$1", "asked.id", OnDay::TODAY);
+    let counts = result_counts_at(
+        "$1",
+        "latest.provider",
+        "latest.target_id",
+        "latest.result",
+        "latest.checked_at",
+        END,
+    );
+    let stopped = source_gone("$1", "latest.provider", "latest.checked_at", END);
+    let reported = reported_at("latest.reported_at", &cadence_in_force(END), END);
+    let unread = unread_github_window("$1", END);
+    let left_out = left_out_of("latest.check_id");
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH named AS MATERIALIZED (
              SELECT own.rule_id, array_agg(asked.id ORDER BY asked.id) AS control_ids
              FROM unnest($2::bigint[]) asked(id) CROSS JOIN LATERAL ({rules}) own
              GROUP BY own.rule_id
+         ), latest AS MATERIALIZED (
+             SELECT run.*, max(run.checked_at) OVER (PARTITION BY run.rule_id) AS reported_at
+             FROM (
+                 SELECT DISTINCT ON (record.rule_id, record.provider, record.target_id)
+                        record.rule_id, record.provider, record.target_id, record.target_name, record.coverage,
+                        recorded.id AS check_id, recorded.title, recorded.status::text AS result,
+                        recorded.checked_at, recorded.tombstoned_at
+                 FROM connector_check_records record
+                 JOIN checks recorded ON (recorded.workspace_id, recorded.id) = (record.workspace_id, record.check_id)
+                 WHERE record.workspace_id = $1 AND record.rule_id IN (SELECT rule_id FROM named)
+                   AND record.target_id NOT LIKE 'prowler:%'
+                   AND recorded.checked_at >= $3::date::timestamp AT TIME ZONE 'UTC'
+                   AND recorded.checked_at < $4::date::timestamp AT TIME ZONE 'UTC'
+                 ORDER BY record.rule_id, record.provider, record.target_id, recorded.checked_at DESC, recorded.id DESC
+             ) run
          )
-         SELECT latest.*, named.control_ids FROM (
-             SELECT DISTINCT ON (record.rule_id, record.provider, record.target_id)
-                    record.rule_id, record.provider, record.target_name AS target, recorded.title,
-                    recorded.status::text AS result, recorded.checked_at
-             FROM connector_check_records record
-             JOIN checks recorded ON (recorded.workspace_id, recorded.id) = (record.workspace_id, record.check_id)
-             WHERE record.workspace_id = $1 AND record.rule_id IN (SELECT rule_id FROM named)
-               AND record.target_id NOT LIKE 'prowler:%'
-               AND recorded.checked_at >= $3::date::timestamp AT TIME ZONE 'UTC'
-               AND recorded.checked_at < $4::date::timestamp AT TIME ZONE 'UTC'
-               AND recorded.tombstoned_at IS NULL AND recorded.status::text <> 'not_applicable'
-             ORDER BY record.rule_id, record.provider, record.target_id, recorded.checked_at DESC, recorded.id DESC
-         ) latest JOIN named USING (rule_id)
-         ORDER BY latest.rule_id, latest.provider, latest.target LIMIT $5"
+         SELECT latest.rule_id, latest.provider, latest.title, latest.result, latest.checked_at,
+                latest.coverage, named.control_ids, {left_out} AS left_out,
+                -- The pull requests of a repository carry its name; the number tells them apart.
+                latest.target_name || CASE WHEN latest.rule_id = $6 AND position('#' IN latest.target_id) > 0
+                    THEN '#' || split_part(latest.target_id, '#', 2) ELSE '' END AS target,
+                CASE WHEN NOT {counts} THEN
+                         CASE WHEN latest.result <> 'passed' THEN 'target_left'
+                              WHEN {stopped} THEN 'source_stopped'
+                              WHEN NOT connector_result_in_time(latest.result, latest.checked_at, {END}, {PASS_COUNTS_DAYS})
+                                  THEN 'too_old'
+                              ELSE 'target_left' END
+                     WHEN latest.result <> 'passed' THEN NULL
+                     WHEN EXISTS (SELECT 1 FROM custom_rules rule
+                                  WHERE (rule.workspace_id, rule.id) = ($1, latest.rule_id) AND NOT {reported})
+                         THEN 'too_old'
+                     WHEN latest.rule_id = $6 AND {unread} THEN 'pull_requests_unread'
+                END AS lapse
+         FROM latest JOIN named USING (rule_id)
+         -- Dropped once the latest is chosen: the older result it replaced must not come back.
+         WHERE latest.tombstoned_at IS NULL AND latest.result <> 'not_applicable'
+         ORDER BY latest.rule_id, latest.provider, target, latest.target_id LIMIT $5"
     )))
     .bind(&member.workspace_id)
     .bind(controls)
     .bind(window.from)
     .bind(window.until)
     .bind((TEST_ROWS_MAX + 1) as i64)
+    .bind(PULL_REQUESTS.id)
     .fetch_all(connection)
     .await
     .map_err(database_unavailable)
