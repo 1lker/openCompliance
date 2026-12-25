@@ -2995,7 +2995,7 @@
       "failed": "Impossible d’enregistrer la règle de conservation. Réessayez.",
       "title": "Configurer {{name}}",
       "save": "Enregistrer la règle de conservation",
-      "hint": "Met à jour les dates de suppression prévues des fiches actuelles et futures de cette catégorie. Les fiches gelées sont ignorées jusqu’à la levée du gel.",
+      "hint": "S’applique aussi aux enregistrements existants. Ceux sous conservation attendent leur libération.",
       "schedule": "Calendrier de conservation",
       "keep": "Conserver indéfiniment",
       "delete": "Supprimer après un nombre de jours défini",
@@ -3029,9 +3029,9 @@
       "filterDeletions": "Filtrer le journal des suppressions",
       "allConfigured": "toutes les catégories de preuves configurées",
       "question": "Appliquer les règles de conservation maintenant ?",
-      "consequence_one": "Supprime {{eligible}} fiche éligible dans {{scope}} ({{skipped}}). Les fichiers stockés et les données à caractère personnel sont retirés. Un reçu de suppression vérifiable est conservé.",
-      "consequence_other": "Supprime {{eligible}} fiches éligibles dans {{scope}} ({{skipped}}). Les fichiers stockés et les données à caractère personnel sont retirés. Un reçu de suppression vérifiable est conservé.",
-      "consequence_many": "Supprime {{eligible}} fiches éligibles dans {{scope}} ({{skipped}}). Les fichiers stockés et les données à caractère personnel sont retirés. Un reçu de suppression vérifiable est conservé.",
+      "consequence_one": "Supprime {{eligible}} fiche éligible dans {{scope}} ({{skipped}}). Les fichiers et données personnelles sont supprimés ; un reçu reste.",
+      "consequence_other": "Supprime {{eligible}} fiches éligibles dans {{scope}} ({{skipped}}). Les fichiers et données personnelles sont supprimés ; un reçu reste.",
+      "consequence_many": "Supprime {{eligible}} fiches éligibles dans {{scope}} ({{skipped}}). Les fichiers et données personnelles sont supprimés ; un reçu reste.",
       "skipped_one": "{{value}} fiche gelée ignorée",
       "skipped_other": "{{value}} fiches gelées ignorées",
       "skipped_many": "{{value}} fiches gelées ignorées",
@@ -3100,14 +3100,12 @@
       "retry": "Réessayez de charger les gels juridiques.",
       "loading": "Chargement des gels juridiques",
       "emptyPage": "Aucun gel juridique sur cette page",
-      "return": "Retournez à la première page pour voir les gels juridiques enregistrés.",
       "noReleased": "Aucun gel juridique levé",
       "empty": "Aucun gel juridique",
-      "releasedHint": "Les gels juridiques levés et leurs motifs enregistrés apparaissent ici.",
-      "emptyHint": "Les gels juridiques actifs protègent les fiches concernées contre les suppressions planifiées et les demandes d’effacement.",
+      "emptyHint": "Une conservation légale empêche la suppression des enregistrements.",
       "releaseQuestion": "Lever le gel juridique « {{title}} » ?",
       "releaseTitle": "Lever le gel juridique",
-      "consequence": "Après la levée du gel, les fiches concernées suivront le calendrier de conservation et les règles d’effacement dès qu’aucun autre gel ne s’appliquera. La date et l’heure de levée, son auteur et son motif restent consignés.",
+      "consequence": "Ses enregistrements pourront être supprimés comme prévu, sauf autre conservation.",
       "reason": "Motif de levée",
       "reasonPlaceholder": "Expliquez pourquoi ce gel juridique n’est plus nécessaire"
     },
@@ -3127,7 +3125,7 @@
       "chooseOther": "Choisir une autre fiche",
       "title": "Titre",
       "titleHint": "Nom du dossier ou référence du gel.",
-      "reasonHint": "Consigné dans le journal d’activité et affiché partout où ce gel bloque une suppression."
+      "reasonHint": "Affiché partout où cette conservation bloque la suppression."
     },
     "people": {
       "deactivated": "Désactivé",
@@ -3136,14 +3134,14 @@
       "member": "Membre de l’espace de travail",
       "other": "Autre fiche personnelle",
       "loading": "Chargement des membres de l’espace de travail",
-      "otherHint": "Choisissez Autre fiche personnelle pour un contact fournisseur, un membre désactivé ou un compte externe.",
+      "otherHint": "Pour toute autre personne, choisissez Autre fiche personnelle.",
       "loadFailed": "Impossible de charger les membres de l’espace de travail",
       "retryHint": "Réessayez de charger les membres ou passez à Autre fiche personnelle.",
       "retry": "Réessayer",
       "source": "Source de l’identité"
     },
     "deletions": {
-      "missingHint": "Le reçu peut se trouver sur une autre page ou hors de la catégorie de preuves sélectionnée.",
+      "missingHint": "Il est peut-être sur une autre page ou exclu par le filtre.",
       "missing": "Ce reçu de suppression ne figure pas sur cette page",
       "subtitle": "{{trigger}} · Suppression le <date/>",
       "details": "Détails",
@@ -3166,9 +3164,8 @@
       "retry": "Réessayez de charger le journal des suppressions.",
       "loading": "Chargement du journal des suppressions",
       "emptyPage": "Aucune suppression sur cette page",
-      "return": "Retournez à la première page pour voir les suppressions enregistrées.",
       "empty": "Aucune suppression enregistrée",
-      "emptyHint": "Les reçus de suppression vérifiables apparaissent ici après le retrait de fichiers et de données à caractère personnel par application planifiée ou manuelle des règles de conservation ou sur demande d’effacement."
+      "emptyHint": "Chaque suppression laisse un reçu ici."
     },
     "source": {
       "googleAdmin": "Administrateur Google Workspace",

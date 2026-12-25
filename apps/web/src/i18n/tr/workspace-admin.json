@@ -2917,7 +2917,7 @@
       "failed": "Saklama kuralı kaydedilemedi. Tekrar deneyin.",
       "title": "Saklama ayarları: {{name}}",
       "save": "Saklama kuralını kaydet",
-      "hint": "Bu sınıfta bulunan ve ileride eklenecek kayıtların planlanan silme tarihlerini günceller. Saklama altındaki kayıtlar, saklama kaldırılana kadar atlanır.",
+      "hint": "Mevcut kayıtları da değiştirir. Saklamaya alınanlar serbest bırakılana kadar bekler.",
       "schedule": "Saklama planı",
       "keep": "Süresiz sakla",
       "delete": "Belirtilen gün sayısından sonra sil",
@@ -2949,8 +2949,8 @@
       "filterDeletions": "Silme günlüğünü filtrele",
       "allConfigured": "yapılandırılmış tüm kanıt sınıfları",
       "question": "Saklama kuralları şimdi uygulansın mı?",
-      "consequence_one": "Kapsam: {{scope}}. Silinmeye uygun {{eligible}} kayıt silinir ({{skipped}}). Saklanan dosyalar ve kişisel bilgiler kaldırılır, doğrulanabilir bir silme makbuzu tutulur.",
-      "consequence_other": "Kapsam: {{scope}}. Silinmeye uygun {{eligible}} kayıt silinir ({{skipped}}). Saklanan dosyalar ve kişisel bilgiler kaldırılır, doğrulanabilir bir silme makbuzu tutulur.",
+      "consequence_one": "Kapsam: {{scope}}. Silinmeye uygun {{eligible}} kayıt silinir ({{skipped}}). Dosyalar ve kişisel bilgiler silinir; silme kaydı kalır.",
+      "consequence_other": "Kapsam: {{scope}}. Silinmeye uygun {{eligible}} kayıt silinir ({{skipped}}). Dosyalar ve kişisel bilgiler silinir; silme kaydı kalır.",
       "skipped_one": "saklama altındaki {{value}} kayıt atlanır",
       "skipped_other": "saklama altındaki {{value}} kayıt atlanır",
       "note": "Bu manuel saklama işlemi için etkinlik kaydına eklenecek isteğe bağlı not",
@@ -3016,14 +3016,12 @@
       "retry": "Yasal saklamaları tekrar yüklemeyi deneyin.",
       "loading": "Yasal saklamalar yükleniyor",
       "emptyPage": "Bu sayfada yasal saklama yok",
-      "return": "Kaydedilen yasal saklamaları görmek için ilk sayfaya dönün.",
       "noReleased": "Kaldırılmış yasal saklama yok",
       "empty": "Yasal saklama yok",
-      "releasedHint": "Kaldırılan yasal saklamalar ve kayıtlı kaldırma gerekçeleri burada görünür.",
-      "emptyHint": "Etkin yasal saklamalar, kapsama giren kayıtların zamanlanmış silme işlemleri veya silme talepleri nedeniyle silinmesini önler.",
+      "emptyHint": "Yasal saklama, kayıtların silinmesini engeller.",
       "releaseQuestion": "“{{title}}” adlı yasal saklama kaldırılsın mı?",
       "releaseTitle": "Yasal saklamayı kaldır",
-      "consequence": "Bu saklama kaldırıldığında, başka bir saklama kararı yoksa ilgili kayıtlara saklama planı ve silme kuralları uygulanır. Kaldırma zamanı, işlemi yapan kişi ve gerekçe kayıtlı kalır.",
+      "consequence": "Başka bir saklama yoksa kayıtlar yeniden takvime göre silinebilir.",
       "reason": "Kaldırma gerekçesi",
       "reasonPlaceholder": "Bu yasal saklamaya artık neden gerek olmadığını açıklayın"
     },
@@ -3043,7 +3041,7 @@
       "chooseOther": "Başka bir kayıt seç",
       "title": "Başlık",
       "titleHint": "Dosya adı veya saklama referansı.",
-      "reasonHint": "Etkinlik kaydına eklenir ve bu saklamanın silmeyi engellediği her yerde gösterilir."
+      "reasonHint": "Bu saklamanın silmeyi engellediği her yerde görünür."
     },
     "people": {
       "deactivated": "Devre dışı",
@@ -3052,14 +3050,14 @@
       "member": "Çalışma alanı üyesi",
       "other": "Diğer kişi kaydı",
       "loading": "Çalışma alanı üyeleri yükleniyor",
-      "otherHint": "Tedarikçi irtibat kişisi, devre dışı bırakılmış üye veya harici hesap için Diğer kişi kaydı seçeneğini belirleyin.",
+      "otherHint": "Diğer herkes için Diğer kişi kaydı seçin.",
       "loadFailed": "Çalışma alanı üyeleri yüklenemedi",
       "retryHint": "Üyeleri tekrar yüklemeyi deneyin veya Diğer kişi kaydı seçeneğine geçin.",
       "retry": "Tekrar dene",
       "source": "Kimlik kaynağı"
     },
     "deletions": {
-      "missingHint": "Makbuz başka bir sayfada olabilir veya geçerli kanıt sınıfı filtresinin dışında kalabilir.",
+      "missingHint": "Başka bir sayfada veya filtrenin dışında olabilir.",
       "missing": "Bu silme makbuzu bu sayfada değil",
       "subtitle": "{{trigger}} · Silinme tarihi: <date/>",
       "details": "Ayrıntılar",
@@ -3081,9 +3079,8 @@
       "retry": "Silme günlüğünü tekrar yüklemeyi deneyin.",
       "loading": "Silme günlüğü yükleniyor",
       "emptyPage": "Bu sayfada silme işlemi yok",
-      "return": "Kaydedilen silme işlemlerini görmek için ilk sayfaya dönün.",
       "empty": "Henüz silme işlemi kaydedilmedi",
-      "emptyHint": "Saklanan dosyalar ve kişisel bilgiler zamanlanmış veya manuel saklama işlemleri ya da silme talepleri sonucunda kaldırıldığında, doğrulanabilir silme makbuzları burada görünür."
+      "emptyHint": "Her silme işlemi burada bir kayıt bırakır."
     },
     "source": {
       "googleAdmin": "Google Workspace yöneticisi",

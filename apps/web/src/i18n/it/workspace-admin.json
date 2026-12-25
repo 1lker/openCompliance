@@ -2995,7 +2995,7 @@
       "failed": "Impossibile salvare la regola di conservazione. Riprovare.",
       "title": "Configura {{name}}",
       "save": "Salva regola di conservazione",
-      "hint": "Aggiorna le date di cancellazione pianificate per i record esistenti e futuri della classe. I record bloccati vengono ignorati fino alla revoca del blocco.",
+      "hint": "Modifica anche i record esistenti. Quelli bloccati attendono lo sblocco.",
       "schedule": "Piano di conservazione",
       "keep": "Conserva a tempo indeterminato",
       "delete": "Cancella dopo un numero di giorni prestabilito",
@@ -3029,9 +3029,9 @@
       "filterDeletions": "Filtra registro delle cancellazioni",
       "allConfigured": "tutte le classi di evidenze configurate",
       "question": "Applicare ora le regole di conservazione?",
-      "consequence_one": "Cancella {{eligible}} record idoneo in {{scope}} ({{skipped}}). Rimuove i file archiviati e i dati personali conservando una ricevuta di cancellazione verificabile.",
-      "consequence_many": "Cancella {{eligible}} record idonei in {{scope}} ({{skipped}}). Rimuove i file archiviati e i dati personali conservando una ricevuta di cancellazione verificabile.",
-      "consequence_other": "Cancella {{eligible}} record idonei in {{scope}} ({{skipped}}). Rimuove i file archiviati e i dati personali conservando una ricevuta di cancellazione verificabile.",
+      "consequence_one": "Cancella {{eligible}} record idoneo in {{scope}} ({{skipped}}). File e dati personali vengono rimossi; resta una ricevuta.",
+      "consequence_many": "Cancella {{eligible}} record idonei in {{scope}} ({{skipped}}). File e dati personali vengono rimossi; resta una ricevuta.",
+      "consequence_other": "Cancella {{eligible}} record idonei in {{scope}} ({{skipped}}). File e dati personali vengono rimossi; resta una ricevuta.",
       "skipped_one": "{{value}} record bloccato ignorato",
       "skipped_many": "{{value}} record bloccati ignorati",
       "skipped_other": "{{value}} record bloccati ignorati",
@@ -3100,14 +3100,12 @@
       "retry": "Riprovare a caricare i blocchi per motivi legali.",
       "loading": "Caricamento dei blocchi per motivi legali",
       "emptyPage": "Nessun blocco per motivi legali in questa pagina",
-      "return": "Tornare alla prima pagina per vedere i blocchi per motivi legali registrati.",
       "noReleased": "Nessun blocco per motivi legali revocato",
       "empty": "Nessun blocco per motivi legali",
-      "releasedHint": "Qui appaiono i blocchi per motivi legali revocati e le relative motivazioni registrate.",
-      "emptyHint": "I blocchi per motivi legali attivi proteggono i record interessati dalle cancellazioni pianificate e dalle richieste di cancellazione.",
+      "emptyHint": "Un blocco legale impedisce l’eliminazione dei record.",
       "releaseQuestion": "Revocare il blocco per motivi legali «{{title}}»?",
       "releaseTitle": "Revoca blocco per motivi legali",
-      "consequence": "Dopo la revoca, se non si applicano altri blocchi, i record interessati seguiranno il piano di conservazione e le regole di cancellazione. Data e ora, autore e motivo della revoca resteranno registrati.",
+      "consequence": "I suoi record potranno essere eliminati come previsto, salvo altri blocchi.",
       "reason": "Motivo della revoca",
       "reasonPlaceholder": "Spiegare perché il blocco per motivi legali non è più necessario"
     },
@@ -3127,7 +3125,7 @@
       "chooseOther": "Scegli un altro record",
       "title": "Titolo",
       "titleHint": "Nome della pratica o riferimento del blocco.",
-      "reasonHint": "Registrato nel registro attività e mostrato ovunque il blocco impedisca la cancellazione."
+      "reasonHint": "Mostrato ovunque il blocco impedisca l’eliminazione."
     },
     "people": {
       "deactivated": "Disattivato",
@@ -3136,14 +3134,14 @@
       "member": "Membro dell’area di lavoro",
       "other": "Altro record personale",
       "loading": "Caricamento dei membri dell’area di lavoro",
-      "otherHint": "Scegliere «Altro record personale» per un contatto di un fornitore, un membro disattivato o un account esterno.",
+      "otherHint": "Per chiunque altro, scegliere «Altro record personale».",
       "loadFailed": "Impossibile caricare i membri dell’area di lavoro",
       "retryHint": "Riprovare a caricare i membri o passare ad «Altro record personale».",
       "retry": "Riprova",
       "source": "Origine dell’identità"
     },
     "deletions": {
-      "missingHint": "La ricevuta potrebbe trovarsi in un’altra pagina o essere esclusa dal filtro per classe di evidenze.",
+      "missingHint": "Potrebbe essere in un’altra pagina o escluso dal filtro.",
       "missing": "Ricevuta di cancellazione assente da questa pagina",
       "subtitle": "{{trigger}} · Cancellato il <date/>",
       "details": "Dettagli",
@@ -3166,9 +3164,8 @@
       "retry": "Riprovare a caricare il registro delle cancellazioni.",
       "loading": "Caricamento del registro delle cancellazioni",
       "emptyPage": "Nessuna cancellazione in questa pagina",
-      "return": "Tornare alla prima pagina per vedere le cancellazioni registrate.",
       "empty": "Nessuna cancellazione registrata",
-      "emptyHint": "Le ricevute di cancellazione verificabili appaiono qui dopo la rimozione di file archiviati e dati personali per conservazione pianificata, esecuzioni manuali o richieste di cancellazione."
+      "emptyHint": "Ogni eliminazione lascia qui una ricevuta."
     },
     "source": {
       "googleAdmin": "Amministratore Google Workspace",

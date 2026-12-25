@@ -2995,7 +2995,7 @@
       "failed": "No se pudo guardar la regla de conservación. Inténtelo de nuevo.",
       "title": "Configurar {{name}}",
       "save": "Guardar regla de conservación",
-      "hint": "Actualiza las fechas de eliminación programadas de los registros actuales y futuros de esta clase. Los registros retenidos se omiten hasta que se levante la retención.",
+      "hint": "También cambia los registros existentes. Los retenidos esperan a su liberación.",
       "schedule": "Calendario de conservación",
       "keep": "Conservar indefinidamente",
       "delete": "Eliminar tras un número de días determinado",
@@ -3029,9 +3029,9 @@
       "filterDeletions": "Filtrar registro de eliminaciones",
       "allConfigured": "todas las clases de evidencia configuradas",
       "question": "¿Aplicar la conservación ahora?",
-      "consequence_one": "Elimina {{eligible}} registro apto de {{scope}} ({{skipped}}). Borra los archivos almacenados y los datos personales y conserva un comprobante de eliminación verificable.",
-      "consequence_many": "Elimina {{eligible}} registros aptos de {{scope}} ({{skipped}}). Borra los archivos almacenados y los datos personales y conserva un comprobante de eliminación verificable.",
-      "consequence_other": "Elimina {{eligible}} registros aptos de {{scope}} ({{skipped}}). Borra los archivos almacenados y los datos personales y conserva un comprobante de eliminación verificable.",
+      "consequence_one": "Elimina {{eligible}} registro apto de {{scope}} ({{skipped}}). Se eliminan archivos y datos personales; queda un comprobante.",
+      "consequence_many": "Elimina {{eligible}} registros aptos de {{scope}} ({{skipped}}). Se eliminan archivos y datos personales; queda un comprobante.",
+      "consequence_other": "Elimina {{eligible}} registros aptos de {{scope}} ({{skipped}}). Se eliminan archivos y datos personales; queda un comprobante.",
       "skipped_one": "{{value}} registro retenido omitido",
       "skipped_many": "{{value}} registros retenidos omitidos",
       "skipped_other": "{{value}} registros retenidos omitidos",
@@ -3100,14 +3100,12 @@
       "retry": "Vuelva a cargar las retenciones legales.",
       "loading": "Cargando retenciones legales",
       "emptyPage": "Sin retenciones legales en esta página",
-      "return": "Vuelva a la primera página para ver las retenciones legales registradas.",
       "noReleased": "Sin retenciones legales levantadas",
       "empty": "Sin retenciones legales",
-      "releasedHint": "Aquí aparecen las retenciones legales levantadas y los motivos registrados.",
-      "emptyHint": "Las retenciones legales activas protegen los registros afectados frente a eliminaciones programadas y solicitudes de supresión.",
+      "emptyHint": "Una retención legal impide que se eliminen registros.",
       "releaseQuestion": "¿Levantar la retención legal «{{title}}»?",
       "releaseTitle": "Levantar retención legal",
-      "consequence": "Al levantar esta retención se aplicarán el calendario de conservación y las reglas de supresión de los registros afectados cuando no haya otras retenciones. Se registran la fecha y hora, el autor y el motivo del levantamiento.",
+      "consequence": "Sus registros podrán eliminarse según lo previsto, salvo que aplique otra retención.",
       "reason": "Motivo del levantamiento",
       "reasonPlaceholder": "Explique por qué ya no se requiere esta retención legal"
     },
@@ -3127,7 +3125,7 @@
       "chooseOther": "Elegir otro registro",
       "title": "Título",
       "titleHint": "Nombre del asunto o referencia de la retención.",
-      "reasonHint": "Se guarda en el registro de actividad y aparece donde esta retención impida la eliminación."
+      "reasonHint": "Se muestra donde esta retención bloquea la eliminación."
     },
     "people": {
       "deactivated": "Desactivado",
@@ -3136,14 +3134,14 @@
       "member": "Miembro del espacio de trabajo",
       "other": "Otro registro de persona",
       "loading": "Cargando miembros del espacio de trabajo",
-      "otherHint": "Seleccione Otro registro de persona para contactos de proveedores, miembros desactivados o cuentas externas.",
+      "otherHint": "Para los demás, elija Otro registro de persona.",
       "loadFailed": "No se pudieron cargar los miembros del espacio de trabajo",
       "retryHint": "Vuelva a cargar los miembros o seleccione Otro registro de persona.",
       "retry": "Volver a intentar",
       "source": "Fuente de identidad"
     },
     "deletions": {
-      "missingHint": "El comprobante puede estar en otra página o fuera del filtro actual de clase de evidencia.",
+      "missingHint": "Puede estar en otra página o fuera del filtro.",
       "missing": "El comprobante de eliminación no está en esta página",
       "subtitle": "{{trigger}} · Eliminado el <date/>",
       "details": "Detalles",
@@ -3166,9 +3164,8 @@
       "retry": "Vuelva a cargar el registro de eliminaciones.",
       "loading": "Cargando registro de eliminaciones",
       "emptyPage": "Sin eliminaciones en esta página",
-      "return": "Vuelva a la primera página para ver las eliminaciones registradas.",
       "empty": "Aún no hay eliminaciones registradas",
-      "emptyHint": "Aquí aparecen los comprobantes de eliminación verificables cuando la conservación programada, las ejecuciones manuales o las solicitudes de supresión eliminan archivos almacenados y datos personales."
+      "emptyHint": "Cada eliminación deja aquí un comprobante."
     },
     "source": {
       "googleAdmin": "Administrador de Google Workspace",

@@ -2917,7 +2917,7 @@
       "failed": "Aufbewahrungsregel konnte nicht gespeichert werden. Versuchen Sie es erneut.",
       "title": "{{name}} konfigurieren",
       "save": "Aufbewahrungsregel speichern",
-      "hint": "Aktualisiert geplante Löschtermine für bestehende und künftige Datensätze dieser Klasse. Gesperrte Datensätze werden bis zur Freigabe übersprungen.",
+      "hint": "Gilt auch für vorhandene Einträge. Gesperrte warten bis zur Freigabe.",
       "schedule": "Aufbewahrungsplan",
       "keep": "Unbefristet aufbewahren",
       "delete": "Nach festgelegter Anzahl von Tagen löschen",
@@ -2949,8 +2949,8 @@
       "filterDeletions": "Löschprotokoll filtern",
       "allConfigured": "alle konfigurierten Nachweisklassen",
       "question": "Aufbewahrungsregeln jetzt anwenden?",
-      "consequence_one": "Löscht {{eligible}} löschbaren Datensatz aus {{scope}} ({{skipped}}). Gespeicherte Dateien und personenbezogene Angaben werden entfernt. Ein überprüfbarer Löschbeleg bleibt erhalten.",
-      "consequence_other": "Löscht {{eligible}} löschbare Datensätze aus {{scope}} ({{skipped}}). Gespeicherte Dateien und personenbezogene Angaben werden entfernt. Ein überprüfbarer Löschbeleg bleibt erhalten.",
+      "consequence_one": "Löscht {{eligible}} löschbaren Datensatz aus {{scope}} ({{skipped}}). Dateien und persönliche Angaben werden entfernt; ein Beleg bleibt.",
+      "consequence_other": "Löscht {{eligible}} löschbare Datensätze aus {{scope}} ({{skipped}}). Dateien und persönliche Angaben werden entfernt; ein Beleg bleibt.",
       "skipped_one": "{{value}} gesperrter Datensatz übersprungen",
       "skipped_other": "{{value}} gesperrte Datensätze übersprungen",
       "note": "Optionale Notiz im Aktivitätsprotokoll für diesen manuellen Aufbewahrungslauf",
@@ -3016,14 +3016,12 @@
       "retry": "Versuchen Sie erneut, die Aufbewahrungssperren zu laden.",
       "loading": "Aufbewahrungssperren werden geladen",
       "emptyPage": "Keine Aufbewahrungssperren auf dieser Seite",
-      "return": "Kehren Sie zur ersten Seite zurück, um erfasste Aufbewahrungssperren zu sehen.",
       "noReleased": "Keine aufgehobenen Aufbewahrungssperren",
       "empty": "Keine Aufbewahrungssperren",
-      "releasedHint": "Hier erscheinen aufgehobene Aufbewahrungssperren und die erfassten Gründe.",
-      "emptyHint": "Aktive Aufbewahrungssperren schützen betroffene Datensätze vor geplanten Löschungen und Löschersuchen.",
+      "emptyHint": "Eine rechtliche Sperre verhindert das Löschen von Einträgen.",
       "releaseQuestion": "Aufbewahrungssperre „{{title}}“ aufheben?",
       "releaseTitle": "Aufbewahrungssperre aufheben",
-      "consequence": "Nach der Aufhebung gelten für die betroffenen Datensätze wieder die Aufbewahrungs- und Löschregeln, sofern keine andere Sperre greift. Zeitpunkt, handelnde Person und Grund der Aufhebung bleiben dokumentiert.",
+      "consequence": "Die Einträge können wieder planmäßig gelöscht werden, sofern keine andere Sperre gilt.",
       "reason": "Grund für die Aufhebung",
       "reasonPlaceholder": "Begründen Sie, warum diese Aufbewahrungssperre nicht mehr erforderlich ist"
     },
@@ -3043,7 +3041,7 @@
       "chooseOther": "Anderen Datensatz auswählen",
       "title": "Titel",
       "titleHint": "Vorgangsname oder Sperrreferenz.",
-      "reasonHint": "Wird im Aktivitätsprotokoll erfasst und überall angezeigt, wo diese Sperre eine Löschung verhindert."
+      "reasonHint": "Wird überall angezeigt, wo die Sperre das Löschen verhindert."
     },
     "people": {
       "deactivated": "Deaktiviert",
@@ -3052,14 +3050,14 @@
       "member": "Mitglied des Arbeitsbereichs",
       "other": "Anderer Personendatensatz",
       "loading": "Mitglieder des Arbeitsbereichs werden geladen",
-      "otherHint": "Wählen Sie für Anbieterkontakte, deaktivierte Mitglieder oder externe Konten „Anderer Personendatensatz“ aus.",
+      "otherHint": "Für alle anderen „Anderer Personendatensatz“ wählen.",
       "loadFailed": "Mitglieder des Arbeitsbereichs konnten nicht geladen werden",
       "retryHint": "Laden Sie die Mitglieder erneut oder wechseln Sie zu „Anderer Personendatensatz“.",
       "retry": "Erneut versuchen",
       "source": "Identitätsquelle"
     },
     "deletions": {
-      "missingHint": "Der Beleg befindet sich möglicherweise auf einer anderen Seite oder außerhalb des aktuellen Nachweisklassenfilters.",
+      "missingHint": "Er kann auf einer anderen Seite oder außerhalb des Filters liegen.",
       "missing": "Dieser Löschbeleg ist nicht auf dieser Seite",
       "subtitle": "{{trigger}} · Gelöscht am <date/>",
       "details": "Details",
@@ -3081,9 +3079,8 @@
       "retry": "Versuchen Sie erneut, das Löschprotokoll zu laden.",
       "loading": "Löschprotokoll wird geladen",
       "emptyPage": "Keine Löschungen auf dieser Seite",
-      "return": "Kehren Sie zur ersten Seite zurück, um erfasste Löschungen zu sehen.",
       "empty": "Noch keine Löschungen erfasst",
-      "emptyHint": "Überprüfbare Löschbelege erscheinen hier, nachdem geplante oder manuelle Aufbewahrungsläufe oder Löschersuchen gespeicherte Dateien und personenbezogene Angaben entfernt haben."
+      "emptyHint": "Jede Löschung hinterlässt hier einen Beleg."
     },
     "source": {
       "googleAdmin": "Google Workspace-Administrator",

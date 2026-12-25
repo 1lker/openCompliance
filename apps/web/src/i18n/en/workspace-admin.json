@@ -2917,7 +2917,7 @@
       "failed": "Retention rule could not be saved. Try again.",
       "title": "Configure {{name}}",
       "save": "Save retention rule",
-      "hint": "Updates scheduled deletion dates for existing and future records in this class. Held records are skipped until released.",
+      "hint": "Also changes existing records. Held records wait until released.",
       "schedule": "Retention schedule",
       "keep": "Keep indefinitely",
       "delete": "Delete after a set number of days",
@@ -2949,8 +2949,8 @@
       "filterDeletions": "Filter deletion log",
       "allConfigured": "all configured evidence classes",
       "question": "Run retention now?",
-      "consequence_one": "Deletes {{eligible}} eligible record across {{scope}} ({{skipped}}). Removes stored files and personal details while keeping a verifiable deletion receipt.",
-      "consequence_other": "Deletes {{eligible}} eligible records across {{scope}} ({{skipped}}). Removes stored files and personal details while keeping a verifiable deletion receipt.",
+      "consequence_one": "Deletes {{eligible}} eligible record across {{scope}} ({{skipped}}). Files and personal details are removed; a receipt stays.",
+      "consequence_other": "Deletes {{eligible}} eligible records across {{scope}} ({{skipped}}). Files and personal details are removed; a receipt stays.",
       "skipped_one": "{{value}} held record skipped",
       "skipped_other": "{{value}} held records skipped",
       "note": "Optional note recorded in the activity log for this manual retention run",
@@ -3016,14 +3016,12 @@
       "retry": "Try loading legal holds again.",
       "loading": "Loading legal holds",
       "emptyPage": "No legal holds on this page",
-      "return": "Return to the first page to see recorded legal holds.",
       "noReleased": "No released legal holds",
       "empty": "No legal holds",
-      "releasedHint": "Released legal holds and their recorded reasons appear here.",
-      "emptyHint": "Active legal holds preserve covered records across scheduled deletions and erasure requests.",
+      "emptyHint": "A legal hold keeps records from being deleted.",
       "releaseQuestion": "Release legal hold \"{{title}}\"?",
       "releaseTitle": "Release legal hold",
-      "consequence": "Releasing this hold allows covered records to follow their retention schedule and erasure rules once no other hold applies. The release timestamp, actor, and reason stay recorded.",
+      "consequence": "Its records can be deleted on schedule again, unless another hold applies.",
       "reason": "Release reason",
       "reasonPlaceholder": "Explain why this legal hold is no longer required"
     },
@@ -3043,7 +3041,7 @@
       "chooseOther": "Choose another record",
       "title": "Title",
       "titleHint": "Matter name or hold reference.",
-      "reasonHint": "Recorded in the activity log and shown wherever this hold blocks deletion."
+      "reasonHint": "Shown wherever this hold blocks deletion."
     },
     "people": {
       "deactivated": "Deactivated",
@@ -3052,14 +3050,14 @@
       "member": "Workspace member",
       "other": "Other people record",
       "loading": "Loading workspace members",
-      "otherHint": "Choose Other people record for a vendor contact, deactivated member or external account.",
+      "otherHint": "For anyone else, choose Other people record.",
       "loadFailed": "Workspace members could not be loaded",
       "retryHint": "Try loading members again, or switch to Other people record.",
       "retry": "Retry",
       "source": "Identity source"
     },
     "deletions": {
-      "missingHint": "The receipt may be on another page or outside the current evidence class filter.",
+      "missingHint": "It may be on another page or outside the filter.",
       "missing": "This deletion receipt is not on this page",
       "subtitle": "{{trigger}} · Deleted <date/>",
       "details": "Details",
@@ -3081,9 +3079,8 @@
       "retry": "Try loading the deletion log again.",
       "loading": "Loading deletion log",
       "emptyPage": "No deletions on this page",
-      "return": "Return to the first page to see recorded deletions.",
       "empty": "No deletions recorded yet",
-      "emptyHint": "Verifiable deletion receipts appear here after scheduled retention, manual runs, or erasure requests remove stored files and personal details."
+      "emptyHint": "Each deletion leaves a receipt here."
     },
     "source": {
       "googleAdmin": "Google Workspace admin",

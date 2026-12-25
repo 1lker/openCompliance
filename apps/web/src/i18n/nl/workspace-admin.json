@@ -2917,7 +2917,7 @@
       "failed": "Kan de bewaarregel niet opslaan. Probeer het opnieuw.",
       "title": "{{name}} instellen",
       "save": "Bewaarregel opslaan",
-      "hint": "Werkt geplande verwijderdatums voor bestaande en toekomstige records in deze klasse bij. Records met een bewaarplicht worden overgeslagen totdat de plicht is opgeheven.",
+      "hint": "Geldt ook voor bestaande records. Vastgehouden records wachten op vrijgave.",
       "schedule": "Bewaarschema",
       "keep": "Onbeperkt bewaren",
       "delete": "Na een vast aantal dagen wissen",
@@ -2949,8 +2949,8 @@
       "filterDeletions": "Verwijderingslogboek filteren",
       "allConfigured": "alle ingestelde bewijsklassen",
       "question": "Bewaarbeleid nu uitvoeren?",
-      "consequence_one": "Wist {{eligible}} record uit {{scope}} ({{skipped}}). Opgeslagen bestanden en persoonsgegevens worden gewist. Een controleerbaar verwijderingsbewijs blijft bewaard.",
-      "consequence_other": "Wist {{eligible}} records uit {{scope}} ({{skipped}}). Opgeslagen bestanden en persoonsgegevens worden gewist. Een controleerbaar verwijderingsbewijs blijft bewaard.",
+      "consequence_one": "Wist {{eligible}} record uit {{scope}} ({{skipped}}). Bestanden en persoonsgegevens verdwijnen; een bewijs blijft.",
+      "consequence_other": "Wist {{eligible}} records uit {{scope}} ({{skipped}}). Bestanden en persoonsgegevens verdwijnen; een bewijs blijft.",
       "skipped_one": "{{value}} record met bewaarplicht overgeslagen",
       "skipped_other": "{{value}} records met bewaarplicht overgeslagen",
       "note": "Optionele notitie in het activiteitenlogboek voor deze handmatige uitvoering van het bewaarbeleid",
@@ -3016,14 +3016,12 @@
       "retry": "Probeer de juridische bewaarplichten opnieuw te laden.",
       "loading": "Juridische bewaarplichten laden",
       "emptyPage": "Geen juridische bewaarplichten op deze pagina",
-      "return": "Ga terug naar de eerste pagina voor vastgelegde juridische bewaarplichten.",
       "noReleased": "Geen opgeheven juridische bewaarplichten",
       "empty": "Geen juridische bewaarplichten",
-      "releasedHint": "Hier verschijnen opgeheven juridische bewaarplichten met de vastgelegde redenen.",
-      "emptyHint": "Actieve juridische bewaarplichten beschermen de betrokken records tegen geplande verwijderingen en verzoeken om gegevenswissing.",
+      "emptyHint": "Een juridische bewaarplicht voorkomt dat records worden verwijderd.",
       "releaseQuestion": "Juridische bewaarplicht ‘{{title}}’ opheffen?",
       "releaseTitle": "Juridische bewaarplicht opheffen",
-      "consequence": "Na opheffing gelden voor de betrokken records weer het bewaarschema en de regels voor gegevenswissing zodra er geen andere bewaarplicht meer is. Tijdstip, uitvoerder en reden van opheffing blijven vastgelegd.",
+      "consequence": "De records kunnen weer volgens schema worden verwijderd, tenzij een andere bewaarplicht geldt.",
       "reason": "Reden voor opheffing",
       "reasonPlaceholder": "Leg uit waarom deze juridische bewaarplicht niet meer nodig is"
     },
@@ -3043,7 +3041,7 @@
       "chooseOther": "Ander record kiezen",
       "title": "Titel",
       "titleHint": "Zaaknaam of referentie van de bewaarplicht.",
-      "reasonHint": "Wordt vastgelegd in het activiteitenlogboek en getoond waar deze bewaarplicht verwijdering blokkeert."
+      "reasonHint": "Zichtbaar overal waar dit verwijdering blokkeert."
     },
     "people": {
       "deactivated": "Gedeactiveerd",
@@ -3052,14 +3050,14 @@
       "member": "Lid van de werkruimte",
       "other": "Ander persoonsrecord",
       "loading": "Leden van de werkruimte laden",
-      "otherHint": "Kies Ander persoonsrecord voor een contactpersoon van een leverancier, gedeactiveerd lid of extern account.",
+      "otherHint": "Kies voor anderen Ander persoonsrecord.",
       "loadFailed": "Kan leden van de werkruimte niet laden",
       "retryHint": "Probeer de leden opnieuw te laden of kies Ander persoonsrecord.",
       "retry": "Opnieuw proberen",
       "source": "Identiteitsbron"
     },
     "deletions": {
-      "missingHint": "Het bewijs staat mogelijk op een andere pagina of valt buiten het huidige filter voor bewijsklassen.",
+      "missingHint": "Het kan op een andere pagina of buiten het filter staan.",
       "missing": "Dit verwijderingsbewijs staat niet op deze pagina",
       "subtitle": "{{trigger}} · Gewist op <date/>",
       "details": "Details",
@@ -3081,9 +3079,8 @@
       "retry": "Probeer het verwijderingslogboek opnieuw te laden.",
       "loading": "Verwijderingslogboek laden",
       "emptyPage": "Geen verwijderingen op deze pagina",
-      "return": "Ga terug naar de eerste pagina voor vastgelegde verwijderingen.",
       "empty": "Nog geen verwijderingen vastgelegd",
-      "emptyHint": "Hier verschijnen verifieerbare verwijderingsbewijzen nadat geplande of handmatige uitvoering van het bewaarbeleid of verzoeken om gegevenswissing opgeslagen bestanden en persoonsgegevens hebben verwijderd."
+      "emptyHint": "Elke verwijdering laat hier een bewijs achter."
     },
     "source": {
       "googleAdmin": "Google Workspace-beheerder",
