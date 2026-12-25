@@ -172,6 +172,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Fixed: a linked test result could count twice.** A failed result linked to a control stayed counted beside the
+  newer result of the same test on the same resource, so one resource read as two failed checks. A linked result now
+  counts with the latest one of its test on that resource. A later pass replaces a linked failure only when it proves
+  it fixed. Counts of failed checks can go down after the update, and a control whose linked failure was fixed since
+  no longer reads failed. A failure that was proven fixed does not come back: once the pass is too old to count, the
+  control lacks evidence instead. A run that found the test not applicable no longer hides a later failure either: a
+  linked pass that failed since reads failed until a run passes. Trends reads past days the same way, so earlier days
+  can change after the update too. Closed audit periods, signed statements and results imported from Prowler keep what
+  was linked.
+- **Fixed: a pass no longer closes a failure it did not test again.** In AWS, a task was verified as fixed although the
+  server that had failed was only stopped, although monitoring was still off in a Region where no server runs any more, or
+  although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
+  passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
+  `0700_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
 - Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
   page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.

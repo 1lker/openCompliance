@@ -163,8 +163,8 @@ pub(crate) fn own_tests_not_pinned(workspace: &str, control: &str, revision: &st
          WHERE NOT EXISTS (
              SELECT 1 FROM control_evidence_links pinned
              {counted}
-             WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, counted.check_id)
-                 = ({workspace}, {control}, {revision}, own.check_id)
+             WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision)
+                 = ({workspace}, {control}, {revision})
                AND pinned.removed_at IS NULL AND pinned.result <> 'not_applicable' AND {already_said}
                AND NOT EXISTS (
                    SELECT 1 FROM review_evidence_receipts r_t

@@ -89,7 +89,7 @@
     "effectivenessClosure": "Si chiude quando un riesame indipendente dell’efficacia conferma l’azione correttiva.",
     "decisionClosure": "Si chiude con una decisione e una nota.",
     "passingClosure": "Si chiude quando una successiva esecuzione della verifica ha esito positivo.",
-    "leftOutClosure": "Si chiude per decisione o quando una successiva esecuzione ha esito positivo senza escludere la risorsa.",
+    "leftOutClosure": "Una successiva esecuzione ha avuto esito positivo, ma non ha testato di nuovo ciò che non aveva superato il test, per esempio perché è arrestato o escluso. Si chiude quando un’esecuzione che lo testa ha esito positivo, o per decisione.",
     "disconnectedClosure": "Si chiude per decisione o quando una successiva esecuzione della verifica ha esito positivo.",
     "openCheck": "Apri verifica",
     "observations": "Osservazioni",
