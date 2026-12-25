@@ -394,7 +394,7 @@
     "updatesAutomatic": "Le nuove revisioni si pubblicano automaticamente",
     "updatesManual": "Lascia la pagina quando entra in vigore una nuova revisione",
     "publish": "Pubblica",
-    "edit": "Modifica",
+    "edit": "Modifica la pubblicazione",
     "view": "Visualizza politica",
     "withdraw": "Ritira politica",
     "publishTitle": "Pubblica {{title}}",
@@ -418,7 +418,11 @@
     "hiddenHint": "I visitatori vedranno le politiche pubblicate quando il Trust Center sarà visibile.",
     "policy": "Politica",
     "updatesWaiting": "La revisione {{value}} attende la pubblicazione",
-    "scheduledHint": "La revisione {{value}} è già approvata e diventerà pubblica il {{date}}."
+    "scheduledHint": "La revisione {{value}} è già approvata e diventerà pubblica il {{date}}.",
+    "count_one": "{{value}} politica",
+    "count_many": "{{value}} politiche",
+    "count_other": "{{value}} politiche",
+    "status": "Stato"
   },
   "ready": {
     "publish": "Pubblica il Trust Center",

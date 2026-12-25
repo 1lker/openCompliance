@@ -74,6 +74,9 @@
     "noChecksHint": "記録されたチェック結果がここに表示されます。"
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "未完了"
+    },
     "record": {
       "in_review": "レビュー中",
       "in_force": "発効中",

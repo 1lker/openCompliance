@@ -479,6 +479,10 @@ export default function PolicyRecord({
               value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery]} />,
             }]
             : reviewEvery ? [{ label: t("policies.reviewInterval"), value: reviewEvery }] : []),
+          ...(policy.trustCenter && policy.inForceRevision !== null && !retired ? [{
+            label: t("policies.trustCenter.name"),
+            value: t(`policies.trustCenter.${policy.trustCenter}`, { value: formatInlineCount(policy.inForceRevision) }),
+          }] : []),
           // The Revision tab's section title names the latest revision while it is open, so the fact would say it twice.
           ...(tab === "revision" && !historical ? [] : [
             { label: t("policies.latestRevision"), value: <Text as="span" hasTabularNumbers>{t("policies.numberedRevision", { value: formatInlineCount(currentRevision.revision) })}</Text> },
@@ -682,11 +686,6 @@ export default function PolicyRecord({
                 hasNewerTemplate(policy.template) ? t("policies.versionAvailable", { value: formatInlineCount(policy.template.latestVersion) }) : undefined,
               ]}
             />
-          )}
-          {!historical && !retired && policy.trustCenter && policy.inForceRevision !== null && (
-            <Text type="supporting" color="secondary">
-              {t(`policies.trustCenter.${policy.trustCenter}`, { value: formatInlineCount(policy.inForceRevision) })}
-            </Text>
           )}
           {shown.secondText && <PolicyLanguageSwitch second={shown.secondText} value={language} onChange={setLanguage} />}
           <PeekBlock isFramed>

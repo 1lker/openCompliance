@@ -145,7 +145,7 @@ export function PolicyReviewForm({ policy, revision, busy, error, errorCode, ref
             ? t("policies.signatureRequestsHint")
             : t("policies.theLastApproverSetsTheEffectiveDate")}</Text>
         )}
-        {approving && <TrustCenterEffect policy={policy} />}
+        {approving && deferPublication && <TrustCenterEffect policy={policy} />}
         </ContentStack>
         {decision === "approved" && !deferPublication && (
           <FormSection title={t("schedule")}>
@@ -161,6 +161,7 @@ export function PolicyReviewForm({ policy, revision, busy, error, errorCode, ref
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy}
               status={errors.nextReviewOn ? { type: "error", message: errors.nextReviewOn } : undefined} />
             </FieldPair>
+            <TrustCenterEffect policy={policy} />
           </FormSection>
         )}
       </FormDrawer>

@@ -387,7 +387,7 @@
     "updatesAutomatic": "新しい版は自動で公開",
     "updatesManual": "新しい版が発効するとページから外れる",
     "publish": "公開する",
-    "edit": "編集",
+    "edit": "公開設定を編集",
     "view": "方針を表示",
     "withdraw": "方針の公開を取り下げる",
     "publishTitle": "「{{title}}」を公開する",
@@ -411,7 +411,10 @@
     "hiddenHint": "トラストセンターを表示すると、公開した方針が訪問者に表示されます。",
     "policy": "方針",
     "updatesWaiting": "版 {{value}} は公開待ち",
-    "scheduledHint": "版 {{value}} は承認済みで、{{date}} に公開されます。"
+    "scheduledHint": "版 {{value}} は承認済みで、{{date}} に公開されます。",
+    "count_one": "方針{{value}}件",
+    "count_other": "方針{{value}}件",
+    "status": "ステータス"
   },
   "ready": {
     "publish": "Trust Center を公開",

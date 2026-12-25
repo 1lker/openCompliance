@@ -895,15 +895,16 @@
     "trustCenter": {
       "open": "Güven Merkezi’nde yayımla",
       "change": "Güven Merkezi yayını",
-      "automatic": "Güven Merkezi yürürlükteki revizyonu, yeni revizyonları da yürürlüğe girdikçe gösterir.",
-      "manual": "Güven Merkezi’nde yayımlandı. Yeni bir revizyon yürürlüğe girince, biri onu yayımlayana kadar sayfadan kalkar.",
+      "automatic": "Yayımlandı. Yeni revizyonlar otomatik yayımlanır.",
+      "manual": "Yeni bir revizyon yürürlüğe girene kadar yayında",
       "approveAutomatic": "Bu metin yürürlüğe girince Güven Merkezi’nde herkese açık olur.",
       "approveManual": "Bu revizyon yürürlüğe girince politika, biri yeni revizyonu yayımlayana kadar Güven Merkezi’nde görünmez.",
       "batchAutomatic": "Güven Merkezi’nde de herkese açık olur: {{titles}}.",
       "batchManual": "Biri yeni revizyonu yayımlayana kadar Güven Merkezi’nden kalkar: {{titles}}.",
-      "waiting": "Şu anda Güven Merkezi’nde değil: revizyon {{value}} yayımlanmayı bekliyor.",
+      "waiting": "Şu anda sayfada değil: revizyon {{value}} yayımlanmayı bekliyor",
       "approveWaiting": "Güven Merkezi şu anda bu politikayı göstermiyor. Bu revizyon da biri yayımlayana kadar bekler.",
-      "batchWaiting": "Biri yürürlükteki revizyonu yayımlayana kadar Güven Merkezi’nde görünmez: {{titles}}."
+      "batchWaiting": "Biri yürürlükteki revizyonu yayımlayana kadar Güven Merkezi’nde görünmez: {{titles}}.",
+      "name": "Güven Merkezi"
     }
   },
   "ack": {

@@ -387,7 +387,7 @@
     "updatesAutomatic": "Nieuwe versies worden automatisch gepubliceerd",
     "updatesManual": "Verdwijnt van de pagina zodra een nieuwe versie ingaat",
     "publish": "Publiceren",
-    "edit": "Bewerken",
+    "edit": "Publicatie bewerken",
     "view": "Beleidsdocument bekijken",
     "withdraw": "Beleidsdocument terugtrekken",
     "publishTitle": "{{title}} publiceren",
@@ -411,7 +411,10 @@
     "hiddenHint": "Bezoekers zien gepubliceerde beleidsdocumenten zodra het Trust Center zichtbaar is.",
     "policy": "Beleidsdocument",
     "updatesWaiting": "Versie {{value}} wacht op publicatie",
-    "scheduledHint": "Versie {{value}} is al goedgekeurd en wordt openbaar op {{date}}."
+    "scheduledHint": "Versie {{value}} is al goedgekeurd en wordt openbaar op {{date}}.",
+    "count_one": "{{value}} beleidsdocument",
+    "count_other": "{{value}} beleidsdocumenten",
+    "status": "Status"
   },
   "ready": {
     "publish": "Trust Center publiceren",

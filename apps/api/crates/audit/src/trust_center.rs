@@ -1011,8 +1011,8 @@ pub(crate) fn listed_subprocessor_condition(workspace: &'static str) -> String {
 }
 
 /// The SQL value for when a workspace's public page last changed: its settings, a document published,
-/// edited or withdrawn, a policy published or replaced by a later revision, an update posted, and, while the page shows them, the subprocessors and the
-/// active frameworks. A vendor's revision counts only when it changes a name the page lists, or
+/// edited or withdrawn, a policy published or replaced by a later revision, an update posted, and,
+/// while the page shows them, the subprocessors and the active frameworks. A vendor's revision counts only when it changes a name the page lists, or
 /// whether the page lists it: other work on the vendor register is not public. `workspace` is an SQL
 /// expression, as in [`listed_subprocessor_condition`]. The page and the sitemaps both state this
 /// time.

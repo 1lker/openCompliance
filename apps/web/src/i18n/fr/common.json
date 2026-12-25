@@ -75,6 +75,9 @@
     "noChecksHint": "Les résultats de contrôle enregistrés apparaîtront ici."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Ouvert"
+    },
     "record": {
       "in_review": "En cours d’examen",
       "in_force": "En vigueur",

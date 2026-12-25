@@ -74,6 +74,9 @@
     "noChecksHint": "Recorded check results will appear here."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Open"
+    },
     "record": {
       "in_review": "In review",
       "in_force": "In force",

@@ -75,6 +75,9 @@
     "noChecksHint": "I risultati dei controlli registrati appariranno qui."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Aperta"
+    },
     "record": {
       "in_review": "In riesame",
       "in_force": "In vigore",

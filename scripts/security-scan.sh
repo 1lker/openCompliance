@@ -812,14 +812,14 @@ run_area4() {
     trivy_ignore_args=(--ignorefile "$REPO_ROOT/.trivyignore")
   fi
 
-  log "Area 4: scanning digest-pinned OCI images from Dockerfile, compose.yaml, compose.https.yaml"
+  log "Area 4: scanning digest-pinned OCI images from Dockerfile, compose.yaml, compose.https.yaml, compose.auto-https.yaml"
   local images=()
   mapfile -t images < <(python3 - "$SRC_DIR" <<'PY'
 import os, re, sys
 root = sys.argv[1]
 pat = re.compile(r"(?:FROM|image:)\s+([a-z0-9._/-]+:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64})")
 seen = []
-for rel in ("Dockerfile", "compose.yaml", "compose.https.yaml"):
+for rel in ("Dockerfile", "compose.yaml", "compose.https.yaml", "compose.auto-https.yaml"):
     p = os.path.join(root, rel)
     if not os.path.isfile(p):
         continue

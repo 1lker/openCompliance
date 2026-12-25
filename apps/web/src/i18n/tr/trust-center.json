@@ -387,7 +387,7 @@
     "updatesAutomatic": "Yeni revizyonlar otomatik yayımlanır",
     "updatesManual": "Yeni revizyon yürürlüğe girince sayfadan kalkar",
     "publish": "Yayımla",
-    "edit": "Düzenle",
+    "edit": "Yayını düzenle",
     "view": "Politikayı görüntüle",
     "withdraw": "Politikayı yayından kaldır",
     "publishTitle": "{{title}} politikasını yayımla",
@@ -411,7 +411,10 @@
     "hiddenHint": "Güven Merkezi görünür olunca ziyaretçiler yayımladığınız politikaları görür.",
     "policy": "Politika",
     "updatesWaiting": "Revizyon {{value}} yayımlanmayı bekliyor",
-    "scheduledHint": "Revizyon {{value}} zaten onaylandı ve {{date}} tarihinde herkese açık olur."
+    "scheduledHint": "Revizyon {{value}} zaten onaylandı ve {{date}} tarihinde herkese açık olur.",
+    "count_one": "{{value}} politika",
+    "count_other": "{{value}} politika",
+    "status": "Durum"
   },
   "ready": {
     "publish": "Güven Merkezi’ni yayımla",

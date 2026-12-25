@@ -895,15 +895,16 @@
     "trustCenter": {
       "open": "Publish on Trust Center",
       "change": "Trust Center publication",
-      "automatic": "The Trust Center shows the revision in force, and each new one when it takes effect.",
-      "manual": "Published on the Trust Center. It leaves the page when a new revision takes effect, until someone publishes that one.",
+      "automatic": "Published. New revisions go public automatically.",
+      "manual": "Published until a new revision takes effect",
       "approveAutomatic": "This text becomes public on the Trust Center when it takes effect.",
       "approveManual": "The Trust Center stops showing this policy when it takes effect, until someone publishes the new revision.",
       "batchAutomatic": "Also becomes public on the Trust Center: {{titles}}.",
       "batchManual": "Leaves the Trust Center until someone publishes the new revision: {{titles}}.",
-      "waiting": "Not on the Trust Center now: revision {{value}} waits to be published.",
+      "waiting": "Not on the page now: revision {{value}} waits to be published",
       "approveWaiting": "The Trust Center does not show this policy now. This revision also waits until someone publishes it.",
-      "batchWaiting": "Not on the Trust Center until someone publishes the revision in force: {{titles}}."
+      "batchWaiting": "Not on the Trust Center until someone publishes the revision in force: {{titles}}.",
+      "name": "Trust Center"
     }
   },
   "ack": {

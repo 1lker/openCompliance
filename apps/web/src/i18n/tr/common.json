@@ -74,6 +74,9 @@
     "noChecksHint": "Kaydedilen doğrulama sonuçları burada görünecek."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Açık"
+    },
     "record": {
       "in_review": "İncelemede",
       "in_force": "Yürürlükte",

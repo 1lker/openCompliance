@@ -387,7 +387,7 @@
     "updatesAutomatic": "New revisions go public automatically",
     "updatesManual": "Leaves the page when a new revision takes effect",
     "publish": "Publish",
-    "edit": "Edit",
+    "edit": "Edit publication",
     "view": "View policy",
     "withdraw": "Withdraw policy",
     "publishTitle": "Publish {{title}}",
@@ -411,7 +411,10 @@
     "hiddenHint": "Visitors see the policies you publish once the Trust Center is visible.",
     "policy": "Policy",
     "updatesWaiting": "Revision {{value}} waits to be published",
-    "scheduledHint": "Revision {{value}} is approved already and goes public on {{date}}."
+    "scheduledHint": "Revision {{value}} is approved already and goes public on {{date}}.",
+    "count_one": "{{value}} policy",
+    "count_other": "{{value}} policies",
+    "status": "Status"
   },
   "ready": {
     "publish": "Publish Trust Center",

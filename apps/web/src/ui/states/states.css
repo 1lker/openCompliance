@@ -364,6 +364,11 @@
   border-radius: calc(var(--oc-radius-control, 8px) * 1.5);
 }
 
+/* The page's accent is too dark on the inverted card, so the focus ring takes the card's own accent. */
+.astryx-toast :is(button, a) {
+  --focus-outline-color: var(--color-accent);
+}
+
 .astryx-toast[data-type="error"] {
   background-color: var(--color-background-inverted);
 }

@@ -1,4 +1,4 @@
-import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -148,12 +148,12 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
     width: proportional(1),
     renderCell: (policy) => {
       const isListed = policy.status !== "not_public";
+      const recordHref = hrefForViewSearch(policyRecordSearch(policy.policyId));
       return (
         <RowSummary
-          title={<bdi>{policy.title}</bdi>}
+          title={<Link href={recordHref}><bdi>{policy.title}</bdi></Link>}
           status={<TrustStatus kind="trust_center_policy" state={policy.status} />}
           statusSize="long"
-          keepsActionSlot
           columns={[
             ...(showUpdates ? [{
               key: "updates",
@@ -172,20 +172,15 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
               ]}
             />
           )}
-          action={isPublishable(policy) ? (
-            <Button
-              variant="ghost"
-              label={t(policy.status === "public" ? "policies.edit" : "policies.publish")}
-              aria-label={t(policy.status === "public" ? "policies.editTitle" : "policies.publishTitle", { title: policy.title })}
-              onClick={() => open("publish", policy)}
-            />
-          ) : undefined}
           menu={(
             <MoreMenu
               alignment="end"
               label={t("document.actions", { title: policy.title })}
               items={[
-                { label: t("policies.view"), href: hrefForViewSearch(policyRecordSearch(policy.policyId)) },
+                ...(isPublishable(policy) ? [
+                  { label: t(policy.status === "public" ? "policies.edit" : "policies.publish"), onClick: () => open("publish", policy) },
+                ] : []),
+                { label: t("policies.view"), href: recordHref },
                 ...(isListed ? [
                   { label: t("policies.withdraw"), variant: "destructive" as const, onClick: () => open("withdraw", policy) },
                 ] : []),
@@ -250,7 +245,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
       )}
       {policies && policies.length > 0 && (
         <Region title={t("visitor.policies")} isTitleHidden>
-          <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
+          <FilterBar committedSearch={search.q} count={t("policies.count", { count: visible.length, value: formatCount(visible.length) })}>{search.input}</FilterBar>
           {visible.length === 0 ? <EmptyState variant="no-results" /> : (
             <RegisterTable
               kind="records"
@@ -262,6 +257,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
                 ...(showUpdates ? [{ key: "updates", label: t("policies.updates") }] : []),
                 { key: "revision", label: t("policies.revision") },
                 { key: "effective", label: t("policies.effective") },
+                { key: "status", label: t("policies.status") },
               ]}
               isOneColumnList
               recentlySavedRowId={recentlySavedRowId}
