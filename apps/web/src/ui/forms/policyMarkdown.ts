@@ -112,15 +112,22 @@ function withoutEmptyBlocks(node: Node): Node {
     const isEmpty = !next.childCount || (next.childCount === 1 && isEmptyParagraph(next.firstChild));
     if (!isEmpty || !EMPTY_WITHOUT_TEXT.has(next.type.name)) kept.push(next);
   });
-  return node.type.create(node.attrs, kept, node.marks);
+  // A table cell left with nothing keeps the empty paragraph it needs; an emptied list stays empty, to be left out.
+  const filled = EMPTY_WITHOUT_TEXT.has(node.type.name) ? null : node.type.createAndFill(node.attrs, kept, node.marks);
+  return filled ?? node.type.create(node.attrs, kept, node.marks);
 }
 
 function serialize(doc: Node, value: string) {
-  const source = markdown.serialize(doc.toJSON())
-    .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, (link, url) => value.includes(link) ? link : url)
-    .replace(/\\(\[[^\n\]]*?)\\\]/g, "$1]");
-  const parsed = parse(source);
-  return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;
+  try {
+    const source = markdown.serialize(doc.toJSON())
+      .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, (link, url) => value.includes(link) ? link : url)
+      .replace(/\\(\[[^\n\]]*?)\\\]/g, "$1]");
+    const parsed = parse(source);
+    return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;
+  } catch {
+    // An empty numbered item or quote reads back as a document the schema refuses.
+    return null;
+  }
 }
 
 function isBlank(doc: Node) {
