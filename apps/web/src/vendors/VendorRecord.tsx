@@ -12,10 +12,11 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { useTranslation } from "react-i18next";
+import { goToSection } from "../ui/layout/OutcomePanel";
 import { RecordNavigation, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { documentSearch } from "../evidence-documents/route";
@@ -81,7 +82,7 @@ import { RecordNotFound } from "../ui/states";
 import { TransferAssessments } from "./TransferAssessments";
 import { sectionNames, type SectionName } from "./sections";
 import { VendorOutcome } from "./VendorOutcome";
-import { VendorSection } from "./VendorSection";
+import { VendorSection, vendorSectionHeadingId } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
 import { documentName } from "../shared/documentName";
@@ -717,19 +718,33 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
   };
   const vendorRecords = (section: SectionName, isRow: boolean) => (
     <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access} isRow={isRow}
-      isLinked={section === linkedSection} onAccessChange={onAccessChange} />
+      isLinked={section === linkedSection} onAccessChange={onAccessChange}
+      onMove={() => setMovedSection(section === linkedSection ? undefined : section)} />
   );
   const emptySections = keepsSections ? sectionNames.filter(isEmptySection) : [];
+  const emptyHeadingId = useId();
+  // A first record moves its section up the page, and removing the last one moves it back. The button that had the focus
+  // goes with the old place, so the focus follows to the new one.
+  const [movedSection, setMovedSection] = useState<SectionName>();
+  const isMovedEmpty = movedSection !== undefined && emptySections.includes(movedSection);
+  useEffect(() => {
+    if (!movedSection) return;
+    const frame = requestAnimationFrame(() => {
+      goToSection(isMovedEmpty ? emptyHeadingId : vendorSectionHeadingId(vendor.id, movedSection));
+      setMovedSection(undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [movedSection, isMovedEmpty, emptyHeadingId, vendor.id]);
   // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
   // its agreements, services, subprocessors and stakeholders, how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
-    <ContentStack>
+    <>
       <DetailRegion title={tVendor("service")}>
         <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
         <Facts placement="pane" aria-label={tVendor("service")} items={serviceItems} />
       </DetailRegion>
       <Region title={tVendor("risk")} actions={onAssessRisk ? (
-        <Button label={tVendor("assessRisk")} variant="ghost" onClick={onAssessRisk} />
+        <Button label={tVendor("assessRisk")} variant="secondary" onClick={onAssessRisk} />
       ) : undefined}>
         {vendor.risk?.inherentScores ? (
           <Facts placement="pane" aria-label={tVendor("risk")} items={[
@@ -755,10 +770,10 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
       {emptySections.length > 0 && (
-        <Region title={tVendor("notRecordedYet")}>
+        <Region title={tVendor("notRecordedYet")} headingId={emptyHeadingId} isFocusTarget>
           <SettingRows aria-label={tVendor("notRecordedYet")}>{emptySections.map((section) => vendorRecords(section, true))}</SettingRows>
         </Region>
       )}
-    </ContentStack>
+    </>
   );
 }

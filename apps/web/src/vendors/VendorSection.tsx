@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { assessmentKeys } from "../assessments/keys";
@@ -62,6 +62,8 @@ type Props = {
   /** The section holds nothing: one row of the list of what is not recorded yet, with its button, not a headed section. */
   isRow?: boolean;
   onAccessChange: (error?: ApiError) => void;
+  /** A save put the first record in the section or took the last one out, which moves it on the page. */
+  onMove: () => void;
 };
 
 // Rows have no IDs. Keep their original positions and revision together across background reads.
@@ -85,14 +87,17 @@ function placeIn(action: Action, saved: Section, item?: Item) {
 /** What shows that the reader is already using the page, so a late arrival must not move it. */
 const readerMoves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
+/** The heading of a vendor's section, for the page to take the reader there. */
+export const vendorSectionHeadingId = (vendorId: string, section: SectionName) => `vendor-${vendorId}-${section}`;
+
 /** One kind of record on the vendor's details tab, with the button that adds to it. */
-export function VendorSection({ access, vendor, section, isLinked, isRow, onAccessChange }: Props) {
+export function VendorSection({ access, vendor, section, isLinked, isRow, onAccessChange, onMove }: Props) {
   const { t } = useTranslation("vendors");
   const client = useQueryClient();
   const toast = useActionToast();
   const [action, setAction] = useState<Action>();
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
-  const headingId = useId();
+  const headingId = vendorSectionHeadingId(vendor.id, section);
   // The page goes there once, after the vendor's records and the assessments above the section have come, unless the
   // reader has started to move on their own.
   const vendorReads = useIsFetching({ queryKey: vendorKeys.all(access) });
@@ -149,6 +154,7 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
         void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_agreement_renewal"]));
       }
       setAction(undefined);
+      if ((base.items.length === 0) !== (updated.items.length === 0)) onMove();
       toast.done(t(`records.${section}.saved`));
     },
     onError: (error, { item, ...sent }) => {

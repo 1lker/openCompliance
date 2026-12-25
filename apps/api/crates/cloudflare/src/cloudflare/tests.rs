@@ -613,6 +613,24 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
     }
     verify_all_portable(&collected.receipt.inputs);
 
+    // A member deleted while the pages are read lowers the count and moves another one, never read,
+    // onto the first page.
+    fake.set(
+        &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=2&per_page=50"),
+        vec![Page::ok(paged_envelope(vec![], 2, 50, 1, 1))],
+    );
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
+    assert_eq!(
+        collected.receipt.inputs.members_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.outcomes[ADMINS_2FA.id],
+        Outcome::InsufficientEvidence
+    );
+
     // 2. HTTP 429 with retry-after: 0 retries and succeeds.
     let fake = FakeCloudflare::start().await;
     fake.set(

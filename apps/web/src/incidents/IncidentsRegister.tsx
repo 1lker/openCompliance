@@ -21,6 +21,7 @@ import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { myWorkKeys } from "../my-work/queries";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
@@ -78,7 +79,7 @@ import IncidentFollowUps from "./IncidentFollowUps";
 import IncidentPeek from "./IncidentPeek";
 import { incidentListTabs, isListMode, listTabRoute } from "./listTabs";
 import { incidentKeys, useIncidentCacheSync, useIncidentDetail, useIncidentsPage } from "./queries";
-import { reassignIncidentOwners } from "./transport";
+import { buildIncidentListParams, reassignIncidentOwners } from "./transport";
 import {
   buildIncidentDetailSearch,
   buildIncidentsRegisterSearch,
@@ -198,6 +199,8 @@ function IncidentsList({
   const list = useIncidentsPage(access, listQuery, onAccessChange);
   const page = list.data;
   const incidents = page?.incidents ?? [];
+  const csv = useRegisterCsv("incidents", page && page.total > 0 ? buildIncidentListParams(listQuery) : null, onAccessChange,
+    page?.total, route.mode === "exercises" ? "exercises" : "incidents");
   const groups = usePageGroups(access, "incidents", {
     rows: incidents, keyOf: route.grouped ? (row) => row.severity : undefined, peekId: route.peekId,
   });
@@ -767,11 +770,11 @@ function IncidentsList({
           onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
         />
       ) : undefined}
-      secondaryActions={canManage ? (
+      secondaryActions={canManage || csv.length > 0 ? (
         <PageHeaderMenu
           label={t("moreIncidentActions")}
           items={[
-            {
+            ...(canManage ? [{
               id: isExercises ? "record-incident" : "record-exercise",
               label: isExercises ? t("recordIncident") : t("recordExercise"),
               onClick: () => setDrawer({ kind: "create", defaultExercise: !isExercises }),
@@ -780,7 +783,8 @@ function IncidentsList({
               id: "settings",
               label: t("incidentSettings"),
               onClick: () => setDrawer({ kind: "settings" }),
-            },
+            }] : []),
+            ...csv,
           ]}
         />
       ) : undefined}

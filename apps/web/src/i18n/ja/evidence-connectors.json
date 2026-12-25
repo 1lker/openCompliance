@@ -1056,8 +1056,6 @@
     "permissionsItNeeds": "必要な権限",
     "adminConnect": "管理者がここで接続します。キーはサーバーで暗号化され、再表示されません。",
     "setItUpOnTheServerInstead": "サーバーで設定する",
-    "degradedRateLimitedOrPartial": "低下（レート制限または一部のみ取得）",
-    "failingAccessRefusedOrUnreachable": "失敗（アクセス拒否または接続不可）",
     "noRepositorySelected": "リポジトリ未選択",
     "validatedOnly": "{{repositories}}（検証のみ）",
     "collectedValidatedOnly": "{{repository}}は収集済み、{{others}}は検証のみ",

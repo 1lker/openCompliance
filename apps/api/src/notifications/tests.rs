@@ -120,6 +120,11 @@ fn app(pool: &PgPool, config: Option<Config>) -> Router {
 
 /// An in-process SMTP server that accepts every message and keeps its raw text.
 async fn fake_smtp() -> (u16, Arc<Mutex<Vec<String>>>) {
+    fake_smtp_answering(b"250 ok\r\n").await
+}
+
+/// The same server with its own answer to each recipient.
+async fn fake_smtp_answering(recipient: &'static [u8]) -> (u16, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let received = Arc::new(Mutex::new(Vec::new()));
@@ -128,14 +133,18 @@ async fn fake_smtp() -> (u16, Arc<Mutex<Vec<String>>>) {
         while let Ok((stream, _)) = listener.accept().await {
             let sink = sink.clone();
             tokio::spawn(async move {
-                let _ = smtp_session(stream, sink).await;
+                let _ = smtp_session(stream, sink, recipient).await;
             });
         }
     });
     (port, received)
 }
 
-async fn smtp_session(stream: TcpStream, sink: Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
+async fn smtp_session(
+    stream: TcpStream,
+    sink: Arc<Mutex<Vec<String>>>,
+    recipient: &[u8],
+) -> std::io::Result<()> {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     write.write_all(b"220 synthetic.example ESMTP\r\n").await?;
@@ -155,6 +164,8 @@ async fn smtp_session(stream: TcpStream, sink: Arc<Mutex<Vec<String>>>) -> std::
         let command = line.to_ascii_uppercase();
         let reply: &[u8] = if command.starts_with("EHLO") || command.starts_with("HELO") {
             b"250 synthetic.example\r\n"
+        } else if command.starts_with("RCPT") {
+            recipient
         } else if command.starts_with("DATA") {
             data = Some(String::new());
             b"354 go ahead\r\n"
