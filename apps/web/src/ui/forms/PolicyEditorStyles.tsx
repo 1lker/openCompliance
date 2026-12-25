@@ -44,6 +44,9 @@ export function PolicyEditorStyles() {
 .pe-body ul { list-style: disc; }
 .pe-body ol { list-style: decimal; }
 .pe-body :is(li,td,th) p { margin: 0; }
+.pe-body .oc-text-picture { margin-block: 0; }
+.pe-body .tiptap > .oc-text-picture + *, .pe-body .tiptap > * + .oc-text-picture { margin-top: var(--spacing-3); }
+.pe-body .oc-text-picture.ProseMirror-selectednode { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .pe-body code { background: var(--oc-field-fill); padding-inline: var(--spacing-1); border-radius: var(--radius-inner); }
 .pe-body a { color: inherit; font-weight: var(--font-weight-semibold); text-decoration: none; }
 .pe-body a:hover { background-color: var(--color-overlay-hover); box-shadow: 0 0 0 2px var(--color-overlay-hover); border-radius: var(--radius-inner); }

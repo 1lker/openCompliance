@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Link } from "@astryxdesign/core/Link";
@@ -605,8 +604,6 @@ export function FollowUpThreadPanel({
                 onClick={() => unsaved.guard(() => onInspectSelection(thread.followUp.selection))}
               >{auditT("inspect")}</Button>
             </InlineRow>
-
-            <Divider />
 
             {thread.nextBefore && (
               <Actions stretchBelow="narrow">
