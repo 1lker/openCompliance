@@ -736,7 +736,6 @@
   "showRequests": "Talepleri göster",
   "noRequestsHere": "Burada talep yok.",
   "noOwner": "Sorumlu yok",
-  "openValueTitle": "{{value}} {{title}} kaydını aç",
   "requestRecorded": "Talep kaydedildi",
   "requestSent": "Talep gönderildi",
   "quantityAdded": "{{quantity}} eklendi",

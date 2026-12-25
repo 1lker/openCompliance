@@ -24,6 +24,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, RowGroup, RowGroups, Rows } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -122,6 +123,22 @@ const KIND_LABEL: Record<OffboardingItem["kind"], string> = {
   get shared_account() { return translate("leaverPeek.sharedAccount"); },
   get service_account() { return translate("leaverPeek.serviceAccount"); },
 };
+
+/** The provider of a connected system, which its key starts with: `connector:<provider>/<rule>/<target>`. */
+function providerOf({ kind, key }: OffboardingItem): string | null {
+  return kind === "connector" ? /^connector:([^/]+)\//.exec(key)?.[1] ?? null : null;
+}
+
+/** A system's name and its account there. Beside connected systems, one tracked by hand gets the neutral mark, so the names line up. */
+function ItemTitle({ item, scope, hasMark }: { item: OffboardingItem; scope: string | null; hasMark: boolean }) {
+  const name = (
+    <>
+      <bdi>{item.name}</bdi>
+      {scope && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{scope}</bdi></Text>}
+    </>
+  );
+  return hasMark ? <Mark kind="connector" id={providerOf(item)} inline lazy>{name}</Mark> : name;
+}
 
 /**
  * A leaver over the Leavers tab (DESIGN.md section 1.2, peek): the end date and the deadline, then every system their
@@ -256,6 +273,7 @@ export default function LeaverPeek({
   // What a person removes by hand and records with one ticket: a rotated credential or a checklist task says more.
   const removable = readOnly ? [] : items.filter((item) => (item.kind === "connector" || item.kind === "system")
     && item.state !== "on_time" && item.state !== "late" && !item.confirmation && item.evidence !== "still_active");
+  const hasConnected = items.some((item) => item.kind === "connector");
   // Connected systems no complete run has listed this person in yet all carry one reason: it is said once above the
   // list instead of on every row, and a row keeps its own line only when it says something else.
   const unverified = items.filter((item) => item.kind === "connector" && item.evidence === "not_verified" && !item.confirmation);
@@ -383,12 +401,7 @@ export default function LeaverPeek({
                     return (
                       <ListRow
                         key={item.key}
-                        title={(
-                          <>
-                            <bdi>{item.name}</bdi>
-                            {scope && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{scope}</bdi></Text>}
-                          </>
-                        )}
+                        title={<ItemTitle item={item} scope={scope} hasMark={hasConnected} />}
                         meta={sharedReason && unverified.includes(item) ? undefined : <InlineFacts items={item.kind === "checklist"
                           ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
                             item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]

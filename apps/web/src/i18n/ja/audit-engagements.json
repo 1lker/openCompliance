@@ -729,7 +729,6 @@
   "showRequests": "依頼を表示",
   "noRequestsHere": "ここに依頼はありません。",
   "noOwner": "責任者なし",
-  "openValueTitle": "{{value}} {{title}}を開く",
   "requestRecorded": "依頼を記録しました",
   "requestSent": "依頼を送信しました",
   "quantityAdded": "{{quantity}}件追加しました",
