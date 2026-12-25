@@ -33,6 +33,12 @@ OAUTH_PRESENTING_ROUTES = {
     "/api/connectors/google-workspace/complete",
 }
 
+# Deployment modes the approval example does not run in: these routes answer everyone with 404.
+SWITCHED_OFF_PREFIXES = ("/api/platform/v1/", "/api/workspace-exports")
+
+# Longest life of the session cookie: SESSION_MAX_AGE_SECONDS in apps/api/crates/core/src/access.
+SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+
 MINIMAL_PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 MINIMAL_PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -72,6 +78,17 @@ def extract_cookie(header_list):
     return None, None, None
 
 
+def session_cookie_ok(header):
+    """The session cookie carries every protective flag and ends within the longest session."""
+    flags = [part.strip() for part in (header or "").split(";")]
+    ages = [int(flag[8:]) for flag in flags if re.fullmatch(r"Max-Age=\d+", flag)]
+    return (
+        all(flag in flags for flag in ("HttpOnly", "SameSite=Strict", "Path=/"))
+        and len(ages) == 1
+        and 0 < ages[0] <= SESSION_MAX_AGE_SECONDS
+    )
+
+
 def role_admitted(cap_label, role, presets):
     if cap_label == "public":
         return True
@@ -88,6 +105,8 @@ def role_admitted(cap_label, role, presets):
         term = term.strip()
         if term == "any_internal_member":
             return role == "operator"
+        if term == "administrator_preset":
+            return role == "operator" and "administrator" in presets
         if term in ("reviewer", "tester", "participant"):
             return role == term
         if ":" in term and role == "operator":
@@ -246,7 +265,11 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
                 h["Cookie"] = cookie_hdr
             st, _, _ = client.raw_request(method, req_path, headers=h)
             unauth_checked += 1
-            ok = (st == 401) or (st == 303 and path in OAUTH_PRESENTING_ROUTES)
+            ok = (
+                st == 404
+                if path.startswith(SWITCHED_OFF_PREFIXES)
+                else st == 401 or (st == 303 and path in OAUTH_PRESENTING_ROUTES)
+            )
             if not ok:
                 unauth_failures.append({"mode": mode, "method": method, "path": path, "status": st})
 
@@ -284,10 +307,7 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
         "unauth_failures": unauth_failures,
         "duplicate_cookie_failures": dup_cookie_failures,
         "token_route_session_failures": token_route_failures,
-        "cookie_flags_ok": all(
-            flag in (op_cookie_hdr or "")
-            for flag in ("HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=28800")
-        ),
+        "cookie_flags_ok": session_cookie_ok(op_cookie_hdr),
         "role_switch_revokes_old_token": role_switch_ok,
         "signout_revokes_token": st_signout in (200, 204) and st_after_signout == 401,
         "metrics_disabled_404": st_metrics_unauth == 404,
@@ -309,6 +329,8 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
                 expected = {401} if cap.startswith("api_token:") else {403}
                 if path in OAUTH_PRESENTING_ROUTES:
                     expected.add(303)
+                if path.startswith(SWITCHED_OFF_PREFIXES):
+                    expected = {404}
                 if st_p not in expected:
                     disallowed_failures.append({"method": method, "path": path, "cap": cap, "status": st_p})
             elif method == "GET" and "{" not in path:

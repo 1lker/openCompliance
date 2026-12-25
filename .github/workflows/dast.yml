@@ -1,17 +1,20 @@
 name: Dynamic scan
-# Weekly attack-style test of a running instance. Builds this commit with Docker Compose, starts the
-# seeded approval example on loopback, then:
+# Attacks a running instance. Builds this commit with Docker Compose, starts the seeded approval
+# example on loopback, then:
 #   1. scripts/security-scan/dynamic_check.py: sign-in and session revocation, the role matrix on
 #      every API route for every example role and preset, one-time code replay, upload/download
 #      hardening, CSRF and CORS;
-#   2. OWASP ZAP (passive rules) through scripts/security-scan/zap_scan.py, signed out and as each
-#      example role.
-# scripts/security-scan/dynamic_gate.py fails the run on any regression and writes the summary.
-# Synthetic data only; nothing leaves the runner. Nothing here runs for pull requests.
-# Scheduled scans run only on the public upstream repository, where standard runners are free.
+#   2. scripts/security-scan/attack_check.py: a second workspace's administrator goes after the
+#      first one's records, and narrower roles after records their own lists leave out;
+#   3. OWASP ZAP (passive rules) through scripts/security-scan/zap_scan.py, signed out and as each
+#      example role;
+#   4. Schemathesis: malformed and random input to every API operation, looking for server errors.
+# security-daily.yml runs this every night. Findings go to code scanning, where only maintainers see
+# them: logs, summaries and artifacts of this repository are public, so they hold counts alone.
+# Synthetic data only, and the scanned containers cannot open a connection to the outside. Nothing
+# here runs for pull requests.
 on:
-  schedule:
-    - cron: "49 2 * * 4"
+  workflow_call:
   workflow_dispatch:
 
 permissions: {}
@@ -24,27 +27,61 @@ env:
   PORT: "6404"
   # OWASP ZAP 2.17.1 (ghcr.io/zaproxy/zaproxy:stable on 2026-12-14).
   ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+  SCHEMATHESIS_IMAGE: schemathesis/schemathesis:4.36.5@sha256:99257264f68626e01d55a07478fc8a58f4f6a4a09d1899c1ddc5a98fb3239ba4
+  COMPOSE_PROJECT_NAME: oc-dast
+  COMPOSE_FILE: compose.yaml:deploy/compose/approval-example.yaml:scripts/security-scan/scan-target.compose.yaml
 
 jobs:
   scan:
     name: Approval example on loopback
     if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 210
     permissions:
       contents: read
+      security-events: write # upload findings to the Security tab
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-hub-mirror
       - name: Start the approval example
+        id: start
         run: |
           set -euo pipefail
           OPEN_COMPLIANCE_PORT="$PORT" OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
-            docker compose -p oc-dast -f compose.yaml -f deploy/compose/approval-example.yaml up --build --detach
+            docker compose up --build --detach
           curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 2 \
             "http://127.0.0.1:$PORT/api/health" >/dev/null
+      - name: Show why the app did not start
+        if: failure() && steps.start.outcome == 'failure'
+        run: docker compose logs app --tail 200
+      - name: Cut the app off from the outside
+        # Connector routes get random input here; none of it may reach a real provider.
+        run: |
+          set -euo pipefail
+          for network in $(docker network ls --quiet --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"); do
+            sudo iptables -I DOCKER-USER -i "br-$network" ! -o "br-$network" -m conntrack --ctstate NEW -j REJECT
+          done
+          if docker compose exec -T app timeout 5 bash -c 'echo > /dev/tcp/1.1.1.1/443' 2>/dev/null; then
+            echo "::error::The scanned app can still reach the internet."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/dast/zap"
+      - name: Dynamic checks (auth, roles, uploads, CSRF, CORS)
+        env:
+          OC_SCAN_TARGET_URL: http://127.0.0.1:${{ env.PORT }}
+          OC_SCAN_ORIGIN: http://127.0.0.1:${{ env.PORT }}
+          OC_SCAN_OPENAPI: apps/web/openapi.json
+        run: OC_SCAN_OUT_FILE="$RUNNER_TEMP/dast/dynamic.json" python3 scripts/security-scan/dynamic_check.py
+      - name: Access attacks (other workspaces, records beyond a role)
+        env:
+          OC_SCAN_TARGET_URL: http://127.0.0.1:${{ env.PORT }}
+          OC_SCAN_ORIGIN: http://127.0.0.1:${{ env.PORT }}
+          OC_SCAN_OPENAPI: apps/web/openapi.json
+          OC_SCAN_PSQL: docker compose exec -T db psql -X -q -v ON_ERROR_STOP=1 -At -U portable portable
+          OC_SCAN_API: docker compose exec -T app open-compliance-api
+        run: OC_SCAN_OUT_FILE="$RUNNER_TEMP/dast/attack.json" python3 scripts/security-scan/attack_check.py
       - name: Start OWASP ZAP (passive, no telemetry)
         run: |
           set -euo pipefail
@@ -65,14 +102,6 @@ jobs:
             echo "ZAP_TMP=$zap_tmp"
             echo "ZAP_PORT=$zap_port"
           } >> "$GITHUB_ENV"
-      - name: Dynamic checks (auth, roles, uploads, CSRF, CORS)
-        run: |
-          mkdir -p "$RUNNER_TEMP/dast/zap"
-          OC_SCAN_TARGET_URL="http://127.0.0.1:$PORT" \
-          OC_SCAN_ORIGIN="http://127.0.0.1:$PORT" \
-          OC_SCAN_OPENAPI=apps/web/openapi.json \
-          OC_SCAN_OUT_FILE="$RUNNER_TEMP/dast/dynamic-check.json" \
-            python3 scripts/security-scan/dynamic_check.py
       - name: ZAP passive scan, signed out and as each example role
         run: |
           OC_ZAP_PORT="$ZAP_PORT" \
@@ -83,27 +112,33 @@ jobs:
           OC_ZAP_OUT_DIR="$RUNNER_TEMP/dast/zap" \
           OC_ZAP_TMP_DIR="$ZAP_TMP" \
             python3 scripts/security-scan/zap_scan.py
+          docker rm --force oc-zap >/dev/null
+      - name: Malformed input to every API operation
+        # Last, because it leaves the example's data in disorder.
+        env:
+          MAX_SECONDS: "3600"
+          EXAMPLES_PER_OPERATION: "60"
+        run: scripts/security-scan/api_input.sh "http://127.0.0.1:$PORT" "$RUNNER_TEMP/dast/api"
       - name: Verdict
+        id: verdict
         run: |
           set -uo pipefail
           status=0
-          python3 scripts/security-scan/dynamic_gate.py \
-            "$RUNNER_TEMP/dast/dynamic-check.json" "$RUNNER_TEMP/dast/zap/zap-summary.json" \
-            > "$RUNNER_TEMP/dast/summary.md" || status=$?
-          cat "$RUNNER_TEMP/dast/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          docker compose logs app --no-log-prefix > "$RUNNER_TEMP/dast/app.log" 2>&1
+          python3 scripts/security-scan/dynamic_gate.py "$RUNNER_TEMP/dast/dynamic.json" \
+            --attack "$RUNNER_TEMP/dast/attack.json" --zap "$RUNNER_TEMP/dast/zap/zap-summary.json" \
+            --api "$RUNNER_TEMP/dast/api/report.json" --app-log "$RUNNER_TEMP/dast/app.log" \
+            --sarif "$RUNNER_TEMP/dast/findings.sarif" >> "$GITHUB_STEP_SUMMARY" || status=$?
+          if [ "$status" != 0 ]; then echo "::error::The scan needs a look; the run summary says where."; fi
           exit "$status"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+      - name: Upload the findings where only maintainers see them
+        if: ${{ !cancelled() && steps.verdict.outcome != 'skipped' && !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          name: dynamic-scan
-          path: ${{ runner.temp }}/dast
-          retention-days: 14
-          if-no-files-found: ignore
-      - name: Show app logs
-        if: failure()
-        run: docker compose -p oc-dast -f compose.yaml -f deploy/compose/approval-example.yaml logs app --tail 200
+          sarif_file: ${{ runner.temp }}/dast/findings.sarif
+          category: running-app
       - name: Stop
         if: always()
         run: |
           docker rm --force oc-zap >/dev/null 2>&1 || true
-          docker compose -p oc-dast -f compose.yaml -f deploy/compose/approval-example.yaml down --volumes
+          docker compose down --volumes

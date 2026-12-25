@@ -1,11 +1,14 @@
 name: Security (daily)
-# Daily checks for newly published vulnerabilities in what we already ship. Nothing here runs for
-# pull requests. Findings land in the Security tab under Code scanning; a failed run means
-# cargo-deny found a new advisory, license or source problem (see the job log).
+# Every night, in one run: newly published vulnerabilities in what we already ship, attacks on a
+# running instance (dast.yml) and the parser fuzz targets (fuzz.yml). Nothing here runs for pull
+# requests. Findings land in the Security tab under Code scanning, where only maintainers see them.
+# One red night is one failed run, so GitHub sends one e-mail for it, however many findings there are.
 # Scheduled scans run only on the public upstream repository, where standard runners are free.
 on:
   schedule:
-    - cron: "39 2 * * *"
+    # 20:41 in Türkiye. GitHub has been starting this repository's scheduled runs six to eight hours
+    # late, which makes it the middle of the night there; on time, it is still after the working day.
+    - cron: "41 17 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -160,3 +163,18 @@ jobs:
             --what "Fixable vulnerabilities and secrets inside the published image ghcr.io/1lker/opencompliance." \
             --sarif trivy-image.sarif \
             --category "trivy-image-$TAG"
+
+  running-app:
+    name: Running app
+    uses: ./.github/workflows/dast.yml # zizmor: ignore[self-repository] actionlint 1.7.12 refuses $/
+    permissions:
+      contents: read
+      security-events: write # upload findings to the Security tab
+
+  parsers:
+    name: Parsers
+    uses: ./.github/workflows/fuzz.yml # zizmor: ignore[self-repository] actionlint 1.7.12 refuses $/
+    permissions:
+      actions: read # read the corpus an earlier night saved
+      contents: read
+      security-events: write # upload findings to the Security tab
