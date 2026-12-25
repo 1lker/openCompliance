@@ -487,11 +487,12 @@ async fn the_requester_is_erased_from_every_request(
     .await
     .unwrap();
 
-    // Older requests keep a domain in its own letters, newer ones in ASCII.
+    // Older requests keep a domain in its own letters, newer ones in ASCII. The database and Rust
+    // disagree on the lower case of the first letter.
     sqlx::query(
         "UPDATE trust_center_access_requests
-         SET requester_email = CASE id WHEN $2 THEN 'Ana@xn--mller-kva.example'
-             ELSE 'ana@m\u{fc}ller.example' END
+         SET requester_email = CASE id WHEN $2 THEN '\u{130}lker@xn--mller-kva.example'
+             ELSE '\u{130}LKER@m\u{fc}ller.example' END
          WHERE workspace_id = $1 AND id = ANY($3)",
     )
     .bind(&fx.workspace)

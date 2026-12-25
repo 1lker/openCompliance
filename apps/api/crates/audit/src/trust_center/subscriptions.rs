@@ -100,7 +100,8 @@ pub async fn subscribe(
     // The address keeps the spelling it was first stored in, so nobody stands in the list twice.
     let stored: Option<String> = sqlx::query_scalar(
         "SELECT email FROM trust_center_subscribers
-         WHERE workspace_id = $1 AND lower(email) = ANY($2)
+         WHERE workspace_id = $1 AND lower(email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
          ORDER BY confirmed_at, id LIMIT 1",
     )
     .bind(&slug)

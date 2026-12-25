@@ -299,10 +299,11 @@ fn ascii_domain(domain: &str) -> Option<String> {
     }
 }
 
-/// Every way a stored address can spell `email`, in lower case. Addresses kept before
-/// [`valid_mailbox`] wrote a domain in ASCII have it in its own letters. Compare with these only.
+/// Every way a stored address can spell `email`. Addresses kept before [`valid_mailbox`] wrote a
+/// domain in ASCII have it in its own letters. Upper and lower case stay as given: the query puts
+/// both sides through its own `lower()`, which treats letters such as İ differently than Rust.
 pub fn mailbox_spellings(email: &str) -> Vec<String> {
-    let email = email.trim().to_lowercase();
+    let email = email.trim();
     let mut spellings = Vec::new();
     if let Some((local, domain)) = email.rsplit_once('@')
         && let Some(ascii) = ascii_domain(domain)
@@ -311,7 +312,7 @@ pub fn mailbox_spellings(email: &str) -> Vec<String> {
         spellings.push(format!("{local}@{ascii}"));
         spellings.push(format!("{local}@{own}"));
     }
-    spellings.push(email);
+    spellings.push(email.to_owned());
     spellings.sort();
     spellings.dedup();
     spellings

@@ -1059,7 +1059,8 @@ pub async fn erase_requester(
         "SELECT r.id, r.status, coalesce(r.expires_at <= now(), false)
          FROM trust_center_access_requests r
          WHERE r.workspace_id = $1 AND r.requester_erased_at IS NULL
-           AND lower(r.requester_email) = ANY($2)
+           AND lower(r.requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
          ORDER BY r.id
          FOR UPDATE OF r",
     )
@@ -1085,7 +1086,8 @@ pub async fn erase_requester(
     }
     sqlx::query(
         "DELETE FROM trust_center_unconfirmed_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = ANY($2)",
+         WHERE workspace_id = $1 AND lower(requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)",
     )
     .bind(&member.workspace_id)
     .bind(&spellings)
@@ -1524,7 +1526,9 @@ async fn receive(
     // Locked, so that a decision made meanwhile leaves this submission a request of its own.
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = ANY($2) AND status = 'pending'
+         WHERE workspace_id = $1 AND lower(requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
+           AND status = 'pending'
          ORDER BY id LIMIT 1
          FOR UPDATE",
     )
@@ -1651,7 +1655,8 @@ async fn last_access_was_revoked(
 ) -> Result<bool, AppError> {
     let last: Option<String> = sqlx::query_scalar(
         "SELECT status FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = ANY($2)
+         WHERE workspace_id = $1 AND lower(requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
            AND status IN ('approved', 'revoked')
          ORDER BY coalesce(revoked_at, decided_at) DESC, id DESC
          LIMIT 1",
