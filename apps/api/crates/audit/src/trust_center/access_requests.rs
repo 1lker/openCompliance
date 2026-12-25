@@ -1191,7 +1191,8 @@ async fn ask_to_confirm(
          SELECT $1, $2, $3
          WHERE (SELECT count(*) FROM trust_center_unconfirmed_requests
                 WHERE workspace_id = $1 AND lower(requester_email) = lower($2)
-                  AND requested_at > statement_timestamp() - interval '24 hours') < $4",
+                  AND (next_attempt IS NOT NULL
+                       OR requested_at > statement_timestamp() - interval '24 hours')) < $4",
     )
     .bind(slug)
     .bind(&request.email)

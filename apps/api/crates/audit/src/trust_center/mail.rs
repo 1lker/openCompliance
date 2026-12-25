@@ -225,32 +225,33 @@ async fn confirm_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
         access::random_token().map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
     let digest =
         access::digest_token(&token).ok_or(AppError::internal(ErrorCode::EntropyUnavailable))?;
-    let due: Option<(i64, String, String, String, String)> =
+    let due: Option<(i64, String, String, String, String, bool)> =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH due AS (
                 SELECT r.workspace_id, r.id, COALESCE(t.title, $1) AS site
                 FROM trust_center_unconfirmed_requests r
                 LEFT JOIN trust_center_settings t ON t.workspace_id = r.workspace_id
                 WHERE r.next_attempt <= statement_timestamp() AND {}
-                  AND r.requested_at > statement_timestamp() - interval '24 hours'
                 ORDER BY r.next_attempt, r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED
              )
              UPDATE trust_center_unconfirmed_requests r
              SET attempts = attempts + 1, token_digests = array_append(token_digests, $2::bytea),
-                 next_attempt = CASE WHEN attempts < 6
-                     THEN statement_timestamp() + interval '1 minute' * (1 << attempts) END
+                 next_attempt =
+                     statement_timestamp() + make_interval(mins => ($4::integer[])[attempts + 1])
              FROM due WHERE (r.workspace_id, r.id) = (due.workspace_id, due.id)
              RETURNING r.id, r.workspace_id, r.requester_email,
-                 COALESCE(r.request->>'language', $3), due.site",
+                 COALESCE(r.request->>'language', $3), due.site,
+                 r.next_attempt IS NULL AS is_last",
             super::is_public_sql("r.workspace_id")
         )))
         .bind(DEFAULT_TITLE)
         .bind(digest.as_slice())
         .bind(open_compliance_core::outbound_mail::UNTRANSLATED)
+        .bind(OUTSIDE_RETRY_WAITS_MINUTES.as_slice())
         .fetch_optional(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let Some((id, workspace, email, language, site)) = due else {
+    let Some((id, workspace, email, language, site, is_last)) = due else {
         return Ok(false);
     };
     let logo = open_compliance_core::workspace_logo::load(&mut tx, &workspace)
@@ -263,19 +264,29 @@ async fn confirm_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
     };
     let link = format!("{}#request={token}", public_url(&state.access, &workspace));
     let message = request_confirmation(&language, &site, &link, logo);
-    if mailer.send(&email, &language, message).await.is_ok() {
-        sqlx::query(
-            "UPDATE trust_center_unconfirmed_requests SET next_attempt = NULL
-             WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(&workspace)
-        .bind(id)
-        .execute(&state.pool)
-        .await
-        .map_err(errors::database_unavailable)?;
-    } else {
-        tracing::warn!("Could not send the confirmation of a Trust Center document request");
+    let sent = mailer.send(&email, &language, message).await;
+    if sent == Err(MailFailure::NotSent) {
+        if is_last {
+            tracing::warn!(
+                workspace = %workspace,
+                "The confirmation of a Trust Center document request was given up after its last attempt"
+            );
+        }
+        return Ok(true);
     }
+    // The link is valid for 24 hours from its email, however late the relay took it.
+    sqlx::query(
+        "UPDATE trust_center_unconfirmed_requests
+         SET next_attempt = NULL,
+             requested_at = CASE WHEN $3 THEN statement_timestamp() ELSE requested_at END
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .bind(sent.is_ok())
+    .execute(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?;
     Ok(true)
 }
 
@@ -393,8 +404,11 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
                     tracing::warn!("Could not expire unconfirmed Trust Center subscriptions");
                 }
                 if sqlx::query(
+                    // Five days pass every attempt to send, also where the server stopped sending email.
                     "DELETE FROM trust_center_unconfirmed_requests
-                     WHERE requested_at <= statement_timestamp() - interval '24 hours'",
+                     WHERE requested_at <= statement_timestamp() - interval '24 hours'
+                       AND (next_attempt IS NULL
+                            OR requested_at <= statement_timestamp() - interval '5 days')",
                 ).execute(&state.pool).await.is_err() {
                     tracing::warn!("Could not expire unconfirmed Trust Center requests");
                 }

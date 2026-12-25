@@ -1,5 +1,6 @@
 -- What a visitor asked for, kept aside until they prove the address is theirs. Only then does it
--- become an access request the team sees. A row lives for a day and is deleted once confirmed.
+-- become an access request the team sees. A row lives for a day after its
+-- email went out and is deleted once confirmed.
 CREATE TABLE trust_center_unconfirmed_requests (
     workspace_id text NOT NULL REFERENCES workspaces (id),
     id bigint GENERATED ALWAYS AS IDENTITY,
