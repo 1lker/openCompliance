@@ -2038,6 +2038,7 @@
   "latestEvidence": "Dernière preuve",
   "evidenceDue": "Échéance de la preuve",
   "suggestedEvidence": "Preuves suggérées",
+  "suggestedNotAdded": "Non ajouté",
   "evidenceListedBelow": "Aucun élément de preuve n’est couvert et aucun test n’est réussi. Les preuves enregistrées pour cette mesure figurent plus bas.",
   "testsWithoutResult_one": "{{formattedCount}} test n’a pas de résultat actuel.",
   "testsWithoutResult_other": "{{formattedCount}} tests n’ont pas de résultat actuel.",

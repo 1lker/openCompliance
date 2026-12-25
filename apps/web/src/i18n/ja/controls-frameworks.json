@@ -1989,6 +1989,7 @@
   "latestEvidence": "最新の証拠",
   "evidenceDue": "証拠の期限",
   "suggestedEvidence": "推奨される証拠",
+  "suggestedNotAdded": "未追加",
   "evidenceListedBelow": "満たされた証拠項目も合格したテストもありません。この管理策に記録された証拠は下に表示されています。",
   "testsWithoutResult_one": "現在の結果がないテストが{{formattedCount}}件あります。",
   "testsWithoutResult_other": "現在の結果がないテストが{{formattedCount}}件あります。",

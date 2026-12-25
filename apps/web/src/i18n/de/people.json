@@ -1140,14 +1140,14 @@
       "late": "Verspätet entfernt",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "offboarding_checklist": {
       "on_time": "Fristgerecht",
       "late": "Verspätet",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "new_hire": {
       "in_progress": "In Arbeit",

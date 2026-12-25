@@ -2038,6 +2038,7 @@
   "latestEvidence": "Ultima evidenza",
   "evidenceDue": "Scadenza dell’evidenza",
   "suggestedEvidence": "Evidenze suggerite",
+  "suggestedNotAdded": "Non aggiunto",
   "evidenceListedBelow": "Nessun elemento di evidenza è coperto e nessun test è superato. Le evidenze registrate per questo controllo sono elencate più in basso.",
   "testsWithoutResult_one": "{{formattedCount}} test non ha un risultato attuale.",
   "testsWithoutResult_other": "{{formattedCount}} test non hanno un risultato attuale.",

@@ -7,6 +7,7 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
+use chrono::NaiveDate;
 use open_compliance_core::register_csv_export::{
     CsvSeparator, ExportQuery, RegisterCsv, day, list, moment, refuse_more, word,
 };
@@ -21,7 +22,7 @@ use super::{
 };
 use crate::{ApiError, AppError, AppState, config::DueSoonWindow, errors, limits::EXPORT_ROWS_MAX};
 
-const HEADER: [&str; 20] = [
+const HEADER: [&str; 21] = [
     "Title",
     "Severity",
     "Status",
@@ -40,6 +41,7 @@ const HEADER: [&str; 20] = [
     "References",
     "Known exploited",
     "Known exploited, listed on",
+    "CISA list of",
     "Description",
     "Updated at (UTC)",
 ];
@@ -58,7 +60,12 @@ fn exploited_word(item: &Vulnerability, has_list: bool) -> String {
     .to_owned()
 }
 
-fn cells(item: &Vulnerability, has_list: bool, file: &RegisterCsv) -> [String; HEADER.len()] {
+/// `list_day` is the day CISA released the list this server compares with, none without a list.
+fn cells(
+    item: &Vulnerability,
+    list_day: Option<NaiveDate>,
+    file: &RegisterCsv,
+) -> [String; HEADER.len()] {
     let text = |value: &Option<String>| value.clone().unwrap_or_default();
     [
         item.title.clone(),
@@ -80,8 +87,9 @@ fn cells(item: &Vulnerability, has_list: bool, file: &RegisterCsv) -> [String; H
         file.decimal(item.cvss_score),
         text(&item.cvss_vector),
         list(&item.references),
-        exploited_word(item, has_list),
+        exploited_word(item, list_day.is_some()),
         day(item.known_exploited.first().map(|listed| listed.added_on)),
+        day(list_day.filter(|_| !item.cve_ids.is_empty())),
         item.description.clone(),
         moment(Some(item.updated_at)),
     ]
@@ -127,9 +135,9 @@ pub async fn export(
     tx.commit().await.map_err(errors::database_unavailable)?;
     refuse_more(page.has_more)?;
     let mut file = RegisterCsv::new(separator, &HEADER);
-    let has_list = page.exploited_list.released_at.is_some();
+    let list_day = page.exploited_list.released_at.map(|at| at.date_naive());
     for item in &page.vulnerabilities {
-        file.row(&cells(item, has_list, &file));
+        file.row(&cells(item, list_day, &file));
     }
     Ok(file.download("vulnerabilities"))
 }
