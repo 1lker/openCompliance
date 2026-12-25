@@ -74,6 +74,9 @@
     "noChecksHint": "Erfasste Prüfergebnisse werden hier angezeigt."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Offen"
+    },
     "record": {
       "in_review": "In Überprüfung",
       "in_force": "In Kraft",

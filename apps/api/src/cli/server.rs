@@ -141,7 +141,12 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
                 Arc::new(provider)
             });
         // Connectors start without shared sign-in (see `cli::schedulers`).
-        let github = github_routes::configure(&access, true);
+        let github = match github_routes::configure(&access, true) {
+            Ok(Some(connection)) => github_inventory::use_server(&pool, &connection)
+                .await?
+                .map(|()| Some(connection)),
+            loaded => loaded,
+        };
         let github_refused = github.is_err();
         (
             oidc,

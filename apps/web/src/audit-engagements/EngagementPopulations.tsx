@@ -25,7 +25,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { PopulationCompletenessText, SampleEvidenceText } from "./AuditStatus";
+import { PopulationCompletenessText, SampleEvidenceText } from "../ui/status/PopulationCompletenessText";
 import {
   drawSamples,
   generatePopulation,

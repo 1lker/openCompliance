@@ -7,8 +7,27 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
+  `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
+  stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
+  script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
+  or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
+- The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
+  a passing result of a partial scan is marked as such. The file kept as evidence of an access review says where its
+  list of accounts came from, and names a signer who has no display name as "Name not set"
+  ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
+- Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
+  The update does the same for memberships that ended before it, also of members who were added again since. An
+  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
+  applies migration `0671_end_api_tokens_of_removed_members`.
+- `scripts/setup.sh --https compliance.example.com` serves a Docker Compose install over HTTPS with a free certificate
+  from Let's Encrypt, which the bundled proxy gets and renews itself. It asks for no email address, and using it
+  accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a
+  certificate of your own instead. Existing installs keep what they have
+  ([Automatic certificate](docs/self-hosting.md#automatic-certificate)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
@@ -470,6 +489,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- GitHub connects to GitHub Enterprise at its own address too: Enterprise Cloud with data residency (`example.ghe.com`)
+  and your own Enterprise Server, on a private network as well. **Connect GitHub** has two new optional fields, the
+  address and your company's certificate authority. **Edit connection** changes these, the App ID, the installation ID and
+  the private key later. Connections to `github.com` work as before. Migration `0672`.
 - Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
   can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the

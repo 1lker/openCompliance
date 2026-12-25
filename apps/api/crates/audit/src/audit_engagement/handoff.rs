@@ -751,7 +751,14 @@ async fn collect_handoff(
                 .map(check_review::exceptions::coverage::CoveringException::for_handoff);
                 let basis = check_basis::of_check(tx, member, &check_id)
                     .await?
-                    .for_handoff();
+                    .for_handoff()
+                    .map(|basis| {
+                        if is_redacted {
+                            basis.without_resource_names()
+                        } else {
+                            basis
+                        }
+                    });
                 let remediation_closures_without_proof =
                     crate::remediation_tasks::store::closures_without_proof(
                         tx,
