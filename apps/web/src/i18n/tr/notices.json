@@ -33,8 +33,8 @@
     "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir, “Uyum beyan edildi” yazmaz.",
-    "trust_center_proof_expired": "Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor.",
+    "trust_center_proof_expiring": "O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir.",
+    "trust_center_proof_expired": "Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor.",
     "backup_overdue": "Nedenini sunucuda “docker compose logs backup” komutu gösterir."
   },
   "mention": {

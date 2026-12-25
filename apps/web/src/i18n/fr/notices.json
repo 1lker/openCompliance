@@ -33,8 +33,8 @@
     "requested_task_finished": "La tâche que vous avez demandée est terminée : {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Ensuite, votre Trust Center n’affiche que le nom du référentiel, sans « Conformité déclarée ».",
-    "trust_center_proof_expired": "Votre Trust Center n’affiche plus que le nom du référentiel, sans « Conformité déclarée ».",
+    "trust_center_proof_expiring": "Ensuite, votre Trust Center n’affiche que le nom du référentiel.",
+    "trust_center_proof_expired": "Votre Trust Center n’affiche plus que le nom du référentiel.",
     "backup_overdue": "Sur le serveur, « docker compose logs backup » en indique la raison."
   },
   "mention": {

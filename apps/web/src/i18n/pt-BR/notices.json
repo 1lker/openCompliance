@@ -33,8 +33,8 @@
     "requested_task_finished": "A tarefa que você solicitou foi concluída: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Depois disso, seu Trust Center mostra apenas o nome do referencial, sem “Conformidade declarada”.",
-    "trust_center_proof_expired": "Seu Trust Center agora mostra apenas o nome do referencial, sem “Conformidade declarada”.",
+    "trust_center_proof_expiring": "Depois disso, seu Trust Center mostra apenas o nome do referencial.",
+    "trust_center_proof_expired": "Seu Trust Center agora mostra apenas o nome do referencial.",
     "backup_overdue": "No servidor, “docker compose logs backup” mostra o motivo."
   },
   "mention": {

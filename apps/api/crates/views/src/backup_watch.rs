@@ -59,6 +59,9 @@ struct Status {
     /// Whether the newest try failed. The file has no word on it before the first try ends.
     #[serde(default)]
     failed: bool,
+    /// Whether a try is under way, which can take hours.
+    #[serde(default)]
+    running: bool,
 }
 
 /// How the nightly backup goes.
@@ -105,6 +108,10 @@ impl Waiting {
         let status = fs::read(file)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Status>(&bytes).ok());
+        // The try under way may still finish in time.
+        let is_failing = status
+            .as_ref()
+            .is_some_and(|status| status.failed && !status.running);
         let is_broken = status.is_none() && file.exists();
         let known = |moment: &DateTime<Utc>| *moment <= now + CLOCK_SLACK;
         let last = status
@@ -114,9 +121,9 @@ impl Waiting {
         let has_failed = status.as_ref().is_some_and(|status| status.failed);
         let watched = status.map(|status| status.watched_since).filter(known);
         let (since, allowed) = match (last, watched) {
-            (Some(last), _) if has_failed => (last, LATE_AFTER_FAILURE),
+            (Some(last), _) if is_failing => (last, LATE_AFTER_FAILURE),
             (Some(last), _) => (last, LATE_AFTER),
-            (None, Some(watched)) if has_failed => (watched, FIRST_LATE_AFTER_FAILURE),
+            (None, Some(watched)) if is_failing => (watched, FIRST_LATE_AFTER_FAILURE),
             (None, Some(watched)) => (watched, FIRST_LATE_AFTER),
             (None, None) => {
                 let folder = file.parent().unwrap_or(Path::new("/"));

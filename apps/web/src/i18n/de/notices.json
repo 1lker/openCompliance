@@ -33,8 +33,8 @@
     "requested_task_finished": "Die von Ihnen angeforderte Aufgabe ist erledigt: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Danach zeigt Ihr Trust Center nur den Namen des Regelwerks, ohne „Konform“.",
-    "trust_center_proof_expired": "Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks, ohne „Konform“.",
+    "trust_center_proof_expiring": "Danach zeigt Ihr Trust Center nur den Namen des Regelwerks.",
+    "trust_center_proof_expired": "Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks.",
     "backup_overdue": "Den Grund zeigt auf dem Server „docker compose logs backup“."
   },
   "mention": {

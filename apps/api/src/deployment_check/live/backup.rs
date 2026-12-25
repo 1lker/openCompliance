@@ -5,10 +5,11 @@ use open_compliance_views::backup_watch;
 
 use super::{Probe, ProbeId};
 
-const OVERDUE: &str = "No nightly backup has finished in time. Run docker compose logs backup on the server to see why.";
-const FAILED: &str = "The last try of the nightly backup failed. It is tried again on its own. Run docker compose logs backup on the server to see why.";
-const UNREADABLE: &str = "The server cannot read how the nightly backup goes. Run docker compose up -d and then docker compose restart backup on the server to connect the two again.";
-const PENDING: &str = "The first nightly backup has not finished yet.";
+const OVERDUE: &str = "No backup has finished in time. Check docker compose logs backup.";
+const FAILED: &str =
+    "The last backup failed and will be tried again. Check docker compose logs backup.";
+const UNREADABLE: &str = "The backup status cannot be read. Run docker compose up -d, then docker compose restart backup.";
+const PENDING: &str = "The first backup has not finished yet.";
 
 /// How the nightly backup goes, by the same rule the administrators are told by. An installation without one
 /// has no probe: it may well be backed up in another way.

@@ -33,8 +33,8 @@
     "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra solo il nome del framework, senza «Conforme».",
-    "trust_center_proof_expired": "Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme».",
+    "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra solo il nome del framework.",
+    "trust_center_proof_expired": "Il suo Trust Center ora mostra solo il nome del framework.",
     "backup_overdue": "Sul server, «docker compose logs backup» ne mostra il motivo."
   },
   "mention": {
