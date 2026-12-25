@@ -161,7 +161,7 @@ A published edition can no longer change. To change it, start a new version from
 
 ## Suggested controls
 
-When a workspace adds another shipped framework, its page counts the requirements without a control that a control you already have may answer. **Review suggestions** lists each pair with what it rests on. Accept or dismiss one, or several at once. A suggestion counts for nothing until a person accepts it, which maps the control like any other mapping. Every decision keeps who decided, when, and the reason shown.
+When a workspace adds another shipped framework, its page counts the requirements without a control that a control you already have may answer. **Review suggestions** lists each pair with what it rests on. Accept or dismiss one, or several at once. A suggestion counts for nothing until a person accepts it, which maps the control like any other mapping. Accepting one control removes the others suggested for that requirement; you can still map them yourself. Every decision keeps who decided, when, and the reason, and Activity lists it.
 
 A suggestion rests on one of these, the strongest first:
 
