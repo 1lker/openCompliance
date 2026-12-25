@@ -2322,11 +2322,13 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         .await
         .unwrap();
     let busy = Fixture {
-        app: router(&pool).layer(axum::Extension(crate::vercel::Config::fixture(
-            &fixture.workspace,
-            "team_a",
-            ORIGIN.parse().unwrap(),
-            "unused".into(),
+        app: router(&pool).layer(axum::Extension(crate::vercel::Connector::of(
+            crate::vercel::Config::fixture(
+                &fixture.workspace,
+                "team_a",
+                ORIGIN.parse().unwrap(),
+                "unused".into(),
+            ),
         ))),
         ..fixture.clone()
     };

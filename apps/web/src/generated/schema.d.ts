@@ -18156,7 +18156,11 @@ export interface components {
         };
         AnthropicConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has an Anthropic organization configured. */
+            /**
+             * @description Whether this workspace has an Anthropic organization configured: in the deployment settings
+             *     or, on a server that hosts several workspaces, with the organization ID and Admin API key
+             *     it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -22025,7 +22029,10 @@ export interface components {
         };
         ClerkConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Clerk instance configured. */
+            /**
+             * @description Whether this workspace has a Clerk instance configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the instance ID and secret key it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -26956,7 +26963,10 @@ export interface components {
         };
         DopplerConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Doppler workplace configured. */
+            /**
+             * @description Whether this workspace has a Doppler workplace configured: in the deployment settings or,
+             *     on a server that hosts several workspaces, with the workplace ID and tokens it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -38434,7 +38444,11 @@ export interface components {
         };
         OpenaiConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has an OpenAI organization configured. */
+            /**
+             * @description Whether this workspace has an OpenAI organization configured: in the deployment settings
+             *     or, on a server that hosts several workspaces, with the organization ID and admin key it
+             *     saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now

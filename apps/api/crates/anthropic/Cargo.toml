@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-test-support = []
+test-support = ["open-compliance-connectors/test-support"]
 
 [dependencies]
 axum.workspace = true
