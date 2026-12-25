@@ -29,7 +29,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   shorter, the test is left at insufficient evidence, also when a record already read would fail it. Lists that state no
   total are read a second time. A Doppler token that fails, and a PagerDuty incident whose own log could be read, count
   when another part could not be read. PagerDuty priorities named in a test's settings are compared with the priorities
-  of the account, and a name the account does not have leaves the test undecided.
+  of the account: a name the account does not have, or that could not be looked up, leaves the test undecided, or its
+  coverage partial when an incident fails it.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so

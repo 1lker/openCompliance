@@ -242,7 +242,7 @@ pub const CATALOG_POST_INCIDENT_REVIEWS: CatalogRule = CatalogRule {
         checks: "Checks that resolved major PagerDuty incidents have completed reviews and closed follow-ups. Reads GET /incidents, GET /incidents/reviews, and GET /incidents/reviews/action_items over the lookback window, verifying every resolved major incident (high urgency by default, or configured major_incident_priorities) has a completed Post-Incident Review and zero incomplete follow-up action items.",
         passes_when: "Incident, Post-Incident Review, and action-item listings all completed in full with consistent provider data, and every resolved major incident in the window has a completed review with all follow-up action items completed (0 resolved major incidents in complete listings also passes). A major incident merged into another resolved major one in the window needs no review of its own.",
         fails_when: "At least one resolved major incident that was read has no Post-Incident Review while every review was read, has a review that is not completed, or has one or more incomplete follow-up action items.",
-        insufficient_when: "Post-Incident Reviews are not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), credentials were refused or unreadable, incidents.read or incident_reviews.read was not granted, a listing failed, truncated, looped, or timed out while no incident that was read is known to fail, PagerDuty has no priority of a name in major_incident_priorities, its priorities could not be read while no incident had a configured one, or PagerDuty returned conflicting duplicate reviews, an unrecognized review status, or impossible action-item counts.",
+        insufficient_when: "Post-Incident Reviews are not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), credentials were refused or unreadable, incidents.read or incident_reviews.read was not granted, a listing failed, truncated, looped, or timed out while no incident that was read is known to fail, PagerDuty has no priority of a name in major_incident_priorities, its priorities could not be read while no incident had one of those names, or PagerDuty returned conflicting duplicate reviews, an unrecognized review status, or impossible action-item counts.",
         ..RuleVersion::BASE
     }],
 };
@@ -1761,27 +1761,21 @@ pub fn priorities_no_incident_has(inputs: &Inputs, settings: &Settings) -> Vec<S
 }
 
 /// Why the configured priorities cannot say which incidents are major, when they cannot: PagerDuty
-/// has no priority of a configured name, or its priorities could not be read and no incident
-/// matched. A priority that exists and was not used is no gap.
-fn priorities_gap(
-    inputs: &Inputs,
-    settings: &Settings,
-    major_incidents: u32,
-) -> Option<(CoverageReason, String)> {
+/// has no priority of a configured name, or its priorities could not be read to look up a name no
+/// incident has. A priority that exists and was not used is no gap.
+fn priorities_gap(inputs: &Inputs, settings: &Settings) -> Option<(CoverageReason, String)> {
     let unused = priorities_no_incident_has(inputs, settings);
     if unused.is_empty() {
         return None;
     }
     if let Some(error) = inputs.priorities_error {
-        return (major_incidents == 0).then(|| {
-            (
-                coverage_reason(error),
-                format!(
-                    "No incident has the priority {}, and PagerDuty's priorities could not be read to check that it exists. Reading them needs the {SCOPE_PRIORITIES} scope.",
-                    unused.join(", ")
-                ),
-            )
-        });
+        return Some((
+            coverage_reason(error),
+            format!(
+                "No incident has the priority {}, and PagerDuty's priorities could not be read to check that it exists. Reading them needs the {SCOPE_PRIORITIES} scope.",
+                unused.join(", ")
+            ),
+        ));
     }
     let known: BTreeSet<String> = inputs
         .priority_names
@@ -3212,23 +3206,25 @@ fn evaluate_read_post_incident_reviews(
     } else {
         Outcome::Passed
     };
-    if outcome == Outcome::Passed
-        && let Some((reason, _)) = priorities_gap(inputs, settings, major_incidents)
-    {
+    let coverage = match priorities_gap(inputs, settings) {
+        None => Coverage::complete(),
+        Some((reason, _)) => Coverage::interrupted(true, reason),
+    };
+    let complete = coverage == Coverage::complete();
+    if outcome == Outcome::Passed && !complete {
         return incomplete_post_incident_reviews(
-            Coverage::interrupted(true, reason),
+            coverage,
             lookback_days,
             Some(effective_from),
             false,
             None,
         );
     }
-    let complete = Coverage::complete();
     (
         PostIncidentReviewsAssessment {
             outcome,
-            coverage: complete.state(),
-            coverage_reasons: complete.reasons().to_vec(),
+            coverage: coverage.state(),
+            coverage_reasons: coverage.reasons().to_vec(),
             lookback_days,
             window_from: Some(effective_from),
             plan_gated: false,
@@ -3241,7 +3237,7 @@ fn evaluate_read_post_incident_reviews(
             incidents: rows,
         },
         PostIncidentReviewsJudgedInputs {
-            complete: true,
+            complete,
             major_incidents,
             completed_reviews,
             missing_reviews,
@@ -3394,7 +3390,7 @@ pub fn post_incident_reviews_result(
         ]
         .iter()
         .all(Option::is_none))
-    .then(|| priorities_gap(inputs, settings, assessment.major_incidents))
+    .then(|| priorities_gap(inputs, settings))
     .flatten()
     .map(|(_, detail)| detail);
 

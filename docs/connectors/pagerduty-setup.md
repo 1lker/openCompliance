@@ -77,7 +77,7 @@ Configure PagerDuty rule parameters on each test's **Settings** page under **Tes
 
 PagerDuty resolves an incident that was merged into another one without an acknowledgement of its own. When the incident it went into is judged by the same test, only that one counts. Otherwise the merged incident is judged like any other.
 
-When `major_incident_priorities` names a priority that no incident of the run has, the run reads the priorities of your account (`GET /priorities`). A name PagerDuty does not have leaves the test at insufficient evidence and is named in the result, unless a major incident already fails it. A priority that exists and that no incident had passes with "0 resolved major incidents". Where the priorities cannot be read, for example because an OAuth app lacks `priorities.read`, and no major incident was found, the test also stays at insufficient evidence. A read-only API key needs nothing more.
+When `major_incident_priorities` names a priority that no incident of the run has, the run reads the priorities of your account (`GET /priorities`). A name PagerDuty does not have leaves the test at insufficient evidence and is named in the result. A priority that exists and that no incident had passes with "0 resolved major incidents". Where the priorities cannot be read, for example because an OAuth app lacks `priorities.read`, the test also stays at insufficient evidence, even when incidents with another configured name were judged. A major incident that fails still fails the test, with partial coverage and the name in the result. A read-only API key needs nothing more.
 
 ## Scheduling, pagination, rate limits, and offline replay
 
