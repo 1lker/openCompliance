@@ -847,8 +847,7 @@
     "versionShown": "Gösterilen sürüm",
     "questions": "Sorular",
     "earlierQuestions": "Önceki sorular",
-    "rightAnswer": "Doğru: {{answer}}",
-    "wrongAnswers": "Yanlış: {{answers}}"
+    "rightAnswer": "Doğru: {{answer}}"
   },
   "hrRosterRegion": {
     "missingStart": "başlangıç tarihi",

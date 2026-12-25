@@ -847,8 +847,7 @@
     "versionShown": "Angezeigte Version",
     "questions": "Fragen",
     "earlierQuestions": "Frühere Fragen",
-    "rightAnswer": "Richtig: {{answer}}",
-    "wrongAnswers": "Falsch: {{answers}}"
+    "rightAnswer": "Richtig: {{answer}}"
   },
   "hrRosterRegion": {
     "missingStart": "Eintrittsdatum",

@@ -1,15 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Plus } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import {
   TRAINING_OPTION_MAX, TRAINING_OPTIONS_MAX, TRAINING_OPTIONS_MIN, TRAINING_QUESTION_MAX, TRAINING_QUESTIONS_MAX,
 } from "../shared/limits";
 import { FormSection } from "../ui/forms/FormSection";
-import { OptionRows, QuestionHead } from "../ui/forms/OptionRows";
+import { OptionRows, QuestionHead, QuestionList, useFocusAfterChange } from "../ui/forms/OptionRows";
 import { MissingNote } from "../ui/forms/useMissingInput";
-import { Actions, ContentStack } from "../ui/layout";
+import { ContentStack } from "../ui/layout";
 import type { TrainingQuestion } from "./transport";
 
 /** A question while it is written: no answer is marked as right yet. */
@@ -56,45 +56,57 @@ export function TrainingQuestionFields({ questions, problem, isDisabled, onChang
     onChange(questions.map((item, index) => index === at ? { ...item, ...next } : item));
   const errorAt = (at: number, part: QuestionProblem["part"]) =>
     problem?.at === at && problem.part === part ? { type: "error" as const, message: problem.message } : undefined;
+  const list = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const focusAfterChange = useFocusAfterChange();
+  const focusQuestion = (at: number) => focusAfterChange(() =>
+    list.current?.querySelectorAll<HTMLInputElement>(".oc-question-head input")[at] ?? addButton.current);
+  const add = () => {
+    focusQuestion(questions.length);
+    onChange([...questions, emptyQuestion()]);
+  };
+  const remove = (at: number) => {
+    focusQuestion(Math.min(at, questions.length - 2));
+    onChange(questions.filter((_, index) => index !== at));
+  };
   return (
     <FormSection
       title={t("trainingDrawer.questions")}
       description={t("trainingDrawer.questionsHint")}
       actions={questions.length < TRAINING_QUESTIONS_MAX && (
-        <Button label={t("trainingDrawer.addQuestion")} variant="secondary" isDisabled={isDisabled}
-          onClick={() => onChange([...questions, emptyQuestion()])} />
+        <Button ref={addButton} label={t("trainingDrawer.addQuestion")} variant="secondary" isDisabled={isDisabled} onClick={add} />
       )}
     >
-      {questions.map((item, at) => {
-        const number = inlineCount(at + 1);
-        return (
-          <ContentStack key={at}>
-            <QuestionHead removeLabel={t("trainingDrawer.removeQuestion", { number })}
-              isDisabled={isDisabled} onRemove={() => onChange(questions.filter((_, index) => index !== at))}>
-              <TextInput label={t("trainingDrawer.question", { number })} value={item.question} isDisabled={isDisabled}
-                status={errorAt(at, "question")} onChange={(question) => change(at, { question })} />
-            </QuestionHead>
-            <OptionRows
-              label={t("trainingDrawer.answers")}
-              options={item.options}
-              marked={item.answer}
-              min={TRAINING_OPTIONS_MIN}
-              isDisabled={isDisabled}
-              optionLabel={(option) => t("trainingDrawer.answer", { number: inlineCount(option) })}
-              markLabel={(option) => t("trainingDrawer.answerIsRight", { number: inlineCount(option) })}
-              removeLabel={(option) => t("trainingDrawer.removeAnswer", { number: inlineCount(option) })}
-              onChange={(options, answer) => change(at, { options, answer })}
-            />
-            <MissingNote status={errorAt(at, "answers")} />
-            {item.options.length < TRAINING_OPTIONS_MAX && (
-              <Actions>
-                <Button label={t("trainingDrawer.addAnswer")} variant="ghost" icon={<Plus />} isDisabled={isDisabled}
-                  onClick={() => change(at, { options: [...item.options, ""] })} />
-              </Actions>
-            )}
-          </ContentStack>
-        );
-      })}
+      {questions.length > 0 && (
+        <QuestionList ref={list}>
+          {questions.map((item, at) => {
+            const number = inlineCount(at + 1);
+            return (
+              <ContentStack key={at}>
+                <QuestionHead removeLabel={t("trainingDrawer.removeQuestion", { number })}
+                  isDisabled={isDisabled} onRemove={() => remove(at)}>
+                  <TextInput label={t("trainingDrawer.question", { number })} value={item.question} isDisabled={isDisabled}
+                    status={errorAt(at, "question")} onChange={(question) => change(at, { question })} />
+                </QuestionHead>
+                <OptionRows
+                  label={t("trainingDrawer.answers")}
+                  options={item.options}
+                  marked={item.answer}
+                  min={TRAINING_OPTIONS_MIN}
+                  max={TRAINING_OPTIONS_MAX}
+                  note={<MissingNote status={errorAt(at, "answers")} />}
+                  isDisabled={isDisabled}
+                  optionLabel={(option) => t("trainingDrawer.answer", { number: inlineCount(option) })}
+                  markLabel={(option) => t("trainingDrawer.answerIsRight", { number: inlineCount(option) })}
+                  removeLabel={(option) => t("trainingDrawer.removeAnswer", { number: inlineCount(option) })}
+                  addLabel={t("trainingDrawer.addAnswer")}
+                  onChange={(options, answer) => change(at, { options, answer })}
+                />
+              </ContentStack>
+            );
+          })}
+        </QuestionList>
+      )}
     </FormSection>
   );
 }

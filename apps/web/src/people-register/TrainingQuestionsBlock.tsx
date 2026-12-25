@@ -3,7 +3,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { inlineCount } from "../i18n/people";
-import { ListRow, InlineFacts, Rows } from "../ui/layout";
+import { OptionLines } from "../ui/forms/OptionRows";
+import { ListRow, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import type { TrainingQuestionVersion } from "./transport";
 
@@ -40,10 +41,7 @@ export function TrainingQuestionsBlock({ versions, current }: {
           <ListRow
             key={at}
             title={<Text><bdi>{item.question}</bdi></Text>}
-            meta={<InlineFacts items={[
-              t("trainingPeek.rightAnswer", { answer: item.options[item.answer] }),
-              t("trainingPeek.wrongAnswers", { answers: item.options.filter((_, option) => option !== item.answer).join(", ") }),
-            ]} />}
+            meta={<OptionLines options={item.options} right={item.answer} rightText={(answer) => t("trainingPeek.rightAnswer", { answer })} />}
             wrapMeta
           />
         ))}

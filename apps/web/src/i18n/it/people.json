@@ -871,8 +871,7 @@
     "versionShown": "Versione mostrata",
     "questions": "Domande",
     "earlierQuestions": "Domande precedenti",
-    "rightAnswer": "Corretta: {{answer}}",
-    "wrongAnswers": "Errate: {{answers}}"
+    "rightAnswer": "Corretta: {{answer}}"
   },
   "hrRosterRegion": {
     "missingStart": "data di inizio",

@@ -847,8 +847,7 @@
     "versionShown": "Getoonde versie",
     "questions": "Vragen",
     "earlierQuestions": "Eerdere vragen",
-    "rightAnswer": "Goed: {{answer}}",
-    "wrongAnswers": "Fout: {{answers}}"
+    "rightAnswer": "Goed: {{answer}}"
   },
   "hrRosterRegion": {
     "missingStart": "startdatum",

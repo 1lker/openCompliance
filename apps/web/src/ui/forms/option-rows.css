@@ -1,3 +1,10 @@
+/* Questions stand clearly further apart than the parts of one question. */
+.oc-question-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+}
+
 /* A question's remove button stands at the end of its label's line. */
 .oc-question-head {
   position: relative;
@@ -9,7 +16,8 @@
   inset-inline-end: 0;
 }
 
-/* The options of one question: the mark, the option's field and its remove button share a line. */
+/* The options of one question: the mark, the option's field and its remove button share a line; "Add" stands as close as another option. */
+.oc-option-set,
 .oc-option-rows {
   display: flex;
   flex-direction: column;
@@ -47,4 +55,25 @@
     inline-size: 1.5rem;
     block-size: 1.5rem;
   }
+}
+
+/* The options read back: one a line, all texts on one edge, the check mark before the right one. */
+.oc-option-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+
+.oc-option-line {
+  display: flex;
+  gap: var(--spacing-1-5);
+}
+
+.oc-option-line-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 1rem;
+  block-size: 1lh;
+  color: var(--color-success);
 }

@@ -847,8 +847,7 @@
     "versionShown": "表示中のバージョン",
     "questions": "確認問題",
     "earlierQuestions": "以前の確認問題",
-    "rightAnswer": "正解：{{answer}}",
-    "wrongAnswers": "不正解：{{answers}}"
+    "rightAnswer": "正解：{{answer}}"
   },
   "hrRosterRegion": {
     "missingStart": "開始日",
