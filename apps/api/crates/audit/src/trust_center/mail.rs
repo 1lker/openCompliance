@@ -427,20 +427,23 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
                 }
                 if sqlx::query(sqlx::AssertSqlSafe(format!(
                     // One whose email was never sent waits for the team, unless its page is hidden,
-                    // but not for ever. One still being emailed is the mailer's.
+                    // but not for ever. One still being emailed is the mailer's. Nothing expires in
+                    // a workspace whose requests could not be handed over, which $4 names; it is
+                    // null, and so matches none, when that is not known.
                     "DELETE FROM trust_center_unconfirmed_requests u
                      WHERE u.requested_at <= statement_timestamp() - interval '24 hours'
                        AND (u.next_attempt IS NULL
-                            OR ($2 AND (u.attempts >= $3 OR NOT $4)
-                                AND u.requested_at <= statement_timestamp() - make_interval(days => $1))
+                            OR ({} AND u.workspace_id <> ALL($4)
+                                AND u.requested_at <= statement_timestamp() - make_interval(days => $3))
                             OR (u.requested_at <= statement_timestamp() - interval '5 days'
                                 AND NOT {}))",
+                    access_requests::UNSENT_SQL,
                     super::is_public_sql("u.workspace_id")
                 )))
-                .bind(access_requests::KEPT_DAYS)
-                .bind(handed_over.is_ok())
-                .bind(access_requests::CONFIRMATION_ATTEMPTS)
                 .bind(mailer.is_some())
+                .bind(access_requests::CONFIRMATION_ATTEMPTS)
+                .bind(access_requests::KEPT_DAYS)
+                .bind(handed_over.ok())
                 .execute(&state.pool)
                 .await
                 .is_err()

@@ -772,8 +772,10 @@ pub async fn approve(
     let request = load_request(&mut tx, &member.workspace_id, &id)
         .await?
         .ok_or_else(not_found)?;
+    let sends_email = mailer.is_some();
     let delivery = LinkDelivery::prepare(&mut tx, mailer, &request, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    fill_places(&state, &member.workspace_id, sends_email).await;
     let access_url = access_url(&state.access, &member.workspace_id, &token);
     let link_email = delivery.send(&request, &access_url, false).await;
     Ok(Json(AccessRequestDecision {
@@ -801,6 +803,7 @@ pub async fn decline(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    mailer: Option<Extension<Mailer>>,
     payload: Result<Json<DeclineAccessRequest>, JsonRejection>,
 ) -> Result<Json<AccessRequestDecision>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -835,6 +838,7 @@ pub async fn decline(
         .await?
         .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    fill_places(&state, &member.workspace_id, mailer.is_some()).await;
     Ok(Json(AccessRequestDecision {
         access: member,
         request,
@@ -856,6 +860,7 @@ pub async fn decline(
 pub async fn decline_waiting(
     State(state): State<AppState>,
     headers: HeaderMap,
+    mailer: Option<Extension<Mailer>>,
     payload: Result<Json<DeclineWaitingRequests>, JsonRejection>,
 ) -> Result<Json<DeclinedWaitingRequests>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -889,6 +894,7 @@ pub async fn decline_waiting(
         drop_waiting_notice(&mut tx, &member.workspace_id, id).await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
+    fill_places(&state, &member.workspace_id, mailer.is_some()).await;
     Ok(Json(DeclinedWaitingRequests {
         access: member,
         declined: declined.len() as i64,
@@ -1425,7 +1431,7 @@ async fn lock_requests(connection: &mut PgConnection, slug: &str) -> Result<(), 
 
 /// Kept requests whose confirmation nobody will be sent: the email was given up ($2 attempts), or
 /// this server sends none ($1 is false).
-const UNSENT_SQL: &str = "next_attempt IS NOT NULL
+pub(super) const UNSENT_SQL: &str = "next_attempt IS NOT NULL
     AND (NOT $1 OR (attempts >= $2 AND next_attempt <= statement_timestamp()))";
 
 /// Whether the address of the kept request `u` waits on the list with a confirmed request, which an
@@ -1456,8 +1462,12 @@ async fn kept_count(
     .map_err(errors::database_unavailable)
 }
 
-/// Gives the team every request whose visitor could not be asked to confirm it.
-pub(super) async fn hand_over_due(state: &AppState, sends_email: bool) -> Result<(), AppError> {
+/// Gives the team every request whose visitor could not be asked to confirm it, and answers the
+/// workspaces whose requests stayed where they were: nothing of theirs may expire unseen.
+pub(super) async fn hand_over_due(
+    state: &AppState,
+    sends_email: bool,
+) -> Result<Vec<String>, AppError> {
     let slugs: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT workspace_id FROM trust_center_unconfirmed_requests
          WHERE {UNSENT_SQL} AND {}",
@@ -1468,32 +1478,50 @@ pub(super) async fn hand_over_due(state: &AppState, sends_email: bool) -> Result
     .fetch_all(&state.pool)
     .await
     .map_err(errors::database_unavailable)?;
+    let mut left = Vec::new();
     for slug in slugs {
-        // One workspace that fails holds up no other; the next round tries it again.
-        if hand_over(state, &slug, sends_email).await.is_err() {
-            tracing::warn!(workspace = %slug, "Could not hand unconfirmed Trust Center requests to the team");
+        match hand_over(state, &slug, sends_email).await {
+            Ok(true) => (),
+            Ok(false) => left.push(slug),
+            Err(_) => {
+                // One workspace that fails holds up no other; the next round tries it again.
+                tracing::warn!(workspace = %slug, "Could not hand unconfirmed Trust Center requests to the team");
+                left.push(slug);
+            }
         }
     }
-    Ok(())
+    Ok(left)
+}
+
+/// After a decision made places free: the requests kept behind the list take them at once, so that
+/// the next read of the list shows them. One that fails is tried again by [`hand_over_due`].
+async fn fill_places(state: &AppState, slug: &str, sends_email: bool) {
+    let _ = hand_over(state, slug, sends_email).await;
 }
 
 /// Puts the kept requests of one workspace that no email will ask about on the team's list, marked
 /// as unconfirmed, the oldest first. One that finds no [`room`], or whose address waits with a
 /// confirmed request, stays kept until the team has decided on others, for [`KEPT_DAYS`] and among
 /// the newest [`MAX_KEPT_REQUESTS`]. A restored copy that nobody confirmed yet leaves them where
-/// they are.
-pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Result<(), AppError> {
+/// they are and answers false.
+pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Result<bool, AppError> {
     let mut tx = lock_intake(state, slug).await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx)
         .await
         .map_err(errors::database_unavailable)?
     {
-        return Ok(());
+        return Ok(false);
     }
-    let room = room(&mut tx, slug, false).await?;
-    let kept: Vec<sqlx::types::Json<CreateAccessRequest>> =
-        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "WITH unsent AS (
+    // A request that is dropped, such as one of a sender blocked meanwhile, leaves its place to the
+    // next one before the oldest are cut.
+    loop {
+        let room = room(&mut tx, slug, false).await?;
+        if room == 0 {
+            break;
+        }
+        let kept: Vec<sqlx::types::Json<CreateAccessRequest>> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "WITH unsent AS (
                  DELETE FROM trust_center_unconfirmed_requests
                  WHERE workspace_id = $3 AND id IN (
                      SELECT u.id FROM trust_center_unconfirmed_requests u
@@ -1501,22 +1529,28 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
                      ORDER BY u.id LIMIT $4)
                  RETURNING id, request)
              SELECT request FROM unsent ORDER BY id"
-        )))
-        .bind(sends_email)
-        .bind(CONFIRMATION_ATTEMPTS)
-        .bind(slug)
-        .bind(room)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    for sqlx::types::Json(request) in kept {
-        // A request the rules of a newer version refuse cannot be shown either.
-        let Ok(mut request) = request.check() else {
-            continue;
-        };
-        request.document_ids = on_request(&mut tx, slug, &request.document_ids).await?;
-        if !request.document_ids.is_empty() && !is_blocked(&mut tx, slug, &request.email).await? {
-            receive(&mut tx, slug, &request, false).await?;
+            )))
+            .bind(sends_email)
+            .bind(CONFIRMATION_ATTEMPTS)
+            .bind(slug)
+            .bind(room)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if kept.is_empty() {
+            break;
+        }
+        for sqlx::types::Json(request) in kept {
+            // A request the rules of a newer version refuse cannot be shown either.
+            let Ok(mut request) = request.check() else {
+                continue;
+            };
+            request.document_ids = on_request(&mut tx, slug, &request.document_ids).await?;
+            if !request.document_ids.is_empty()
+                && !is_blocked(&mut tx, slug, &request.email).await?
+            {
+                receive(&mut tx, slug, &request, false).await?;
+            }
         }
     }
     let dropped = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -1536,7 +1570,8 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
     if dropped > 0 {
         tracing::warn!(workspace = %slug, dropped, "Too many unconfirmed Trust Center requests are kept, so the oldest were dropped");
     }
-    tx.commit().await.map_err(errors::database_unavailable)
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(true)
 }
 
 /// Which of `ids` are published on request now.

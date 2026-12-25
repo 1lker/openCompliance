@@ -1,6 +1,7 @@
 import { useListSearch } from "../../routes/useListSearch";
 import { KEPT_REQUESTS_MAX } from "../../shared/limits";
 import { formatCount } from "../../ui/format";
+import { useEffect, useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -144,6 +145,15 @@ export default function AccessRequestsSection({
     request.requesterEmail, request.purpose, ...request.documents.map((doc) => doc.title))) ?? [];
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
   const waiting = visible.filter((request) => request.status === "pending");
+  const hasMenu = waiting.length > 1;
+  const menuUsed = useRef(false);
+  const { restoreFocus } = search;
+  // The menu goes once it has declined what waited; the keyboard then continues at the search.
+  useEffect(() => {
+    if (hasMenu || !menuUsed.current) return;
+    menuUsed.current = false;
+    restoreFocus();
+  }, [hasMenu, restoreFocus]);
   const erase = (request: TrustCenterAccessRequest) => ({
     label: t("requests.erase"), variant: "destructive" as const, isDisabled: busy, onClick: () => onErase(request),
   });
@@ -253,7 +263,7 @@ export default function AccessRequestsSection({
     ),
   }];
   // The tab above already says how many wait.
-  const declineAll = waiting.length > 1 ? (
+  const declineAll = hasMenu ? (
     <MoreMenu
       label={t("requests.moreAll")}
       alignment="end"
@@ -261,7 +271,7 @@ export default function AccessRequestsSection({
         label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
         variant: "destructive",
         isDisabled: busy,
-        onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
+        onClick: () => { menuUsed.current = true; onDeclineWaiting(waiting, waiting.length < pending); },
       }]}
     />
   ) : undefined;
