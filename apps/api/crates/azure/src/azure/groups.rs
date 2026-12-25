@@ -187,7 +187,7 @@ impl<D: GroupDirectory + ?Sized> GroupSession for CachingGroupSession<'_, D> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum GroupContext<'a> {
+pub enum GroupContext<'a> {
     NotConfigured,
     Disconnected,
     Connected {
@@ -197,13 +197,13 @@ pub(crate) enum GroupContext<'a> {
 }
 
 /// Per-run Microsoft Entra ID group resolver shared across all subscriptions in a single run.
-pub(crate) struct GroupRun<'a> {
+pub struct GroupRun<'a> {
     context: GroupContext<'a>,
     session: Option<Box<dyn GroupSession + 'a>>,
 }
 
 impl<'a> GroupRun<'a> {
-    pub(crate) fn new(context: GroupContext<'a>) -> Self {
+    pub fn new(context: GroupContext<'a>) -> Self {
         Self {
             context,
             session: None,

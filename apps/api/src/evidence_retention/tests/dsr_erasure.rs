@@ -135,6 +135,7 @@ async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempot
         missing_basis["blockedItems"][0]["recordId"],
         format!("{held_doc}:v1")
     );
+    assert_eq!(missing_basis["blockedItems"][0]["documentTitle"], "DsrHeld");
     // Atomic rollback: eligible doc was NOT deleted and blob still exists!
     assert!(store.read(&sha256_hex_bytes(&elig_bytes)).await.is_ok());
 
