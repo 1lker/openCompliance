@@ -1298,8 +1298,6 @@
   "fromTheVendorRegister": "Aus dem Anbieterverzeichnis",
   "fromTheCompanyProfile": "Aus dem Unternehmensprofil",
   "addToTheRegister": "ins Register aufnehmen",
-  "dismiss": "{{title}} verwerfen",
-  "restore": "{{title}} wiederherstellen",
   "dismissAction": "Verwerfen",
   "restoreAction": "Wiederherstellen",
   "suggested": "Vorschläge: {{plural}}",

@@ -1298,8 +1298,6 @@
   "fromTheVendorRegister": "ベンダー台帳から",
   "fromTheCompanyProfile": "会社概要から",
   "addToTheRegister": "台帳に追加",
-  "dismiss": "{{title}}を見送る",
-  "restore": "{{title}}を復元",
   "dismissAction": "見送る",
   "restoreAction": "復元",
   "suggested": "提案された{{plural}}",

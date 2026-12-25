@@ -1,6 +1,5 @@
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { isAuthError, type ApiError } from "../shared/apiError";
@@ -69,12 +68,11 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
       detail={<InlineFacts items={[mixed ? source(suggestion) : "", suggestion.details].filter(Boolean)} />}
       openHint={t("addToTheRegister")}
       onOpen={() => onAdd(suggestion)}
-      menu={(
-        <Button size="sm" variant="secondary" label={action === "dismiss" ? t("dismiss", { title: suggestion.title }) : t("restore", { title: suggestion.title })} isLoading={busy(suggestion)}
-          onClick={() => mutation.mutate({ suggestion, dismissed: action === "dismiss" })}>
-          {action === "dismiss" ? t("dismissAction") : t("restoreAction")}
-        </Button>
-      )}
+      action={{
+        label: action === "dismiss" ? t("dismissAction") : t("restoreAction"),
+        isDisabled: busy(suggestion),
+        onClick: () => mutation.mutate({ suggestion, dismissed: action === "dismiss" }),
+      }}
     />
   );
 

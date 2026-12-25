@@ -1298,8 +1298,6 @@
   "fromTheVendorRegister": "From the vendor register",
   "fromTheCompanyProfile": "From the company profile",
   "addToTheRegister": "add to the register",
-  "dismiss": "Dismiss {{title}}",
-  "restore": "Restore {{title}}",
   "dismissAction": "Dismiss",
   "restoreAction": "Restore",
   "suggested": "Suggested {{plural}}",

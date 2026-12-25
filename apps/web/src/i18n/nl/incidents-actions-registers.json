@@ -1298,8 +1298,6 @@
   "fromTheVendorRegister": "Uit het leveranciersregister",
   "fromTheCompanyProfile": "Uit het bedrijfsprofiel",
   "addToTheRegister": "toevoegen aan het register",
-  "dismiss": "{{title}} negeren",
-  "restore": "{{title}} herstellen",
   "dismissAction": "Negeren",
   "restoreAction": "Herstellen",
   "suggested": "Voorgestelde {{plural}}",

@@ -1323,8 +1323,6 @@
   "fromTheVendorRegister": "Dal registro dei fornitori",
   "fromTheCompanyProfile": "Dal profilo aziendale",
   "addToTheRegister": "aggiungi al registro",
-  "dismiss": "Ignora {{title}}",
-  "restore": "Ripristina {{title}}",
   "dismissAction": "Ignora",
   "restoreAction": "Ripristina",
   "suggested": "Suggerimenti per {{plural}}",

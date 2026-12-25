@@ -1323,8 +1323,6 @@
   "fromTheVendorRegister": "Del registro de proveedores",
   "fromTheCompanyProfile": "Del perfil de empresa",
   "addToTheRegister": "añadir al registro",
-  "dismiss": "Descartar {{title}}",
-  "restore": "Restaurar {{title}}",
   "dismissAction": "Descartar",
   "restoreAction": "Restaurar",
   "suggested": "Sugerencias de {{plural}}",

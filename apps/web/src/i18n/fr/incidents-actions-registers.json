@@ -1300,8 +1300,6 @@
   "fromTheVendorRegister": "Du registre des fournisseurs",
   "fromTheCompanyProfile": "Du profil de l’entreprise",
   "addToTheRegister": "ajouter au registre",
-  "dismiss": "Écarter {{title}}",
-  "restore": "Restaurer {{title}}",
   "dismissAction": "Écarter",
   "restoreAction": "Rétablir",
   "suggested": "Suggestions : {{plural}}",
