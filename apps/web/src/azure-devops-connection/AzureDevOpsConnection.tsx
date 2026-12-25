@@ -529,7 +529,7 @@ export default function AzureDevOpsConnection({ access }: {
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.azureDevops.disconnectAzureDevOps")}
-          description={t("providers.azureDevops.theSealedCredentialIsWipedAndScheduledRuns")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}

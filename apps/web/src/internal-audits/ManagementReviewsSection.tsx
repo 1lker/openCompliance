@@ -402,7 +402,6 @@ export default function ManagementReviewsSection({
             ) : list.loaded && hasFilters ? (
               <OcEmptyState variant="no-results"
                 headingLevel={2}
-                hint={t("filterReviewsHint")}
                 action={
                   <Button
                     label={t("clearFilters")}
@@ -415,7 +414,7 @@ export default function ManagementReviewsSection({
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" keepsFilters headingLevel={2}
                 hint={operator
-                  ? t("recordAManagementReviewWithAttendeesRequiredReview")
+                  ? undefined
                   : t("managementReviewsSelectedInYourAuditEngagementsAppear")}
                 action={operator ? <Button data-create-action="true" label={t("newManagementReview")} variant="secondary" onClick={onCreateReview} /> : undefined}>
                 {operator ? t("noManagementReviewsRecorded") : t("noManagementReviewsShared")}
