@@ -322,7 +322,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     return (
       <ConnectorScreen
         provider="bitbucket"
-        setup={{ access, consequence: t("providers.bitbucket.bitbucketCloudChecksCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -416,7 +416,6 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           intervalHours={intervalHours}
           busy={scheduleMutation.isPending}
           error={scheduleError}
-          subtitle={t("providers.bitbucket.scheduledRunsCollectBitbucketCloudWorkspaceAndRepository")}
           onSave={handleSaveSchedule}
           onClose={() => setEditingSchedule(false)}
         />

@@ -113,6 +113,7 @@ const COUNT_OBSERVATIONS: ReadonlyMap<string, readonly string[]> = new Map([
   ["kandji", ["Managed Macs in scope"]],
   ["notion", ["Members in scope"]],
   ["personio", ["People in scope"]],
+  ["hibob", ["People in scope"]],
   ["qualys_vmdr", ["In-scope hosts", "Open Qualys VMDR findings in scope"]],
   ["sentinelone", ["Agents in scope"]],
   ["sentry", ["Members in scope"]],
