@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "Aucun test correspondant ne peut être exécuté tant que sa source n’est pas connectée.",
     "testsDisabled": "Aucun test ne peut être exécuté tant qu’une source n’est pas connectée.",
     "disabled": "Désactivé",
+    "showAll": "Tout afficher ({{number}})",
     "tests": "Tests",
     "testsPages": "Pages de tests",
     "unavailable": "Tests non disponibles",

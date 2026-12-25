@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "No matching test can run until its source is connected.",
     "testsDisabled": "No test can run until a source is connected.",
     "disabled": "Disabled",
+    "showAll": "Show all {{number}}",
     "tests": "Tests",
     "testsPages": "Tests pages",
     "unavailable": "Tests unavailable",

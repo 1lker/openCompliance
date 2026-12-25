@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "Overeenkomende tests kunnen pas worden uitgevoerd als hun bron is verbonden.",
     "testsDisabled": "Tests kunnen pas worden uitgevoerd als er een bron is verbonden.",
     "disabled": "Uitgeschakeld",
+    "showAll": "Alle {{number}} tonen",
     "tests": "Tests",
     "testsPages": "Testpagina’s",
     "unavailable": "Tests niet beschikbaar",

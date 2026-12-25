@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "Kaynakları bağlanana kadar eşleşen testler çalıştırılamaz.",
     "testsDisabled": "Bir kaynak bağlanana kadar hiçbir test çalıştırılamaz.",
     "disabled": "Devre dışı",
+    "showAll": "Tümünü göster ({{number}})",
     "tests": "Testler",
     "testsPages": "Test sayfaları",
     "unavailable": "Testler kullanılamıyor",

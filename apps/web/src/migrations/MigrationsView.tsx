@@ -300,7 +300,7 @@ export default function MigrationsView({
       {count > 0 || list.page > 1 ? (
         <Region
           title={t("migrations.past")}
-          meta={isPaged ? t("migrations.importsShown", { count, number: formatInlineCount(count) }) : formatInlineCount(count)}
+          meta={t(isPaged ? "migrations.importsShown" : "migrations.imports", { count, number: formatInlineCount(count) })}
         >
           {count > 0 ? (
             <ImportHistoryTable

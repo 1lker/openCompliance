@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "Passende Tests können erst ausgeführt werden, wenn ihre Quelle verbunden ist.",
     "testsDisabled": "Tests können erst ausgeführt werden, wenn eine Quelle verbunden ist.",
     "disabled": "Deaktiviert",
+    "showAll": "Alle {{number}} anzeigen",
     "tests": "Tests",
     "testsPages": "Testseiten",
     "unavailable": "Tests nicht verfügbar",

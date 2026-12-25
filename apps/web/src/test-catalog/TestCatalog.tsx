@@ -749,7 +749,7 @@ function CatalogList({
                 <Actions isFlush>
                   <ActionLink
                     href={catalogHref({ ...filters, status: [section], page: 1 })}
-                    label={t("showMoreRows", { ns: "shell-home", value: formatInlineCount(rows.length - listed.length) })}
+                    label={t("tests.showAll", { number: formatInlineCount(rows.length) })}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
                       event.preventDefault();

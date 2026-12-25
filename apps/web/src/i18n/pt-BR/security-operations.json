@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "Nenhum teste correspondente pode ser executado antes de conectar sua fonte.",
     "testsDisabled": "Nenhum teste pode ser executado antes de conectar uma fonte.",
     "disabled": "Desativado",
+    "showAll": "Mostrar todos ({{number}})",
     "tests": "Testes",
     "testsPages": "Páginas de testes",
     "unavailable": "Testes indisponíveis",

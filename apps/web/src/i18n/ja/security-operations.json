@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "取得元を接続するまで該当するテストは実行できません。",
     "testsDisabled": "取得元を接続するまでテストは実行できません。",
     "disabled": "無効",
+    "showAll": "全{{number}}件を表示",
     "tests": "テスト",
     "testsPages": "テストのページ",
     "unavailable": "テストは利用できません",

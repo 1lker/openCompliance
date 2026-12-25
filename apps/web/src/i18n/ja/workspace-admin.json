@@ -408,6 +408,8 @@
     "compact": "{{summary}} · 未解決{{number}}件",
     "unresolvedCount_one": "未解決の項目{{number}}件",
     "unresolvedCount_other": "未解決の項目{{number}}件",
+    "imports_one": "インポート{{number}}件 · 新しい順",
+    "imports_other": "インポート{{number}}件 · 新しい順",
     "importsShown_one": "インポート{{number}}件を表示 · 新しい順",
     "importsShown_other": "インポート{{number}}件を表示 · 新しい順",
     "labels": {

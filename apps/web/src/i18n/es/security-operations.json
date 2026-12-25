@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "Las pruebas coincidentes no podrán ejecutarse hasta que se conecte su fuente.",
     "testsDisabled": "No se podrán ejecutar pruebas hasta que se conecte una fuente.",
     "disabled": "Desactivado",
+    "showAll": "Mostrar las {{number}}",
     "tests": "Pruebas",
     "testsPages": "Páginas de pruebas",
     "unavailable": "Pruebas no disponibles",

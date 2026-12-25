@@ -293,6 +293,7 @@
     "matchingTestsDisabled": "Nessun test corrispondente può essere eseguito finché non viene collegata la relativa origine.",
     "testsDisabled": "Per eseguire i test occorre collegare un’origine.",
     "disabled": "Disabilitato",
+    "showAll": "Mostra tutti e {{number}}",
     "tests": "Test",
     "testsPages": "Pagine dei test",
     "unavailable": "Test non disponibili",
