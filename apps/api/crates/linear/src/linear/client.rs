@@ -31,7 +31,7 @@ use super::{
 };
 use crate::{
     evidence_store, limits, secret_file,
-    ticketing_approval::{self, ApprovalDomain, ConfiguredNames},
+    ticketing_approval::{self, ApprovalDomain},
 };
 
 /// Official Linear GraphQL API origin.
@@ -1280,8 +1280,6 @@ impl LinearClient {
             .into_iter()
             .map(|name| json!({ "name": { "eqIgnoreCase": name } }))
             .collect();
-        let configured: Vec<String> = names.iter().cloned().collect();
-        let configured = ConfiguredNames::new(configured.iter().map(String::as_str));
         let query = names_query(kind);
         let mut after: Option<String> = None;
         let mut seen_cursors: HashSet<String> = HashSet::new();
@@ -1300,9 +1298,7 @@ impl LinearClient {
                 .await
                 .map_err(|error| map_fetch_error(error, first))?;
             for node in data.names.nodes {
-                if let Some(name) = configured.spelling_of(&node.name) {
-                    names.remove(name);
-                }
+                names.retain(|name| !ticketing_approval::same_name(name, &node.name));
             }
             if names.is_empty() {
                 return Ok(names);

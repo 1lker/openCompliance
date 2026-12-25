@@ -184,19 +184,26 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
     }
 
     // A name that differs only in upper and lower case is the same name, in Turkish and German too.
-    for (configured, read) in [
-        ("İptal", "iptal"),
-        ("iptal", "İPTAL"),
-        ("KAPALI", "kapalı"),
-        ("änderung", "Änderung"),
+    for (configured, read, expected) in [
+        (&["İptal"][..], "iptal", "İptal"),
+        (&["iptal"], "İPTAL", "iptal"),
+        (&["kapalı"], "KAPALI", "kapalı"),
+        (&["änderung"], "Änderung", "änderung"),
+        // Another letter is another name, and a name in the settings stays as it is.
+        (&["Onaylı"], "Onayli", "Onayli"),
+        (&["onayli"], "Onaylı", "Onaylı"),
+        (&["kapali", "kapalı"], "Kapalı", "Kapalı"),
+        (&["kapali", "kapalı"], "kapali", "kapali"),
     ] {
-        let names = crate::ticketing_approval::ConfiguredNames::new([configured]);
-        assert_eq!(names.spelling_of(read), Some(configured));
+        let mut name = read.to_owned();
+        crate::ticketing_approval::ConfiguredNames::new(configured.iter().copied())
+            .adopt(&mut name);
+        assert_eq!(name, expected);
     }
     let other_case = settings_with(
         Some(vec!["CHG"]),
         Some(vec!["Change"]),
-        Some(vec!["İmplemented"]),
+        Some(vec!["ımplemented"]),
         Some(30),
     );
     fake.serve_approved(Utc::now());

@@ -434,15 +434,22 @@ async fn collect_tickets(
             Ok(listed) => {
                 issue_types = listed
                     .into_iter()
-                    .filter(|name| configured_types.spelling_of(name).is_some())
+                    .filter(|name| {
+                        spec.issue_types
+                            .iter()
+                            .any(|configured| ticketing_approval::same_name(configured, name))
+                    })
                     .collect::<BTreeSet<_>>()
                     .into_iter()
                     .collect();
-                let known = ConfiguredNames::new(issue_types.iter().map(String::as_str));
                 inputs.unknown_names.extend(
                     spec.issue_types
                         .iter()
-                        .filter(|name| known.spelling_of(name).is_none())
+                        .filter(|name| {
+                            !issue_types
+                                .iter()
+                                .any(|known| ticketing_approval::same_name(known, name))
+                        })
                         .cloned(),
                 );
             }
@@ -711,12 +718,13 @@ async fn collect_tickets(
         .await
     {
         Ok(listed) => {
-            let known = ConfiguredNames::new(listed.iter().map(String::as_str));
-            inputs.unknown_names.extend(
-                unseen_statuses
-                    .into_iter()
-                    .filter(|name| known.spelling_of(name).is_none()),
-            );
+            inputs
+                .unknown_names
+                .extend(unseen_statuses.into_iter().filter(|name| {
+                    !listed
+                        .iter()
+                        .any(|known| ticketing_approval::same_name(known, name))
+                }));
         }
         Err(error) => inputs.names_unread = Some(error),
     }

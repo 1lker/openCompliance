@@ -39,7 +39,7 @@ Both tests need you to say which issues are changes or access requests and which
 | **Audit period in days** | Your audit period, or the time since your last audit | `90` |
 | **Emergency change label** and **Retrospective approval window** | Optional: a label for urgent fixes that may be approved after they ship, and how many days that approval may take | `hotfix`, `3` |
 
-A label or state name that Linear does not have leaves the test at insufficient evidence, and its result names it. Remove an old name from the settings when you rename it in Linear. The names are looked up in every team the connection can read: a name that only another team uses is not reported.
+A label or state name that Linear does not have leaves the test at insufficient evidence, and its result names it. Remove an old name from the settings when you rename it in Linear. The names are looked up in every team the connection can read: a name that only another team uses is not reported. Upper and lower case do not matter, but `Onayli` and `Onaylı` are two names. Enter `Onaylı`, not `ONAYLI`, when that is how Linear spells it: a capital `I` typed in the settings is kept as `i`. The evidence shows a name as your settings spell it.
 
 An issue passes when someone other than its author moved it to an approved state before it reached an implemented state. An author who approves their own issue does not count, so a team where everyone moves their own issues to the approved state gets a failing result: that is a real finding for an auditor, not a setup error. The approved and implemented states must not overlap.
 

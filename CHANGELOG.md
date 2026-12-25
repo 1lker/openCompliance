@@ -11,7 +11,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
   before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
   remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
-  match in upper and lower case in every language. GitHub's test for security issues does the same for its label. The AWS test
+  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
   for security log groups names prefixes that match no log group in an account; its result stays the same.
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
