@@ -47,6 +47,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
   which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
   in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
+  form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
+  address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
+  a certificate authority asks for the private key again, and for the token again with Terraform and Kubernetes.
+  Migration `0685_organization_results_wait_for_no_repository`.
 
 ## 0.4.0 (2026-12-25)
 

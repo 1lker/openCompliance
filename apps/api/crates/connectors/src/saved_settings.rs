@@ -1327,8 +1327,8 @@ const ADDRESSES: &[&str] = &[
 ];
 
 /// Certificates a form keeps like a secret. Sending one to another server gives nothing away, but
-/// it says which server is trusted with the secret, so replacing it moves the secret like an
-/// address.
+/// it says which server is trusted with the secret, so adding or replacing it moves the secret like
+/// an address.
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
     "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
@@ -1343,6 +1343,9 @@ pub fn moves_secrets(key: &str) -> bool {
         // The sealed connection checks its key in the region it is saved with.
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
+
+/// The address an empty `OPEN_COMPLIANCE_GITHUB_URL` stands for.
+const GITHUB_COM: &str = "https://github.com";
 
 /// Secrets a connector also reads from the environment under a name the form has no field for.
 const ENVIRONMENT_SECRETS: &[(Provider, &str)] =
@@ -1360,26 +1363,63 @@ pub fn has_address(connection: &Connection) -> bool {
 /// `fields`. A secret goes only to the address it was entered for, so the save must enter it
 /// again or remove it, whether the connector runs or is turned off.
 pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes)
+        .next()
+        .is_some()
+}
+
+/// Whether one of the secrets of [`sends_kept_secret_elsewhere`] is the server's environment's. The
+/// form cannot take it again, so the change belongs in the environment too.
+pub fn sends_environment_secret_elsewhere(
+    fields: &[Current],
+    changes: &[(String, Change)],
+) -> bool {
+    kept_secrets_sent_elsewhere(fields, changes).any(|kept| kept.source == Source::Environment)
+}
+
+/// Whether two values of the setting `key` name one address. An empty GitHub address is github.com.
+fn same_address(key: &str, saved: &str, entered: &str) -> bool {
+    let address = |value: &str| {
+        let value = value.trim();
+        if key != "OPEN_COMPLIANCE_GITHUB_URL" {
+            return value.to_owned();
+        }
+        match value.trim_end_matches('/').to_ascii_lowercase() {
+            github_com if github_com == GITHUB_COM => String::new(),
+            other => other,
+        }
+    };
+    address(saved) == address(entered)
+}
+
+fn kept_secrets_sent_elsewhere<'a>(
+    fields: &'a [Current],
+    changes: &'a [(String, Change)],
+) -> impl Iterator<Item = &'a Current> {
     let moved = fields.iter().any(|current| {
         let certificate = PUBLIC_CERTIFICATES.contains(&current.field.key);
         (certificate || ADDRESSES.contains(&current.field.key))
             && changes.iter().any(|(key, change)| {
                 key == current.field.key
                     && match change {
-                        Change::Set(_) if certificate => current.source != Source::Unset,
-                        Change::Set(value) => current.value.as_deref() != Some(value.trim()),
+                        Change::Set(_) if certificate => true,
+                        Change::Set(value) => !same_address(
+                            current.field.key,
+                            current.value.as_deref().unwrap_or_default(),
+                            value,
+                        ),
                         // Without it only public authorities vouch for the same address.
                         Change::Clear => !certificate && current.source != Source::Unset,
                     }
             })
     });
-    moved
-        && fields.iter().any(|current| {
-            current.field.secret
-                && !PUBLIC_CERTIFICATES.contains(&current.field.key)
-                && current.source != Source::Unset
-                && !changes.iter().any(|(key, _)| key == current.field.key)
-        })
+    fields.iter().filter(move |current| {
+        moved
+            && current.field.secret
+            && !PUBLIC_CERTIFICATES.contains(&current.field.key)
+            && current.source != Source::Unset
+            && !changes.iter().any(|(key, _)| key == current.field.key)
+    })
 }
 
 /// Why a save was refused.
