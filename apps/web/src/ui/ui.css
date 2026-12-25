@@ -533,7 +533,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: 0 1 auto;
 }
 
-.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
+.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty), > .oc-portal-slot:not(:empty))) {
   display: none;
 }
 
