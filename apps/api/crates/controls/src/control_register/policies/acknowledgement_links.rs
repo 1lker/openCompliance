@@ -224,13 +224,23 @@ pub async fn issue(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = input.map_err(|_| errors::invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
-    let issued = issue_in_tx(
-        &mut tx,
-        &member.workspace_id,
-        validation::positive_id(&id)?,
-        state.access.origin(),
+    let id = validation::positive_id(&id)?;
+    let issued = issue_in_tx(&mut tx, &member.workspace_id, id, state.access.origin()).await?;
+    // Activity says who took the link.
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, kind, policy_id, policy_revision, program_record)
+         SELECT workspace_id, $3, 'people_acknowledgement_link_issued', policy_id, $4,
+                jsonb_build_object('id', person_id::text)
+         FROM policy_distribution_recipients WHERE workspace_id = $1 AND id = $2",
     )
-    .await?;
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(issued.revision)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(IssuedLink {
         access: member,

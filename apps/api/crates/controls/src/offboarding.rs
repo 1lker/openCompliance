@@ -75,6 +75,7 @@ use crate::{
     },
     people::{NamesPeople, PersonRef, person_sql},
     people_register::departures::{AppMembership, ClosedRole, closed_role_sql, membership_sql},
+    program_activity::{self, ProgramRecord},
     route_guard::MANAGE_PROGRAM,
     test_catalog, validation,
 };
@@ -1886,6 +1887,13 @@ pub async fn update_settings(
             ErrorCode::OffboardingRemovalDaysInvalid,
         ));
     }
+    let previous: Option<i32> = sqlx::query_scalar(
+        "SELECT removal_days FROM offboarding_settings WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     sqlx::query(
         "INSERT INTO offboarding_settings (workspace_id, removal_days, updated_by_member_id)
          VALUES ($1, $2, $3)
@@ -1900,6 +1908,21 @@ pub async fn update_settings(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    // The deadline counts for everybody who left, earlier leavers included.
+    let previous = previous.unwrap_or(DEFAULT_REMOVAL_DAYS);
+    if previous != input.removal_days {
+        program_activity::program_record(
+            &mut tx,
+            &member,
+            "offboarding_removal_days_changed",
+            ProgramRecord::Setting {
+                id: "removal_days",
+                previous_name: previous.to_string(),
+                current_name: input.removal_days.to_string(),
+            },
+        )
+        .await?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OffboardingSettingsResponse {
         access: member,

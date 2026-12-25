@@ -973,8 +973,8 @@ async fn finish_batch(
                         WHERE NOT EXISTS (
                               SELECT 1 FROM control_evidence_links linked
                               {counted_linked}
-                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision, counted.check_id)
-                                  = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
+                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision)
+                                  = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
                                 AND ($4::timestamptz IS NULL OR linked.linked_at < $4) AND {standing_linked}
                                 AND {already_said}
                           )

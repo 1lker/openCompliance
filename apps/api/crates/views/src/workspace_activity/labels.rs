@@ -124,6 +124,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),
     (
+        "offboarding_removal_days_changed",
+        "Days to remove a leaver's access changed",
+    ),
+    (
         "people_membership_kept",
         "App membership kept after a departure",
     ),
@@ -412,6 +416,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy acknowledgement reminder sent",
     ),
     (
+        "people_acknowledgement_link_issued",
+        "Personal link to acknowledge a policy copied",
+    ),
+    (
         "policy_audience_group_updated",
         "Policy audience group updated",
     ),
@@ -450,6 +458,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "framework_requirement_unmapped",
         "Framework requirement unmapped from a control",
+    ),
+    (
+        "control_suggestion_dismissed",
+        "Suggested control dismissed",
     ),
     ("document_uploaded", "Document uploaded"),
     ("document_downloaded", "Document downloaded"),

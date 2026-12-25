@@ -350,6 +350,7 @@
     "testRetry": "Prüfen Sie die Einstellungen des Identitätsanbieters und versuchen Sie es erneut.",
     "testNotFinished": "Der Test wurde nicht abgeschlossen",
     "testNotFinishedHint": "Die Verbindung ist unverändert. Prüfen Sie die Einstellungen des Identitätsanbieters und versuchen Sie es erneut.",
+    "testServerBusyHint": "Die Verbindung ist unverändert. Der Server war ausgelastet oder ist unterwegs auf einen Fehler gestoßen. Versuchen Sie es gleich noch einmal.",
     "delete": "Verbindung löschen",
     "deleteTitle": "SAML-Verbindung löschen?",
     "deleteWarning": "Damit enden alle SAML-Sitzungen. Ausstehende Anmeldungen werden abgebrochen und die SAML-Pflicht für Domains entfällt. Mitglieder können das bestehende Anmeldeverfahren des Servers nutzen.",
@@ -530,6 +531,14 @@
     "provider_no_member": {
       "title": "Dieses Konto gehört hier zu keinem Mitglied",
       "description": "Bitten Sie einen Administrator, Sie mit der E-Mail-Adresse dieses Kontos hinzuzufügen, oder melden Sie sich auf anderem Weg an."
+    },
+    "too_many_attempts": {
+      "title": "Zu viele Anmeldeversuche",
+      "description": "Warten Sie bis zu einer halben Stunde und versuchen Sie es dann erneut."
+    },
+    "server_busy": {
+      "title": "Der Server konnte diese Anmeldung nicht abschließen",
+      "description": "Es wurde nichts geändert. Versuchen Sie es gleich noch einmal. Wenn es weiterhin passiert, wenden Sie sich an einen Administrator."
     }
   },
   "session": {

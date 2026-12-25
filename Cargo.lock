@@ -4094,6 +4094,7 @@ dependencies = [
  "chrono",
  "ctor-lite",
  "getrandom 0.4.4",
+ "idna",
  "image",
  "open-compliance-migrations",
  "openidconnect",

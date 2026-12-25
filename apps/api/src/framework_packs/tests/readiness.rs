@@ -549,6 +549,25 @@ impl Fixture {
         .unwrap();
     }
 
+    /// Records the next run of [`RULE`] on the target `target`, which becomes its latest.
+    async fn next_run_on(&self, target: &str, id: &str, status: &str, days_ago: i32) {
+        self.connector_run(id, RULE, status, days_ago).await;
+        for sql in [
+            "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id=$3 AND check_id<>$2",
+            "WITH heads AS (UPDATE live_connector_heads SET target_id=$3
+                            WHERE workspace_id=$1 AND check_id=$2)
+             UPDATE connector_check_records SET target_id=$3 WHERE workspace_id=$1 AND check_id=$2",
+        ] {
+            sqlx::query(sql)
+                .bind(&self.workspace)
+                .bind(id)
+                .bind(target)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
+    }
+
     /// A long-standing control checked by `rule`, with evidence of its own, so that only the test
     /// can keep its requirement from being met.
     async fn evidenced_control(&self, rule: &str) -> i64 {
@@ -892,6 +911,14 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             1,
             [Some(1), Some(0), Some(0), Some(0)],
         ),
+        // A run with nothing left to test does not end the failure.
+        (
+            "not_applicable",
+            1,
+            "check_failed",
+            1,
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
         (
             "passed",
             0,
@@ -900,20 +927,7 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             [Some(1), Some(0), Some(0), Some(1)],
         ),
     ] {
-        f.connector_run(run, RULE, run, days_ago).await;
-        for sql in [
-            "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id='pinned' AND check_id<>$2",
-            "WITH heads AS (UPDATE live_connector_heads SET target_id='pinned'
-                            WHERE workspace_id=$1 AND check_id=$2)
-             UPDATE connector_check_records SET target_id='pinned' WHERE workspace_id=$1 AND check_id=$2",
-        ] {
-            sqlx::query(sql)
-                .bind(&f.workspace)
-                .bind(run)
-                .execute(&f.pool)
-                .await
-                .unwrap();
-        }
+        f.next_run_on("pinned", run, run, days_ago).await;
         assert_eq!(f.met_by_day().await, met, "{run}");
         let (_, read) = call(
             &f.app,
@@ -944,6 +958,88 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         assert_eq!(status, StatusCode::OK, "{then}");
         assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
     }
+
+    // A linked failure and the later runs on its target are one result of the control's own test,
+    // wherever they are counted: the failure stands until a run proves it fixed.
+    let f = fixture().await;
+    let control = f.evidenced_control(RULE).await;
+    f.connector_run("pinned", RULE, "failed", RUN_DAYS_AGO)
+        .await;
+    let (_, review) = call(&f.app, "/api/checks/pinned/review", Some(&f.operator), None).await;
+    let link = json!({
+        "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"pinned",
+        "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+    });
+    let path = format!("/api/controls/{control}/evidence-links");
+    let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    // Counts of failed, insufficient and passed checks, wherever a control or framework is read.
+    let counted = async |step: &str, counts: [i64; 3]| {
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        let health = &read["health"];
+        assert_eq!(
+            ["failedChecks", "insufficientChecks", "passedChecks"].map(|count| &health[count]),
+            counts.each_ref().map(|count| json!(count)).each_ref(),
+            "{step}: {health}"
+        );
+        let framework = f.read(&f.app).await;
+        assert_eq!(
+            ["met", "total"].map(|count| &framework["readiness"]["checks"][count]),
+            [&json!(counts[2]), &json!(1)],
+            "{step}: {framework}"
+        );
+        assert_eq!(f.met_by_day().await[3], Some(counts[2]), "{step}");
+    };
+    for (run, status, days_ago, counts) in [
+        ("again", "failed", 4, [1, 0, 0]),
+        ("unread", "insufficient_evidence", 3, [1, 0, 0]),
+        ("fixed", "passed", 2, [0, 0, 1]),
+        // Once it is proven fixed, no later run brings the linked failure back.
+        ("emptied", "not_applicable", 1, [0, 0, 1]),
+        ("unread-again", "insufficient_evidence", 0, [0, 1, 0]),
+        ("emptied-again", "not_applicable", 0, [0, 0, 1]),
+        // A run with nothing left to test hides no failure since, and nor does an insufficient one.
+        ("failed-since", "failed", 0, [1, 0, 0]),
+        ("emptied-since", "not_applicable", 0, [1, 0, 0]),
+        ("unread-since", "insufficient_evidence", 0, [1, 0, 0]),
+        ("fixed-since", "passed", 0, [0, 0, 1]),
+        ("emptied-last", "not_applicable", 0, [0, 0, 1]),
+    ] {
+        f.next_run_on("pinned", run, status, days_ago).await;
+        counted(run, counts).await;
+    }
+    // Neither does a pass that stops counting: its source is disconnected, or it is too old.
+    let execute = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    execute(
+        "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
+                                          disconnected_by_member_id,disconnected_at)
+         VALUES ($1,'aws','{northwind-production}','operator','operator',statement_timestamp())",
+    )
+    .await;
+    counted("disconnected", [0, 1, 0]).await;
+    execute("DELETE FROM connector_inventory WHERE workspace_id=$1").await;
+    execute(
+        "UPDATE checks SET checked_at=checked_at-interval '9 days'
+         WHERE workspace_id=$1 AND id NOT IN ('unread-again','emptied-again','emptied-since','unread-since','emptied-last')",
+    )
+    .await;
+    counted("expired", [0, 1, 0]).await;
+    let zip = f.exported(control, None).await;
+    assert!(zip.contains("The later run passed, but it no longer counts"));
+    f.next_run_on("pinned", "broken", "failed", 0).await;
+    counted("broken", [1, 0, 0]).await;
 
     // A period's own test results: a target that had nothing left to test does not bring back its
     // earlier pass, and a pass that was too old at the end of the period says so.
