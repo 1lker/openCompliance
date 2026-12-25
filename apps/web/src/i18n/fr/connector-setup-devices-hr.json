@@ -18,6 +18,14 @@
     "scope": "Sous Access rights, sélectionnez Read only pour Employees (personio:persons:read). Dans Readable employee attributes, sélectionnez les champs correspondant à l’ID de la personne, à l’e-mail professionnel, aux statuts de la personne et de l’emploi, aux dates de début et de fin d’emploi, à la date de rupture du contrat et à l’ID du responsable.",
     "connect": "Copiez le Client ID et l’API secret. Choisissez « Connecter Personio », collez-les dans « ID client » et « Secret client », puis choisissez « Enregistrer et connecter »."
   },
+  "hibob": {
+    "admin": "Il vous faut un compte administrateur HiBob.",
+    "serviceUser": "Ouvrez Settings > Integrations > Service users et créez un utilisateur de service. Nommez-le Open Compliance. Copiez son ID et son jeton. HiBob n’affiche le jeton qu’une seule fois.",
+    "group": "Ouvrez Settings > Account > Permission groups et créez un groupe pour les utilisateurs de service. Ajoutez-y le nouvel utilisateur de service.",
+    "leavers": "Sous Access data for, sélectionnez les personnes par condition et retirez la condition Lifecycle status equals Employed. Sinon, HiBob masque les personnes parties.",
+    "fields": "Sous People’s data, autorisez uniquement View, et seulement pour Email, Start date, Lifecycle status et Termination date. N’autorisez pas les champs de salaire, de santé ou autres.",
+    "connect": "Choisissez « Connecter HiBob », saisissez les valeurs dans « ID de l’utilisateur de service » et « Jeton de l’utilisateur de service », puis choisissez « Enregistrer et connecter »."
+  },
   "rippling": {
     "owner": "Votre entreprise doit disposer du SKU Rippling API, et de Rippling IT pour la vérification des appareils. Connectez-vous avec un compte qui a Create and manage API Tokens et peut voir tous les collaborateurs, services et appareils, de préférence un compte d’administration de service dédié. Rippling révoque le jeton lorsque son propriétaire quitte l’entreprise.",
     "token": "Ouvrez Developer > API credentials > New API token. Renseignez Name, Unique identifier et API version. Sélectionnez uniquement ces autorisations de lecture :",

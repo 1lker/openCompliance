@@ -34,8 +34,8 @@
     "requests_other": "{{total}} Anfragen",
     "answered_one": "{{total}} beantwortete Rückfrage",
     "answered_other": "{{total}} beantwortete Rückfragen",
-    "waiting_one": "{{total}} Rückfrage wartet auf einen Operator",
-    "waiting_other": "{{total}} Rückfragen warten auf einen Operator",
+    "waiting_one": "{{total}} Rückfrage wartet auf das Unternehmen",
+    "waiting_other": "{{total}} Rückfragen warten auf das Unternehmen",
     "showing_one": "{{total}} Prüfung, je Ergebnis die neueste zuerst",
     "showing_other": "{{total}} Prüfungen, je Ergebnis die neuesten zuerst",
     "unloaded_one": "Ein Auditauftrag konnte nicht geladen werden",
@@ -734,7 +734,7 @@
     "rosterNotConfirmed": "Personalliste nicht bestätigt",
     "aTestSettingIsNotSet": "Testeinstellung fehlt",
     "testSettingsOverlap": "Testeinstellungen überschneiden sich",
-    "rosterConsequence": "Bis eine Personenquelle gewählt ist, melden die Prüfungen zu ausgeschiedenen Personen unzureichende Nachweise.",
+    "rosterConsequence": "Bis dahin bleiben Prüfungen zu ausgeschiedenen Personen offen.",
     "settingsCount_one": "{{count}} Einstellung",
     "settingsCount_other": "{{count}} Einstellungen",
     "unsetNames": "Nicht festgelegt: {{names}}",
@@ -864,6 +864,7 @@
     "openTailscale": "Tailscale öffnen",
     "openAuth0": "Auth0 öffnen",
     "openPersonio": "Personio öffnen",
+    "openHibob": "HiBob öffnen",
     "openOci": "OCI öffnen",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API-Schlüssel, Speicher, Audit und Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHog öffnen",
     "posthogResources": "Organisations- und Projekteinstellungen",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "Der Server gibt eine dieser Einstellungen vor. Ändern Sie sie dort.",
     "triedAfterSave": "Beim Speichern wird die bestehende Verbindung ersetzt. Der nächste Lauf zeigt, ob die neue funktioniert.",
     "enterTheSecretAgainForTheNewAddress": "Die Adresse hat sich geändert. Geben Sie das Token oder den Schlüssel für die neue Adresse erneut ein.",
+    "hibobNeedsToken": "Jeder Dienstbenutzer hat ein eigenes Token. Geben Sie auch das Token des neuen Dienstbenutzers ein.",
     "enterTheSecretAgainForTheNewCertificate": "Die Zertifizierungsstelle hat sich geändert. Geben Sie das Token oder den Schlüssel erneut ein.",
     "theServerHasNoEncryptionSecretSo": "Der Server kann ohne Verschlüsselungsgeheimnis keine Schlüssel speichern. Legen Sie zuerst eines auf dem Server fest.",
     "thisServerDoesNotConnectRealAccounts": "Dieser Server stellt keine Verbindung zu echten Konten her.",
@@ -1047,7 +1050,6 @@
     "clearSearch": "Suche löschen",
     "noConnectorsMatch": "Keine passenden Konnektoren",
     "permissionsItNeeds": "Erforderliche Berechtigungen",
-    "adminConnect": "Ein Administrator stellt hier die Verbindung her. Die Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
     "setItUpOnTheServerInstead": "Alternativ auf dem Server einrichten",
     "noRepositorySelected": "Kein Repository ausgewählt",
     "validatedOnly": "{{repositories}}, nur validiert",
@@ -1252,7 +1254,7 @@
     "taskClosedByDecision": "Aufgabe per Entscheidung geschlossen",
     "nothingLeftToAssign": "Während Ihrer Auswahl wurde dies behoben oder geschlossen. Schließen Sie dieses Formular, um den aktuellen Stand zu sehen.",
     "takesNoTask": "Hier gibt es nichts mehr zuzuweisen",
-    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, oder die Behebung ist bereits geschlossen.",
+    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, die Behebung ist bereits geschlossen oder die Quelle wird nicht mehr gelesen.",
     "openedMeanwhile": "Während Ihrer Auswahl hat jemand diese Aufgabe eröffnet. Beim Speichern geht sie an die von Ihnen gewählte Person.",
     "openedForSameOwner": "Während Ihrer Auswahl hat jemand diese Aufgabe für dieselbe Person eröffnet. Es gibt nichts mehr zu speichern.",
     "theDueDateWasFixedWhenThe": "Das Fälligkeitsdatum wurde beim Erfassen der Aufgabe festgelegt und kann nicht geändert werden.",
@@ -1367,19 +1369,19 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Unter Integrations gegebenenfalls Directory öffnen, dann OAuth Application > Client credentials"
+        "hint": "OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Wird beim Anlegen der App angezeigt; geben Sie ihr nur users.view und audit-events.view"
+        "hint": "Nur users.view, audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Konto-ID",
-        "hint": "12 Ziffern, aus dem Kontomenü oben rechts in der AWS-Konsole"
+        "hint": "12 Ziffern, aus dem Kontomenü"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "Zugriffsschlüssel-ID",
-        "hint": "Schlüssel eines IAM-Benutzers, z. B. AKIA... Bei leerem Feld verwendet der Server seine eigene AWS-Identität"
+        "hint": "Leer nutzt die AWS-Identität des Servers"
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Geheimer Zugriffsschlüssel",
@@ -1387,7 +1389,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN der Rolle mit reinem Lesezugriff",
-        "hint": "Zu übernehmende Rolle mit SecurityAudit. Bei leerem Feld wird direkt mit dem Schlüssel gelesen"
+        "hint": "Mit SecurityAudit; leer liest mit dem Schlüssel selbst"
       },
       "AWS_EXTERNAL_ID": {
         "label": "Externe ID",
@@ -1395,27 +1397,27 @@
       },
       "AWS_REGIONS": {
         "label": "Regionen",
-        "hint": "Durch Kommas getrennt, z. B. eu-west-1,us-east-1. Der Server meldet sich in der ersten Region an"
+        "hint": "Anmelderegion zuerst: eu-west-1,us-east-1"
       },
       "AZURE_TENANT_ID": {
         "label": "Mandanten-ID",
-        "hint": "Directory (tenant) ID, auf der Seite Overview der App-Registrierung"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnements",
-        "hint": "Abonnement-IDs durch Kommas getrennt, aus az account list -o table"
+        "hint": "Abonnement-IDs, durch Kommas getrennt"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Application (client) ID, auf der Seite Overview der App-Registrierung"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Der Value eines geheimen Clientschlüssels aus Certificates & secrets. Oder unten ein Zertifikat"
+        "hint": "Der Value des Schlüssels oder unten ein Zertifikat"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
-        "hint": "PEM-Datei mit privatem Schlüssel anstelle eines Geheimnisses"
+        "hint": "PEM mit Schlüssel, statt eines Geheimnisses"
       },
       "AZURE_DEVOPS_CLIENT_ID": {
         "label": "Client-ID",
@@ -1423,7 +1425,7 @@
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Von der Seite „Zertifikate & Geheimnisse“ der App-Registrierung in Microsoft Entra"
+        "hint": "App registration > Certificates & secrets"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1431,7 +1433,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Persönliches Zugriffstoken",
-        "hint": "Aus User settings > Personal access tokens; nur Lesen, eine Organisation; statt einer App"
+        "hint": "Nur lesend, statt einer App"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Subdomain des Unternehmens",
@@ -1439,23 +1441,23 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API-Schlüssel",
-        "hint": "Aus Kontomenü > API Keys eines Benutzers mit Lesezugriff; oder unten ein Zugriffstoken"
+        "hint": "Eines Benutzers mit Leserechten, oder unten ein Token"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth-Zugriffstoken",
-        "hint": "Ein Bearer-Token Ihrer BambooHR-OAuth-App statt eines API-Schlüssels"
+        "hint": "Statt eines API-Schlüssels"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "API-Token mit eingeschränktem Zugriff",
-        "hint": "Ein Bitbucket-Token mit Scopes aus id.atlassian.com > Security > API tokens, nur Lese-Scopes"
+        "hint": "Nur lesend, aus Security > API tokens"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Konto-ID",
-        "hint": "32 Zeichen: Drücken Sie im Cloudflare-Dashboard Strg+K und wählen Sie Copy account ID"
+        "hint": "Ctrl+K > Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-Token des Kontos",
-        "hint": "Schreibgeschützt, aus Manage account > Settings > Account settings > Access management > Account API tokens"
+        "hint": "Nur lesend, aus Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-Adresse",
@@ -1463,11 +1465,11 @@
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Unter Support and resources > API clients and keys in der Falcon-Konsole"
+        "hint": "Support and resources > API clients and keys"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Wird einmal beim Anlegen des API-Clients mit Lesebereichen angezeigt"
+        "hint": "Nur mit Lesezugriff"
       },
       "DATADOG_SITE": {
         "label": "Site",
@@ -1479,15 +1481,15 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Anwendungsschlüssel",
-        "hint": "Application Key des Dienstkontos mit den vier Leseberechtigungen. Service Access Tokens werden in diesem Feld nicht akzeptiert"
+        "hint": "Kein Service Access Token"
       },
       "DEEL_TOKEN_FILE": {
         "label": "API-Token der Organisation",
-        "hint": "Ein Organization-Token mit der Vorlage Read-only aus dem Developer Center von Deel"
+        "hint": "Mit der Voreinstellung Read-only"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token mit reinem Lesezugriff",
-        "hint": "Beginnt mit dop_v1_, aus API > Tokens mit eigenen Lese-Scopes"
+        "hint": "Beginnt mit dop_v1_"
       },
       "FLEET_URL": {
         "label": "Serveradresse",
@@ -1495,7 +1497,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Teamnummer in Fleet 4. Bei Fleet 5 leer lassen und den Zugriff des Benutzers auf die gewünschte Flotte beschränken."
+        "hint": "Nur Fleet 4; leer liest alles, was der Benutzer sieht"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-Token",
@@ -1511,35 +1513,35 @@
       },
       "TAILSCALE_TAILNET": {
         "label": "Tailnet-ID",
-        "hint": "Kopieren Sie die Tailnet-ID aus Settings > General in Tailscale"
+        "hint": "Settings > General > Tailnet ID"
       },
       "SENTRY_URL": {
         "label": "Sentry-Adresse",
-        "hint": "Für sentry.io leer lassen; ein selbst gehostetes Sentry wie https://sentry.example.com"
+        "hint": "Leer für sentry.io, sonst Ihr eigener Server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organisations-Slug",
-        "hint": "Der Name in Ihrer Sentry-Adresse, etwa example in example.sentry.io"
+        "hint": "Zum Beispiel example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth-Token",
-        "hint": "Aus Settings > Custom Integrations: eine interne Integration mit Member auf Read"
+        "hint": "Nur Member: Read"
       },
       "TERRAFORM_URL": {
         "label": "Terraform-Adresse",
-        "hint": "Für app.terraform.io leer lassen; https://app.eu.terraform.io für Europa oder Ihre eigene Terraform-Enterprise-Adresse"
+        "hint": "Leer für app.terraform.io, sonst die https-Adresse"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Name der Organisation",
-        "hint": "Der Teil nach /app/ in Ihrer Terraform-Adresse, etwa example in app.terraform.io/app/example"
+        "hint": "Zum Beispiel example in app.terraform.io/app/example"
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Team-API-Token",
-        "hint": "Von einem Team, das nur lesen darf: runs auf Read, variables und state auf No access"
+        "hint": "Eines Teams, das nur lesen darf"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Private Zertifizierungsstelle",
-        "hint": "PEM-Zertifikat, nur für einen Terraform-Enterprise-Server ohne Zertifikat einer öffentlichen Stelle"
+        "hint": "PEM, nur für eine private Zertifizierungsstelle"
       },
       "NOTION_NAME": {
         "label": "Name des Notion-Workspace",
@@ -1547,23 +1549,23 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integrationstoken",
-        "hint": "Wählen Sie User information with email addresses und kopieren Sie dann das API-Token aus Configuration."
+        "hint": "Nur User information with email addresses"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "Der erste Teil Ihrer Confluence-Adresse, etwa example für example.atlassian.net. Eine eingefügte Adresse geht auch."
+        "hint": "Zum Beispiel example in example.atlassian.net"
       },
       "CONFLUENCE_EMAIL": {
         "label": "Konto-E-Mail",
-        "hint": "Des Atlassian-Kontos, zu dem das API-Token gehört"
+        "hint": "Des Token-Inhabers"
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "Ein klassisches Token aus id.atlassian.com > Security > API tokens, von einem Konto, das jeden Bereich sehen kann"
+        "hint": "Klassisches Token eines Kontos, das jeden Bereich sieht"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomain",
-        "hint": "Der erste Teil Ihrer zendesk.com-Adresse, zum Beispiel example"
+        "hint": "Zum Beispiel example in example.zendesk.com"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "OAuth-Client-ID",
@@ -1575,7 +1577,7 @@
       },
       "ZENDESK_EMAIL": {
         "label": "Administrator-E-Mail",
-        "hint": "E-Mail-Adresse des Administrators, dem das vorhandene Token gehört"
+        "hint": "Des Token-Inhabers"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API-Token",
@@ -1583,11 +1585,11 @@
       },
       "GITHUB_APP_ID": {
         "label": "App-ID",
-        "hint": "Auf der Einstellungsseite der App bei GitHub, unter About"
+        "hint": "App settings > About > App ID"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Installations-ID",
-        "hint": "Die Zahl am Ende der Adresse der Installationsseite der App"
+        "hint": "Zum Beispiel 12345678 in /installations/12345678"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Privater Schlüssel",
@@ -1595,39 +1597,39 @@
       },
       "GITHUB_URL": {
         "label": "GitHub-Adresse",
-        "hint": "Für github.com leer lassen; Ihr GitHub Enterprise wie https://github.example.com oder https://example.ghe.com"
+        "hint": "Leer für github.com, sonst https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Zertifizierungsstelle",
-        "hint": "Nur wenn die eigene Zertifizierungsstelle Ihres Unternehmens das Zertifikat Ihres GitHub ausgestellt hat: deren PEM-Zertifikat"
+        "hint": "PEM, nur für eine private Zertifizierungsstelle"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Zugriffstoken",
-        "hint": "Nur read_api verwenden. Für eine Gruppe oder ein Projekt: Settings > Access tokens. Für ein persönliches Token unter Generate token die Option Legacy token wählen"
+        "hint": "Nur read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisations-ID",
-        "hint": "Numerisch, aus gcloud organizations list. Füllen Sie dies oder Projekte aus, nicht beides"
+        "hint": "Numerisch; dies oder Projekte, nicht beides"
       },
       "GCP_PROJECTS": {
         "label": "Projekte",
-        "hint": "Projekt-IDs (keine Namen), durch Kommas getrennt, aus gcloud projects list. Füllen Sie dies oder die Organisations-ID aus, nicht beides"
+        "hint": "IDs mit Kommas getrennt; dies oder Organisations-ID, nicht beides"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Dienstkontoschlüssel",
-        "hint": "Wählen Sie key.json, das die Befehle oben heruntergeladen haben, oder fügen Sie es vollständig ein"
+        "hint": "Heruntergeladene key.json auswählen oder einfügen"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Kunden-ID",
-        "hint": "Google Admin-Konsole > Account > Account settings > Profile. Etwa C01234567, nicht my_customer"
+        "hint": "Zum Beispiel C01234567, nicht my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth-Client-ID",
-        "hint": "Google Auth Platform > Clients: ein Client vom Typ Web application mit der Weiterleitungsadresse oben"
+        "hint": "Google Auth Platform > Clients"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth-Clientgeheimnis",
-        "hint": "Wird zusammen mit der Client-ID angezeigt, wenn der OAuth-Client erstellt wird"
+        "hint": "Wird nur einmal beim Erstellen angezeigt"
       },
       "JAMF_PRO_URL": {
         "label": "Serveradresse",
@@ -1635,11 +1637,11 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API-Client-ID",
-        "hint": "In Jamf Pro unter Settings > System > API Roles and Clients > API Clients"
+        "hint": "System > API Roles and Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API-Clientgeheimnis",
-        "hint": "Wird beim Erzeugen des Client-Geheimnisses angezeigt; geben Sie der Rolle nur Leserechte"
+        "hint": "Nur mit Lesezugriff"
       },
       "JIRA_CLOUD_ID": {
         "label": "Cloud-ID",
@@ -1647,19 +1649,19 @@
       },
       "JIRA_TOKEN_FILE": {
         "label": "API-Token oder OAuth-Zugriffstoken",
-        "hint": "Atlassian-API-Token mit Scopes oder OAuth-2.0-Zugriffstoken (3LO)"
+        "hint": "Ein Token mit Scopes oder OAuth 2.0 (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-Mail-Adresse des Kontos",
-        "hint": "Für ein API-Token mit Scopes erforderlich. Geben Sie die E-Mail-Adresse des Tokeninhabers ein. Für OAuth 2.0 leer lassen"
+        "hint": "Des Token-Inhabers; leer für OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Site-Adresse",
-        "hint": "Nur zur Anzeige, etwa https://example.atlassian.net ohne Pfad, Abfrage oder Fragment"
+        "hint": "Nur zur Anzeige: https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "API-Schlüssel des Administrators",
-        "hint": "Über Ihr Kontomenü > My API Key im JumpCloud Admin Portal"
+        "hint": "Account menu > My API Key"
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
@@ -1667,11 +1669,11 @@
       },
       "KANDJI_URL": {
         "label": "API-Adresse",
-        "hint": "Die API-URL Ihrer Organisation unter Settings > Access, z. B. https://example.api.kandji.io"
+        "hint": "Zum Beispiel https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "Aus Settings > Access > API Token, nur mit den Leserechten Device information, FileVault und optional Application firewall"
+        "hint": "Nur lesend, aus Settings > Access > API Token"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse der Reporting API",
@@ -1679,7 +1681,7 @@
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "API-Schlüssel für Berichte",
-        "hint": "Unter Account Settings > Account Integrations > API > Reporting API in KnowBe4"
+        "hint": "Account Integrations > API > Reporting API"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organisation",
@@ -1687,27 +1689,27 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-Client-ID",
-        "hint": "Nur für eine Linear-OAuth-App, mit ihrem Client-Secret; leer lassen, wenn Sie einen API-Schlüssel verwenden"
+        "hint": "Leer lassen, wenn Sie einen API-Schlüssel verwenden"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-Clientgeheimnis",
-        "hint": "Einer Linear-OAuth-App mit aktivierten Client credentials und nur dem Bereich read"
+        "hint": "Mit Client credentials, nur Scope read"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "API-Schlüssel",
-        "hint": "Aus Settings > Account > Security & Access in Linear, nur mit Read erstellt; oder ein OAuth-Zugriffstoken mit dem Scope read"
+        "hint": "Mit Read only oder ein OAuth-Zugriffstoken"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Mandanten-ID",
-        "hint": "Die Verzeichnis-ID (Mandant) auf der Übersichtsseite der App-Registrierung in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Die Anwendungs-ID (Client) auf derselben Übersichtsseite"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Der Value des Geheimnisses (nicht seine ID) aus Certificates & secrets, oder unten ein Zertifikat"
+        "hint": "Der Value des Schlüssels oder unten ein Zertifikat"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1715,15 +1717,15 @@
       },
       "ENTRA_TENANT_ID": {
         "label": "Mandanten-ID",
-        "hint": "Die Verzeichnis-ID (Mandant) auf der Übersichtsseite der App-Registrierung in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "ENTRA_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Die Anwendungs-ID (Client) auf derselben Übersichtsseite"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Der Value des Geheimnisses (nicht seine ID) aus Certificates & secrets, oder unten ein Zertifikat"
+        "hint": "Der Value des Schlüssels oder unten ein Zertifikat"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1731,15 +1733,15 @@
       },
       "INTUNE_TENANT_ID": {
         "label": "Mandanten-ID",
-        "hint": "Die Verzeichnis-ID (Mandant) auf der Übersichtsseite der App-Registrierung in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "INTUNE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Die Anwendungs-ID (Client) auf derselben Übersichtsseite"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "Der Value des Geheimnisses (nicht seine ID) aus Certificates & secrets, oder unten ein Zertifikat"
+        "hint": "Der Value des Schlüssels oder unten ein Zertifikat"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientzertifikat",
@@ -1751,19 +1753,19 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Client-ID des Dienstkontos",
-        "hint": "Eines Dienstkontos, aus Identity & Access > Applications in Atlas"
+        "hint": "Identity & Access > Applications"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Dienstkontogeheimnis",
-        "hint": "Wird einmal beim Anlegen des Dienstkontos angezeigt; geben Sie ihm Organization Read Only"
+        "hint": "Nur Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Team-Slug",
-        "hint": "Der Name nach /teams/ in der app.netlify.com-Adresse Ihres Teams"
+        "hint": "Zum Beispiel example in app.netlify.com/teams/example"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "Persönliches Zugriffstoken",
-        "hint": "Unter User settings > Applications > Personal access tokens in Netlify"
+        "hint": "Applications > Personal access tokens"
       },
       "OKTA_ORG_URL": {
         "label": "Adresse der Organisation",
@@ -1771,23 +1773,23 @@
       },
       "OKTA_CLIENT_ID": {
         "label": "Client-ID der Dienst-App",
-        "hint": "Auf dem Tab General der API-Services-App in der Okta Admin Console"
+        "hint": "General > Client Credentials > Client ID"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privater Schlüssel",
-        "hint": "PEM-Privatschlüssel: der von Okta erzeugte (einmal angezeigt) oder Ihr eigener RSA- oder P-256-Schlüssel"
+        "hint": "PEM: von Okta oder eigener RSA- oder P-256-Schlüssel"
       },
       "OKTA_KEY_ID": {
         "label": "Schlüssel-ID",
-        "hint": "Erforderlich, wenn die App mehrere Schlüssel hat"
+        "hint": "Nur, wenn die App mehrere Schlüssel hat"
       },
       "PAGERDUTY_REGION": {
         "label": "Region",
-        "hint": "us, oder eu, wenn Ihre PagerDuty-Adresse auf .eu.pagerduty.com endet"
+        "hint": "us, oder eu für Adressen mit .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "API-Schlüssel mit reinem Lesezugriff",
-        "hint": "Schreibgeschützter Schlüssel aus Integrations > Developer Tools > API Access Keys oder die OAuth-App unten"
+        "hint": "Nur lesend, oder die OAuth-App unten"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomain",
@@ -1795,7 +1797,7 @@
       },
       "PAGERDUTY_CLIENT_ID": {
         "label": "OAuth-Client-ID",
-        "hint": "Einer privaten OAuth-App, unter Integrations > App Registration in PagerDuty"
+        "hint": "Integrations > App Registration"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
         "label": "OAuth-Clientgeheimnis",
@@ -1803,11 +1805,11 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plattform",
-        "hint": "Maßgeblich ist die Plattform-URL in Ihrer Registrierungs-E-Mail: US1 für qualysguard.qualys.com, EU1 für qualysguard.qualys.eu."
+        "hint": "Zum Beispiel US1, EU1 oder Ihre Plattform-URL"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Benutzername",
-        "hint": "Eines eigenen Qualys-Benutzers mit der Rolle Reader und API-Zugriff"
+        "hint": "Mit der Rolle Reader und API-Zugriff"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
         "label": "Passwort",
@@ -1815,27 +1817,27 @@
       },
       "RENDER_TOKEN_FILE": {
         "label": "API-Schlüssel",
-        "hint": "Unter Account Settings > API Keys im Render Dashboard"
+        "hint": "Account Settings > API Keys"
       },
       "RENDER_ORG_ID": {
         "label": "Organisations-ID",
-        "hint": "Die ID Ihrer Render-Organisation, nur mit einem Audit-Log-Schlüssel"
+        "hint": "Nur mit einem Audit-Log-Schlüssel"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "API-Schlüssel für das Auditprotokoll",
-        "hint": "Aus Organization Settings > Audit Logs > Audit Log API Keys, bei Scale- oder Enterprise-Plänen"
+        "hint": "Audit Logs > Audit Log API Keys"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "Unter Developer > API credentials > New API token in Rippling, im Besitz eines bleibenden Kontos"
+        "hint": "Im Besitz eines bleibenden Kontos"
       },
       "SLACK_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Der Teil von app.slack.com/client/…, der mit T beginnt, oder E bei einer Enterprise-Organisation"
+        "hint": "Beginnt mit T, bei Enterprise mit E"
       },
       "SLACK_CLIENT_ID": {
         "label": "Client-ID der App",
-        "hint": "Aus Basic Information > App Credentials der App, mit einem Client-Secret; oder unten ein Token"
+        "hint": "Mit Client-Secret, oder unten ein Token"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis der App",
@@ -1843,15 +1845,15 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "OAuth-Token des Benutzers",
-        "hint": "OAuth & Permissions > OAuth Tokens. Verwenden Sie das Benutzertoken, das mit xoxp- beginnt"
+        "hint": "Beginnt mit xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Kontokennung",
-        "hint": "Wählen Sie in der Kontoauswahl von Snowsight View account details und kopieren Sie die Kennung, etwa myorg-myaccount"
+        "hint": "Zum Beispiel myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "Benutzer",
-        "hint": "Ein Dienstbenutzer mit Schlüsselpaar-Anmeldung, etwa OPEN_COMPLIANCE_SVC"
+        "hint": "Zum Beispiel OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rolle",
@@ -1859,7 +1861,7 @@
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Warehouse",
-        "hint": "Ein Warehouse, das diese Rolle nutzen darf, etwa COMPUTE_WH"
+        "hint": "Zum Beispiel COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Privater Schlüssel",
@@ -1871,31 +1873,31 @@
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Dienstkontotoken",
-        "hint": "Eines Dienstkontos mit Leserolle, aus den Gruppen- oder Organisationseinstellungen in Snyk"
+        "hint": "Nur mit Lesezugriff"
       },
       "SNYK_ORG_ID": {
         "label": "Organisations-ID",
-        "hint": "Aus Settings > General der Organisation. Leer liest jede Organisation, die das Token erreicht"
+        "hint": "Leer liest jede für das Token erreichbare Organisation"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API-Client-ID",
-        "hint": "In Sophos Fusion Admin unter Global Settings > Access Control > API Credentials"
+        "hint": "Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API-Clientgeheimnis",
-        "hint": "Wird beim Hinzufügen der Anmeldedaten mit der Rolle Service Principal Read-Only angezeigt"
+        "hint": "Nur Service Principal Read-Only"
       },
       "SUPABASE_ORG_SLUG": {
         "label": "Organisations-Slug",
-        "hint": "Der Name nach /org/ in der Supabase-Dashboard-Adresse Ihrer Organisation"
+        "hint": "Zum Beispiel example in /org/example"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Token mit eingeschränktem Zugriff",
-        "hint": "Schreibgeschützt, beginnt mit sbp_fc, aus Account Settings > Access Tokens"
+        "hint": "Beginnt mit sbp_fc"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Zugriffsschlüssel",
-        "hint": "In Tenable VM im Benutzermenü unter My Profile > API Keys"
+        "hint": "My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Geheimer Schlüssel",
@@ -1907,19 +1909,19 @@
       },
       "VERCEL_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Beginnt mit team_, unter Team Settings > General in Vercel"
+        "hint": "Beginnt mit team_"
       },
       "VERCEL_TOKEN_FILE": {
         "label": "Zugriffstoken des Teams",
-        "hint": "Unter Account Settings > Tokens in Vercel, auf dieses Team beschränkt"
+        "hint": "Account Settings > Tokens"
       },
       "AUTH0_DOMAIN": {
         "label": "Mandantendomain",
-        "hint": "Domain auf dem Tab Settings der Anwendung, etwa example.eu.auth0.com. Keine benutzerdefinierte Domain"
+        "hint": "Etwa example.eu.auth0.com, keine eigene Domain"
       },
       "AUTH0_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Auf demselben Tab Settings der Machine-to-Machine-Anwendung"
+        "hint": "Applications > Settings > Client ID"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
@@ -1927,15 +1929,23 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Aus der eigenen Integration unter Marketplace > Connected Integrations"
+        "hint": "Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
-        "hint": "API-Secret der eigenen Integration mit Lesezugriff auf Employees"
+        "hint": "Nur Employees: Read"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "Dienstbenutzer-ID",
+        "hint": "In HiBob unter Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Dienstbenutzer-Token",
+        "hint": "HiBob zeigt es einmal, beim Erstellen des Dienstbenutzers"
       },
       "POSTHOG_URL": {
         "label": "PostHog-Adresse",
-        "hint": "Für US Cloud leer lassen. Verwenden Sie https://eu.posthog.com für EU Cloud oder Ihre öffentliche HTTPS-Adresse. Geben Sie den Schlüssel erneut ein, wenn Sie die Adresse ändern."
+        "hint": "Leer für US Cloud, sonst https://eu.posthog.com oder Ihr Server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Organisations-UUID",
@@ -1947,7 +1957,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Persönlicher API-Schlüssel",
-        "hint": "Nur Lesezugriff auf Organisation, Organisationsmitglieder, Projekt und Zugriffskontrolle"
+        "hint": "Nur mit Lesezugriff"
       },
       "OCI_TENANCY": {
         "label": "Tenancy-OCID",
@@ -1975,7 +1985,7 @@
       },
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Admin-API-Schlüssel",
-        "hint": "Ein Admin-API-Schlüssel der Claude Console kann Änderungen in der gesamten Organisation vornehmen. Dieser Konnektor sendet nur GET-Anfragen."
+        "hint": "Kann auch schreiben; Open Compliance liest nur"
       },
       "OPENAI_ORGANIZATION": {
         "label": "Organisations-ID",
@@ -1983,15 +1993,15 @@
       },
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "Admin-Schlüssel",
-        "hint": "Ein Organisations-Admin-Schlüssel der API Platform nur mit Lesezugriff"
+        "hint": "Nur mit Lesezugriff"
       },
       "CLERK_INSTANCE_ID": {
         "label": "Instanz-ID",
-        "hint": "Die mit ins_ beginnende ID, die GET /v1/instance zurückgibt."
+        "hint": "Beginnt mit ins_"
       },
       "CLERK_SECRET_KEY_FILE": {
         "label": "Geheimer Schlüssel",
-        "hint": "Clerk hat keinen Instanzschlüssel mit reinem Lesezugriff. Der geheime Schlüssel erlaubt auch Schreibzugriffe. Open Compliance sendet nur GET-Anfragen."
+        "hint": "Kann auch schreiben; Open Compliance liest nur"
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "Workplace-ID",
@@ -1999,19 +2009,19 @@
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Audit-Token",
-        "hint": "Beginnt mit dp.audit. Nur lesend: Es sieht keine Secrets und ändert nichts."
+        "hint": "Beginnt mit dp.audit"
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Service-Account-Token",
-        "hint": "Beginnt mit dp.sa. Nur für den Token-Test; seine Rolle braucht nur View Service Accounts und View Service Account API Tokens."
+        "hint": "Beginnt mit dp.sa; nur für den Token-Test"
       },
       "HETZNER_PROJECT": {
         "label": "Projektname",
-        "hint": "Der Name, den Sie in Hetzner Console sehen. Hetzner übermittelt ihn nicht, daher verwenden die Ergebnisse den hier eingegebenen Namen."
+        "hint": "Ergebnisse verwenden den hier eingegebenen Namen"
       },
       "HETZNER_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "In diesem Projekt unter Security, API tokens mit der Berechtigung Read erstellt."
+        "hint": "Nur lesend, aus Security > API tokens"
       },
       "HETZNER_PROJECT_2": {
         "label": "Name von Projekt 2"
@@ -2043,7 +2053,7 @@
       },
       "KUBERNETES_URL": {
         "label": "API-Server",
-        "hint": "HTTPS-Adresse mit DNS-Namen und optionalem Port"
+        "hint": "HTTPS mit DNS-Namen, Port optional"
       },
       "KUBERNETES_CA_FILE": {
         "label": "Cluster-CA",
@@ -2051,15 +2061,15 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-Token",
-        "hint": "An eine ClusterRole gebunden, die nur Namespaces, Pods, NetworkPolicies und ClusterRoleBindings auflistet"
+        "hint": "Nur mit Lesezugriff"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-Client-ID",
-        "hint": "Aus Settings > Trust credentials > Credential > OAuth"
+        "hint": "Settings > Trust credentials > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth-Clientgeheimnis",
-        "hint": "Wird einmal angezeigt; geben Sie nur Devices: Core mit Read"
+        "hint": "Nur Devices: Core, Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -2120,7 +2130,6 @@
       "closeBackfill": "Nacherfassung schließen",
       "history": "Bisherige Läufe",
       "noRuns": "Geplante Läufe werden hier angezeigt.",
-      "scheduleHint": "Geplante Läufe setzen beim letzten vollständigen Erfassungsstand (UTC) an.",
       "unavailable": "Verbindung zu GitHub nicht verfügbar",
       "configure": "Richten Sie eine Verbindung zur GitHub App ein, um Prüfungen zu planen.",
       "changed": "Verbindung für den GitHub-Zeitplan geändert",
@@ -2206,7 +2215,9 @@
       "sentence": "{{text}}."
     },
     "showOnly": "Nur einen Status anzeigen",
-    "working": "Funktioniert"
+    "working": "Funktioniert",
+    "inBothLists": "In beiden Listen: {{names}}",
+    "nothingIsReadUntilConnected": "Aus {{name}} wird nichts gelesen, bis ein Administrator es verbindet."
   },
   "providers": {
     "aws": {
@@ -2301,7 +2312,6 @@
       "awsIsDisconnected": "Verbindung zu AWS getrennt",
       "awsIsDisconnected2": "Verbindung zu AWS getrennt.",
       "awsPermissions": "AWS-Berechtigungen",
-      "awsTestsCannotRunUntilAnAccountIs": "AWS-Tests können erst ausgeführt werden, wenn ein Konto über eine Rolle mit reinem Lesezugriff verbunden ist.",
       "checkTheTrustedPrincipalTheExternalIDAnd": "Prüfen Sie den vertrauenswürdigen Prinzipal, die externe ID und die Gültigkeit der Anmeldedaten der Quelle. Verifizieren Sie die Verbindung dann erneut. Den Grund finden Sie in den Arbeitsbereichseinstellungen.",
       "connectTheAWSOrganizationsManagementAccountOrA": "Verbinden Sie das Verwaltungskonto von AWS Organizations oder ein delegiertes Administratorkonto, um Identity Center in den ausgewählten Regionen auszulesen.",
       "couldNotLoadTheAWSAccount": "AWS-Konto konnte nicht geladen werden",
@@ -2335,7 +2345,6 @@
       "prowlerAWSReportImport": "Import von Prowler-Berichten für AWS",
       "regionPlaceholder": "<region>",
       "regions": "Regionen",
-      "scheduledRunsReadTheAccountAtThisInterval": "Geplante Läufe lesen das Konto in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "setAWSREGIONARegionInTheAWS": "Legen Sie AWS_REGION, eine Region im AWS-Profil oder OPEN_COMPLIANCE_AWS_REGIONS fest.",
       "theAWSTestsCouldNotRun": "Die AWS-Tests konnten nicht ausgeführt werden.",
       "theAccountSRegionsCouldNotBeListed": "Die Regionen des Kontos konnten nicht aufgelistet werden",
@@ -2376,7 +2385,6 @@
       "notReadableByThisIdentity": "Für diese Identität nicht lesbar",
       "readable": "Lesbar",
       "runStartedResultsAppearHereWhenItFinishes": "Lauf gestartet. Die Ergebnisse erscheinen hier nach Abschluss.",
-      "scheduledRunsReadEveryConfiguredSubscriptionAtThis": "Geplante Läufe lesen alle konfigurierten Abonnements in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "subscriptions": "Abonnements",
       "subscriptions2Count_one": "{{amount}} Abonnement",
       "subscriptions2Count_other": "{{amount}} Abonnements",
@@ -2384,7 +2392,6 @@
       "testsIn": "Tests in {{v0}}",
       "testsThatRunOnceAzureIsConnected": "Tests, die nach der Verbindung mit Azure ausgeführt werden",
       "theAzureConnectionCouldNotBeVerified": "Die Verbindung zu Azure konnte nicht verifiziert werden",
-      "theAzureSecurityTestsDoNotRunUntil": "Die Azure-Sicherheitstests werden erst ausgeführt, wenn ein Administrator Azure verbunden hat.",
       "theCredentialCannotBeReadOnTheServer": "Anmeldedaten können auf dem Server nicht gelesen werden",
       "withCredential": "mit",
       "find": {
@@ -2428,7 +2435,6 @@
       "azureDevOpsAccess": "Zugriff auf Azure DevOps",
       "azureDevOpsCannotBeConnectedInThisWorkspace": "Azure DevOps kann in diesem Arbeitsbereich nicht verbunden werden.",
       "azureDevOpsCannotDistinguishDisabledAuditingFromAn": "Azure DevOps kann ein leeres Auditprotokoll nicht von einer deaktivierten Protokollierung unterscheiden. Bestätigen Sie dies nur, wenn die Auditprotokollierung der Organisation deaktiviert ist.",
-      "azureDevOpsChecksCannotRunUntilAnAdministrator": "Azure DevOps-Prüfungen können erst ausgeführt werden, wenn ein Administrator Azure DevOps verbunden hat.",
       "azureDevOpsConnected": "Azure DevOps verbunden",
       "azureDevOpsConnectionActions": "Aktionen für die Verbindung zu Azure DevOps",
       "azureDevOpsCouldNotBeConnectedTryAgain": "Verbindung zu Azure DevOps konnte nicht hergestellt werden. Versuchen Sie es erneut.",
@@ -2544,7 +2550,6 @@
       "runAzureDevOpsToDiscoverProjectsAndRepositories": "Starten Sie einen Lauf für Azure DevOps, um Projekte und Repositorys dieser Organisation zu erkennen.",
       "runChecksAutomaticallyAtAFixedUTCInterval": "Nach dem Verbinden Prüfungen automatisch in einem festen Intervall (UTC) ausführen.",
       "saveConfirmation": "Bestätigung speichern",
-      "scheduledRunsReadTheAzureDevOpsOrganisationAt": "Geplante Läufe lesen die Azure DevOps-Organisation in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "serverConfigured": "Auf dem Server konfiguriert",
       "stampsAnIndependentRetrospectiveApprovalServerSideIn": "Versieht eine unabhängige nachträgliche Genehmigung serverseitig mit einem UTC-Zeitstempel und erfasst sie im Aktivitätsprotokoll.",
       "tenantGUIDOrVerifiedDomainNameForExample": "Mandanten-GUID oder verifizierter Domainname (z. B. contoso.onmicrosoft.com).",
@@ -2619,12 +2624,10 @@
       "oneOrMoreRequiredFieldsStatusHireDate": "Die Zugriffsrechte in BambooHR haben mindestens ein Pflichtfeld ausgeblendet (Status, Eintrittsdatum, Austrittsdatum, geschäftliche E-Mail-Adresse, Abteilung, Stellenbezeichnung oder Führungskraft). Gewähren Sie für diese Felder Lesezugriff mit View-only und starten Sie den Lauf erneut.",
       "readOnlyVerificationCaveatBambooHRSAPIDocumentation": "Hinweis zur Prüfung des reinen Lesezugriffs: In der API-Dokumentation von BambooHR ist der einfache Berechtigungsbereich employee weiterhin bei Schreibendpunkten (Update Employee) aufgeführt. Ein API-Schlüssel erbt die Zugriffsstufe seines BambooHR-Benutzers. Richten Sie einen eigenen BambooHR-Benutzer mit benutzerdefinierter Zugriffsstufe View-only ein (keine Edit-Berechtigungen für Personalfelder) und prüfen Sie vor dem Produktiveinsatz, ob Schreibzugriffe abgelehnt werden.",
       "runsOnBambooHR": "Läuft auf BambooHR",
-      "scheduledRunsReadBambooHRAtThisIntervalIn": "Geplante Läufe lesen BambooHR in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "theBambooHRCheckCouldNotRun": "Die BambooHR-Prüfung konnte nicht ausgeführt werden.",
       "theBambooHRCheckCouldNotStartRightNow": "Die BambooHR-Prüfung konnte gerade nicht gestartet werden.",
       "theBambooHRCredentialFileCouldNotBeRead": "Datei mit Anmeldedaten für BambooHR konnte nicht gelesen werden",
       "theBambooHREmployeeListingEndedEarly": "Abfrage der Personalliste aus BambooHR endete vorzeitig",
-      "theBambooHRPeopleRosterCheckAndDownstreamOffboarding": "Die Prüfung der Personalliste und nachgelagerte Offboarding-Prüfungen können Beschäftigtendaten aus BambooHR erst lesen, wenn ein Administrator ein BambooHR-Unternehmen über einen API-Schlüssel oder ein OAuth-Zugriffstoken verbunden hat.",
       "theBambooHRPeopleRosterIsIncomplete": "Die Personalliste aus BambooHR ist unvollständig",
       "theBambooHRScopesDocumentedForThisConnectorShowing": "Die für diesen Konnektor dokumentierten BambooHR-Berechtigungsbereiche, aufgeteilt nach derzeit erforderlichen und für künftige Prüfungen optionalen Berechtigungen.",
       "theRunStoppedBeforeEveryEmployeeCouldBe": "Der Lauf wurde gestoppt, bevor alle Beschäftigten aufgelistet werden konnten, und erfasste unzureichende Nachweise. Starten Sie den Lauf später erneut.",
@@ -2641,7 +2644,6 @@
       "bitbucketAccountsLinkedToCurrentPeople": "Bitbucket-Konten sind mit aktiven Personen verknüpft",
       "bitbucketApprovalsRequiredToMerge": "Bitbucket verlangt Genehmigungen für den Merge",
       "bitbucketCloudAccess": "Zugriff auf Bitbucket Cloud",
-      "bitbucketCloudChecksCannotRunUntilAnAdministrator": "Prüfungen für Bitbucket Cloud sind erst möglich, wenn ein Administrator einen Arbeitsbereich in Bitbucket Cloud über ein API-Token mit eingeschränkten Berechtigungen verbindet.",
       "bitbucketCloudCollectionRunCompleted": "Erfassung für Bitbucket Cloud abgeschlossen",
       "bitbucketCloudConnectionActions": "Aktionen für die Verbindung zu Bitbucket Cloud",
       "bitbucketCloudCouldNotBeConnectedBecauseThe": "Der Verbindungsstatus hat sich geändert. Bitbucket Cloud konnte nicht verbunden werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
@@ -2775,7 +2777,6 @@
       "repositoriesDiscoveredInThisBitbucketCloudWorkspaceSelect": "In diesem Arbeitsbereich in Bitbucket Cloud gefundene Repositorys. Wählen Sie jedes Repository im Geltungsbereich mit seinem bestätigten Produktionsbranch aus oder schließen Sie es mit einer Begründung aus.",
       "repositoryProductionBranchSetting": "Einstellung für den Produktionsbranch des Repositorys",
       "saveConnection": "Verbindung speichern",
-      "scheduledRunsCollectBitbucketCloudWorkspaceAndRepository": "Geplante Läufe erfassen in diesem Intervall (UTC) Nachweise für Arbeitsbereich und Repositorys in Bitbucket Cloud, bis Sie den Zeitplan deaktivieren.",
       "selectRepositoryInScope": "Repository auswählen (im Geltungsbereich)",
       "selected": "{{v0}} ausgewählt",
       "setByOperator": "Vom Operator festgelegt ·",
@@ -2826,7 +2827,6 @@
       "cloudflareAccountEnforcesTwoFactorAuthentication": "Konto bei Cloudflare verlangt Zwei-Faktor-Authentifizierung",
       "cloudflareAdministratorsHaveTwoFactorAuthenticationEnabled": "Administratoren in Cloudflare haben die Zwei-Faktor-Authentifizierung aktiviert",
       "cloudflareRefusedTheAccountAPIToken": "Cloudflare hat das Account API Token abgelehnt",
-      "cloudflareSecurityChecksCannotRunUntilAnAdministrator": "Sicherheitsprüfungen für Cloudflare sind erst möglich, wenn ein Administrator ein Konto bei Cloudflare mit einem Account API Token mit reinem Lesezugriff verbindet.",
       "cloudflareSuperAdministratorCountWithinAllowedRange": "Anzahl der Super Administrators in Cloudflare im zulässigen Bereich",
       "cloudflareWAFManagedRulesetsAreDeployedAndEnforcing": "WAF Managed Rulesets von Cloudflare sind bereitgestellt und werden durchgesetzt",
       "departedPersonnelAreRemovedFromTheCloudflareAccount": "Ausgeschiedene Personen sind aus dem Konto bei Cloudflare entfernt",
@@ -2842,7 +2842,6 @@
       "aWholeNumberOfDaysFrom0To": "Ganze Tage von 0 bis {{v0}}.",
       "access": "Zugriff",
       "accessRequestApprovalCheckParameters": "Prüfparameter für die Genehmigung von Zugriffsanfragen",
-      "accessRequestSettings": "„Einstellungen für Zugriffsanfragen“",
       "accessRequestTestSettings": "Testeinstellungen für Zugriffsanfragen",
       "accessRequests": "Zugriffsanfragen",
       "account": "Konto",
@@ -2877,10 +2876,8 @@
       "approver": "Genehmigende Person",
       "auditPeriod": "Auditzeitraum",
       "auditPeriodInDays": "Auditzeitraum in Tagen",
-      "bothChecksRecordInsufficientEvidenceUntilAnOperator": "Bei beiden Prüfungen reichen die Nachweise nicht aus. Ein Operator muss",
       "change": "{{v0}} ändern",
       "changeApprovalCheckParameters": "Prüfparameter für die Genehmigung von Änderungen",
-      "changeApprovalSettings": "„Einstellungen für Änderungsgenehmigungen“",
       "changeDecision": "Entscheidung ändern",
       "changeTickets": "Änderungstickets",
       "check": "Prüfen Sie",
@@ -2934,10 +2931,10 @@
       "editSchedule": "Zeitplan bearbeiten",
       "emergency": "Notfall: {{v0}}",
       "emergencyChangeLabel": "Label für Notfalländerungen",
-      "emergencyChangeLabelIsSetSetARetrospective": "Das Label {{v0}} für Notfalländerungen ist festgelegt. Legen Sie eine Frist für nachträgliche Genehmigungen fest, um Genehmigungen nach der Umsetzung zuzulassen.",
+      "emergencyChangeLabelIsSetSetARetrospective": "Für das Notfall-Label {{v0}} fehlt die Genehmigungsfrist.",
       "emergencyChangeSettings2": "Einstellungen für Notfalländerungen",
       "emergencyChangeSettingsCouldNotBeLoaded": "Einstellungen für Notfalländerungen konnten nicht geladen werden",
-      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Notfalländerungen mit dem Label {{v0}} dürfen innerhalb der Frist von {{v1}} nach der Umsetzung genehmigt werden.",
+      "emergencyChangesLabeledMayBeApprovedWithinAfter": "Notfall-Label {{v0}}: Genehmigung bis {{v1}} nach der Umsetzung",
       "enableSchedule": "Zeitplan aktivieren",
       "enableScheduledCollection": "Geplante Erfassung aktivieren",
       "encrypted": "Verschlüsselt",
@@ -2991,8 +2988,8 @@
       "neverSynced": "Nie synchronisiert",
       "nextRun": "Nächster Lauf",
       "noManagedMacsInScopeInTheLatest": "Beim letzten Lauf lagen keine verwalteten Macs im Geltungsbereich.",
-      "noNewRunStartsIncludingScheduledRunsEvery": "Es starten keine neuen Läufe, auch keine geplanten. Alle bisherigen Läufe, Prüfungen und Belege bleiben einsehbar und exportierbar. Sie können die Verbindung später wiederherstellen.",
-      "noNewRunStartsIncludingScheduledRunsEvery2": "Es starten keine neuen Läufe, auch keine geplanten. Alle bisherigen Läufe, Prüfungen und Belege bleiben einsehbar und exportierbar. Sie können die Verbindung später wiederherstellen.",
+      "noNewRunStartsIncludingScheduledRunsEvery": "Läufe enden. Frühere Ergebnisse bleiben, und Sie können sich später wieder verbinden.",
+      "noNewRunStartsIncludingScheduledRunsEvery2": "Läufe enden. Frühere Ergebnisse bleiben, und Sie können sich später wieder verbinden.",
       "noProductionBranch": "Kein Produktionsbranch",
       "noRunYet": "Noch kein Lauf",
       "none": "Keine",
@@ -3081,7 +3078,7 @@
       "retrospectiveApproval": "Nachträgliche Genehmigung",
       "retrospectiveApprovalRecorded": "Nachträgliche Genehmigung erfasst",
       "retrospectiveApprovalWindow": "Frist für nachträgliche Genehmigung",
-      "retrospectiveApprovalWindowIsSetAnEmergencyChange": "Die Frist für nachträgliche Genehmigungen beträgt {{v0}}. Legen Sie ein Label für Notfalländerungen fest, um diese zu kennzeichnen.",
+      "retrospectiveApprovalWindowIsSetAnEmergencyChange": "Für die Notfall-Genehmigungsfrist von {{v0}} fehlt das Label.",
       "retrospectiveApprovals": "Nachträgliche Genehmigungen",
       "role": "Rolle",
       "runAgain": "Erneut ausführen",
@@ -3096,8 +3093,6 @@
       "schedule": "Zeitplan",
       "scheduleSaved": "Zeitplan gespeichert",
       "scheduleTurnedOff": "Zeitplan deaktiviert",
-      "scheduledRunsReadTheOrganizationAtThisInterval": "Geplante Läufe lesen die Organisation in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
-      "scheduledRunsReadTheTenantAtThisInterval": "Geplante Läufe lesen den Mandanten in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "scope": "Geltungsbereich",
       "scopes_one": "{{amount}} Berechtigung",
       "scopes_other": "{{amount}} Berechtigungen",
@@ -3107,9 +3102,7 @@
       "selectThisRepository": "Dieses Repository auswählen",
       "selectedAccounts": "Ausgewählte Konten",
       "setBeforeDecidingAccessRequestApprovals": "Legen Sie {{v0}} fest, bevor Sie über die Genehmigung von Zugriffsanfragen entscheiden",
-      "setBothTheEmergencyChangeLabelAndRetrospective": "Legen Sie das Label für Notfalländerungen und die Frist für nachträgliche Genehmigungen gemeinsam fest oder löschen Sie beides. Die Optionen finden Sie unter",
-      "setBothTheEmergencyChangeLabelAndRetrospective2": "Legen Sie in den Testeinstellungen das Label für Notfalländerungen und die Frist für nachträgliche Genehmigungen fest oder löschen Sie beides. Starten Sie dann den Lauf erneut.",
-      "setsTheRequiredParameters": "die erforderlichen Parameter festlegen",
+      "setBothTheEmergencyChangeLabelAndRetrospective": "Legen Sie beide Notfalleinstellungen fest oder leeren Sie beide.",
       "setting": "Einstellung",
       "showingConnectionResultsLoadedAt": "Angezeigt werden die Verbindungsergebnisse vom",
       "showingConnectionResultsLoadedAt2": "Angezeigt werden die Verbindungsergebnisse vom",
@@ -3134,15 +3127,14 @@
       "tests2": "Tests: {{v0}}",
       "tests22": "Tests: {{v0}}",
       "theAPITokenCouldNotBeRead": "Das API-Token konnte nicht gelesen werden",
-      "theAccessRequestTestAposSSettingsPage": "„Testeinstellungen für Zugriffsanfragen“",
       "theCertificateSPrivateKeyIsNotAn": "Der private Schlüssel des Zertifikats ist kein RSA-Schlüssel",
       "theConnectionAndTheLatestResultCouldNot": "Die Verbindung und das letzte Ergebnis konnten nicht gelesen werden. Versuchen Sie es erneut.",
       "theConnectionAndTheLatestResultCouldNot2": "Die Verbindung und das letzte Ergebnis konnten nicht gelesen werden. Versuchen Sie es erneut.",
       "theConnectionAndTheLatestResultsCouldNot": "Die Verbindung und die letzten Ergebnisse konnten nicht gelesen werden. Versuchen Sie es erneut.",
       "theConnectionAndTheLatestResultsCouldNot2": "Die Verbindung und die letzten Ergebnisse konnten nicht gelesen werden. Versuchen Sie es erneut.",
-      "theLatestAttemptDidNotCompleteCleanlyRun": "Der letzte Versuch konnte nicht fehlerfrei abgeschlossen werden. Starten Sie den Lauf erneut oder öffnen Sie die letzte Prüfung für Details.",
-      "theLatestAttemptDidNotCompleteCleanlyRun2": "Der letzte Versuch konnte nicht fehlerfrei abgeschlossen werden. Starten Sie den Lauf erneut oder öffnen Sie die letzte Prüfung für Details.",
-      "theLatestRunPredatesSeparateAccessRequestChecks": "Der letzte Lauf fand vor Einführung separater Prüfungen für Zugriffsanfragen statt. Konfigurieren Sie die Testeinstellungen für Zugriffsanfragen und wählen Sie „Erneut ausführen“, um die Anfragen auszuwerten.",
+      "theLatestAttemptDidNotCompleteCleanlyRun": "Der letzte Lauf endete nicht fehlerfrei. Starten Sie ihn erneut.",
+      "theLatestAttemptDidNotCompleteCleanlyRun2": "Der letzte Lauf endete nicht fehlerfrei. Starten Sie ihn erneut.",
+      "theLatestRunPredatesSeparateAccessRequestChecks": "Der letzte Lauf war vor diesem Test. Starten Sie ihn erneut.",
       "theRepositoryDecisionCouldNotBeSavedTry": "Die Entscheidung zum Repository konnte nicht gespeichert werden. Versuchen Sie es erneut.",
       "theResponseWasLargerThanTheDeploymentAllows": "Die Antwort überschritt die für diese Installation zulässige Größe.",
       "theRetrospectiveApprovalCouldNotBeRecordedTry": "Die nachträgliche Genehmigung konnte nicht erfasst werden. Versuchen Sie es erneut.",
@@ -3156,7 +3148,6 @@
       "theTestsCatalogCouldNotBeLoaded": "Der Testkatalog konnte nicht geladen werden",
       "theTestsCatalogCouldNotBeRefreshed": "Der Testkatalog konnte nicht aktualisiert werden",
       "thenRunAgain": ". Starten Sie den Lauf anschließend erneut.",
-      "thenRunsAgain": " und den Lauf anschließend erneut starten.",
       "thisValueDoesNotFitTheSetting": "Dieser Wert ist für die Einstellung ungültig.",
       "tryAgain": "Versuchen Sie es erneut.",
       "undecided": "{{v0}} noch offen",
@@ -3177,7 +3168,13 @@
       "exclusion": "Ausschluss",
       "mergeRequest": "Merge Request",
       "requirements": "Anforderungen",
-      "source": "Quelle"
+      "source": "Quelle",
+      "noRunYetSetTheTestUp": "Noch kein Lauf. Richten Sie zuerst den Test ein.",
+      "theLatestRunReadNothing": "Der letzte Lauf hat nichts gelesen.",
+      "someTestSettingsAreNotSet": "Einige Testeinstellungen sind nicht festgelegt.",
+      "notEverythingWasRead": "Der letzte Lauf hat nicht alles gelesen.",
+      "notEverythingWasReadRunAgain": "Nicht alles wurde gelesen. Starten Sie den Lauf erneut.",
+      "notEverythingWasReadRunAgainLater": "Nicht alles wurde gelesen. Starten Sie den Lauf später erneut."
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Für CrowdStrike Falcon läuft bereits eine Erfassung.",
@@ -3191,7 +3188,6 @@
       "covered": "Abgedeckt",
       "crowdStrikeThresholds": "CrowdStrike gibt keine Standardschwellenwerte vor. Legen Sie die Parameter unter <part0/> fest und starten Sie den Lauf erneut.",
       "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Warnungen von CrowdStrike Falcon werden innerhalb der SLA des Operators gesichtet",
-      "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "Prüfungen für CrowdStrike Falcon sind erst möglich, wenn ein Administrator einen Mandanten über einen API-Client mit reinem Lesezugriff verbindet.",
       "crowdstrikeFalconConnectionActions": "Aktionen für die Verbindung zu CrowdStrike Falcon",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "Die Verbindungsdetails für CrowdStrike Falcon sehen Sie unten. Die Links zum Testkatalog konnten nicht gelesen werden. Versuchen Sie es erneut.",
       "crowdstrikeFalconCouldNotBeDisconnectedTryAgain": "Verbindung zu CrowdStrike Falcon konnte nicht getrennt werden. Versuchen Sie es erneut.",
@@ -3259,7 +3255,6 @@
       "readOnNextRun": "Beim nächsten Lauf lesen",
       "readOnlyScopesForTheFalconAPIClient": "Reine Leseberechtigungen für den Falcon-API-Client. Sein Geheimnis wird auf dem Server hinterlegt und danach nicht mehr angezeigt.",
       "readOnlyScopesGrantedToTheFalconAPI": "Dem Falcon-API-Client gewährte Leseberechtigungen.",
-      "scheduledRunsReadCrowdStrikeFalconAtThisInterval": "Geplante Läufe lesen CrowdStrike Falcon in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "seen": "Gesehen",
       "sensor": "Sensor {{v0}}",
       "sensor2": "Sensor",
@@ -3367,7 +3362,6 @@
       "logIndexes": "Protokollindizes",
       "logIndexesCouldNotBeReadInThe": "Beim letzten Lauf konnten die Protokollindizes nicht gelesen werden.",
       "logManagementIndexesOrArchivesAreNotEnabled": "Indizes oder Archive in Log Management sind für diese Organisation nicht aktiviert. Die Protokollierung konnte nur teilweise bewertet werden.",
-      "logRetentionArchiveAndDetectionRuleChecksCannot": "Prüfungen zu Protokollaufbewahrung, Archiven und Erkennungsregeln sind erst möglich, wenn ein Administrator eine Datadog-Site mit einem API-Schlüssel und einem Anwendungsschlüssel verbindet.",
       "monitor": "Monitor",
       "noDatadogLogArchivesAreConfigured": "In Datadog sind keine Protokollarchive konfiguriert.",
       "noDatadogLogIndexesWereReturnedByThe": "Der letzte Lauf lieferte keine Protokollindizes aus Datadog.",
@@ -3396,7 +3390,6 @@
       "requiredLogRetentionPeriod": "Erforderliche Aufbewahrungsdauer für Protokolle",
       "requiredRetention": "Erforderliche Aufbewahrung",
       "rule": "Regel",
-      "scheduledRunsReadDatadogAtThisIntervalIn": "Geplante Läufe lesen Datadog in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "setToEvaluateLogRetention": "Legen Sie {{v0}} fest, um die Protokollaufbewahrung zu bewerten",
       "severities": "Schweregrade",
       "source": "Quelle",
@@ -3463,13 +3456,11 @@
       "organizationAPITokenFileOnTheServer": "Datei mit dem API-Token der Organisation auf dem Server",
       "privacyAndExpiryEnableHideCompensationDataWhen": "Datenschutz und Ablauf: Aktivieren Sie beim Erstellen des Tokens „Hide compensation data“ und lassen Sie „Hide personally identifiable information“ deaktiviert. Ohne geschäftliche E-Mail-Adressen ist die Liste unvollständig. Tokens für Organisationen laufen standardmäßig nach 90 Tagen ab. Ersetzen Sie die Tokendatei auf dem Server vor Ablauf. Für denselben Arbeitsbereich können mehrere HR-Konnektoren (Rippling, BambooHR und Deel) aktiv sein. Open Compliance führt ihre Personallisten zusammen und markiert widersprüchliche Datensätze.",
       "runsOnDeel": "Läuft auf Deel",
-      "scheduledRunsReadDeelAtThisIntervalIn": "Geplante Läufe lesen Deel in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "theDeelAPITokenFileCouldNotBe": "Datei mit dem API-Token für Deel konnte nicht gelesen werden",
       "theDeelCheckCouldNotRun": "Die Prüfung für Deel konnte nicht ausgeführt werden.",
       "theDeelCheckCouldNotStartRightNow": "Die Prüfung für Deel konnte derzeit nicht gestartet werden.",
       "theDeelOrganizationAPITokenReadOnlyPreset": "Berechtigungen der Voreinstellung „Read-only“ für das API-Token der Organisation in Deel. Sie sehen, welche heute erforderlich und welche für künftige Prüfungen enthalten sind.",
       "theDeelPeopleListingEndedEarly": "Abruf der Personalliste aus Deel vorzeitig beendet",
-      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "Die Prüfung der Personalliste in Deel und nachgelagerte Offboarding-Prüfungen können erst Personen aus Deel lesen, wenn ein Administrator eine Organisation in Deel über das API-Token der Organisation verbindet.",
       "theDeelPeopleRosterIsIncomplete": "Personalliste aus Deel unvollständig",
       "theRunStoppedBeforeEveryPersonCouldBe": "Der Lauf endete vor dem vollständigen Abruf aller Personen und ergab unzureichende Nachweise. Starten Sie ihn später erneut.",
       "tokenPreset": "Tokenvoreinstellung",
@@ -3508,8 +3499,6 @@
       "digitaloceanIsNotConfiguredForThisWorkspaceOn": "DigitalOcean ist für diesen Arbeitsbereich noch nicht eingerichtet.",
       "digitaloceanIsNotConnected": "DigitalOcean ist nicht verbunden",
       "digitaloceanIsNotConnected2": "DigitalOcean ist nicht verbunden.",
-      "digitaloceanPostureTestsAreUnavailableInThisWorkspace": "Tests zur Sicherheitslage in DigitalOcean sind für diesen Arbeitsbereich nicht verfügbar.",
-      "digitaloceanPostureTestsCannotRunUntilAnAdministrator": "Tests zur Sicherheitslage in DigitalOcean sind erst möglich, wenn ein Administrator DigitalOcean über ein Personal Access Token mit gezielt vergebenen Leseberechtigungen verbindet.",
       "digitaloceanReconnected": "DigitalOcean erneut verbunden",
       "digitaloceanRefusedIdentityVerificationBecauseAccountReadIs": "DigitalOcean hat die Identitätsprüfung verweigert, weil account:read fehlt. Erstellen Sie ein Token mit account:read und stellen Sie die Verbindung wieder her.",
       "digitaloceanRefusedThePersonalAccessToken": "DigitalOcean hat das Personal Access Token abgelehnt",
@@ -3560,7 +3549,6 @@
       "resourcesTotal_one": "{{amount}} Ressource",
       "resourcesTotal_other": "{{amount}} Ressourcen",
       "savePlan": "Tarif speichern",
-      "scheduledRunsReadTheConnectedDigitalOceanTeamAt": "Geplante Läufe lesen das verbundene Team bei DigitalOcean in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "selectCSPMBasicIfThisTeamSubscribesTo": "Wählen Sie CSPM Basic, wenn das Team die Workload-Abdeckung von DigitalOcean CSPM Basic abonniert hat. Für nicht aktivierte kostenpflichtige Zusatzoptionen gelten die Nachweise als unzureichend.",
       "sensitiveAppPlatformEnvironmentVariablesAreStoredAs": "Sensible Umgebungsvariablen in App Platform werden als verschlüsselte SECRET-Variablen gespeichert",
       "spacesAccessKeysAreRotatedWithinTheOperator": "Spaces-Zugriffsschlüssel werden vor Erreichen des vom Operator festgelegten Höchstalters erneuert",
@@ -3611,7 +3599,6 @@
       "enterAValidDomain": "Geben Sie eine gültige Domain ein.",
       "enterTheDomainNameOnlySuchAsExample": "Geben Sie nur den Domainnamen ein, z. B. example.com.",
       "enterValidSigningKeyNamesDKIMSelectors": "Geben Sie gültige Namen für Signaturschlüssel (DKIM-Selektoren) ein.",
-      "everyListedDomainIsReadAgainAfterThis": "Nach dieser Anzahl von Stunden werden alle aufgeführten Domains erneut ausgelesen.",
       "howToFix": "So beheben Sie das Problem",
       "internationalNamesGoInTheirXnForm": "Verwenden Sie für internationale Namen die Form mit xn--.",
       "internationalNamesGoInTheirXnFormEnter": "Verwenden Sie für internationale Namen die Form mit xn--. Geben Sie {{v0}} ein.",
@@ -3715,7 +3702,6 @@
       "microsoftEntraIDIsDisconnectedReconnectItOn2": "Die Verbindung zu Microsoft Entra ID ist getrennt. Stellen Sie die Verbindung unter „Konnektoren“ wieder her, um Läufe zu planen.",
       "microsoftEntraIDPermissions": "Berechtigungen für Microsoft Entra ID",
       "microsoftEntraIDRefusedTheAppSCredential": "Microsoft Entra ID hat die Zugangsdaten der App abgelehnt",
-      "microsoftEntraIDTestsDoNotRunUntil": "Tests für Microsoft Entra ID sind erst möglich, wenn ein Administrator Microsoft Entra ID verbunden hat.",
       "microsoftGraphDidNotAnswerInFull": "Microsoft Graph hat unvollständig geantwortet",
       "microsoftRefused": "Microsoft hat {{v0}} verweigert.",
       "microsoftRefusedTheReadThePermissionOrThe": "Microsoft hat den Lesezugriff verweigert. Die Berechtigung oder Lizenz fehlt",
@@ -3755,7 +3741,6 @@
       "rosterDifferences": "Abweichungen von der Liste",
       "runStartedTheResultAppearsHereWhenIt": "Lauf gestartet. Das Ergebnis erscheint hier, sobald der Lauf abgeschlossen ist.",
       "runTheCheckToListDirectoryRoleHolders": "Führen Sie die Prüfung aus, um die Inhaber von Verzeichnisrollen aufzulisten. Fügen Sie dann jeden Administrator hinzu oder schließen Sie ihn aus.",
-      "scheduledRunsReadTheTenantAtThisInterval": "Geplante Läufe lesen den Mandanten in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "scopedToAnAdministrativeUnit": "Auf eine Verwaltungseinheit beschränkt",
       "scopedToOneDirectoryObject": "Auf ein Verzeichnisobjekt beschränkt",
       "scopedToPartOfTheDirectory": "Auf einen Teil des Verzeichnisses beschränkt",
@@ -3939,7 +3924,6 @@
       "privateKey": "Privater Schlüssel",
       "programScopeEntriesCouldNotBeRead": "Einträge zum Geltungsbereich des Programms konnten nicht gelesen werden.",
       "programScopeEntry": "Eintrag im Geltungsbereich des Programms",
-      "pullRequestApprovalsAndRepositorySettingsCannotBe": "Genehmigungen von Pull Requests und Repository-Einstellungen können erst getestet werden, wenn eine GitHub App verbunden ist.",
       "pullRequests": "Pull requests",
       "read": "{{v0}} (Lesen)",
       "recordPullRequest": "Pull Request erfassen",
@@ -4097,7 +4081,6 @@
       "gitlabIsDisconnectedReconnectBeforeStartingARun": "Die Verbindung zu GitLab ist getrennt. Stellen Sie sie wieder her, bevor Sie einen Lauf starten.",
       "gitlabIsNotConnected": "GitLab ist nicht verbunden.",
       "gitlabIsNotSetUpOnTheServer": "GitLab ist für diesen Arbeitsbereich noch nicht eingerichtet.",
-      "gitlabMergeRequestAndApprovalTestsCannotRun": "Tests von Merge Requests und Genehmigungen in GitLab sind erst möglich, wenn ein Administrator GitLab über ein Zugriffstoken mit reinem Lesezugriff verbunden hat.",
       "gitlabMergedMergeRequestsApproved": "Zusammengeführte Merge Requests in GitLab sind genehmigt",
       "gitlabPaginatedListingDidNotFinish": "Seitenweiser Abruf aus GitLab unvollständig",
       "gitlabProject": "Projekt in GitLab",
@@ -4159,7 +4142,6 @@
       "reviewerHandle": "reviewer-handle",
       "saveThreshold": "Schwellenwert speichern",
       "scheduleIntervalMustBeAWholeNumberFrom": "Das Zeitintervall muss eine ganze Zahl zwischen 1 und 168 Stunden sein.",
-      "scheduledRunsCollectGitLabMergeRequestsAndProject": "Geplante Läufe erfassen Merge Requests und Genehmigungseinstellungen der Projekte in GitLab in diesem Intervall (UTC), bis Sie den Zeitplan deaktivieren.",
       "scope": "Geltungsbereich",
       "scopeReportedOnTheGitLabToken": "Für das Token von GitLab gemeldete Berechtigung.",
       "selectProject": "Projekt auswählen",
@@ -4222,12 +4204,10 @@
       "connectionVerified2": "Verbindung geprüft",
       "couldNotLoadGoogleCloud": "Google Cloud konnte nicht geladen werden",
       "credential": "Zugangsdaten",
-      "eachScheduledRunReadsEveryProjectWithThe": "Jeder geplante Lauf liest alle Projekte über das Dienstkonto mit reinem Lesezugriff aus.",
       "everyProjectGrantsEachPermissionTheTestsNeed": "Jedes Projekt gewährt alle für die Tests nötigen Berechtigungen.",
       "everyProjectInTheOrganization": "Alle Projekte der Organisation",
       "googleCloudActions": "Aktionen für Google Cloud",
       "googleCloudCouldNotBeRefreshed": "Google Cloud konnte nicht aktualisiert werden",
-      "googleCloudTestsCannotRunUntilAnAdministrator": "Tests für Google Cloud sind erst möglich, wenn ein Administrator für diesen Arbeitsbereich ein Dienstkonto mit reinem Lesezugriff verbindet.",
       "googleCloudTestsFor": "Tests in Google Cloud für {{v0}}",
       "googleCouldNotBeReached": "Google war nicht erreichbar",
       "googleDidNotAnswerThePermissionCheckFor": "Google hat auf die Berechtigungsprüfung für dieses Projekt nicht geantwortet.",
@@ -4286,7 +4266,6 @@
         "scope_other": "Alle Projekte der Organisation, {{amount}} ausgelassen",
         "scopeRest": "Alle Projekte der Organisation, die nicht ausgelassen sind",
         "notFound": "Nicht mehr in der Organisation",
-        "scheduleHint": "Jeder geplante Lauf liest alle nicht ausgelassenen Projekte über das Dienstkonto mit reinem Lesezugriff aus.",
         "permissionsGranted": "Jedes nicht ausgelassene Projekt gewährt alle für die Tests nötigen Berechtigungen."
       }
     },
@@ -4359,13 +4338,11 @@
       "googleUser": "Google-Nutzer",
       "googleWorkspaceApprovalCancelled": "Genehmigung für Google Workspace abgebrochen",
       "googleWorkspaceApprovalExpiredConnectAgain": "Genehmigung für Google Workspace abgelaufen. Stellen Sie die Verbindung erneut her",
-      "googleWorkspaceCollectionsAndScheduledCollectionAreNot": "Im Beispielarbeitsbereich sind weder manuelle noch geplante Erfassungen für Google Workspace verfügbar. Erfassungen sind nur in privaten Arbeitsbereichen mit zentraler Anmeldung und Mehrfaktor-Authentifizierung möglich.",
       "googleWorkspaceCouldNotBeConnectedFromThat": "Auf der vorherigen Seite konnte Google Workspace nicht verbunden werden. Stellen Sie die Verbindung auf dieser Seite erneut her",
       "googleWorkspaceDataCouldNotBeRefreshed": "Daten von Google Workspace konnten nicht aktualisiert werden",
       "googleWorkspaceDisconnected": "Verbindung zu Google Workspace getrennt.",
       "googleWorkspaceNotConnectedConnectAgain": "Google Workspace ist nicht verbunden. Stellen Sie die Verbindung erneut her",
       "googleWorkspacePermissions": "Berechtigungen für Google Workspace",
-      "googleWorkspaceTestsCannotRunUntilTheServer": "Tests für Google Workspace sind erst möglich, wenn Google Workspace auf dem Server für diesen Arbeitsbereich eingerichtet ist.",
       "googleWorkspaceWasDisconnectedBeforeApprovalFinished": "Die Verbindung zu Google Workspace wurde vor Abschluss der Genehmigung getrennt",
       "holdsARoleItDidNotHoldWhen": "Hat jetzt eine Rolle, die das Konto beim Ausschluss noch nicht hatte.",
       "inTheRosterButNoLongerHoldsAn": "Steht in der Liste, hat aber keine Administratorrolle mehr.",
@@ -4429,7 +4406,6 @@
       "scheduledCollection": "Geplante Erfassung",
       "scheduledCollectionIsNotSetUpOnThis": "Auf diesem Server ist keine geplante Erfassung eingerichtet. Die Genehmigung gilt daher nur für diese Erfassung. Open Compliance speichert kein Token.",
       "scheduledCollectionsWithoutABrowserCannotRunYet": "Geplante Erfassungen ohne Browser sind noch nicht möglich.",
-      "scheduledRunsCollectWithTheStoredRefreshToken": "Geplante Läufe verwenden für die Erfassung das gespeicherte Aktualisierungstoken und benötigen keinen Browser.",
       "seededAtUpgrade": "Beim Upgrade übernommen ·",
       "signInWithAGoogleWorkspaceAdministratorAccount": "Melden Sie sich mit einem Administratorkonto für Google Workspace an. Google zeigt folgende Leseberechtigungen an:",
       "sourceCoverage": "Quellenabdeckung",
@@ -4499,7 +4475,6 @@
       "defenderTamperProtectionSettings": "Einstellungen für den Defender-Manipulationsschutz",
       "devicesStayUndecidedAndAffectedChecksStayInsufficient": "Die Geräte bleiben ohne Bewertung und die betroffenen Prüfungen melden „Unzureichende Nachweise“, solange Parameter fehlen. Ein Operator muss alle Parameter hier festlegen:",
       "disconnectMicrosoftIntune": "Verbindung zu Microsoft Intune trennen?",
-      "diskEncryptionAntiMalwareCompliancePolicyAndMicrosoft": "Für die Prüfungen der Festplattenverschlüsselung, der Compliance-Richtlinie zum Schutz vor Schadsoftware und des Microsoft Defender-Schutzes muss ein Administrator einen Microsoft Intune-Mandanten verbinden.",
       "diskEncryptionDevices": "Geräte mit Festplattenverschlüsselung",
       "diskEncryptionOnIntuneManagedDevices": "Festplattenverschlüsselung auf von Intune verwalteten Geräten",
       "diskEncryptionSettings": "Einstellungen zur Festplattenverschlüsselung",
@@ -4608,11 +4583,9 @@
       "ofInstalled": "{{v0}} von {{v1}} installiert",
       "privileges_one": "{{amount}} Berechtigung",
       "privileges_other": "{{amount}} Berechtigungen",
-      "scheduledRunsReadTheJamfProServerAt": "Geplante Läufe lesen den Jamf Pro-Server in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "server": "Server",
       "theAntiMalwareTestAposSSettingsPage": "Einstellungen des Tests zum Schutz vor Schadsoftware",
       "theClientSecretCouldNotBeRead": "Clientgeheimnis konnte nicht gelesen werden",
-      "theFileVaultAndAntiMalwareChecksCannotRun": "Für die Prüfungen von FileVault und des Schutzes vor Schadsoftware muss ein Administrator einen Server mit Jamf Pro ab Version 11.30.0 über einen API-Client mit reinem Lesezugriff verbinden.",
       "theFileVaultTestAposSSettingsPage": "Einstellungen des FileVault-Tests",
       "theJamfProChecksCouldNotRun": "Die Prüfungen für Jamf Pro konnten nicht ausgeführt werden.",
       "theReadOnlyAPIRolePrivilegeTheAPI": "Leseberechtigung der API-Rolle, die der API-Client benötigt. Erteilen Sie diese beim Einrichten der Verbindung.",
@@ -4620,47 +4593,27 @@
     },
     "jira": {
       "aJiraCloudRunIsAlreadyInProgress": "Für Jira Cloud wird bereits ein Lauf ausgeführt.",
-      "aPaginationGapPreventedReadingEveryTicketOr": "Wegen einer Lücke in der Seitennummerierung konnten nicht alle Tickets oder Verlaufsseiten gelesen werden. Die Nachweise für die Prüfung reichten daher nicht aus. Starten Sie den Lauf erneut, um die gesamte Stichprobe zu prüfen.",
       "accessGrantedStatuses": "Statuswerte für „Zugriff gewährt“",
       "accessRequestIssueTypes": "Vorgangstypen für Zugriffsanfragen",
       "allIssueTypes": "Alle Vorgangstypen",
-      "andFromAccessGrantedStatusesOn": "und für „Genehmigt“ und „Zugriff gewährt“ unter",
-      "andMakeApprovedAndAccessGrantedStatusesDisjoint": " und trennen Sie die Statuswerte für „Genehmigt“ und „Zugriff gewährt“",
-      "andMakeApprovedAndImplementedStatusesDisjoint": " und trennen Sie die Statuswerte für „Genehmigt“ und „Umgesetzt“",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Für Genehmigungsdatensätze ist Jira Service Management erforderlich (für Change Management JSM Premium oder Enterprise). Prüfen Sie Projekttyp und Tarif und starten Sie den Lauf erneut.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Genehmigungsdatensätze erfordern Jira Service Management, Änderungsgenehmigungen zudem Premium oder Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Statuswerte für „Genehmigt“ und „Zugriff gewährt“ überschneiden sich",
-      "approvedAndAccessGrantedStatusesOverlapMakeThem": "Die Statuswerte für „Genehmigt“ und „Zugriff gewährt“ überschneiden sich ({{v0}}). Trennen Sie die Werte in den Testeinstellungen für Zugriffsanfragen und starten Sie den Lauf erneut.",
-      "approvedAndAccessGrantedStatusesOverlappedDuringThe": "Beim letzten Lauf überschnitten sich die Statuswerte für „Genehmigt“ und „Zugriff gewährt“. Prüfen Sie die Trennung unter",
-      "approvedAndAccessGrantedStatusesOverlappedDuringThe2": "Beim letzten Lauf überschnitten sich die Statuswerte für „Genehmigt“ und „Zugriff gewährt“. Prüfen Sie in den Testeinstellungen für Zugriffsanfragen, ob die Werte getrennt sind, und starten Sie den Lauf erneut.",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Überschneidung der Statuswerte für „Genehmigt“ und „Zugriff gewährt“ beim letzten Lauf",
       "approvedAndImplementedStatusesOverlap": "Statuswerte für „Genehmigt“ und „Umgesetzt“ überschneiden sich",
-      "approvedAndImplementedStatusesOverlapMakeThemDisjoint": "Die Statuswerte für „Genehmigt“ und „Umgesetzt“ überschneiden sich ({{v0}}). Trennen Sie die Werte in den Testeinstellungen und starten Sie den Lauf erneut.",
-      "approvedAndImplementedStatusesOverlappedDuringTheLatest": "Beim letzten Lauf überschnitten sich die Statuswerte für „Genehmigt“ und „Umgesetzt“. Prüfen Sie die Trennung unter",
-      "approvedAndImplementedStatusesOverlappedDuringTheLatest2": "Beim letzten Lauf überschnitten sich die Statuswerte für „Genehmigt“ und „Umgesetzt“. Prüfen Sie in den Testeinstellungen, ob die Werte getrennt sind, und starten Sie den Lauf erneut.",
       "approvedAndImplementedStatusesOverlappedInTheLatest": "Überschneidung der Statuswerte für „Genehmigt“ und „Umgesetzt“ beim letzten Lauf",
       "approvedStatuses": "Statuswerte für „Genehmigt“",
       "approvedStatusesOverlapOnBothJiraCloudChecks": "Statuswerte für „Genehmigt“ überschneiden sich bei beiden Prüfungen für Jira Cloud",
       "askTheServerAdministratorToUpdateTheJira": "Bitten Sie den Serveradministrator, die Zugangsdaten für Jira Cloud zu aktualisieren. Starten Sie den Lauf dann erneut.",
       "atlassianAPIToken": "Atlassian-API-Token",
       "atlassianScopedAPIToken": "Atlassian Scoped API Token",
-      "changeAndAccessApprovalChecksCannotRunUntil": "Genehmigungen für Änderungen und Zugriffe lassen sich erst prüfen, wenn eine Jira-Cloud-Site verbunden ist.",
       "changeIssueTypes": "Vorgangstypen für Änderungen",
       "cloudID": "Cloud-ID",
       "cloudID2": "Cloud-ID",
-      "configureTheJiraAccessRequestProjectsIssueTypes": "Konfigurieren Sie die Jira-Projekte für Zugriffsanfragen, Vorgangstypen, Statuswerte für „Genehmigt“ (bei Projekten ohne Service Management) und „Zugriff gewährt“ sowie den Auditzeitraum",
-      "configureTheJiraProjectsIssueTypesApprovedStatuses": "Konfigurieren Sie die Jira-Projekte, Vorgangstypen, Statuswerte für „Genehmigt“ (bei Projekten ohne Service Management) und „Umgesetzt“ sowie den Auditzeitraum",
-      "configuresMissingSettingsAndMakesApprovedStatusesDisjoint": "fehlende Einstellungen ergänzen und Überschneidungen der Statuswerte für „Genehmigt“ beheben",
       "couldNotLoadTheJiraCloudConnection": "Verbindung zu Jira Cloud konnte nicht geladen werden",
       "disconnectJiraCloud": "Verbindung zu Jira Cloud trennen?",
-      "grantToTheReadOnlyAtlassianTokenNo": "Gewähren Sie dem schreibgeschützten Atlassian-Token {{v0}} (keine Schreibberechtigung erforderlich) und starten Sie den Lauf erneut.",
-      "grantedAccessRequestsFromConfiguredJiraProjects": "Zugriffsanfragen aus den konfigurierten Jira-Projekten, für die Zugriff gewährt wurde.",
+      "grantToTheReadOnlyAtlassianTokenNo": "Geben Sie dem Atlassian-Token {{v0}}. Schreibrechte sind nicht nötig.",
       "grantedStatuses": "Statuswerte für „Zugriff gewährt“",
-      "implementedChangeTicketsFromConfiguredJiraProjects": "Umgesetzte Änderungstickets aus den konfigurierten Jira-Projekten.",
       "implementedStatuses": "Statuswerte für „Umgesetzt“",
-      "inBothApprovedAndAccessGrantedStatusesMake_one": "ist sowohl „Genehmigt“ als auch „Zugriff gewährt“ zugeordnet. Trennen Sie die Statuswerte unter",
-      "inBothApprovedAndAccessGrantedStatusesMake_other": "sind sowohl „Genehmigt“ als auch „Zugriff gewährt“ zugeordnet. Trennen Sie die Statuswerte unter",
-      "inBothApprovedAndImplementedStatusesMakeThem_one": "ist sowohl „Genehmigt“ als auch „Umgesetzt“ zugeordnet. Trennen Sie die Statuswerte unter",
-      "inBothApprovedAndImplementedStatusesMakeThem_other": "sind sowohl „Genehmigt“ als auch „Umgesetzt“ zugeordnet. Trennen Sie die Statuswerte unter",
       "issueTypes": "{{v0}} Vorgangstypen",
       "issueTypes2": "Vorgangstypen",
       "jiraAccessRequestProjectKeys": "Jira-Projektschlüssel für Zugriffsanfragen",
@@ -4677,20 +4630,14 @@
       "jiraCloudDataAndTheTestsCatalogCould": "Daten aus Jira Cloud und Testkatalog konnten nicht aktualisiert werden",
       "jiraCloudDataCouldNotBeRefreshed": "Daten aus Jira Cloud konnten nicht aktualisiert werden",
       "jiraCloudDataCouldNotBeRefreshedAnd": "Daten aus Jira Cloud konnten nicht aktualisiert und der Testkatalog konnte nicht geladen werden",
-      "jiraCloudDidNotReturnACompleteTicket": "Jira Cloud lieferte beim letzten Lauf unvollständige Daten zu Tickets, Verläufen oder Genehmigungen. Die Nachweise für die Prüfung reichten daher nicht aus. Starten Sie den Lauf erneut.",
       "jiraCloudIsConnectedAgain": "Die Verbindung zu Jira Cloud ist wiederhergestellt.",
       "jiraCloudIsDisconnected": "Die Verbindung zu Jira Cloud ist getrennt.",
       "jiraCloudIsNotConfiguredForThisWorkspace": "Jira Cloud ist für diesen Arbeitsbereich nicht eingerichtet.",
       "jiraCloudNeedsAttention": "Jira Cloud erfordert Ihre Aufmerksamkeit",
       "jiraCloudRateLimitedRequests": "Jira Cloud hat die Anfragen begrenzt",
-      "jiraCloudRateLimitedTheTicketListingBefore": "Jira Cloud begrenzte die Anfragerate beim Auflisten der Tickets, bevor diese ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
-      "jiraCloudRateLimitedTheTicketListingBefore2": "Jira Cloud begrenzte die Anfragerate beim Auflisten der Tickets, bevor die Zugriffsanfragen ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
       "jiraCloudRateLimitedTicketCollection": "Jira Cloud hat die Anfragerate bei der Ticketerfassung begrenzt",
       "jiraCloudRefusedARequiredReadScope": "Jira Cloud hat eine erforderliche Leseberechtigung verweigert",
-      "jiraCloudRefusedARequiredReadScopeSo": "Jira Cloud hat eine erforderliche Leseberechtigung verweigert. Es wurden keine Tickets ausgewertet. Erteilen Sie die fehlende Berechtigung und starten Sie den Lauf erneut.",
-      "jiraCloudRefusedARequiredReadScopeSo2": "Jira Cloud hat eine erforderliche Leseberechtigung verweigert. Es wurden keine Tickets für Zugriffsanfragen ausgewertet. Erteilen Sie die fehlende Berechtigung und starten Sie den Lauf erneut.",
       "jiraCloudRefusedTheCredentials": "Jira Cloud hat die Zugangsdaten abgelehnt",
-      "jiraCloudRefusedTheCredentialsAskTheServer": "Jira Cloud hat die Zugangsdaten abgelehnt. Bitten Sie den Serveradministrator, sie zu aktualisieren, und starten Sie den Lauf erneut.",
       "jiraCloudSampledAccessRequests": "Stichprobe der Zugriffsanfragen in Jira Cloud",
       "jiraCloudSampledChangeTickets": "Stichprobe der Änderungstickets in Jira Cloud",
       "jiraCloudScopes": "Berechtigungsbereiche für Jira Cloud",
@@ -4700,58 +4647,38 @@
       "jiraServiceManagementApprovalRecordsAreUnavailableOn": "Genehmigungsdatensätze von Jira Service Management sind in diesem Tarif nicht verfügbar",
       "jiraServiceManagementApprovalRecordsCouldNotBe": "Keine Genehmigungsdatensätze von Jira Service Management gefunden",
       "jsmApproval": "JSM-Genehmigung",
-      "makeApprovedStatusesDisjointFromImplementedStatusesOn": "Trennen Sie die Statuswerte für „Genehmigt“ und „Umgesetzt“ unter",
-      "noGrantedAccessRequestTicketsMatchedTheConfigured": "Beim letzten Lauf entsprach keine gewährte Zugriffsanfrage den konfigurierten Projekten, Vorgangstypen, Statuswerten und dem Auditzeitraum. Prüfen Sie die Berechtigung „Browse projects“, die Sicherheitsstufen der Vorgänge und die Testeinstellungen. Starten Sie den Lauf erneut.",
-      "noImplementedChangeTicketsMatchedTheConfiguredProjects": "Beim letzten Lauf entsprach kein umgesetztes Änderungsticket den konfigurierten Projekten, Vorgangstypen, Statuswerten und dem Auditzeitraum. Prüfen Sie die Berechtigung „Browse projects“, die Sicherheitsstufen der Vorgänge und die Testeinstellungen. Starten Sie den Lauf erneut.",
-      "noRunYetConfigureSettingsOnTestsThen": "Noch kein Lauf. Konfigurieren Sie den Test unter „Tests“ und wählen Sie „Jetzt ausführen“, um eine Stichprobe der Änderungstickets aus Jira Cloud zu lesen.",
-      "noRunYetConfigureSettingsOnTestsThen2": "Noch kein Lauf. Konfigurieren Sie den Test unter „Tests“ und wählen Sie „Jetzt ausführen“, um eine Stichprobe der Zugriffsanfragen aus Jira Cloud zu lesen.",
-      "noRunYetReconnectJiraCloudToSample": "Noch kein Lauf. Verbinden Sie Jira Cloud erneut, um eine Stichprobe der Änderungstickets zu ziehen.",
-      "noRunYetReconnectJiraCloudToSample2": "Noch kein Lauf. Verbinden Sie Jira Cloud erneut, um eine Stichprobe der Zugriffsanfragen zu ziehen.",
+      "noGrantedAccessRequestTicketsMatchedTheConfigured": "Keine gewährte Zugriffsanfrage gefunden. Verborgene Projekte werden nicht gelesen.",
+      "noImplementedChangeTicketsMatchedTheConfiguredProjects": "Kein umgesetztes Änderungsticket gefunden. Verborgene Projekte werden nicht gelesen.",
       "nothingWasReadFromJiraCloudAskThe": "Aus Jira Cloud wurden keine Daten gelesen. Bitten Sie den Serveradministrator, die Zugangsdaten für Jira Cloud in den Arbeitsbereichseinstellungen zu prüfen. Starten Sie den Lauf erneut.",
       "nothingWasReadFromJiraCloudTheCredentials": "Aus Jira Cloud wurden keine Daten gelesen. Die Zugangsdaten sind möglicherweise abgelaufen oder wurden widerrufen. Bitten Sie den Serveradministrator, sie zu aktualisieren, und starten Sie den Lauf erneut.",
       "nothingWasReadFromTheAtlassianCloudAPI": "Vom API-Gateway der Atlassian Cloud wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung und starten Sie den Lauf erneut.",
-      "oneOrMoreSampledJiraServiceManagementTickets": "Für mindestens ein Ticket der Stichprobe aus Jira Service Management war auf dieser Site oder in diesem Tarif kein Genehmigungsdatensatz verfügbar. Die Nachweise für die Prüfung reichten daher nicht aus.",
+      "oneOrMoreSampledJiraServiceManagementTickets": "Mindestens ein Ticket der Stichprobe hat keinen Genehmigungsdatensatz.",
       "projects": "Projekte",
-      "readJiraServiceManagementApprovalRecordsForService": "Genehmigungsdatensätze aus Jira Service Management für service_desk-Projekte lesen. Für andere Jira-Projekttypen wird diese Berechtigung nicht angefordert.",
-      "readOnlyAtlassianCloudAPIScopesRequiredTo": "Erforderliche Leseberechtigungen der Atlassian Cloud API für Jira-Projekte, Änderungsprotokolle und Genehmigungen.",
-      "readOnlyAtlassianCloudAPIScopesUsedOn": "Bei jedem Lauf verwendete Leseberechtigungen der Atlassian Cloud API.",
+      "readJiraServiceManagementApprovalRecordsForService": "Liest Genehmigungsdatensätze, nur in Projekten von Jira Service Management.",
       "requester": "Antragsteller {{v0}}",
       "requester2": "Antragsteller",
       "requesterMissing": "Antragsteller fehlt",
-      "scheduledRunsReadJiraCloudAtThisInterval": "Geplante Läufe lesen Jira Cloud in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
-      "searchIssuesInConfiguredProjectsReadStatusTransition": "Vorgänge in konfigurierten Projekten suchen, Statusverlauf und externe Links zu Pull Requests lesen.",
+      "searchIssuesInConfiguredProjectsReadStatusTransition": "Liest Vorgänge, deren Statusverlauf und Links zu Pull Requests.",
       "setBeforeDecidingTicketApprovals": "{{v0}} festlegen, bevor über Ticketgenehmigungen entschieden wird",
-      "setJiraAccessRequestProjectKeysIssueTypes": "Legen Sie in den Testeinstellungen für Zugriffsanfragen die Jira-Projektschlüssel, Vorgangstypen, Statuswerte für „Genehmigt“ (bei Projekten ohne Service Management) und „Zugriff gewährt“ sowie den Auditzeitraum fest. Starten Sie den Lauf erneut.",
       "setJiraCloudChangeAndAccessRequestTest": "Tests für Änderungen und Zugriffsanfragen in Jira Cloud konfigurieren",
-      "setJiraProjectKeysIssueTypesApprovedStatuses": "Legen Sie in den Testeinstellungen die Jira-Projektschlüssel, Vorgangstypen, Statuswerte für „Genehmigt“ (bei Projekten ohne Service Management) und „Umgesetzt“ sowie den Auditzeitraum fest. Starten Sie den Lauf erneut.",
-      "setTheMissingJiraAccessRequestTestSettings": "Ergänzen Sie die fehlenden Jira-Testeinstellungen für Zugriffsanfragen und trennen Sie dort die Statuswerte für „Genehmigt“ und „Zugriff gewährt“ ({{v0}}). Starten Sie den Lauf erneut.",
-      "setTheMissingJiraAccessRequestTestSettings2": "Ergänzen Sie die fehlenden Jira-Testeinstellungen für Zugriffsanfragen und prüfen Sie dort, ob die Statuswerte für „Genehmigt“ und „Zugriff gewährt“ getrennt sind. Starten Sie den Lauf erneut.",
-      "setTheMissingJiraTestSettingsAndConfirm": "Ergänzen Sie die fehlenden Jira-Testeinstellungen und prüfen Sie dort, ob die Statuswerte für „Genehmigt“ und „Umgesetzt“ getrennt sind. Starten Sie den Lauf erneut.",
-      "setTheMissingJiraTestSettingsAndMake": "Ergänzen Sie die fehlenden Jira-Testeinstellungen und trennen Sie dort die Statuswerte für „Genehmigt“ und „Umgesetzt“ ({{v0}}). Starten Sie den Lauf erneut.",
       "site": "Site",
-      "theAtlassianAccountNeedsBrowseProjectsAccessAnd": "Das Atlassian-Konto benötigt die Berechtigung „Browse projects“ und Zugriff auf die relevanten Sicherheitsstufen der Vorgänge. Für Genehmigungen in Jira Service Management sind außerdem Zugriff auf Kundenanfragen und ein JSM-Tarif mit Genehmigungen erforderlich.",
+      "theAtlassianAccountNeedsBrowseProjectsAccessAnd": "Benötigt auch „Browse projects“, Sicherheitsstufen der Vorgänge und einen Tarif mit Genehmigungen.",
       "theJiraCloudCheckCouldNotRun": "Die Prüfung für Jira Cloud konnte nicht ausgeführt werden.",
       "theJiraCloudCheckCouldNotStartRight": "Die Prüfung für Jira Cloud konnte momentan nicht gestartet werden.",
       "theJiraCloudTicketListingEndedEarly": "Auflistung der Tickets in Jira Cloud vorzeitig beendet",
-      "theJiraCloudTicketListingEndedEarlyDue": "Die Auflistung der Tickets in Jira Cloud endete wegen einer Lücke in der Seitennummerierung vorzeitig. Starten Sie den Lauf erneut, um die gesamte Stichprobe zu prüfen.",
-      "theLatestRunCouldNotReadAccessRequest": "Beim letzten Lauf konnten die Zugriffsanfragen aus Jira Cloud nicht gelesen werden. Es wurden keine Tickets ausgewertet. Beheben Sie das oben genannte Verbindungsproblem und starten Sie den Lauf erneut.",
-      "theLatestRunCouldNotReadChangeTickets": "Beim letzten Lauf konnten die Änderungstickets aus Jira Cloud nicht gelesen werden. Es wurden keine Tickets ausgewertet. Beheben Sie das oben genannte Verbindungsproblem und starten Sie den Lauf erneut.",
-      "theLatestRunDidNotReadJiraCloud": "Beim letzten Lauf wurden die Tickets in Jira Cloud nicht vollständig gelesen. Starten Sie den Lauf erneut oder öffnen Sie die letzte Prüfung, um Details einzusehen.",
-      "theLatestRunDidNotReadJiraCloud2": "Beim letzten Lauf wurden die Tickets für Zugriffsanfragen in Jira Cloud nicht vollständig gelesen. Starten Sie den Lauf erneut oder öffnen Sie die letzte Prüfung, um Details einzusehen.",
       "theRunStoppedBecauseJiraCloudThrottledRequests": "Der Lauf wurde gestoppt, weil Jira Cloud die Anfragerate auch nach allen Wiederholungsversuchen begrenzte. Starten Sie den Lauf später erneut.",
-      "theRunStoppedBeforeEveryTicketChangelogAnd": "Der Lauf endete, bevor alle Tickets, Änderungsprotokolle und Genehmigungsdatensätze gelesen werden konnten. Die Nachweise reichten daher nicht aus. Starten Sie den Lauf später erneut.",
       "ticket": "Ticket",
       "updateJiraCloudChangeAndAccessRequestTest": "Testeinstellungen für Änderungen und Zugriffsanfragen in Jira Cloud aktualisieren",
       "workflowTransition": "Workflow-Übergang",
       "jiraCloudSiteDidNotAnswer": "Jira Cloud hat nicht geantwortet",
-      "jiraCloudSiteDidNotAnswerDescription": "Die Verbindungsprüfung konnte von dieser Site nichts lesen. Wenn Jira mit \"Product has been deactivated\" öffnet, reaktivieren Sie es unter Atlassian Administration > Apps und führen Sie die Prüfung erneut aus."
+      "jiraCloudSiteDidNotAnswerDescription": "Meldet Jira „Product has been deactivated“, reaktivieren Sie es in Atlassian Administration."
     },
     "jumpcloud": {
       "activeUsersHaveMFAConfigured": "Aktive Benutzer haben MFA eingerichtet",
       "checkTheOrganizationIDAndProviderIDAnd": "Prüfen Sie die Organisations-ID und die Anbieter-ID und versuchen Sie es erneut.",
       "collectionIsPausedForThisWorkspace": "Die Erfassung ist für diesen Arbeitsbereich pausiert.",
       "connectJumpCloud": "JumpCloud verbinden",
-      "connectReadsTheAdministratorAPIKeyFromThe": "Beim Verbinden wird der API-Schlüssel des Administrators aus der konfigurierten Serverdatei gelesen, Ihre Organisation in JumpCloud verifiziert und der Schlüssel verschlüsselt gespeichert.",
+      "connectReadsTheAdministratorAPIKeyFromThe": "Verwendet die API-Schlüsseldatei auf diesem Server.",
       "couldNotLoadTheJumpCloudConnection": "Verbindung zu JumpCloud konnte nicht geladen werden",
       "directoryInsightsAndSystemInsightsAreNotEnabled": "Directory Insights und System Insights sind in diesem Tarif von JumpCloud nicht aktiviert",
       "directoryInsightsIsEnabled": "Directory Insights ist aktiviert",
@@ -4786,24 +4713,21 @@
       "jumpcloudIsDisconnectedReconnectItBeforeConnectingAgain": "Die Verbindung zu JumpCloud ist getrennt. Stellen Sie sie mit „Erneut verbinden“ wieder her, bevor Sie erneut „Verbinden“ wählen.",
       "jumpcloudIsNotConnected": "Es besteht keine Verbindung zu JumpCloud.",
       "jumpcloudManagedComputers": "Von JumpCloud verwaltete Computer",
-      "jumpcloudOpenAPIReadOnlyScopesCheckedByThe": "Von der API geprüfte OpenAPI-Leseberechtigungen für JumpCloud (einschließlich systems.readonly und systeminsights.readonly für verwaltete Computer und Festplattenverschlüsselung). Weisen Sie dem Administratorkonto des API-Schlüssels die integrierte Rolle „Read Only“ oder eine „Custom Admin Role“ mit reinen Leseberechtigungen zu. Gewähren Sie nie Zugriff auf Wiederherstellungsschlüssel für die vollständige Festplattenverschlüsselung.",
-      "jumpcloudOpenAPIReadOnlyScopesCheckedByThe2": "Von der API geprüfte OpenAPI-Leseberechtigungen für JumpCloud (einschließlich systems.readonly und systeminsights.readonly für verwaltete Computer und Festplattenverschlüsselung) und Erfolg des letzten Laufs je Berechtigung. Weisen Sie dem Administratorkonto des API-Schlüssels die integrierte Rolle „Read Only“ oder eine „Custom Admin Role“ mit reinen Leseberechtigungen zu. Gewähren Sie nie Zugriff auf Wiederherstellungsschlüssel für die vollständige Festplattenverschlüsselung.",
+      "jumpcloudOpenAPIReadOnlyScopesCheckedByThe": "Die Rolle Read Only genügt. Gewähren Sie nie Zugriff auf Wiederherstellungsschlüssel.",
       "jumpcloudReconnectedConnectAgainToSealTheAPI": "Verbindung zu JumpCloud wiederhergestellt. Wählen Sie erneut „Verbinden“, um den API-Schlüssel verschlüsselt zu speichern.",
       "jumpcloudRefusedTheAPIKey": "JumpCloud hat den API-Schlüssel abgelehnt",
       "jumpcloudRefusedTheAPIKey2": "JumpCloud hat den API-Schlüssel abgelehnt.",
       "jumpcloudRefusedTheAPIKeyCheckTheKey": "JumpCloud hat den API-Schlüssel abgelehnt. Prüfen Sie die Schlüsseldatei auf dem Server.",
-      "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "Tests für JumpCloud lassen sich erst ausführen, wenn ein Administrator JumpCloud über einen API-Schlüssel verbunden hat.",
       "jumpcloudTestsCouldNotRun": "Die Tests für JumpCloud konnten nicht ausgeführt werden.",
       "jumpcloudTestsRan": "Tests für JumpCloud ausgeführt",
       "jumpcloudWasUpdatedAfterTheLatestFailedRun": "JumpCloud wurde nach dem letzten fehlgeschlagenen Lauf aktualisiert",
       "lastContact": "Letzter Kontakt",
-      "macosAndWindowsComputersAreJudgedFromJumpCloud": "macOS- und Windows-Computer werden anhand des Systeminventars von JumpCloud bewertet. Bei Linux-Computern und Computern ohne gemeldeten Verschlüsselungsstatus bleibt die Bewertung offen, bis das Add-on System Insights aktiviert ist. Grund ist die Lizenzanforderung. Es gibt keinen Hinweis auf einen widerrufenen API-Schlüssel oder eine fehlende Berechtigung.",
-      "macosAndWindowsComputersWereJudgedFromJumpCloud": "macOS- und Windows-Computer wurden anhand des Systeminventars von JumpCloud bewertet. Aktivieren Sie das Add-on System Insights, um Details je Volume einzubeziehen oder Linux-Computer zu prüfen.",
+      "macosAndWindowsComputersAreJudgedFromJumpCloud": "Linux und Computer ohne Verschlüsselungsstatus bleiben offen.",
+      "macosAndWindowsComputersWereJudgedFromJumpCloud": "macOS und Windows wurden ohne Details je Volume geprüft.",
       "managedComputersCouldNotBeReadInThe": "Verwaltete Computer konnten beim letzten Lauf nicht ausgelesen werden.",
-      "managedComputersStayUndecidedAndTheDiskEncryption": "Die Bewertung verwalteter Computer bleibt offen. Die Nachweise zur Festplattenverschlüsselung reichen nicht aus. Ein Operator muss den erforderlichen Parameter festlegen. Die Option finden Sie unter",
-      "managedMacOSWindowsAndLinuxComputersEvaluatedFor": "Verwaltete macOS-, Windows- und Linux-Computer, die auf vollständige Festplattenverschlüsselung geprüft werden. Laptops im Ruhemodus bleiben im Geltungsbereich. Der Zeitraum für die letzte Meldung und die ausgeschlossenen Systeme stammen aus den Einstellungen zur Festplattenverschlüsselung.",
+      "managedMacOSWindowsAndLinuxComputersEvaluatedFor": "Laptops im Ruhezustand zählen mit.",
       "mfa": "MFA",
-      "multiTenantMSPAccountsOnlyLeaveEmptyFor": "Nur für Konten mit mehreren Mandanten (MSP). Bei Konten für eine einzelne Organisation leer lassen.",
+      "multiTenantMSPAccountsOnlyLeaveEmptyFor": "Nur für Konten mit mehreren Mandanten (MSP).",
       "neverContacted": "Noch kein Kontakt",
       "noActiveJumpCloudConnection": "Keine aktive Verbindung zu JumpCloud",
       "noManagedComputersInScopeInTheLatest": "Beim letzten Lauf waren keine verwalteten Computer im Geltungsbereich.",
@@ -4817,26 +4741,25 @@
       "offline": "Offline",
       "peopleWhoLeftAreSuspendedOrRemoved": "Konten ausgeschiedener Personen sind gesperrt oder entfernt",
       "platform": "Plattform",
-      "providerAdministratorsReadFromJumpCloudForTheAdministrator": "Für den Test der Multi-Faktor-Authentifizierung von Administratoren aus JumpCloud gelesene Anbieteradministratoren.",
       "providerID": "Anbieter-ID",
-      "providerMSPTenantsOnlySoTheAdministratorMFA": "Nur für Anbietermandanten (MSP), damit die MFA-Prüfung für Administratoren alle Anbieteradministratoren auflisten kann.",
-      "reconnectJumpCloudFirstThenConnectAgainToRead": "Wählen Sie für JumpCloud zuerst „Erneut verbinden“ und dann „Verbinden“, um den API-Schlüssel aus der Serverdatei zu lesen und die Tests fortzusetzen.",
+      "providerMSPTenantsOnlySoTheAdministratorMFA": "Nur für MSP-Mandanten. Listet alle Anbieteradministratoren auf.",
+      "reconnectJumpCloudFirstThenConnectAgainToRead": "Stellen Sie die Verbindung wieder her und verbinden Sie erneut, um den API-Schlüssel zu lesen.",
       "replaceTheAdministratorAPIKeyInTheServer": "Ersetzen Sie den API-Schlüssel des Administrators in der Serverdatei und aktualisieren Sie die Verbindung, bevor Sie den Lauf erneut starten.",
-      "scheduledRunsReadJumpCloudAtThisIntervalIn": "Geplante Läufe lesen JumpCloud in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "systemInsightsIsNotEnabledOnThisJumpCloud": "System Insights ist in diesem Tarif von JumpCloud nicht aktiviert",
       "theConnectedJumpCloudOrganizationWasNotFound": "Die verbundene Organisation in JumpCloud wurde nicht gefunden.",
-      "theConnectionWasVerifiedWhenSavedRunAgain": "Die Verbindung wurde beim Speichern verifiziert. Starten Sie den Lauf erneut, um aktuelle Ergebnisse zu erfassen.",
-      "theDirectoryInsightsTestRecordsInsufficientEvidenceUntil": "Für den Test von Directory Insights reichen die Nachweise nicht aus, solange Directory Insights für die Organisation nicht in einem geeigneten Tarif von JumpCloud aktiviert ist. Grund ist die Lizenzanforderung des Tarifs. Es gibt keinen Hinweis auf einen widerrufenen API-Schlüssel oder eine fehlende Berechtigung.",
-      "theDirectoryInsightsTestStaysUndecidedUntilDirectory": "Die Bewertung im Test von Directory Insights bleibt offen, bis Directory Insights in einem geeigneten Tarif von JumpCloud aktiviert ist. macOS- und Windows-Computer werden weiterhin anhand des Systeminventars von JumpCloud bewertet. Bei Linux-Computern und Computern ohne gemeldeten Verschlüsselungsstatus bleibt die Bewertung offen, bis das Add-on System Insights aktiviert ist. Grund ist die Lizenzanforderung des Tarifs. Es gibt keinen Hinweis auf einen widerrufenen API-Schlüssel oder eine fehlende Berechtigung.",
+      "theConnectionWasVerifiedWhenSavedRunAgain": "Starten Sie den Lauf erneut, um neue Ergebnisse zu erfassen.",
+      "theDirectoryInsightsTestRecordsInsufficientEvidenceUntil": "Der Test bleibt offen, bis der Tarif es enthält.",
+      "theDirectoryInsightsTestStaysUndecidedUntilDirectory": "Der Directory-Insights-Test, Linux und Computer ohne Statusmeldung bleiben offen.",
       "theSealedAPIKeyCouldNotBeOpened": "Der verschlüsselte API-Schlüssel konnte nicht entschlüsselt werden",
       "theSealedAPIKeyCouldNotBeOpened2": "Der verschlüsselte API-Schlüssel konnte nicht entschlüsselt werden. Aktualisieren Sie die Verbindung mit der Schlüsseldatei auf dem Server.",
-      "theSealedAPIKeyIsDeletedAndScheduled": "Der verschlüsselte API-Schlüssel wird gelöscht und geplante Läufe werden gestoppt. Alle bisherigen Läufe, Prüfungen und Belege bleiben lesbar und exportierbar. Sie können die Verbindung später wiederherstellen.",
+      "theSealedAPIKeyIsDeletedAndScheduled": "Der API-Schlüssel wird gelöscht, Läufe enden. Frühere Ergebnisse bleiben.",
       "theServerCouldNotReadTheJumpCloudAPI": "Der Server konnte die API-Schlüsseldatei für JumpCloud nicht lesen. Bitten Sie den Serveradministrator, sie zu prüfen.",
-      "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Die API prüft diese OpenAPI-Berechtigungen für JumpCloud. Für Tests, die sie benötigen, reichen die Nachweise nicht aus, bis das Administratorkonto des API-Schlüssels die integrierte Rolle „Read Only“ oder eine „Custom Admin Role“ mit den erforderlichen Leseberechtigungen hat.",
+      "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Geben Sie dem Administrator des API-Schlüssels die Rolle Read Only.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Dieser API-Schlüssel hat Zugriff auf mehrere Organisationen. Geben Sie eine Organisations-ID ein.",
       "undecided2": "Nicht entschieden",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Verwenden Sie bis zu 128 Zeichen aus Buchstaben, Ziffern, Binde- oder Unterstrichen.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Verwendet den auf diesem Server konfigurierten API-Schlüssel für JumpCloud. Administratoren einer einzelnen Organisation können beide IDs leer lassen."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Verwendet die API-Schlüsseldatei auf diesem Server.",
+      "managedComputersStayUndecided": "Verwaltete Computer bleiben offen."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Prüfungslinks und Katalogergebnisse für Tests mit Kandji (Iru) konnten nicht geladen werden. Versuchen Sie es erneut.",
@@ -4846,7 +4769,6 @@
       "disconnectKandjiIru": "Verbindung zu Kandji (Iru) trennen?",
       "escrowed2": "Hinterlegt ({{v0}})",
       "excludedBlueprints": "Ausgeschlossene Blueprints",
-      "filevaultDiskEncryptionChecksAndTheSharedKandji": "Die Prüfung der FileVault-Festplattenverschlüsselung und die Erfassung der gemeinsamen Geräteliste für Kandji (Iru) sind erst möglich, wenn ein Administrator einen Mandanten von Kandji (Iru) über ein Bearer-API-Token mit reinem Lesezugriff verbindet.",
       "filevaultDiskEncryptionEnabledOnManagedMacs": "FileVault-Festplattenverschlüsselung auf verwalteten Macs aktiviert",
       "kandjiIruAPITokenWasRefused": "API-Token für Kandji (Iru) abgelehnt",
       "kandjiIruConnectionActions": "Aktionen für die Verbindung zu Kandji (Iru)",
@@ -4877,7 +4799,6 @@
       "nothingWasReadConfirmTheTenantAPIOrigin": "Es wurden keine Daten gelesen. Prüfen Sie, ob der API-Ursprung des Mandanten erreichbar ist und der API- und Prism-Zugriff für Ihren Mandanten aktiviert sind. Falls Prism-Endpunkte fehlen, wenden Sie sich an Ihren Customer Success Manager. Starten Sie den Lauf erneut.",
       "nothingWasReadTheBearerAPITokenMay": "Es wurden keine Daten gelesen. Möglicherweise wurde das Bearer-API-Token widerrufen oder sein Ersteller gelöscht. Erstellen Sie mit einem eigenen Dienstadministratorkonto ein Token mit reinem Lesezugriff und aktualisieren Sie",
       "os": "Betriebssystem",
-      "scheduledRunsReadTheKandjiIruTenantAt": "Geplante Läufe lesen den Mandanten von Kandji (Iru) in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "theAPITokenFileCouldNotBeRead": "Die API-Token-Datei konnte nicht gelesen werden",
       "theFileVaultCheckRecordsInsufficientEvidenceUntilThe": "Für die FileVault-Prüfung reichen die Nachweise nicht aus, solange das API-Token keine GET-Leseberechtigungen für „Device information“ und „FileVault (Prism)“ hat. Gewähren Sie nie Zugriff auf „Device FileVault recovery key“.",
       "theKandjiIruCheckCouldNotRun": "Die Prüfung für Kandji (Iru) konnte nicht ausgeführt werden.",
@@ -4963,8 +4884,6 @@
       "readOnlyGETEndpointsCalledOnTheRegional": "GET-Endpunkte mit reinem Lesezugriff, die über die regionale Reporting API von KnowBe4 aufgerufen werden. Die User Event API mit Schreibzugriff wird nie verwendet.",
       "replaceTheReadOnlyReportingAPIBearerToken": "Ersetzen Sie das Bearer-Token mit reinem Lesezugriff für die Reporting API in",
       "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Der Zugriff auf die Reporting API erfordert KnowBe4 Platinum, Diamond, SAT Foundations oder SAT Advanced. Solange der Zugriff nicht aktiviert ist, reichen die Nachweise zum Schulungsabschluss nicht aus.",
-      "scheduledRunsReadKnowBe4AtThisIntervalIn": "Geplante Läufe lesen KnowBe4 in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Der Abschluss der Schulung zum Sicherheitsbewusstsein lässt sich erst prüfen, wenn ein Administrator ein Konto bei KnowBe4 (Tarif Platinum, Diamond, SAT Foundations oder SAT Advanced) über ein Bearer-Token für die Reporting API mit reinem Lesezugriff verbindet.",
       "setBeforeDecidingTrainingCompletion": "{{v0}} vor der Bewertung des Schulungsabschlusses festlegen",
       "startDateNotReported": "Startdatum nicht gemeldet",
       "started": "Begonnen",
@@ -4997,37 +4916,21 @@
     },
     "linear": {
       "aLinearRunIsAlreadyInProgress": "Für Linear wird bereits ein Lauf ausgeführt.",
-      "aPaginationGapPreventedReadingEveryTeamIssue": "Wegen einer Lücke in der Seitennummerierung konnten nicht alle Teams, Vorgänge oder Verlaufsseiten gelesen werden. Die Nachweise für die Prüfung reichten daher nicht aus. Starten Sie den Lauf erneut, um die gesamte Stichprobe zu prüfen.",
       "accessGrantedWorkflowStates": "Workflow-Statuswerte für „Zugriff gewährt“",
       "accessRequestIssueLabels": "Labels für Zugriffsanfragen",
       "allIssues": "Alle Vorgänge",
-      "andFromAccessGrantedWorkflowStatesOn": "und für „Genehmigt“ und „Zugriff gewährt“ unter",
-      "andMakeApprovedAndAccessGrantedWorkflowStates": " und trennen Sie die Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“",
-      "andMakeApprovedAndImplementedWorkflowStatesDisjoint": " und trennen Sie die Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“",
       "approvedAndAccessGrantedWorkflowStatesOverlap": "Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“ überschneiden sich",
-      "approvedAndAccessGrantedWorkflowStatesOverlapMake": "Die Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“ überschneiden sich ({{v0}}). Trennen Sie die Werte in den Testeinstellungen für Zugriffsanfragen und starten Sie den Lauf erneut.",
-      "approvedAndAccessGrantedWorkflowStatesOverlappedDuring": "Beim letzten Lauf überschnitten sich die Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“. Prüfen Sie die Trennung unter",
-      "approvedAndAccessGrantedWorkflowStatesOverlappedDuring2": "Beim letzten Lauf überschnitten sich die Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“. Prüfen Sie in den Testeinstellungen für Zugriffsanfragen, ob die Werte getrennt sind, und starten Sie den Lauf erneut.",
       "approvedAndAccessGrantedWorkflowStatesOverlappedIn": "Überschneidung der Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“ beim letzten Lauf",
       "approvedAndImplementedWorkflowStatesOverlap": "Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ überschneiden sich",
-      "approvedAndImplementedWorkflowStatesOverlapMakeThem": "Die Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ überschneiden sich ({{v0}}). Trennen Sie die Werte in den Testeinstellungen und starten Sie den Lauf erneut.",
-      "approvedAndImplementedWorkflowStatesOverlappedDuringThe": "Beim letzten Lauf überschnitten sich die Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“. Prüfen Sie die Trennung unter",
-      "approvedAndImplementedWorkflowStatesOverlappedDuringThe2": "Beim letzten Lauf überschnitten sich die Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“. Prüfen Sie in den Testeinstellungen, ob die Werte getrennt sind, und starten Sie den Lauf erneut.",
       "approvedAndImplementedWorkflowStatesOverlappedInThe": "Überschneidung der Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ beim letzten Lauf",
       "approvedStates": "Statuswerte für „Genehmigt“",
       "approvedWorkflowStates": "Workflow-Statuswerte für „Genehmigt“",
       "approvedWorkflowStatesOverlapOnBothLinearChecks": "Workflow-Statuswerte für „Genehmigt“ überschneiden sich bei beiden Prüfungen für Linear",
       "askTheServerAdministratorToUpdateTheLinear": "Bitten Sie den Serveradministrator, die Zugangsdaten der OAuth-App für Linear zu aktualisieren. Starten Sie den Lauf dann erneut.",
       "askTheServerAdministratorToUpdateTheLinear2": "Bitten Sie den Serveradministrator, die OAuth-Zugangsdaten für Linear zu aktualisieren. Starten Sie den Lauf dann erneut.",
-      "changeAndAccessApprovalChecksCannotRunUntil2": "Genehmigungen für Änderungen und Zugriffe lassen sich erst prüfen, wenn ein Arbeitsbereich in Linear verbunden ist.",
       "changeIssueLabels": "Labels für Änderungen",
-      "configureTheLinearAccessRequestTeamsIssueLabels": "Konfigurieren Sie die Teams für Zugriffsanfragen in Linear, Vorgangslabels, Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“ sowie den Auditzeitraum",
-      "configureTheLinearTeamsIssueLabelsApprovedWorkflow": "Konfigurieren Sie die Teams in Linear, Vorgangslabels, Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ sowie den Auditzeitraum",
-      "configuresMissingSettingsAndMakesApprovedWorkflowStates": "fehlende Einstellungen ergänzen und Überschneidungen der Workflow-Statuswerte für „Genehmigt“ beheben",
-      "confirmTheLinearOAuthAppCarriesNoWrite": "Prüfen Sie in den App-Einstellungen von Linear, ob die OAuth-App für Linear über {{v0}} verfügt (keine Schreibberechtigung erforderlich) und auf alle konfigurierten privaten Teams zugreifen kann. Starten Sie den Lauf erneut.",
-      "confirmTheLinearOAuthAppHasTheRead": "Prüfen Sie in den App-Einstellungen von Linear, ob die OAuth-App für Linear über die Leseberechtigung verfügt und auf alle konfigurierten privaten Teams zugreifen kann. Starten Sie den Lauf erneut.",
-      "confirmTheOAuthTokenCarriesNoWriteScope": "Prüfen Sie, ob das OAuth-Token über {{v0}} verfügt (keine Schreibberechtigung erforderlich) und sein Benutzer Mitglied aller konfigurierten privaten Teams ist. Starten Sie den Lauf erneut.",
-      "confirmTheOAuthTokenHasTheReadScope": "Prüfen Sie, ob das OAuth-Token über die Leseberechtigung verfügt und sein Benutzer Mitglied aller konfigurierten privaten Teams ist. Starten Sie den Lauf erneut.",
+      "confirmTheLinearOAuthAppHasTheRead": "Die OAuth-App benötigt {{v0}} und Zugriff auf jedes private Team.",
+      "confirmTheOAuthTokenHasTheReadScope": "Prüfen Sie den Scope {{v0}} des Tokens und die privaten Teams seines Benutzers.",
       "couldNotLoadTheLinearConnection": "Verbindung zu Linear konnte nicht geladen werden",
       "creator": "Erstellt von {{v0}}",
       "creator2": "Erstellt von",
@@ -5042,17 +4945,9 @@
       "assigneeNamed": "Zugewiesen an {{v0}}",
       "disconnectLinear": "Verbindung zu Linear trennen?",
       "everyLinearPlanIncludingFree": "Alle Tarife von Linear einschließlich Free",
-      "grantTheOAuthAppAccessToEachConfigured": "Gewähren Sie der OAuth-App in den App-Einstellungen von Linear Zugriff auf alle konfigurierten privaten Teams.",
-      "grantTheTokenAccessToEachConfiguredPrivate": "Gewähren Sie dem Token Zugriff auf alle konfigurierten privaten Teams. Wechseln Sie zu einer OAuth-App mit Client-Anmeldedaten, damit Sie das Token nicht manuell erneuern müssen.",
-      "grantedAccessRequestsFromConfiguredLinearTeams": "Zugriffsanfragen aus den konfigurierten Teams in Linear, für die Zugriff gewährt wurde.",
       "grantedStates": "Statuswerte für „Zugriff gewährt“",
-      "implementedChangeIssuesFromConfiguredLinearTeams": "Umgesetzte Änderungsvorgänge aus den konfigurierten Teams in Linear.",
       "implementedStates": "Statuswerte für „Umgesetzt“",
       "implementedWorkflowStates": "Workflow-Statuswerte für „Umgesetzt“",
-      "inBothApprovedAndAccessGrantedWorkflowStates_one": "ist sowohl „Genehmigt“ als auch „Zugriff gewährt“ zugeordnet. Trennen Sie die Workflow-Statuswerte unter",
-      "inBothApprovedAndAccessGrantedWorkflowStates_other": "sind sowohl „Genehmigt“ als auch „Zugriff gewährt“ zugeordnet. Trennen Sie die Workflow-Statuswerte unter",
-      "inBothApprovedAndImplementedWorkflowStatesMake_one": "ist sowohl „Genehmigt“ als auch „Umgesetzt“ zugeordnet. Trennen Sie die Workflow-Statuswerte unter",
-      "inBothApprovedAndImplementedWorkflowStatesMake_other": "sind sowohl „Genehmigt“ als auch „Umgesetzt“ zugeordnet. Trennen Sie die Workflow-Statuswerte unter",
       "issue": "Vorgang",
       "issueLabels": "Vorgangslabels",
       "labels": "{{v0}} Labels",
@@ -5071,7 +4966,6 @@
       "linearDataAndTheTestsCatalogCouldNot": "Daten aus Linear und Testkatalog konnten nicht aktualisiert werden",
       "linearDataCouldNotBeRefreshed": "Daten aus Linear konnten nicht aktualisiert werden",
       "linearDataCouldNotBeRefreshedAndThe": "Daten aus Linear konnten nicht aktualisiert und der Testkatalog konnte nicht geladen werden",
-      "linearDidNotReturnACompleteIssueOr": "Linear lieferte beim letzten Lauf unvollständige Daten zu Vorgängen oder Statusverläufen. Die Nachweise für die Prüfung reichten daher nicht aus. Starten Sie den Lauf erneut.",
       "linearIsConnectedAgain": "Die Verbindung zu Linear ist wiederhergestellt.",
       "linearIsDisconnected": "Die Verbindung zu Linear ist getrennt.",
       "linearIsNotConfiguredForThisWorkspace": "Linear ist für diesen Arbeitsbereich nicht eingerichtet.",
@@ -5080,30 +4974,15 @@
       "linearOAuthAppCredentialsCouldNotBeRead": "Zugangsdaten der OAuth-App für Linear konnten nicht gelesen werden",
       "linearRateLimitedIssueCollection": "Linear hat die Anfragerate bei der Erfassung von Vorgängen begrenzt",
       "linearRateLimitedRequests": "Linear hat die Anfragen begrenzt",
-      "linearRateLimitedTheIssueListingBeforeAccess": "Linear begrenzte die Anfragerate beim Auflisten der Vorgänge, bevor die Zugriffsanfragen ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
-      "linearRateLimitedTheIssueListingBeforeIssues": "Linear begrenzte die Anfragerate beim Auflisten der Vorgänge, bevor diese ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
-      "linearRefusedReadAccessOrHidAConfigured": "Linear hat den Lesezugriff verweigert oder ein konfiguriertes privates Team ausgeblendet. Es wurden keine Vorgänge ausgewertet. Prüfen Sie in den App-Einstellungen von Linear die Leseberechtigung der OAuth-App und den Zugriff auf private Teams. Starten Sie den Lauf erneut.",
-      "linearRefusedReadAccessOrHidAConfigured2": "Linear hat den Lesezugriff verweigert oder ein konfiguriertes privates Team ausgeblendet. Es wurden keine Vorgänge ausgewertet. Prüfen Sie die Token-Berechtigungen und die Teammitgliedschaft. Starten Sie den Lauf erneut.",
-      "linearRefusedReadAccessOrHidAConfigured3": "Linear hat den Lesezugriff verweigert oder ein konfiguriertes privates Team ausgeblendet. Es wurden keine Zugriffsanfragen ausgewertet. Prüfen Sie in den App-Einstellungen von Linear die Leseberechtigung der OAuth-App und den Zugriff auf private Teams. Starten Sie den Lauf erneut.",
-      "linearRefusedReadAccessOrHidAConfigured4": "Linear hat den Lesezugriff verweigert oder ein konfiguriertes privates Team ausgeblendet. Es wurden keine Zugriffsanfragen ausgewertet. Prüfen Sie die Token-Berechtigungen und die Teammitgliedschaft. Starten Sie den Lauf erneut.",
       "linearRefusedRequiredReadAccess": "Linear hat den erforderlichen Lesezugriff verweigert",
       "linearRefusedTheOAuthAppCredentials": "Linear hat die Zugangsdaten der OAuth-App abgelehnt",
-      "linearRefusedTheOAuthAppCredentialsAskThe": "Linear hat die Zugangsdaten der OAuth-App abgelehnt. Bitten Sie den Serveradministrator, sie zu aktualisieren, und starten Sie den Lauf erneut.",
-      "linearRefusedTheOAuthCredentialsAskTheServer": "Linear hat die OAuth-Zugangsdaten abgelehnt. Bitten Sie den Serveradministrator, sie zu aktualisieren, und starten Sie den Lauf erneut.",
       "linearRefusedTheOAuthToken": "Linear hat das OAuth-Token abgelehnt",
       "linearSampledAccessRequests": "Stichprobe der Zugriffsanfragen in Linear",
       "linearSampledChangeIssues": "Stichprobe der Änderungsvorgänge in Linear",
       "linearScopes": "Berechtigungsbereiche für Linear",
       "linearTeamKeys": "Teamschlüssel in Linear",
-      "makeApprovedWorkflowStatesDisjointFromImplementedWorkflow": "Trennen Sie die Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ unter",
-      "noGrantedAccessRequestIssuesMatchedTheConfigured": "Beim letzten Lauf entsprach keine gewährte Zugriffsanfrage den konfigurierten Teams, Labels, Workflow-Statuswerten und dem Auditzeitraum. Prüfen Sie den Zugriff der OAuth-App auf private Teams und die Testeinstellungen. Starten Sie den Lauf erneut.",
-      "noGrantedAccessRequestIssuesMatchedTheConfigured2": "Beim letzten Lauf entsprach keine gewährte Zugriffsanfrage den konfigurierten Teams, Labels, Workflow-Statuswerten und dem Auditzeitraum. Prüfen Sie die Mitgliedschaft in privaten Teams und die Testeinstellungen. Starten Sie den Lauf erneut.",
-      "noImplementedChangeIssuesMatchedTheConfiguredTeams": "Beim letzten Lauf entsprach kein umgesetzter Änderungsvorgang den konfigurierten Teams, Labels, Workflow-Statuswerten und dem Auditzeitraum. Prüfen Sie den Zugriff der OAuth-App auf private Teams und die Testeinstellungen. Starten Sie den Lauf erneut.",
-      "noImplementedChangeIssuesMatchedTheConfiguredTeams2": "Beim letzten Lauf entsprach kein umgesetzter Änderungsvorgang den konfigurierten Teams, Labels, Workflow-Statuswerten und dem Auditzeitraum. Prüfen Sie die Mitgliedschaft in privaten Teams und die Testeinstellungen. Starten Sie den Lauf erneut.",
-      "noRunYetConfigureSettingsOnTestsThen3": "Noch kein Lauf. Konfigurieren Sie den Test unter „Tests“ und wählen Sie „Jetzt ausführen“, um eine Stichprobe der Änderungsvorgänge aus Linear zu lesen.",
-      "noRunYetConfigureSettingsOnTestsThen4": "Noch kein Lauf. Konfigurieren Sie den Test unter „Tests“ und wählen Sie „Jetzt ausführen“, um eine Stichprobe der Zugriffsanfragen aus Linear zu lesen.",
-      "noRunYetReconnectLinearToSampleAccess": "Noch kein Lauf. Verbinden Sie Linear erneut, um eine Stichprobe der Zugriffsanfragen zu ziehen.",
-      "noRunYetReconnectLinearToSampleChange": "Noch kein Lauf. Verbinden Sie Linear erneut, um eine Stichprobe der Änderungsvorgänge zu ziehen.",
+      "noGrantedAccessRequestIssuesMatchedTheConfigured": "Keine gewährte Zugriffsanfrage gefunden. Private Teams erfordern Zugriff.",
+      "noImplementedChangeIssuesMatchedTheConfiguredTeams": "Kein umgesetzter Änderungsvorgang gefunden. Private Teams erfordern Zugriff.",
       "nothingWasReadFromLinearAskTheServer": "Aus Linear wurden keine Daten gelesen. Bitten Sie den Serveradministrator, die Zugangsdaten der OAuth-App für Linear in den Arbeitsbereichseinstellungen zu prüfen. Starten Sie den Lauf erneut.",
       "nothingWasReadFromLinearAskTheServer2": "Aus Linear wurden keine Daten gelesen. Bitten Sie den Serveradministrator, die OAuth-Zugangsdaten für Linear in den Arbeitsbereichseinstellungen zu prüfen. Starten Sie den Lauf erneut.",
       "nothingWasReadFromLinearConfirmClientCredentials": "Aus Linear wurden keine Daten gelesen. Prüfen Sie, ob Client-Anmeldedaten für die OAuth-App von Linear aktiviert sind. Bitten Sie den Serveradministrator, die App-Zugangsdaten für diese Organisation zu prüfen, und starten Sie den Lauf erneut.",
@@ -5113,31 +4992,16 @@
       "apiKeyOrOAuthAccessToken": "API-Schlüssel oder OAuth-Zugriffstoken",
       "oauth20ClientCredentials": "OAuth 2.0-Client-Anmeldedaten",
       "planSupport": "Unterstützte Tarife",
-      "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "GraphQL-Lesezugriff auf die Identität des Arbeitsbereichs, zugängliche Teams, aktive und archivierte Vorgänge in konfigurierten Teams, Workflow-Statuswechsel und angehängte Pull Requests.",
-      "readOnlyGraphQLScopeRequiredToReadLinear": "Erforderliche GraphQL-Leseberechtigung für Teams, Vorgänge und Workflow-Verlauf in Linear.",
-      "readOnlyGraphQLScopeUsedOnEachRun": "Bei jedem Lauf verwendete GraphQL-Leseberechtigung.",
-      "scheduledRunsReadLinearAtThisIntervalIn": "Geplante Läufe lesen Linear in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
+      "readOnlyGraphQLAccessToWorkspaceIdentityAccessible": "Liest Arbeitsbereich, Teams, Vorgänge, deren Verlauf und Links zu Pull Requests.",
       "setBeforeDecidingIssueApprovals": "{{v0}} festlegen, bevor über Vorgangsgenehmigungen entschieden wird",
-      "setLinearAccessRequestTeamKeysIssueLabels": "Legen Sie in den Testeinstellungen für Zugriffsanfragen die Teamschlüssel in Linear, Vorgangslabels, Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“ sowie den Auditzeitraum fest. Starten Sie den Lauf erneut.",
       "setLinearChangeAndAccessRequestTestSettings": "Tests für Änderungen und Zugriffsanfragen in Linear konfigurieren",
-      "setLinearTeamKeysIssueLabelsApprovedWorkflow": "Legen Sie in den Testeinstellungen die Teamschlüssel in Linear, Vorgangslabels, Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ sowie den Auditzeitraum fest. Starten Sie den Lauf erneut.",
-      "setTheMissingLinearAccessRequestTestSettings": "Ergänzen Sie die fehlenden Testeinstellungen für Linear für Zugriffsanfragen und trennen Sie dort die Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“ ({{v0}}). Starten Sie den Lauf erneut.",
-      "setTheMissingLinearAccessRequestTestSettings2": "Ergänzen Sie die fehlenden Testeinstellungen für Linear für Zugriffsanfragen und prüfen Sie dort, ob die Workflow-Statuswerte für „Genehmigt“ und „Zugriff gewährt“ getrennt sind. Starten Sie den Lauf erneut.",
-      "setTheMissingLinearTestSettingsAndConfirm": "Ergänzen Sie die fehlenden Testeinstellungen für Linear und prüfen Sie dort, ob die Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ getrennt sind. Starten Sie den Lauf erneut.",
-      "setTheMissingLinearTestSettingsAndMake": "Ergänzen Sie die fehlenden Testeinstellungen für Linear und trennen Sie dort die Workflow-Statuswerte für „Genehmigt“ und „Umgesetzt“ ({{v0}}). Starten Sie den Lauf erneut.",
-      "theLatestRunCouldNotReadAccessRequest2": "Beim letzten Lauf konnten die Zugriffsanfragen aus Linear nicht gelesen werden. Es wurden keine Vorgänge ausgewertet. Beheben Sie das oben genannte Verbindungsproblem und starten Sie den Lauf erneut.",
-      "theLatestRunCouldNotReadChangeIssues": "Beim letzten Lauf konnten die Änderungsvorgänge aus Linear nicht gelesen werden. Es wurden keine Vorgänge ausgewertet. Beheben Sie das oben genannte Verbindungsproblem und starten Sie den Lauf erneut.",
-      "theLatestRunDidNotReadLinearAccess": "Beim letzten Lauf wurden die Vorgänge für Zugriffsanfragen in Linear nicht vollständig gelesen. Starten Sie den Lauf erneut oder öffnen Sie die letzte Prüfung, um Details einzusehen.",
-      "theLatestRunDidNotReadLinearIssues": "Beim letzten Lauf wurden die Vorgänge in Linear nicht vollständig gelesen. Starten Sie den Lauf erneut oder öffnen Sie die letzte Prüfung, um Details einzusehen.",
       "theLinearCheckCouldNotRun": "Die Prüfung für Linear konnte nicht ausgeführt werden.",
       "theLinearCheckCouldNotStartRightNow": "Die Prüfung für Linear konnte momentan nicht gestartet werden.",
       "theLinearIssueListingEndedEarly": "Auflistung der Vorgänge in Linear vorzeitig beendet",
-      "theLinearIssueListingEndedEarlyDueTo": "Die Auflistung der Vorgänge in Linear endete wegen einer Lücke in der Seitennummerierung vorzeitig. Starten Sie den Lauf erneut, um die gesamte Stichprobe zu prüfen.",
       "theRunStoppedBecauseLinearThrottledGraphQLRequests": "Der Lauf wurde gestoppt, weil Linear die Rate der GraphQL-Anfragen auch nach allen Wiederholungsversuchen begrenzte. Starten Sie den Lauf später erneut.",
       "theRunStoppedBecauseLinearThrottledOAuthToken": "Der Lauf wurde gestoppt, weil Linear die Rate der OAuth-Token- oder GraphQL-Anfragen auch nach allen Wiederholungsversuchen begrenzte. Starten Sie den Lauf später erneut.",
-      "theRunStoppedBeforeEveryTeamIssueAnd": "Der Lauf endete, bevor alle Teams, Vorgänge und Seiten des Statusverlaufs gelesen werden konnten. Die Nachweise reichten daher nicht aus. Starten Sie den Lauf später erneut.",
       "updateLinearChangeAndAccessRequestTestSettings": "Testeinstellungen für Änderungen und Zugriffsanfragen in Linear aktualisieren",
-      "worksOnEveryLinearPlanIncludingFreePrivate": "Für alle Tarife von Linear einschließlich Free. Der OAuth-App oder dem Token muss Zugriff auf private Teams gewährt werden."
+      "worksOnEveryLinearPlanIncludingFreePrivate": "Geben Sie der OAuth-App oder dem Token Zugriff auf jedes private Team."
     },
     "microsoftDefenderEndpoint": {
       "aDefenderOrMicrosoftGraphEndpointRejectedThe": "Ein Endpunkt von Defender oder Microsoft Graph hat das Bearer-Token abgelehnt",
@@ -5152,7 +5016,6 @@
       "checkThat": ". Prüfen Sie, ob",
       "checkThatDevicesAreOnboardedAndReportingTo": "Prüfen Sie, ob Geräte eingebunden sind und Daten an Defender melden. Starten Sie den Lauf erneut.",
       "couldNotLoadTheMicrosoftDefenderForEndpoint": "Verbindung zu Microsoft Defender for Endpoint konnte nicht geladen werden",
-      "defenderChecksCannotRunUntilAnAdministratorConfigures": "Defender-Prüfungen lassen sich erst ausführen, wenn ein Administrator den Mandanten verbunden hat.",
       "defenderMachine": "Defender-Gerät",
       "deviceRoster": "Geräteliste",
       "disconnectMicrosoftDefenderForEndpoint": "Verbindung zu Microsoft Defender for Endpoint trennen?",
@@ -5326,7 +5189,6 @@
       "mongodbAtlasRefusedTheServiceAccountCredentialsCheck": "MongoDB Atlas hat die Zugangsdaten des Dienstkontos abgelehnt. Prüfen Sie die Client-ID und die Datei mit dem Clientgeheimnis.",
       "mongodbAtlasRefusedTheServiceAccountPermissions": "MongoDB Atlas hat die Berechtigungen des Dienstkontos abgelehnt",
       "mongodbAtlasReportedThatTheTargetOrganizationPlan": "Laut MongoDB Atlas lässt der Tarif der Zielorganisation diese Anfrage nicht zu.",
-      "mongodbAtlasTestsCannotRunUntilAnAdministrator": "Tests für MongoDB Atlas lassen sich erst ausführen, wenn ein Administrator MongoDB Atlas über ein OAuth 2.0-Dienstkonto mit reinem Lesezugriff verbunden hat.",
       "mongodbAtlasTestsRan": "Tests für MongoDB Atlas ausgeführt",
       "noActiveAtlasUserIsDormantPastThe": "Kein aktiver Atlas-Benutzer überschreitet die Inaktivitätsgrenze und keine offene Einladung zur Organisation ist veraltet",
       "noMongoDBAtlasProjectIPAccessListAllows": "Keine IP-Zugriffsliste eines Projekts in MongoDB Atlas erlaubt uneingeschränkten Internetzugriff",
@@ -5374,7 +5236,6 @@
       "netlifyBuildTimeSecretScanningIsNotDisabled": "Die Suche nach Geheimnissen beim Build in Netlify ist nicht deaktiviert",
       "netlifyDatabaseBackupsAreCurrent": "Backups von Netlify Database sind aktuell",
       "netlifyRefusedTheAPIToken": "Netlify hat das API-Token abgelehnt",
-      "netlifySecurityChecksCannotRunUntilAnAdministrator": "Sicherheitsprüfungen für Netlify lassen sich erst ausführen, wenn ein Administrator ein Team in Netlify über ein Personal Access Token verbindet.",
       "netlifyTeamAuditLogIsActive": "Das Auditprotokoll für das Team in Netlify ist aktiv",
       "netlifyTeamOwnerCountWithinAllowedRange": "Anzahl der Team-Owner in Netlify im zulässigen Bereich",
       "netlifyTokensAreNotReadOnly": "Tokens für Netlify sind nicht auf Lesezugriff beschränkt",
@@ -5456,7 +5317,6 @@
       "rosterActionsFor": "Listenaktionen für {{v0}}",
       "rsaOrSymantecToken": "RSA- oder Symantec-Token",
       "rule": "Regel: {{v0}}",
-      "scheduledRunsReadTheOrgAtThisInterval": "Geplante Läufe lesen die Organisation in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "scopeEnforced": "{{satisfied}} von {{total}} durchgesetzt",
       "scopeEnrolled": "{{satisfied}} von {{total}} registriert",
       "securityKey": "Sicherheitsschlüssel",
@@ -5467,7 +5327,6 @@
       "smsOrVoiceOnly": "Nur SMS oder Anruf",
       "superAdministrator": "Superadministrator",
       "theAccountIsListedWithYourReasonIn": "Bis zum Ende des letzten Tages (UTC) wird das Konto bei jedem Lauf mit Ihrer Begründung aufgeführt und nicht bewertet.",
-      "theAdministratorMultiFactorCheckCannotRunUntil": "Die MFA-Prüfung für Administratoren lässt sich erst ausführen, wenn ein Administrator eine Organisation in Okta über eine API-Dienst-App mit reinem Lesezugriff verbindet.",
       "theExclusionCouldNotBeSavedTryAgain": "Der Ausschluss konnte nicht gespeichert werden. Versuchen Sie es erneut.",
       "theOktaCheckCouldNotRun": "Die Prüfung für Okta konnte nicht ausgeführt werden.",
       "thePartsOfTheCheckThatNeedIt": "Für die betroffenen Teile der Prüfung reichen die Nachweise nicht aus, bis ein Superadministrator der Dienst-App diese Berechtigung erteilt.",
@@ -5609,7 +5468,6 @@
       "replaceTheOAuthClientSecretIn": "Ersetzen Sie das OAuth-Clientgeheimnis in",
       "requiresA1PasswordBusinessOrEnterpriseAccountNot": "Erfordert ein Konto mit 1Password Business oder Enterprise. Teams wird nicht unterstützt. Bei aktiver automatischer Bereitstellung durch einen Identitätsanbieter (SCIM) kann 1Password keine Konten auflisten. Die Nachweise reichen bei diesen Läufen daher nicht aus. Inhalte von Tresoreinträgen und Geheimnisse werden nie gelesen oder gespeichert.",
       "runAgainToEvaluateActiveAccountsAgainst120": "Starten Sie den Lauf erneut, um aktive Konten anhand der MFA-Deaktivierungen der letzten 120 Tage zu bewerten.",
-      "scheduledRunsRead1PasswordAtThisIntervalIn": "Geplante Läufe lesen 1Password in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "setBeforeDecidingMFADisableEvents": "{{v0}} vor der Bewertung der MFA-Deaktivierungen festlegen",
       "setBeforeDecidingWorkforceEnrollmentAndLeavers": "{{v0}} vor der Bewertung von Registrierung und Austritten festlegen",
       "signIns_one": "{{amount}} Anmeldung",
@@ -5641,8 +5499,7 @@
       "usCAEUEnterprise": "US, CA, EU, Enterprise",
       "vaultStateUnknown": "Tresorstatus unbekannt",
       "workforceEnrollmentAndLeaverSuspensionStayUndecidedUntil": "Die Bewertung der Registrierung der Beschäftigten und der Kontosperrung bei Austritt bleibt offen, bis eine vollständige Personalliste vorliegt. Prüfen Sie",
-      "workforceEnrollmentAndLeavers": "Registrierung der Beschäftigten und Austritte",
-      "workforceEnrollmentLeaverSuspensionAndMFADisableChecks": "Registrierung der Beschäftigten, Kontosperrung bei Austritt und MFA-Deaktivierungen lassen sich erst prüfen, wenn ein Administrator ein Business- oder Enterprise-Konto über eine OAuth-App mit reinem Lesezugriff verbindet. Teams wird nicht unterstützt."
+      "workforceEnrollmentAndLeavers": "Registrierung der Beschäftigten und Austritte"
     },
     "pagerduty": {
       "aPagerDutyListingEndedBeforeAllPagesWere": "Eine Auflistung in PagerDuty endete, bevor alle Seiten gelesen wurden",
@@ -5709,7 +5566,6 @@
       "nothingWasReadFromPagerDutyTheCredentialMay": "Aus PagerDuty wurden keine Daten gelesen. Die Zugangsdaten wurden möglicherweise ausgetauscht oder widerrufen. Ersetzen Sie die Datei mit den Zugangsdaten auf dem Server unter",
       "oauthClientSecret": "OAuth-Clientgeheimnis",
       "ofCovered": "{{v0}} von {{v1}} abgedeckt",
-      "onCallCoverageIncidentLifecyclePostIncidentReview": "Bereitschaftsabdeckung, Vorfallsverlauf, nachträgliche Überprüfungen und Auditpfad lassen sich erst prüfen, wenn ein Administrator ein PagerDuty-Konto über einen API-Schlüssel mit reinem Lesezugriff oder eine OAuth-App verbindet.",
       "oneOrMorePagerDutyEndpointsReturnedAnError": "Mindestens ein Endpunkt von PagerDuty lieferte beim letzten Lauf einen Fehler oder unvollständige Daten. Die Nachweise reichten daher nicht aus. Starten Sie den Lauf erneut.",
       "oneOrMorePagerDutyListingsStoppedAfterHitting": "Mindestens eine Auflistung in PagerDuty wurde wegen einer Begrenzung der Anfragerate abgebrochen. Die Nachweise reichten daher nicht aus. Starten Sie den Lauf später erneut.",
       "pagerduty": "PagerDuty ({{v0}})",
@@ -5755,7 +5611,6 @@
       "resolved": "Gelöst",
       "reviewLookback": "Betrachtungszeitraum für Überprüfungen",
       "reviewSettings": "Einstellungen für Überprüfungen",
-      "scheduledRunsReadPagerDutyAtThisIntervalIn": "Geplante Läufe lesen PagerDuty in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "scopedOAuthApp": "OAuth-App mit eingeschränkten Berechtigungen",
       "serverSecretFile": "Datei mit Zugangsdaten auf dem Server",
       "service": "Dienst",
@@ -5859,7 +5714,6 @@
       "renderRefusedTheStoredAPIKey": "Render hat den gespeicherten API-Schlüssel abgelehnt",
       "renderRefusedTheWorkspaceAPIKeyFromThe": "Render hat den API-Schlüssel des Arbeitsbereichs aus der Schlüsseldatei auf dem Server abgelehnt.",
       "renderSAPIDoesNotReportBillingTiers": "Die API von Render meldet keine Tarifstufen. Geben Sie Ihren Tarif an, damit tarifabhängige Tests korrekt ausgewertet werden können.",
-      "renderSecurityTestsCannotRunUntilAnAdministrator": "Sicherheitstests für Render lassen sich erst ausführen, wenn ein Administrator für diesen Arbeitsbereich einen API-Schlüssel für Render mit reinem Lesezugriff eingerichtet hat.",
       "renderStaticSitesSetAStrictTransportSecurity": "Statische Websites in Render setzen den Antwortheader Strict-Transport-Security (HSTS)",
       "renderTestsCouldNotRun": "Die Tests für Render konnten nicht ausgeführt werden.",
       "renderTestsRan": "Tests für Render ausgeführt",
@@ -5867,7 +5721,6 @@
       "renderWorkspaceID": "Arbeitsbereichs-ID in Render",
       "scale": "Scale",
       "scaleOrEnterpriseOrganizationIDForOrganizationAudit": "Organisations-ID von Scale oder Enterprise für die Audit-Logs der Organisation. Erfordert einen API-Schlüssel für das Audit-Log der Organisation.",
-      "scheduledRunsReadTheRenderWorkspaceAtThis": "Geplante Läufe lesen den Arbeitsbereich in Render in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "statefulRenderKeyValueInstancesEnableDiskBacked": "Zustandsbehaftete Render Key Value-Instanzen verwenden persistente Speicherung auf Datenträgern",
       "testsThatNeedRecordInsufficientEvidenceUntilThose": "Für Tests, die {{v0}} benötigen, reichen die Nachweise nicht aus, solange diese Leseberechtigungen fehlen.",
       "theAPIKeyMayHaveBeenRevokedOr": "Der API-Schlüssel wurde möglicherweise widerrufen oder ausgetauscht. Aktualisieren Sie die Schlüsseldatei auf dem Server und stellen Sie die Verbindung wieder her.",
@@ -5937,7 +5790,6 @@
       "ripplingRefusedTheAPIToken": "Rippling hat das API-Token abgelehnt",
       "role": "Rolle",
       "runsOnRippling": "Läuft in Rippling",
-      "scheduledRunsReadTheCompanyAtThisInterval": "Geplante Läufe lesen die Unternehmensdaten in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "show": "Anzeigen",
       "slackAccountsOfPeopleWhoLeftAreDeactivated": "Slack-Konten ausgeschiedener Personen sind deaktiviert",
       "syncWindow": "Synchronisierungszeitraum",
@@ -5945,7 +5797,6 @@
       "theLastDayMustBeOnOrAfter": "Der letzte Tag darf nicht vor dem ersten liegen.",
       "theLatestRosterWasNotReadInFull": "Die neueste Liste wurde nicht vollständig gelesen. Daher werden keine Personen aufgeführt.",
       "theLatestRunDidNotReadTheRoster": "Beim letzten Lauf wurde die Liste nicht vollständig gelesen. Daher werden keine Personen aufgeführt.",
-      "thePeopleRosterAndTheDeviceDiskEncryption": "Die Personalliste lässt sich erst erfassen und die Festplattenverschlüsselung der Geräte erst prüfen, wenn ein Administrator ein Unternehmen in Rippling über ein API-Token verbindet.",
       "thePeopleWhoseStartOrEndDateFalls": "Personen aus der neuesten Liste, deren Eintritts- oder Austrittsdatum im Zeitraum liegt. Der erste und der letzte Tag zählen mit.",
       "theReadOnlyScopesTheAPITokenNeeds": "Erforderliche Leseberechtigungen des API-Tokens und deren Freigabe beim letzten Lauf.",
       "theRipplingCheckCouldNotRun": "Die Prüfung für Rippling konnte nicht ausgeführt werden.",
@@ -6001,7 +5852,6 @@
       "slackRefusedTheInstallConnectAgain": "Slack hat die Installation abgelehnt. Stellen Sie die Verbindung erneut her",
       "slackRefusedTheToken": "Slack hat das Token abgelehnt",
       "slackShowsSSOSignInOnlyToAn": "Slack zeigt die SSO-Anmeldung nur bei einer Installation für die gesamte Enterprise-Organisation an. Hier können die Zwei-Faktor-Tests daher bestanden werden oder unzureichende Nachweise melden. Sie können nicht fehlschlagen.",
-      "slackTestsCannotRunUntilTheServerHas": "Slack-Tests sind erst möglich, wenn ein Administrator Slack verbunden hat.",
       "slackTestsDidNotRunTryAgain": "Tests für Slack wurden nicht ausgeführt. Versuchen Sie es erneut",
       "slackTestsRan": "Tests für Slack ausgeführt",
       "testsRead": "Von Tests gelesene Daten",
@@ -6103,7 +5953,6 @@
       "repositoriesFoundInSnyk": "In Snyk gefundene Repositorys",
       "repository": "Repository",
       "repositoryMonitoringSettings": "Einstellungen zur Repository-Überwachung",
-      "repositoryScanCoverageAndCriticalOrHighRemediation": "Die Scanabdeckung der Repositorys und die Behebungsfristen bei kritischem oder hohem Schweregrad lassen sich erst prüfen, wenn Snyk eingerichtet ist.",
       "repositoryScope": "Umfang der Repository-Auswahl",
       "scanCoverageIncomplete": "Scanabdeckung unvollständig",
       "scanFreshnessWindow": "Maximales Scan-Alter",
@@ -6112,7 +5961,6 @@
       "scanWindowNotSet": "Kein Scanzeitraum festgelegt",
       "scanned": "Gescannt",
       "scannedRepositories": "Gescannte Repositorys",
-      "scheduledRunsReadSnykAtThisIntervalIn": "Geplante Läufe lesen Snyk in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
       "selectedInTestSettings": "In Testeinstellungen ausgewählt",
       "severity": "Schweregrad",
       "snykAPITokenWasRefused": "API-Token für Snyk abgelehnt",
@@ -6169,7 +6017,6 @@
       "rowLevelSecurityAndDataAPIExposureChecks": "Prüfungen zu Row Level Security und zur Erreichbarkeit der Data API ergeben keine Feststellungen der Stufe ERROR",
       "supabaseOrganizationOwnersAndAdministratorsHaveMFAEnabled": "Inhaber und Administratoren der Organisation in Supabase haben MFA aktiviert",
       "supabaseRefusedTheScopedPersonalAccessToken": "Supabase hat das Scoped Personal Access Token abgelehnt",
-      "supabaseSecurityChecksCannotRunUntilAnAdministrator": "Sicherheitsprüfungen für Supabase lassen sich erst ausführen, wenn ein Administrator eine Organisation in Supabase über ein Scoped Personal Access Token mit reinem Lesezugriff verbindet.",
       "theReadOnlyScopedPersonalAccessTokenPermissions": "Erforderliche Leseberechtigungen des Scoped Personal Access Tokens für die Prüfungen in Supabase und deren Freigabe beim letzten Lauf.",
       "theScopedPersonalAccessTokenCouldNotBe": "Das Scoped Personal Access Token konnte nicht gelesen werden"
     },
@@ -6188,7 +6035,6 @@
       "theReadOnlyPermissionsTheTeamScopedAccess": "Erforderliche Leseberechtigungen des Team-scoped Access Tokens und deren Freigabe beim letzten Lauf.",
       "theTokenMayHaveExpiredOrBeenRevoked": "Das Token ist möglicherweise abgelaufen oder wurde widerrufen. Ersetzen Sie es gemäß der Einrichtungsanleitung durch ein neues Team-scoped Access Token für das Dienstkonto mit der Rolle „Viewer“ und starten Sie den Lauf erneut.",
       "vercelRefusedTheAPIToken": "Vercel hat das API-Token abgelehnt",
-      "vercelSecurityChecksCannotRunUntilAnAdministrator": "Sicherheitsprüfungen für Vercel lassen sich erst ausführen, wenn ein Administrator ein Team in Vercel über ein Team-scoped Access Token mit reinem Lesezugriff verbindet.",
       "vercelTeamOwnerCountWithinAllowedRange": "Anzahl der Team-Owner in Vercel im zulässigen Bereich",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall ist für alle Projekte aktiviert"
     }
@@ -6311,7 +6157,6 @@
     "rowWritesOnly": "Schreibt nur Verantwortliche und Abschluss"
   },
   "setupSteps": {
-    "intro": "Verbinden Sie {{name}}, um Nachweise zu sammeln und Tests auszuführen.",
     "title": "So verbinden Sie",
     "openSetupGuide": "Einrichtungsanleitung öffnen"
   },

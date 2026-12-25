@@ -118,5 +118,9 @@
   "commitments": {
     "title": "Komitmen keamanan",
     "other": "Lainnya"
+  },
+  "download": {
+    "wait": "Terlalu banyak kebijakan sedang diunduh saat ini. Coba lagi nanti.",
+    "failure": "{{title}} tidak dapat diunduh. Coba lagi."
   }
 }

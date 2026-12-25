@@ -38,7 +38,8 @@ export default function PinnedControls({
   const activeIndex = byTitle.findIndex((control) => control.controlId === activeControl?.controlId && control.revision === activeControl.revision);
   return (
     <Region
-      title={auditT("controlsValue", { value: inlineCount(items.length) })}
+      title={auditT("controlsValue")}
+      meta={inlineCount(items.length)}
       headingId="pinned-controls-heading"
       level={headingLevel}
     >

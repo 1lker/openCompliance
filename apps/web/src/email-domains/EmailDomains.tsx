@@ -54,7 +54,6 @@ import { testTitle } from "../i18n/testTitles";
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
 const emptyDomainsDescriptionText = () => connectorText("providers.emailDomains.addADomainToCheckItsPublicDNS");
-const scheduleSubtitleText = () => connectorText("providers.emailDomains.everyListedDomainIsReadAgainAfterThis");
 
 type TestRow = {
   id: string;
@@ -421,7 +420,6 @@ export default function EmailDomains({ access }: {
           intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
           busy={vm.busy}
           error={drawerError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => void saveInterval(hours)}
           onClose={() => setDrawer(undefined)}
         />

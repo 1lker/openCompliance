@@ -30,6 +30,8 @@ use super::{
     client::{AdoClient, Hosts, RetryBudget},
 };
 
+/// The one branch no fake repository has.
+pub const MISSING_BRANCH: &str = "no-such-branch";
 pub const TEST_TENANT_ID: &str = "11111111-1111-1111-1111-111111111111";
 pub const TEST_CLIENT_ID: &str = "22222222-2222-2222-2222-222222222222";
 const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
@@ -450,6 +452,19 @@ async fn handle(
         })
         .or_else(|| inner.sticky_exact.get(&path_and_query).cloned())
         .or_else(|| inner.sticky_path.get(&path).cloned());
+
+    // Every branch exists, unless its name says otherwise. The filter is a prefix.
+    if scripted.is_none()
+        && path.ends_with("/refs")
+        && let Some(filter) = query.get("filter")
+    {
+        let name = if filter.ends_with(MISSING_BRANCH) {
+            format!("refs/{filter}-2")
+        } else {
+            format!("refs/{filter}")
+        };
+        return axum::Json(json!({"count": 1, "value": [{"name": name}]})).into_response();
+    }
 
     let Some(spec) = scripted else {
         return (

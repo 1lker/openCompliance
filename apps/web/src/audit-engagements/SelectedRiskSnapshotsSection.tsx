@@ -16,7 +16,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, PageFailure, Region, RequirementCode, RowWithAction, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, RequirementCode, RowWithAction, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -264,7 +264,10 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
       </Facts>
       {entry.treatmentItems.length > 0 && (
         <TightStack>
-          <Text type="label">{auditT("treatmentPlanItems", { value: inlineCount(entry.treatmentItems.length) })}</Text>
+          <InlineRow>
+            <Text type="label">{auditT("treatmentPlanItems")}</Text>
+            <Text type="supporting" color="secondary" hasTabularNumbers>{inlineCount(entry.treatmentItems.length)}</Text>
+          </InlineRow>
           <DividerRows kind="log" aria-label={auditT("treatmentPlanItemsForTitle", { title: entry.title })}>
             {entry.treatmentItems.map((item) => (
               <TightStack key={item.id}>
@@ -425,7 +428,7 @@ function RiskSnapshotInspectorDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title={auditT("frozenRisksValue", { value: inlineCount(snapshot.risks.length) })}>
+          <PeekBlock title={auditT("frozenRisksValue")} count={snapshot.risks.length}>
             {snapshot.risks.length > 0 ? (
               <DividerRows aria-label={auditT("frozenRisks")}>
                 {snapshot.risks.map((entry) => (
