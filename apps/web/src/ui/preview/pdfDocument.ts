@@ -18,9 +18,10 @@ export type { PDFDocumentProxy };
 
 /**
  * Opens a PDF from bytes the caller keeps: PDF.js takes its own copy, since it hands the buffer to its worker. A page
- * that is damaged in part shows what can be read of it, unless `isWhole` asks for all of it or an error.
+ * that is damaged in part shows what can be read of it. `isForText` asks for an error there instead, and for what the
+ * fonts say about their letters.
  */
-export function openPdf(bytes: ArrayBuffer, { isWhole = false } = {}): { promise: Promise<PDFDocumentProxy>; destroy: () => Promise<void> } {
+export function openPdf(bytes: ArrayBuffer, { isForText = false } = {}): { promise: Promise<PDFDocumentProxy>; destroy: () => Promise<void> } {
   const task = getDocument({
     data: new Uint8Array(bytes.slice(0)),
     cMapUrl: `${RESOURCE_BASE}cmaps/`,
@@ -31,7 +32,8 @@ export function openPdf(bytes: ArrayBuffer, { isWhole = false } = {}): { promise
     wasmUrl: `${RESOURCE_BASE}wasm/`,
     iccUrl: `${RESOURCE_BASE}iccs/`,
     enableXfa: false,
-    stopAtErrors: isWhole,
+    stopAtErrors: isForText,
+    fontExtraProperties: isForText,
   });
   return { promise: task.promise, destroy: () => task.destroy() };
 }

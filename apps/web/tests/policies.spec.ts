@@ -270,7 +270,7 @@ test("a new policy drawer names what is missing, restores focus on cancel, and c
   expect(creates).toHaveLength(1);
   await expectOneToastOnly(page);
 
-  // A PDF becomes a draft with the words on its pages, and a scan becomes no draft at all.
+  // A PDF becomes a draft with the words on its pages, where a note mark must not change a number, and a scan becomes no draft at all.
   const imports: components["schemas"]["ImportPolicy"][] = [];
   await page.route("**/api/program/policies/import", (route) => {
     imports.push(route.request().postDataJSON());
@@ -282,13 +282,13 @@ test("a new policy drawer names what is missing, restores focus on cancel, and c
   const dialog = page.getByRole("dialog", { name: "Import policies" });
   await dialog.locator("input[type=file]").setInputFiles([
     { name: "Vendor access.pdf", mimeType: "application/pdf",
-      buffer: pdf("BT /F1 20 Tf 72 760 Td (Vendor access policy) Tj /F1 11 Tf 0 -40 Td (Vendors get access only for) Tj 0 -14 Td (contracted work.) Tj ET") },
+      buffer: pdf("BT /F1 20 Tf 72 760 Td (Vendor access policy) Tj /F1 11 Tf 0 -40 Td (Vendors get access only for) Tj 0 -14 Td (contracted work, for 72) Tj /F1 7 Tf 4 Ts (1) Tj 0 Ts /F1 11 Tf ( hours.) Tj ET") },
     { name: "Scanned.pdf", mimeType: "application/pdf", buffer: pdf("q 595 0 0 842 0 0 cm /Im0 Do Q") },
   ]);
   await dialog.getByRole("button", { name: "Import 2 files" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("main").getByText("Scanned.pdf")).toBeVisible();
   expect(imports.map(({ fileName, fileContent }) => [fileName, Buffer.from(fileContent, "base64").toString("utf8")])).toEqual([
-    ["Vendor access.md", "# Vendor access policy\n\nVendors get access only for contracted work."],
+    ["Vendor access.md", "# Vendor access policy\n\nVendors get access only for contracted work, for 72¹ hours."],
   ]);
 });
