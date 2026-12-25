@@ -276,12 +276,11 @@ export default function AssignTaskDrawer({
         : !existingTask && !due ? ["due", t("connectors.chooseADueDate")]
           : differs && !reason.trim() ? ["reason", t("connectors.giveAReasonForTheDifferentDate")] : null, isOpen);
   return (
-    <FormDrawer isOpen={isOpen} title={title} onClose={leave} onSubmit={() => void submit()}
+    <FormDrawer isOpen={isOpen} title={title} subtitle={copy.subtitle} onClose={leave} onSubmit={() => void submit()}
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} onMissing={showMissing} disabledReason={!existingTask && defaults.phase === "error" ? t("connectors.couldNotLoadTheDefaultDueDates") : undefined}
       isSubmitDisabled={!existingTask && defaults.phase === "loading"}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       {newer && <SavedChangesNotice changes={newer.changes} description={newer.description} />}
-      <Text color="secondary">{copy.subtitle}</Text>
       <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={[task?.owner, suggested].filter((person) => person != null)} />
