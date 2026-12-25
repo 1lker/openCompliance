@@ -1,6 +1,4 @@
-import { Icon } from "@astryxdesign/core/Icon";
 import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
-import { useIsNarrow } from "../ui/breakpoints";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { withoutTitleHeading } from "../ui/forms/markdownSource";
 import { BackLink } from "../ui/layout/BackLink";
@@ -130,7 +128,6 @@ export default function PolicyRecord({
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
-  const narrow = useIsNarrow();
   const { t } = useTranslation("policies-risks-checks");
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
@@ -722,18 +719,11 @@ export default function PolicyRecord({
             <Button
               data-create-action={main.action === "revise" && !isAssignMain ? "true" : undefined}
               label={isAssignMain ? t("policies.assignPolicy") : main.label}
-              data-record-action-row={narrow && main.action === "revise" ? "true" : undefined}
-              isIconOnly={narrow && main.action === "revise" && !isAssignMain}
-              icon={narrow && main.action === "revise" && !isAssignMain ? <Icon icon="oc:add" /> : undefined}
-              tooltip={narrow && main.action === "revise" && !isAssignMain ? main.label : undefined}
               variant="primary"
               isDisabled={disabled}
               isLoading={isMainPending}
               onClick={(event) => (isAssignMain ? openAssign(event) : run(main.action, event))}
-            >
-              {/* On a phone the button shares its line with the status, so it says only the verb; its name stays whole. */}
-              {narrow && isAssignMain ? t("policies.assignShort") : undefined}
-            </Button>
+            />
           )}
         </>
       )}

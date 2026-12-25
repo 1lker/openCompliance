@@ -461,7 +461,6 @@
     "replaceInDraft": "下書き内ですべて置き換えるまでレビューに提出できません。",
     "replaceInNewDraft": "新しい版の下書きですべて置き換えるまでレビューに提出できません。",
     "assignPolicy": "方針を割り当て",
-    "assignShort": "割り当て",
     "policyStatus": "方針の状態",
     "backToLatest": "最新版に戻る",
     "earlierRevision": "以前の版",

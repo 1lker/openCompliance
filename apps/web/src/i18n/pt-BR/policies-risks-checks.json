@@ -461,7 +461,6 @@
     "replaceInDraft": "Substitua todos os marcadores no rascunho antes de enviá-lo para análise.",
     "replaceInNewDraft": "Substitua todos os marcadores em uma nova revisão em rascunho antes de enviar para análise.",
     "assignPolicy": "Atribuir política",
-    "assignShort": "Atribuir",
     "policyStatus": "Status da política",
     "backToLatest": "Voltar ao mais recente",
     "earlierRevision": "Revisão anterior",

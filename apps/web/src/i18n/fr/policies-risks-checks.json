@@ -461,7 +461,6 @@
     "replaceInDraft": "Remplacez tous les champs du brouillon avant de le soumettre pour examen.",
     "replaceInNewDraft": "Remplacez tous les champs dans un nouveau brouillon de révision avant de le soumettre pour examen.",
     "assignPolicy": "Attribuer la politique",
-    "assignShort": "Attribuer",
     "policyStatus": "État de la politique",
     "backToLatest": "Revenir à la dernière révision",
     "earlierRevision": "Révision antérieure",

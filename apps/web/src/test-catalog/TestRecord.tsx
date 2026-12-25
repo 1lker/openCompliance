@@ -810,7 +810,6 @@ export default function TestRecord({
       plainFacts
       leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
       keepsLeadFacts
-      compactOnPhone
     >
       {activeTab === "runs" && (
         <TestOutcome
