@@ -941,7 +941,7 @@
    "cadence": "continuous",
    "providingRole": "Engineering",
    "need": "suggested",
-   "rule": "github.change-approval@1"
+   "rule": "github.change-approval@2"
   },
   {
    "id": "change-approval/change-management-procedure",
