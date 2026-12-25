@@ -23,7 +23,7 @@
   "linkFailure": "Impossible de modifier votre abonnement. Réessayez.",
   "subscribe": {
     "title": "S’abonner aux actualités",
-    "emailHint": "Vous recevrez un lien pour confirmer votre adresse.",
+    "emailHint": "Vous recevrez un lien de confirmation. Chaque actualité permet de vous désabonner.",
     "submit": "Envoyer la confirmation",
     "sent": "Consultez votre boîte de réception pour confirmer votre abonnement.",
     "unavailable": "Les abonnements par e-mail sont momentanément indisponibles.",
@@ -72,7 +72,7 @@
     "emailHint": "Vos coordonnées et votre fichier sont conservés jusqu’à leur effacement ou au refus du questionnaire.",
     "file": "Questionnaire de sécurité",
     "format": "CSV, XLSX, DOCX ou formulaire PDF, jusqu’à {{size}} Mo",
-    "hint": "Une question par ligne ou une colonne « Question », jusqu’à {{limit}}.",
+    "hint": "Une question par ligne ou une colonne « Question », jusqu’à {{limit}}. Les champs d’un formulaire PDF doivent indiquer leur question.",
     "submit": "Envoyer le questionnaire",
     "sent": "Questionnaire envoyé à l’équipe.",
     "invalidName": "Saisissez votre nom en 160 caractères au maximum.",

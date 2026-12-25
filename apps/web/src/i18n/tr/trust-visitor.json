@@ -6,7 +6,7 @@
     "emailHint": "Bilgileriniz ve dosyanız silinene veya anketiniz reddedilene kadar saklanır.",
     "file": "Güvenlik anketi",
     "format": "CSV, XLSX, DOCX veya PDF formu, en fazla {{size}} MB",
-    "hint": "Satır başına bir soru veya “Soru” sütunu, en fazla {{limit}}.",
+    "hint": "Satır başına bir soru veya “Soru” sütunu, en fazla {{limit}}. PDF form alanları ne sorduğunu belirtmelidir.",
     "submit": "Anketi gönder",
     "sent": "Anket ekibe iletildi.",
     "invalidName": "Adınızı en fazla 160 karakterle yazın.",
@@ -40,7 +40,7 @@
   "linkFailure": "Aboneliğiniz değiştirilemedi. Tekrar deneyin.",
   "subscribe": {
     "title": "Güncellemelere abone ol",
-    "emailHint": "Adresinizi doğrulamanız için bir bağlantı göndereceğiz.",
+    "emailHint": "Doğrulama bağlantısı göndereceğiz. Aboneliğinizi her güncellemeden iptal edebilirsiniz.",
     "submit": "Onay bağlantısı gönder",
     "sent": "Aboneliğinizi onaylamak için gelen kutunuzu kontrol edin.",
     "unavailable": "Şu anda e-posta aboneliği başlatılamıyor.",

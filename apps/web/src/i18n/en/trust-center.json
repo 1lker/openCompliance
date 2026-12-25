@@ -148,7 +148,8 @@
     "invalid": "Enter a host name, such as trust.example.com.",
     "edit": "Edit custom domain",
     "add": "Add custom domain",
-    "hint": "Leave it blank to remove it. If your server does not manage its own HTTPS certificates, set up the address and its certificate on your proxy.",
+    "clear": "Leave it blank to remove it.",
+    "hint": "If your server does not manage its own HTTPS certificates, set up the address and its certificate on your proxy.",
     "save": "Save domain",
     "name": "Domain",
     "title": "Custom domain",
@@ -170,7 +171,7 @@
     "refused": "the certificate authority refused; the server asks again every 10 minutes",
     "suggestions": "Or pick an address",
     "stop": "Stop using {{domain}}?",
-    "stopHint": "Private links and embed codes with this address stop working.",
+    "stopHint": "The page, private links and embed codes stop working there.",
     "stopAction": "Stop using it"
   },
   "faq": {
@@ -311,7 +312,7 @@
     "option": "Version {{version}}, uploaded {{date}} ({{file}})",
     "listing": "Public listing",
     "instead": "Shown instead of the evidence document title.",
-    "byRequest": "You approve each request.",
+    "byRequest": "The title is public. You approve each request.",
     "confirm": "Publish {{classification}} document publicly?",
     "public": "Publish publicly",
     "retry": "Retry loading document versions first.",

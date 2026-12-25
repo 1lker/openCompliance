@@ -6,7 +6,7 @@
     "emailHint": "Twoje dane i plik są przechowywane do usunięcia lub odrzucenia kwestionariusza.",
     "file": "Kwestionariusz bezpieczeństwa",
     "format": "CSV, XLSX, DOCX lub formularz PDF, do {{size}} MB",
-    "hint": "Jedno pytanie w wierszu lub kolumna „Pytanie”, maksymalnie {{limit}}.",
+    "hint": "Jedno pytanie w wierszu lub kolumna „Pytanie”, maksymalnie {{limit}}. Pola formularza PDF muszą podawać swoje pytanie.",
     "submit": "Wyślij kwestionariusz",
     "sent": "Kwestionariusz wysłano do zespołu.",
     "invalidName": "Wpisz imię i nazwisko, maksymalnie 160 znaków.",
@@ -40,7 +40,7 @@
   "linkFailure": "Nie udało się zmienić subskrypcji. Spróbuj ponownie.",
   "subscribe": {
     "title": "Subskrybuj aktualizacje",
-    "emailHint": "Wyślemy link do potwierdzenia adresu.",
+    "emailHint": "Wyślemy link do potwierdzenia. Z subskrypcji można zrezygnować w każdej wiadomości.",
     "submit": "Wyślij potwierdzenie",
     "sent": "Sprawdź skrzynkę, aby potwierdzić subskrypcję.",
     "unavailable": "Subskrypcje e-mail są teraz niedostępne.",

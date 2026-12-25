@@ -148,7 +148,8 @@
     "invalid": "Voer een hostnaam in, zoals trust.example.com.",
     "edit": "Eigen domein bewerken",
     "add": "Eigen domein toevoegen",
-    "hint": "Laat het veld leeg om het te verwijderen. Beheert je server zijn HTTPS-certificaten niet zelf, stel dan het adres en het certificaat in op je proxy.",
+    "clear": "Laat het veld leeg om het te verwijderen.",
+    "hint": "Beheert je server zijn HTTPS-certificaten niet zelf, stel dan het adres en het certificaat in op je proxy.",
     "save": "Domein opslaan",
     "name": "Domein",
     "title": "Eigen domein",
@@ -170,7 +171,7 @@
     "refused": "de certificaatautoriteit weigerde; de server vraagt het elke 10 minuten opnieuw aan",
     "suggestions": "Of kies een adres",
     "stop": "Stoppen met {{domain}}?",
-    "stopHint": "Privélinks en insluitcodes met dit adres werken niet meer.",
+    "stopHint": "De pagina, privélinks en insluitcodes werken daar niet meer.",
     "stopAction": "Stoppen"
   },
   "faq": {
@@ -311,7 +312,7 @@
     "option": "Versie {{version}}, geüpload op {{date}} ({{file}})",
     "listing": "Openbare vermelding",
     "instead": "Vervangt de titel van het bewijsdocument.",
-    "byRequest": "Je keurt elk verzoek goed.",
+    "byRequest": "De titel is openbaar. Je keurt elk verzoek goed.",
     "confirm": "Document met classificatie {{classification}} openbaar maken?",
     "public": "Openbaar maken",
     "retry": "Laad eerst de documentversies opnieuw.",

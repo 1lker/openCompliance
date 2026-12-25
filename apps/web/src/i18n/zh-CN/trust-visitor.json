@@ -6,7 +6,7 @@
     "emailHint": "您的信息和文件会保留至被删除或问卷被拒绝。",
     "file": "安全问卷",
     "format": "CSV、XLSX、DOCX 或 PDF 表单，最大 {{size}} MB",
-    "hint": "每行一个问题或使用“问题”列，最多 {{limit}} 个。",
+    "hint": "每行一个问题或使用“问题”列，最多 {{limit}} 个。PDF 表单字段须说明所问的问题。",
     "submit": "发送问卷",
     "sent": "问卷已发送给团队。",
     "invalidName": "请输入姓名，不超过 160 个字符。",
@@ -40,7 +40,7 @@
   "linkFailure": "无法更改您的订阅，请重试。",
   "subscribe": {
     "title": "订阅动态",
-    "emailHint": "我们会发送一个链接来确认您的地址。",
+    "emailHint": "我们会发送确认链接。您可以在任意一封动态邮件中退订。",
     "submit": "发送确认邮件",
     "sent": "请查看收件箱以确认订阅。",
     "unavailable": "邮件订阅暂时不可用。",

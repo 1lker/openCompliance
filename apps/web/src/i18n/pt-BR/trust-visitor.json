@@ -23,7 +23,7 @@
   "linkFailure": "Não foi possível alterar sua assinatura. Tente novamente.",
   "subscribe": {
     "title": "Assinar atualizações",
-    "emailHint": "Enviaremos um link para confirmar seu endereço.",
+    "emailHint": "Enviaremos um link de confirmação. Você pode cancelar a assinatura em qualquer atualização.",
     "submit": "Enviar confirmação",
     "sent": "Confira sua caixa de entrada para confirmar a assinatura.",
     "unavailable": "As assinaturas por e-mail estão indisponíveis no momento.",
@@ -72,7 +72,7 @@
     "emailHint": "Seus dados e seu arquivo são guardados até serem apagados ou o questionário ser recusado.",
     "file": "Questionário de segurança",
     "format": "CSV, XLSX, DOCX ou formulário PDF, até {{size}} MB",
-    "hint": "Uma pergunta por linha ou uma coluna “Pergunta”, até {{limit}}.",
+    "hint": "Uma pergunta por linha ou uma coluna “Pergunta”, até {{limit}}. Os campos de um formulário PDF devem informar o que perguntam.",
     "submit": "Enviar questionário",
     "sent": "Questionário enviado à equipe.",
     "invalidName": "Digite seu nome com até 160 caracteres.",

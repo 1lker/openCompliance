@@ -114,7 +114,7 @@ export default function EditCustomDomainDialog({
           {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
           <TextInput
             label={t("domain.name")}
-            labelTooltip={t("domain.hint")}
+            labelTooltip={savedDomain ? `${t("domain.clear")} ${t("domain.hint")}` : t("domain.hint")}
             value={value}
             isOptional={Boolean(savedDomain)}
             isDisabled={busy}

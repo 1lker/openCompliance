@@ -23,7 +23,7 @@
   "linkFailure": "Impossibile modificare l’iscrizione. Riprovare.",
   "subscribe": {
     "title": "Iscrizione agli aggiornamenti",
-    "emailHint": "Verrà inviato un link per confermare l’indirizzo.",
+    "emailHint": "Verrà inviato un link di conferma. È possibile annullare l’iscrizione da qualsiasi aggiornamento.",
     "submit": "Invia conferma",
     "sent": "Controllare la posta in arrivo per confermare l’iscrizione.",
     "unavailable": "Iscrizioni via email al momento non disponibili.",
@@ -72,7 +72,7 @@
     "emailHint": "Dati e file sono conservati fino alla cancellazione o al rifiuto del questionario.",
     "file": "Questionario di sicurezza",
     "format": "CSV, XLSX, DOCX o modulo PDF, fino a {{size}} MB",
-    "hint": "Una domanda per riga o una colonna «Domanda», fino a {{limit}}.",
+    "hint": "Una domanda per riga o una colonna «Domanda», fino a {{limit}}. I campi di un modulo PDF devono indicare la loro domanda.",
     "submit": "Invia questionario",
     "sent": "Questionario inviato al team.",
     "invalidName": "Inserire il proprio nome in 160 caratteri al massimo.",

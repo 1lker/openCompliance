@@ -148,7 +148,8 @@
     "invalid": "Geben Sie einen Hostnamen wie trust.example.com ein.",
     "edit": "Eigene Domain bearbeiten",
     "add": "Eigene Domain hinzufügen",
-    "hint": "Zum Entfernen leer lassen. Verwaltet Ihr Server seine HTTPS-Zertifikate nicht selbst, richten Sie die Adresse und ihr Zertifikat auf Ihrem Proxy ein.",
+    "clear": "Zum Entfernen leer lassen.",
+    "hint": "Verwaltet Ihr Server seine HTTPS-Zertifikate nicht selbst, richten Sie die Adresse und ihr Zertifikat auf Ihrem Proxy ein.",
     "save": "Domain speichern",
     "name": "Domain",
     "title": "Eigene Domain",
@@ -170,7 +171,7 @@
     "refused": "die Zertifizierungsstelle hat abgelehnt; der Server fragt alle 10 Minuten erneut an",
     "suggestions": "Oder eine Adresse auswählen",
     "stop": "{{domain}} nicht mehr verwenden?",
-    "stopHint": "Private Links und Einbettungscodes mit dieser Adresse funktionieren nicht mehr.",
+    "stopHint": "Die Seite, private Links und Einbettungscodes funktionieren dort nicht mehr.",
     "stopAction": "Nicht mehr verwenden"
   },
   "faq": {
@@ -311,7 +312,7 @@
     "option": "Version {{version}}, hochgeladen am {{date}} ({{file}})",
     "listing": "Öffentlicher Eintrag",
     "instead": "Wird anstelle des Titels des Nachweisdokuments angezeigt.",
-    "byRequest": "Sie genehmigen jede Anfrage.",
+    "byRequest": "Der Titel ist öffentlich. Sie genehmigen jede Anfrage.",
     "confirm": "Dokument ({{classification}}) öffentlich zugänglich machen?",
     "public": "Öffentlich zugänglich machen",
     "retry": "Laden Sie zuerst die Dokumentversionen erneut.",

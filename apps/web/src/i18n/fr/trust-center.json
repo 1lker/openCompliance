@@ -151,7 +151,8 @@
     "invalid": "Saisissez un nom d’hôte, par exemple trust.example.com.",
     "edit": "Modifier le domaine personnalisé",
     "add": "Ajouter un domaine personnalisé",
-    "hint": "Laissez ce champ vide pour la retirer. Si votre serveur ne gère pas ses propres certificats HTTPS, configurez l’adresse et son certificat sur votre proxy.",
+    "clear": "Laissez ce champ vide pour la retirer.",
+    "hint": "Si votre serveur ne gère pas ses propres certificats HTTPS, configurez l’adresse et son certificat sur votre proxy.",
     "save": "Enregistrer le domaine",
     "name": "Domaine",
     "title": "Domaine personnalisé",
@@ -173,7 +174,7 @@
     "refused": "l’autorité de certification a refusé ; le serveur redemande toutes les 10 minutes",
     "suggestions": "Ou choisissez une adresse",
     "stop": "Ne plus utiliser {{domain}} ?",
-    "stopHint": "Les liens privés et codes d’intégration avec cette adresse ne fonctionneront plus.",
+    "stopHint": "La page, les liens privés et les codes d’intégration n’y fonctionneront plus.",
     "stopAction": "Ne plus l’utiliser"
   },
   "faq": {
@@ -314,7 +315,7 @@
     "option": "Version {{version}}, importée le {{date}} ({{file}})",
     "listing": "Présentation publique",
     "instead": "Remplace le titre du document de preuve.",
-    "byRequest": "Vous approuvez chaque demande.",
+    "byRequest": "Le titre est public. Vous approuvez chaque demande.",
     "confirm": "Rendre public ce document classé {{classification}} ?",
     "public": "Rendre public",
     "retry": "Relancez d’abord le chargement des versions du document.",

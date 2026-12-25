@@ -23,7 +23,7 @@
   "linkFailure": "No se pudo cambiar su suscripción. Inténtelo de nuevo.",
   "subscribe": {
     "title": "Suscribirse a las novedades",
-    "emailHint": "Le enviaremos un enlace para confirmar su dirección.",
+    "emailHint": "Le enviaremos un enlace de confirmación. Puede cancelar la suscripción desde cualquier novedad.",
     "submit": "Enviar confirmación",
     "sent": "Revise su bandeja de entrada para confirmar la suscripción.",
     "unavailable": "Las suscripciones por correo no están disponibles en este momento.",
@@ -72,7 +72,7 @@
     "emailHint": "Sus datos y su archivo se conservan hasta que se borren o se rechace el cuestionario.",
     "file": "Cuestionario de seguridad",
     "format": "CSV, XLSX, DOCX o formulario PDF, hasta {{size}} MB",
-    "hint": "Una pregunta por fila o una columna «Pregunta», hasta {{limit}}.",
+    "hint": "Una pregunta por fila o una columna «Pregunta», hasta {{limit}}. Los campos de un formulario PDF deben indicar qué preguntan.",
     "submit": "Enviar cuestionario",
     "sent": "Cuestionario enviado al equipo.",
     "invalidName": "Escriba su nombre con 160 caracteres como máximo.",

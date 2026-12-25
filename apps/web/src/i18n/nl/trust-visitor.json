@@ -23,7 +23,7 @@
   "linkFailure": "Kan je abonnement niet wijzigen. Probeer het opnieuw.",
   "subscribe": {
     "title": "Abonneren op updates",
-    "emailHint": "We sturen je een link om je adres te bevestigen.",
+    "emailHint": "We sturen je een bevestigingslink. Je kunt je via elke update afmelden.",
     "submit": "Bevestiging versturen",
     "sent": "Kijk in je inbox om je abonnement te bevestigen.",
     "unavailable": "E-mailabonnementen zijn momenteel niet beschikbaar.",
@@ -72,7 +72,7 @@
     "emailHint": "Je gegevens en bestand worden bewaard tot ze zijn gewist of je vragenlijst is afgewezen.",
     "file": "Beveiligingsvragenlijst",
     "format": "CSV, XLSX, DOCX of pdf-formulier, tot {{size}} MB",
-    "hint": "Eén vraag per rij of een kolom ‘Vraag’, maximaal {{limit}}.",
+    "hint": "Eén vraag per rij of een kolom ‘Vraag’, maximaal {{limit}}. Velden in een pdf-formulier moeten hun vraag noemen.",
     "submit": "Vragenlijst versturen",
     "sent": "Vragenlijst naar het team verstuurd.",
     "invalidName": "Voer je naam in met maximaal 160 tekens.",

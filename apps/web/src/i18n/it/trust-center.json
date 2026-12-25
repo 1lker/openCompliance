@@ -151,7 +151,8 @@
     "invalid": "Inserire un nome host, ad esempio trust.example.com.",
     "edit": "Modifica dominio personalizzato",
     "add": "Aggiungi dominio personalizzato",
-    "hint": "Lasciare vuoto per rimuoverlo. Se il server non gestisce da sé i certificati HTTPS, configurare l’indirizzo e il suo certificato sul proxy.",
+    "clear": "Lasciare vuoto per rimuoverlo.",
+    "hint": "Se il server non gestisce da sé i certificati HTTPS, configurare l’indirizzo e il suo certificato sul proxy.",
     "save": "Salva dominio",
     "name": "Dominio",
     "title": "Dominio personalizzato",
@@ -173,7 +174,7 @@
     "refused": "l’autorità di certificazione ha rifiutato; il server riprova ogni 10 minuti",
     "suggestions": "Oppure scegli un indirizzo",
     "stop": "Smettere di usare {{domain}}?",
-    "stopHint": "I link privati e i codici di incorporamento con questo indirizzo non funzioneranno più.",
+    "stopHint": "La pagina, i link privati e i codici di incorporamento non funzioneranno più lì.",
     "stopAction": "Smetti di usarlo"
   },
   "faq": {
@@ -314,7 +315,7 @@
     "option": "Versione {{version}}, caricata il {{date}} ({{file}})",
     "listing": "Elenco pubblico",
     "instead": "Visibile al posto del titolo del documento di evidenza.",
-    "byRequest": "Ogni richiesta richiede approvazione.",
+    "byRequest": "Il titolo è pubblico. È lei ad approvare ogni richiesta.",
     "confirm": "Rendere pubblico il documento {{classification}}?",
     "public": "Rendi pubblico",
     "retry": "Riprovare prima a caricare le versioni del documento.",

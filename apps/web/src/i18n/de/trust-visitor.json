@@ -23,7 +23,7 @@
   "linkFailure": "Abonnement konnte nicht geändert werden. Versuchen Sie es erneut.",
   "subscribe": {
     "title": "Mitteilungen abonnieren",
-    "emailHint": "Wir senden Ihnen einen Link zur Bestätigung Ihrer Adresse.",
+    "emailHint": "Wir senden einen Bestätigungslink. Sie können über jede Mitteilung kündigen.",
     "submit": "Bestätigung senden",
     "sent": "Prüfen Sie Ihren Posteingang, um das Abonnement zu bestätigen.",
     "unavailable": "E-Mail-Abonnements sind derzeit nicht verfügbar.",
@@ -72,7 +72,7 @@
     "emailHint": "Ihre Angaben und Ihre Datei bleiben bis zur Löschung oder Ablehnung gespeichert.",
     "file": "Sicherheitsfragebogen",
     "format": "CSV, XLSX, DOCX oder PDF-Formular, bis zu {{size}} MB",
-    "hint": "Eine Frage pro Zeile oder eine Spalte „Frage“, bis zu {{limit}}.",
+    "hint": "Eine Frage pro Zeile oder eine Spalte „Frage“, bis zu {{limit}}. PDF-Formularfelder müssen ihre Frage nennen.",
     "submit": "Fragebogen senden",
     "sent": "Fragebogen an das Team gesendet.",
     "invalidName": "Geben Sie Ihren Namen mit höchstens 160 Zeichen ein.",

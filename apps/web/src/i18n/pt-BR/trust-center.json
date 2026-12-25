@@ -151,7 +151,8 @@
     "invalid": "Informe um nome de host, como trust.example.com.",
     "edit": "Editar domínio personalizado",
     "add": "Adicionar domínio personalizado",
-    "hint": "Deixe em branco para removê-lo. Se o seu servidor não gerencia os próprios certificados HTTPS, configure o endereço e o certificado no seu proxy.",
+    "clear": "Deixe em branco para removê-lo.",
+    "hint": "Se o seu servidor não gerencia os próprios certificados HTTPS, configure o endereço e o certificado no seu proxy.",
     "save": "Salvar domínio",
     "name": "Domínio",
     "title": "Domínio personalizado",
@@ -173,7 +174,7 @@
     "refused": "a autoridade certificadora recusou; o servidor pede de novo a cada 10 minutos",
     "suggestions": "Ou escolha um endereço",
     "stop": "Parar de usar {{domain}}?",
-    "stopHint": "Links privados e códigos de incorporação com este endereço deixarão de funcionar.",
+    "stopHint": "A página, os links privados e os códigos de incorporação deixarão de funcionar nele.",
     "stopAction": "Parar de usar"
   },
   "faq": {
@@ -314,7 +315,7 @@
     "option": "Versão {{version}}, enviada em {{date}} ({{file}})",
     "listing": "Listagem pública",
     "instead": "Exibido no lugar do título do documento de evidência.",
-    "byRequest": "Você aprova cada solicitação.",
+    "byRequest": "O título é público. Você aprova cada solicitação.",
     "confirm": "Publicar o documento de classificação {{classification}} para todos?",
     "public": "Tornar público",
     "retry": "Primeiro, tente carregar as versões do documento novamente.",

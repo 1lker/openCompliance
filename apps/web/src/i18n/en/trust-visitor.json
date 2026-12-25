@@ -6,7 +6,7 @@
     "emailHint": "Your details and file are kept until erased or declined.",
     "file": "Security questionnaire",
     "format": "CSV, XLSX, DOCX or PDF form, up to {{size}} MB",
-    "hint": "One question per row or a “Question” column, up to {{limit}}.",
+    "hint": "One question per row or a “Question” column, up to {{limit}}. PDF form fields must say what they ask.",
     "submit": "Send questionnaire",
     "sent": "Questionnaire sent to the team.",
     "invalidName": "Enter your name in 160 characters or fewer.",
@@ -40,7 +40,7 @@
   "linkFailure": "Could not change your subscription. Try again.",
   "subscribe": {
     "title": "Subscribe to updates",
-    "emailHint": "We’ll send a link to confirm your address.",
+    "emailHint": "We’ll send a link to confirm. You can unsubscribe from any update.",
     "submit": "Send confirmation",
     "sent": "Check your inbox to confirm your subscription.",
     "unavailable": "Email subscriptions are unavailable right now.",

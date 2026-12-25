@@ -148,7 +148,8 @@
     "invalid": "trust.example.com gibi bir ana bilgisayar adı girin.",
     "edit": "Özel alan adını düzenle",
     "add": "Özel alan adı ekle",
-    "hint": "Kaldırmak için boş bırakın. Sunucunuz HTTPS sertifikasını kendisi almıyorsa adresi ve sertifikasını proxy'nizde ayarlayın.",
+    "clear": "Kaldırmak için boş bırakın.",
+    "hint": "Sunucunuz HTTPS sertifikasını kendisi almıyorsa adresi ve sertifikasını proxy'nizde ayarlayın.",
     "save": "Alan adını kaydet",
     "name": "Alan adı",
     "title": "Özel alan adı",
@@ -170,7 +171,7 @@
     "refused": "sertifika kurumu isteği reddetti; sunucu 10 dakikada bir yeniden dener",
     "suggestions": "Ya da bir adres seçin",
     "stop": "{{domain}} artık kullanılmasın mı?",
-    "stopHint": "Bu adresi taşıyan özel bağlantılar ve ekleme kodları artık çalışmaz.",
+    "stopHint": "Sayfa, özel bağlantılar ve ekleme kodları bu adreste artık çalışmaz.",
     "stopAction": "Kullanımı durdur"
   },
   "faq": {
@@ -311,7 +312,7 @@
     "option": "Sürüm {{version}}, yükleme tarihi {{date}} ({{file}})",
     "listing": "Herkese açık liste",
     "instead": "Kanıt belgesinin başlığı yerine gösterilir.",
-    "byRequest": "Her talebi siz onaylarsınız.",
+    "byRequest": "Başlık herkese açıktır. Her talebi siz onaylarsınız.",
     "confirm": "{{classification}} olarak sınıflandırılan belge herkese açık olarak yayımlansın mı?",
     "public": "Herkese açık yayımla",
     "retry": "Önce belge sürümlerini yeniden yüklemeyi deneyin.",

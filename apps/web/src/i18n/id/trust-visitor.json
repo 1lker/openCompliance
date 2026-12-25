@@ -6,7 +6,7 @@
     "emailHint": "Data dan file Anda disimpan sampai dihapus atau kuesioner ditolak.",
     "file": "Kuesioner keamanan",
     "format": "CSV, XLSX, DOCX, atau formulir PDF, hingga {{size}} MB",
-    "hint": "Satu pertanyaan per baris atau kolom “Pertanyaan”, hingga {{limit}}.",
+    "hint": "Satu pertanyaan per baris atau kolom “Pertanyaan”, hingga {{limit}}. Kolom formulir PDF harus menyebutkan pertanyaannya.",
     "submit": "Kirim kuesioner",
     "sent": "Kuesioner terkirim ke tim.",
     "invalidName": "Masukkan nama Anda, paling banyak 160 karakter.",
@@ -40,7 +40,7 @@
   "linkFailure": "Langganan Anda tidak dapat diubah. Coba lagi.",
   "subscribe": {
     "title": "Berlangganan pembaruan",
-    "emailHint": "Kami akan mengirim tautan untuk mengonfirmasi alamat Anda.",
+    "emailHint": "Kami akan mengirim tautan konfirmasi. Anda dapat berhenti berlangganan dari pembaruan mana pun.",
     "submit": "Kirim konfirmasi",
     "sent": "Periksa kotak masuk Anda untuk mengonfirmasi langganan.",
     "unavailable": "Langganan email sedang tidak tersedia.",
