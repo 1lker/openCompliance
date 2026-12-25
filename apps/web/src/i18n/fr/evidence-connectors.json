@@ -4675,7 +4675,7 @@
       "accessGrantedStatuses": "Statuts d’octroi d’accès",
       "accessRequestIssueTypes": "Types de tickets de demande d’accès",
       "allIssueTypes": "Tous les types de tickets",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Les approbations de changement nécessitent Jira Service Management Premium ou Enterprise.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Les approbations nécessitent Jira Service Management ; celles des changements, Premium ou Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Les statuts d’approbation et d’octroi d’accès se chevauchent",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Chevauchement des statuts d’approbation et d’octroi d’accès lors de la dernière exécution",
       "approvedAndImplementedStatusesOverlap": "Les statuts d’approbation et de mise en œuvre se chevauchent",
@@ -4837,7 +4837,8 @@
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Cette clé d’API donne accès à plusieurs organisations. Saisissez un ID d’organisation.",
       "undecided2": "Sans décision",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Utilisez jusqu’à 128 lettres, chiffres, traits d’union ou tirets bas.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Utilise le fichier de clé API de ce serveur."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Utilise le fichier de clé API de ce serveur.",
+      "managedComputersStayUndecided": "Les ordinateurs gérés restent sans résultat."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Impossible de charger les liens de vérification et les résultats des tests Kandji (Iru) dans le catalogue. Réessayez.",
@@ -5010,7 +5011,7 @@
       "askTheServerAdministratorToUpdateTheLinear2": "Demandez à l’administrateur du serveur de mettre à jour les identifiants OAuth Linear, puis relancez l’exécution.",
       "changeIssueLabels": "Étiquettes des tickets de changement",
       "confirmTheLinearOAuthAppHasTheRead": "L’application OAuth nécessite {{v0}} et l’accès à chaque équipe privée.",
-      "confirmTheOAuthTokenHasTheReadScope": "Le jeton nécessite {{v0}}, et son utilisateur chaque équipe privée.",
+      "confirmTheOAuthTokenHasTheReadScope": "Vérifiez la portée {{v0}} du jeton et les équipes privées de son utilisateur.",
       "couldNotLoadTheLinearConnection": "Impossible de charger la connexion Linear",
       "creator": "Créateur {{v0}}",
       "creator2": "Créateur",

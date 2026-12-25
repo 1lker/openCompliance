@@ -4581,7 +4581,7 @@
       "accessGrantedStatuses": "Erişim verildi durumları",
       "accessRequestIssueTypes": "Erişim talebi kayıt türleri",
       "allIssueTypes": "Tüm kayıt türleri",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Değişiklik onayları için Jira Service Management Premium veya Enterprise gerekir.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Onay kayıtları için Jira Service Management, değişiklik onayları için Premium veya Enterprise gerekir.",
       "approvedAndAccessGrantedStatusesOverlap": "Onay ve erişim verildi durumları çakışıyor",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Son çalıştırmada onay ve erişim verildi durumları çakıştı",
       "approvedAndImplementedStatusesOverlap": "Onay ve uygulama durumları çakışıyor",
@@ -4743,7 +4743,8 @@
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Bu API anahtarı birden çok kuruluşa erişiyor. Kuruluş kimliği girin.",
       "undecided2": "Karar verilmedi",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "En fazla 128 karakter olacak şekilde harf, rakam, kısa çizgi veya alt çizgi kullanın.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Bu sunucudaki API anahtarı dosyasını kullanır."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Bu sunucudaki API anahtarı dosyasını kullanır.",
+      "managedComputersStayUndecided": "Yönetilen bilgisayarlar sonuçsuz kalır."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Kandji (Iru) testlerinin doğrulama bağlantıları ve katalog sonuçları yüklenemedi. Tekrar deneyin.",
@@ -4914,7 +4915,7 @@
       "askTheServerAdministratorToUpdateTheLinear2": "Sunucu yöneticisinden Linear OAuth kimlik bilgilerini güncellemesini isteyip tekrar çalıştırın.",
       "changeIssueLabels": "Değişiklik kaydı etiketleri",
       "confirmTheLinearOAuthAppHasTheRead": "OAuth uygulamasına {{v0}} ve her özel ekibe erişim gerekir.",
-      "confirmTheOAuthTokenHasTheReadScope": "Belirtece {{v0}}, kullanıcısına da her özel ekipte üyelik gerekir.",
+      "confirmTheOAuthTokenHasTheReadScope": "Belirtecin {{v0}} kapsamını ve kullanıcısının özel ekiplerini kontrol edin.",
       "couldNotLoadTheLinearConnection": "Linear bağlantısı yüklenemedi",
       "creator": "Oluşturan: {{v0}}",
       "creator2": "Oluşturan",

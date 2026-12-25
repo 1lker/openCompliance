@@ -4581,7 +4581,7 @@
       "accessGrantedStatuses": "Statuswerte für „Zugriff gewährt“",
       "accessRequestIssueTypes": "Vorgangstypen für Zugriffsanfragen",
       "allIssueTypes": "Alle Vorgangstypen",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Änderungsgenehmigungen erfordern Jira Service Management Premium oder Enterprise.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Genehmigungsdatensätze erfordern Jira Service Management, Änderungsgenehmigungen zudem Premium oder Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Statuswerte für „Genehmigt“ und „Zugriff gewährt“ überschneiden sich",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Überschneidung der Statuswerte für „Genehmigt“ und „Zugriff gewährt“ beim letzten Lauf",
       "approvedAndImplementedStatusesOverlap": "Statuswerte für „Genehmigt“ und „Umgesetzt“ überschneiden sich",
@@ -4743,7 +4743,8 @@
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Dieser API-Schlüssel hat Zugriff auf mehrere Organisationen. Geben Sie eine Organisations-ID ein.",
       "undecided2": "Nicht entschieden",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Verwenden Sie bis zu 128 Zeichen aus Buchstaben, Ziffern, Binde- oder Unterstrichen.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Verwendet die API-Schlüsseldatei auf diesem Server."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Verwendet die API-Schlüsseldatei auf diesem Server.",
+      "managedComputersStayUndecided": "Verwaltete Computer bleiben offen."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Prüfungslinks und Katalogergebnisse für Tests mit Kandji (Iru) konnten nicht geladen werden. Versuchen Sie es erneut.",
@@ -4914,7 +4915,7 @@
       "askTheServerAdministratorToUpdateTheLinear2": "Bitten Sie den Serveradministrator, die OAuth-Zugangsdaten für Linear zu aktualisieren. Starten Sie den Lauf dann erneut.",
       "changeIssueLabels": "Labels für Änderungen",
       "confirmTheLinearOAuthAppHasTheRead": "Die OAuth-App benötigt {{v0}} und Zugriff auf jedes private Team.",
-      "confirmTheOAuthTokenHasTheReadScope": "Das Token benötigt {{v0}}, sein Benutzer jedes private Team.",
+      "confirmTheOAuthTokenHasTheReadScope": "Prüfen Sie den Scope {{v0}} des Tokens und die privaten Teams seines Benutzers.",
       "couldNotLoadTheLinearConnection": "Verbindung zu Linear konnte nicht geladen werden",
       "creator": "Erstellt von {{v0}}",
       "creator2": "Erstellt von",

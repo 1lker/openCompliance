@@ -250,7 +250,10 @@ function PageNotice({
         role="status"
         title={t("providers.common.notSet2", { v0: names.join(", ") })}
         description={(
-          <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>{t("providers.jumpcloud.diskEncryptionSettings2")}</TextLink>
+          <>
+            {t("providers.jumpcloud.managedComputersStayUndecided")}{" "}
+            <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>{t("providers.jumpcloud.diskEncryptionSettings2")}</TextLink>
+          </>
         )}
       />
     );

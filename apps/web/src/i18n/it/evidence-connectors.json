@@ -4675,7 +4675,7 @@
       "accessGrantedStatuses": "Stati di accesso concesso",
       "accessRequestIssueTypes": "Tipi di ticket per le richieste di accesso",
       "allIssueTypes": "Tutti i tipi di ticket",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Le approvazioni delle modifiche richiedono Jira Service Management Premium o Enterprise.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Le approvazioni richiedono Jira Service Management; quelle delle modifiche, Premium o Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Sovrapposizione tra stati di approvazione e di accesso concesso",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Stati di approvazione e di accesso concesso sovrapposti nell’ultima esecuzione",
       "approvedAndImplementedStatusesOverlap": "Sovrapposizione tra stati di approvazione e di implementazione",
@@ -4837,7 +4837,8 @@
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Questa chiave API accede a più organizzazioni. Inserire l’ID di un’organizzazione.",
       "undecided2": "Da valutare",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Usare lettere, numeri, trattini o trattini bassi, fino a 128 caratteri.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Usa il file della chiave API su questo server."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Usa il file della chiave API su questo server.",
+      "managedComputersStayUndecided": "I computer gestiti restano senza esito."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Impossibile caricare i collegamenti alle verifiche e i risultati nel catalogo dei test Kandji (Iru). Riprovare.",
@@ -5010,7 +5011,7 @@
       "askTheServerAdministratorToUpdateTheLinear2": "Chiedere all’amministratore del server di aggiornare le credenziali OAuth di Linear, quindi ripetere l’esecuzione.",
       "changeIssueLabels": "Etichette dei ticket di modifica",
       "confirmTheLinearOAuthAppHasTheRead": "L’app OAuth richiede {{v0}} e l’accesso a ogni team privato.",
-      "confirmTheOAuthTokenHasTheReadScope": "Il token richiede {{v0}}; il suo utente, ogni team privato.",
+      "confirmTheOAuthTokenHasTheReadScope": "Controlla l’ambito {{v0}} del token e i team privati del suo utente.",
       "couldNotLoadTheLinearConnection": "Impossibile caricare la connessione a Linear",
       "creator": "Autore {{v0}}",
       "creator2": "Autore",

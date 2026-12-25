@@ -4581,7 +4581,7 @@
       "accessGrantedStatuses": "Access granted statuses",
       "accessRequestIssueTypes": "Access request issue types",
       "allIssueTypes": "All issue types",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Change approvals need Jira Service Management Premium or Enterprise.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Approval records need Jira Service Management; change approvals, Premium or Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Approved and access granted statuses overlap",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Approved and access granted statuses overlapped in the latest run",
       "approvedAndImplementedStatusesOverlap": "Approved and implemented statuses overlap",
@@ -4743,7 +4743,8 @@
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "This API key accesses multiple organizations. Enter an Organization ID.",
       "undecided2": "Undecided",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Use letters, numbers, hyphens or underscores, up to 128 characters.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Uses the API key file on this server."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Uses the API key file on this server.",
+      "managedComputersStayUndecided": "Managed computers stay undecided."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Check links and catalog results for Kandji (Iru) tests could not be loaded. Try again.",
@@ -4914,7 +4915,7 @@
       "askTheServerAdministratorToUpdateTheLinear2": "Ask the server administrator to update the Linear OAuth credentials, then run again.",
       "changeIssueLabels": "Change issue labels",
       "confirmTheLinearOAuthAppHasTheRead": "The OAuth app needs {{v0}} and access to each private team.",
-      "confirmTheOAuthTokenHasTheReadScope": "The token needs {{v0}}, and its user every private team.",
+      "confirmTheOAuthTokenHasTheReadScope": "Check the token's {{v0}} scope and its user's private teams.",
       "couldNotLoadTheLinearConnection": "Could not load the Linear connection",
       "creator": "Creator {{v0}}",
       "creator2": "Creator",

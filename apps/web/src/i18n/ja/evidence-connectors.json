@@ -4581,7 +4581,7 @@
       "accessGrantedStatuses": "アクセス付与済みのステータス",
       "accessRequestIssueTypes": "アクセス申請の課題タイプ",
       "allIssueTypes": "すべての課題タイプ",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "変更の承認にはJira Service ManagementのPremiumまたはEnterpriseが必要です。",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "承認記録にはJira Service Management、変更の承認にはさらにPremiumまたはEnterpriseが必要です。",
       "approvedAndAccessGrantedStatusesOverlap": "承認済みとアクセス付与済みのステータスが重複しています",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "直近の実行で承認済みとアクセス付与済みのステータスが重複していました",
       "approvedAndImplementedStatusesOverlap": "承認済みと実施済みのステータスが重複しています",
@@ -4743,7 +4743,8 @@
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "このAPIキーは複数の組織にアクセスできます。組織IDを入力してください。",
       "undecided2": "未判定",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "英数字、ハイフン、アンダースコアを使用して128文字以内で入力してください。",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "このサーバーのAPIキーファイルを使用します。"
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "このサーバーのAPIキーファイルを使用します。",
+      "managedComputersStayUndecided": "管理対象コンピューターは判定されません。"
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Kandji (Iru)テストのチェックへのリンクとカタログの結果を読み込めませんでした。もう一度お試しください。",
@@ -4914,7 +4915,7 @@
       "askTheServerAdministratorToUpdateTheLinear2": "サーバー管理者にLinearのOAuth認証情報の更新を依頼してから、もう一度実行してください。",
       "changeIssueLabels": "変更に関する課題ラベル",
       "confirmTheLinearOAuthAppHasTheRead": "OAuthアプリには{{v0}}と各非公開チームへのアクセスが必要です。",
-      "confirmTheOAuthTokenHasTheReadScope": "トークンには{{v0}}、ユーザーには各非公開チームへの所属が必要です。",
+      "confirmTheOAuthTokenHasTheReadScope": "トークンの{{v0}}スコープと、そのユーザーが所属する非公開チームを確認してください。",
       "couldNotLoadTheLinearConnection": "Linearの接続を読み込めませんでした",
       "creator": "作成者{{v0}}",
       "creator2": "作成者",

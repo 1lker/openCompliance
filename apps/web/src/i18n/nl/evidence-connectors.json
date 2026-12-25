@@ -4581,7 +4581,7 @@
       "accessGrantedStatuses": "Statussen voor verleende toegang",
       "accessRequestIssueTypes": "Issuetypen voor toegangsverzoeken",
       "allIssueTypes": "Alle issuetypen",
-      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Wijzigingsgoedkeuringen vereisen Jira Service Management Premium of Enterprise.",
+      "approvalRecordsRequireJiraServiceManagementJSMPremium": "Goedkeuringen vereisen Jira Service Management; wijzigingsgoedkeuringen ook Premium of Enterprise.",
       "approvedAndAccessGrantedStatusesOverlap": "Statussen voor goedkeuring en verleende toegang overlappen",
       "approvedAndAccessGrantedStatusesOverlappedInThe": "Statussen voor goedkeuring en verleende toegang overlapten bij de laatste uitvoering",
       "approvedAndImplementedStatusesOverlap": "Statussen voor goedkeuring en implementatie overlappen",
@@ -4743,7 +4743,8 @@
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Deze API-sleutel heeft toegang tot meerdere organisaties. Voer een organisatie-ID in.",
       "undecided2": "Nog niet beslist",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Gebruik maximaal 128 tekens. Alleen letters, cijfers, koppeltekens en liggende streepjes zijn toegestaan.",
-      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Gebruikt het API-sleutelbestand op deze server."
+      "usesTheJumpCloudAPIKeyConfiguredOnThis": "Gebruikt het API-sleutelbestand op deze server.",
+      "managedComputersStayUndecided": "Beheerde computers blijven onbeslist."
     },
     "kandji": {
       "checkLinksAndCatalogResultsForKandjiIru": "Kan controlelinks en catalogusresultaten voor Kandji (Iru)-tests niet laden. Probeer het opnieuw.",
@@ -4914,7 +4915,7 @@
       "askTheServerAdministratorToUpdateTheLinear2": "Vraag de serverbeheerder om de OAuth-toegangsgegevens voor Linear bij te werken en voer de controles opnieuw uit.",
       "changeIssueLabels": "Issuelabels voor wijzigingen",
       "confirmTheLinearOAuthAppHasTheRead": "De OAuth-app heeft {{v0}} en toegang tot elk privéteam nodig.",
-      "confirmTheOAuthTokenHasTheReadScope": "Het token heeft {{v0}} nodig, de gebruiker elk privéteam.",
+      "confirmTheOAuthTokenHasTheReadScope": "Controleer de scope {{v0}} van het token en de privéteams van de gebruiker.",
       "couldNotLoadTheLinearConnection": "Kan de Linear-verbinding niet laden",
       "creator": "Maker {{v0}}",
       "creator2": "Maker",
