@@ -119,7 +119,7 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     if (match) return notice(`headline.${event}`, { title: match[2], date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
   }
   if (event === "backup_overdue") {
-    const match = /^No nightly backup has finished since (\d+ \w+ \d{4})\./.exec(title);
+    const match = /^No nightly backup has finished since (\d+ \w+ \d{4})$/.exec(title);
     if (match) return notice("headline.backup_overdue", { date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
   }
   if (event === "work_digest") {

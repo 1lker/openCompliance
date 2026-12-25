@@ -569,6 +569,18 @@ impl Message {
         }
     }
 
+    /// The title of the message in the inbox. The backup's leaves out the command, which the reading pane shows.
+    pub(crate) fn inbox_title(&self) -> String {
+        match self {
+            Self::Update {
+                kind: NotificationEventKind::BackupOverdue,
+                headline,
+                ..
+            } => headline.clone(),
+            _ => self.digest_line(),
+        }
+    }
+
     /// The record the message is about, for the inbox: its kind and id, or the message's own key
     /// when it is about no one record.
     pub(crate) fn target(&self, key: &str) -> (String, String) {

@@ -812,6 +812,7 @@
     "resizePane": "Redimensionar o painel de notificações",
     "openRecord": "Abrir registro",
     "openBackupGuide": "Abrir o guia de backup",
+    "backupCommand": "Execute no servidor para ver o motivo",
     "viewFailedChecks": "Ver verificações com falha",
     "viewChecks": "Ver verificações",
     "searchLoaded": "Pesquisar notificações carregadas",
