@@ -621,7 +621,7 @@
   "importRequestList": "Importer la liste des demandes",
   "importQuantity": "Importer ({{quantity}})",
   "import": "Importer",
-  "saveTheAuditorSListAsCSVWithA": "En-tête : key, title et, facultatifs, detail, due (YYYY-MM-DD). Les clés existantes sont ignorées.",
+  "saveTheAuditorSListAsCSVWithA": "En-tête : key, title et, facultatifs, detail, due (YYYY-MM-DD). Les clés existantes sont ignorées.",
   "csvFile": "Fichier CSV",
   "problems": "Problèmes",
   "problemsInTheFile": "Problèmes dans le fichier",

@@ -220,7 +220,6 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
               isCompact
               headingLevel={sectionLevel}
               title={t("noActivityRecordedYet")}
-              description={t("changesToThisControlItsEvidenceAndIts")}
             />
           )}
           {(hasPagination || allActivityLink) && (
