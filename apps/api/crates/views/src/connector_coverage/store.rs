@@ -388,7 +388,8 @@ async fn controls(
                 )
             })
             .collect();
-    for (rule, control) in view::intended_controls_of_rules(connection, viewer, rules).await? {
+    let intended = view::intended_controls_of_rules(connection, viewer, rules, library).await?;
+    for (rule, control) in intended {
         by_rule.entry(rule).or_default().intended.push(control);
     }
     Ok(by_rule)

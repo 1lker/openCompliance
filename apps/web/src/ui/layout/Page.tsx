@@ -658,7 +658,9 @@ function WorkspacePage({
     return () => observer.disconnect();
   }, [bodyEl, keepsLeadFacts]);
   const showsLeadFacts = narrow || (keepsLeadFacts && areFactsStacked);
-  const phoneLeadFacts = showsLeadFacts && plainFacts && !isHeaderless && facts ? leadFacts : undefined;
+  // An embedded page has no title to put them under; the facts its work depends on stand above its tabs all the same.
+  const hasLeadPlace = !isHeaderless || (keepsLeadFacts && hasTools);
+  const phoneLeadFacts = showsLeadFacts && plainFacts && hasLeadPlace && facts ? leadFacts : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
   const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);

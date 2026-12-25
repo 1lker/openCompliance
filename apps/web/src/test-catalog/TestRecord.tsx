@@ -72,6 +72,7 @@ import {
   setupActionLabel,
   versionLabel,
   whyItMatters,
+  withoutUncountedResults,
   testEntryNotNeeded,
   testEntryResult,
 } from "./display";
@@ -612,13 +613,7 @@ export default function TestRecord({
 
   const loadedAt = detail.data!.loadedAt;
   const applicability = applicabilityChanged?.loadedAt === loadedAt ? applicabilityChanged.value : loaded.applicability;
-  // Without its source a test counts only a failure or a gap, so any other result it recorded reads as lapsed everywhere.
-  const countsNothing = loaded.entry.state === "disabled" && testEntryResult(loaded.entry) === null;
-  const entry = {
-    ...loaded.entry,
-    scopes: countsNothing ? loaded.entry.scopes.map((scope) => ({ ...scope, lapsed: true })) : loaded.entry.scopes,
-    notApplicable: applicability.notApplicable,
-  };
+  const entry = { ...withoutUncountedResults(loaded.entry), notApplicable: applicability.notApplicable };
   const { current } = entry;
   const why = whyItMatters(current);
   const extraChecks = restOfChecks(current.checks);
@@ -768,6 +763,7 @@ export default function TestRecord({
             access={access}
             ruleId={entry.ruleId}
             owner={owner}
+            hasControls={mergeMappedControls(loaded).length > 0}
             onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
             onReload={() => void detail.load()}
             onAccessChange={onAccessChange}
