@@ -214,6 +214,7 @@ pub(crate) fn map_source_error(error: SourceError) -> AppError {
         SourceError::PlanUnavailable => errors::conflict(ErrorCode::GitlabPlanUnavailable),
         SourceError::RateLimited => AppError::too_many_requests(ErrorCode::GitlabRateLimited),
         SourceError::PaginationGap
+        | SourceError::BranchNotFound
         | SourceError::Unavailable
         | SourceError::InvalidResponse
         | SourceError::ResponseTooLarge => AppError::bad_gateway(ErrorCode::GitlabUnavailable),

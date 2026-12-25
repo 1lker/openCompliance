@@ -34,8 +34,8 @@
     "requests_other": "{{total}} Anfragen",
     "answered_one": "{{total}} beantwortete Rückfrage",
     "answered_other": "{{total}} beantwortete Rückfragen",
-    "waiting_one": "{{total}} Rückfrage wartet auf einen Operator",
-    "waiting_other": "{{total}} Rückfragen warten auf einen Operator",
+    "waiting_one": "{{total}} Rückfrage wartet auf das Unternehmen",
+    "waiting_other": "{{total}} Rückfragen warten auf das Unternehmen",
     "showing_one": "{{total}} Prüfung, je Ergebnis die neueste zuerst",
     "showing_other": "{{total}} Prüfungen, je Ergebnis die neuesten zuerst",
     "unloaded_one": "Ein Auditauftrag konnte nicht geladen werden",
@@ -864,6 +864,7 @@
     "openTailscale": "Tailscale öffnen",
     "openAuth0": "Auth0 öffnen",
     "openPersonio": "Personio öffnen",
+    "openHibob": "HiBob öffnen",
     "openOci": "OCI öffnen",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API-Schlüssel, Speicher, Audit und Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHog öffnen",
     "posthogResources": "Organisations- und Projekteinstellungen",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "Der Server gibt eine dieser Einstellungen vor. Ändern Sie sie dort.",
     "triedAfterSave": "Beim Speichern wird die bestehende Verbindung ersetzt. Der nächste Lauf zeigt, ob die neue funktioniert.",
     "enterTheSecretAgainForTheNewAddress": "Die Adresse hat sich geändert. Geben Sie das Token oder den Schlüssel für die neue Adresse erneut ein.",
+    "hibobNeedsToken": "Jeder Dienstbenutzer hat ein eigenes Token. Geben Sie auch das Token des neuen Dienstbenutzers ein.",
     "enterTheSecretAgainForTheNewCertificate": "Die Zertifizierungsstelle hat sich geändert. Geben Sie das Token oder den Schlüssel erneut ein.",
     "theServerHasNoEncryptionSecretSo": "Der Server kann ohne Verschlüsselungsgeheimnis keine Schlüssel speichern. Legen Sie zuerst eines auf dem Server fest.",
     "thisServerDoesNotConnectRealAccounts": "Dieser Server stellt keine Verbindung zu echten Konten her.",
@@ -1252,7 +1255,7 @@
     "taskClosedByDecision": "Aufgabe per Entscheidung geschlossen",
     "nothingLeftToAssign": "Während Ihrer Auswahl wurde dies behoben oder geschlossen. Schließen Sie dieses Formular, um den aktuellen Stand zu sehen.",
     "takesNoTask": "Hier gibt es nichts mehr zuzuweisen",
-    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, oder die Behebung ist bereits geschlossen.",
+    "takesNoTaskReason": "Möglicherweise hat ein neueres Ergebnis dieses ersetzt, die Behebung ist bereits geschlossen oder die Quelle wird nicht mehr gelesen.",
     "openedMeanwhile": "Während Ihrer Auswahl hat jemand diese Aufgabe eröffnet. Beim Speichern geht sie an die von Ihnen gewählte Person.",
     "openedForSameOwner": "Während Ihrer Auswahl hat jemand diese Aufgabe für dieselbe Person eröffnet. Es gibt nichts mehr zu speichern.",
     "theDueDateWasFixedWhenThe": "Das Fälligkeitsdatum wurde beim Erfassen der Aufgabe festgelegt und kann nicht geändert werden.",
@@ -1932,6 +1935,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
         "hint": "API-Secret der eigenen Integration mit Lesezugriff auf Employees"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "Dienstbenutzer-ID",
+        "hint": "In HiBob unter Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Dienstbenutzer-Token",
+        "hint": "HiBob zeigt es einmal, beim Erstellen des Dienstbenutzers"
       },
       "POSTHOG_URL": {
         "label": "PostHog-Adresse",

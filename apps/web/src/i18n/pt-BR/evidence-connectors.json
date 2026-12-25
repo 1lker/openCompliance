@@ -38,9 +38,9 @@
     "answered_one": "{{total}} acompanhamento respondido",
     "answered_other": "{{total}} acompanhamentos respondidos",
     "answered_many": "{{total}} acompanhamentos respondidos",
-    "waiting_one": "{{total}} acompanhamento aguarda o operador",
-    "waiting_other": "{{total}} acompanhamentos aguardam o operador",
-    "waiting_many": "{{total}} acompanhamentos aguardam o operador",
+    "waiting_one": "{{total}} acompanhamento aguarda a empresa",
+    "waiting_other": "{{total}} acompanhamentos aguardam a empresa",
+    "waiting_many": "{{total}} acompanhamentos aguardam a empresa",
     "showing_one": "Exibindo {{total}} verificação, a mais recente primeiro em cada resultado",
     "showing_other": "Exibindo {{total}} verificações, as mais recentes primeiro em cada resultado",
     "showing_many": "Exibindo {{total}} verificações, as mais recentes primeiro em cada resultado",
@@ -879,6 +879,7 @@
     "openTailscale": "Abrir Tailscale",
     "openAuth0": "Abrir Auth0",
     "openPersonio": "Abrir Personio",
+    "openHibob": "Abrir HiBob",
     "openOci": "Abrir OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, chaves de API, armazenamento, Audit e Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Abrir PostHog",
     "posthogResources": "Configurações da organização e do projeto",
@@ -994,6 +996,7 @@
     "theServerSetsOneOfTheseSettings": "Uma dessas configurações é definida pelo servidor e deve ser alterada nele.",
     "triedAfterSave": "Ao salvar, a conexão em uso é substituída. A próxima execução mostra se a nova funciona.",
     "enterTheSecretAgainForTheNewAddress": "O endereço mudou. Insira novamente o token ou a chave para o novo endereço.",
+    "hibobNeedsToken": "Cada usuário de serviço tem seu próprio token. Informe também o token do novo usuário de serviço.",
     "enterTheSecretAgainForTheNewCertificate": "A autoridade certificadora mudou. Insira novamente o token ou a chave.",
     "theServerHasNoEncryptionSecretSo": "O servidor não tem um segredo de criptografia e não pode armazenar chaves. Primeiro, defina um segredo no servidor.",
     "thisServerDoesNotConnectRealAccounts": "Este servidor não permite conectar contas reais.",
@@ -1267,7 +1270,7 @@
     "taskClosedByDecision": "Tarefa encerrada por decisão",
     "nothingLeftToAssign": "Isto foi corrigido ou encerrado enquanto você escolhia. Feche este formulário para ver a situação atual.",
     "takesNoTask": "Não há mais nada a atribuir aqui",
-    "takesNoTaskReason": "Um resultado mais recente pode ter substituído este, ou a correção pode já estar encerrada.",
+    "takesNoTaskReason": "Um resultado mais recente pode ter substituído este, a correção pode já estar encerrada ou a origem pode não ser mais lida.",
     "openedMeanwhile": "Alguém abriu esta tarefa enquanto você escolhia. Ao salvar, ela passa para a pessoa que você escolheu.",
     "openedForSameOwner": "Alguém abriu esta tarefa para a mesma pessoa enquanto você escolhia. Não há mais nada para salvar.",
     "theDueDateWasFixedWhenThe": "O prazo foi definido no registro da tarefa e não pode ser alterado.",
@@ -1966,6 +1969,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente",
         "hint": "Segredo de API da integração personalizada com acesso de leitura a Employees"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID do usuário de serviço",
+        "hint": "No HiBob, em Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token do usuário de serviço",
+        "hint": "O HiBob mostra o token uma vez, ao criar o usuário de serviço"
       },
       "POSTHOG_URL": {
         "label": "Endereço do PostHog",

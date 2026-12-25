@@ -39,6 +39,7 @@ const probeIds = new Set<string>([
   "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "fleet_connection", "fleet_workspace",
   "personio_connection", "personio_workspace",
+  "hibob_connection", "hibob_workspace",
   "auth0_connection", "auth0_workspace",
   "tailscale_connection", "tailscale_workspace",
   "sentinelone_connection", "sentinelone_workspace",

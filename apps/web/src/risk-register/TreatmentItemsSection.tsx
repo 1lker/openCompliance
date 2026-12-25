@@ -605,9 +605,6 @@ export default function TreatmentItemsSection({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={canManage
-              ? t("risks.addItemHint")
-              : t("risks.noItemsHint")}
           >
             {t("risks.noItems")}
           </EmptyState>
@@ -615,7 +612,6 @@ export default function TreatmentItemsSection({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("risks.findItemsHint")}
           >
             {t("risks.noActiveItems")}
           </EmptyState>

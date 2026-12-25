@@ -34,8 +34,8 @@
     "requests_other": "{{total}} requests",
     "answered_one": "{{total}} answered follow-up",
     "answered_other": "{{total}} answered follow-ups",
-    "waiting_one": "{{total}} follow-up awaiting operator",
-    "waiting_other": "{{total}} follow-ups awaiting operator",
+    "waiting_one": "{{total}} follow-up awaiting the company",
+    "waiting_other": "{{total}} follow-ups awaiting the company",
     "showing_one": "Showing {{total}} check, newest first within each result",
     "showing_other": "Showing {{total}} checks, newest first within each result",
     "unloaded_one": "One audit engagement could not be loaded",
@@ -864,6 +864,7 @@
     "openTailscale": "Open Tailscale",
     "openAuth0": "Open Auth0",
     "openPersonio": "Open Personio",
+    "openHibob": "Open HiBob",
     "openOci": "Open OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API keys, storage, Audit and Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Open PostHog",
     "posthogResources": "Organization and project settings",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "The server sets one of these settings, so it is changed on the server.",
     "triedAfterSave": "Saving replaces the connection in use. The next run shows whether the new one works.",
     "enterTheSecretAgainForTheNewAddress": "The address changed. Enter the token or key for the new address again.",
+    "hibobNeedsToken": "Every service user has its own token. Enter the token of the new service user too.",
     "enterTheSecretAgainForTheNewCertificate": "The certificate authority changed. Enter the token or key again.",
     "theServerHasNoEncryptionSecretSo": "The server has no encryption secret, so it cannot keep keys. Set one on the server first.",
     "thisServerDoesNotConnectRealAccounts": "This server does not connect real accounts.",
@@ -1252,7 +1255,7 @@
     "taskClosedByDecision": "Task closed by decision",
     "nothingLeftToAssign": "This was fixed or closed while you were choosing. Close this form to see where it stands.",
     "takesNoTask": "Nothing is left to assign here",
-    "takesNoTaskReason": "A newer result may have replaced this one, or its fix may already be closed.",
+    "takesNoTaskReason": "A newer result may have replaced this one, its fix may already be closed, or its source may no longer be read.",
     "openedMeanwhile": "Someone opened this task while you were choosing. Saving gives it to the person you chose.",
     "openedForSameOwner": "Someone opened this task for the same person while you were choosing. There is nothing left to save.",
     "theDueDateWasFixedWhenThe": "The due date was fixed when the task was recorded and cannot change.",
@@ -1540,6 +1543,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Client secret",
         "hint": "API secret of the custom integration with Employees read access"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "Service user ID",
+        "hint": "From Settings > Integrations > Service users in HiBob"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Service user token",
+        "hint": "HiBob shows it once, when you create the service user"
       },
       "POSTHOG_URL": {
         "label": "PostHog address",

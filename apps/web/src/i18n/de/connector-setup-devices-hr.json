@@ -18,6 +18,14 @@
     "scope": "Wählen Sie unter Access rights für Employees Read only (personio:persons:read). Wählen Sie unter Readable employee attributes die Felder für Personen-ID, geschäftliche E-Mail-Adresse, Personen- und Beschäftigungsstatus, Beginn und Ende der Beschäftigung, Kündigungsdatum und ID der vorgesetzten Person.",
     "connect": "Kopieren Sie Client ID und API secret. Wählen Sie „Personio verbinden“, fügen Sie die Werte bei „Client-ID“ und „Clientgeheimnis“ ein und wählen Sie „Speichern und verbinden“."
   },
+  "hibob": {
+    "admin": "Sie brauchen ein Administratorkonto in HiBob.",
+    "serviceUser": "Öffnen Sie Settings > Integrations > Service users und erstellen Sie einen Dienstbenutzer. Nennen Sie ihn Open Compliance. Kopieren Sie ID und Token. HiBob zeigt das Token nur einmal.",
+    "group": "Öffnen Sie Settings > Account > Permission groups und erstellen Sie eine Gruppe für Dienstbenutzer. Fügen Sie den neuen Dienstbenutzer hinzu.",
+    "leavers": "Wählen Sie unter Access data for Personen nach Bedingung aus und entfernen Sie die Bedingung Lifecycle status equals Employed. Sonst blendet HiBob ausgeschiedene Personen aus.",
+    "fields": "Erlauben Sie unter People’s data nur View, und nur für Email, Start date, Lifecycle status und Termination date. Erlauben Sie keine Gehalts-, Gesundheits- oder anderen Felder.",
+    "connect": "Wählen Sie „HiBob verbinden“, geben Sie die Werte bei „Dienstbenutzer-ID“ und „Dienstbenutzer-Token“ ein und wählen Sie „Speichern und verbinden“."
+  },
   "rippling": {
     "owner": "Ihr Unternehmen braucht die Rippling-API-SKU und für die Geräteprüfung Rippling IT. Melden Sie sich mit einem Konto an, das die Berechtigung Create and manage API Tokens hat und alle Mitarbeitenden, Abteilungen und Geräte sehen kann, am besten mit einem eigenen Service-Admin-Konto. Rippling widerruft das Token, wenn sein Inhaber das Unternehmen verlässt.",
     "token": "Öffnen Sie Developer > API credentials > New API token. Füllen Sie Name, Unique identifier und API version aus. Wählen Sie nur diese Lese-Scopes:",

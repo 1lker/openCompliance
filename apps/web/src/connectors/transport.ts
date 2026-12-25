@@ -30,6 +30,7 @@ export const INVENTORY_PROVIDERS = [
   "bamboohr", "deel", "jira", "linear", "snyk", "sophos_central", "snowflake", "tenable_vm", "qualys_vmdr",
   "fleet",
   "personio",
+  "hibob",
   "auth0",
   "tailscale",
   "sentinelone",

@@ -98,8 +98,13 @@ function refusedReason(failure: unknown): string | undefined {
   return isRecord(payload) && typeof payload.reason === "string" ? payload.reason : undefined;
 }
 
+/** The text that asks for a saved secret again. HiBob has no address: its token belongs to the service user. */
+function secretAgainKey(provider: ConnectorProvider) {
+  return provider === "hibob" ? "connectors.hibobNeedsToken" : "connectors.enterTheSecretAgainForTheNewAddress";
+}
+
 /** What a refused save or switch says, by the server's error code. */
-function failureMessage(failure: unknown, fallback: string, fields: readonly ConnectorSettingField[] = []): string {
+function failureMessage(failure: unknown, fallback: string, provider: ConnectorProvider, fields: readonly ConnectorSettingField[] = []): string {
   switch (apiErrorCode(failure)) {
     case "connector_settings_refused": {
       const reason = refusedReason(failure);
@@ -114,7 +119,7 @@ function failureMessage(failure: unknown, fallback: string, fields: readonly Con
     case "connector_setting_set_by_environment":
       return connectorText("connectors.theServerSetsOneOfTheseSettings");
     case "connector_secret_required":
-      return connectorText("connectors.enterTheSecretAgainForTheNewAddress");
+      return connectorText(secretAgainKey(provider));
     case "encryption_not_configured":
       return connectorText("connectors.theServerHasNoEncryptionSecretSo");
     case "connector_unavailable":
@@ -348,7 +353,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
         : editing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
       onEditSaved?.(changes.map((change) => change.key));
     },
-    onError: (failure, changes) => refuse(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), settings.data?.fields), changes),
+    onError: (failure, changes) => refuse(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), provider, settings.data?.fields), changes),
   });
 
   const turn = useMutation({
@@ -372,7 +377,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
       readAgainAfterReload(next);
       toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     },
-    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
+    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }), provider)),
   });
 
   const setActions = useContext(SetupActionsContext);
@@ -445,7 +450,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
   // A certificate authority alone moves them too, at the same address.
   const movedText = movingFieldsOf(current.fields, draft).every((field) => certificateSettings.has(field.key))
     ? "connectors.enterTheSecretAgainForTheNewCertificate" as const
-    : "connectors.enterTheSecretAgainForTheNewAddress" as const;
+    : secretAgainKey(provider);
   const unentered = () => [
     ...missingOf(current.fields, draft, removed),
     ...moved.filter((field) => (draft[field.key] ?? "").trim() === ""),

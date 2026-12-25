@@ -840,6 +840,40 @@
     "personioDeniedHint": "読み取れませんでした。認証情報が削除されたか、シークレットが再生成された可能性があります。クライアントIDを確認し、クライアントシークレットを更新して再実行してください。",
     "personioOffline": "Personioに接続できませんでした",
     "personioOfflineHint": "読み取れませんでした。このサーバーからapi.personio.deに接続できることを確認して再実行してください。",
+    "hibobPeople": "HiBobの人員",
+    "hibobTitle": "従業員名簿",
+    "hibobPerson": "氏名",
+    "hibobStatus": "HiBobでのステータス",
+    "hibobFailed": "直近の実行で人員を読み取れませんでした。",
+    "hibobLatest": "直近の実行での人員",
+    "hibobComplete": "仕事用メール登録済み",
+    "hibobMissingEmail": "仕事用メールなし",
+    "hibobWithoutEmail_one": "{{count}}人に仕事用メールアドレスがありません",
+    "hibobWithoutEmail_other": "{{count}}人に仕事用メールアドレスがありません",
+    "hibobPersonId": "HiBobの人物ID",
+    "hibobHowToFix": "対処方法",
+    "hibobUndecided": "未判定",
+    "hibobNotStarted": "入社前",
+    "hibobLeft": "退職済み",
+    "hibobNoPeople": "直近の実行でHiBobから人員は報告されませんでした。",
+    "hibobNoEmail": "仕事用メールなし",
+    "hibobRule": "HiBobの人員名簿がそろっている",
+    "hibobServiceUser": "サービスユーザーID",
+    "hibobNoOneLeft": "退職者はまだいない",
+    "hibobSetup": "HiBobでサービスユーザー（service user）を作成し、権限グループには退職者を含めて Email、Lifecycle status、Start date、Termination date の表示のみを許可してください。そのIDとトークンをここに入力します。編集や、給与・健康に関するデータへのアクセスは許可しないでください。",
+    "hibobAccess": "サービスユーザーが表示できる必要がある項目と、直近の実行で表示できたかを示します。",
+    "hibobRefused": "サービスユーザーがこれらの項目を表示できるようになるまで、名簿テストで証拠不足と記録されます。",
+    "hibobRequired": "管理者がサービスユーザーでHiBobを接続するまで、名簿チェックは実行できません。",
+    "hibobSecretHint": "読み取れませんでした。サーバー上のトークンファイルが、サービスユーザーのトークンを含む読み取り可能な通常ファイルであることを確認して再実行してください。",
+    "hibobDenied": "HiBobがサービスユーザーを拒否しました",
+    "hibobDeniedHint": "読み取れませんでした。サービスユーザーが削除されたか、トークンが置き換えられた可能性があります。サービスユーザーIDを確認し、トークンを更新して再実行してください。",
+    "hibobOffline": "HiBobに接続できませんでした",
+    "hibobOfflineHint": "読み取れませんでした。このサーバーからapi.hibob.comに接続できることを確認して再実行してください。",
+    "hibobNoLeavers": "HiBobに退職者が表示されませんでした",
+    "hibobNoLeaversHint": "人員名簿は公開されていません。そのため、退職者のアカウントを探すテストと、審査や研修のテストは判定できません。",
+    "hibobNoLongerShown": "以前の実行で読み取った人がHiBobに表示されなくなりました",
+    "hibobNoLongerShownHint": "退職した可能性があります。人員名簿は公開されていません。",
+    "hibobStatusOpenHint": "退職した可能性があります。人員名簿では状態不明として扱われます。仕事用メールアドレスを現在別の人が使っている場合は、名簿に含まれません。",
     "members": "メンバー",
     "spaces": "スペース",
     "space": "スペース",
@@ -1358,6 +1392,14 @@
       "status_unknown": "ステータス不明",
       "out_of_scope": "非アクティブ（対象外）"
     },
+    "hibob_roster": {
+      "complete": "仕事用メール登録済み",
+      "missing_email": "仕事用メール未登録",
+      "email_hidden": "仕事用メールを表示できません",
+      "status_unknown": "ステータス不明",
+      "not_started": "入社前（対象外）",
+      "left": "退職済み（対象外）"
+    },
     "connector_account": {
       "two_factor": "2要素認証オン",
       "sso": "MFA 付き SSO",
@@ -1524,6 +1566,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "GET /v2/persons で人員を一覧して各人のID、メールアドレス、ステータスを保持し、GET /v2/persons/{id}/employments で各人の最新の雇用情報（ステータス、開始日、終了日、上長）を読み取ります。"
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "在籍者全員に仕事用メールがあることを確認し、人員をアカウントと照合します。"
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "在籍中、休職中、入社前、退職済みを判別します。"
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "各人の入社日を確認します。"
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "各人の退職日を確認し、残っているアカウントを見つけます。"
     },
     "sophos": {
       "label": "Service Principal Read-Only",
@@ -2732,7 +2790,7 @@
       "applicability": "適用可否",
       "review": "次回レビュー",
       "search": "管理策を検索",
-      "searchHint": "管理策のタイトル、目的、適用範囲を対象にEnterキーで検索します。",
+      "searchHint": "管理策のタイトル、目的、適用範囲で検索します。",
       "noMatch": "検索条件に一致する管理策はありません。"
     },
     "form": {

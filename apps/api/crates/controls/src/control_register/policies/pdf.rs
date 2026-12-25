@@ -220,21 +220,21 @@ pub(super) async fn respond(
     logo: Option<StoredLogo>,
     query: &PdfQuery,
 ) -> Result<Response, AppError> {
-    respond_in_turn(title, documents, file_name, logo, query, ()).await
+    let bytes = written_in_turn(title, documents, logo, query, ()).await?;
+    Ok(attachment(file_name, bytes))
 }
 
-/// As [`respond`], with a `turn` that the writing itself holds until it ends, also when the reader
-/// has left by then.
-async fn respond_in_turn(
+/// The PDF's bytes. The writing itself holds `turn` until it ends, also when the reader has left by
+/// then.
+async fn written_in_turn(
     title: String,
     documents: Vec<Document>,
-    file_name: &str,
     logo: Option<StoredLogo>,
     query: &PdfQuery,
     turn: impl Send + 'static,
-) -> Result<Response, AppError> {
+) -> Result<Vec<u8>, AppError> {
     // The logo is decoded here too: the caller's transaction has ended.
-    let bytes = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let _turn = turn;
         let logo = logo.and_then(StoredLogo::decode);
         render::render(&title, &documents, logo.as_ref())
@@ -242,10 +242,12 @@ async fn respond_in_turn(
     .await
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
-    .accepted(query.allow_missing_characters)?;
-    Ok(open_compliance_core::attachment::response(
-        PDF, file_name, bytes,
-    ))
+    .accepted(query.allow_missing_characters)
+}
+
+/// `bytes` as a PDF attachment.
+pub fn attachment(file_name: &str, bytes: impl Into<axum::body::Body>) -> Response {
+    open_compliance_core::attachment::response(PDF, file_name, bytes)
 }
 
 /// A report of another feature, laid out as a policy is: its title, facts and Markdown text.
@@ -311,16 +313,15 @@ pub async fn report_response(
     respond(title, vec![document], file_name, logo, &query).await
 }
 
-/// Sends `report` as a PDF attachment to a reader outside the workspace: the `pictures` its text
-/// names are in it, links print their text only, and a character the PDF cannot show prints as a
+/// The bytes of `report` as a PDF for a reader outside the workspace: the `pictures` its text names
+/// are in it, links print their text only, and a character the PDF cannot show prints as a
 /// mark. The writing holds `turn` until it ends.
-pub async fn public_report_response(
+pub async fn public_report_bytes(
     report: Report,
     pictures: Pictures,
-    file_name: &str,
     logo: Option<StoredLogo>,
     turn: impl Send + 'static,
-) -> Result<Response, AppError> {
+) -> Result<Vec<u8>, AppError> {
     let Report {
         title,
         facts,
@@ -338,7 +339,7 @@ pub async fn public_report_response(
     let query = PdfQuery {
         allow_missing_characters: true,
     };
-    respond_in_turn(title, vec![document], file_name, logo, &query, turn).await
+    written_in_turn(title, vec![document], logo, &query, turn).await
 }
 
 #[utoipa::path(

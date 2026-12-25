@@ -365,6 +365,7 @@
   "kandji-filevault-enabled": "Yönetilen Mac cihazlarında FileVault disk şifrelemesi etkin",
   "fleet-disk-encryption-enabled": "Fleet’teki bilgisayarlarda disk şifreleme etkin",
   "personio-roster-complete": "Personio kişi listesi eksiksiz",
+  "hibob-roster-complete": "HiBob kişi listesi eksiksiz",
   "auth0-mfa-required": "Auth0 kiracısı her zaman çok faktörlü kimlik doğrulama istiyor",
   "tailscale-device-key-expiry-enabled": "Tailscale kullanıcı cihazlarında anahtar süresi açık",
   "sentinelone-agent-protection-enabled": "SentinelOne ajanları koruma modunda ve devre dışı değil",

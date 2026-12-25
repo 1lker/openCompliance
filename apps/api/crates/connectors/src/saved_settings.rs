@@ -911,6 +911,11 @@ const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
     ),
     (Provider::Entra, "OPEN_COMPLIANCE_ENTRA_TENANT_ID", None),
     (Provider::Fleet, "OPEN_COMPLIANCE_FLEET_URL", Some("")),
+    (
+        Provider::Hibob,
+        "OPEN_COMPLIANCE_HIBOB_SERVICE_USER_ID",
+        None,
+    ),
     (Provider::Intune, "OPEN_COMPLIANCE_INTUNE_TENANT_ID", None),
     (Provider::JamfPro, "OPEN_COMPLIANCE_JAMF_PRO_URL", Some("")),
     (Provider::Jira, "OPEN_COMPLIANCE_JIRA_CLOUD_ID", None),
@@ -1424,7 +1429,8 @@ pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) ->
 
 /// The settings that decide which server receives the connector's secret: a whole address, or a
 /// site, account or region under its provider's own domain. An identifier the provider reads on
-/// one fixed address, such as a tenant or an organization, is not one.
+/// one fixed address, such as a tenant or an organization, is not one. HiBob's service user is one
+/// all the same: its token opens nothing for another service user, so the two change together.
 const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_AUTH0_DOMAIN",
     "OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN",
@@ -1433,6 +1439,7 @@ const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_DATADOG_SITE",
     "OPEN_COMPLIANCE_FLEET_URL",
     "OPEN_COMPLIANCE_GITHUB_URL",
+    "OPEN_COMPLIANCE_HIBOB_SERVICE_USER_ID",
     "OPEN_COMPLIANCE_JAMF_PRO_URL",
     "OPEN_COMPLIANCE_KANDJI_URL",
     "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",

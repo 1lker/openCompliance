@@ -34,8 +34,8 @@
     "requests_other": "{{total}} verzoeken",
     "answered_one": "{{total}} beantwoorde vervolgvraag",
     "answered_other": "{{total}} beantwoorde vervolgvragen",
-    "waiting_one": "{{total}} vervolgvraag wacht op een operator",
-    "waiting_other": "{{total}} vervolgvragen wachten op een operator",
+    "waiting_one": "{{total}} vervolgvraag wacht op het bedrijf",
+    "waiting_other": "{{total}} vervolgvragen wachten op het bedrijf",
     "showing_one": "{{total}} controle, per resultaat de nieuwste eerst",
     "showing_other": "{{total}} controles, per resultaat de nieuwste eerst",
     "unloaded_one": "Kan één auditopdracht niet laden",
@@ -864,6 +864,7 @@
     "openTailscale": "Tailscale openen",
     "openAuth0": "Auth0 openen",
     "openPersonio": "Personio openen",
+    "openHibob": "HiBob openen",
     "openOci": "OCI openen",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, API-sleutels, opslag, Audit en Cloud Guard",
@@ -901,6 +902,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "PostHog openen",
     "posthogResources": "Organisatie- en projectinstellingen",
@@ -979,6 +981,7 @@
     "theServerSetsOneOfTheseSettings": "Een van deze instellingen beheer je op de server. Wijzig die instelling daar.",
     "triedAfterSave": "Opslaan vervangt de verbinding die nu in gebruik is. De volgende run laat zien of de nieuwe werkt.",
     "enterTheSecretAgainForTheNewAddress": "Het adres is gewijzigd. Voer het token of de sleutel voor het nieuwe adres opnieuw in.",
+    "hibobNeedsToken": "Elke servicegebruiker heeft een eigen token. Voer ook het token van de nieuwe servicegebruiker in.",
     "enterTheSecretAgainForTheNewCertificate": "De certificeringsinstantie is gewijzigd. Voer het token of de sleutel opnieuw in.",
     "theServerHasNoEncryptionSecretSo": "De server heeft geen versleutelingsgeheim en kan daardoor geen sleutels bewaren. Stel eerst een geheim in op de server.",
     "thisServerDoesNotConnectRealAccounts": "Deze server maakt geen verbinding met echte accounts.",
@@ -1252,7 +1255,7 @@
     "taskClosedByDecision": "Taak bij besluit gesloten",
     "nothingLeftToAssign": "Dit is opgelost of gesloten terwijl je aan het kiezen was. Sluit dit formulier om de huidige stand te zien.",
     "takesNoTask": "Hier valt niets meer toe te wijzen",
-    "takesNoTaskReason": "Mogelijk heeft een nieuwer resultaat dit vervangen of is de oplossing al gesloten.",
+    "takesNoTaskReason": "Mogelijk heeft een nieuwer resultaat dit vervangen, is de oplossing al gesloten of wordt de bron niet meer gelezen.",
     "openedMeanwhile": "Iemand heeft deze taak geopend terwijl je aan het kiezen was. Als je opslaat, gaat de taak naar de persoon die je hebt gekozen.",
     "openedForSameOwner": "Iemand heeft deze taak voor dezelfde persoon geopend terwijl je aan het kiezen was. Er valt niets meer op te slaan.",
     "theDueDateWasFixedWhenThe": "De uiterste datum is bij het vastleggen van de taak bepaald en kan niet worden gewijzigd.",
@@ -1932,6 +1935,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
         "hint": "API-geheim van de eigen integratie met leestoegang tot Employees"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID van servicegebruiker",
+        "hint": "In HiBob onder Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token van servicegebruiker",
+        "hint": "HiBob toont het één keer, bij het maken van de servicegebruiker"
       },
       "POSTHOG_URL": {
         "label": "PostHog-adres",
