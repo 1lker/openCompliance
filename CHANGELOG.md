@@ -67,8 +67,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
   ([People](docs/people.md#see-every-account-in-one-list)).
 - A workspace that works with SOC 2 alone is no longer asked for an ISO 27001 Statement of Applicability. The evidence item
-  comes back as soon as a framework that may need one is active; an item that was changed or has evidence stays
-  ([Evidence documents](docs/evidence-documents.md)).
+  comes back as soon as a framework that may need one is active; an item that was changed, has evidence or
+  has a statement started stays ([Evidence documents](docs/evidence-documents.md)).
 - **Mark left** is also in the menu of a person's panel under **People**. The member list says who can sign in with a
   password or a passkey, the setup checklist on Home counts the same steps in both of its views, and **Start review**
   stays the main button of an access review when no system is connected.

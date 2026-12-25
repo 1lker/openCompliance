@@ -57,7 +57,12 @@ const TURN_WAIT: Duration = Duration::from_secs(10);
 /// never on the example or demo servers, whose members are not real, and not on a server that
 /// hosts several companies, where an email alone does not say which company's member signs in.
 fn offered(state: &AppState) -> bool {
-    state.access.oidc.is_none() && !state.access.approval_example && !state.access.multi_workspace
+    offered_under(&state.access)
+}
+
+/// Whether a server with this policy lets members sign in with a password or a passkey.
+pub(crate) fn offered_under(policy: &access::AccessPolicy) -> bool {
+    policy.oidc.is_none() && !policy.approval_example && !policy.multi_workspace
 }
 
 fn refused() -> AppError {
@@ -510,6 +515,8 @@ macro_rules! saml_only {
               AND s.recovery_member <> p.member_id)"
     };
 }
+
+pub(crate) use saml_only;
 
 // After `saml_only!`, which the passkey and reset queries use too.
 pub mod passkeys;

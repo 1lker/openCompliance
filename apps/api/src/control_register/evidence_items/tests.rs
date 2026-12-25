@@ -405,15 +405,33 @@ async fn a_replayed_revision_with_the_largest_expected_revision_is_refused() {
             .any(|item| item["libraryItemId"] == "risk-assessment/statement-of-applicability")
     };
     assert!(!asks_for_statement().await);
-    let (status, activated) = call(
-        &f.app,
-        "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
-        Some(&f.operator),
-        Some(json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": "activate-iso", "active": true})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{activated}");
+    let activate_iso = async |request: &str, active: bool| {
+        let (status, body) = call(
+            &f.app,
+            "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+            Some(&f.operator),
+            Some(json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request, "active": active})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    };
+    activate_iso("activate-iso", true).await;
     assert!(asks_for_statement().await);
+    // A control without its items is offered the statement only while the program asks for one.
+    f.forget_items(&control).await;
+    let offers_statement = async || {
+        let path = format!("/api/controls/{control}/evidence-items/library-changes");
+        let (status, offered) = call(&f.app, &path, Some(&f.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{offered}");
+        let changes = offered["changes"].as_array().unwrap();
+        assert!(!changes.is_empty());
+        changes
+            .iter()
+            .any(|change| change["libraryItemId"] == "risk-assessment/statement-of-applicability")
+    };
+    assert!(offers_statement().await);
+    activate_iso("deactivate-iso", false).await;
+    assert!(!offers_statement().await);
 }
 
 #[tokio::test]

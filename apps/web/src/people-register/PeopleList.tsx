@@ -3,7 +3,7 @@ import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Person } from "../ui/Person";
 import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
 import { roleLabels, sourceLabels } from "./personLabels";
@@ -380,23 +380,41 @@ function PersonPeek({
   const toast = useActionToast();
   const [editing, setEditing] = useState<PersonAction | null>(null);
   const [leaver, setLeaver] = useState<PolicyDirectoryPerson | null>(null);
+  const [isReading, setIsReading] = useState(false);
+  /** The read whose form may still open: none once the panel closed or another form opened. */
+  const reading = useRef<symbol | null>(null);
+  useEffect(() => () => { reading.current = null; }, []);
+
+  function edit(action: PersonAction) {
+    reading.current = null;
+    setIsReading(false);
+    setEditing(action);
+  }
 
   /** The form needs the person's app membership, which only their full record holds. */
   async function markLeft(id: string) {
+    const read = Symbol(id);
+    reading.current = read;
+    setIsReading(true);
     toast.clearFailures();
     try {
       const record = await client.fetchQuery({ ...personRecordQuery(access, id), staleTime: 0 });
+      if (reading.current !== read) return;
+      setIsReading(false);
       setLeaver(record.directoryPerson);
     } catch (failure) {
+      if (reading.current !== read) return;
+      setIsReading(false);
       if (isScopeFailure(failure)) onScopeError(failure);
       else toast.failed(t("personRecord.couldNotLoad"), { retry: () => void markLeft(id) });
     }
   }
 
   const actions = person ? [
-    ...personActionItems(person, setEditing),
+    ...personActionItems(person, edit),
     ...(person.active
-      ? [{ label: policyText("ack.markLeft"), variant: "destructive" as const, onClick: () => void markLeft(person.id) }]
+      ? [{ label: policyText("ack.markLeft"), variant: "destructive" as const, isDisabled: isReading,
+        onClick: () => void markLeft(person.id) }]
       : []),
   ] : [];
   return (

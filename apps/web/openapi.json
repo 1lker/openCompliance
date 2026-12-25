@@ -179163,11 +179163,11 @@
           },
           "hasPasskey": {
             "type": "boolean",
-            "description": "The member has added a passkey to sign in with, next to their sign-in links."
+            "description": "The member can sign in with a passkey they added, next to their sign-in links."
           },
           "hasPassword": {
             "type": "boolean",
-            "description": "The member has set a password to sign in with, next to their sign-in links."
+            "description": "The member can sign in with a password they set, next to their sign-in links."
           },
           "identityLinked": {
             "type": "boolean"

@@ -123,6 +123,7 @@ export default function StartAccessReviewDrawer({
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
 
+  const importItem = useRef<HTMLButtonElement>(null);
   useEffect(() => () => mutation.current?.abort(), []);
 
   function refuse(failure?: ApiError) {
@@ -304,7 +305,7 @@ export default function StartAccessReviewDrawer({
       >
         <SegmentedControlItem value="connected" label={t("systems")} />
         <SegmentedControlItem value="workspace_members" label={t("members")} />
-        <SegmentedControlItem value="csv" label={t("import")} />
+        <SegmentedControlItem ref={importItem} value="csv" label={t("import")} />
       </SegmentedControl>
       {source === "connected" && searchable && !retryInventory && (
         <FilterBar label={t("searchSystems")} count={providers.length ? t("selectedSystems", {
@@ -331,7 +332,11 @@ export default function StartAccessReviewDrawer({
             {empty && (
               <Actions align="start">
                 <Button type="button" variant="secondary" label={t("importAccounts")} isDisabled={busy}
-                  onClick={() => selectSource("csv")} />
+                  onClick={() => {
+                    // The button leaves with the box it stands in, so the choice it made takes the focus.
+                    importItem.current?.focus();
+                    selectSource("csv");
+                  }} />
                 {!isRoleRestricted(access, "connectors") && (
                   <ActionLink href={workspaceHref("connectors")} label={t("setup")} />
                 )}

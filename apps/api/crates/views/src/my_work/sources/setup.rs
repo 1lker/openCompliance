@@ -182,7 +182,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                )
            )",
         controls = current_control_definitions(),
-        asked = item_asked_sql("i"),
+        asked = item_asked_sql("i", None),
         latest_on = latest_covering_evidence_on_sql("i", "latest.definition", "c.revision", None),
     )
 }

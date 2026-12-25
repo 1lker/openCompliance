@@ -147,11 +147,11 @@ pub struct MemberRow {
     /// Whether an invitation or sign-in link was ever issued since the membership began. False for
     /// a member a directory or an identity subject provisioned, whom nobody invited.
     pub(crate) invitation_issued: bool,
-    /// The member has set a password to sign in with, next to their sign-in links.
+    /// The member can sign in with a password they set, next to their sign-in links.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub(crate) has_password: bool,
-    /// The member has added a passkey to sign in with, next to their sign-in links.
+    /// The member can sign in with a passkey they added, next to their sign-in links.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub(crate) has_passkey: bool,

@@ -195,7 +195,7 @@ pub(crate) fn health_join(
         "statement_timestamp()",
         None,
     );
-    let item_asked = item_asked_sql("i");
+    let item_asked = item_asked_sql("i", None);
     let latest_item_on =
         latest_covering_evidence_on_sql("i", "latest_item.definition", revision, None);
     let provider_sql = rule_provider_sql(&format!("{definition}->>'automatedRule'"));

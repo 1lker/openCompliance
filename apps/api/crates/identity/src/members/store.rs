@@ -15,6 +15,7 @@ use crate::{
     my_name::managed_by_directory,
     oidc_store,
     password_sign_in::is_sign_in_email_shared,
+    password_sign_in::saml_only,
     people::profile_display_name_sql,
     roles,
 };
@@ -1335,11 +1336,15 @@ pub(crate) async fn page(
                         SELECT 1 FROM member_passwords w
                         WHERE w.workspace_id = $1 AND w.member_id = m.member_id
                           AND w.confirmed_at IS NOT NULL
-                    ) AS has_password,
+                    ) AND NOT ",
+        saml_only!(),
+        " AS has_password,
                     EXISTS (
                         SELECT 1 FROM member_passkeys k
                         WHERE k.workspace_id = $1 AND k.member_id = m.member_id
-                    ) AS has_passkey,
+                    ) AND NOT ",
+        saml_only!(),
+        " AS has_passkey,
                     GREATEST(
                         (SELECT e.occurred_at FROM access_events e
                          WHERE e.workspace_id = $1 AND e.kind = 'signed_in'

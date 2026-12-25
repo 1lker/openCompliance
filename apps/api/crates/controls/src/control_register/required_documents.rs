@@ -140,7 +140,7 @@ pub async fn list(
                       ORDER BY a.id DESC LIMIT 1)
            )",
         controls = current_control_definitions(),
-        asked = item_asked_sql("i"),
+        asked = item_asked_sql("i", None),
     )))
     .bind(&member.workspace_id)
     .bind(member.contribution_scope())

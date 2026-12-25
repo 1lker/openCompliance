@@ -59,7 +59,7 @@
   "ticket": "Ticket o modifica",
   "nameRequired": "Inserire il nome del riesame su una riga.",
   "systemRequired": "Scegliere almeno un sistema.",
-  "systemsOrImport": "Collega un sistema o importa gli account.",
+  "systemsOrImport": "Connettere un sistema o importare gli account.",
   "connectionChanged": "Una connessione è cambiata. Confermare i sistemi da includere.",
   "csvRequired": "Scegliere un CSV con almeno un account.",
   "csvLimit": "Scegliere un CSV inferiore a 240 KB.",

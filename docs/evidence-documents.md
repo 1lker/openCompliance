@@ -27,7 +27,7 @@ Downloads are always served as attachments with `X-Content-Type-Options: nosniff
 
 Each document has a page of its own (`/evidence?section=document&document=<id>`), opened with "Open full record" in the side panel. It lists every control and evidence item the document is evidence for, with the state of each today, judged as the control itself judges it. A document accepted through an evidence request counts; one that waits for review does not yet. The list comes from `GET /api/documents/{id}/uses`, which passes the same access check as the document.
 
-The starter control for risk assessment asks for a Statement of Applicability only while the workspace works with a framework that may need one: ISO/IEC 27001, 27701, 42001, HDS or a framework you added. An item you changed, or linked evidence to, always stays.
+The starter control for risk assessment asks for a Statement of Applicability, unless every active framework is one that needs none, such as SOC 2. ISO/IEC 27001, 27701, 42001, HDS and a framework you added may need one. An item you changed or linked evidence to stays, and so does one in a workspace that has started a statement.
 
 An evidence item that asks for a policy, or for the Statement of Applicability, needs no upload. It can rest on the approved policy or statement itself: published policies made from the template the item asks for are linked on their own, and **Use policy** or **Link approved policy** on the control links any other. The item always counts the version in force and is missing again once the policy is retired. A policy never covers a period of a control with recurring evidence: that still needs its own record, such as the scan or the backup log.
 

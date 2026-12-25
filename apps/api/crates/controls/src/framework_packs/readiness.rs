@@ -1123,7 +1123,7 @@ async fn finish_batch(
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
                AND {asked}
              ORDER BY i.control_id, i.id",
-            asked = item_asked_sql("i"),
+            asked = item_asked_sql("i", Some("$3::timestamptz")),
             tests = recorded_tests_cte("$4"),
         )))
         .bind(workspace)
