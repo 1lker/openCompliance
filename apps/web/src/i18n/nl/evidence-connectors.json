@@ -1369,19 +1369,19 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Open onder Integrations Directory als dat wordt getoond, en daarna OAuth Application > Client credentials"
+        "hint": "OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Getoond bij het maken van de app; geef alleen users.view en audit-events.view"
+        "hint": "Alleen users.view, audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "12 cijfers, uit het accountmenu rechtsboven in de AWS-console"
+        "hint": "12 cijfers, uit het accountmenu"
       },
       "AWS_ACCESS_KEY_ID": {
         "label": "ID van toegangssleutel",
-        "hint": "Sleutel van een IAM-gebruiker, bijvoorbeeld AKIA... Laat leeg om de eigen AWS-identiteit van de server te gebruiken"
+        "hint": "Leeg gebruikt de AWS-identiteit van de server"
       },
       "AWS_SECRET_ACCESS_KEY_FILE": {
         "label": "Geheime toegangssleutel",
@@ -1389,7 +1389,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN van rol met alleen leesrechten",
-        "hint": "Een aan te nemen rol met SecurityAudit. Laat leeg om met de sleutel zelf te lezen"
+        "hint": "Met SecurityAudit; leeg leest met de sleutel zelf"
       },
       "AWS_EXTERNAL_ID": {
         "label": "Externe ID",
@@ -1397,27 +1397,27 @@
       },
       "AWS_REGIONS": {
         "label": "Regio’s",
-        "hint": "Gescheiden door komma’s, bijvoorbeeld eu-west-1,us-east-1. De server logt in bij de eerste regio"
+        "hint": "Aanmeldregio eerst: eu-west-1,us-east-1"
       },
       "AZURE_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "Directory (tenant) ID, op de pagina Overview van de app-registratie"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnementen",
-        "hint": "Abonnements-ID’s met komma’s, uit az account list -o table"
+        "hint": "Abonnements-ID's, gescheiden door komma's"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Application (client) ID, op de pagina Overview van de app-registratie"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "AZURE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van een clientgeheim, uit Certificates & secrets. Of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "AZURE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
-        "hint": "PEM met de privésleutel in plaats van een geheim"
+        "hint": "PEM met de sleutel, in plaats van een geheim"
       },
       "AZURE_DEVOPS_CLIENT_ID": {
         "label": "Client-ID",
@@ -1425,7 +1425,7 @@
       },
       "AZURE_DEVOPS_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Van de pagina Certificaten en geheimen van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Certificates & secrets"
       },
       "AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1433,7 +1433,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Persoonlijk toegangstoken",
-        "hint": "Uit User settings > Personal access tokens; alleen-lezen, één organisatie; in plaats van een app"
+        "hint": "Alleen-lezen, in plaats van een app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Subdomein van bedrijf",
@@ -1441,23 +1441,23 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "API-sleutel",
-        "hint": "Uit accountmenu > API Keys van een gebruiker met alleen leesrechten; of hieronder een toegangstoken"
+        "hint": "Van een alleen-lezengebruiker, of hieronder een token"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "OAuth-toegangstoken",
-        "hint": "Een Bearer-token van je BambooHR-OAuth-app, in plaats van een API-sleutel"
+        "hint": "In plaats van een API-sleutel"
       },
       "BITBUCKET_TOKEN_FILE": {
         "label": "API-token met beperkt bereik",
-        "hint": "Een Bitbucket-token met scopes uit id.atlassian.com > Security > API tokens, alleen lees-scopes"
+        "hint": "Alleen-lezen, uit Security > API tokens"
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "Account-ID",
-        "hint": "32 tekens: druk in het Cloudflare-dashboard op Ctrl+K en kies Copy account ID"
+        "hint": "Ctrl+K > Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-token voor account",
-        "hint": "Alleen-lezen, uit Manage account > Settings > Account settings > Access management > Account API tokens"
+        "hint": "Alleen-lezen, uit Manage account > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-adres",
@@ -1465,11 +1465,11 @@
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Via Support and resources > API clients and keys in de Falcon-console"
+        "hint": "Support and resources > API clients and keys"
       },
       "CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "Eenmaal getoond bij het maken van die API-client, met alleen-lezen-scopes"
+        "hint": "Met alleen leestoegang"
       },
       "DATADOG_SITE": {
         "label": "Site",
@@ -1481,15 +1481,15 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Toepassingssleutel",
-        "hint": "Application Key van het serviceaccount met de vier leesmachtigingen. Dit veld accepteert geen service access tokens"
+        "hint": "Geen service access token"
       },
       "DEEL_TOKEN_FILE": {
         "label": "API-token voor organisatie",
-        "hint": "Een Organization-token met de voorinstelling Read-only, uit het Developer Center van Deel"
+        "hint": "Met de voorinstelling Read-only"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
         "label": "Token met alleen leesrechten",
-        "hint": "Begint met dop_v1_, uit API > Tokens met eigen leesscopes"
+        "hint": "Begint met dop_v1_"
       },
       "FLEET_URL": {
         "label": "Serveradres",
@@ -1497,7 +1497,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Teamnummer in Fleet 4. Laat bij Fleet 5 leeg en beperk de toegang van de gebruiker tot de gewenste vloot."
+        "hint": "Alleen Fleet 4; leeg leest alles wat de gebruiker ziet"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1513,35 +1513,35 @@
       },
       "TAILSCALE_TAILNET": {
         "label": "Tailnet-ID",
-        "hint": "Kopieer de Tailnet-ID uit Settings > General in Tailscale"
+        "hint": "Settings > General > Tailnet ID"
       },
       "SENTRY_URL": {
         "label": "Sentry-adres",
-        "hint": "Laat leeg voor sentry.io; een zelf gehoste Sentry zoals https://sentry.example.com"
+        "hint": "Leeg voor sentry.io, anders je eigen server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organisatie-slug",
-        "hint": "De naam in je Sentry-adres, zoals example in example.sentry.io"
+        "hint": "Bijvoorbeeld example in example.sentry.io"
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Auth-token",
-        "hint": "Uit Settings > Custom Integrations: een interne integratie met Member op Read"
+        "hint": "Alleen Member: Read"
       },
       "TERRAFORM_URL": {
         "label": "Terraform-adres",
-        "hint": "Laat leeg voor app.terraform.io; https://app.eu.terraform.io voor Europa, of je eigen Terraform Enterprise-adres"
+        "hint": "Leeg voor app.terraform.io, anders het https-adres"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Naam van de organisatie",
-        "hint": "Het deel na /app/ in je Terraform-adres, zoals example in app.terraform.io/app/example"
+        "hint": "Bijvoorbeeld example in app.terraform.io/app/example"
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "API-token van het team",
-        "hint": "Van een team dat alleen mag lezen: runs op Read, variables en state op No access"
+        "hint": "Van een team dat alleen mag lezen"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Privécertificaatautoriteit",
-        "hint": "PEM-certificaat, alleen voor een Terraform Enterprise-server zonder certificaat van een openbare autoriteit"
+        "hint": "PEM, alleen voor een eigen certificeringsinstantie"
       },
       "NOTION_NAME": {
         "label": "Naam van de Notion-workspace",
@@ -1549,23 +1549,23 @@
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integratietoken",
-        "hint": "Selecteer User information with email addresses en kopieer daarna het API-token uit Configuration."
+        "hint": "Alleen User information with email addresses"
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
-        "hint": "Het eerste deel van je Confluence-adres, zoals example voor example.atlassian.net. Een geplakt adres werkt ook."
+        "hint": "Bijvoorbeeld example in example.atlassian.net"
       },
       "CONFLUENCE_EMAIL": {
         "label": "E-mailadres van het account",
-        "hint": "Van het Atlassian-account waartoe het API-token behoort"
+        "hint": "Van de eigenaar van het token"
       },
       "CONFLUENCE_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Een klassiek token uit id.atlassian.com > Security > API tokens, van een account dat elke ruimte kan zien"
+        "hint": "Klassiek token van een account dat elke ruimte ziet"
       },
       "ZENDESK_SUBDOMAIN": {
         "label": "Subdomein",
-        "hint": "Het eerste deel van je zendesk.com-adres, zoals example"
+        "hint": "Bijvoorbeeld example in example.zendesk.com"
       },
       "ZENDESK_CLIENT_ID": {
         "label": "OAuth-client-ID",
@@ -1577,7 +1577,7 @@
       },
       "ZENDESK_EMAIL": {
         "label": "E-mailadres van de beheerder",
-        "hint": "E-mailadres van de beheerder van wie het bestaande token is"
+        "hint": "Van de eigenaar van het token"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1585,11 +1585,11 @@
       },
       "GITHUB_APP_ID": {
         "label": "App-ID",
-        "hint": "Op de instellingenpagina van de App op GitHub, onder About"
+        "hint": "App settings > About > App ID"
       },
       "GITHUB_INSTALLATION_ID": {
         "label": "Installatie-ID",
-        "hint": "Het getal aan het eind van het adres van de installatiepagina van de App"
+        "hint": "Bijvoorbeeld 12345678 in /installations/12345678"
       },
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
@@ -1597,39 +1597,39 @@
       },
       "GITHUB_URL": {
         "label": "GitHub-adres",
-        "hint": "Laat leeg voor github.com; je GitHub Enterprise zoals https://github.example.com of https://example.ghe.com"
+        "hint": "Leeg voor github.com, anders https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Certificeringsinstantie",
-        "hint": "Alleen als de eigen instantie van je bedrijf het certificaat van je GitHub heeft ondertekend: het PEM-certificaat van die instantie"
+        "hint": "PEM, alleen voor een eigen certificeringsinstantie"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Toegangstoken",
-        "hint": "Gebruik alleen read_api. Ga voor een groep of project naar Settings > Access tokens. Kies voor een persoonlijk token Legacy token onder Generate token"
+        "hint": "Alleen read_api"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisatie-ID",
-        "hint": "Numeriek, uit gcloud organizations list. Vul dit of Projecten in, niet allebei"
+        "hint": "Numeriek; dit of Projecten, niet allebei"
       },
       "GCP_PROJECTS": {
         "label": "Projecten",
-        "hint": "Project-ID’s (geen namen), gescheiden door komma’s, uit gcloud projects list. Vul dit of de organisatie-ID in, niet allebei"
+        "hint": "ID's met komma's; dit of Organisatie-ID, niet allebei"
       },
       "GCP_CREDENTIALS_FILE": {
         "label": "Sleutel voor serviceaccount",
-        "hint": "Kies key.json, dat de opdrachten hierboven downloadden, of plak het helemaal"
+        "hint": "Kies de gedownloade key.json of plak de inhoud"
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
-        "hint": "Google Admin Console > Account > Account settings > Profile. Zoals C01234567, niet my_customer"
+        "hint": "Bijvoorbeeld C01234567, niet my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Google Auth Platform > Clients: een client van het type Web application met het omleidingsadres hierboven"
+        "hint": "Google Auth Platform > Clients"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
-        "hint": "Wordt samen met de client-ID getoond wanneer de OAuth-client wordt aangemaakt"
+        "hint": "Wordt maar één keer getoond, bij het maken"
       },
       "JAMF_PRO_URL": {
         "label": "Serveradres",
@@ -1637,11 +1637,11 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API-client-ID",
-        "hint": "Open in Jamf Pro Settings > System > API Roles and Clients > API Clients"
+        "hint": "System > API Roles and Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API-clientgeheim",
-        "hint": "Getoond bij het genereren van het clientgeheim; geef de rol alleen leesrechten"
+        "hint": "Met alleen leestoegang"
       },
       "JIRA_CLOUD_ID": {
         "label": "Cloud-ID",
@@ -1649,19 +1649,19 @@
       },
       "JIRA_TOKEN_FILE": {
         "label": "API-token of OAuth-toegangstoken",
-        "hint": "Een Atlassian-API-token met scopes of een OAuth 2.0-toegangstoken (3LO)"
+        "hint": "Een token met scopes, of OAuth 2.0 (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-mailadres van account",
-        "hint": "Verplicht voor een API-token met scopes. Vul het e-mailadres van de tokeneigenaar in. Laat leeg voor OAuth 2.0"
+        "hint": "Van de tokeneigenaar; leeg voor OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Siteadres",
-        "hint": "Alleen voor weergave, bijvoorbeeld https://example.atlassian.net zonder pad, query of fragment"
+        "hint": "Alleen voor weergave: https://example.atlassian.net"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "API-sleutel voor beheerders",
-        "hint": "Via je accountmenu > My API Key in de JumpCloud Admin Portal"
+        "hint": "Account menu > My API Key"
       },
       "JUMPCLOUD_REGION": {
         "label": "Regio",
@@ -1669,11 +1669,11 @@
       },
       "KANDJI_URL": {
         "label": "API-adres",
-        "hint": "De API URL van je organisatie, onder Settings > Access, zoals https://example.api.kandji.io"
+        "hint": "Bijvoorbeeld https://example.api.kandji.io"
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Uit Settings > Access > API Token, met alleen de leesrechten Device information, FileVault en optioneel Application firewall"
+        "hint": "Alleen-lezen, uit Settings > Access > API Token"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adres van de Reporting API",
@@ -1681,7 +1681,7 @@
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "API-sleutel voor rapportage",
-        "hint": "Via Account Settings > Account Integrations > API > Reporting API in KnowBe4"
+        "hint": "Account Integrations > API > Reporting API"
       },
       "LINEAR_ORGANIZATION": {
         "label": "Organisatie",
@@ -1689,27 +1689,27 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Alleen voor een Linear-OAuth-app, met het client-secret; laat leeg als je een API-sleutel gebruikt"
+        "hint": "Laat leeg als je een API-sleutel gebruikt"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
-        "hint": "Van een Linear-OAuth-app met Client credentials aan en alleen de scope read"
+        "hint": "Met Client credentials aan, alleen scope read"
       },
       "LINEAR_TOKEN_FILE": {
         "label": "API-sleutel",
-        "hint": "Uit Settings > Account > Security & Access in Linear, gemaakt met alleen Read; of een OAuth-toegangstoken met het bereik read"
+        "hint": "Met Read only, of een OAuth-toegangstoken"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De map-ID (tenant) op de overzichtspagina van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client) op dezelfde overzichtspagina"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1717,15 +1717,15 @@
       },
       "ENTRA_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De map-ID (tenant) op de overzichtspagina van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "ENTRA_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client) op dezelfde overzichtspagina"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "ENTRA_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "ENTRA_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1733,15 +1733,15 @@
       },
       "INTUNE_TENANT_ID": {
         "label": "Tenant-ID",
-        "hint": "De map-ID (tenant) op de overzichtspagina van de app-registratie in Microsoft Entra"
+        "hint": "App registration > Overview > Directory (tenant) ID"
       },
       "INTUNE_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "De toepassings-ID (client) op dezelfde overzichtspagina"
+        "hint": "App registration > Overview > Application (client) ID"
       },
       "INTUNE_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "De Value van het geheim (niet de ID) uit Certificates & secrets, of hieronder een certificaat"
+        "hint": "De Value van het geheim, of hieronder een certificaat"
       },
       "INTUNE_CLIENT_CERTIFICATE_FILE": {
         "label": "Clientcertificaat",
@@ -1753,19 +1753,19 @@
       },
       "MONGODB_ATLAS_CLIENT_ID": {
         "label": "Client-ID van serviceaccount",
-        "hint": "Van een serviceaccount, uit Identity & Access > Applications in Atlas"
+        "hint": "Identity & Access > Applications"
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Geheim voor serviceaccount",
-        "hint": "Eenmaal getoond bij het maken van het serviceaccount; geef het Organization Read Only"
+        "hint": "Alleen Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Teamslug",
-        "hint": "De naam na /teams/ in het app.netlify.com-adres van je team"
+        "hint": "Bijvoorbeeld example in app.netlify.com/teams/example"
       },
       "NETLIFY_TOKEN_FILE": {
         "label": "Persoonlijk toegangstoken",
-        "hint": "Via User settings > Applications > Personal access tokens in Netlify"
+        "hint": "Applications > Personal access tokens"
       },
       "OKTA_ORG_URL": {
         "label": "Organisatieadres",
@@ -1773,23 +1773,23 @@
       },
       "OKTA_CLIENT_ID": {
         "label": "Client-ID van service-app",
-        "hint": "Op het tabblad General van de API Services-app in de Okta Admin Console"
+        "hint": "General > Client Credentials > Client ID"
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
-        "hint": "PEM-privésleutel: de sleutel die Okta maakt (één keer getoond) of je eigen RSA- of P-256-sleutel"
+        "hint": "PEM: van Okta, of je eigen RSA of P-256"
       },
       "OKTA_KEY_ID": {
         "label": "Sleutel-ID",
-        "hint": "Vereist als de app meer dan één sleutel heeft"
+        "hint": "Alleen als de app meerdere sleutels heeft"
       },
       "PAGERDUTY_REGION": {
         "label": "Regio",
-        "hint": "us, of eu als je PagerDuty-adres eindigt op .eu.pagerduty.com"
+        "hint": "us, of eu voor adressen op .eu.pagerduty.com"
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "API-sleutel met alleen leesrechten",
-        "hint": "Een alleen-lezensleutel uit Integrations > Developer Tools > API Access Keys of de OAuth-app hieronder"
+        "hint": "Alleen-lezen, of de OAuth-app hieronder"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomein",
@@ -1797,7 +1797,7 @@
       },
       "PAGERDUTY_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Van een privé-OAuth-app, via Integrations > App Registration in PagerDuty"
+        "hint": "Integrations > App Registration"
       },
       "PAGERDUTY_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
@@ -1805,11 +1805,11 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Zie de platform-URL in je registratie-e-mail: US1 voor qualysguard.qualys.com, EU1 voor qualysguard.qualys.eu."
+        "hint": "Bijvoorbeeld US1, EU1 of je platform-URL"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Gebruikersnaam",
-        "hint": "Van een aparte Qualys-gebruiker met de rol Reader en API-toegang"
+        "hint": "Met de rol Reader en API-toegang"
       },
       "QUALYS_VMDR_PASSWORD_FILE": {
         "label": "Wachtwoord",
@@ -1817,27 +1817,27 @@
       },
       "RENDER_TOKEN_FILE": {
         "label": "API-sleutel",
-        "hint": "Via Account Settings > API Keys in het Render Dashboard"
+        "hint": "Account Settings > API Keys"
       },
       "RENDER_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "De ID van je Render-organisatie, alleen met een auditlogsleutel"
+        "hint": "Alleen met een auditlogsleutel"
       },
       "RENDER_ORG_AUDIT_TOKEN_FILE": {
         "label": "API-sleutel voor auditlogboek",
-        "hint": "Uit Organization Settings > Audit Logs > Audit Log API Keys, op Scale- of Enterprise-abonnementen"
+        "hint": "Audit Logs > Audit Log API Keys"
       },
       "RIPPLING_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Via Developer > API credentials > New API token in Rippling, eigendom van een account dat blijft"
+        "hint": "Eigendom van een account dat blijft"
       },
       "SLACK_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Het deel van app.slack.com/client/… dat met T begint, of E bij een Enterprise-organisatie"
+        "hint": "Begint met T, of E voor Enterprise"
       },
       "SLACK_CLIENT_ID": {
         "label": "Client-ID van app",
-        "hint": "Uit Basic Information > App Credentials van de app, met een client-secret; of hieronder een token"
+        "hint": "Met een client-secret, of hieronder een token"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim voor app",
@@ -1845,15 +1845,15 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "OAuth-token van gebruiker",
-        "hint": "OAuth & Permissions > OAuth Tokens. Gebruik het gebruikerstoken dat begint met xoxp-"
+        "hint": "Begint met xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account-ID",
-        "hint": "Kies in de accountkiezer van Snowsight View account details en kopieer de ID, bijvoorbeeld myorg-myaccount"
+        "hint": "Bijvoorbeeld myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "Gebruiker",
-        "hint": "Een servicegebruiker met aanmelding via sleutelpaar, zoals OPEN_COMPLIANCE_SVC"
+        "hint": "Bijvoorbeeld OPEN_COMPLIANCE_SVC"
       },
       "SNOWFLAKE_ROLE": {
         "label": "Rol",
@@ -1861,7 +1861,7 @@
       },
       "SNOWFLAKE_WAREHOUSE": {
         "label": "Warehouse",
-        "hint": "Een warehouse dat die rol mag gebruiken, zoals COMPUTE_WH"
+        "hint": "Bijvoorbeeld COMPUTE_WH"
       },
       "SNOWFLAKE_PRIVATE_KEY_FILE": {
         "label": "Privésleutel",
@@ -1873,31 +1873,31 @@
       },
       "SNYK_API_TOKEN_FILE": {
         "label": "Token voor serviceaccount",
-        "hint": "Van een serviceaccount met een alleen-lezenrol, uit de groeps- of organisatie-instellingen in Snyk"
+        "hint": "Met alleen leestoegang"
       },
       "SNYK_ORG_ID": {
         "label": "Organisatie-ID",
-        "hint": "Uit Settings > General van de organisatie. Leeg leest elke organisatie die het token bereikt"
+        "hint": "Leeg leest elke organisatie die het token bereikt"
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API-client-ID",
-        "hint": "Open in Sophos Fusion Admin Global Settings > Access Control > API Credentials"
+        "hint": "Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API-clientgeheim",
-        "hint": "Getoond bij het toevoegen van die referentie met de rol Service Principal Read-Only"
+        "hint": "Alleen Service Principal Read-Only"
       },
       "SUPABASE_ORG_SLUG": {
         "label": "Organisatieslug",
-        "hint": "De naam na /org/ in het Supabase-dashboardadres van je organisatie"
+        "hint": "Bijvoorbeeld example in /org/example"
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Toegangstoken met beperkt bereik",
-        "hint": "Alleen-lezen, begint met sbp_fc, uit Account Settings > Access Tokens"
+        "hint": "Begint met sbp_fc"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Toegangssleutel",
-        "hint": "Open in Tenable VM het gebruikersmenu > My Profile > API Keys"
+        "hint": "My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Geheime sleutel",
@@ -1909,19 +1909,19 @@
       },
       "VERCEL_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Begint met team_, via Team Settings > General in Vercel"
+        "hint": "Begint met team_"
       },
       "VERCEL_TOKEN_FILE": {
         "label": "Toegangstoken voor team",
-        "hint": "Via Account Settings > Tokens in Vercel, beperkt tot dat team"
+        "hint": "Account Settings > Tokens"
       },
       "AUTH0_DOMAIN": {
         "label": "Tenantdomein",
-        "hint": "Domain op het tabblad Settings van de app, zoals example.eu.auth0.com. Geen aangepast domein"
+        "hint": "Zoals example.eu.auth0.com, geen eigen domein"
       },
       "AUTH0_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Op hetzelfde tabblad Settings van de Machine to Machine-app"
+        "hint": "Applications > Settings > Client ID"
       },
       "AUTH0_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
@@ -1929,11 +1929,11 @@
       },
       "PERSONIO_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Uit de eigen integratie onder Marketplace > Connected Integrations"
+        "hint": "Marketplace > Connected Integrations"
       },
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
-        "hint": "API-geheim van de eigen integratie met leestoegang tot Employees"
+        "hint": "Alleen Employees: Read"
       },
       "HIBOB_SERVICE_USER_ID": {
         "label": "ID van servicegebruiker",
@@ -1945,7 +1945,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHog-adres",
-        "hint": "Laat leeg voor US Cloud. Gebruik https://eu.posthog.com voor EU Cloud of je openbare HTTPS-origin. Voer de sleutel opnieuw in als je het adres wijzigt."
+        "hint": "Leeg voor US Cloud, anders https://eu.posthog.com of je server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Organisatie-UUID",
@@ -1957,7 +1957,7 @@
       },
       "POSTHOG_AUTH_TOKEN_FILE": {
         "label": "Persoonlijke API-sleutel",
-        "hint": "Alleen leestoegang tot organisatie, organisatieleden, project en toegangsbeheer"
+        "hint": "Met alleen leestoegang"
       },
       "OCI_TENANCY": {
         "label": "Tenancy-OCID",
@@ -1985,7 +1985,7 @@
       },
       "ANTHROPIC_ADMIN_KEY_FILE": {
         "label": "Admin API-sleutel",
-        "hint": "Een Admin API-sleutel van Claude Console kan wijzigingen in de hele organisatie aanbrengen. Deze connector verstuurt alleen GET-verzoeken."
+        "hint": "Kan ook schrijven; Open Compliance leest alleen"
       },
       "OPENAI_ORGANIZATION": {
         "label": "Organisatie-ID",
@@ -1993,15 +1993,15 @@
       },
       "OPENAI_ADMIN_KEY_FILE": {
         "label": "Beheersleutel",
-        "hint": "Een organisatiebeheersleutel van API Platform met alleen leestoegang"
+        "hint": "Met alleen leestoegang"
       },
       "CLERK_INSTANCE_ID": {
         "label": "Instantie-ID",
-        "hint": "De ID die begint met ins_ en door GET /v1/instance wordt teruggegeven."
+        "hint": "Begint met ins_"
       },
       "CLERK_SECRET_KEY_FILE": {
         "label": "Geheime sleutel",
-        "hint": "Clerk heeft geen alleen-lezen instantiesleutel. De geheime sleutel staat ook schrijven toe. Open Compliance verstuurt alleen GET-verzoeken."
+        "hint": "Kan ook schrijven; Open Compliance leest alleen"
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "Workplace-ID",
@@ -2009,19 +2009,19 @@
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Audittoken",
-        "hint": "Begint met dp.audit. Alleen-lezen: het ziet geen secrets en wijzigt niets."
+        "hint": "Begint met dp.audit"
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Serviceaccounttoken",
-        "hint": "Begint met dp.sa. Alleen voor de tokentest; de rol heeft alleen View Service Accounts en View Service Account API Tokens nodig."
+        "hint": "Begint met dp.sa; alleen voor de tokentest"
       },
       "HETZNER_PROJECT": {
         "label": "Projectnaam",
-        "hint": "De naam die je in Hetzner Console ziet. Hetzner stuurt die niet mee, dus de resultaten gebruiken de naam die je hier invoert."
+        "hint": "Resultaten gebruiken de naam die je hier invoert"
       },
       "HETZNER_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "In dit project gemaakt onder Security, API tokens, met het recht Read."
+        "hint": "Alleen-lezen, uit Security > API tokens"
       },
       "HETZNER_PROJECT_2": {
         "label": "Naam van project 2"
@@ -2053,7 +2053,7 @@
       },
       "KUBERNETES_URL": {
         "label": "API-server",
-        "hint": "HTTPS-adres met DNS-naam en optionele poort"
+        "hint": "HTTPS met een DNS-naam, poort optioneel"
       },
       "KUBERNETES_CA_FILE": {
         "label": "Cluster-CA",
@@ -2061,15 +2061,15 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-token",
-        "hint": "Gekoppeld aan een ClusterRole die alleen namespaces, pods, NetworkPolicies en ClusterRoleBindings opvraagt"
+        "hint": "Met alleen leestoegang"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-client-ID",
-        "hint": "Uit Settings > Trust credentials > Credential > OAuth"
+        "hint": "Settings > Trust credentials > OAuth"
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "OAuth-clientgeheim",
-        "hint": "Eén keer getoond; geef alleen Devices: Core met Read"
+        "hint": "Alleen Devices: Core, Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
