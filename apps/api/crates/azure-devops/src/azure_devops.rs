@@ -367,7 +367,7 @@ impl Config {
     /// When the secret was last saved in the app; `None` when the app keeps none.
     pub(crate) async fn secret_saved_at(
         &self,
-        connection: &mut PgConnection,
+        connection: &mut sqlx::PgConnection,
     ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
         match self.secret_setting() {
             Some(name) => saved_settings::saved_at(connection, Provider::AzureDevops, name).await,
