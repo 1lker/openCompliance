@@ -840,7 +840,7 @@ async fn a_custom_test_checks_a_control_from_the_day_it_named_it() {
 }
 
 /// A test the starter library gains after a control was adopted counts for it, a failure included,
-/// but not on the days before the update. A test the library drops no longer counts.
+/// but not on the days before the update. One the library drops counts only on the days before.
 async fn a_test_the_library_gains_checks_an_adopted_control_from_that_day() {
     let f = fixture().await;
     let control = f.evidenced_control("aws.synthetic-own").await;
@@ -893,21 +893,50 @@ async fn a_test_the_library_gains_checks_an_adopted_control_from_that_day() {
     assert_eq!(health().await, [Some(1), Some(1)]);
     assert_eq!(f.met_by_day().await, [Some(1), Some(1), Some(1), Some(0)]);
 
-    sqlx::query("DELETE FROM shipped_starter_control_tests WHERE entry_id=$1 AND rule_id=$2")
-        .bind(&entry)
-        .bind("aws.synthetic-first")
-        .execute(&f.pool)
-        .await
-        .unwrap();
-    assert_eq!(health().await, [Some(1), Some(0)]);
-
-    // A start copies the library as it is and leaves nothing else.
-    library::sync_connector_tests(&f.pool).await.unwrap();
-    let mut stored: Vec<(String, String)> =
-        sqlx::query_as("SELECT entry_id,rule_id FROM shipped_starter_control_tests")
-            .fetch_all(&f.pool)
+    // A start ends what the library does not name: a row of an entry it lists, and a test only the
+    // adoption remembers. The days before keep both.
+    let dropped = "aws.synthetic-dropped";
+    f.connector_run("dropped", dropped, "failed", RUN_DAYS_AGO)
+        .await;
+    let entry = "supplier-security";
+    for sql in [
+        "UPDATE control_adoption_entries
+         SET library_entry_id=$2,library_entry='{\"connectorTests\":[\"aws.synthetic-first@1\"]}'
+         WHERE workspace_id=$1 AND $3<>''",
+        "INSERT INTO shipped_starter_control_tests (entry_id,rule_id,added_at)
+         SELECT $2,$3,statement_timestamp()-interval '30 days' WHERE $1<>''
+         ON CONFLICT (entry_id,rule_id) DO UPDATE SET removed_at=NULL",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .bind(entry)
+            .bind(dropped)
+            .execute(&f.pool)
             .await
             .unwrap();
+    }
+    assert_eq!(health().await, [Some(1), Some(0)]);
+    library::sync_connector_tests(&f.pool).await.unwrap();
+    assert_eq!(health().await, [Some(0), Some(0)]);
+    assert_eq!(f.met_by_day().await, [Some(0), Some(0), Some(0), Some(1)]);
+    let ended: Vec<String> = sqlx::query_scalar(
+        "SELECT rule_id FROM shipped_starter_control_tests
+         WHERE entry_id=$1 AND removed_at IS NOT NULL ORDER BY rule_id",
+    )
+    .bind(entry)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(ended, [dropped, "aws.synthetic-first"]);
+
+    // Every test the library names stands.
+    let mut stored: Vec<(String, String)> = sqlx::query_as(
+        "SELECT entry_id,rule_id FROM shipped_starter_control_tests
+         WHERE removed_at IS NULL AND entry_id NOT LIKE 'synthetic-%'",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
     let mut shipped: Vec<(String, String)> = library::require_valid()
         .unwrap()
         .entries
