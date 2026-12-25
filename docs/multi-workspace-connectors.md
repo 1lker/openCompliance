@@ -1,7 +1,7 @@
 # Connector settings by workspace
 
-The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 58 providers.
-**56 are server-bound**. Each has an administrator form and one workspace selector.
+The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 59 providers.
+**57 are server-bound**. Each has an administrator form and one workspace selector.
 Twelve of them, [Anthropic, Clerk, Cloudflare, DigitalOcean, Doppler, JumpCloud, MongoDB Atlas,
 Netlify, OpenAI, Render, Supabase and Vercel](#design-note-for-connector-groups), can also be
 connected by each workspace of a shared
@@ -51,6 +51,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | GitLab | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | No | Preserve the self-managed host and group scope on reconnect. |
 | Google Cloud | `ORGANIZATION_ID`, `PROJECTS`, `CREDENTIALS_FILE`. Extra `SERVICE_ACCOUNT`, `USE_HOST_IDENTITY` | `OPEN_COMPLIANCE_GCP_WORKSPACE` | No | Bind project or organization selection to an explicit identity. Exclude host credentials. |
 | Google Workspace | `CUSTOMER`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Extra `USER_IDS`, `ALERT_CENTER_CREDENTIALS_FILE`, `ALERT_CENTER_DELEGATED_ADMIN`. Sealed in DB — refresh token for unattended access | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE` | No | Bind consent callbacks, customer, roster and delegated access to the same workspace. |
+| HiBob | `SERVICE_USER_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_HIBOB_WORKSPACE` | No | Keep the service user ID with its token. |
 | Jamf Pro | `URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | No | Pair the tenant URL with its client. |
 | Jira | `CLOUD_ID`, `TOKEN_FILE`, `ACCOUNT_EMAIL`, `SITE_URL` | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | No | Scope site, cloud ID and token owner together. |
 | JumpCloud | `API_KEY_FILE`, `REGION`. Sealed in DB — API key | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` in `single`, the administrator's own workspace in `multi` | In `multi`, [lists the workspaces that are due](../apps/api/crates/jumpcloud/src/jumpcloud_connector/store.rs) | None. A replacement key must open the same organization in the saved region. |
@@ -145,7 +146,7 @@ that two workspaces can connect different accounts and rotate or disable them in
 | Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, Terraform, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |
 | Client credentials | 1Password, Auth0, CrowdStrike Falcon, Jamf Pro, Sophos Central, Tailscale | Bind the client to its tenant and regional endpoint. |
-| HR sources | BambooHR, Deel, Personio, Rippling | Isolate roster joins and source failures. |
+| HR sources | BambooHR, Deel, HiBob, Personio, Rippling | Isolate roster joins and source failures. |
 | OAuth and token alternatives | Slack, Jira, the organization issue tracker, PagerDuty, Zendesk | Bind callbacks and direct credentials to the initiating workspace. |
 | Code and repository access | GitHub, GitLab, Bitbucket, Azure DevOps, Snyk | Scope installations, repository selections, catch-up and shared coverage. |
 | Microsoft tenants | Microsoft Entra ID, Intune, Defender for Endpoint, Azure | Bind certificates or client secrets to tenant and subscription scope. |

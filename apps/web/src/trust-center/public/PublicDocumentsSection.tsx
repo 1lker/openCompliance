@@ -29,7 +29,7 @@ export function PublicDocumentsSection({
       icon={<Files size={18} />}
     >
       {documents.length === 0 ? (
-        <EmptyState placement="region" variant="first-use" hint={t("visitor.hint")}>{t("visitor.empty")}</EmptyState>
+        <EmptyState placement="region" variant="first-use">{t("visitor.empty")}</EmptyState>
       ) : (
           <PublicRows aria-label={t("documents.title")}>
           {documents.map((doc) => (

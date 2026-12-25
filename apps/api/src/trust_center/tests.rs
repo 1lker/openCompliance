@@ -1194,7 +1194,8 @@ async fn public_policies_follow_the_revision_in_force(
     .unwrap();
     assert_eq!(shown().await, [i64::from(fourth)]);
 
-    // One address has its share of the files, and leaves the rest to others.
+    // One address has its share of the files the server writes, and leaves the rest to others. A
+    // file that is written already does not count.
     let from = async |address: [u8; 4]| {
         let peer = std::net::SocketAddr::from((address, 443));
         let app = fx
@@ -1203,11 +1204,24 @@ async fn public_policies_follow_the_revision_in_force(
             .layer(axum::Extension(axum::extract::ConnectInfo(peer)));
         send_raw(&app, Method::GET, file, None, None).await.0
     };
-    for _ in 0..60 {
+    // The file prints the workspace's name beside its logo, so a new name is a new file.
+    let renamed = async |name: String| {
+        sqlx::query("UPDATE workspaces SET display_name = $2 WHERE id = $1")
+            .bind(workspace)
+            .bind(name)
+            .execute(&fx.pool)
+            .await
+            .unwrap();
+    };
+    for written in 0..300 {
+        renamed(format!("Name {written}")).await;
+        assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
         assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
     }
+    renamed("Another name".to_owned()).await;
     assert_eq!(from([8, 8, 8, 8]).await, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(from([9, 9, 9, 9]).await, StatusCode::OK);
+    assert_eq!(from([8, 8, 8, 8]).await, StatusCode::OK);
 
     assert_eq!(told().await, "automatic");
     sqlx::query("UPDATE trust_center_settings SET public_visible = false WHERE workspace_id = $1")

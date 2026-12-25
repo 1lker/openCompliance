@@ -1075,6 +1075,19 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                 current.antivirus,
             )
             .filter(|met| !met || !(defender_unknown || policy_unknown));
+            // Only a value the policies stated waits for the window: filling it in would not help a
+            // setting no policy asks for.
+            let waits = |stated: Option<bool>| days.is_none() && stated.is_some();
+            let defender_waits =
+                defender.is_some_and(|check| check.standing == DefenderStanding::NotDecided);
+            let reportable = reportable_settings(device.operating_system.as_deref());
+            // Intune reports no antivirus of a Mac or a phone, whatever the settings leave out.
+            let defender_leaves_out = reportable.contains(&Setting::Antivirus)
+                && defender.is_some_and(|check| check.standing == DefenderStanding::OutOfScope)
+                && defender::left_out_by_settings(
+                    device,
+                    &receipt.parameters.defender_protection_state,
+                );
             device_roster::DevicePosture {
                 device_id: device.id.clone(),
                 user_email: device.user_principal_name.clone(),
@@ -1086,7 +1099,7 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                 screen_lock: current.screen_lock,
                 firewall: current.firewall,
                 antivirus,
-                reportable: reportable_settings(device.operating_system.as_deref()),
+                reportable,
                 outdated: [
                     (policies_outdated && stated.screen_lock.is_some())
                         .then_some(Setting::ScreenLock),
@@ -1099,6 +1112,19 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                 .into_iter()
                 .flatten()
                 .collect(),
+                needs_setup: [
+                    waits(stated.screen_lock).then_some(Setting::ScreenLock),
+                    waits(stated.firewall).then_some(Setting::Firewall),
+                    (antivirus.is_none() && (waits(stated.antivirus) || defender_waits))
+                        .then_some(Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                left_out: (antivirus.is_none() && defender_leaves_out && !policy_unknown)
+                    .then_some(Setting::Antivirus)
+                    .into_iter()
+                    .collect(),
                 os_version: device.os_version.clone(),
                 last_seen_at: device.last_sync_date_time,
             }

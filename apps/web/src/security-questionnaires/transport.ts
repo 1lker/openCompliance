@@ -7,6 +7,7 @@ import { isPersonOf } from "../people/personRecord";
 import { parseContentDispositionFilename } from "../policies/transport";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import type { csvSeparator } from "../shared/download";
 
 type Schemas = components["schemas"];
 export type SecurityQuestionnaire = Schemas["SecurityQuestionnaire"];
@@ -277,11 +278,14 @@ export async function manageVisitorQuestionnaire(access: WorkspaceAccess, id: st
   throw new Error("Invalid visitor action result");
 }
 
-/** The approved answers as CSV, or written into the customer's own file. */
+/**
+ * The approved answers as CSV, or written into the customer's own file. `separator` is for the reader's own spreadsheet
+ * program; a file for the customer keeps the server's comma.
+ */
 export async function exportQuestionnaire(access: WorkspaceAccess, id: string, format: "csv" | "file",
-  signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
+  signal: AbortSignal, separator?: ReturnType<typeof csvSeparator>): Promise<{ blob: Blob; filename: string }> {
   if (access.role !== "operator") throw new ControlScopeError();
-  const path = `${questionnairesPath}/${encodeURIComponent(id)}/${format === "file" ? "answered-file" : "export"}`;
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/${format === "file" ? "answered-file" : `export${separator ? `?separator=${separator}` : ""}`}`;
   const response = await fetch(path, { cache: "no-store", signal });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => undefined);

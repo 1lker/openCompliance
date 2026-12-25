@@ -18,13 +18,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
+use open_compliance_core::csv_export::unguarded;
 use serde::Deserialize;
 
 use super::document;
 use crate::control_register::policies::CONTENT_MAX;
 use crate::framework_packs::publisher::xlsx::{COLUMNS_MAX, Formats, ROWS_MAX, Workbook};
 use crate::limits::{TEXT_MAX, TITLE_MAX};
-use open_compliance_parsers::register_csv;
 
 /// One question as the file lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -819,7 +819,7 @@ fn each_sheet(
     if text.contains('\0') {
         return Err(ParseFailure::Unreadable);
     }
-    let mut reader = csv_reader(text, separator(text));
+    let mut reader = csv_reader(text, csv_separator(text));
     let mut rows = Vec::new();
     // A CSV file is read as far as a workbook sheet is: its first `ROWS_MAX` rows.
     for (number, record) in (1..).zip(
@@ -831,14 +831,7 @@ fn each_sheet(
         if visitor && (record.len() > COLUMNS_MAX as usize || rows.len() >= ROWS_MAX as usize) {
             return Err(ParseFailure::Unreadable);
         }
-        let row: Row = record
-            .iter()
-            .enumerate()
-            .filter(|(_, cell)| !cell.trim().is_empty())
-            .filter_map(|(column, cell)| Some((u32::try_from(column).ok()?, cell.to_owned())))
-            .filter(|(column, _)| *column < COLUMNS_MAX)
-            .collect();
-        rows.push((number, row));
+        rows.push((number, csv_row(&record)));
     }
     read(
         "",
@@ -858,26 +851,61 @@ fn csv_reader(text: &str, separator: u8) -> csv::Reader<&[u8]> {
         .from_reader(text.as_bytes())
 }
 
-/// How many rows have to be divided alike before a CSV file counts as separated by anything but
-/// commas.
+/// What can stand between a questionnaire's cells; the first of them when they fit alike.
+const CSV_SEPARATORS: [u8; 3] = [b',', b';', b'\t'];
+
+/// How many rows have to be divided alike to tell the separator of a file without a header.
 const SEPARATOR_ROWS: usize = 50;
 
-/// What stands between the cells of a CSV file. Excel writes semicolons where the comma is the
-/// decimal sign, as in German and Turkish, and gives every row as many cells. A list of questions
-/// with a semicolon in one of them is not divided so.
-fn separator(text: &str) -> u8 {
-    let found = u8::try_from(register_csv::delimiter(text)).unwrap_or(b',');
-    let mut reader = csv_reader(text, found);
-    let mut lengths = reader
-        .records()
-        .take(SEPARATOR_ROWS)
-        .map(|record| record.map_or(0, |record| record.len()));
-    let first = lengths.next().unwrap_or(0);
-    if first > 1 && lengths.all(|length| length == first) {
-        found
-    } else {
-        b','
-    }
+/// The filled cells of one CSV record.
+fn csv_row(record: &csv::StringRecord) -> Row {
+    record
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| !cell.trim().is_empty())
+        .filter_map(|(column, cell)| {
+            Some((u32::try_from(column).ok()?, unguarded(cell).into_owned()))
+        })
+        .filter(|(column, _)| *column < COLUMNS_MAX)
+        .collect()
+}
+
+/// The separator under which a row heads questions and answers, and of several the one that divides
+/// the most rows. Without such a row, the one that gives every row as many cells. Excel in Turkish or
+/// German writes semicolons. A list of questions with a semicolon in one of them is not divided by it.
+fn csv_separator(text: &str) -> u8 {
+    let records = |separator: u8| {
+        csv_reader(text, separator)
+            .into_records()
+            .take(ROWS_MAX as usize)
+            .flatten()
+    };
+    // How many rows it divides, when one of them is a header.
+    let headed = |separator: u8| {
+        let (mut divided, mut is_headed) = (0_usize, false);
+        for record in records(separator).filter(|record| record.len() > 1) {
+            divided += 1;
+            is_headed = is_headed || heads_questions(&csv_row(&record));
+        }
+        is_headed.then_some(divided)
+    };
+    let is_even = |separator: &u8| {
+        let mut lengths = records(*separator)
+            .take(SEPARATOR_ROWS)
+            .map(|record| record.len());
+        let first = lengths.next().unwrap_or(0);
+        first > 1 && lengths.all(|length| length == first)
+    };
+    let [comma, ..] = CSV_SEPARATORS;
+    CSV_SEPARATORS
+        .into_iter()
+        // The last of equal ones wins below, and that is to be the first separator.
+        .rev()
+        .filter_map(|separator| Some((headed(separator)?, separator)))
+        .max_by_key(|(divided, _)| *divided)
+        .map(|(_, separator)| separator)
+        .or_else(|| CSV_SEPARATORS.into_iter().find(is_even))
+        .unwrap_or(comma)
 }
 
 /// Where a sheet's questions are: under a question header, or in a plain list, whose answers go
@@ -2492,6 +2520,34 @@ mod tests {
         assert_eq!(
             places("Question,Answer,Follow-up question,Answer\nA?,,Which one is it?,\n"),
             [(2, 2, Some(3))]
+        );
+        // Excel in Turkish or German writes semicolons, below a title and beside commas in the text.
+        assert_eq!(
+            places("Security, part 1\nQuestion;Answer\nA, B or C?;\nD, or E?;\n"),
+            [(3, 0, Some(1)), (4, 0, Some(1))]
+        );
+        assert_eq!(
+            places("Question\tAnswer\nA; B, or C?\t\n"),
+            [(2, 0, Some(1))]
+        );
+        assert_eq!(
+            places("Is it A?\nIs it B; or C?\n"),
+            places("Is it A?\nIs it B or C?\n")
+        );
+        assert_eq!(
+            parse(b"Question\nDo you encrypt data at rest; which algorithm do you use?\n".to_vec())
+                .unwrap()[0]
+                .question,
+            "Do you encrypt data at rest; which algorithm do you use?"
+        );
+        // A note above that reads as a header at commas does not decide.
+        assert_eq!(
+            places("Question, Answer;Notes\nQuestion;Answer\nIs it A?;\nIs it B?;\n"),
+            [(3, 0, Some(1)), (4, 0, Some(1))]
+        );
+        assert_eq!(
+            parse(b"Question,Answer\n'=A?,\n".to_vec()).unwrap()[0].question,
+            "=A?"
         );
         assert_eq!(
             places("Answer,Question,Answer,Question\n,A?,,Which one is it?\n"),

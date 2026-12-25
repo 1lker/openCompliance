@@ -10,6 +10,55 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
   form names the pages to compare, and your answers are exported as CSV. A scan is still refused
   ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
+- **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
+  fewer words.
+- A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
+  approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
+  and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
+  day. The policy's owner is told before that, and can renew it. It changes no test or control result
+  ([Policies](docs/policies.md#record-an-exception)). Migration `0687_policy_exceptions`.
+- The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
+  the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
+  tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
+  saved. Policies start as drafts with the company's details filled in. Risks start as drafts with suggested ratings
+  and count as assessed once someone reassesses them. Vendors start as proposed: the data they receive, their role and
+  their country stay open until someone states them, which their tier and approval need
+  ([Installation](docs/install.md)). In the API, `dataShared`, `processingRole` and `country` of a vendor can be null
+  while it is proposed. Upgrade applies migration `0686_drafts_from_setup`.
+- A risk that the first setup added as a draft reads as not assessed and without a treatment until someone reassesses it:
+  in new risk snapshots, the risk assessment report, audit packages, past ratings, the ISO 27001 page and the filters,
+  rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
+  `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
+- The summary of an audit package names each risk's treatment. The column was always empty.
+- In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
+  holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
+  `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
+  has it.
+- Evidence screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Tests, exceptions, custom rules and tickets explain less: helper texts that repeated a label or a button are gone, and
+  the rest are shorter.
+- **People > Devices** says why a setting of a device is unknown: the device manager does not report it, the report is
+  too old, the settings of its tests leave the device out or are not filled in yet, or the last read gave no usable
+  answer.
+- **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
+  projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
+  listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
+  ([People](docs/people.md#see-every-account-in-one-list)).
+- The other CSV downloads open as columns in Excel in Turkish and German too: leavers, new hires, processing activities,
+  policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
+  CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
+  semicolons or tabs is read also below a title row.
+- With outgoing email, a visitor confirms a Trust Center document request from an email before it reaches the team. Program
+  managers can decline all waiting requests at once, and block addresses and domains under **Blocked senders**. A public
+  form sends at most three emails a day to an address that has not confirmed. A request whose email cannot be sent still
+  reaches the team, marked **Address not confirmed**. In the API, the answer to a document request says so in
+  `confirmByEmail`, and a request in `emailConfirmedAt`. Migration `0688_trust_center_request_confirmation`
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)).
+- An approval of a GitHub or GitLab emergency change after its merge now reads "approval by X, recorded by member Y"
+  in the evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
+  link to the comment or ticket where the approval was given. No result changes
+  ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
@@ -20,7 +69,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
-  verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
+  verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
+  sent it in. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
+  So do the AI notes on new evidence.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
@@ -32,6 +84,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a repository.
 - While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
   the approved exception that is still in force.
+- An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
+  after it was refused. The page of the check showed only the renewal.
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -39,8 +93,49 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
   finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
   owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
+- HiBob is a new connector under **Connectors**. It reads the people of your company with a read-only service user
+  that sees four fields: work email, lifecycle status, start date and termination date. Its test finds active people
+  without a work email, and its people list feeds People sync and the tests that look for accounts of people who left.
+  HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
+  erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
+  starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
+- The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
+  that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
+  looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
+  which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
+  in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
+  form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
+  address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
+  a certificate authority asks for the private key again, and for the token again with Terraform and Kubernetes.
+  Migration `0685_organization_results_wait_for_no_repository`.
+- Clerk, Datadog monitors, Doppler, Netlify and PostHog no longer take a list that got shorter while it was read for a
+  complete one. When GitHub's settings and alert lists get shorter, the test is left at insufficient evidence, also when
+  a record already read would fail it. Lists that state no total are read a second time. A Doppler token that fails, and
+  a PagerDuty incident whose own log could be read, count when another part could not be read. PagerDuty priorities named
+  in a test's settings are compared with the priorities of the account: a name the account does not have, or that could
+  not be looked up, leaves the test undecided, or its coverage partial when an incident fails it.
+- **Setup check** shows the nightly backup: when the last one was made, and a failed try. An overdue backup also makes
+  `check-deployment --live` exit 1, so a scheduled probe reports it. The notice about a missing backup comes sooner when
+  the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
+- In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
+  is beside it when you open the notice, and on small screens below the title in the list.
+- Connector pages explain less: the pages of Linear, Jira Cloud and JumpCloud say what is missing in a few words and link
+  to the test it concerns. The setup page of every connector starts with its steps, and the schedule form is one field.
+- **Legal holds** name the document beside its number, for whoever may open that document.
+- Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
+  governance record, a management review, a personal data breach assessment and a change without an implementation record.
+- **External findings** and **Prowler** scans explain less. What cannot be undone, and what does not count as passing, is
+  still said, in fewer words.
+- **Export evidence** on a framework's page, and in the menu of a control you may change, downloads the evidence on
+  those controls as a ZIP without an audit engagement, as it stands now or for a period. It holds only what you may
+  open, says what it left out and why, and is not signed: a signed package still belongs to an audit
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)). Migration `0690_evidence_archive_activity`.
+- **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
+  does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
+  and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 
 ## 0.4.0 (2026-12-25)
 

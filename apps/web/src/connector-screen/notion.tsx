@@ -138,7 +138,6 @@ export const notionScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.notionRefused"); },
   },
-  get consequence() { return translate("connections.notionRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

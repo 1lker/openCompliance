@@ -146,7 +146,7 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
             <OwnerAcceptanceRecord ownerAcceptance={vm.ownerAcceptance} />
           ) : !vm.isOwner ? (
             <Text as="p" color="secondary">
-              {t("risks.onlyOwnerMayAccept", { owner: ownerName, revision: formatInlineCount(risk.revision) })}
+              {t("risks.onlyOwnerMayAccept", { owner: ownerName })}
             </Text>
           ) : null}
         </ContentStack>
@@ -156,7 +156,7 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
           title={t("risks.acceptResidualQuestion")}
           description={vm.ownerConflict
             ? vm.ownerConflict
-            : t("risks.acceptAsOwner", { revision: formatInlineCount(risk.revision), title: risk.title })}
+            : t("risks.acceptAsOwner", { revision: formatInlineCount(risk.revision) })}
           error={vm.ownerError || undefined}
           actionLabel={vm.ownerConflict ? t("risks.reload") : vm.ownerError ? t("risks.retry") : t("risks.acceptResidual")}
           actionVariant="primary"

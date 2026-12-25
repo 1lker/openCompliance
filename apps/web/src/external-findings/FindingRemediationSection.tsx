@@ -28,7 +28,7 @@ export interface FindingRemediationSectionProps {
  */
 export function FindingRemediationSection({ remediation, access }: FindingRemediationSectionProps) {
   const { t } = useTranslation("audit-review");
-  const { state, task, blockedBySod, isOpen, isVerified, sentBackAt, canAssign, isResolved, actionError } = remediation;
+  const { state, task, blockedBySod, isOpen, isVerified, sentBackAt, actionError } = remediation;
 
   return (
     <ContentStack>
@@ -56,9 +56,6 @@ export function FindingRemediationSection({ remediation, access }: FindingRemedi
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={canAssign && !isResolved
-              ? t("assignARemediationTaskToTrackTheFix")
-              : t("noRemediationTaskHasBeenOpenedForThis")}
           >
             {t("noRemediationTaskYet")}
           </EmptyState>

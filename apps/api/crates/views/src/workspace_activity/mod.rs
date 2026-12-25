@@ -1760,6 +1760,7 @@ pub async fn export(
     let mut encoder = export::ActivityExportEncoder::new(
         &member.workspace_id,
         query.format,
+        query.separator,
         &filters,
         MAX_OBJECT_BYTES,
     )?;

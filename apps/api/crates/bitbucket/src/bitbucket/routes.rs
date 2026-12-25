@@ -650,7 +650,8 @@ pub async fn connect(
             }
             SourceError::NotFound => errors::conflict(ErrorCode::BitbucketWorkspaceNotFound),
             SourceError::RateLimited => AppError::bad_gateway(ErrorCode::BitbucketRateLimited),
-            SourceError::PaginationGap
+            SourceError::BranchNotFound
+            | SourceError::PaginationGap
             | SourceError::Unavailable
             | SourceError::InvalidResponse
             | SourceError::ResponseTooLarge => {
@@ -668,6 +669,7 @@ pub async fn connect(
             }
             SourceError::RateLimited => AppError::bad_gateway(ErrorCode::BitbucketRateLimited),
             SourceError::NotFound
+            | SourceError::BranchNotFound
             | SourceError::PaginationGap
             | SourceError::Unavailable
             | SourceError::InvalidResponse

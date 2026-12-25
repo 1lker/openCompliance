@@ -784,6 +784,23 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Hibob,
+        "HiBob",
+        "OPEN_COMPLIANCE_HIBOB_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_HIBOB_SERVICE_USER_ID",
+                "Service user ID",
+                "From Settings > Integrations > Service users in HiBob"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_HIBOB_TOKEN_FILE",
+                "Service user token",
+                "HiBob shows it once, when you create the service user"
+            ),
+        ]
+    ),
+    connection!(
         JamfPro,
         "Jamf Pro",
         "OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE",

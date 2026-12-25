@@ -435,7 +435,7 @@ export default function TraceabilitySection({
               </Facts>
             </PeekBlock>
 
-            <PeekBlock title={t("treatmentCount", { length: formatCount(activeRow.treatmentItems.length) })}>
+            <PeekBlock title={t("treatmentCount")} count={activeRow.treatmentItems.length}>
               {activeRow.treatmentItems.length === 0 ? (
                 <Text color="secondary">{t("noTreatmentPlanItemsRecordedOnThis")}</Text>
               ) : (
@@ -467,7 +467,7 @@ export default function TraceabilitySection({
               )}
             </PeekBlock>
 
-            <PeekBlock title={t("linkedControlCount", { length: formatCount(activeRow.controls.length) })}>
+            <PeekBlock title={t("linkedControlCount")} count={activeRow.controls.length}>
               {activeRow.controls.length === 0 ? (
                 <Text color="secondary">{t("noControlsAreCurrentlyLinkedToThis")}</Text>
               ) : (

@@ -48,7 +48,13 @@ async fn posthog_isolates_credentials_and_replays_partial_sources() {
                 "members/" => json!({"count": 2, "next": null, "results": [
                     {"id": id, "level": 15, "is_2fa_enabled": true}
                 ]}),
-                "domains/" => json!({"count": 1, "next": null, "results": [
+                // A domain was removed while the list was read: the last page counts one less, and
+                // the one it holds still fails.
+                "domains/" if req.uri().query() == Some("limit=100&offset=0") => json!({
+                    "count": 3, "next": "more",
+                    "results": [{"id": org, "is_verified": true, "sso_enforcement": "saml"}]
+                }),
+                "domains/" => json!({"count": 2, "next": null, "results": [
                     {"id": id, "is_verified": true, "sso_enforcement": ""}
                 ]}),
                 "projects/42/" => json!({"id": 42, "organization": org, "anonymize_ips": true,

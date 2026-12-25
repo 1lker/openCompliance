@@ -209,17 +209,17 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasStatus, hasRevi
   const statusId = useId();
   const factsId = useId();
   const columns: RowColumn[] = [
-    ...(hasRevisionColumn ? [{ key: "revision", size: "text" as const, content: inForceText(policy) }] : []),
+    ...(hasRevisionColumn ? [{ key: "revision", size: "phrase" as const, content: inForceText(policy) }] : []),
     { key: "owner", size: "person", content: policy.owner ? <PersonCell person={policy.owner} label={personInSentence(policy.owner)} /> : <bdi>{personInSentence(policy.ownerMemberId)}</bdi> },
     {
       key: "review",
-      size: "date",
+      size: "due",
       content: policy.inForceRevision !== null
         ? <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />
         : undefined,
     },
     ...(hasEffectiveColumn ? [{ key: "effective", size: "text" as const, content: effectiveDate(policy) }] : []),
-    ...(hasAcknowledgementsColumn ? [{ key: "acknowledgements", size: "text" as const, content: assignedText(policy) }] : []),
+    ...(hasAcknowledgementsColumn ? [{ key: "acknowledgements", size: "phrase" as const, content: assignedText(policy) }] : []),
     ...(hasThreadsColumn ? [commentColumn(commentCounts, "short")] : []),
   ];
   return (
