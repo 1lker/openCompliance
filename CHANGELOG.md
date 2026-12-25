@@ -97,6 +97,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
+- Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
+  a corrective action when it was reported done cannot record its effectiveness review, also after handing it over. The
+  timeline of an incident or exercise says who changed its owner. **Activity** says who copied somebody's personal link
+  to acknowledge a policy, and who changed the deadline for removing leavers' access, from how many days to how many.
+  Migration `1011_personal_link_and_access_deadline_activity` ([Changes](docs/changes.md#record-a-change),
+  [People](docs/people.md)).
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name

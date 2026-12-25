@@ -391,6 +391,56 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
         rev_nc_list["nonconformities"][0]["effectivenessReviewsCount"], 0,
         "{rev_nc_list}"
     );
+
+    // The owner reports the action done and hands it over: neither they nor the new owner may
+    // find it effective.
+    for (request_id, owner, expected) in [("nc-done", "op-a", 2), ("nc-handover", "op-b", 3)] {
+        let (status, revised) = post(
+            &app,
+            &format!("/api/nonconformities/{nc_id}/revisions"),
+            &op_a,
+            json!({
+                "expectedRevision": expected,
+                "workspaceId": workspace,
+                "memberId": "op-a",
+                "requestId": request_id,
+                "title": "Frozen Snapshot Nonconformity",
+                "description": "Gap discovered prior to engagement pinning.",
+                "correctiveAction": "Enforce automated review guard.",
+                "ownerMemberId": owner,
+                "dueOn": days_ahead(today, 90),
+                "dueReason": "Longer rollout",
+                "status": "action_completed"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{revised}");
+    }
+    for (member, cookie) in [("op-a", &op_a), ("op-b", &op_b)] {
+        let refused = post(
+            &app,
+            &format!("/api/nonconformities/{nc_id}/effectiveness-reviews"),
+            cookie,
+            json!({
+                "workspaceId": workspace,
+                "memberId": member,
+                "requestId": "nc-own-review",
+                "expectedRevision": 4,
+                "reviewedOn": today,
+                "outcome": "effective",
+                "notes": "Reviewed."
+            }),
+        )
+        .await;
+        assert_eq!(
+            refused,
+            (
+                StatusCode::CONFLICT,
+                json!({ "error": "same_person_effectiveness_review" })
+            ),
+            "{member}"
+        );
+    }
 }
 
 #[tokio::test]

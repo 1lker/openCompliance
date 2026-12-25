@@ -60,7 +60,7 @@ Policy downloads, signed copies and the audit package hold both texts, the preva
 
 ## Review and assign
 
-Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it.
+Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it. For someone without an account, **Copy personal link** gives a link that acknowledges as that person. Send it to nobody else; Activity says who copied it and for whom.
 
 ## Record an exception
 

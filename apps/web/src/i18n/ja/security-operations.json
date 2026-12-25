@@ -1526,6 +1526,7 @@
     "importedApproval": "インポートした承認",
     "externalApproval": "外部承認を記録済み",
     "approver": "承認者",
+    "approverSubmitted": "承認者（この変更の申請者でもあります）",
     "rejectedBy": "却下者",
     "noOtherApprover": "このワークスペースに他の承認者はいません",
     "addApprover": "この変更を承認できるように、<members>メンバー</members>で承認者を追加してください。",

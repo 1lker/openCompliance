@@ -1526,6 +1526,7 @@
     "importedApproval": "Importierte Genehmigung",
     "externalApproval": "Externe Genehmigung erfasst",
     "approver": "Genehmigende Person",
+    "approverSubmitted": "Genehmigende Person, hat diese Änderung auch eingereicht",
     "rejectedBy": "Abgelehnt von",
     "noOtherApprover": "Keine weitere genehmigungsberechtigte Person in diesem Arbeitsbereich",
     "addApprover": "Fügen Sie unter <members>Mitglieder</members> eine hinzu, damit diese Änderung genehmigt werden kann.",

@@ -466,6 +466,7 @@
     "saveDeadline": "Termijn opslaan",
     "daysAfterTheEndDate": "Dagen na de einddatum",
     "zeroDaysHint": "0 betekent uiterlijk aan het einde van de einddatum zelf. Meestal schrijft het toegangsbeleid 1 dag voor.",
+    "deadlineEffect": "De nieuwe termijn geldt ook voor wie al eerder vertrok.",
     "addASystem": "Een systeem toevoegen",
     "checklistItemAdded": "Checklistpunt toegevoegd.",
     "systemAdded": "Systeem toegevoegd.",

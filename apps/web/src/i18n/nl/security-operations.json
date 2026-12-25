@@ -1526,6 +1526,7 @@
     "importedApproval": "Geïmporteerde goedkeuring",
     "externalApproval": "Externe goedkeuring vastgelegd",
     "approver": "Goedkeurder",
+    "approverSubmitted": "Goedkeurder, heeft deze wijziging ook ingediend",
     "rejectedBy": "Afgewezen door",
     "noOtherApprover": "Geen andere goedkeurder in deze werkruimte",
     "addApprover": "Voeg er een toe via <members>Leden</members> zodat deze wijziging kan worden goedgekeurd.",

@@ -1526,6 +1526,7 @@
     "importedApproval": "İçe aktarılan onay",
     "externalApproval": "Harici onay kaydedildi",
     "approver": "Onaylayan",
+    "approverSubmitted": "Onaylayan, bu değişikliği onaya da gönderdi",
     "rejectedBy": "Reddeden",
     "noOtherApprover": "Bu çalışma alanında başka onay yetkilisi yok",
     "addApprover": "Bu değişikliğin onaylanabilmesi için <members>Üyeler</members> bölümünden bir onay yetkilisi ekleyin.",

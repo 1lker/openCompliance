@@ -1555,6 +1555,7 @@
     "importedApproval": "Aprobación importada",
     "externalApproval": "Aprobación externa registrada",
     "approver": "Aprobador",
+    "approverSubmitted": "Aprobador, también envió este cambio",
     "rejectedBy": "Rechazado por",
     "noOtherApprover": "No hay otro aprobador en este espacio de trabajo",
     "addApprover": "Añada uno en <members>Miembros</members> para que se pueda aprobar este cambio.",

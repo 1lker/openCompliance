@@ -479,6 +479,7 @@
     "saveDeadline": "Enregistrer la date limite",
     "daysAfterTheEndDate": "Jours après la date de fin",
     "zeroDaysHint": "Indiquez 0 pour exiger le retrait avant la fin du jour du départ. La plupart des politiques d’accès prévoient 1 jour.",
+    "deadlineEffect": "Le nouveau délai s’applique aussi aux départs précédents.",
     "addASystem": "Ajouter un système",
     "checklistItemAdded": "Élément ajouté à la liste de contrôle.",
     "systemAdded": "Système ajouté.",

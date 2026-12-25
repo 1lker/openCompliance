@@ -466,6 +466,7 @@
     "saveDeadline": "Son tarihi kaydet",
     "daysAfterTheEndDate": "Bitiş tarihinden sonraki gün sayısı",
     "zeroDaysHint": "0, en geç bitiş gününün sonu anlamına gelir. Çoğu erişim politikası 1 gün öngörür.",
+    "deadlineEffect": "Yeni süre, daha önce ayrılanlar için de geçerlidir.",
     "addASystem": "Sistem ekle",
     "checklistItemAdded": "Kontrol listesi maddesi eklendi.",
     "systemAdded": "Sistem eklendi.",

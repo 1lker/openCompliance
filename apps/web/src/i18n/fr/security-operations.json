@@ -1555,6 +1555,7 @@
     "importedApproval": "Approbation importée",
     "externalApproval": "Approbation externe enregistrée",
     "approver": "Approbateur",
+    "approverSubmitted": "Approbateur, a aussi soumis ce changement",
     "rejectedBy": "Rejeté par",
     "noOtherApprover": "Aucun autre approbateur dans cet espace de travail",
     "addApprover": "Ajoutez-en un dans <members>Membres</members> pour que ce changement puisse être approuvé.",

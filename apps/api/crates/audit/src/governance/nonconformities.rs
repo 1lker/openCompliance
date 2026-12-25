@@ -2704,6 +2704,29 @@ struct CurrentRevisionRow {
     control_id: Option<i64>,
 }
 
+/// The owner of a corrective action when it was last reported done; `None` while nobody has.
+async fn done_by(
+    connection: &mut PgConnection,
+    workspace: &str,
+    nonconformity: i64,
+) -> Result<Option<String>, AppError> {
+    sqlx::query_scalar(
+        "SELECT owner_member_id
+         FROM (SELECT revision, status, owner_member_id,
+                      lag(status) OVER (ORDER BY revision) AS earlier
+               FROM nonconformity_revisions
+               WHERE workspace_id = $1 AND nonconformity_id = $2) reported
+         WHERE status = $3 AND earlier IS DISTINCT FROM status
+         ORDER BY revision DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(nonconformity)
+    .bind(NonconformityStatus::ActionCompleted.as_str())
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[utoipa::path(
     post, path = "/api/nonconformities/{id}/effectiveness-reviews", operation_id = "recordNonconformityEffectivenessReview",
     params(("id" = String, Path, description = "Nonconformity ID")),
@@ -2715,7 +2738,7 @@ struct CurrentRevisionRow {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or program management refused", body = ApiError),
         (status = 404, description = "Nonconformity or evidence document version unavailable", body = ApiError),
-        (status = 409, description = "Reviewer is the corrective action owner, nonconformity already closed, corrective action missing for effective closure, or request ID reused", body = ApiError),
+        (status = 409, description = "Reviewer is the corrective action owner or was when it was reported done, nonconformity already closed, corrective action missing for effective closure, or request ID reused", body = ApiError),
         (status = 500, description = "Effectiveness review could not be recorded", body = ApiError)
     )
 )]
@@ -2807,8 +2830,14 @@ pub async fn record_effectiveness_review(
             return Err(conflict(ErrorCode::RevisionChanged));
         }
         require_done_by_today(&mut tx, input.reviewed_on, ErrorCode::ReviewedOnInFuture).await?;
-        // Acceptance 3: effectiveness review MUST be performed by someone other than the owner.
-        if member.member_id == current.owner_member_id {
+        // Acceptance 3: effectiveness review MUST be performed by someone other than the owner, and
+        // whoever answered for the action when it was last reported done stays its owner here: a
+        // handover does not make their work somebody else's.
+        if member.member_id == current.owner_member_id
+            || done_by(&mut tx, &member.workspace_id, nc_id)
+                .await?
+                .is_some_and(|owner| owner == member.member_id)
+        {
             return Err(conflict(ErrorCode::SamePersonEffectivenessReview));
         }
         if input.outcome == EffectivenessOutcome::Effective

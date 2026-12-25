@@ -480,6 +480,7 @@
     "saveDeadline": "Salva termine",
     "daysAfterTheEndDate": "Giorni dopo la data di fine",
     "zeroDaysHint": "0 indica la fine dell’ultimo giorno. Gran parte delle politiche di accesso prevede 1.",
+    "deadlineEffect": "Il nuovo termine vale anche per le uscite precedenti.",
     "addASystem": "Aggiungi un sistema",
     "checklistItemAdded": "Voce aggiunta alla lista di controllo.",
     "systemAdded": "Sistema aggiunto.",

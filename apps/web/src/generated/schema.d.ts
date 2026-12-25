@@ -105480,7 +105480,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer is the corrective action owner, nonconformity already closed, corrective action missing for effective closure, or request ID reused */
+            /** @description Reviewer is the corrective action owner or was when it was reported done, nonconformity already closed, corrective action missing for effective closure, or request ID reused */
             409: {
                 headers: {
                     [name: string]: unknown;
