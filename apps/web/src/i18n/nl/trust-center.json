@@ -75,7 +75,8 @@
     "columnDocuments": "Documenten",
     "columnActions": "Acties",
     "columnAccess": "Toegang",
-    "unconfirmed": "Adres niet bevestigd"
+    "unconfirmed": "Adres niet bevestigd",
+    "declineNote": "Teamnotitie: {{note}}"
   },
   "access": {
     "daysError": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",

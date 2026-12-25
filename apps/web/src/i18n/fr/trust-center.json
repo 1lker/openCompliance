@@ -77,7 +77,8 @@
     "columnDocuments": "Documents",
     "columnActions": "Actions",
     "columnAccess": "Accès",
-    "unconfirmed": "Adresse non confirmée"
+    "unconfirmed": "Adresse non confirmée",
+    "declineNote": "Note d’équipe : {{note}}"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
@@ -344,7 +345,7 @@
     },
     "unstamped": {
       "confirm": "Partager ce PDF sans le nom du demandeur ?",
-      "description": "Il est chiffré : les téléchargements ne nomment pas le demandeur. Chaque téléchargement reste enregistré.",
+      "description": "Il est chiffré : les téléchargements ne nomment pas le demandeur. Chaque téléchargement reste enregistré.",
       "action": "Partager tel quel"
     }
   },

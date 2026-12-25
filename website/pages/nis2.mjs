@@ -65,7 +65,7 @@ export default guide({
     intro: `<p>Open Compliance ships NIS2 as a framework pack: the Directive's obligations on entities and the Implementing Regulation's articles and Annex sections 1 to 13 with their sub-points.</p>`,
     points: [
       "Map the Article 21 measures to controls you already run for ISO 27001, and see what is still missing.",
-      "Say when you became aware of an incident and see the 24-hour, 72-hour and one-month deadlines counted, with each report recorded as sent.",
+      "Say when you became aware of an incident and see the 24-hour and 72-hour deadlines counted, and the final report one month after the notification.",
       "Track supplier security in the vendor register.",
       "Keep management approvals, reviews and training records next to the controls they cover.",
       "Collect evidence for MFA, encryption, backups and vulnerability handling from connected systems.",

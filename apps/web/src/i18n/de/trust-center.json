@@ -75,7 +75,8 @@
     "columnDocuments": "Dokumente",
     "columnActions": "Aktionen",
     "columnAccess": "Zugriff",
-    "unconfirmed": "Adresse nicht bestätigt"
+    "unconfirmed": "Adresse nicht bestätigt",
+    "declineNote": "Teamnotiz: {{note}}"
   },
   "access": {
     "daysError": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",

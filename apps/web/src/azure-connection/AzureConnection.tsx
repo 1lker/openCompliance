@@ -405,7 +405,7 @@ export default function AzureConnection({ access }: {
       }}
     >
       {connection.results.length > 0 && subscriptions.length > 1 && (
-        <Region title={t("providers.azure.subscriptions")} description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}>
+        <Region title={t("providers.azure.subscriptions")}>
           <ConnectorFindingScope rows={connection.results.flatMap((subscription) => subscription.tests)}>
             <ContentStack>
               {subscriptions.map((subscription) => (
@@ -418,7 +418,6 @@ export default function AzureConnection({ access }: {
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.azure.aReadOnlyIdentityReadsEachConfiguredSubscription")}
         actions={
           <Actions>
             {canFind && (

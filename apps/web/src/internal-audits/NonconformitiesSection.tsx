@@ -479,7 +479,6 @@ export default function NonconformitiesSection({
             ) : list.loaded && hasFilters ? (
               <OcEmptyState variant="no-results"
                 headingLevel={2}
-                hint={t("correctiveFiltersHint")}
                 action={
                   <Button
                     label={t("clearFilters")}
@@ -492,7 +491,7 @@ export default function NonconformitiesSection({
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={canManageProgram
-                  ? t("recordACorrectiveActionFromAnAudit")
+                  ? undefined
                   : canReadProgramRecords
                     ? t("correctiveActionsSelectedInYourAuditEngagements")
                     : t("correctiveActionsAssignedToYouAppearHere")}
