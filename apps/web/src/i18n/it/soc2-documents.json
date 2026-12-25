@@ -164,7 +164,6 @@
     "gaps_one": "Resta {{value}} lacuna da colmare.",
     "gaps_other": "Restano {{value}} lacune da colmare.",
     "gaps_many": "Restano {{value}} lacune da colmare.",
-    "detailsMissing": "Mancano dettagli del rapporto.",
     "changed_one": "I dati sono cambiati per {{value}} sezione.",
     "changed_other": "I dati sono cambiati per {{value}} sezioni.",
     "changed_many": "I dati sono cambiati per {{value}} sezioni.",

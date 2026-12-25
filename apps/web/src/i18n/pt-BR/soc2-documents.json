@@ -164,7 +164,6 @@
     "gaps_one": "Resta {{value}} lacuna a preencher.",
     "gaps_other": "Restam {{value}} lacunas a preencher.",
     "gaps_many": "Restam {{value}} lacunas a preencher.",
-    "detailsMissing": "Faltam detalhes do relatório.",
     "changed_one": "Os registros mudaram em {{value}} seção.",
     "changed_other": "Os registros mudaram em {{value}} seções.",
     "changed_many": "Os registros mudaram em {{value}} seções.",

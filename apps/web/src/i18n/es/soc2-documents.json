@@ -164,7 +164,6 @@
     "gaps_one": "Falta {{value}} dato por completar.",
     "gaps_other": "Faltan {{value}} datos por completar.",
     "gaps_many": "Faltan {{value}} datos por completar.",
-    "detailsMissing": "Faltan datos del informe.",
     "changed_one": "Cambiaron los registros de {{value}} sección.",
     "changed_other": "Cambiaron los registros de {{value}} secciones.",
     "changed_many": "Cambiaron los registros de {{value}} secciones.",

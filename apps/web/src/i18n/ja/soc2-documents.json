@@ -161,7 +161,6 @@
   "opening": {
     "gaps_one": "未記入の箇所が{{value}}か所あります。",
     "gaps_other": "未記入の箇所が{{value}}か所あります。",
-    "detailsMissing": "レポートの詳細が不足しています。",
     "changed_one": "{{value}}件のセクションの記録が変更されました。",
     "changed_other": "{{value}}件のセクションの記録が変更されました。",
     "noGaps": "未記入の箇所はありません。",

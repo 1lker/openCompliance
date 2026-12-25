@@ -8,35 +8,47 @@ import type { FindingRemediation } from "./useFindingRemediation";
 
 const say = (key: string, date?: string) => translate(`findingOpening.${key}`, date ? { date: formatDate(date) } : {});
 
-/** What the fix of a finding still needs, or null where its remediation is not read, still loading or has nothing to say. */
-function remediationSentences({ state, task, needsTask, isResolved }: FindingRemediation, latestReport: Report): string[] {
+/** What the fix of a finding still needs; nothing where its remediation is not read or still loading. */
+function remediationSentences(
+  { state, task, needsTask, isResolved, sentBackAt }: FindingRemediation,
+  latestReport: Report | undefined,
+): string[] {
   if (state.kind === "error") return [say("unknown")];
   if (state.kind !== "ready") return [];
   if (!task) return isResolved ? [] : [say("notAssigned")];
   if (needsTask && !isResolved) return [say("notAssignedAgain")];
-  switch (task.status) {
-    case "fixed": return [say("fixed")];
-    case "closed_without_proof": return [say("withoutProof")];
-    case "verified": {
-      if (!task.verifiedAt) return [];
-      const isRetested = Date.parse(latestReport.recordedAt) > Date.parse(task.verifiedAt);
-      return [say("verified", task.verifiedAt), ...(isRetested || isResolved ? [] : [say("noRetest")])];
-    }
-    default: return [
-      ...(task.unowned ? [say("noOwner")] : []),
-      task.dueOn ? say(task.overdue ? "late" : "due", task.dueOn) : say("noFix"),
-    ];
+  if (task.status === "fixed") {
+    // A recorded fix is overdue only when it came after its due date.
+    return [say("fixed"), ...(task.overdue && task.dueOn ? [say("fixedLate", task.dueOn)] : [])];
   }
+  if (task.status === "verified") {
+    if (!task.verifiedAt) return [];
+    const needsRetest = latestReport && !isResolved && Date.parse(latestReport.recordedAt) <= Date.parse(task.verifiedAt);
+    return [say("verified", task.verifiedAt), ...(needsRetest ? [say("noRetest")] : [])];
+  }
+  const owner = task.unowned ? [say(task.owner ? "needsOwner" : "noOwner")] : [];
+  if (sentBackAt) {
+    return [say("sentBack", sentBackAt), ...(task.dueOn ? [say(task.overdue ? "wasDue" : "due", task.dueOn)] : []), ...owner];
+  }
+  return [...owner, task.dueOn ? say(task.overdue ? "late" : "due", task.dueOn) : say("noFix")];
 }
 
-/** A resolved finding whose fix was not recorded here has no steps: they would read as work still to start. */
-function remediationSteps({ state, task, needsTask, isResolved }: FindingRemediation, report: Report): OutcomeStep[] {
-  if (state.kind !== "ready" || task?.status === "closed_without_proof" || (isResolved && task?.status !== "verified")) return [];
+/** Whether the report was made after a step of the fix: by its day, and by when it was recorded on the same day. */
+function isReportAfter(report: Report, stepAt: string): boolean {
+  const day = stepAt.slice(0, report.assessedOn.length);
+  return report.assessedOn === day ? Date.parse(report.recordedAt) > Date.parse(stepAt) : report.assessedOn > day;
+}
+
+/**
+ * The newest report and the fix, in the order they happened. A resolved finding whose fix was not recorded here has no
+ * steps: they would read as work still to start. Without a report the steps are those of its task.
+ */
+function remediationSteps({ state, task, needsTask, isResolved }: FindingRemediation, report: Report | undefined): OutcomeStep[] {
+  if (state.kind !== "ready" || (isResolved && task?.status !== "verified") || (!report && !task)) return [];
   const current = needsTask ? null : task;
   const isFixed = current?.status === "fixed" || current?.status === "verified";
   const isVerified = current?.status === "verified";
-  return [
-    { key: "report", label: translate("findingOpening.stepReport"), state: "done", date: report.assessedOn },
+  const steps: OutcomeStep[] = [
     {
       key: "fix", label: translate("findingOpening.stepFix"),
       state: isFixed ? "done" : !current ? "todo" : current.overdue ? "late" : "now",
@@ -49,11 +61,18 @@ function remediationSteps({ state, task, needsTask, isResolved }: FindingRemedia
       note: current?.verifiedBy ? personName(current.verifiedBy) : undefined,
     },
   ];
+  if (!report) return steps;
+  const before = [current?.fixedAt, current?.verifiedAt]
+    .filter((at, index) => at && steps[index]?.state === "done" && isReportAfter(report, at)).length;
+  const reported: OutcomeStep = {
+    key: "report", label: translate("findingOpening.stepReport"), state: "done", date: report.assessedOn,
+  };
+  return [...steps.slice(0, before), reported, ...steps.slice(before)];
 }
 
 /**
  * Where an external finding stands, first on its record page: what its fix needs, then what the newest report said. A
- * resolved finding leads with that report.
+ * resolved finding leads with that report, and one without a report or a task leads with the missing report.
  */
 export function FindingOutcome({ status, latestReport, remediation }: {
   status: FindingStatus;
@@ -61,11 +80,12 @@ export function FindingOutcome({ status, latestReport, remediation }: {
   remediation: FindingRemediation;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
-  if (status === "awaiting_report") return <OutcomePanel lead={t("findingOpening.noReport")} />;
-  if (!latestReport) return null;
-  const report = say(status, latestReport.assessedOn);
+  const isAwaiting = status === "awaiting_report";
+  if (!latestReport && !isAwaiting) return null;
+  const report = isAwaiting || !latestReport ? say("noReport") : say(status, latestReport.assessedOn);
   const fix = remediationSentences(remediation, latestReport);
-  const [lead = report, ...rest] = status === "resolved" ? [report, ...fix] : [...fix, report];
+  const leadsWithReport = status === "resolved" || (isAwaiting && !remediation.task);
+  const [lead = report, ...rest] = leadsWithReport ? [report, ...fix] : [...fix, report];
   const steps = remediationSteps(remediation, latestReport);
   return (
     <OutcomePanel lead={lead} rest={rest.join(" ") || undefined}>

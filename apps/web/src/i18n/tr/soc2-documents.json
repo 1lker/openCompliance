@@ -161,7 +161,6 @@
   "opening": {
     "gaps_one": "Doldurulacak {{value}} boşluk var.",
     "gaps_other": "Doldurulacak {{value}} boşluk var.",
-    "detailsMissing": "Raporun bazı ayrıntıları eksik.",
     "changed_one": "{{value}} bölümün kayıtları değişti.",
     "changed_other": "{{value}} bölümün kayıtları değişti.",
     "noGaps": "Doldurulacak boşluk kalmadı.",

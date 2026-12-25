@@ -161,7 +161,6 @@
   "opening": {
     "gaps_one": "Er is nog {{value}} hiaat in te vullen.",
     "gaps_other": "Er zijn nog {{value}} hiaten in te vullen.",
-    "detailsMissing": "Er ontbreken rapportgegevens.",
     "changed_one": "De gegevens voor {{value}} sectie zijn gewijzigd.",
     "changed_other": "De gegevens voor {{value}} secties zijn gewijzigd.",
     "noGaps": "Er zijn geen hiaten meer.",

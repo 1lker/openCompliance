@@ -16,22 +16,24 @@ export function DocumentOutcome({ document, changedSections, canManage }: {
   canManage: boolean;
 }) {
   const { t } = useTranslation("soc2-documents");
-  const { state, gapCount, missingDetails, approvableFrom, approval } = document;
+  const { kind, state, gapCount, approvableFrom, approval } = document;
   const isDraft = state === "draft";
-  const isTextOpen = gapCount > 0 || missingDetails.length > 0;
+  // A missing report detail counts as a gap.
+  const isTextOpen = gapCount > 0;
+  // A system description has no signature block, so no signed copy of it is waited for.
+  const hasSignature = kind !== "system_description" || state === "signed";
   const changed = changedSections > 0
     ? t("opening.changed", { count: changedSections, value: formatCount(changedSections) }) : null;
-  const gaps = gapCount > 0 ? t("opening.gaps", { count: gapCount, value: formatCount(gapCount) })
-    : missingDetails.length > 0 ? t("opening.detailsMissing") : null;
-  const waits = approvableFrom ? t("opening.approvableFrom", { date: formatInlineDate(approvableFrom) })
-    : isTextOpen || changed ? null : t("opening.notApproved");
+  const gaps = isTextOpen ? t("opening.gaps", { count: gapCount, value: formatCount(gapCount) }) : null;
+  const waits = isTextOpen || changed ? null
+    : approvableFrom ? t("opening.approvableFrom", { date: formatInlineDate(approvableFrom) }) : t("opening.notApproved");
   const [lead = "", ...rest] = (isDraft
     ? [gaps, changed, gaps || changed ? null : t("opening.noGaps"), waits]
     : [
-      t(state === "signed" ? "opening.signedCopy" : "opening.noSignedCopy"),
+      hasSignature && t(state === "signed" ? "opening.signedCopy" : "opening.noSignedCopy"),
       approval && t("opening.approvedOn", { date: formatInlineDate(approval.approvedAt) }),
       changed,
-    ]).filter((sentence) => sentence !== null);
+    ]).filter((sentence) => typeof sentence === "string");
 
   const steps: OutcomeStep[] = [
     { key: "text", label: t("opening.stepText"), state: isDraft && (isTextOpen || changed) ? "now" : "done" },
@@ -40,7 +42,9 @@ export function DocumentOutcome({ document, changedSections, canManage }: {
       state: !isDraft ? "done" : isTextOpen || changed || approvableFrom ? "todo" : "now",
       date: approval?.approvedAt, note: approval ? personName(approval.approvedBy) : undefined,
     },
-    { key: "signed", label: t("opening.stepSigned"), state: state === "signed" ? "done" : isDraft ? "todo" : "now" },
+    ...(hasSignature
+      ? [{ key: "signed", label: t("opening.stepSigned"), state: state === "signed" ? "done" as const : isDraft ? "todo" as const : "now" as const }]
+      : []),
   ];
   const hint = changed ? t(canManage ? "section.changedHint" : "section.changedApprover")
     : isDraft && approvableFrom ? t("approve.periodOpenHint") : undefined;

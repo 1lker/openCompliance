@@ -161,7 +161,6 @@
   "opening": {
     "gaps_one": "{{value}} gap is left to fill.",
     "gaps_other": "{{value}} gaps are left to fill.",
-    "detailsMissing": "Report details are missing.",
     "changed_one": "Records changed for {{value}} section.",
     "changed_other": "Records changed for {{value}} sections.",
     "noGaps": "No gaps are left.",

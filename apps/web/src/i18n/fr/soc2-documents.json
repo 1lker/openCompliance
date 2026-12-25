@@ -164,7 +164,6 @@
     "gaps_one": "{{value}} lacune reste à combler.",
     "gaps_other": "{{value}} lacunes restent à combler.",
     "gaps_many": "{{value}} lacunes restent à combler.",
-    "detailsMissing": "Il manque des informations sur le rapport.",
     "changed_one": "Des enregistrements ont changé pour {{value}} section.",
     "changed_other": "Des enregistrements ont changé pour {{value}} sections.",
     "changed_many": "Des enregistrements ont changé pour {{value}} sections.",

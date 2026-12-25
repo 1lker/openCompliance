@@ -161,7 +161,6 @@
   "opening": {
     "gaps_one": "{{value}} Lücke ist noch zu füllen.",
     "gaps_other": "{{value}} Lücken sind noch zu füllen.",
-    "detailsMissing": "Es fehlen Angaben zum Bericht.",
     "changed_one": "Aufzeichnungen zu {{value}} Abschnitt wurden geändert.",
     "changed_other": "Aufzeichnungen zu {{value}} Abschnitten wurden geändert.",
     "noGaps": "Es sind keine Lücken mehr offen.",
