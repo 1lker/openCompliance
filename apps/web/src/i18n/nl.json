@@ -56,7 +56,6 @@
     "sectionDecision": "Beslissing"
   },
   "automation": {
-    "scopes": "Kies alleen de toegang die dit script nodig heeft. Maximaal {{count}} verzoeken per minuut. Je ziet het token maar één keer.",
     "read_records": {
       "label": "Records lezen",
       "description": "Records weergeven en openen waartoe je toegang hebt, inclusief bewijs in controleresultaten."

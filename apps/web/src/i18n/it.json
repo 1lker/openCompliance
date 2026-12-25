@@ -718,7 +718,6 @@
     "vendorAgreementRenewal": "Rinnovo del contratto con il fornitore"
   },
   "automation": {
-    "scopes": "Selezionare solo le autorizzazioni necessarie allo script. Fino a {{count}} richieste al minuto. Il token viene mostrato una sola volta.",
     "read_records": {
       "label": "Leggere i record",
       "description": "Elenca e apre i record accessibili, incluse le evidenze negli esiti delle verifiche."

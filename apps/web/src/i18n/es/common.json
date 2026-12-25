@@ -537,7 +537,7 @@
     "sheetPicker": "Hoja",
     "sheetOf": "Hoja {{name}}, 1 de {{total}}",
     "noText": "Sin texto",
-    "textOnlyWord": "Solo texto. Encabezados, pies de página, notas al pie, comentarios, diseño e imágenes están en el archivo descargado.",
+    "textOnlyWord": "Solo texto. Encabezados, pies, notas, comentarios, diseño e imágenes: descargue el archivo.",
     "textOnlySlides": "Solo texto. Notas del orador, diseño e imágenes están en el archivo descargado.",
     "startOnly": "Solo se muestra el principio de este archivo. Descárguelo para leer el resto.",
     "tooLarge": "Este archivo es demasiado grande para la vista previa. Descárguelo para abrirlo.",

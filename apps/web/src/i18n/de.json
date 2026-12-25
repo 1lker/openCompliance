@@ -56,7 +56,6 @@
     "sectionDecision": "Entscheidung"
   },
   "automation": {
-    "scopes": "Wählen Sie nur die für dieses Skript erforderlichen Zugriffsrechte. Bis zu {{count}} Anfragen pro Minute. Das Token wird nur einmal angezeigt.",
     "read_records": {
       "label": "Datensätze lesen",
       "description": "Zugängliche Datensätze auflisten und öffnen, einschließlich der Nachweise in Prüfergebnissen."
