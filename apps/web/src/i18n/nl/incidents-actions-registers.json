@@ -85,7 +85,7 @@
   "pinnedControlRevision_other": "{{entryCount}} vastgezette versies van maatregelen",
   "recorded": "Vastgelegd",
   "fileName": "Bestandsnaam",
-  "includesTheStatementHeaderEachPinnedControl": "Bevat de kop van de verklaring, elke vastgezette versie van een maatregel, het toepassingsgebied, de toepasselijkheid, verwijzingen naar normenkaders, onderbouwing en implementatiestatus. Deze export legt de verklaring van je werkruimte vast. Het oordeel over naleving of certificering is aan de onafhankelijke auditor.",
+  "includesTheStatementHeaderEachPinnedControl": "Bevat elke vastgezette versie van een maatregel, met toepasselijkheid, motivering en status. Elk oordeel over naleving of certificering is aan de onafhankelijke auditor.",
   "readyFile": "Beschikbaar bestand",
   "download": "{{filename}} downloaden",
   "digest": "Hashwaarde",

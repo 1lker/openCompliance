@@ -85,7 +85,7 @@
   "pinnedControlRevision_other": "{{entryCount}} pinned control revisions",
   "recorded": "Recorded",
   "fileName": "File name",
-  "includesTheStatementHeaderEachPinnedControl": "Includes the statement header, each pinned control revision, its scope, applicability, framework citations, rationale and implementation status. This export records your workspace's statement; any compliance or certification decision belongs to the independent auditor.",
+  "includesTheStatementHeaderEachPinnedControl": "Includes each pinned control revision, its applicability, rationale and status. Any compliance or certification decision belongs to the independent auditor.",
   "readyFile": "Ready file",
   "download": "Download {{filename}}",
   "digest": "Digest",

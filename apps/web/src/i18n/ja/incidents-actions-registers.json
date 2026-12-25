@@ -85,7 +85,7 @@
   "pinnedControlRevision_other": "固定した管理策の版{{entryCount}}件",
   "recorded": "記録済み",
   "fileName": "ファイル名",
-  "includesTheStatementHeaderEachPinnedControl": "適用宣言書のヘッダー、固定した各管理策の版、適用範囲、適用可否、フレームワークの引用、根拠、実施状況を含みます。ワークスペースの適用宣言書を記録するものであり、適合性や認証の判断は独立した監査人が行います。",
+  "includesTheStatementHeaderEachPinnedControl": "固定した各管理策の版、適用性、根拠、状況を含みます。準拠や認証の判断は独立した監査人が行います。",
   "readyFile": "準備済みファイル",
   "download": "{{filename}}をダウンロード",
   "digest": "ダイジェスト",

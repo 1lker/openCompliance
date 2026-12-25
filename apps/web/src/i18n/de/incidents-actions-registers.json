@@ -85,7 +85,7 @@
   "pinnedControlRevision_other": "{{entryCount}} fixierte Maßnahmenversionen",
   "recorded": "Erfasst",
   "fileName": "Dateiname",
-  "includesTheStatementHeaderEachPinnedControl": "Enthält den Kopf der Erklärung und jede fixierte Maßnahmenversion mit Geltungsbereich, Anwendbarkeit, Regelwerksverweisen, Begründung und Umsetzungsstand. Der Export dokumentiert die Erklärung Ihres Arbeitsbereichs. Über Konformität oder Zertifizierung entscheidet der unabhängige Auditor.",
+  "includesTheStatementHeaderEachPinnedControl": "Enthält jede fixierte Maßnahmenversion mit Anwendbarkeit, Begründung und Status. Entscheidungen über Konformität oder Zertifizierung trifft der unabhängige Auditor.",
   "readyFile": "Fertige Datei",
   "download": "{{filename}} herunterladen",
   "digest": "Prüfsumme",

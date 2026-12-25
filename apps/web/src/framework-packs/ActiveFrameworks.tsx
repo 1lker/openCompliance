@@ -156,7 +156,7 @@ export function ActiveFrameworks(props: Props) {
   const { entries } = props;
   if (!entries.length) {
     return (
-      <EmptyState variant="first-use" placement="region" hint={t("chooseAFrameworkBelowToPreviewAndActivate")}>
+      <EmptyState variant="first-use" placement="region">
         {t("noActiveFrameworks")}
       </EmptyState>
     );

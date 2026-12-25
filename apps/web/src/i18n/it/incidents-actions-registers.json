@@ -88,7 +88,7 @@
   "pinnedControlRevision_other": "{{entryCount}} revisioni dei controlli fissate",
   "recorded": "Registrato",
   "fileName": "Nome file",
-  "includesTheStatementHeaderEachPinnedControl": "Include l’intestazione della dichiarazione e, per ogni revisione dei controlli fissata, ambito, applicabilità, riferimenti ai framework, motivazione e stato di attuazione. L’esportazione documenta la dichiarazione dell’area di lavoro. Ogni decisione sulla conformità o sulla certificazione spetta all’auditor indipendente.",
+  "includesTheStatementHeaderEachPinnedControl": "Include ogni revisione di controllo fissata, con applicabilità, motivazione e stato. Ogni decisione di conformità o certificazione spetta all’auditor indipendente.",
   "readyFile": "File pronto",
   "download": "Scarica {{filename}}",
   "digest": "Digest",

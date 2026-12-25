@@ -87,7 +87,7 @@
   "pinnedControlRevision_other": "{{entryCount}} révisions de mesure épinglées",
   "recorded": "Enregistré",
   "fileName": "Nom du fichier",
-  "includesTheStatementHeaderEachPinnedControl": "Comprend l’en-tête de la déclaration et, pour chaque révision de mesure épinglée, son périmètre, son applicabilité, les références aux référentiels, sa justification et son état de mise en œuvre. Cet export consigne la déclaration de votre espace de travail. Toute décision de conformité ou de certification revient à l’auditeur indépendant.",
+  "includesTheStatementHeaderEachPinnedControl": "Contient chaque révision de mesure épinglée, son applicabilité, sa justification et son état. Toute décision de conformité ou de certification appartient à l’auditeur indépendant.",
   "readyFile": "Fichier prêt",
   "download": "Télécharger {{filename}}",
   "digest": "Empreinte",

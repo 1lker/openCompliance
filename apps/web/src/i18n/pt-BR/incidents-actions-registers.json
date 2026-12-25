@@ -88,7 +88,7 @@
   "pinnedControlRevision_other": "{{entryCount}} revisões de controles fixadas",
   "recorded": "Registrado em",
   "fileName": "Nome do arquivo",
-  "includesTheStatementHeaderEachPinnedControl": "Inclui o cabeçalho da declaração e cada revisão de controle fixada, com escopo, aplicabilidade, referências a referenciais, justificativa e status de implementação. A exportação registra a declaração do espaço de trabalho. Decisões de conformidade ou certificação cabem ao auditor independente.",
+  "includesTheStatementHeaderEachPinnedControl": "Inclui cada revisão de controle fixada, sua aplicabilidade, justificativa e status. Qualquer decisão de conformidade ou certificação cabe ao auditor independente.",
   "readyFile": "Arquivo pronto",
   "download": "Baixar {{filename}}",
   "digest": "Resumo criptográfico",

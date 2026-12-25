@@ -85,7 +85,7 @@
   "pinnedControlRevision_other": "{{entryCount}} sabitlenmiş kontrol revizyonu",
   "recorded": "Kaydedildi",
   "fileName": "Dosya adı",
-  "includesTheStatementHeaderEachPinnedControl": "Bildirge başlığını, sabitlenmiş her kontrol revizyonunu, kapsamını, uygulanabilirliğini, çerçeve referanslarını, gerekçesini ve uygulama durumunu içerir. Bu dosya çalışma alanınızın bildirgesini kayda geçirir. Uygunluk ve belgelendirme kararları bağımsız denetçiye aittir.",
+  "includesTheStatementHeaderEachPinnedControl": "Sabitlenen her kontrol revizyonunu, uygulanabilirliğini, gerekçesini ve durumunu içerir. Uyumluluk veya sertifikasyon kararı bağımsız denetçiye aittir.",
   "readyFile": "Hazır dosya",
   "download": "{{filename}} dosyasını indir",
   "digest": "Özet değeri",
