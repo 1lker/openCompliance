@@ -14,7 +14,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
@@ -72,8 +72,8 @@ pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 /// Most feedback events one package carries: 20 for each record an engagement can hold. Feedback
 /// is never deleted, so a lower limit would leave a long review without a package for good.
 const MAX_FEEDBACK_EVENTS: i64 = MAX_ENGAGEMENT_RECORDS as i64 * 20;
-/// Bytes of the pictures of the pinned policies one package may carry.
-const MAX_PICTURE_BYTES: usize = 32 * 1024 * 1024;
+/// Bytes of the pictures of its policies one package or evidence archive may carry.
+pub(crate) const MAX_PICTURE_BYTES: usize = 32 * 1024 * 1024;
 /// Bytes of population rows (canonical JSON and CSV together) one package may carry.
 const MAX_POPULATION_BYTES: usize = 32 * 1024 * 1024;
 /// Bytes of the selected vendors, incidents, change records and vulnerabilities one package may
@@ -1298,40 +1298,17 @@ async fn assemble(
     }
     let mut handoff_policies = Vec::with_capacity(selected_policies.len());
     let mut picture_artifacts = Vec::new();
-    let mut picture_bytes = 0;
+    let mut picture_bytes = MAX_PICTURE_BYTES;
     for policy in selected_policies {
-        let file = package::policy_path(&policy.policy_id, policy.revision);
-        let second = policy
-            .second_text
-            .as_ref()
-            .map(|text| text.content.as_str());
-        let texts = policy.content.as_deref().into_iter().chain(second);
-        let pictures = pictures::load(tx, &engagement.workspace_id, texts).await?;
-        let name = |digest: &str, picture: &Picture| format!("{digest}.{}", picture.extension());
-        for (digest, picture) in pictures.iter() {
-            picture_bytes += picture.bytes().len();
-            if picture_bytes > MAX_PICTURE_BYTES {
-                return Err(errors::unprocessable(
-                    ErrorCode::AuditHandoffPicturesTooLarge,
-                ));
-            }
-            picture_artifacts.push(PackageArtifact {
-                path: package::policy_picture_path(
-                    &policy.policy_id,
-                    policy.revision,
-                    &name(digest, picture),
-                ),
-                bytes: picture.bytes().to_vec(),
-            });
+        let files = policy_files(tx, &engagement.workspace_id, &policy, &mut picture_bytes).await?;
+        if !files.pictures_left_out.is_empty() {
+            return Err(errors::unprocessable(
+                ErrorCode::AuditHandoffPicturesTooLarge,
+            ));
         }
-        let text = pictures.readdressed(&render_policy_markdown(&policy), |digest, picture| {
-            package::policy_picture_link(&name(digest, picture))
-        });
-        let bytes = text.into_bytes();
-        artifacts.push(PackageArtifact {
-            path: file.clone(),
-            bytes,
-        });
+        let file = files.document.path.clone();
+        artifacts.push(files.document);
+        picture_artifacts.extend(files.pictures);
         handoff_policies.push(HandoffPolicy { policy, file });
     }
     let mut handoff_policy_rosters = Vec::with_capacity(frozen_rosters.len());
@@ -1813,6 +1790,57 @@ fn render_policy_exception(out: &mut String, exception: &AuditedPolicyException)
     }
 }
 
+/// A policy as a package holds it.
+pub(crate) struct PolicyFiles {
+    pub(crate) document: PackageArtifact,
+    /// The pictures the document shows, beside it.
+    pub(crate) pictures: Vec<PackageArtifact>,
+    /// The pictures that did not fit, as the document names them.
+    pub(crate) pictures_left_out: Vec<String>,
+}
+
+/// The files of a policy whose text the caller may read. `picture_bytes` is what pictures may still
+/// take, and becomes less by each one that fits.
+pub(crate) async fn policy_files(
+    connection: &mut PgConnection,
+    workspace: &str,
+    policy: &policies::SelectedPolicy,
+    picture_bytes: &mut usize,
+) -> Result<PolicyFiles, AppError> {
+    let second = policy
+        .second_text
+        .as_ref()
+        .map(|text| text.content.as_str());
+    let texts = policy.content.as_deref().into_iter().chain(second);
+    let shown = pictures::load(connection, workspace, texts).await?;
+    let name = |digest: &str, picture: &Picture| format!("{digest}.{}", picture.extension());
+    let mut pictures = Vec::new();
+    let mut pictures_left_out = Vec::new();
+    for (digest, picture) in shown.iter() {
+        let name = name(digest, picture);
+        let Some(left) = picture_bytes.checked_sub(picture.bytes().len()) else {
+            pictures_left_out.push(package::policy_picture_link(&name));
+            continue;
+        };
+        *picture_bytes = left;
+        pictures.push(PackageArtifact {
+            path: package::policy_picture_path(&policy.policy_id, policy.revision, &name),
+            bytes: picture.bytes().to_vec(),
+        });
+    }
+    let text = shown.readdressed(&render_policy_markdown(policy), |digest, picture| {
+        package::policy_picture_link(&name(digest, picture))
+    });
+    Ok(PolicyFiles {
+        document: PackageArtifact {
+            path: package::policy_path(&policy.policy_id, policy.revision),
+            bytes: text.into_bytes(),
+        },
+        pictures,
+        pictures_left_out,
+    })
+}
+
 fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
     let (title, content) = second_text::whole(
         &policy.title,
@@ -1883,13 +1911,16 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
             published_at.to_rfc3339()
         );
     }
-    let _ = writeln!(
-        out,
-        "- Exceptions in force during the audit: {}",
-        policy.exception_count
-    );
-    for exception in policy.exceptions.iter().flatten() {
-        render_policy_exception(&mut out, exception);
+    // An evidence archive belongs to no audit and does not read the exceptions, so it says nothing of them.
+    if let Some(exceptions) = &policy.exceptions {
+        let _ = writeln!(
+            out,
+            "- Exceptions in force during the audit: {}",
+            exceptions.len()
+        );
+        for exception in exceptions {
+            render_policy_exception(&mut out, exception);
+        }
     }
     let _ = writeln!(out);
     let _ = writeln!(out, "---");

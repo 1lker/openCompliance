@@ -1791,6 +1791,16 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // A visitor asks for documents published on request; the request opens nothing until an
     // operator approves it, and the per-workspace hourly and waiting limits bound it.
     ("POST", "/public/trust-center/{slug}/access-requests"),
+    // The token from the email opens only the request it was sent for; reading changes nothing.
+    (
+        "POST",
+        "/public/trust-center/{slug}/access-requests/unconfirmed",
+    ),
+    // The single-use email token proves the request came from its address.
+    (
+        "POST",
+        "/public/trust-center/{slug}/access-requests/confirm",
+    ),
     // The unguessable token of an approved access link, stored only as a digest, is the credential.
     ("GET", "/public/trust-center/{slug}/access/{token}"),
     // The holder of an approved access link accepts the confidentiality terms.

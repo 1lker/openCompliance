@@ -29,8 +29,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "Avis publics de violation de données",
-  "breachesNone": "Aucune violation répertoriée pour ce domaine.",
-  "breachesUnread": "Le catalogue des violations de données n’a pas été consulté.",
   "breachesUnreadable_one": "{{number}} violation répertoriée n’a pas pu être lue.",
   "breachesUnreadable_other": "{{number}} violations répertoriées n’ont pas pu être lues.",
   "breachesUnreadable_many": "{{number}} violations répertoriées n’ont pas pu être lues.",

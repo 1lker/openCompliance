@@ -1226,7 +1226,6 @@ function CreateEngagementForm({
                   <FormRow>
                     <DateField
                       label={auditT("auditPeriodStart")} status={missingStatus("from")}
-                      labelTooltip={auditT("utcFirstIncludedDay")}
                       value={asDate(periodDates.from)}
                       onChange={(next) => setPeriodFrom(next ?? "")}
                       isDisabled={submitting}
@@ -1249,11 +1248,10 @@ function CreateEngagementForm({
             />
           </FormSection>
 
-          <FormSection title={auditT("auditTeamAccess")} description={auditT("whenTheAuditTeamCanOpenThisEngagementAnd")}>
+          <FormSection title={auditT("auditTeamAccess")}>
             <FieldPair>
               <DateField
                 label={auditT("accessStarts")} status={missingStatus("accessStart")}
-                labelTooltip={auditT("utcFirstDayOfAccess")}
                 value={asDate(accessStartsOn)}
                 onChange={(next) => setAccessStartsOn(next ?? "")}
                 isDisabled={submitting}
@@ -1308,7 +1306,6 @@ function CreateEngagementForm({
 
             <CheckboxList
               label={auditT("restrictExportToRedactedCopies")}
-              description={auditT("optionalForTheChosenRecordTypesReviewersAndHandoff")}
               value={restrictedExportClasses}
               onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
               isDisabled={submitting}

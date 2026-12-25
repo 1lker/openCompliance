@@ -1150,7 +1150,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   if (event.programRecord) {
     const { id, displayName: name } = event.programRecord;
-    if (event.kind.startsWith("framework_")) {
+    if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
     } else if (event.kind.startsWith("asset_")) {
       named.push({

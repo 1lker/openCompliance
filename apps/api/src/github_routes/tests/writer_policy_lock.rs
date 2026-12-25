@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 309] {
+fn writers() -> [Writer; 311] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -644,7 +644,8 @@ fn writers() -> [Writer; 309] {
                     "repositoryId": FIXTURE_REPOSITORY_ID.to_string(),
                     "pullRequest": 11,
                     "approverLogin": "reviewer",
-                    "reason": "Emergency production fix"
+                    "reason": "Emergency production fix",
+                    "approvalUrl": "https://github.com/example/app/pull/11#issuecomment-7"
                 })
             },
             event: Some("github_retrospective_approved"),
@@ -691,6 +692,20 @@ fn writers() -> [Writer; 309] {
             method: Method::POST,
             path: "/api/checks/missing/export",
             body: |workspace, _| json!({"workspaceId": workspace}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a control's evidence",
+            method: Method::POST,
+            path: "/api/controls/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a framework's evidence",
+            method: Method::POST,
+            path: "/api/framework-packs/custom/missing/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("evidence_exported"),
         },
         Writer {

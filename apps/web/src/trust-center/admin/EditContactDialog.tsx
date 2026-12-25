@@ -138,7 +138,6 @@ export default function EditContactDialog({
       {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
       <TextInput
         label={t("contact.email")}
-        labelTooltip={t("contact.hint")}
         type="email"
         value={contactEmail}
         isOptional

@@ -740,7 +740,6 @@ export default function RecordComments({
 
   return (
     <Region
-      isDescriptionShown
       title={t("recordComments.comments")}
       headingId="record-comments-heading"
       meta={openThreads !== undefined && openThreads > 0 ? t("recordComments.open", { value: inlineCount(openThreads) }) : undefined}
@@ -775,9 +774,7 @@ export default function RecordComments({
           )}
           {threads.length === 0 ? (
             <EmptyState variant="first-use" placement="region">
-              {canComment
-                ? t("recordComments.empty", { noun })
-                : t("recordComments.noCommentsYet")}
+              {t("recordComments.noCommentsYet")}
             </EmptyState>
           ) : (
             <>

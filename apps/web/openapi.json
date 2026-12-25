@@ -23706,7 +23706,7 @@
             }
           },
           "400": {
-            "description": "Invalid pull request, reason or approver, an approver without access to the repository, or the pull request's own author",
+            "description": "Invalid pull request, reason, link or approver, an approver without access to the repository, or the pull request's own author",
             "content": {
               "application/json": {
                 "schema": {
@@ -24648,7 +24648,7 @@
             }
           },
           "400": {
-            "description": "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
+            "description": "Invalid project ID, merge request IID, reason, link, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
             "content": {
               "application/json": {
                 "schema": {
@@ -36942,6 +36942,223 @@
           },
           "500": {
             "description": "The confirmation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/evidence-archive": {
+      "get": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "readControlEvidenceArchive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period. Requires `to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period, included. Requires `from`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a ZIP of the control's evidence would hold for this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceArchiveSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "downloadControlEvidenceArchive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadEvidenceArchive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP archive with the same files as a framework's, for one control",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control, period or actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence or a stored file unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -49548,6 +49765,279 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/evidence-archive": {
+      "get": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "readFrameworkEvidenceArchive",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period. Requires `to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period, included. Requires `from`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a ZIP of the framework's evidence would hold for this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceArchiveSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "evidence_archive"
+        ],
+        "operationId": "downloadFrameworkEvidenceArchive",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadEvidenceArchive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results, the policies in force and the approved Statement of Applicability. It is not signed and holds only what the member may open.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period or actor binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More evidence than one archive holds (export_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence or a stored file unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & contribution:own_controls"
       }
     },
     "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
@@ -84763,7 +85253,7 @@
         },
         "responses": {
           "202": {
-            "description": "Request received. A repeated request from an address that already waits adds the documents to it",
+            "description": "Request received. With outgoing email, the visitor first confirms their address from the email they get. A repeated request from an address that already waits adds the documents to it",
             "content": {
               "application/json": {
                 "schema": {
@@ -84794,6 +85284,133 @@
           },
           "429": {
             "description": "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access-requests/confirm": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "confirmTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Address confirmed; the team can now decide on the request"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link, or none of the documents is still shared on request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests are waiting; the link still works later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access-requests/unconfirmed": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "readUnconfirmedTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the visitor is about to confirm; nothing changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnconfirmedRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link, or none of the documents is still shared on request",
             "content": {
               "application/json": {
                 "schema": {
@@ -95550,6 +96167,77 @@
           },
           "500": {
             "description": "Access requests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/decline-waiting": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "declineWaitingTrustCenterAccessRequests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineWaitingRequests"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The named requests that still waited are declined, each recorded in Activity. Others, and IDs this workspace does not have, are left out of the count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclinedWaitingRequests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decisions could not be stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -112935,11 +113623,16 @@
       },
       "AccessRequestReceived": {
         "type": "object",
-        "description": "Response to a visitor's request. The same answer is given whether the address already had a\nwaiting request or not.",
+        "description": "Response to a visitor's request. The same answer is given whether the address already had a\nwaiting request, was blocked or neither.",
         "required": [
-          "received"
+          "received",
+          "confirmByEmail"
         ],
         "properties": {
+          "confirmByEmail": {
+            "type": "boolean",
+            "description": "Whether the visitor must confirm their address, from the email they get, before the team\nsees the request. False on a server that sends no email."
+          },
           "received": {
             "type": "boolean"
           }
@@ -131515,6 +132208,19 @@
           }
         ]
       },
+      "ConfirmAccessRequest": {
+        "type": "object",
+        "description": "The token from the email that asks a visitor to confirm their request.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConfirmDocumentPin": {
         "type": "object",
         "required": [
@@ -142212,6 +142918,49 @@
         },
         "additionalProperties": false
       },
+      "DeclineWaitingRequests": {
+        "type": "object",
+        "description": "Request body to decline many waiting access requests at once.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestIds"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The requests the member saw, 1 to 200. One that was decided since stays as it is."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeclinedWaitingRequests": {
+        "type": "object",
+        "description": "Response after declining many waiting requests.",
+        "required": [
+          "access",
+          "declined"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "declined": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many requests this call declined."
+          }
+        }
+      },
       "DeelAssessment": {
         "type": "object",
         "description": "Assessment stored in the receipt and returned on the connection view.",
@@ -147120,6 +147869,32 @@
           }
         }
       },
+      "DownloadEvidenceArchive": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the period. Requires `to`; without both, the evidence in use now."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of the period, included."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DownloadVariant": {
         "type": "string",
         "description": "Optional download/read variant for engagement documents and checks.",
@@ -151624,6 +152399,7 @@
           "invalid_resume_date",
           "invalid_retest_proof",
           "invalid_retrospective_approval",
+          "invalid_retrospective_approval_link",
           "invalid_retrospective_approval_reason",
           "invalid_retrospective_approver",
           "invalid_review_date",
@@ -152031,6 +152807,72 @@
           "reviewedBy": {
             "$ref": "#/components/schemas/PersonRef",
             "description": "The reviewer by display name."
+          }
+        }
+      },
+      "EvidenceArchiveSummary": {
+        "type": "object",
+        "description": "What the archive would hold for this member now.",
+        "required": [
+          "access",
+          "controls",
+          "documents",
+          "documentBytes",
+          "checks",
+          "policies",
+          "statements",
+          "records",
+          "tests",
+          "leftOut"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checks": {
+            "type": "integer",
+            "description": "Attached check results with their stored facts.",
+            "minimum": 0
+          },
+          "controls": {
+            "type": "integer",
+            "description": "Controls the archive lists, with or without evidence.",
+            "minimum": 0
+          },
+          "documentBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "description": "Stored files, each version once.",
+            "minimum": 0
+          },
+          "leftOut": {
+            "type": "integer",
+            "description": "Files, policies, pictures of policies and the statement the archive names as left out: deleted,\nwithout a version in force, not open to this member or too large.",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "integer",
+            "description": "Policy revisions in force.",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "description": "Evidence recorded without a stored file; the archive lists it.",
+            "minimum": 0
+          },
+          "statements": {
+            "type": "integer",
+            "description": "Approved Statements of Applicability: one when an evidence item is linked to it, or none.",
+            "minimum": 0
+          },
+          "tests": {
+            "type": "integer",
+            "description": "Automated test results; the archive lists them.",
+            "minimum": 0
           }
         }
       },
@@ -158953,9 +159795,17 @@
           "approverLogin",
           "recordedBy",
           "approvedAt",
-          "reason"
+          "reason",
+          "approvalUrl"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -158993,6 +159843,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverLogin": {
             "type": "string",
             "description": "The GitHub login of the person who approved the change after the merge."
@@ -159618,6 +160475,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the approver gave the approval, as the recorder stated it."
+          },
           "approvedAt": {
             "type": "string",
             "format": "date-time"
@@ -159639,6 +160503,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only in the answer to them.\nEvidence keeps the member ID alone."
           }
         },
         "additionalProperties": false
@@ -159653,6 +160524,13 @@
           "reason"
         ],
         "properties": {
+          "approvalUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `https` address of the comment or ticket where the approver gave the approval."
+          },
           "approverGitlabUsername": {
             "type": "string"
           },
@@ -232165,6 +233043,7 @@
           "purpose",
           "status",
           "requestedAt",
+          "emailConfirmedAt",
           "decidedAt",
           "decidedBy",
           "autoApprovedDomain",
@@ -232222,6 +233101,14 @@
           "downloadCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "emailConfirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the requester confirmed that the address is theirs; null when they did not, because\nthe server could not send them the email that asks."
           },
           "expiresAt": {
             "type": [
@@ -232893,6 +233780,7 @@
           "links",
           "autoApproveDomains",
           "ndaExempt",
+          "blockedSenders",
           "hiddenSections",
           "brandAccent",
           "design",
@@ -232915,6 +233803,13 @@
               "type": "string"
             },
             "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
+          },
+          "blockedSenders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses and domains whose access requests, questionnaires and subscriptions are dropped."
           },
           "brandAccent": {
             "oneOf": [
@@ -233203,6 +234098,43 @@
           "title": {
             "type": "string",
             "description": "The policy's name in the pack list."
+          }
+        }
+      },
+      "UnconfirmedRequest": {
+        "type": "object",
+        "description": "What a visitor is about to confirm.",
+        "required": [
+          "email",
+          "name",
+          "organisation",
+          "purpose",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Public titles of the requested documents that are still shared on request."
+          },
+          "email": {
+            "type": "string",
+            "description": "The address that receives the access link."
+          },
+          "name": {
+            "type": "string",
+            "description": "What was typed with the request, which the team reads once it is confirmed."
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -234831,6 +235763,16 @@
               "type": "string"
             },
             "description": "The full list of work domains approved on arrival; omitted preserves it."
+          },
+          "blockedSenders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of addresses and domains whose requests are dropped; omitted preserves it."
           },
           "brandAccent": {
             "oneOf": [
