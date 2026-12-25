@@ -404,6 +404,7 @@
     "gitlab_connected": "GitLabを接続",
     "gitlab_disconnected": "GitLabを切断",
     "gitlab_project_decided": "GitLab プロジェクトの判断を記録",
+    "github_retrospective_approved": "GitHub の事後承認を記録",
     "gitlab_retrospective_approved": "GitLab の事後承認を記録",
     "gitlab_schedule_configured": "GitLabのスケジュールを更新",
     "google_cloud_schedule_configured": "Google Cloudのスケジュールを更新",

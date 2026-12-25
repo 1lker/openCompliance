@@ -897,6 +897,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "bitbucket_manual_evidence_recorded",
         "Bitbucket Cloud manual evidence recorded",
     ),
+    (
+        "github_retrospective_approved",
+        "GitHub retrospective approval recorded",
+    ),
     ("gitlab_connected", "GitLab connected"),
     ("gitlab_disconnected", "GitLab disconnected"),
     ("gitlab_collected", "GitLab check run"),

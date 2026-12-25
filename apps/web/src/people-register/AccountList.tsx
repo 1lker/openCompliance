@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -9,7 +8,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { listText, systemName } from "../access-reviews/accountText";
+import { systemName } from "../access-reviews/accountText";
 import { inlineCount, translate } from "../i18n/people";
 import { workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -38,7 +37,8 @@ import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import type { AccountFilter, SystemAccount, SystemAccountSource, SystemAccountSummary } from "./accountsTransport";
+import type { AccountFilter, SystemAccount, SystemAccountSummary } from "./accountsTransport";
+import { SourceNotices, systemsText } from "./AccountParts";
 import { ACCOUNT_FILTERS } from "./listFilters";
 import { accountsPageQuery } from "./queries";
 import { peopleHref, personRecordHref, type PeopleRoute } from "./route";
@@ -105,33 +105,6 @@ function AccountMark({ account }: { account: SystemAccount }) {
   return (
     <StatusMark form="plain" label={t(account.state === "blocked" ? "accountList.blocked" : "accountList.closed")}
       detail={account.endedAt ? <DateText value={account.endedAt} /> : undefined} />
-  );
-}
-
-function systemsText(sources: readonly SystemAccountSource[]): string {
-  return listText(sources.map(({ provider }) => systemName(provider)));
-}
-
-/** What the list leaves out: systems whose last read failed, with or without an older list, and systems not read yet. */
-function SourceNotices({ sources }: { sources: readonly SystemAccountSource[] }) {
-  const { t } = useTranslation("people");
-  const kept = sources.filter(({ failed, readAt }) => failed && readAt);
-  const missing = sources.filter(({ failed, readAt }) => failed && !readAt);
-  const waiting = sources.filter(({ failed, readAt }) => !failed && !readAt);
-  return (
-    <>
-      {missing.length > 0 && (
-        <Banner status="warning" title={t("accountList.readFailed", { systems: systemsText(missing) })}
-          description={t("accountList.readFailedNone")} />
-      )}
-      {kept.length > 0 && (
-        <Banner status="warning" title={t("accountList.readFailed", { systems: systemsText(kept) })}
-          description={t("accountList.readFailedKept")} />
-      )}
-      {waiting.length > 0 && waiting.length < sources.length && (
-        <Banner status="info" title={t("accountList.notReadYet", { systems: systemsText(waiting) })} />
-      )}
-    </>
   );
 }
 

@@ -12,6 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0930_policy_exceptions`.
+- **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
@@ -563,6 +565,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)). A
   person Snowflake could not judge, because an active user there has no email address, no longer reads as removed: such an
   offboarding can turn late or overdue until a run proves the removal or you confirm it.
+- On GitHub, an emergency change can be approved after the merge. Set the label that marks one and how many days the
+  approval may take on the change approval test's page under **Settings**; the GitHub page then lists the changes that
+  wait, and an operator records who approved each. With neither setting, nothing changes. The App needs no new permission
+  ([GitHub App](docs/connectors/github-app-setup.md#emergency-changes-approved-after-the-merge)). Migration
+  `0670_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
@@ -581,6 +588,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
   does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
   `0664_system_accounts`.
+- A person's own page lists their accounts as the connected systems list them now, with role, MFA and whether the access
+  ended, beside the decision of the newest access review ([People](docs/people.md)).
 - Access reviews name a Google Workspace account by its email address instead of its numeric ID.
 - **Find accounts** on the AWS page lists the accounts of your AWS organization, and an administrator picks which to
   add. Each account's read-only role is opened before the account is saved, and the limit stays at 20 added accounts.
