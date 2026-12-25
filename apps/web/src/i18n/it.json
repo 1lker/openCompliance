@@ -59,6 +59,7 @@
     "passwordEmailShared": "Un altro membro ha la stessa email. Chiedere a un amministratore di correggerla in Membri.",
     "authenticatorUnreadable": "Il server non può verificare ora i codici dell’app di autenticazione. Chiedere a chi gestisce il server di ripristinare il segreto di cifratura.",
     "passwordAlreadySet": "Una password è già impostata. Modificarla, oppure accedere con un nuovo link da un amministratore per sostituire una password dimenticata.",
+    "passwordSignInAgain": "Per impostare una password, uscire, accedere di nuovo e impostarla subito.",
     "passwordUnavailable": "Questa area di lavoro usa un altro metodo di accesso.",
     "passwordFailed": "Impossibile salvare. Riprovare.",
     "passwordTooShort_one": "Usare almeno {{count}} carattere.",

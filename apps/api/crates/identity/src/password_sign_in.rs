@@ -871,6 +871,13 @@ async fn setup_allowed(
     {
         return Err(errors::conflict(ErrorCode::PasswordAlreadySet));
     }
+    // Beside a passkey, as for another passkey, the member must have signed in a moment ago.
+    if !replaces
+        && passkeys::any(connection, member).await?
+        && !access::signed_in_within(connection, state, headers, passkeys::ADD_MINUTES).await?
+    {
+        return Err(errors::conflict(ErrorCode::SignInAgainRequired));
+    }
     Ok(Setup { email, replaces })
 }
 
@@ -887,7 +894,7 @@ async fn setup_allowed(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
-        (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten. `sign_in_again_required`: a member with a passkey sets a password within ten minutes of signing in", body = ApiError),
         (status = 422, description = "`password_too_short`", body = ApiError),
         (status = 429, description = "The server is busy checking passwords; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be kept", body = ApiError)

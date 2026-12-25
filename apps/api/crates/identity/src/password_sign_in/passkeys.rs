@@ -143,6 +143,18 @@ pub(super) async fn may_add(
     Ok(())
 }
 
+/// Whether the member has a passkey.
+pub(super) async fn any(connection: &mut PgConnection, member: &Member) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member_passkeys WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 /// What the member's device needs to make a passkey: the options of
 /// `navigator.credentials.create`, with every binary value in base64url.
 #[derive(Serialize, ToSchema)]

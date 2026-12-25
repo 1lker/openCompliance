@@ -80,6 +80,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
   own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
   a repository.
+- When the directory (SCIM) gives an administrator another email address, the old and the new address both get an email
+  about it. Adding a password to an account that already signs in with a passkey asks to sign in again first when the
+  last sign-in is more than ten minutes old ([Sign-in and access](docs/sign-in-and-access.md)).
 - While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
   the approved exception that is still in force.
 - An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or

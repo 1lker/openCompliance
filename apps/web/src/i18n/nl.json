@@ -109,6 +109,7 @@
     "passwordEmailShared": "Een ander lid heeft hetzelfde e-mailadres. Vraag een beheerder om dit te corrigeren onder Leden.",
     "authenticatorUnreadable": "De server kan codes uit de authenticator-app nu niet controleren. Vraag degene die de server beheert om het versleutelingsgeheim te herstellen.",
     "passwordAlreadySet": "Er is al een wachtwoord ingesteld. Wijzig het, of log in met een nieuwe link van een beheerder om een vergeten wachtwoord te vervangen.",
+    "passwordSignInAgain": "Log uit en weer in om een wachtwoord in te stellen, en stel het dan meteen in.",
     "passwordUnavailable": "Deze werkruimte gebruikt een andere manier van inloggen.",
     "passwordFailed": "Kan niet opslaan. Probeer het opnieuw.",
     "passwordTooShort_one": "Gebruik minstens {{count}} teken.",

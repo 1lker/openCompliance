@@ -59,6 +59,7 @@
     "passwordEmailShared": "Un autre membre a la même adresse e-mail. Demandez à un administrateur de la corriger dans Membres.",
     "authenticatorUnreadable": "Le serveur ne peut pas vérifier les codes d’authentification pour le moment. Demandez à la personne qui gère le serveur de rétablir son secret de chiffrement.",
     "passwordAlreadySet": "Un mot de passe est déjà défini. Modifiez-le, ou connectez-vous avec un nouveau lien d’un administrateur pour remplacer un mot de passe oublié.",
+    "passwordSignInAgain": "Pour définir un mot de passe, déconnectez-vous, reconnectez-vous et définissez-le aussitôt.",
     "passwordUnavailable": "Cet espace de travail utilise une autre méthode de connexion.",
     "passwordFailed": "Impossible d’enregistrer. Réessayez.",
     "passwordTooShort_one": "Utilisez au moins {{count}} caractère.",

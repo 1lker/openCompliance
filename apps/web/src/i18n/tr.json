@@ -109,6 +109,7 @@
     "passwordEmailShared": "Başka bir üyenin e-postası sizinkiyle aynı. Bir yöneticiden Üyeler sayfasında düzeltmesini isteyin.",
     "authenticatorUnreadable": "Sunucu şu anda doğrulama uygulaması kodlarını denetleyemiyor. Sunucuyu işleten kişiden şifreleme anahtarını geri koymasını isteyin.",
     "passwordAlreadySet": "Zaten bir şifreniz var. Onu değiştirin; unuttuysanız yöneticiden yeni bir giriş bağlantısı alıp onunla girin.",
+    "passwordSignInAgain": "Şifre kurmak için çıkış yapın, yeniden girin ve şifreyi hemen ardından kurun.",
     "passwordUnavailable": "Bu çalışma alanına başka bir yöntemle giriliyor.",
     "passwordFailed": "Kaydedilemedi. Tekrar deneyin.",
     "passwordTooShort_one": "En az {{count}} karakter kullanın.",

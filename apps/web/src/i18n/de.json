@@ -109,6 +109,7 @@
     "passwordEmailShared": "Ein anderes Mitglied hat dieselbe E-Mail-Adresse. Bitten Sie einen Administrator, sie unter Mitglieder zu korrigieren.",
     "authenticatorUnreadable": "Der Server kann Codes aus der Authenticator-App gerade nicht prüfen. Bitten Sie die Person, die den Server betreibt, das Verschlüsselungsgeheimnis wiederherzustellen.",
     "passwordAlreadySet": "Ein Passwort ist bereits festgelegt. Ändern Sie es oder melden Sie sich mit einem neuen Link von einem Administrator an, um ein vergessenes Passwort zu ersetzen.",
+    "passwordSignInAgain": "Um ein Passwort festzulegen, melden Sie sich ab und wieder an und legen Sie es dann gleich fest.",
     "passwordUnavailable": "Dieser Arbeitsbereich nutzt eine andere Anmeldemethode.",
     "passwordFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
     "passwordTooShort_one": "Verwenden Sie mindestens {{count}} Zeichen.",

@@ -109,6 +109,7 @@
     "passwordEmailShared": "Another member has the same email. Ask an administrator to correct it under Members.",
     "authenticatorUnreadable": "The server cannot check authenticator codes right now. Ask the person who runs the server to restore its encryption secret.",
     "passwordAlreadySet": "A password is already set. Change it, or sign in with a new link from an administrator to replace one you forgot.",
+    "passwordSignInAgain": "To set a password, sign out, sign in again and set it right away.",
     "passwordUnavailable": "This workspace signs in another way.",
     "passwordFailed": "Could not save. Try again.",
     "passwordTooShort_one": "Use at least {{count}} character.",

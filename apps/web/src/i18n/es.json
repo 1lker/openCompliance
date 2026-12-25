@@ -109,6 +109,7 @@
     "passwordEmailShared": "Otro miembro tiene el mismo correo electrónico. Pida a un administrador que lo corrija en Miembros.",
     "authenticatorUnreadable": "El servidor no puede comprobar ahora los códigos de la aplicación de autenticación. Pida a quien administra el servidor que restaure su secreto de cifrado.",
     "passwordAlreadySet": "Ya hay una contraseña establecida. Cámbiela o inicie sesión con un enlace nuevo de un administrador para reemplazar una que haya olvidado.",
+    "passwordSignInAgain": "Para establecer una contraseña, cierre sesión, vuelva a iniciarla y establézcala enseguida.",
     "passwordUnavailable": "Este espacio de trabajo usa otro método de inicio de sesión.",
     "passwordFailed": "No se pudo guardar. Inténtelo de nuevo.",
     "passwordTooShort_one": "Use al menos {{count}} carácter.",
