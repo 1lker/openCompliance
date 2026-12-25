@@ -16,12 +16,15 @@ const NO_END: &str = "9999-12-31";
 /// The rank of a direct provider in a supply chain.
 const DIRECT_RANK: &str = "1";
 
+/// Reads a table's rows from the register.
+type Fill = fn(&Register) -> Vec<Vec<String>>;
+
 pub(super) struct Template {
     pub(super) code: &'static str,
     pub(super) name: &'static str,
     /// The last part of each column's code, and its name.
     pub(super) columns: &'static [(&'static str, &'static str)],
-    pub(super) fill: Option<fn(&Register) -> Vec<Vec<String>>>,
+    pub(super) fill: Option<Fill>,
 }
 
 const REFERENCE: (&str, &str) = ("0010", "Contractual arrangement reference number");
