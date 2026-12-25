@@ -11,7 +11,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
   that was not read to its end is refused, never shortened. No new permission is needed. An Entra ID list is offered
-  after the first complete run that follows the update.
+  after the first complete run that follows the update. Migration `1060_administrator_populations`
+  ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
