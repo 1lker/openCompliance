@@ -979,6 +979,20 @@ async fn separation_of_duties_and_the_overdue_rule_still_hold_after_a_send_back(
             .collect::<Vec<_>>(),
         ["assign_owner"]
     );
+    // Those who manage the program are told, as nobody is there to record another fix.
+    let told: Value = sqlx::query_scalar(
+        "SELECT recipient_scope || payload FROM notification_events
+         WHERE workspace_id = $1 AND target_id = $2 AND event_kind = 'returned_for_changes'",
+    )
+    .bind(&workspace)
+    .bind(&orphaned)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        told,
+        json!({"kind": "capability", "name": "program_management", "unassigned": true})
+    );
 }
 
 #[tokio::test]
