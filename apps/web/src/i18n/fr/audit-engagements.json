@@ -1007,7 +1007,7 @@
   "prowler": "Prowler",
   "ownerSignOff": "Signature du responsable",
   "noAcceptanceRecorded": "Aucune acceptation enregistrée",
-  "residualRiskAcceptance": "Acceptation du risque résiduel",
+  "residualRiskAcceptance": "Validation du risque résiduel par le responsable",
   "riskOwner": "Responsable du risque",
   "decisionApproved": "Décision : Approuvée",
   "decisionRejected": "Décision : Rejetée",

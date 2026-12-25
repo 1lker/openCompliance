@@ -1007,7 +1007,7 @@
   "prowler": "Prowler",
   "ownerSignOff": "責任者の最終承認",
   "noAcceptanceRecorded": "受容の記録なし",
-  "residualRiskAcceptance": "残留リスクの受容",
+  "residualRiskAcceptance": "残留リスクに対する所有者の最終承認",
   "riskOwner": "リスク所有者",
   "decisionApproved": "判定：承認",
   "decisionRejected": "判定：却下",

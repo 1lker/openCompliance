@@ -1401,7 +1401,7 @@
   "treatmentPlanItems": "Onderdelen van behandelplan",
   "riskAcceptance": "Risicoacceptatie",
   "withdrawnBy": "Teruggetrokken door",
-  "riskOwnerAcceptance": "Acceptatie door risico-eigenaar",
+  "riskOwnerAcceptance": "Akkoord van de risico-eigenaar",
   "iso27001RiskAssessmentSnapshot": "Momentopname ISO 27001-risicobeoordeling ({{value}})",
   "couldNotFreezeTheRiskAssessmentSnapshot": "Kan de momentopname van de risicobeoordeling niet vastzetten. Probeer het opnieuw.",
   "freezeRiskAssessmentSnapshot": "Momentopname van risicobeoordeling vastzetten",

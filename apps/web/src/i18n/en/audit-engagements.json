@@ -1014,7 +1014,7 @@
   "prowler": "Prowler",
   "ownerSignOff": "owner sign-off",
   "noAcceptanceRecorded": "No acceptance recorded",
-  "residualRiskAcceptance": "Residual risk acceptance",
+  "residualRiskAcceptance": "Owner's sign-off on the residual risk",
   "riskOwner": "Risk owner",
   "decisionApproved": "Decision: Approved",
   "decisionRejected": "Decision: Rejected",

@@ -73,6 +73,17 @@ export function ReviewerFeedbackDrawers({
   const [followUpBusy, setFollowUpBusy] = useState(false);
   const [followUpError, setFollowUpError] = useState("");
 
+  // The control on the page that opened the forms: the follow-up form that comes after a disposition gives focus back
+  // to it, because the button that opened that one went with the first form.
+  const pageOpenerRef = useRef<HTMLElement | null>(null);
+  const shownDrawerRef = useRef<FeedbackDrawerKind>(null);
+  if (activeDrawer !== null && shownDrawerRef.current === null) {
+    pageOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  useEffect(() => {
+    shownDrawerRef.current = activeDrawer;
+  }, [activeDrawer]);
+
   const controllerRef = useRef<AbortController | null>(null);
   const dispositionPending = useRef(false);
   const followUpPending = useRef(false);
@@ -170,8 +181,9 @@ export function ReviewerFeedbackDrawers({
         setPrompt(rationale.trim());
         setFollowsDisposition(true);
         onAskFollowUp();
+      } else {
+        toast.done(auditT("dispositionRecorded"));
       }
-      toast.done(auditT("dispositionRecorded"));
       void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted("disposition", disposition);
     } catch (error: unknown) {
@@ -327,6 +339,7 @@ export function ReviewerFeedbackDrawers({
         subtitle={selectionLabel ? dispositionSubtitle : undefined}
         size="wide"
         isOpen={activeDrawer === "follow_up"}
+        returnFocusFallbackRef={pageOpenerRef}
         onClose={closeFollowUp}
         onSubmit={() => void submitFollowUp()}
         submitLabel={auditT("openFollowUp")}
