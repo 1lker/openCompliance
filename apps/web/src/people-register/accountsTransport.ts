@@ -43,7 +43,7 @@ export function isSystemAccount(value: unknown): value is SystemAccount {
 
 export function isSystemSource(value: unknown): value is SystemAccountSource {
   return isRecord(value) && isNonBlankString(value.provider) && isNullableTime(value.readAt)
-    && typeof value.failed === "boolean";
+    && typeof value.failed === "boolean" && typeof value.membersUnnamed === "boolean";
 }
 
 function isSummary(value: unknown): value is SystemAccountSummary {

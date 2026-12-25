@@ -301,13 +301,14 @@ impl Reader {
     }
 
     /// Whether the list covers what is above the parts it reads. Google Cloud projects that were connected
-    /// one by one do not say who holds a role on their folders or organization.
+    /// one by one do not say who holds a role on their folders or organization, and what an administrator
+    /// left out of an organization, which the target names after it, may hold a role of anybody.
     pub fn reads_above(&self) -> bool {
         self.source.provider != Provider::GoogleCloud
             || self
                 .target
                 .as_ref()
-                .is_none_or(|target| target.starts_with("organizations/"))
+                .is_none_or(|target| target.starts_with("organizations/") && !target.contains(','))
     }
 
     pub fn recorded(&self) -> bool {

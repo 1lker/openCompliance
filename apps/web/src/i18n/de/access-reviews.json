@@ -223,7 +223,7 @@
   "providerFetched": "{{system}} abgerufen",
   "notRead": "Nicht aus {{system}} gelesen",
   "notReadFrom": {
-    "google_cloud": "Rollen auf einer einzelnen Ressource, etwa einem Bucket, Rollen oberhalb einzeln verbundener Projekte, die Mitglieder einer Gruppe und Zugriff, der für alle offen ist",
+    "google_cloud": "Rollen auf einer einzelnen Ressource, etwa einem Bucket, ausgelassene Projekte und Ordner, Rollen oberhalb einzeln verbundener Projekte, die Mitglieder einer Gruppe und Zugriff, der für alle offen ist",
     "azure": "Rollen, die in Privileged Identity Management nur berechtigt sind, und die Mitglieder einer Gruppe, die als eine Zeile erscheint"
   },
   "unlinked": "Bestätigen Sie den weiteren Zugriff für diese Konten ohne passende Identität im Arbeitsbereich: {{accounts}}. Mit der Abzeichnung wird die Überprüfung als Nachweis festgeschrieben.",

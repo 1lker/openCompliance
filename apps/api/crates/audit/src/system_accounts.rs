@@ -149,6 +149,8 @@ pub struct SystemAccountSource {
     pub read_at: Option<DateTime<Utc>>,
     /// Whether the latest attempt read nothing. The accounts shown are then those of `readAt`.
     pub failed: bool,
+    /// Whether the shown accounts include a group or domain whose members the system does not name.
+    pub members_unnamed: bool,
 }
 
 /// Counts over every account of the list, before any filter. All but `ended` leave out accounts
@@ -281,6 +283,7 @@ struct SourceRow {
     scope: Option<String>,
     read_at: Option<DateTime<Utc>>,
     failed: bool,
+    members_unnamed: bool,
 }
 
 /// The systems connected now, each with how current its list is, and the connection every shown list
@@ -292,7 +295,13 @@ async fn sources(
     workspace: &str,
 ) -> Result<(Vec<SystemAccountSource>, Vec<String>, Vec<String>), AppError> {
     let rows = sqlx::query_as::<_, SourceRow>(
-        "SELECT provider, scope, read_at, failed FROM system_account_sources
+        "SELECT provider, scope, read_at, failed,
+                EXISTS (SELECT 1 FROM system_accounts account
+                        WHERE (account.workspace_id, account.provider) = (source.workspace_id, source.provider)
+                          AND account.last_listed_at = source.read_at AND account.superseded_at IS NULL
+                          AND account.provider IN ('google_cloud', 'azure')
+                          AND account.account ~ '^(group|domain|principalSet):') AS members_unnamed
+         FROM system_account_sources source
          WHERE workspace_id = $1",
     )
     .bind(workspace)
@@ -328,6 +337,7 @@ async fn sources(
             provider: known.as_str().to_owned(),
             read_at: kept.and_then(|row| row.read_at),
             failed: is_unreadable || row.is_some_and(|row| row.failed),
+            members_unnamed: kept.is_some_and(|row| row.members_unnamed),
         });
     }
     Ok((sources, shown, through))

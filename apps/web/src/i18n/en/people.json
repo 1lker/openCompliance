@@ -1370,6 +1370,7 @@
     "stillOpen_other": "{{value}} accounts are still open.",
     "noneOpen": "No open account is known.",
     "noneOpenUnread": "No open account is known, but not every connected system could be read.",
+    "noneOpenGroup": "No open account is known, but a group whose members are unknown may give access.",
     "removedStillListed_one": "{{value}} account has a recorded removal but was still listed when last read.",
     "removedStillListed_other": "{{value}} accounts have a recorded removal but were still listed when last read.",
     "unlisted_one": "{{value}} account is no longer listed, but access may remain.",

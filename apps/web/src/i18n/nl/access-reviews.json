@@ -223,7 +223,7 @@
   "providerFetched": "{{system}} opgehaald",
   "notRead": "Niet gelezen uit {{system}}",
   "notReadFrom": {
-    "google_cloud": "Rollen op één resource, zoals een bucket, rollen boven projecten die één voor één zijn verbonden, wie in een groep zit, en toegang die voor iedereen open is",
+    "google_cloud": "Rollen op één resource, zoals een bucket, weggelaten projecten en mappen, rollen boven projecten die één voor één zijn verbonden, wie in een groep zit, en toegang die voor iedereen open is",
     "azure": "Rollen die in Privileged Identity Management alleen beschikbaar zijn, en wie in een groep zit die als één regel staat"
   },
   "unlinked": "Bevestig dat deze accounts zonder overeenkomstige werkruimte-identiteit toegang mogen houden: {{accounts}}. Bij aftekening wordt de beoordeling als bewijs vergrendeld.",

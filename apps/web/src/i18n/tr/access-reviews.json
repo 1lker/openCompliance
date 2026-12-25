@@ -223,7 +223,7 @@
   "providerFetched": "{{system}} alınma zamanı",
   "notRead": "{{system}} için okunmayanlar",
   "notReadFrom": {
-    "google_cloud": "Bucket gibi tek bir kaynaktaki roller, tek tek bağlanan projelerin üstündeki roller, gruplarda kimlerin olduğu ve herkese açık erişim",
+    "google_cloud": "Bucket gibi tek bir kaynaktaki roller, dışarıda bırakılan projeler ve klasörler, tek tek bağlanan projelerin üstündeki roller, gruplarda kimlerin olduğu ve herkese açık erişim",
     "azure": "Privileged Identity Management'ta yalnızca uygun olan roller ve tek satır görünen gruplarda kimlerin olduğu"
   },
   "unlinked": "Çalışma alanındaki bir kimlikle eşleşmeyen şu hesapların erişime devam etmesini doğrulayın — {{accounts}}. Onay, incelemeyi kanıt olarak kesinleştirir.",

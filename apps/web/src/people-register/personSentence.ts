@@ -57,7 +57,8 @@ function accessText(record: PersonRecord): string {
     said.push(translate(!person.email ? "personRecord.accountsNoEmail"
       : sharedEmail ? "personRecord.accountsSharedEmail"
         : !isRead ? "personRecord.accessNone"
-          : systemSources.some(({ readAt, failed }) => failed || !readAt) ? "personRecord.noneOpenUnread" : "personRecord.noneOpen"));
+          : systemSources.some(({ readAt, failed }) => failed || !readAt) ? "personRecord.noneOpenUnread"
+            : systemSources.some(({ membersUnnamed }) => membersUnnamed) ? "personRecord.noneOpenGroup" : "personRecord.noneOpen"));
   }
   if (reviewedSystems === 0) said.push(translate("personRecord.accessNotReviewed"));
   return said.join(" ");

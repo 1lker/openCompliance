@@ -223302,12 +223302,17 @@
         "required": [
           "provider",
           "readAt",
-          "failed"
+          "failed",
+          "membersUnnamed"
         ],
         "properties": {
           "failed": {
             "type": "boolean",
             "description": "Whether the latest attempt read nothing. The accounts shown are then those of `readAt`."
+          },
+          "membersUnnamed": {
+            "type": "boolean",
+            "description": "Whether the shown accounts include a group or domain whose members the system does not name."
           },
           "provider": {
             "type": "string"

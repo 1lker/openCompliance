@@ -1370,6 +1370,7 @@
     "stillOpen_other": "{{value}} hesabı hâlâ açık.",
     "noneOpen": "Bilinen açık hesabı yok.",
     "noneOpenUnread": "Bilinen açık hesabı yok, ancak bağlı sistemlerin hepsi okunamadı.",
+    "noneOpenGroup": "Bilinen açık hesabı yok, ancak üyeleri bilinmeyen bir grup erişim veriyor olabilir.",
     "removedStillListed_one": "{{value}} hesabın kaldırıldığı kaydedildi, ancak son okumada hâlâ listedeydi.",
     "removedStillListed_other": "{{value}} hesabın kaldırıldığı kaydedildi, ancak son okumada hâlâ listedeydi.",
     "unlisted_one": "{{value}} hesabı artık listede yok, ancak erişimi sürüyor olabilir.",

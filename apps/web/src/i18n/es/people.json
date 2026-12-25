@@ -1408,6 +1408,7 @@
     "stillOpen_other": "{{value}} cuentas siguen abiertas.",
     "noneOpen": "No se conoce ninguna cuenta abierta.",
     "noneOpenUnread": "No se conoce ninguna cuenta abierta, pero no se pudieron leer todos los sistemas conectados.",
+    "noneOpenGroup": "No se conoce ninguna cuenta abierta, pero un grupo cuyos miembros se desconocen puede dar acceso.",
     "removedStillListed_one": "{{value}} cuenta tiene la eliminación registrada, pero seguía en la lista en la última lectura.",
     "removedStillListed_many": "{{value}} cuentas tienen la eliminación registrada, pero seguían en la lista en la última lectura.",
     "removedStillListed_other": "{{value}} cuentas tienen la eliminación registrada, pero seguían en la lista en la última lectura.",

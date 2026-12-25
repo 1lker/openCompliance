@@ -228,7 +228,7 @@
   "providerFetched": "Dados de {{system}} coletados",
   "notRead": "Não lido de {{system}}",
   "notReadFrom": {
-    "google_cloud": "Funções em um único recurso, como um bucket, funções acima de projetos conectados um a um, quem está em um grupo e o acesso aberto a todos",
+    "google_cloud": "Funções em um único recurso, como um bucket, projetos e pastas deixados de fora, funções acima de projetos conectados um a um, quem está em um grupo e o acesso aberto a todos",
     "azure": "Funções apenas qualificadas no Privileged Identity Management e quem está em um grupo mostrado como uma linha"
   },
   "unlinked": "Confirme a manutenção do acesso destas contas sem identidade correspondente no espaço de trabalho — {{accounts}}. A assinatura torna a análise imutável como evidência.",

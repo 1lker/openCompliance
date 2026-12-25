@@ -49828,6 +49828,8 @@ export interface components {
         SystemAccountSource: {
             /** @description Whether the latest attempt read nothing. The accounts shown are then those of `readAt`. */
             failed: boolean;
+            /** @description Whether the shown accounts include a group or domain whose members the system does not name. */
+            membersUnnamed: boolean;
             provider: string;
             /**
              * Format: date-time

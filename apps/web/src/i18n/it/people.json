@@ -1408,6 +1408,7 @@
     "stillOpen_other": "{{value}} account sono ancora aperti.",
     "noneOpen": "Non risultano account aperti.",
     "noneOpenUnread": "Non risultano account aperti, ma non è stato possibile leggere tutti i sistemi collegati.",
+    "noneOpenGroup": "Non risultano account aperti, ma un gruppo di cui non si conoscono i membri può dare accesso.",
     "removedStillListed_one": "{{value}} account ha una rimozione registrata, ma era ancora in elenco all'ultima lettura.",
     "removedStillListed_many": "{{value}} account hanno una rimozione registrata, ma erano ancora in elenco all'ultima lettura.",
     "removedStillListed_other": "{{value}} account hanno una rimozione registrata, ma erano ancora in elenco all'ultima lettura.",

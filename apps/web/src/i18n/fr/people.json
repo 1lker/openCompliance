@@ -1408,6 +1408,7 @@
     "stillOpen_other": "{{value}} comptes sont encore ouverts.",
     "noneOpen": "Aucun compte ouvert n'est connu.",
     "noneOpenUnread": "Aucun compte ouvert n'est connu, mais certains systèmes connectés n'ont pas pu être lus.",
+    "noneOpenGroup": "Aucun compte ouvert n'est connu, mais un groupe dont les membres sont inconnus peut donner accès.",
     "removedStillListed_one": "{{value}} compte a une suppression enregistrée, mais figurait encore dans la liste à la dernière lecture.",
     "removedStillListed_many": "{{value}} comptes ont une suppression enregistrée, mais figuraient encore dans la liste à la dernière lecture.",
     "removedStillListed_other": "{{value}} comptes ont une suppression enregistrée, mais figuraient encore dans la liste à la dernière lecture.",

@@ -1370,6 +1370,7 @@
     "stillOpen_other": "{{value}} Konten sind noch offen.",
     "noneOpen": "Es ist kein offenes Konto bekannt.",
     "noneOpenUnread": "Es ist kein offenes Konto bekannt, aber nicht jedes verbundene System konnte gelesen werden.",
+    "noneOpenGroup": "Es ist kein offenes Konto bekannt, aber eine Gruppe mit unbekannten Mitgliedern kann Zugriff geben.",
     "removedStillListed_one": "Für {{value}} Konto ist die Entfernung erfasst, beim letzten Lesen war es aber noch aufgeführt.",
     "removedStillListed_other": "Für {{value}} Konten ist die Entfernung erfasst, beim letzten Lesen waren sie aber noch aufgeführt.",
     "unlisted_one": "{{value}} Konto ist nicht mehr aufgeführt, der Zugriff kann aber noch bestehen.",
