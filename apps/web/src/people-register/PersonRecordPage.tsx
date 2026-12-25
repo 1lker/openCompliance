@@ -17,7 +17,7 @@ import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { inlineCount, translate } from "../i18n/people";
-import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSummary } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSummary, TightStack } from "../ui/layout";
 import { formatDate } from "../ui/format";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
@@ -117,18 +117,21 @@ type AccountFacts = {
   high: ReactNode;
   roles: ReactNode;
   /** With its name for a line of facts, and without it under the column that names it. */
-  mfa: { named: ReactNode; short: ReactNode } | null;
+  mfa: { named: ReactNode; short: ReactNode };
   /** What the newest access review adds. */
   review: ReactNode[];
   status: ReactNode;
 };
+
+/** What a row says while nothing states whether the account uses MFA; an access review does not record it. */
+const unknownMfa = () => ({ named: translate("accountList.mfaUnknown"), short: translate("accountList.unknown") });
 
 function listedFacts(listed: SystemAccount, reviewed?: PersonAccount): AccountFacts {
   const state = listedState(listed);
   const isStillListed = isRemovedButListed({ key: listed.id, listed, reviewed });
   const ended = state?.endedAt ? <DateText value={state.endedAt} /> : undefined;
   const mfa = listed.mfa === null
-    ? { named: translate("accountList.mfaUnknown"), short: translate("accountList.unknown") }
+    ? unknownMfa()
     : listed.mfa
       ? { named: translate("accountList.mfaEnabled"), short: translate("accountList.mfaOn") }
       : { named: <LateFact>{translate("accountList.noMfa")}</LateFact>, short: <LateFact>{translate("accountList.mfaOff")}</LateFact> };
@@ -139,8 +142,6 @@ function listedFacts(listed: SystemAccount, reviewed?: PersonAccount): AccountFa
     roles: listed.roles.length > 0 ? <bdi>{listed.roles.join(", ")}</bdi> : translate("personRecord.roleUnknown"),
     mfa,
     review: [
-      // The review's decision takes the mark's place, so the system's own word stands here.
-      reviewed && state && (listed.state === "open" ? <LateFact>{state.label}</LateFact> : <>{state.label} {ended}</>),
       reviewed && reviewedOtherwise(listed, reviewed),
       isStillListed && reviewed?.removedOn && (
         <LateFact>
@@ -153,8 +154,13 @@ function listedFacts(listed: SystemAccount, reviewed?: PersonAccount): AccountFa
         </Link>
       ),
     ].filter(Boolean),
-    status: reviewed ? <AccountStatus account={reviewed} />
-      : state && <StatusMark form={listed.state === "open" ? "attention" : "plain"} label={state.label} detail={ended} />,
+    // What the system says now, then what the review decided.
+    status: (state || reviewed) && (
+      <TightStack>
+        {state && <StatusMark form={listed.state === "open" ? "attention" : "plain"} label={state.label} detail={ended} />}
+        {reviewed && <AccountStatus account={reviewed} />}
+      </TightStack>
+    ),
   };
 }
 
@@ -170,7 +176,7 @@ function reviewedFacts(account: PersonAccount): AccountFacts {
     login: account.source !== "workspace_members" && <bdi>{account.account}</bdi>,
     high: null,
     roles: heldRole(account) ?? translate("personRecord.roleUnknown"),
-    mfa: null,
+    mfa: unknownMfa(),
     review: [<>{translate("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>],
     status: <AccountStatus account={account} />,
   };
@@ -192,7 +198,7 @@ function AccountTable({ accounts }: { accounts: readonly KnownAccount[] }) {
       renderCell: ({ facts }) => <FactLines lines={[facts.login, facts.review.length > 0 && <InlineFacts items={facts.review} />]} />,
     },
     { key: "role", header: t("accountList.role"), width: proportional(3, { minWidth: 0 }), renderCell: ({ facts }) => <FactLines lines={[facts.high, facts.roles]} /> },
-    { key: "mfa", header: t("accountList.mfa"), width: proportional(2, { minWidth: 0 }), renderCell: ({ facts }) => facts.mfa?.short },
+    { key: "mfa", header: t("accountList.mfa"), width: proportional(2, { minWidth: 0 }), renderCell: ({ facts }) => facts.mfa.short },
     // Most people have no account that waits for anything, and an empty column would say nothing.
     ...(rows.some(({ facts }) => facts.status)
       ? [{ key: "status", header: t("accountList.state"), width: proportional(2.6, { minWidth: 0 }), renderCell: ({ facts }: AccountRow) => facts.status }] : []),
@@ -209,7 +215,7 @@ function AccountTable({ accounts }: { accounts: readonly KnownAccount[] }) {
         width: proportional(1),
         renderCell: ({ facts }) => (
           <RowSummary wrapFacts title={facts.system} status={facts.status}
-            meta={<InlineFacts items={[facts.login, facts.high, facts.roles, facts.mfa?.named, ...facts.review]} />} />
+            meta={<InlineFacts items={[facts.login, facts.high, facts.roles, facts.mfa.named, ...facts.review]} />} />
         ),
       }]}
     />
