@@ -24,6 +24,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
+  projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
+  listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
+  ([People](docs/people.md#see-every-account-in-one-list)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
@@ -60,6 +64,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
   which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
   in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
+  form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
+  address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
+  a certificate authority asks for the private key again, and for the token again with Terraform and Kubernetes.
+  Migration `0685_organization_results_wait_for_no_repository`.
 
 ## 0.4.0 (2026-12-25)
 
@@ -166,6 +175,8 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
 **Everything that changed**
 
+- **Legal holds** and the erasure of a data subject request name the document beside its number, for whoever may open
+  that document.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library

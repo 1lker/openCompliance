@@ -452,6 +452,7 @@ export function DocumentDrawers({
         access={access}
         defaultEvidenceClass="uploaded_documents"
         defaultRecordId={holding ?? undefined}
+        documentTitle={document.title}
         recordOptions={stored.map((version) => ({
           value: `${document.id}:v${version.version}`,
           label: t("evidence.versionV", { version: version.version, id: document.id, versionOther: version.version, fileName: version.fileName }),

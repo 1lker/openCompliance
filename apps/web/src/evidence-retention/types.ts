@@ -140,6 +140,8 @@ export type LegalHold = {
   id: string;
   evidenceClass: EvidenceRetentionClass;
   recordId: string | null;
+  /** What the held document is called now; null when it is no document, deleted or not theirs to open. */
+  documentTitle: string | null;
   title: string;
   reason: string;
   placedBy: PersonRecord;

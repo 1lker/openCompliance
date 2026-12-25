@@ -177,7 +177,7 @@
             }
           },
           "424": {
-            "description": "No review started. failedSources lists the systems to retry or omit.",
+            "description": "No review started. failedSources lists the systems to retry or omit, or, with the error access_review_no_accounts, the systems in which nobody holds a role.",
             "content": {
               "application/json": {
                 "schema": {
@@ -113053,7 +113053,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong, or when it failed for another reason."
+            "description": "The systems whose accounts could not be read when the review was due to start, or in which nobody holds a role; empty when\nnothing is wrong, or when it failed for another reason."
           },
           "id": {
             "type": "string"
@@ -147363,6 +147363,7 @@
         "required": [
           "evidenceClass",
           "recordId",
+          "documentTitle",
           "blockers"
         ],
         "properties": {
@@ -147371,6 +147372,13 @@
             "items": {
               "$ref": "#/components/schemas/RetentionBlocker"
             }
+          },
+          "documentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the held document, or `null` when the record is no document or the member\nmay not open it."
           },
           "evidenceClass": {
             "$ref": "#/components/schemas/EvidenceRetentionClass"
@@ -173350,6 +173358,7 @@
           "id",
           "evidenceClass",
           "recordId",
+          "documentTitle",
           "title",
           "reason",
           "placedBy",
@@ -173359,6 +173368,13 @@
           "releaseReason"
         ],
         "properties": {
+          "documentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the held document, or `null` when the record is no document, its version\nis deleted or the reader may not open it."
+          },
           "evidenceClass": {
             "$ref": "#/components/schemas/EvidenceRetentionClass"
           },
@@ -196548,6 +196564,9 @@
           "firewall",
           "antivirus",
           "outdated",
+          "needsSetup",
+          "leftOut",
+          "reportable",
           "standing",
           "sourceComplete"
         ],
@@ -196583,11 +196602,25 @@
             ],
             "format": "date-time"
           },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the settings of the connector's tests leave the device out."
+          },
           "name": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "needsSetup": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the connector's tests miss a setting an operator fills in."
           },
           "osVersion": {
             "type": [
@@ -196618,6 +196651,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "reportable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings this device manager is able to report for the device, whether or not it did."
           },
           "screenLock": {
             "type": [
@@ -223900,12 +223940,17 @@
         "required": [
           "provider",
           "readAt",
-          "failed"
+          "failed",
+          "membersUnnamed"
         ],
         "properties": {
           "failed": {
             "type": "boolean",
             "description": "Whether the latest attempt read nothing. The accounts shown are then those of `readAt`."
+          },
+          "membersUnnamed": {
+            "type": "boolean",
+            "description": "Whether the shown accounts include a group or domain whose members the system does not name."
           },
           "provider": {
             "type": "string"
@@ -223926,6 +223971,7 @@
         "enum": [
           "open",
           "blocked",
+          "unlisted",
           "closed"
         ]
       },
