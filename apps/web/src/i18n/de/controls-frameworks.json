@@ -1130,7 +1130,7 @@
   "compareAndMove": "Vergleichen und wechseln",
   "moveToEdition": "Zur Ausgabe {{value}} wechseln",
   "moveToThisEdition": "Zu dieser Ausgabe wechseln",
-  "moveEditionExplained": "Maßnahmen unveränderter Anforderungen wechseln mit. Wählen Sie, wohin die übrigen Maßnahmen gehören. Die bisherige Ausgabe bleibt mit ihren Zuordnungen lesbar, und ein Audit, das sie verwendet, behält sie.",
+  "moveEditionExplained": "Maßnahmen unveränderter Anforderungen wechseln mit. Wählen Sie, wohin die übrigen Maßnahmen gehören. Die bisherige Ausgabe bleibt mit ihren Zuordnungen lesbar, und ein Audit, das sie verwendet, behält sie. Ein Wechsel lässt sich nicht rückgängig machen.",
   "trustCenterListsNameOnly": "Ihr Trust Center zeigt nur den Namen dieses Regelwerks, bis Sie Status und Nachweis der neuen Ausgabe festlegen.",
   "placeTheControls": "Maßnahmen zuordnen",
   "otherChanges": "Weitere Änderungen",

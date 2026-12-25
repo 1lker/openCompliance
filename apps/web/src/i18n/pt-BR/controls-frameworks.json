@@ -1141,7 +1141,7 @@
   "compareAndMove": "Comparar e mudar",
   "moveToEdition": "Mudar para a edição {{value}}",
   "moveToThisEdition": "Mudar para esta edição",
-  "moveEditionExplained": "Os controles dos requisitos inalterados mudam com eles. Escolha para onde vão os demais controles. A edição que você deixa continua legível com seus mapeamentos, e uma auditoria que a usa a mantém.",
+  "moveEditionExplained": "Os controles dos requisitos inalterados mudam com eles. Escolha para onde vão os demais controles. A edição que você deixa continua legível com seus mapeamentos, e uma auditoria que a usa a mantém. A mudança não pode ser desfeita.",
   "trustCenterListsNameOnly": "A Central de Confiança mostrará só o nome deste referencial até que você defina o status e a comprovação da nova edição.",
   "placeTheControls": "Posicionar os controles",
   "otherChanges": "Outras alterações",

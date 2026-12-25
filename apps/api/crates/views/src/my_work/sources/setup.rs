@@ -29,8 +29,10 @@ use crate::{
     },
 };
 
-/// SQL predicate: the framework pack aliased `p` is active in its workspace.
-const PACK_ACTIVE: &str = "COALESCE((SELECT a.active FROM framework_pack_activations a
+/// SQL predicate: the workspace uses the framework pack aliased `p`: it is active, and no later edition
+/// took its place.
+const PACK_ACTIVE: &str =
+    "NOT p.superseded AND COALESCE((SELECT a.active FROM framework_pack_activations a
     WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
     ORDER BY a.id DESC LIMIT 1), false)";
 

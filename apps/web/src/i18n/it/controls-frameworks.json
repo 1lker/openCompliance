@@ -1135,7 +1135,7 @@
   "compareAndMove": "Confronta e passa",
   "moveToEdition": "Passa all’edizione {{value}}",
   "moveToThisEdition": "Passa a questa edizione",
-  "moveEditionExplained": "I controlli dei requisiti invariati passano insieme a essi. Scegliere dove vanno gli altri controlli. L’edizione precedente resta leggibile con le sue associazioni e un audit che la usa la mantiene.",
+  "moveEditionExplained": "I controlli dei requisiti invariati passano insieme a essi. Scegliere dove vanno gli altri controlli. L’edizione precedente resta leggibile con le sue associazioni e un audit che la usa la mantiene. Il passaggio non può essere annullato.",
   "trustCenterListsNameOnly": "Il Trust Center mostrerà solo il nome di questo framework finché non si impostano lo stato e la prova della nuova edizione.",
   "placeTheControls": "Colloca i controlli",
   "otherChanges": "Altre modifiche",

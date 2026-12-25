@@ -359,7 +359,7 @@ pub async fn read(
                  WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                  ORDER BY a.id DESC LIMIT 1
              ) activation ON activation.active
-             WHERE p.workspace_id = $1 AND p.origin = 'shipped'",
+             WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND NOT p.superseded",
         )
         .bind(&member.workspace_id)
         .fetch_all(&mut *tx)

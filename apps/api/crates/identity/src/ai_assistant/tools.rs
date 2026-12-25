@@ -904,7 +904,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_frameworks",
         title: "Frameworks",
-        description: "The framework packs the workspace has (such as SOC 2 or ISO 27001), with each pack's origin, framework and edition. Use them with get_framework_readiness.",
+        description: "The framework packs the workspace has (such as SOC 2 or ISO 27001), with each pack's origin, framework and edition. Use them with get_framework_readiness. A pack with superseded true is an earlier edition that a later one replaced: leave it out of answers about today.",
         path: "/framework-packs",
         arguments: &[BEFORE],
     },

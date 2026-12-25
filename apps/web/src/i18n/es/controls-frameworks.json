@@ -1141,7 +1141,7 @@
   "compareAndMove": "Comparar y cambiar",
   "moveToEdition": "Cambiar a la edición {{value}}",
   "moveToThisEdition": "Cambiar a esta edición",
-  "moveEditionExplained": "Los controles de los requisitos sin cambios pasan con ellos. Elija adónde van los demás controles. La edición que deja sigue siendo legible con sus correspondencias, y una auditoría que la usa la conserva.",
+  "moveEditionExplained": "Los controles de los requisitos sin cambios pasan con ellos. Elija adónde van los demás controles. La edición que deja sigue siendo legible con sus correspondencias, y una auditoría que la usa la conserva. El cambio no se puede deshacer.",
   "trustCenterListsNameOnly": "Su Centro de confianza mostrará solo el nombre de este marco hasta que indique el estado y el justificante de la nueva edición.",
   "placeTheControls": "Ubicar los controles",
   "otherChanges": "Otros cambios",

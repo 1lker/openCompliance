@@ -1130,7 +1130,7 @@
   "compareAndMove": "Karşılaştır ve geç",
   "moveToEdition": "{{value}} baskısına geç",
   "moveToThisEdition": "Bu baskıya geç",
-  "moveEditionExplained": "Değişmeyen gereksinimlerin kontrolleri onlarla birlikte taşınır. Diğer kontrollerin nereye gideceğini seçin. Bıraktığınız baskı eşleştirmeleriyle birlikte okunabilir kalır ve onu kullanan denetim onu korur.",
+  "moveEditionExplained": "Değişmeyen gereksinimlerin kontrolleri onlarla birlikte taşınır. Diğer kontrollerin nereye gideceğini seçin. Bıraktığınız baskı eşleştirmeleriyle birlikte okunabilir kalır ve onu kullanan denetim onu korur. Geçiş geri alınamaz.",
   "trustCenterListsNameOnly": "Yeni baskının durumunu ve kanıtını belirleyene kadar Güven Merkezinizde bu çerçevenin yalnızca adı görünür.",
   "placeTheControls": "Kontrolleri yerleştirin",
   "otherChanges": "Diğer değişiklikler",

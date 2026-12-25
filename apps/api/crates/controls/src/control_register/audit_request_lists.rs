@@ -359,7 +359,7 @@ async fn active_frameworks(
 ) -> Result<Vec<String>, AppError> {
     sqlx::query_scalar(
         "SELECT DISTINCT p.framework FROM framework_packs p
-         WHERE p.workspace_id = $1
+         WHERE p.workspace_id = $1 AND NOT p.superseded
            AND COALESCE((SELECT a.active FROM framework_pack_activations a
                          WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                          ORDER BY a.id DESC LIMIT 1), false)",

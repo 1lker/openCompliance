@@ -26,8 +26,8 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
-        ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX,
-        TITLE_MAX, TODAY_UTC, date_overdue,
+        ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PACK_ACTIVE, PAGE_SIZE,
+        TEXT_MAX, TITLE_MAX, TODAY_UTC, date_overdue,
         evidence_schedule::{
             freshness_join,
             periods::{PersonRef, person},
@@ -335,12 +335,6 @@ impl NamesPeople for EvidenceRegister {
     }
 }
 
-/// SQL predicate: framework pack `pack` is active in its workspace.
-const PACK_ACTIVE: &str =
-    "COALESCE((SELECT activation.active FROM framework_pack_activations activation
-    WHERE (activation.workspace_id,activation.pack_id)=(pack.workspace_id,pack.id)
-    ORDER BY activation.id DESC LIMIT 1),FALSE)";
-
 /// The register's requests under its filters, as the CTEs `classified` (every request with its
 /// state), `filtered` (the owner, control, framework and search filters) and `matching` (the state
 /// filter too). Binds `$1` workspace, `$2` owners, `$3` no owner, `$4` controls, `$5` frameworks,
@@ -479,7 +473,7 @@ fn register_sql() -> String {
                           ORDER BY control.title,control.id)
                 FROM control_freshness control),'[]'::jsonb) AS controls,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('id',pack.id::text,'name',pack.name,'slug',pack.framework,'origin',pack.origin) ORDER BY pack.name,pack.id)
-                FROM framework_packs pack WHERE pack.workspace_id=$1 AND NOT pack.superseded AND {PACK_ACTIVE}),'[]'::jsonb) AS frameworks
+                FROM framework_packs pack WHERE pack.workspace_id=$1 AND {PACK_ACTIVE}),'[]'::jsonb) AS frameworks
          FROM input",
         ctes = register_ctes(),
         fields = pinned_request_fields(),

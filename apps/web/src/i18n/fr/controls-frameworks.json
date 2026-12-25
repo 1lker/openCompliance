@@ -1135,7 +1135,7 @@
   "compareAndMove": "Comparer et changer",
   "moveToEdition": "Passer à l’édition {{value}}",
   "moveToThisEdition": "Passer à cette édition",
-  "moveEditionExplained": "Les mesures des exigences inchangées suivent celles-ci. Choisissez où vont les autres mesures. L’édition que vous quittez reste lisible avec ses correspondances, et un audit qui l’utilise la conserve.",
+  "moveEditionExplained": "Les mesures des exigences inchangées suivent celles-ci. Choisissez où vont les autres mesures. L’édition que vous quittez reste lisible avec ses correspondances, et un audit qui l’utilise la conserve. Ce passage est irréversible.",
   "trustCenterListsNameOnly": "Votre Trust Center n’affichera que le nom de ce référentiel jusqu’à ce que vous indiquiez le statut et la preuve de la nouvelle édition.",
   "placeTheControls": "Placer les mesures",
   "otherChanges": "Autres changements",

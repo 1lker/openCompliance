@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 use super::{
     ActivePack, active_packs,
     library::{self, Library, LibraryEntry},
-    map_requirements, request_digest, require_owner,
+    lock_workspace, map_requirements, request_digest, require_owner,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -496,6 +496,8 @@ pub async fn apply(
         &input.fields,
         &input.requirements,
     ));
+    // Before the control, as a move to another edition does: the packs read below stay the ones in use.
+    lock_workspace(connection, &member).await?;
     require_control(connection, &member, control_id, true).await?;
     let replay = sqlx::query_as::<_, (String, i32, i32)>(
         "SELECT request_digest, library_version, control_revision FROM starter_control_updates

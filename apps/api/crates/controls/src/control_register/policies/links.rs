@@ -32,8 +32,10 @@ use crate::{
     people::{PersonRef, person_sql},
 };
 
-/// SQL predicate: the framework pack aliased `p` is active in its workspace.
-const PACK_ACTIVE: &str = "COALESCE((SELECT a.active FROM framework_pack_activations a
+/// SQL predicate: the workspace uses the framework pack aliased `p`: it is active, and no later edition
+/// took its place.
+const PACK_ACTIVE: &str =
+    "NOT p.superseded AND COALESCE((SELECT a.active FROM framework_pack_activations a
          WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
          ORDER BY a.id DESC LIMIT 1), false)";
 
@@ -384,7 +386,7 @@ pub async fn required(
     let after = query.after.as_deref().map(positive_id).transpose()?;
     let packs = sqlx::query_as::<_, (String, String, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT p.framework, p.edition, p.name FROM framework_packs p
-         WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND NOT p.superseded AND {PACK_ACTIVE} ORDER BY p.id"
+         WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND {PACK_ACTIVE} ORDER BY p.id"
     )))
     .bind(&member.workspace_id)
     .fetch_all(&mut *tx)

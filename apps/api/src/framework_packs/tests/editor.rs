@@ -411,6 +411,82 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         (status, &overtaken["error"]),
         (StatusCode::CONFLICT, &json!("stale_revision"))
     );
+    // What a team reads about the control: its requirements, the evidence asked for it, and what a new
+    // statement of applicability cites.
+    let id = second.as_str().unwrap();
+    let write = async |path: String, body: Value| {
+        let mut body = body;
+        body["workspaceId"] = json!(workspace);
+        body["memberId"] = json!("operator");
+        let (status, answer) = call(&app, &path, Some(&operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{path} {answer}");
+        answer
+    };
+    write(
+        format!("/api/controls/{id}/evidence-items"),
+        json!({"requestId":"item","name":"Paper copy log","description":"What was copied.","type":"document",
+            "cadence":"when_it_happens","interval":null,"providingRole":"Office","need":"required",
+            "requiredWhen":null,"rule":null}),
+    )
+    .await;
+    write(
+        format!("/api/controls/{id}/evidence-requests"),
+        json!({"requestId":"ask","expectedRevision":1,"assigneeMemberId":"operator",
+            "prompt":"Provide the paper copy log.","dueOn":"2027-03-01"}),
+    )
+    .await;
+    let told = async |request: &str| {
+        let read = async |path: &str| {
+            let (status, page) = call(&app, path, Some(&operator), None).await;
+            assert_eq!(status, StatusCode::OK, "{path} {page}");
+            page
+        };
+        let controls = read("/api/controls").await;
+        let listed = controls["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == *second)
+            .unwrap()
+            .clone();
+        let register = read("/api/workspace/evidence-requests").await;
+        let asked: Vec<&Value> = register["requests"][0]["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| &row["identifier"])
+            .collect();
+        let documents = read("/api/required-documents").await.to_string();
+        let work = read("/api/my-work?kind=setup_evidence").await.to_string();
+        let statement = write(
+            "/api/program/applicability-statements".to_owned(),
+            json!({"requestId":request,"title":"Applicability",
+                "entries":[{"controlId":second,"controlRevision":1}]}),
+        )
+        .await;
+        let statement = read(&format!(
+            "/api/program/applicability-statements/{}",
+            statement["statement"]["id"].as_str().unwrap()
+        ))
+        .await;
+        let cited: Vec<&Value> = statement["entries"][0]["frameworkCitations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|citation| &citation["referenceCode"])
+            .collect();
+        json!([
+            listed["requirementRefs"],
+            asked,
+            documents.contains("Paper copy log"),
+            work.contains("Paper copy log"),
+            cited
+        ])
+    };
+    assert_eq!(
+        told("statement-before").await,
+        json!([["A.4"], ["A.4"], true, true, []])
+    );
     moving["placements"][3]["controlIds"] = json!([control, second]);
     let (status, moved) = call(&app, &target, Some(&operator), Some(moving.clone())).await;
     assert_eq!(status, StatusCode::OK, "{moved}");
@@ -460,14 +536,27 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
              INSERT INTO framework_packs (workspace_id, origin, framework, edition, name, source_note, licence_note,
                  content_digest, recorded_by_member_id, request_id)
              VALUES ($1, 'shipped', 'iso-iec-27001', '2013', 'ISO/IEC 27001', 'Source', 'Licence', repeat('0', 64),
-                 'operator', 'shipped-2013') RETURNING id)
+                 'operator', 'shipped-2013') RETURNING id),
+         requirement AS (
+             INSERT INTO framework_pack_requirements (workspace_id, pack_id, position, identifier, title)
+             SELECT $1, id, 0, 'A.9.9', 'Paper copies' FROM pack RETURNING id),
+         mapped AS (
+             INSERT INTO framework_requirement_mappings
+                 (workspace_id, requirement_id, control_id, control_revision, mapped_by_member_id, request_id)
+             SELECT $1, id, $2::text::bigint, 1, 'operator', 'map-2013' FROM requirement)
          INSERT INTO framework_pack_activations (workspace_id, pack_id, active, recorded_by_member_id, request_id)
          SELECT $1, id, true, 'operator', 'shipped-2013' FROM pack",
     )
     .bind(&workspace)
+    .bind(id)
     .execute(&pool)
     .await
     .unwrap();
+    // The move above left the control without a requirement; only the 2013 edition has it now.
+    assert_eq!(
+        told("statement-between").await,
+        json!([["A.9.9"], ["A.9.9"], true, true, ["A.9.9"]])
+    );
     sqlx::query(
         "INSERT INTO trust_center_frameworks (workspace_id, pack_id, status)
          SELECT workspace_id, id, 'compliant' FROM framework_packs WHERE workspace_id = $1 AND edition = '2013'",
@@ -485,9 +574,16 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     )
     .await;
     assert_eq!(comparison["statedOnTrustCenter"], true, "{comparison}");
-    let (status, shipped) = call(&app, &format!("{shipped}/move"), Some(&operator), Some(json!({
-        "workspaceId":workspace,"memberId":"operator","requestId":"move-shipped","from":"2013","placements":[]
-    }))).await;
+    let (status, shipped) = call(
+        &app,
+        &format!("{shipped}/move"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"move-shipped","from":"2013",
+            "placements":[{"earlierIdentifier":"A.9.9","controlIds":[second],"laterIdentifiers":[]}]
+        })),
+    )
+    .await;
     assert_eq!(
         (status, &shipped["pack"]["active"]),
         (StatusCode::OK, &json!(true)),
@@ -508,6 +604,10 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         .map(|pack| json!([pack["edition"], pack["superseded"] == true]))
         .collect();
     assert_eq!(json!(editions), json!([["2022", false], ["2013", true]]));
+    assert_eq!(
+        told("statement-after").await,
+        json!([[], [], false, false, []])
+    );
     // Setup names every framework once, by the edition in use.
     let (status, checklist) = call(
         &app,

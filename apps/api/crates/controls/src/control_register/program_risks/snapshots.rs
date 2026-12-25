@@ -707,7 +707,8 @@ async fn freeze_workspace_risks(
                ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
              JOIN framework_packs p
                ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
-             WHERE COALESCE(
+             WHERE NOT p.superseded
+               AND COALESCE(
                        (SELECT a.active FROM framework_pack_activations a
                         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                         ORDER BY a.id DESC LIMIT 1),

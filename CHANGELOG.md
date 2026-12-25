@@ -461,7 +461,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   change in their figures. There is no migration.
 - A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
   the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
-  mappings, and an audit under way stays on it. Migration `0664_framework_edition_moves`.
+  mappings, and an audit under way stays on it. Lists, evidence requests, My work and new applicability
+  statements go by the edition in use, also for a custom framework that was published again in the editor.
+  Migration `0667_framework_edition_moves`.
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.

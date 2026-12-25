@@ -1130,7 +1130,7 @@
   "compareAndMove": "Compare and move",
   "moveToEdition": "Move to edition {{value}}",
   "moveToThisEdition": "Move to this edition",
-  "moveEditionExplained": "Controls of unchanged requirements move with them. Choose where the other controls go. The edition you leave stays readable with its mappings, and an audit that uses it keeps it.",
+  "moveEditionExplained": "Controls of unchanged requirements move with them. Choose where the other controls go. The edition you leave stays readable with its mappings, and an audit that uses it keeps it. A move cannot be undone.",
   "trustCenterListsNameOnly": "Your Trust Center will show only the name of this framework until you set the status and proof of the new edition.",
   "placeTheControls": "Place the controls",
   "otherChanges": "Other changes",

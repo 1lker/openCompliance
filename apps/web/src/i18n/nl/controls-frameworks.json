@@ -1130,7 +1130,7 @@
   "compareAndMove": "Vergelijken en overstappen",
   "moveToEdition": "Overstappen naar editie {{value}}",
   "moveToThisEdition": "Overstappen naar deze editie",
-  "moveEditionExplained": "Maatregelen van ongewijzigde eisen gaan mee. Kies waar de andere maatregelen naartoe gaan. De editie die je verlaat, blijft leesbaar met de koppelingen, en een audit die deze editie gebruikt, behoudt die.",
+  "moveEditionExplained": "Maatregelen van ongewijzigde eisen gaan mee. Kies waar de andere maatregelen naartoe gaan. De editie die je verlaat, blijft leesbaar met de koppelingen, en een audit die deze editie gebruikt, behoudt die. Een overstap kan niet ongedaan worden gemaakt.",
   "trustCenterListsNameOnly": "Je Trust Center toont alleen de naam van dit normenkader totdat je de status en het bewijs van de nieuwe editie instelt.",
   "placeTheControls": "Maatregelen plaatsen",
   "otherChanges": "Andere wijzigingen",
