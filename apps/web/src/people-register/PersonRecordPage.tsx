@@ -1,5 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
+import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +20,6 @@ import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, Rows } fr
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { LateFact } from "../ui/layout/RowFacts";
-import { TextLink } from "../ui/layout/TextLink";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
@@ -112,9 +112,9 @@ function ListedAccountRow({ listed, reviewed }: { listed: SystemAccount; reviewe
         listed.roles.length > 0 ? <bdi key="roles">{listed.roles.join(", ")}</bdi> : t("personRecord.roleUnknown"),
         listed.mfa === null ? t("accountList.mfaUnknown") : listed.mfa ? t("accountList.mfaEnabled") : <LateFact>{t("accountList.noMfa")}</LateFact>,
         reviewed && (
-          <TextLink href={accessReviewsHref({ reviewId: reviewed.reviewId })}>
+          <Link href={accessReviewsHref({ reviewId: reviewed.reviewId })} type="supporting" color="inherit">
             {t("personRecord.reviewedAsOf")} <DateText value={reviewed.asOf} />
-          </TextLink>
+          </Link>
         ),
       ]} />}
       status={reviewed ? <AccountStatus account={reviewed} />
