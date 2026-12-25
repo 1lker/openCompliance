@@ -52,8 +52,8 @@ const MEANINGLESS = /[\uFFFD\p{Cc}\p{Cn}\p{Co}]/u;
 /** The names fonts give the signs of ASCII. A font that names its signs otherwise does not say what they are. */
 const GLYPH_NAME = /^(?:.|[a-z]{2,}|uni[0-9A-F]{4,}|u[0-9A-F]{4,6}|[a-z]+(?:\.[a-z]+|_[a-z]+)+)$/iu;
 
-/** The least share of letters in written text, and of vowels among its Latin letters. */
-const LETTER_SHARE = 0.6;
+/** The least share of letters and digits in written text, and of vowels among its Latin letters. */
+const WORD_SHARE = 0.6;
 const VOWEL_SHARE = 0.25;
 /** A line drawn at this height above the baseline strikes the letters through, in text sizes, unless it is thicker than the last. */
 const STRIKE_FROM = 0.12;
@@ -293,7 +293,7 @@ function isWritten(text: string): boolean {
   const signs = text.replace(/\s/gu, "");
   const count = (pattern: RegExp, of = signs) => of.match(pattern)?.length ?? 0;
   const latin = (signs.match(/[a-z]/giu) ?? []).join("");
-  return count(/\p{L}/gu) >= LETTER_SHARE * signs.length
+  return count(/[\p{L}\p{N}]/gu) >= WORD_SHARE * signs.length
     && (latin.length < signs.length / 2 || count(/[aeiouy]/giu, latin) >= VOWEL_SHARE * latin.length);
 }
 

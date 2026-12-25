@@ -13,7 +13,7 @@ import { FilesField } from "../ui/forms/FilesField";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
+import { batchTitle, type BatchNotice } from "./batchNotice";
 import type { PdfDoubt } from "./pdfPolicy";
 import { importPolicyFile, type PolicyRevision } from "./transport";
 
@@ -58,13 +58,19 @@ function pageRanges(pages: number[]): string {
   return ranges.map(([from, to]) => (from === to ? formatInlineCount(from) : `${formatInlineCount(from)}–${formatInlineCount(to)}`)).join(", ");
 }
 
-/** A sentence for each kind of doubt that names every file and page it applies to: a doubt left out would pass for certain. */
-function doubtsText(toCheck: PolicyImportOutcome["toCheck"]): string {
-  return (Object.keys(DOUBT_LABELS) as PdfDoubt["kind"][]).flatMap((kind) => {
-    const items = toCheck.flatMap(({ name, doubts }) => doubts.filter((doubt) => doubt.kind === kind)
-      .map(({ pages }) => translate("policies.fileOnPages", { count: pages.length, file: name, pages: pageRanges(pages) })));
-    return items.length > 0 ? [translate("policies.skippedItems", { reason: DOUBT_LABELS[kind], items: items.join(", ") })] : [];
-  }).join(" ");
+/** A sentence for each reason that names every file it applies to: a doubt left out would pass for certain. */
+function namedByReason(files: { name: string; reason: string }[]): string {
+  const names = new Map<string, string[]>();
+  for (const { name, reason } of files) names.set(reason, [...(names.get(reason) ?? []), name]);
+  // A file's pages are joined with commas, so the files are not.
+  return [...names].map(([reason, items]) => translate("policies.skippedItems", { reason, items: items.join("; ") })).join(" ");
+}
+
+function doubtsOf({ name, doubts }: PolicyImportOutcome["toCheck"][number]): { name: string; reason: string }[] {
+  return doubts.map(({ kind, pages }) => ({
+    name: translate("policies.fileOnPages", { count: pages.length, file: name, pages: pageRanges(pages) }),
+    reason: DOUBT_LABELS[kind],
+  }));
 }
 
 function failureLabel({ reason, page }: PolicyImportOutcome["failed"][number]): string {
@@ -83,12 +89,10 @@ export function importSummary({ drafts, failed, toCheck }: PolicyImportOutcome):
     skipped,
     toCheck.length ? translate("policies.draftsToCheck", { count: toCheck.length, value: formatInlineCount(toCheck.length) }) : "",
   );
-  const skippedFiles = skippedNotice(title, failed.map((file) => ({ title: file.name, reason: failureLabel(file) })));
+  const named = [...failed.map((file) => ({ name: file.name, reason: failureLabel(file) })), ...toCheck.flatMap(doubtsOf)];
   return {
     message: drafts.length > 0 ? translate("policies.imported", { count: drafts.length, value: formatInlineCount(drafts.length) }) : null,
-    notice: toCheck.length > 0
-      ? { title, description: [skippedFiles?.description, doubtsText(toCheck)].filter(Boolean).join(" ") }
-      : skippedFiles,
+    notice: named.length > 0 ? { title, description: namedByReason(named) } : null,
   };
 }
 
