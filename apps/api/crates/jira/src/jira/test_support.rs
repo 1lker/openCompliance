@@ -542,6 +542,57 @@ impl FakeJira {
         );
     }
 
+    /// One change ticket of a software project that `approver_id` moved into the approved status
+    /// before it was implemented.
+    pub fn serve_software_change(&self, as_of: DateTime<Utc>, approver_id: &str) {
+        let created = as_of - Duration::hours(6);
+        let implemented_at = as_of - Duration::hours(2);
+        self.set_search(
+            "",
+            vec![Page::ok(search_page(
+                vec![issue_json_with_project_type(
+                    "10003",
+                    "CHG-103",
+                    "CHG",
+                    Some("software"),
+                    "Change",
+                    "Raise the request limit",
+                    "Implemented",
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    created,
+                    implemented_at,
+                )],
+                Some(true),
+                None,
+            ))],
+        );
+        self.set_changelog(
+            "CHG-103",
+            0,
+            vec![Page::ok(changelog_page(
+                vec![
+                    status_change_entry(
+                        as_of - Duration::hours(4),
+                        "In Progress",
+                        "Approved",
+                        Some(user_json(approver_id, "Approver")),
+                    ),
+                    status_change_entry(
+                        implemented_at,
+                        "Approved",
+                        "Implemented",
+                        Some(user_json(REQUESTER_ID, "Alice Chen")),
+                    ),
+                ],
+                0,
+                2,
+                Some(true),
+            ))],
+        );
+        self.set_remote_links("CHG-103", vec![Page::ok(json!([]))]);
+    }
+
     /// Fixture A1/A2-fail: one change ticket self-approved by its requester before implementation.
     pub fn serve_self_approved(&self, as_of: DateTime<Utc>) {
         let created = as_of - Duration::hours(6);
