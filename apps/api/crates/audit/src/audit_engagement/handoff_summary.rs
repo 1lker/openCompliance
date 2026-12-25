@@ -337,6 +337,30 @@ fn dispositions(handoff: &Value) -> BTreeMap<(&str, &str), &str> {
     latest
 }
 
+/// A check's result, with the exception the organization approved for it: the failure stays a failure,
+/// and the reader learns that it was accepted and until when.
+fn result(check: &Value) -> String {
+    let result = cell(check, Words("/evidence/status"));
+    let accepted = ["exception", "coveredBy"].into_iter().find_map(|key| {
+        let exception = &check[key];
+        match exception["state"].as_str()? {
+            "approved" => Some((exception, "approved until")),
+            "expired" => Some((exception, "expired on")),
+            _ => None,
+        }
+    });
+    let Some((exception, until)) = accepted else {
+        return result;
+    };
+    let scope = if exception["acceptedResources"].is_array() {
+        " for some resources"
+    } else {
+        ""
+    };
+    let day = cell(exception, Day("/expiresAt"));
+    format!("{result}, exception{scope} {until} {day}")
+}
+
 fn checks(handoff: &Value) -> Vec<Vec<String>> {
     let decided = dispositions(handoff);
     list(handoff, "checks")
@@ -350,7 +374,7 @@ fn checks(handoff: &Value) -> Vec<Vec<String>> {
             if check["evidence"].is_object() {
                 vec![
                     cell(check, Text("/evidence/title")),
-                    cell(check, Words("/evidence/status")),
+                    result(check),
                     cell(check, Day("/evidence/checkedAt")),
                     disposition,
                 ]

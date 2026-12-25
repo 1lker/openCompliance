@@ -31,6 +31,7 @@ import { Person } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { SafeguardsOutcome, ThreatsOutcome } from "./AssessmentOutcome";
 import {
   countText,
   matchCountText,
@@ -140,7 +141,7 @@ function AssessmentRecordPage({ access, assessmentId, search, onNavigateSearch, 
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs} />
-          <PageSkeleton kind="record" label={t("hipaa.loading")} />
+          <PageSkeleton kind="record" label={t("hipaa.loading")} hasOutcome hasTabs />
         </ContentStack>
       </Page>
     );
@@ -429,6 +430,8 @@ function LoadedAssessment({
       isBusy={isFetching}
       overlays={overlays}
     >
+      {route.tab === "safeguards" && <SafeguardsOutcome assessment={assessment} />}
+      {route.tab === "threats" && <ThreatsOutcome assessment={assessment} />}
       {route.tab === "safeguards" ? (
         <SafeguardsTab
           safeguards={catalogue.safeguards}

@@ -303,17 +303,8 @@
     padding-inline: var(--spacing-3);
   }
 
-  .oc-outcome-steps > li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .oc-outcome-step-date {
-    justify-self: start;
-    margin-block-start: calc(-1 * var(--spacing-2));
-  }
-
-  .oc-outcome-steps > li > .oc-outcome-step-date + .oc-outcome-step-note {
-    margin-block-start: 0;
+    flex: 0 0 100%;
   }
 
   /* A row's state and date go under its name, in line with it. */

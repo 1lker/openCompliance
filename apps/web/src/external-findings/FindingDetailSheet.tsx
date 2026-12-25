@@ -41,6 +41,7 @@ import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { Pager, EmptyState as OcEmptyState, RecordNotFound } from "../ui/states";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
+import { FindingOutcome } from "./FindingOutcome";
 import { FindingRemediationSection } from "./FindingRemediationSection";
 import { RecordRegression } from "./RecordRegression";
 import { buildFindingsRouteSearch, findingStatus, type DetailState, type FindingsTab } from "./helpers";
@@ -351,6 +352,11 @@ export function FindingDetailSheet({
     >
       {effectiveTab === "reports" && (
         <>
+          <FindingOutcome
+            status={status}
+            latestReport={latestReport ?? (reportPage === 1 ? details.reports[0] : undefined)}
+            remediation={remediation}
+          />
           <Region
             title={t("reportHistory")}
             headingId="report-history-heading"

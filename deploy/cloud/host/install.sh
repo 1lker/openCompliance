@@ -369,6 +369,8 @@ ensure_secrets() {
     # The app runs as UID/GID 10001 and reads the encryption secret as a Compose secret.
     chown 10001:10001 "$DATA/secrets/encryption-secret"
     chmod 0400 "$DATA/secrets/encryption-secret"
+    # An editor run with sudo makes it readable to every account, and it can hold sign-in and mail secrets.
+    [ ! -f "$SETTINGS" ] || chmod o-rwx "$SETTINGS"
 }
 
 # A short-lived self-signed certificate lets the proxy start before Let's Encrypt has answered.
