@@ -392,30 +392,34 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
         "{rev_nc_list}"
     );
 
-    // The owner reports the action done and gives it to somebody else in the same save: neither
-    // of the two may find it effective, and the answer names the one it goes back to.
-    let revise = async |request_id: &str, owner: &str, expected: i32| {
-        let (status, revised) = post(
+    // Nobody finds their own action effective by handing it over, and the answer names who reported
+    // it done and whose it was.
+    let revise = async |member: &str, cookie: &str, owner: &str, expected: i32, status: &str| {
+        let (saved, revised) = post(
             &app,
             &format!("/api/nonconformities/{nc_id}/revisions"),
-            &op_a,
+            cookie,
             json!({
                 "expectedRevision": expected,
                 "workspaceId": workspace,
-                "memberId": "op-a",
-                "requestId": request_id,
+                "memberId": member,
+                "requestId": format!("nc-after-{expected}"),
                 "title": "Frozen Snapshot Nonconformity",
                 "description": "Gap discovered prior to engagement pinning.",
                 "correctiveAction": "Enforce automated review guard.",
                 "ownerMemberId": owner,
                 "dueOn": days_ahead(today, 90),
                 "dueReason": "Longer rollout",
-                "status": "action_completed"
+                "status": status
             }),
         )
         .await;
-        assert_eq!(status, StatusCode::CREATED, "{revised}");
-        assert_eq!(revised["reportedDoneBy"]["id"], "op-a", "{revised}");
+        assert_eq!(saved, StatusCode::CREATED, "{revised}");
+        [
+            &revised["reportedDone"]["by"],
+            &revised["reportedDone"]["owner"],
+        ]
+        .map(|person| person["id"].as_str().unwrap().to_owned())
     };
     let review = async |member: &str, cookie: &str, expected: i32| {
         post(
@@ -434,21 +438,32 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
         )
         .await
     };
-    revise("nc-done", "op-b", 2).await;
-    for (member, cookie) in [("op-a", &op_a), ("op-b", &op_b)] {
-        assert_eq!(
-            review(member, cookie, 3).await,
-            (
-                StatusCode::CONFLICT,
-                json!({ "error": "same_person_effectiveness_review" })
-            ),
-            "{member}"
-        );
-    }
-    // A team of two is not stuck: the action goes back to its earlier owner, and the other one
-    // reviews it.
-    revise("nc-back", "op-a", 3).await;
-    let (status, reviewed) = review("op-b", &op_b, 4).await;
+    let refused = async |expected: i32| {
+        for (member, cookie) in [("op-a", &op_a), ("op-b", &op_b)] {
+            assert_eq!(
+                review(member, cookie, expected).await,
+                (
+                    StatusCode::CONFLICT,
+                    json!({ "error": "same_person_effectiveness_review" })
+                ),
+                "{member}"
+            );
+        }
+    };
+    // The owner reports it done and gives it to somebody else in the same save.
+    let reported = revise("op-a", &op_a, "op-b", 2, "action_completed").await;
+    assert_eq!(reported, ["op-a", "op-a"]);
+    refused(3).await;
+    // They open it again, and report it done while it is the other's.
+    revise("op-a", &op_a, "op-b", 3, "open").await;
+    let reported = revise("op-a", &op_a, "op-b", 4, "action_completed").await;
+    assert_eq!(reported, ["op-a", "op-b"]);
+    refused(5).await;
+    // A team of two is not stuck: its owner reports it done, and the other one reviews it.
+    revise("op-b", &op_b, "op-b", 5, "open").await;
+    let reported = revise("op-b", &op_b, "op-b", 6, "action_completed").await;
+    assert_eq!(reported, ["op-b", "op-b"]);
+    let (status, reviewed) = review("op-a", &op_a, 7).await;
     assert_eq!(status, StatusCode::CREATED, "{reviewed}");
 }
 

@@ -62386,7 +62386,7 @@
             }
           },
           "409": {
-            "description": "Reviewer is the corrective action owner or was when it was reported done, nonconformity already closed, corrective action missing for effective closure, or request ID reused",
+            "description": "Reviewer is the corrective action owner, was when it was reported done or reported it, nonconformity already closed, corrective action missing for effective closure, or request ID reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -184777,7 +184777,7 @@
         "required": [
           "access",
           "nonconformity",
-          "reportedDoneBy"
+          "reportedDone"
         ],
         "properties": {
           "access": {
@@ -184786,11 +184786,11 @@
           "nonconformity": {
             "$ref": "#/components/schemas/NonconformityDetail"
           },
-          "reportedDoneBy": {
+          "reportedDone": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PersonRef",
-                "description": "Whose work the action was when it was last reported done. They cannot review its\neffectiveness, also after a handover. Null in a shared or an earlier revision."
+                "$ref": "#/components/schemas/ReportedDone",
+                "description": "Null while nobody has reported the action done, and in a shared or an earlier revision."
               },
               {
                 "type": "null"
@@ -210862,6 +210862,24 @@
           "partial",
           "unknown"
         ]
+      },
+      "ReportedDone": {
+        "type": "object",
+        "description": "Who stood behind a corrective action when it was last reported done. Neither of them can review\nits effectiveness, also after a handover.",
+        "required": [
+          "by",
+          "owner"
+        ],
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "Whoever saved it as done."
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "Its owner until then, also where the same save gave it to somebody else."
+          }
+        }
       },
       "ReportedVerdict": {
         "type": "string",

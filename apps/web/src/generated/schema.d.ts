@@ -38106,7 +38106,7 @@ export interface components {
         NonconformityResponse: {
             access: components["schemas"]["Member"];
             nonconformity: components["schemas"]["NonconformityDetail"];
-            reportedDoneBy: components["schemas"]["PersonRef"] | null;
+            reportedDone: components["schemas"]["ReportedDone"] | null;
         };
         /** @description A nonconformity as one of its revisions recorded it. */
         NonconformityRevision: components["schemas"]["NonconformitySummary"] & {
@@ -45900,6 +45900,16 @@ export interface components {
         ReportStart: "aware" | "classified" | "handled" | "incident_notification" | "initial_notification" | "intermediate_report";
         /** @enum {string} */
         ReportedCoverage: "complete" | "partial" | "unknown";
+        /**
+         * @description Who stood behind a corrective action when it was last reported done. Neither of them can review
+         *     its effectiveness, also after a handover.
+         */
+        ReportedDone: {
+            /** @description Whoever saved it as done. */
+            by: components["schemas"]["PersonRef"];
+            /** @description Its owner until then, also where the same save gave it to somebody else. */
+            owner: components["schemas"]["PersonRef"];
+        };
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
         /**
@@ -105482,7 +105492,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer is the corrective action owner or was when it was reported done, nonconformity already closed, corrective action missing for effective closure, or request ID reused */
+            /** @description Reviewer is the corrective action owner, was when it was reported done or reported it, nonconformity already closed, corrective action missing for effective closure, or request ID reused */
             409: {
                 headers: {
                     [name: string]: unknown;

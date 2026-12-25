@@ -561,8 +561,8 @@ export function NonconformityFormDrawer({
 
 /**
  * Records an effectiveness review on a corrective action (Acc 3).
- * Refuses the current owner and whoever owned the action when it was reported done, as the server does (409), and
- * says before the form is filled in how a team of two gets on.
+ * Refuses the current owner, whoever owned the action when it was reported done and whoever reported it, as the server
+ * does (409), and says before the form is filled in how a team of two gets on.
  */
 export function EffectivenessReviewDrawer({
   access,
@@ -583,8 +583,8 @@ export function EffectivenessReviewDrawer({
   const { t } = useTranslation("incidents-actions-registers");
   const nc = detail.nonconformity;
   const isOwner = access.memberId === nc.ownerMemberId;
-  const { reportedDoneBy } = detail;
-  const didIt = reportedDoneBy?.id === access.memberId;
+  const { reportedDone } = detail;
+  const didIt = reportedDone?.owner.id === access.memberId || reportedDone?.by.id === access.memberId;
   const cannotReview = isOwner || didIt;
   const initialReviewedOnRef = useRef(todayUtcDate());
   const [reviewedOn, setReviewedOn] = useState(initialReviewedOnRef.current);
@@ -644,7 +644,7 @@ export function EffectivenessReviewDrawer({
           return;
         }
         if (failure.code === "same_person_effectiveness_review") {
-          setError(t("youOwnThisCorrectiveActionAnotherMember"));
+          setError(t("anotherMemberMustReviewEffectiveness"));
           return;
         }
         if (failure.code === "corrective_action_required") {
@@ -684,9 +684,11 @@ export function EffectivenessReviewDrawer({
           status="warning"
           role="alert"
           title={t("independentReviewerRequired")}
-          description={!isOwner ? t("independentReviewerAfterHandover", { name: nc.owner ? personName(nc.owner) : nc.ownerMemberId })
-            : reportedDoneBy && !didIt ? t("independentReviewerGiveBack", { name: personName(reportedDoneBy) })
-              : t("independentReviewerNeeded")}
+          description={reportedDone && reportedDone.by.id !== reportedDone.owner.id
+            ? t("independentReviewerReportedForOwner", { reporter: personName(reportedDone.by), owner: personName(reportedDone.owner) })
+            : !isOwner ? t("independentReviewerAfterHandover", { name: nc.owner ? personName(nc.owner) : nc.ownerMemberId })
+              : reportedDone && !didIt ? t("independentReviewerGiveBack", { name: personName(reportedDone.owner) })
+                : t("independentReviewerNeeded")}
         />
       )}
       <DateField

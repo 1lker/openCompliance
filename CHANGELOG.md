@@ -106,9 +106,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
 - Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
-  a corrective action when it was reported done cannot record its effectiveness review, also after handing it over; the
-  form says so at once and how two people get on: the action goes back to that owner, and the other one reviews it. The
-  timeline of an incident or exercise says who changed its owner. **Activity** says who copied somebody's personal link
+  a corrective action when it was reported done, or reported it, cannot record its effectiveness review, also after
+  handing it over. The form says so at once and how two people get on: its owner reports the action done, and the other
+  one reviews it. The timeline of an incident or exercise says who changed its owner. **Activity** says who copied somebody's personal link
   to acknowledge a policy, and who changed the deadline for removing leavers' access, from how many days to how many.
   Migration `1011_personal_link_and_access_deadline_activity` ([Changes](docs/changes.md#record-a-change),
   [People](docs/people.md)).

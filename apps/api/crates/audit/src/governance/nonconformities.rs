@@ -434,10 +434,25 @@ pub struct NonconformityPage {
 pub struct NonconformityResponse {
     pub access: Member,
     pub nonconformity: NonconformityDetail,
-    /// Whose work the action was when it was last reported done. They cannot review its
-    /// effectiveness, also after a handover. Null in a shared or an earlier revision.
+    /// Null while nobody has reported the action done, and in a shared or an earlier revision.
     #[schema(required = true)]
-    pub reported_done_by: Option<PersonRef>,
+    pub reported_done: Option<ReportedDone>,
+}
+
+/// Who stood behind a corrective action when it was last reported done. Neither of them can review
+/// its effectiveness, also after a handover.
+#[derive(Deserialize, Serialize, ToSchema)]
+pub struct ReportedDone {
+    /// Whoever saved it as done.
+    pub by: PersonRef,
+    /// Its owner until then, also where the same save gave it to somebody else.
+    pub owner: PersonRef,
+}
+
+impl ReportedDone {
+    fn names(&self, member_id: &str) -> bool {
+        self.by.id == member_id || self.owner.id == member_id
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -2171,7 +2186,7 @@ pub async fn create(
         Json(NonconformityResponse {
             access: member,
             nonconformity,
-            reported_done_by: None,
+            reported_done: None,
         }),
     ))
 }
@@ -2257,8 +2272,8 @@ pub async fn read(
     )
     .await?
     .ok_or_else(not_found)?;
-    let reported_done_by = if !is_reviewer && target_revision.is_none() {
-        reported_done_by(&mut tx, &member.workspace_id, nc_id).await?
+    let reported_done = if !is_reviewer && target_revision.is_none() {
+        reported_done(&mut tx, &member.workspace_id, nc_id).await?
     } else {
         None
     };
@@ -2268,7 +2283,7 @@ pub async fn read(
     Ok(Json(NonconformityResponse {
         access: member,
         nonconformity,
-        reported_done_by,
+        reported_done,
     }))
 }
 
@@ -2473,14 +2488,14 @@ pub async fn append_revision(
     .await?
     .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     names_as_seen_by(&member, [&mut nonconformity]);
-    let reported_done_by = reported_done_by(&mut tx, &member.workspace_id, nc_id).await?;
+    let reported_done = reported_done(&mut tx, &member.workspace_id, nc_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(NonconformityResponse {
             access: member,
             nonconformity,
-            reported_done_by,
+            reported_done,
         }),
     ))
 }
@@ -2718,30 +2733,31 @@ struct CurrentRevisionRow {
     control_id: Option<i64>,
 }
 
-/// Whose work a corrective action was when it was last reported done: its owner until then, also
-/// where the same save gave it to somebody else. `None` while nobody has reported it.
-async fn reported_done_by(
+/// Who last reported a corrective action done, and whose work it was until then. `None` while nobody
+/// has reported it.
+async fn reported_done(
     connection: &mut PgConnection,
     workspace: &str,
     nonconformity: i64,
-) -> Result<Option<PersonRef>, AppError> {
-    sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(sqlx::AssertSqlSafe(format!(
-        "SELECT {person}
-         FROM (SELECT workspace_id, revision, status,
+) -> Result<Option<ReportedDone>, AppError> {
+    sqlx::query_scalar::<_, sqlx::types::Json<ReportedDone>>(sqlx::AssertSqlSafe(format!(
+        "SELECT jsonb_build_object('by', {by}, 'owner', {owner})
+         FROM (SELECT workspace_id, revision, status, revised_by_member_id,
                       lag(status) OVER (ORDER BY revision) AS earlier,
                       lag(owner_member_id, 1, owner_member_id) OVER (ORDER BY revision) AS owner
                FROM nonconformity_revisions
                WHERE workspace_id = $1 AND nonconformity_id = $2) reported
          WHERE status = $3 AND earlier IS DISTINCT FROM status
          ORDER BY revision DESC LIMIT 1",
-        person = person_json("reported.workspace_id", "reported.owner"),
+        by = person_json("reported.workspace_id", "reported.revised_by_member_id"),
+        owner = person_json("reported.workspace_id", "reported.owner"),
     )))
     .bind(workspace)
     .bind(nonconformity)
     .bind(NonconformityStatus::ActionCompleted.as_str())
     .fetch_optional(connection)
     .await
-    .map(|person| person.map(|sqlx::types::Json(person)| person))
+    .map(|reported| reported.map(|sqlx::types::Json(reported)| reported))
     .map_err(errors::database_unavailable)
 }
 
@@ -2756,7 +2772,7 @@ async fn reported_done_by(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or program management refused", body = ApiError),
         (status = 404, description = "Nonconformity or evidence document version unavailable", body = ApiError),
-        (status = 409, description = "Reviewer is the corrective action owner or was when it was reported done, nonconformity already closed, corrective action missing for effective closure, or request ID reused", body = ApiError),
+        (status = 409, description = "Reviewer is the corrective action owner, was when it was reported done or reported it, nonconformity already closed, corrective action missing for effective closure, or request ID reused", body = ApiError),
         (status = 500, description = "Effectiveness review could not be recorded", body = ApiError)
     )
 )]
@@ -2848,15 +2864,14 @@ pub async fn record_effectiveness_review(
             return Err(conflict(ErrorCode::RevisionChanged));
         }
         require_done_by_today(&mut tx, input.reviewed_on, ErrorCode::ReviewedOnInFuture).await?;
-        // Acceptance 3: effectiveness review MUST be performed by someone other than the owner, and
-        // whoever the action belonged to until it was reported done stays its owner here: a
-        // handover does not make their work somebody else's. Only one earlier owner counts, so
-        // two people are never both refused for good: the action goes back to that owner, and the
-        // other one reviews it.
+        // Acceptance 3: effectiveness review MUST be performed by someone other than the owner,
+        // than whoever owned the action until it was reported done, and than whoever reported it:
+        // a handover does not make their work somebody else's. Two people are never both refused
+        // for good: the present owner opens it again and reports it done, and the other reviews it.
         if member.member_id == current.owner_member_id
-            || reported_done_by(&mut tx, &member.workspace_id, nc_id)
+            || reported_done(&mut tx, &member.workspace_id, nc_id)
                 .await?
-                .is_some_and(|person| person.id == member.member_id)
+                .is_some_and(|reported| reported.names(&member.member_id))
         {
             return Err(conflict(ErrorCode::SamePersonEffectivenessReview));
         }
@@ -2993,14 +3008,14 @@ pub async fn record_effectiveness_review(
     .await?
     .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     names_as_seen_by(&member, [&mut nonconformity]);
-    let reported_done_by = reported_done_by(&mut tx, &member.workspace_id, nc_id).await?;
+    let reported_done = reported_done(&mut tx, &member.workspace_id, nc_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(NonconformityResponse {
             access: member,
             nonconformity,
-            reported_done_by,
+            reported_done,
         }),
     ))
 }

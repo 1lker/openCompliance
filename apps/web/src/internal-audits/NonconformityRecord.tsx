@@ -268,7 +268,7 @@ export default function NonconformityRecord({
     canManageProgram || (canUpdateNonconformity && nc.ownerMemberId === access.memberId)
   );
   const canReviewEffectiveness = !isPinned && open && canManageProgram;
-  const promoteEffectiveness = canReviewEffectiveness && isReadyForEffectivenessReview(access.memberId, nc, detail.reportedDoneBy);
+  const promoteEffectiveness = canReviewEffectiveness && isReadyForEffectivenessReview(access.memberId, nc, detail.reportedDone);
 
   const noticeItems = [
     isPinned ? (
