@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A change of a member's role, permissions or custom role ends their unused sign-in link, unless the administrator who
+  made it may still manage the member as they are now. Make a new link when the person has not used it yet. Repeating a
+  reviewer's invitation makes a new link only for a reviewer who has never signed in
+  ([Sign-in and access](docs/sign-in-and-access.md)).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or

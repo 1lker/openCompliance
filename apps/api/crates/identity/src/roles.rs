@@ -348,6 +348,9 @@ async fn apply(
                     .execute(&mut *tx)
                     .await
                     .map_err(db)?;
+                store::end_outgrown_links(tx, ws, member)
+                    .await
+                    .map_err(db)?;
                 (
                     if assign {
                         "custom_role_assigned"

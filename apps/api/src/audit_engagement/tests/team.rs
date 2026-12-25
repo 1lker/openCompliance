@@ -636,6 +636,62 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A manager invites a reviewer, whom an administrator then gives another role: the first link
+    // ends, a repeated invitation finds no reviewer, and the administrator's link stays.
+    let manager = sign_in(
+        &team.app,
+        &team.pool,
+        &team.workspace,
+        "manager",
+        Role::Operator,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['compliance_manager']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'manager'",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    let invitation = json!({"requestId": "invite-eren", "person": {
+        "kind": "new", "newMemberId": "eren", "displayName": "Eren Aksoy", "contactEmail": "eren@halden.example"}});
+    let redeemed = async |issued: &Value| {
+        let code = json!({"code": issued["accessCode"]["code"].as_str().unwrap()});
+        send(&team.app, "/api/session", None, Some(code))
+            .await
+            .status()
+    };
+    let (status, invited) = team
+        .post(&manager, &invite(&b), "manager", invitation.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{invited}");
+    let (status, promoted) = team
+        .post(
+            &team.operator,
+            "/api/members/eren/role",
+            "operator",
+            json!({"requestId": "promote-eren", "role": "operator", "presets": ["administrator"]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{promoted}");
+    assert_eq!(redeemed(&invited).await, StatusCode::UNAUTHORIZED);
+    let (status, issued) = team
+        .post(
+            &team.operator,
+            "/api/members/eren/access-code",
+            "operator",
+            json!({"requestId": "link-eren"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let (status, repeated) = team
+        .post(&manager, &invite(&b), "manager", invitation)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{repeated}");
+    assert_eq!(redeemed(&issued).await, StatusCode::NO_CONTENT);
 }
 
 /// The explanation at sign-in names an engagement only when the reviewer could open it.

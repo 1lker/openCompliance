@@ -221,7 +221,8 @@ pub async fn issue_code(
 
 /// Answers a repeated add or reissue. The first response's code is stored only as a digest,
 /// so it cannot be returned again: while the member's code is still unused it is replaced by
-/// a new one, and once it was used there is nothing to return.
+/// a new one, and once it was used there is nothing to return. The caller first checks that the
+/// actor may still act for the member: their rights may have changed since the first request.
 pub async fn replace_unused_code(
     connection: &mut PgConnection,
     workspace: &str,
@@ -256,6 +257,68 @@ pub async fn replace_unused_code(
     issue_code(connection, workspace, member, Some(actor), None, lifetime)
         .await
         .map(Some)
+}
+
+/// Ends the unused sign-in links of `member` after their role, presets or custom role changed. A
+/// link stays only when the administrator who issued it may manage the member as they are now, so
+/// an invitation keeps working while they set up the person they just invited, or when a command
+/// on the server made it.
+pub async fn end_outgrown_links(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    // An embedded sign-in was allowed by a comparison with the rights the member had then.
+    sqlx::query("DELETE FROM embed_links WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
+    let issued_by: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT actor_member_id FROM access_events
+         WHERE workspace_id = $1 AND member_id = $2 AND kind = 'access_issued'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let stays = match issued_by {
+        Some(Some(issuer)) => {
+            let issuer: Option<Member> = sqlx::query_as(
+                "SELECT * FROM effective_workspace_members
+                 WHERE workspace_id = $1 AND member_id = $2 AND member_id <> $3",
+            )
+            .bind(workspace)
+            .bind(issuer)
+            .bind(member)
+            .fetch_optional(&mut *connection)
+            .await?;
+            match issuer.filter(Member::has_workspace_administration) {
+                Some(issuer) => beyond_rights(connection, workspace, &[member], &issuer)
+                    .await?
+                    .is_empty(),
+                None => false,
+            }
+        }
+        // Made with a command on the server: whoever runs it can make a link for anyone.
+        Some(None) => true,
+        None => false,
+    };
+    if stays {
+        return Ok(());
+    }
+    for ended in [
+        "DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2",
+    ] {
+        sqlx::query(ended)
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Issues an invitation to a member of a workspace that signs in through an identity provider
@@ -632,7 +695,8 @@ pub async fn add(
 }
 
 /// Changes a role, or an internal member's presets, in place. Sessions end so the member signs
-/// in again under the new role, and grants that only the previous role could hold end with it.
+/// in again under the new role, grants that only the previous role could hold end with it, and so
+/// do unused sign-in links ([`end_outgrown_links`]).
 /// Empty `presets` keep an internal member's presets, and give a member who becomes internal
 /// those of an internal member added without presets.
 pub async fn change_role(
@@ -674,6 +738,7 @@ pub async fn change_role(
         .bind(member)
         .execute(&mut *connection)
         .await?;
+    end_outgrown_links(connection, workspace, member).await?;
     let lost_grants: &[&str] = match previous {
         Role::Reviewer => &[
             "DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = $2",

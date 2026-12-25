@@ -27,7 +27,7 @@ use crate::{
     limits,
     members::{
         replay::{self, Request},
-        store,
+        store::{self, CodeLifetime},
         types::{AddMember, NewMember, OneTimeCode, SignInMethod, SignInSetup},
     },
     notification_events::{
@@ -688,7 +688,7 @@ pub async fn list_reviewers(
     params(("id" = String, Path, description = "Audit engagement ID")),
     request_body = InviteReviewer,
     responses(
-        (status = 200, description = "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one.", body = InvitedReviewer),
+        (status = 200, description = "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; the unused code of one who has never signed in is replaced by a new one.", body = InvitedReviewer),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
@@ -777,13 +777,24 @@ pub async fn invite(
                 oidc_subject: oidc_subject.as_deref(),
             };
             let code = if replay::is_replay(&mut tx, &member, &request_id, &request).await? {
-                store::replace_unused_code(
-                    &mut tx,
-                    &member.workspace_id,
-                    &person.member_id,
-                    &member.member_id,
-                )
-                .await?
+                // The person may hold another role by now, or have signed in: this route only
+                // hands out the first invitation of a reviewer.
+                require_reviewer_member(&mut tx, &member.workspace_id, &person.member_id).await?;
+                match CodeLifetime::for_member(&mut tx, &member.workspace_id, &person.member_id)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                {
+                    CodeLifetime::Invitation => {
+                        store::replace_unused_code(
+                            &mut tx,
+                            &member.workspace_id,
+                            &person.member_id,
+                            &member.member_id,
+                        )
+                        .await?
+                    }
+                    CodeLifetime::SignIn => None,
+                }
             } else {
                 let code = store::add(&mut tx, &person, &member.member_id, sign_in).await?;
                 replay::record(&mut tx, &member, &request_id, &request).await?;

@@ -62481,7 +62481,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one. */
+            /** @description Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; the unused code of one who has never signed in is replaced by a new one. */
             200: {
                 headers: {
                     [name: string]: unknown;
