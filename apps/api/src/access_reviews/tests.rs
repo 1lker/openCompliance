@@ -1818,7 +1818,7 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let lines: Vec<&str> = stored.lines().collect();
     assert!(
         lines[0].ends_with(
-            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review,earlier_decisions"
+            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review,earlier_decisions,account_list_source,account_list_source_note"
         ),
         "{stored}"
     );
@@ -1831,6 +1831,8 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         let (_, last) = line
             .rsplit_once(&format!(",yes,{decided_by_signer},Lena Brandt ({day}),"))
             .unwrap();
+        // The file says that a person supplied the list, and which export it came from.
+        let (last, _) = last.split_once(",pasted list,").unwrap();
         assert!(
             last.starts_with(earlier) && last.is_empty() == earlier.is_empty(),
             "{line}"
@@ -2979,6 +2981,32 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     let left = list("left").await;
     assert_eq!(names(&left), ["tomas-berg"]);
     assert_eq!(left["accounts"][0]["person"]["displayName"], "Tomas Berg");
+    // Their own page lists that account and nobody else's.
+    let record = fixture.person_record("Tomas Berg").await;
+    assert_eq!(record["systemAccounts"], left["accounts"]);
+    // Once somebody else who left had the same address, it is neither's, and the page says why.
+    sqlx::query(
+        "INSERT INTO policy_directory_people
+             (workspace_id, display_name, email, active, left_on, left_at)
+         VALUES ($1, 'Tomas Berg again', 'tomas-berg', false, current_date, statement_timestamp())",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let record = fixture.person_record("Tomas Berg").await;
+    assert_eq!(
+        (&record["systemAccounts"], &record["sharedEmail"]),
+        (&json!([]), &json!(true))
+    );
+    sqlx::query(
+        "UPDATE policy_directory_people SET email = NULL
+         WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
 
     // Settings that may name another account hide the earlier list, and what only it named did not
     // lose access.

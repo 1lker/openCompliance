@@ -84,6 +84,15 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/connectors/github/retrospective-approvals",
+            route_guard::get(Members(ADMINISTER), github_routes::retrospective::list)
+                .post_collecting(
+                    DirectMembers(ADMINISTER),
+                    github_routes::retrospective::record,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/connectors/github/window",
             route_guard::post_collecting(DirectMembers(ADMINISTER), github_routes::capture_window)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
