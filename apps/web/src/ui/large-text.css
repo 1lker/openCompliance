@@ -336,10 +336,6 @@
     padding-inline-end: var(--spacing-3);
   }
 
-  .oc-proof-row:has(> .oc-proof-state:empty) > .oc-proof-end:has(> .oc-proof-go:only-child) {
-    grid-row: 1;
-  }
-
   /* A framework's mark stands over its name. */
   .oc-readiness-row {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -406,11 +402,6 @@
     min-inline-size: 0;
   }
 
-  .oc-holder-row > .oc-inline-row > :not(:first-child) {
-    grid-column: 1;
-    justify-self: start;
-  }
-
   .oc-holder-row > .oc-inline-row > .oc-help-trigger {
     inline-size: 44px;
     min-inline-size: 44px;
@@ -425,11 +416,6 @@
 
   .oc-setup-steps .astryx-step button > div {
     flex-direction: row;
-  }
-
-  .oc-setup-steps .astryx-step-label {
-    text-align: start;
-    overflow-wrap: normal;
   }
 
   /* A count that no longer fits beside its name goes under it. */
@@ -463,6 +449,7 @@
 
   .oc-start-card-title > h2 {
     hyphens: auto;
+    hyphenate-limit-chars: 10;
   }
 
   .oc-setting-row,
@@ -602,9 +589,10 @@
     white-space: normal;
   }
 
-  /* A word longer than the line breaks at a syllable. */
+  /* A word longer than the line breaks at a syllable; a short one goes to the next line whole. */
   .astryx-drawer-header-title-block > .astryx-heading {
     hyphens: auto;
+    hyphenate-limit-chars: 10;
   }
 
   /* A requirement's name that does not fit beside its code goes under it. */
