@@ -68,6 +68,7 @@ export const deliveryEvents = [
   "audit_completed",
   "trust_center_proof_expiring",
   "trust_center_proof_expired",
+  "policy_exception_ending",
   "mention",
   "comment_reply",
   "requested_task_finished",

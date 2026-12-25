@@ -97,6 +97,7 @@
   "lastCollection": "Son veri toplama",
   "expires": "Geçerlilik sonu",
   "accountsFailed": "Hesaplar okunamadı",
+  "nobodyHoldsRole": "Kimsenin rolü yok",
   "importMethod": "İçe aktarma yöntemi",
   "upload": "CSV yükle",
   "paste": "Liste yapıştır",
