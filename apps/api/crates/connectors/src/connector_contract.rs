@@ -362,6 +362,8 @@ pub enum CoverageReason {
     TooEarly,
     /// The source's answer contradicts itself, for example an incident resolved before it began.
     Contradictory,
+    /// An administrator left out everything the connection lists, so a run has nothing to read.
+    EverythingLeftOut,
 }
 
 impl CoverageReason {
@@ -381,6 +383,7 @@ impl CoverageReason {
             Self::NotInUse => "not_in_use",
             Self::TooEarly => "too_early",
             Self::Contradictory => "contradictory",
+            Self::EverythingLeftOut => "everything_left_out",
         }
     }
 
@@ -398,6 +401,7 @@ impl CoverageReason {
                 | Self::NotInUse
                 | Self::TooEarly
                 | Self::Contradictory
+                | Self::EverythingLeftOut
         )
     }
 

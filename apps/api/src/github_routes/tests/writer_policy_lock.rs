@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 293] {
+fn writers() -> [Writer; 297] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1031,6 +1031,39 @@ fn writers() -> [Writer; 293] {
             path: "/api/connectors/aws/accounts/444455556666/remove",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("aws_account_removed"),
+        },
+        Writer {
+            name: "add accounts of the AWS organization",
+            method: Method::POST,
+            path: "/api/connectors/aws/organization/accounts",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "accountIds": ["444455556666"],
+                    "roleName": "OpenComplianceReadOnly", "externalId": "synthetic-external-id",
+                })
+            },
+            event: Some("aws_account_added"),
+        },
+        Writer {
+            name: "add Azure subscriptions",
+            method: Method::POST,
+            path: "/api/connectors/azure/subscriptions",
+            body: |_, _| json!({"subscriptionIds": ["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c5d"]}),
+            event: Some("connector_settings_saved"),
+        },
+        Writer {
+            name: "leave out a Google Cloud project",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/exclusions",
+            body: |_, _| json!({"resources": ["projects/northwind-sandbox"], "reason": "Sandbox"}),
+            event: Some("google_cloud_exclusion_added"),
+        },
+        Writer {
+            name: "read a Google Cloud project again",
+            method: Method::POST,
+            path: "/api/connectors/google-cloud/exclusions/remove",
+            body: |_, _| json!({"resource": "projects/northwind-sandbox"}),
+            event: Some("google_cloud_exclusion_removed"),
         },
         Writer {
             name: "configure the Microsoft Entra ID schedule",

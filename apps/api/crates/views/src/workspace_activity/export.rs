@@ -670,12 +670,13 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some(repo) = &event.github_repository_name {
         return ("connector", String::new(), repo.clone());
     }
-    if let Some(admin) = event
+    if let Some(subject) = event
         .okta_administrator
         .as_ref()
         .or(event.entra_administrator.as_ref())
+        .or(event.google_cloud_resource.as_ref())
     {
-        return ("connector", String::new(), admin.clone());
+        return ("connector", String::new(), subject.clone());
     }
     if let Some(responsibility) = &event.responsibility {
         return ("responsibility", String::new(), responsibility.name.clone());
@@ -870,6 +871,9 @@ fn event_summary(event: &ActivityEvent) -> String {
             parts.push(format!("Reason: {reason}"));
         }
         (None, None) => {}
+    }
+    if let Some(reason) = &event.google_cloud_exclusion_reason {
+        parts.push(format!("Reason it was left out: {reason}"));
     }
     push_timed_roster_summary(
         &mut parts,

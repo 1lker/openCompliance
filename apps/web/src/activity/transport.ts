@@ -213,6 +213,9 @@ export type ActivityEvent = Omit<
   googleRosterDecision: GoogleRosterDecisionRecord | null;
   /** The reason the operator gave for a Google Workspace roster decision. */
   googleRosterReason: string | null;
+  /** The project or folder left out of the Google Cloud connection or read again, and why it was left out. */
+  googleCloudResource: string | null;
+  googleCloudExclusionReason: string | null;
   /** The Okta administrator a roster decision is about: the login, else the user ID. */
   oktaAdministrator: string | null;
   oktaRosterDecision: OktaRosterDecisionRecord | null;
@@ -997,6 +1000,8 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeAuditDetails(value),
     auditPhaseChange: decodePhaseChange(kind, value.auditPhaseChange),
     ...decodeGoogleRosterDecision(value),
+    googleCloudResource: optionalText(value.googleCloudResource),
+    googleCloudExclusionReason: optionalText(value.googleCloudExclusionReason),
     oktaAdministrator: oktaRoster.administrator,
     oktaRosterDecision: oktaRoster.decision,
     oktaRosterReason: oktaRoster.reason,
