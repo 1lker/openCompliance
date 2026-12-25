@@ -100,13 +100,30 @@
 
 /* Five or six steps that do not fit on one line go three to a line, so no step is left alone on the second. */
 @media (width >= 40rem) {
-  @container outcome-panel (24.25rem <= width < 49.75rem) {
+  @container outcome-panel (24.25rem <= width < 45rem) {
     .oc-outcome-steps:has(> :nth-child(6):last-child) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .oc-outcome-steps:has(> :nth-child(6):last-child) > li:nth-child(3)::after {
       inset-inline-end: 0;
+    }
+  }
+
+  /* Beside the facts of a record six steps still fit on one line, with less room between them. A long word widens its
+     own step, so it is not broken. */
+  @container outcome-panel (45rem <= width < 49.75rem) {
+    .oc-outcome-steps:has(> :nth-child(6):last-child) {
+      grid-template-columns: repeat(6, minmax(min-content, 1fr));
+      column-gap: var(--spacing-3);
+    }
+
+    .oc-outcome-steps:has(> :nth-child(6):last-child) > li {
+      overflow-wrap: break-word;
+    }
+
+    .oc-outcome-steps:has(> :nth-child(6):last-child) > li:not(:last-child)::after {
+      inset-inline-end: calc(-1 * var(--spacing-1));
     }
   }
 
