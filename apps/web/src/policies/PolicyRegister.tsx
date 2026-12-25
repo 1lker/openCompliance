@@ -335,7 +335,7 @@ export default function PolicyRegister({
         hint={
           canManage
             ? t("policies.createPolicyHint")
-            : t("policies.policyListHint")
+            : undefined
         }
       >
         {t("policies.noPoliciesYet")}

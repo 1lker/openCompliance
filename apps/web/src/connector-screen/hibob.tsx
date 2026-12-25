@@ -127,7 +127,6 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.hibobSetup"); },
-    get connectedDescription() { return translate("connections.hibobAccess"); },
     get refusedAdvice() { return translate("connections.hibobRefused"); },
   },
   runResult: (run, ruleId) => {

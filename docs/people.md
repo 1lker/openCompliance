@@ -34,6 +34,27 @@ Service accounts and app registrations are not listed. When nobody else holds a 
 
 An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person.
 
+## Check people's devices
+
+**People → Devices** lists the devices of your connected device managers, with the person each belongs to by work email. It shows disk encryption, screen lock, firewall and antivirus, as far as the device manager reports them:
+
+| Device manager | Besides disk encryption |
+| --- | --- |
+| [Microsoft Intune](microsoft-intune-setup.md) | Screen lock, firewall and antivirus on Windows; screen lock and firewall on Macs; screen lock on phones and tablets |
+| [Jamf Pro](jamf-pro-setup.md) | Firewall and antivirus |
+| [Kandji](kandji-setup.md) | Firewall on Macs, with one more optional permission |
+| [JumpCloud](connectors/jumpcloud-setup.md) | Firewall on Macs, firewall and antivirus on Windows, with System Insights |
+| [Fleet](connectors/fleet-setup.md) | Nothing more |
+
+Each device has a standing:
+
+- **Needs attention**: a setting is not as required.
+- **Meets checks**: everything the device manager can report for this kind of device is as required. A setting it cannot report is not judged and reads as unknown.
+- **Partly reported**: what is reported is as required, but a setting the device manager could report is missing.
+- **Nothing reported**: no setting is known, or the last read did not reach every device.
+
+Open a device to see why a setting is unknown. The list itself is not a test: the results of the device managers' own checks are under **Evidence → Tests**.
+
 ## Follow new hires
 
 **New hires** gives everyone who starts one checklist. People who already worked for you when the source was first read are not listed. Use **Add new hire** for someone your source does not list.

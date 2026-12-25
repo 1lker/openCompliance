@@ -6,7 +6,8 @@ name: Security (weekly)
 # Scheduled scans run only on the public upstream repository, where standard runners are free.
 on:
   schedule:
-    - cron: "15 3 * * 3"
+    # Tuesday 20:56 in Türkiye, or up to eight hours later: see security-daily.yml.
+    - cron: "56 17 * * 2"
   workflow_dispatch:
 
 permissions: {}

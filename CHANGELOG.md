@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
+  rest are shorter.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
@@ -34,6 +36,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- The ISO/IEC 27001 pages explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Frameworks, program scope, starter sets and applicability statements explain less: helper texts that repeated a label
+  or a button are gone, and the rest are shorter.
 - Controls and control reviews explain less: helper texts that repeated a label or a button are gone, and the rest are
   shorter.
 - Privacy screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
@@ -75,8 +81,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
-  sent it in. When that member has left, those who manage the program are told to assign it again. Webhooks send
-  these as `returned_for_changes` and `retest_ready`.
+  sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
+  again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   So do the AI notes on new evidence.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
@@ -107,6 +113,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
+- After **Disconnect**, Azure DevOps, Bitbucket Cloud, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas and Render ask for
+  the key again when you connect them. Settings saved in the app for one of them that is disconnected at the update are
+  cleared too. Migration `0692_disconnected_connector_settings` ([Connector setup](docs/connector-setup.md)).
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
   that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
@@ -133,9 +142,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
-- Connector pages explain less: the pages of Linear, Jira Cloud, JumpCloud and the cloud services say what is missing
-  in a few words and link to the test it concerns. The setup page of every connector starts with its steps, and the
-  schedule form is one field.
+- Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
+  page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.

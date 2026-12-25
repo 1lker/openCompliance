@@ -857,7 +857,7 @@
     "notStarted": "Nicht begonnen",
     "peopleRoster": "Personalliste",
     "read": "Gelesen am",
-    "firstRead": "Bisher hat kein Lauf die Personalliste ausgelesen. Wählen Sie „{{run}}“, um {{noun}} bei {{provider}} auszulesen.",
+    "firstRead": "Bisher hat kein Lauf die Personalliste ausgelesen",
     "failedRead": "Der letzte Lauf konnte {{noun}} bei {{provider}} nicht auslesen. Daher ist keine Personalliste erfasst.",
     "emptyRead": "{{provider}} lieferte im letzten Lauf null Einträge für {{noun}}. Die Personalliste ist daher unvollständig und zeigt niemanden an.",
     "partialRead": "Der letzte Lauf hat die Liste „{{noun}}“ von {{provider}} nicht vollständig ausgelesen. Daher zeigt die Personalliste niemanden an.",

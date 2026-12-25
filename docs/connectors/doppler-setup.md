@@ -9,7 +9,7 @@ Doppler keeps a team's environment secrets, so who can sign in to it matters. Th
 3. Copy the workplace ID from your browser's address bar: the part after `dashboard.doppler.com/workplace/`.
 4. Optional, for the service account token test (Team or Enterprise plan): under **Team** > **Service Accounts**, [create a service account](https://docs.doppler.com/docs/service-accounts) for Open Compliance. Give it an inline workplace role with only **View Service Accounts** and **View Service Account API Tokens**, and no project access, so it cannot read secrets. Then add an API token under **Service Account API Tokens**; it starts with `dp.sa.`.
 5. Open **Connectors** > **Doppler** > **Connect Doppler** as an administrator. Enter the workplace ID, the Audit token and, if you made one, the service account token, then choose **Save and connect**. Alternatively, configure the server settings below.
-6. Choose **Run now** and open **Doppler member MFA** and **Doppler service account tokens**. Check each result and its coverage separately from connection health. Enable a schedule if you want repeat runs.
+6. Choose **Run now** and open **Doppler member MFA** and **Doppler service account tokens**. Check each result and its coverage separately from connection health. Connected in the app, the server then reads Doppler every 24 hours: change or turn that off on the connector's page. Connected with server settings, nothing runs on a schedule until an operator turns it on there.
 
 On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Doppler workplace with its own tokens, and no other workspace can see or use them. To connect another workplace, remove the settings and connect again.
 

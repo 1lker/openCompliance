@@ -2,6 +2,7 @@ import { connectorText } from "../connectors/connectorText";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { renderFailureResult, type RenderActionResult } from "./actionResult";
@@ -84,7 +85,10 @@ export function useRenderConnection(access: WorkspaceAccess) {
 
   const disconnectMutation = useMutation({
     mutationFn: () => disconnectRender(access),
-    onSuccess: setConnection,
+    onSuccess: (connection) => {
+      setConnection(connection);
+      readAgainAfterKeyDeleted(queryClient, access, "render");
+    },
   });
 
   const busy: RenderBusyAction = connectMutation.isPending

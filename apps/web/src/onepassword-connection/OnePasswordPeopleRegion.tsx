@@ -129,9 +129,7 @@ function EventMetadataCell({ events }: { events: OnepasswordUserEventMetadata })
 function notEvaluatedReason(connection: OnepasswordConnection): string {
   const run = connection.latestRun;
   if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.onepassword.noRunYetReconnect1PasswordToCompareVault")
-      : connectorText("providers.onepassword.noRunYetChooseRunNowToRead3");
+    return connectorText("providers.common.notRunYet");
   }
   if (run.failure !== null) {
     return connectorText("providers.onepassword.theLatestRunCouldNotAuthenticateWith1Password2");
