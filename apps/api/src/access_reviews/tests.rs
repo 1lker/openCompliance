@@ -2979,6 +2979,9 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     let left = list("left").await;
     assert_eq!(names(&left), ["tomas-berg"]);
     assert_eq!(left["accounts"][0]["person"]["displayName"], "Tomas Berg");
+    // Their own page lists that account and nobody else's.
+    let record = fixture.person_record("Tomas Berg").await;
+    assert_eq!(record["systemAccounts"], left["accounts"]);
 
     // Settings that may name another account hide the earlier list, and what only it named did not
     // lose access.

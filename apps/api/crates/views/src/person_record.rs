@@ -1,6 +1,7 @@
 //! One directory person on their own page: who they are, each policy and training asked of them, and
-//! the accounts that access reviews list for them. Program management reads all three already, in the
-//! people register, the training and policy screens and the access reviews.
+//! their accounts, as the connected systems list them now and as access reviews list them. Program
+//! management reads all of it already, in the people register, its list of accounts, the training and
+//! policy screens and the access reviews.
 use axum::{
     Json,
     extract::{Path, State},
@@ -14,10 +15,11 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    access_reviews::{AccessReviewAccountState, AccessReviewSource},
+    access_reviews::{AccessReviewAccountState, AccessReviewSource, live::Connections},
     control_register::policies::audience::{PolicyDirectoryPerson, load_person},
     errors::{self, database_unavailable},
     people_register::{self, RegisterPerson},
+    system_accounts::{self, SystemAccount, SystemAccountSource},
     validation::positive_id,
 };
 
@@ -51,6 +53,13 @@ pub struct PersonTask {
 #[serde(rename_all = "camelCase")]
 pub struct PersonAccount {
     review_id: String,
+    /// The same account in `systemAccounts`; null when the systems connected now do not list it.
+    #[schema(required = true)]
+    #[sqlx(skip)]
+    system_account_id: Option<String>,
+    /// The email the system gave the account when the review started.
+    #[serde(skip)]
+    email: Option<String>,
     source: AccessReviewSource,
     /// The review's own name for what it covers.
     system_name: String,
@@ -89,9 +98,12 @@ pub struct PersonRecord {
     new_hire_id: Option<String>,
     policies: Vec<PersonTask>,
     trainings: Vec<PersonTask>,
+    /// Their accounts in the newest access review of each system.
     accounts: Vec<PersonAccount>,
-    /// How many systems an access review has covered so far. With none, nothing is known about the
-    /// person's accounts.
+    /// Their accounts in the connected systems, as of each system's last complete read.
+    system_accounts: Vec<SystemAccount>,
+    system_sources: Vec<SystemAccountSource>,
+    /// How many systems an access review has covered so far.
     reviewed_systems: i64,
     /// Whether another active person has the same work email, so accounts are not matched by it.
     shared_email: bool,
@@ -165,7 +177,7 @@ async fn accounts(
     shared_email: bool,
 ) -> Result<Vec<PersonAccount>, AppError> {
     sqlx::query_as::<_, PersonAccount>(sqlx::AssertSqlSafe(format!(
-        "SELECT review.id::text AS review_id, review.source, review.system_name, account.provider, account.account, account.role, account.groups,
+        "SELECT review.id::text AS review_id, review.source, review.system_name, account.provider, account.account, account.email, account.role, account.groups,
                 CASE WHEN account.decision IS NULL THEN 'to_decide'
                      WHEN account.decision = 'keep' THEN 'kept'
                      WHEN account.decision = 'change' THEN 'changed'
@@ -192,11 +204,45 @@ async fn accounts(
     .map_err(database_unavailable)
 }
 
+/// Names, for each reviewed account, the same account as its system lists it now: the one of that
+/// name, else the only one with its email, since a review keeps the name an account had then.
+fn match_listed(reviewed: &mut [PersonAccount], listed: &[SystemAccount]) {
+    let find = |account: &PersonAccount, by_email: bool, taken: &[String]| {
+        let mut same = listed.iter().filter(|now| {
+            account.provider.as_deref() == Some(now.provider.as_str())
+                && !taken.contains(&now.id)
+                && if by_email {
+                    account
+                        .email
+                        .as_ref()
+                        .zip(now.email.as_ref())
+                        .is_some_and(|(then, now)| then.to_lowercase() == now.to_lowercase())
+                } else {
+                    account.account == now.account
+                }
+        });
+        same.next()
+            .filter(|_| same.next().is_none())
+            .map(|now| now.id.clone())
+    };
+    let mut taken = Vec::new();
+    for by_email in [false, true] {
+        for account in reviewed.iter_mut() {
+            if account.system_account_id.is_none()
+                && let Some(id) = find(account, by_email, &taken)
+            {
+                taken.push(id.clone());
+                account.system_account_id = Some(id);
+            }
+        }
+    }
+}
+
 #[utoipa::path(
     get, path = "/api/program/people/{id}", operation_id = "getPersonRecord",
     params(("id" = String, Path, description = "Directory person")),
     responses(
-        (status = 200, description = "The person with each policy and training asked of them, and their accounts in the newest access review of each system", body = PersonRecord),
+        (status = 200, description = "The person with each policy and training asked of them, and their accounts in the connected systems and in the newest access review of each system", body = PersonRecord),
         (status = 400, description = "Invalid person ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -205,6 +251,7 @@ async fn accounts(
     )
 )]
 pub async fn read(
+    connections: Connections,
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -221,7 +268,10 @@ pub async fn read(
     let directory_person = load_person(&mut tx, workspace, id).await?;
     let policies = policies(&mut tx, workspace, id).await?;
     let trainings = trainings(&mut tx, workspace, id).await?;
-    let accounts = accounts(&mut tx, workspace, id, shared_email).await?;
+    let mut accounts = accounts(&mut tx, workspace, id, shared_email).await?;
+    let (system_accounts, system_sources) =
+        system_accounts::of_person(&mut tx, &state, &connections, workspace, id).await?;
+    match_listed(&mut accounts, &system_accounts);
     let reviewed_systems = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM ({NEWEST_REVIEWS}) newest"
     )))
@@ -248,6 +298,8 @@ pub async fn read(
         policies,
         trainings,
         accounts,
+        system_accounts,
+        system_sources,
         reviewed_systems,
         shared_email,
     }))

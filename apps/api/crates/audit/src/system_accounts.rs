@@ -238,6 +238,16 @@ const ACCOUNTS: &str = "WITH connected AS (
            ON (person.workspace_id, person.id) = ($1, owners.person_id)
      )";
 
+/// SQL: a `SystemAccount` from each row of `listed`.
+const SELECTED: &str =
+    "SELECT id::text AS id, provider, account, display_name, email, several_people, roles, reach,
+                mfa, last_activity, state, first_listed_at, last_listed_at,
+                COALESCE(blocked_at, closed_at) AS ended_at,
+                CASE WHEN person_id IS NOT NULL THEN jsonb_build_object(
+                    'id', person_id::text, 'displayName', person_name, 'email', person_email,
+                    'leftOn', left_on) END AS person
+         FROM listed";
+
 /// SQL: whether a row of `listed` is in the filter `$4`, the system `$5` and the search `$6`.
 const MATCHING: &str = "CASE $4
              WHEN 'left' THEN state = 'open' AND left_on IS NOT NULL
@@ -307,6 +317,31 @@ async fn sources(
         });
     }
     Ok((sources, shown, through))
+}
+
+/// Every account of one person in the systems connected now, those still open first, and how current
+/// each system's list is.
+pub async fn of_person(
+    db: &mut PgConnection,
+    state: &AppState,
+    connections: &Connections,
+    workspace: &str,
+    person: i64,
+) -> Result<(Vec<SystemAccount>, Vec<SystemAccountSource>), AppError> {
+    let (sources, shown, through) = sources(&mut *db, state, connections, workspace).await?;
+    let accounts = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
+        "{ACCOUNTS} {SELECTED}
+         WHERE person_id = $4
+         ORDER BY state <> 'open', provider, lower(account), id"
+    )))
+    .bind(workspace)
+    .bind(&shown)
+    .bind(&through)
+    .bind(person)
+    .fetch_all(db)
+    .await
+    .map_err(database_unavailable)?;
+    Ok((accounts, sources))
 }
 
 #[utoipa::path(
@@ -379,14 +414,7 @@ pub async fn list(
     .await
     .map_err(database_unavailable)?;
     let accounts = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
-        "{ACCOUNTS}
-         SELECT id::text AS id, provider, account, display_name, email, several_people, roles, reach,
-                mfa, last_activity, state, first_listed_at, last_listed_at,
-                COALESCE(blocked_at, closed_at) AS ended_at,
-                CASE WHEN person_id IS NOT NULL THEN jsonb_build_object(
-                    'id', person_id::text, 'displayName', person_name, 'email', person_email,
-                    'leftOn', left_on) END AS person
-         FROM listed
+        "{ACCOUNTS} {SELECTED}
          WHERE {MATCHING}
          ORDER BY (state = 'open' AND left_on IS NOT NULL) DESC,
                   CASE WHEN $4 = 'ended' THEN COALESCE(blocked_at, closed_at) END DESC NULLS LAST,

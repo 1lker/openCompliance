@@ -1,6 +1,7 @@
 //! Route registrations for this feature module.
 
 use axum::extract::DefaultBodyLimit;
+use open_compliance_connectors::connector_inventory::accounts::Registry;
 use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
@@ -28,7 +29,7 @@ pub fn platform_routes() -> ApiRoutes {
     )
 }
 
-pub fn routes() -> ApiRoutes {
+pub fn routes(registry: Registry) -> ApiRoutes {
     ApiRoutes::new()
         .merge(check_routes::routes())
         .route(
@@ -37,7 +38,8 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/program/people/{id}",
-            route_guard::get(Members(MANAGE_PROGRAM), person_record::read),
+            route_guard::get(Members(MANAGE_PROGRAM), person_record::read)
+                .layer(axum::Extension(registry)),
         )
         .route(
             "/feedback",

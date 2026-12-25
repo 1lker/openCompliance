@@ -39377,6 +39377,8 @@ export interface components {
             role: string | null;
             source: components["schemas"]["AccessReviewSource"];
             state: components["schemas"]["AccessReviewAccountState"];
+            /** @description The same account in `systemAccounts`; null when the systems connected now do not list it. */
+            systemAccountId: string | null;
             /** @description The review's own name for what it covers. */
             systemName: string;
         };
@@ -39411,6 +39413,7 @@ export interface components {
         };
         PersonRecord: {
             access: components["schemas"]["Member"];
+            /** @description Their accounts in the newest access review of each system. */
             accounts: components["schemas"]["PersonAccount"][];
             /**
              * @description The person as the directory lists them, with the app membership that marking them as left can
@@ -39423,12 +39426,14 @@ export interface components {
             policies: components["schemas"]["PersonTask"][];
             /**
              * Format: int64
-             * @description How many systems an access review has covered so far. With none, nothing is known about the
-             *     person's accounts.
+             * @description How many systems an access review has covered so far.
              */
             reviewedSystems: number;
             /** @description Whether another active person has the same work email, so accounts are not matched by it. */
             sharedEmail: boolean;
+            /** @description Their accounts in the connected systems, as of each system's last complete read. */
+            systemAccounts: components["schemas"]["SystemAccount"][];
+            systemSources: components["schemas"]["SystemAccountSource"][];
             trainings: components["schemas"]["PersonTask"][];
         };
         /**
@@ -109005,7 +109010,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The person with each policy and training asked of them, and their accounts in the newest access review of each system */
+            /** @description The person with each policy and training asked of them, and their accounts in the connected systems and in the newest access review of each system */
             200: {
                 headers: {
                     [name: string]: unknown;

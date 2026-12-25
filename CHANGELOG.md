@@ -555,6 +555,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
   does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
   `0664_system_accounts`.
+- A person's own page lists their accounts as the connected systems list them now, with role, MFA and whether the access
+  ended, beside the decision of the newest access review ([People](docs/people.md)).
 - Access reviews name a Google Workspace account by its email address instead of its numeric ID.
 
 ## 0.3.1 (2026-12-24)

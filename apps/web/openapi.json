@@ -69398,7 +69398,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The person with each policy and training asked of them, and their accounts in the newest access review of each system",
+            "description": "The person with each policy and training asked of them, and their accounts in the connected systems and in the newest access review of each system",
             "content": {
               "application/json": {
                 "schema": {
@@ -186610,6 +186610,7 @@
         "description": "An account an access review lists for the person, from the newest review of that system.",
         "required": [
           "reviewId",
+          "systemAccountId",
           "source",
           "systemName",
           "provider",
@@ -186679,6 +186680,13 @@
           },
           "state": {
             "$ref": "#/components/schemas/AccessReviewAccountState"
+          },
+          "systemAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The same account in `systemAccounts`; null when the systems connected now do not list it."
           },
           "systemName": {
             "type": "string",
@@ -186800,6 +186808,8 @@
           "policies",
           "trainings",
           "accounts",
+          "systemAccounts",
+          "systemSources",
           "reviewedSystems",
           "sharedEmail"
         ],
@@ -186811,7 +186821,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PersonAccount"
-            }
+            },
+            "description": "Their accounts in the newest access review of each system."
           },
           "directoryPerson": {
             "$ref": "#/components/schemas/PolicyDirectoryPerson",
@@ -186836,11 +186847,24 @@
           "reviewedSystems": {
             "type": "integer",
             "format": "int64",
-            "description": "How many systems an access review has covered so far. With none, nothing is known about the\nperson's accounts."
+            "description": "How many systems an access review has covered so far."
           },
           "sharedEmail": {
             "type": "boolean",
             "description": "Whether another active person has the same work email, so accounts are not matched by it."
+          },
+          "systemAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccount"
+            },
+            "description": "Their accounts in the connected systems, as of each system's last complete read."
+          },
+          "systemSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccountSource"
+            }
           },
           "trainings": {
             "type": "array",
