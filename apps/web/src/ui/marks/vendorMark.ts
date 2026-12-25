@@ -13,6 +13,7 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   clerk: "clerk",
   doppler: "doppler",
   hetzner: "hetzner",
+  "hcp-terraform": "terraform",
   rippling: "rippling",
   jumpcloud: "jumpcloud",
   supabase: "supabase",

@@ -25,7 +25,7 @@ use crate::{
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
-    sentry, zendesk,
+    sentry, terraform, zendesk,
 };
 
 pub(super) struct StartupExtensions {
@@ -434,6 +434,10 @@ pub(super) async fn start_and_layer(
     let hetzner_schedule = hetzner
         .clone()
         .map(|config| tokio::spawn(hetzner::schedule(state.pool.clone(), config)));
+    let terraform = enabled_or_off("Terraform", terraform::Config::load(&state.access, oidc));
+    let terraform_schedule = terraform
+        .clone()
+        .map(|config| tokio::spawn(terraform::schedule(state.pool.clone(), config)));
     let kubernetes = enabled_or_off("Kubernetes", kubernetes::Config::load(&state.access, oidc));
     let kubernetes_schedule = kubernetes
         .clone()
@@ -820,6 +824,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = hetzner {
         router = configs.layer(router, config);
     }
+    if let Some(config) = terraform {
+        router = configs.layer(router, config);
+    }
     if let Some(config) = kubernetes {
         router = configs.layer(router, config);
     }
@@ -969,6 +976,7 @@ pub(super) async fn start_and_layer(
         clerk_schedule,
         doppler_schedule,
         hetzner_schedule,
+        terraform_schedule,
         kubernetes_schedule,
         sentry_schedule,
         posthog_schedule,

@@ -2,7 +2,7 @@
 
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
-    sentry, zendesk,
+    sentry, terraform, zendesk,
 };
 use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare, crowdstrike_falcon,
@@ -166,6 +166,9 @@ define_openapi! {
         hetzner::routes::run_now,
         doppler::routes::configure_schedule,
         hetzner::routes::configure_schedule,
+        terraform::routes::read,
+        terraform::routes::run_now,
+        terraform::routes::configure_schedule,
         kubernetes::routes::read,
         sentry::routes::read,
         posthog::routes::read,
