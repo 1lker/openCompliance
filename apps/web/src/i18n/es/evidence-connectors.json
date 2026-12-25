@@ -259,7 +259,7 @@
     "redactedCopyCreated": "Copia con datos ocultos creada",
     "theRedactedCopyCouldNotBeCreated": "No se pudo crear la copia con datos ocultos. Inténtelo de nuevo.",
     "fieldsToHide": "Campos que se ocultarán",
-    "replacedWithREDACTEDInTheCopyThe": "En la copia se sustituyen por [REDACTED]. La evidencia original no se modifica.",
+    "replacedWithREDACTEDInTheCopyThe": "En la copia se sustituyen por [REDACTED]. La evidencia original no se modifica. Los auditores siguen viendo los motivos y las notas de su equipo sobre el resultado, y los nombres de quienes decidieron.",
     "otherFieldsToHide": "Otros campos que se ocultarán",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Indique los nombres de los campos de la evidencia descargada, separados por comas. Para un campo dentro de otro, escriba ambos nombres unidos por un punto, como en observations.actor.",
     "textValuesCanBeHiddenOnThe": "El servidor solo puede ocultar valores de texto en documentos de texto sin formato y CSV.",

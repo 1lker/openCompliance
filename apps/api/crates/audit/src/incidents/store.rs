@@ -716,23 +716,14 @@ fn push_list_filters<'a>(
     }
 
     if let Some(search) = filters.search {
-        // Reviewers only search title and reference so search cannot be used as an oracle on
-        // restricted or narrative fields.
-        if reader == Reader::Reviewer {
-            qb.push(" AND (strpos(lower(i.title), lower(");
-            qb.push_bind(search);
-            qb.push(")) > 0 OR strpos(lower(i.reference), lower(");
-            qb.push_bind(search);
-            qb.push(")) > 0)");
-        } else {
-            qb.push(" AND (strpos(lower(i.title), lower(");
-            qb.push_bind(search);
-            qb.push(")) > 0 OR strpos(lower(i.reference), lower(");
-            qb.push_bind(search);
-            qb.push(")) > 0 OR strpos(lower(i.description), lower(");
-            qb.push_bind(search);
-            qb.push(")) > 0)");
-        }
+        // Every reader of an incident sees its description, so search looks there too.
+        qb.push(" AND (strpos(lower(i.title), lower(");
+        qb.push_bind(search);
+        qb.push(")) > 0 OR strpos(lower(i.reference), lower(");
+        qb.push_bind(search);
+        qb.push(")) > 0 OR strpos(lower(i.description), lower(");
+        qb.push_bind(search);
+        qb.push(")) > 0)");
     }
 
     if !filters.kinds.is_empty() {
