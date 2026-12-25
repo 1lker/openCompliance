@@ -1056,8 +1056,6 @@
     "permissionsItNeeds": "必要な権限",
     "adminConnect": "管理者がここで接続します。キーはサーバーで暗号化され、再表示されません。",
     "setItUpOnTheServerInstead": "サーバーで設定する",
-    "degradedRateLimitedOrPartial": "低下（レート制限または一部のみ取得）",
-    "failingAccessRefusedOrUnreachable": "失敗（アクセス拒否または接続不可）",
     "noRepositorySelected": "リポジトリ未選択",
     "validatedOnly": "{{repositories}}（検証のみ）",
     "collectedValidatedOnly": "{{repository}}は収集済み、{{others}}は検証のみ",
@@ -1599,6 +1597,14 @@
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "秘密鍵",
         "hint": "GitHubから取得した.pemファイル"
+      },
+      "GITHUB_URL": {
+        "label": "GitHub のアドレス",
+        "hint": "github.com の場合は空欄。GitHub Enterprise の場合は https://github.example.com や https://example.ghe.com のように入力"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "認証局",
+        "hint": "GitHub の証明書を自社の認証局が署名している場合のみ：その認証局の PEM 証明書"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "アクセストークン",
@@ -3867,6 +3873,7 @@
       "githubLimitedRequests": "GitHubがリクエストを制限しました。",
       "githubNoLongerListsItSoItCannot": "GitHubの一覧にないため選択できません。",
       "githubNoLongerListsThisRepositorySoIt": "このリポジトリはGitHubの一覧にないため選択できません。リポジトリを再検証するか、適用範囲外にしてください。",
+      "repositoryNumberUsedOnAnotherGitHub": "このリポジトリの番号は、別の GitHub で既に判断したリポジトリと同じため、選択できません。",
       "githubNoLongerListsThisRepositorySoIt2": "このリポジトリがGitHubの一覧に再表示されるまでは、適用範囲外にすることしかできません。",
       "githubOpensWithThePermissionsFilledInReview": "権限が入力された状態でGitHubが開きます。内容を確認してアプリを作成してください。",
       "githubRateLimitedTheRequestTryAgainLater": "GitHubのリクエスト上限に達しました。しばらくしてからもう一度お試しください。",
@@ -6426,6 +6433,8 @@
     "refusedCredential": "{{setting}}に有効な認証情報が含まれていません",
     "refusedMissing": "{{setting}}がないか、無効です",
     "refusedValue": "{{setting}}は無効です（{{detail}}）",
+    "refusedOtherGithub": "{{setting}}は、このインストールIDを使用していたGitHubとは別のGitHubです。このGitHubでのAppのインストールIDを入力してください",
+    "refusedSecondGithubEnterprise": "{{setting}}は2つ目のGitHub Enterpriseです。このワークスペースには別のGitHub Enterpriseの結果が既にあり、使用できるのはそれとgithub.comだけです",
     "slackLeaversManyRosters": "Slack {{team}}で退職者のSlackアカウントを判定できませんでした。複数の人事ソースに人員リストがあります（{{sources}}）。使わなくなったソースの接続を解除し、テストを再実行してください。",
     "refusedOneOf": "{{first}}と{{second}}のどちらか一方だけを設定してください",
     "refusedEitherFile": "{{first}}または{{second}}で認証情報ファイルを指定してください"

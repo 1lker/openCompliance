@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -836,12 +837,12 @@ export default function ProcessingActivitiesPage({
             )}
           />
         ) : hasLoaded && isFiltered ? (
-          <EmptyState
+          <OcEmptyState variant="no-results"
             headingLevel={2}
-            title={t("processing.noMatch")}
-            description={t("processing.noMatchHint")}
-            actions={<Button label={t("processing.clearFilters")} variant="secondary" onClick={clearFilters} />}
-          />
+            hint={t("processing.noMatchHint")}
+            action={<Button label={t("processing.clearFilters")} variant="secondary" onClick={clearFilters} />}>
+            {t("processing.noMatch")}
+          </OcEmptyState>
         ) : isEmptyRegister ? (
           <EmptyState
             headingLevel={2}

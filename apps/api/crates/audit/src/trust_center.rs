@@ -1007,6 +1007,37 @@ pub(crate) fn listed_subprocessor_condition(workspace: &'static str) -> String {
     )
 }
 
+/// The SQL value for when a workspace's public page last changed: its settings, a document published,
+/// edited or withdrawn, an update posted, and, while the page shows them, the subprocessors and the
+/// active frameworks. A vendor's revision counts only when it changes a name the page lists, or
+/// whether the page lists it: other work on the vendor register is not public. `workspace` is an SQL
+/// expression, as in [`listed_subprocessor_condition`]. The page and the sitemaps both state this
+/// time.
+pub(crate) fn last_changed_sql(workspace: &'static str) -> String {
+    format!(
+        "GREATEST(
+             (SELECT updated_at FROM trust_center_settings WHERE workspace_id = {workspace}),
+             (SELECT max(GREATEST(published_at, updated_at, withdrawn_at))
+              FROM trust_center_documents WHERE workspace_id = {workspace}),
+             (SELECT max(published_at) FROM trust_center_updates WHERE workspace_id = {workspace}),
+             (SELECT max(a.recorded_at) FROM framework_pack_activations a
+              WHERE a.workspace_id = {workspace}
+                AND EXISTS (SELECT 1 FROM trust_center_settings shown
+                            WHERE shown.workspace_id = {workspace} AND shown.frameworks_enabled)),
+             (SELECT max(change.revised_at)
+              FROM (SELECT v.revised_at, listed.name,
+                           lag(listed.name) OVER (PARTITION BY v.vendor_id ORDER BY v.revision) AS before
+                    FROM vendor_revisions v
+                    CROSS JOIN LATERAL (SELECT CASE WHEN {condition} THEN v.name END AS name) listed
+                    WHERE v.workspace_id = {workspace}) change
+              WHERE change.name IS DISTINCT FROM change.before
+                AND EXISTS (SELECT 1 FROM trust_center_settings shown
+                            WHERE shown.workspace_id = {workspace} AND shown.subprocessors_enabled))
+         )",
+        condition = listed_subprocessor_condition(workspace),
+    )
+}
+
 async fn load_subprocessors(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -2403,12 +2434,11 @@ async fn load_public(
         brand_accent: Option<BrandAccent>,
         design: PageDesign,
         favicon: Option<Vec<u8>>,
-        updated_at: DateTime<Utc>,
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
         "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
                 questionnaire_uploads_enabled, hidden_sections, nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
-                brand_accent, design, favicon, updated_at
+                brand_accent, design, favicon
          FROM trust_center_settings
          WHERE workspace_id = $1",
     )
@@ -2460,7 +2490,6 @@ async fn load_public(
         brand_accent,
         design,
         favicon_url,
-        settings_updated_at,
     ) = match settings_row {
         Some(row) => (
             row.title,
@@ -2475,7 +2504,6 @@ async fn load_public(
             row.favicon
                 .map(|bytes| branding::favicon_path(&slug, &bytes))
                 .or(logo_favicon_url),
-            Some(row.updated_at),
         ),
         None => (
             DEFAULT_TITLE.to_owned(),
@@ -2488,7 +2516,6 @@ async fn load_public(
             None,
             PageDesign::default(),
             logo_favicon_url,
-            None,
         ),
     };
 
@@ -2507,12 +2534,16 @@ async fn load_public(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let latest_doc_published_at = stored_docs.iter().map(|doc| doc.published_at).max();
     let updates = updates::recent(&mut tx, &slug, None, 10).await?;
     let privacy_requests_enabled = privacy::available(&mut tx, &slug).await?;
-    let updated_at = settings_updated_at
-        .max(latest_doc_published_at)
-        .max(updates.first().map(|post| post.published_at));
+    let updated_at: Option<DateTime<Utc>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        last_changed_sql("$1")
+    )))
+    .bind(&slug)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
 
     let documents: Vec<PublicTrustCenterDocument> = stored_docs
         .into_iter()

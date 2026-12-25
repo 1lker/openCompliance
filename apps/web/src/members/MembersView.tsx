@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -790,12 +791,11 @@ export default function MembersView({
               {pagination}
             </>
           ) : (
-            <EmptyState
-              isCompact
-              title={t("members.noMatches")}
+            <OcEmptyState variant="no-results"
               headingLevel={2}
-              actions={<Button label={t("members.clearSearch")} variant="secondary" onClick={clearSearch} />}
-            />
+              action={<Button label={t("members.clearSearch")} variant="secondary" onClick={clearSearch} />}>
+              {t("members.noMatches")}
+            </OcEmptyState>
           )}
         </ContentStack>
       )}

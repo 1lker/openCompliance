@@ -1497,6 +1497,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "概要は{{value}}文字以内にしてください。",
     "referenceLimit": "仮名化された参照情報は{{value}}文字以内にしてください。",
+    "referenceCharacters": "仮名化された参照情報には、半角英字（A～Z）、数字、ハイフン、アンダースコアのみを使用してください。",
     "methodLimit": "本人確認方法は{{value}}文字以内にしてください。",
     "nameLimit": "氏名は{{value}}文字以内にしてください。",
     "emailLimit": "連絡先メールアドレスは{{value}}文字以内にしてください。",
@@ -2194,6 +2195,19 @@
           "description": "ダウンロードや添付ファイルから導入されたマルウェアがデータを監視・窃取します。"
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "保護措置{{total}}件のうち{{value}}件が未回答です。",
+      "safeguardsOpen_other": "保護措置{{total}}件のうち{{value}}件が未回答です。",
+      "safeguardsDone": "すべての保護措置に回答済みです。",
+      "gaps_one": "一部実施済みまたは未実施の保護措置が{{value}}件あります。",
+      "gaps_other": "一部実施済みまたは未実施の保護措置が{{value}}件あります。",
+      "threatsOpen_one": "脅威{{total}}件のうち{{value}}件が未評価です。",
+      "threatsOpen_other": "脅威{{total}}件のうち{{value}}件が未評価です。",
+      "threatsDone": "すべての脅威を評価済みです。",
+      "highRisks_one": "高リスクと評価された脅威が{{value}}件あります。",
+      "highRisks_other": "高リスクと評価された脅威が{{value}}件あります。",
+      "noHighRisks": "評価済みの脅威に高リスクはありません。"
     }
   },
   "questionnaires": {
@@ -2528,6 +2542,16 @@
     "fillFailed": "顧客のファイルに記入できませんでした。代わりに回答をCSVでエクスポートしてください。",
     "originalFile": "顧客のファイル",
     "messageFile": "貴社ファイルの写しに回答を記入し、添付いたします。",
-    "messageBoth": "貴社ファイルの写しに回答を記入し、添付いたします。貴社ファイルに記入欄がないものも含め、すべての回答の全文はCSVファイルにあります。"
+    "messageBoth": "貴社ファイルの写しに回答を記入し、添付いたします。貴社ファイルに記入欄がないものも含め、すべての回答の全文はCSVファイルにあります。",
+    "opening": {
+      "late": "回答の期限は{{date}}でした。",
+      "toReview_one": "{{value}}件の回答がレビュー待ちです。",
+      "toReview_other": "{{value}}件の回答がレビュー待ちです。",
+      "unanswered_one": "{{value}}件の質問が未回答です。",
+      "unanswered_other": "{{value}}件の質問が未回答です。",
+      "allApproved": "すべての回答が承認済みです。",
+      "notComplete": "質問票はまだ完了になっていません。",
+      "completedOn": "質問票は{{date}}に完了しました。"
+    }
   }
 }

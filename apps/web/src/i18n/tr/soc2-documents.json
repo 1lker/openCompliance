@@ -157,5 +157,21 @@
     "recordsChanged": "Bu metin yazıldıktan sonra kayıtlarınız değişti. Karşılaştırmak için bunu kapatıp sayfayı yenileyin.",
     "periodOpen": "Bu belgenin kapsadığı süre henüz bitmediği için onaylanamaz.",
     "failed": "Kaydedilemedi. Yeniden deneyin."
+  },
+  "opening": {
+    "gaps_one": "Doldurulacak {{value}} boşluk var.",
+    "gaps_other": "Doldurulacak {{value}} boşluk var.",
+    "changed_one": "{{value}} bölümün kayıtları değişti.",
+    "changed_other": "{{value}} bölümün kayıtları değişti.",
+    "noGaps": "Doldurulacak boşluk kalmadı.",
+    "notApproved": "Belge henüz onaylanmadı.",
+    "approvableFrom": "{{date}} tarihinden itibaren onaylanabilir.",
+    "noSignedCopy": "Henüz imzalı kopya eklenmedi.",
+    "signedCopy": "İmzalı kopya eklendi.",
+    "approvedOn": "Metin {{date}} tarihinde onaylandı.",
+    "steps": "Bu belgenin adımları",
+    "stepText": "Metin tamam",
+    "stepApproved": "Onaylandı",
+    "stepSigned": "İmzalı kopya eklendi"
   }
 }

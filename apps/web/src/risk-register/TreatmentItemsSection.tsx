@@ -572,7 +572,7 @@ export default function TreatmentItemsSection({
   const addAction = canManage ? (
     <Button
       label={t("risks.addItem")}
-      variant="ghost"
+      variant="secondary"
       isDisabled={busy || drawerState.open}
       onClick={(event) => {
         event.currentTarget.focus();
