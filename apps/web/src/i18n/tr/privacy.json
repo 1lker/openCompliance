@@ -2599,7 +2599,23 @@
         "theirs": "Müşteri doldurmuş"
       },
       "numberUnsure": "Hücre bu sayıyı farklı gösteriyor olabilir, örneğin bir birimle. Dosyanızla karşılaştırın.",
-      "tooMany": "Bir içe aktarma en fazla {{limit}} yanıt ve {{limit}} yanıtsız soru alır. Bir sayfayı dışarıda bırakın veya dosyayı bölün."
+      "tooMany": "Bir içe aktarma en fazla {{limit}} yanıt ve {{limit}} yanıtsız soru alır. Bir sayfayı dışarıda bırakın veya dosyayı bölün.",
+      "editDetails": "İçe aktarma bilgilerini düzenle",
+      "corrected": "İçe aktarma bilgileri kaydedildi.",
+      "correctedElsewhere": "Bu bilgileri başka biri değiştirdi. Kontrol edip yeniden kaydedin.",
+      "correctFailed": "İçe aktarma bilgileri kaydedilemedi. Tekrar deneyin.",
+      "readFailed": "Bu içe aktarma yüklenemedi. Kapatıp tekrar deneyin.",
+      "undo": "İçe aktarmayı geri al",
+      "undoConfirm": "Bu içe aktarma geri alınsın mı?",
+      "undone": "İçe aktarma geri alındı. Anketlerdeki yanıtlar korunur.",
+      "undoFailed": "İçe aktarma geri alınamadı. Tekrar deneyin.",
+      "effect": {
+        "removed": "Kitaplıktan çıkan yanıtlar",
+        "restored": "Önceki metnine dönen yanıtlar",
+        "kept": "Sonradan düzenlenen ve kalan yanıtlar",
+        "inUse_one": "Açık anketlerdeki {{value}} soru bu içe aktarmadan gelen yanıtı korur. Göndermeden önce kontrol edin.",
+        "inUse_other": "Açık anketlerdeki {{value}} soru bu içe aktarmadan gelen yanıtları korur. Göndermeden önce kontrol edin."
+      }
     },
     "updated": "Güncellendi",
     "answeredAt": "Yanıt tarihi: <date/>",

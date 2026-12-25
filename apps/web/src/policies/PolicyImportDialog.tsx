@@ -6,9 +6,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isOutcomeUnknown } from "../data/queryClient";
-import { BODY_LIMIT_2M } from "../shared/limits";
+import { POLICY_IMPORT_BODY_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { withRequestTimeout } from "../shared/timeouts";
 import { FilesField } from "../ui/forms/FilesField";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { Rows } from "../ui/layout";
@@ -130,18 +129,20 @@ function failureOf(file: File, failure: unknown): ImportFailure {
 
 /** A file whose base64 text alone would pass the request limit never reaches the server. */
 function tooLarge(file: File): boolean {
-  return 4 * Math.ceil(file.size / 3) > BODY_LIMIT_2M;
+  return 4 * Math.ceil(file.size / 3) > POLICY_IMPORT_BODY_BYTES;
 }
 
 const isPdf = (file: File) => file.name.toLowerCase().endsWith(PDF);
 
 const isWord = (file: File) => file.name.toLowerCase().endsWith(WORD);
 
-/** What the draft of a Word file will not hold. A file that cannot be looked through is named too, never passed as whole. */
-async function lostFrom(word: File): Promise<ImportDoubt[]> {
+/** What the draft of a Word file does not hold. A file that cannot be looked through is named too, never passed as whole. */
+async function lostFrom(word: File, picturesLeftOut: number): Promise<ImportDoubt[]> {
   try {
     const { wordLosses } = await import("./wordLosses");
-    return wordLosses(await word.arrayBuffer()).map((kind) => ({ kind }));
+    const lost = new Set(wordLosses(await word.arrayBuffer()));
+    if (picturesLeftOut > 0) lost.add("pictures");
+    return [...lost].map((kind) => ({ kind }));
   } catch {
     return [{ kind: "unchecked" }];
   }
@@ -223,8 +224,10 @@ export default function PolicyImportDialog({
       }
       try {
         const requestId = createRequestId("policy-import");
-        outcome.drafts.push(await importPolicyFile(access, file, requestId, withRequestTimeout(controller.signal)));
-        if (isWord(chosen)) doubts = await lostFrom(chosen);
+        // No time limit, as for an evidence upload: a file with pictures can take minutes on a slow line, and Stop ends it.
+        const { draft, picturesLeftOut } = await importPolicyFile(access, file, requestId, controller.signal);
+        outcome.drafts.push(draft);
+        if (isWord(chosen)) doubts = await lostFrom(chosen, picturesLeftOut);
         if (controller.signal.aborted) return;
         if (doubts.length > 0) outcome.toCheck.push({ name: chosen.name, doubts });
       } catch (failure: unknown) {

@@ -49,6 +49,11 @@ pub struct QuestionnaireAnswer {
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AnswerOrigin {
+    /// The import, which can be corrected or undone. Null where a question took the answer before
+    /// this was kept.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub import_id: Option<String>,
     /// The customer or prospect it was given to.
     pub given_to: String,
     /// The day it was given.
@@ -63,7 +68,8 @@ pub struct AnswerOrigin {
 macro_rules! origin_sql {
     ($entry:literal) => {
         concat!(
-            "(SELECT jsonb_build_object('givenTo', origin.given_to,
+            "(SELECT jsonb_build_object('importId', origin.id::text,
+                                        'givenTo', origin.given_to,
                                         'answeredOn', origin.answered_on,
                                         'givenInFile', origin.file_name,
                                         'isEdited', ",
