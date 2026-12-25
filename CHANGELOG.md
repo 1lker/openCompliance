@@ -546,7 +546,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   approval may take on the change approval test's page under **Settings**; the GitHub page then lists the changes that
   wait, and an operator records who approved each. With neither setting, nothing changes. The App needs no new permission
   ([GitHub App](docs/connectors/github-app-setup.md#emergency-changes-approved-after-the-merge)). Migration
-  `0665_github_emergency_changes`.
+  `0668_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
@@ -566,6 +566,24 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
   `0664_system_accounts`.
 - Access reviews name a Google Workspace account by its email address instead of its numeric ID.
+- **Find accounts** on the AWS page lists the accounts of your AWS organization, and an administrator picks which to
+  add. Each account's read-only role is opened before the account is saved, and the limit stays at 20 added accounts.
+  It works when the connected account is the organization's management account or a delegated administrator. The
+  `SecurityAudit` policy already allows it. A policy of your own needs `organizations:ListAccounts` for the list only;
+  without it everything else works as before. The guide shows how to create the role in all accounts at once
+  ([Find the accounts of an organization](docs/connectors/aws-account-setup.md#find-the-accounts-of-an-organization)).
+- **Find subscriptions** on the Azure page lists the subscriptions the app can already read in its tenant and adds the
+  ones an administrator picks. It needs no new permission. Where the server's environment names the subscriptions, the
+  list is shown and the setting is changed there ([Azure setup](docs/connectors/azure-setup.md#connect-azure-step-by-step)).
+- When Google Cloud reads an organization, an administrator can leave out projects or whole folders, each with a
+  reason. Their resources are not read, their last results stop counting, and every check of the other projects says
+  what was left out and why. It needs no new permission. Migration `0665`
+  ([Leave out projects or folders](docs/connectors/google-cloud-setup.md#leave-out-projects-or-folders)).
+- One AWS database, file system or storage bucket, such as a trial server, can be left out of the tests with a reason.
+  A member who manages the program and may approve does it on the asset's record. From the next run the AWS tests no
+  longer judge it, and it never counts as passed: every test and check lists what it left out, with the reason, the
+  person and the day, and an auditor reads the same ([Tests](docs/tests.md#leave-one-resource-out)). Upgrade applies
+  migration `0666_resources_left_out_of_tests`.
 
 ## 0.3.1 (2026-12-24)
 

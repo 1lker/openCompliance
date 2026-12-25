@@ -227,6 +227,7 @@
     "gapNoGoogleBackup": "If you back up with Google Cloud Backup and DR, add your resources to a backup plan, then run the test again.",
     "gapTooEarly": "The connection works, but what this test waits for can’t have happened yet. Run the test again later.",
     "gapContradictory": "The connection works, but some values in the answer can’t be right together. The check’s record shows which ones, so you can correct them in the source.",
+    "gapEverythingLeftOut": "The connection works, but an administrator left out everything it lists. Read a project or folder again on the connection’s page.",
     "gapLicense": "Check whether the connected account’s plan includes access to the required data.",
     "gapReconnect": "Reconnect the source with valid credentials and run the test again.",
     "gapScope": "Check the selected resources and authorize the connector to read them.",
@@ -558,6 +559,7 @@
     "notInUse": "The feature this test reads isn’t in use in the source",
     "tooEarly": "It’s too early to decide",
     "contradictory": "The source’s answer contradicts itself",
+    "everythingLeftOut": "Everything is left out",
     "connect": "Connect {{provider}}",
     "version": "Version {{version}}",
     "onRequest": "On request",
@@ -2726,6 +2728,8 @@
     "uncounted": "It keeps running, and its results do not count.",
     "loadError": "Could not load the decisions behind this check",
     "peopleList": "People list",
-    "listConfirmed": "Kept by hand and confirmed"
+    "listConfirmed": "Kept by hand and confirmed",
+    "leftOut": "Left out of this test",
+    "leftOutHint": "Someone decided that these are not tested. None of them counts as passed."
   }
 }

@@ -10,7 +10,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
-import { originText, type TestSetting } from "../test-catalog/settings";
+import { labelInPhrase, originText, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
@@ -324,7 +324,7 @@ export function EmergencyChangesSection({
   const { t } = useTranslation("evidence-connectors");
   function settingMenuItems(setting: TestSetting): DropdownMenuOption[] {
     const items: DropdownMenuOption[] = [{
-      label: t("providers.common.change", { v0: setting.label.toLowerCase() }),
+      label: t("providers.common.change", { v0: labelInPhrase(setting.label) }),
       isDisabled: settingsBusy,
       onClick: () => onEditSetting(setting),
     }];
@@ -354,7 +354,7 @@ export function EmergencyChangesSection({
 
   const settingMenu = (setting: TestSetting) => (
     <MoreMenu
-      label={t("providers.azureDevops.moreActionsFor", { v0: setting.label.toLowerCase() })}
+      label={t("providers.azureDevops.moreActionsFor", { v0: labelInPhrase(setting.label) })}
       alignment="end"
       items={settingMenuItems(setting)}
     />

@@ -13,6 +13,11 @@ const FIXED_BY: &str =
     "CASE WHEN task.source_kind = 'connector_check' AND task.verified_at IS NULL AND task.closure_note IS NULL AND task.proof_check_id IS NULL
     THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
 
+/// SQL: whether the task `task` was closed without proof: its connector was disconnected, or the
+/// test passed with resources left out of it.
+pub(super) const CLOSED_WITHOUT_PROOF: &str = "(task.closed_connector_disconnected_at IS NOT NULL
+    OR task.closed_resources_left_out_at IS NOT NULL)";
+
 /// SQL: whether a member of the workspace `$1` other than `member` holds program management, and
 /// so verifies a fix `member` recorded.
 pub fn another_verifier(member: &str) -> String {
@@ -137,6 +142,8 @@ pub(super) fn task_select() -> String {
                 connector_state.disconnected_at IS NOT NULL AS connector_disconnected,
                 connector_state.disconnected_at AS connector_disconnected_at,
                 task.closed_connector_disconnected_at,
+                CASE WHEN task.verified_at IS NULL THEN marker.left_out_at END AS resources_left_out_at,
+                task.closed_resources_left_out_at,
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
                          nonconformity.discovered_on::timestamp AT TIME ZONE 'UTC',
@@ -145,11 +152,11 @@ pub(super) fn task_select() -> String {
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}
                          AND NOT {on_time}, false) AS overdue,
-                CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closed_connector_disconnected_at IS NOT NULL THEN 'closed_without_proof'
+                CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND {CLOSED_WITHOUT_PROOF} THEN 'closed_without_proof'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'verified'
                      WHEN task.fixed_at IS NOT NULL THEN 'fixed' ELSE 'open' END AS status,
                 CASE WHEN task.source_kind = 'nonconformity' AND task.verified_at IS NOT NULL THEN 'effectiveness_review'
-                     WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closed_connector_disconnected_at IS NOT NULL THEN 'without_proof'
+                     WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND {CLOSED_WITHOUT_PROOF} THEN 'without_proof'
                      WHEN task.closed_not_relevant THEN 'not_relevant'
                      WHEN task.closure_note IS NOT NULL THEN 'decision'
                      WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
@@ -236,18 +243,19 @@ pub(super) fn task_select() -> String {
                       THEN 'github' END
              ) AS live_disconnected_at
          ) live_state
+         LEFT JOIN LATERAL (
+             SELECT CASE WHEN removed.left_out THEN removed.removed_at END AS left_out_at,
+                    CASE WHEN NOT removed.left_out THEN removed.removed_at END AS removed_at
+             FROM removed_connector_check_records removed
+             WHERE task.source_kind IN ('connector_check', 'github_scheduled_check')
+               AND (removed.workspace_id, removed.check_id) = (task.workspace_id, task.failure_check_id)
+         ) marker ON true
          CROSS JOIN LATERAL (
              -- A connector removed from Open Compliance (Heroku, migration 0573) listed the
              -- task's failing check in `removed_connector_check_records`: it counts as
              -- disconnected since the removal, so the task can be closed without proof. So does
              -- the failure of a repository out of scope, or of an account the connector left.
-             SELECT COALESCE(
-                 live_state.live_disconnected_at,
-                 CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check')
-                      THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
-                            WHERE (removed.workspace_id, removed.check_id)
-                                = (task.workspace_id, task.failure_check_id)) END
-             ) AS disconnected_at
+             SELECT COALESCE(live_state.live_disconnected_at, marker.removed_at) AS disconnected_at
          ) connector_state
          LEFT JOIN external_findings finding
            ON task.source_kind = 'external_finding' AND (finding.workspace_id, finding.id) = (task.workspace_id, task.source_id)

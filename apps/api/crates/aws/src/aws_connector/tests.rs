@@ -15,6 +15,7 @@ use super::{
     PasswordStandard, collect,
     essential_eight_settings::EssentialEightSettings,
     identity_center_settings::IdentityCenterSettings,
+    left_out::LeftOut,
     rules::{self},
     source::{
         AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
@@ -100,6 +101,7 @@ type RegionalPageAnswers<T> = HashMap<(String, Option<String>), Answer<RegionalS
 
 #[derive(Clone)]
 struct Fake {
+    left_out: Arc<LeftOut>,
     public_access: Answer<Option<PublicAccessBlock>>,
     trails: HashMap<String, Answer<Vec<Trail>>>,
     status: HashMap<String, Answer<TrailStatus>>,
@@ -540,6 +542,7 @@ fn recorder() -> ConfigState {
 /// An account where every test passes in both Regions.
 fn healthy() -> Fake {
     let mut fake = Fake {
+        left_out: Arc::default(),
         public_access: Ok(Some(PublicAccessBlock {
             block_public_acls: true,
             ignore_public_acls: true,
@@ -903,6 +906,9 @@ impl Fake {
 }
 
 impl Source for Fake {
+    fn left_out(&self) -> &LeftOut {
+        &self.left_out
+    }
     async fn public_access_block(&self) -> Answer<Option<PublicAccessBlock>> {
         self.record_call("public_access_block");
         self.public_access
@@ -3406,16 +3412,21 @@ mod lease {
     use chrono::{DateTime, Utc};
     use sqlx::PgPool;
 
-    use super::{ACCOUNT, healthy, lease, regions};
+    use super::{
+        ACCOUNT, Fake, db_instance, details, evaluated_in, healthy, lease, page, regions, stored,
+    };
     use crate::{
         access,
         aws_connector::{
             AccountReading, Claim, Collected, Config, Failure, PasswordStandard, Reading, RunError,
-            Trigger, accounts, claim_due, collect, record_claimed, release, run_health,
+            Trigger, accounts, claim_due, collect,
+            left_out::{self, LeftOut},
+            record_claimed, release, rules, run_health,
             source::CallError,
+            store_run,
         },
         connector_contract::{
-            Provider,
+            Outcome, Provider,
             health::{self, HealthChange, HealthState},
         },
     };
@@ -3438,10 +3449,14 @@ mod lease {
 
     /// What a run read of the healthy account behind the connection, ready to store.
     async fn collected(config: &Config) -> Collected {
-        let started_at = healthy().now_utc;
+        collected_from(config, &healthy(), healthy().now_utc).await
+    }
+
+    /// What a run that began at `started_at` read of the account `fake` answers for.
+    async fn collected_from(config: &Config, fake: &Fake, started_at: DateTime<Utc>) -> Collected {
         Collected {
             started_at,
-            accounts: vec![healthy_account(config.clone(), None, started_at).await],
+            accounts: vec![read_account(fake, config.clone(), None, started_at).await],
         }
     }
 
@@ -3450,10 +3465,18 @@ mod lease {
         added_at: Option<DateTime<Utc>>,
         started_at: DateTime<Utc>,
     ) -> AccountReading {
-        let fake = healthy();
+        read_account(&healthy(), config, added_at, started_at).await
+    }
+
+    async fn read_account(
+        fake: &Fake,
+        config: Config,
+        added_at: Option<DateTime<Utc>>,
+        started_at: DateTime<Utc>,
+    ) -> AccountReading {
         let regions = regions();
         let (evaluations, finished_at) = collect::run_all(
-            &fake,
+            fake,
             &regions,
             &PasswordStandard::default(),
             &super::essential_eight::healthy_settings(),
@@ -3476,6 +3499,7 @@ mod lease {
                     state: HealthState::Verified,
                     reason: None,
                 },
+                left_out: Arc::clone(&fake.left_out),
             },
         }
     }
@@ -3505,6 +3529,7 @@ mod lease {
                 ),
                 evaluations,
                 failure: Some(Failure::AssumeRoleFailed),
+                left_out: Arc::default(),
             },
         }
     }
@@ -3705,6 +3730,256 @@ mod lease {
             .await
             .unwrap();
         assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+        a_resource_left_out_proves_nothing_fixed(&pool, &config, &workspace).await;
+    }
+
+    /// A database fails, then a member leaves it out: the next run passes on the others, names it,
+    /// and does not close the task on the failure, which a member may then close without proof.
+    /// A pass that tests everything again is the proof.
+    async fn a_resource_left_out_proves_nothing_fixed(
+        pool: &PgPool,
+        config: &Config,
+        workspace: &str,
+    ) {
+        let region = regions()[0].clone();
+        let mut fake = healthy();
+        fake.db_instances.insert(
+            (region.clone(), None),
+            page(vec![db_instance(
+                "trial-db",
+                Some(false),
+                stored(None, Some(false)),
+            )]),
+        );
+        let failure = record_encryption(pool, config, &fake, 1).await;
+        assert_eq!(failure.1, "failed");
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role)
+             VALUES ($1, 'priya', 'operator')",
+        )
+        .bind(workspace)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO remediation_tasks
+                (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                 owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+             VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
+                     'priya', 'priya', 'priya', 'medium', current_date, current_date)",
+        )
+        .bind(workspace)
+        .bind(&failure.0)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "WITH listed AS (
+                 INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
+                                     details, first_seen_at, last_seen_at, changed_at)
+                 VALUES ($1, 'system', 'aws', $2 || '/' || $3 || '/RDS',
+                         'arn:aws:rds:' || $3 || ':' || $2 || ':db:trial-db', 'trial-db', 'active',
+                         jsonb_build_object('service', 'RDS', 'region', $3), now(), now(), now())
+                 RETURNING id
+             )
+             INSERT INTO asset_events (workspace_id, asset_id, at, event, after, member_id)
+             SELECT $1, id, now(), 'left_out_of_tests',
+                    jsonb_build_object('reason', 'A trial.'), 'priya' FROM listed",
+        )
+        .bind(workspace)
+        .bind(ACCOUNT)
+        .bind(&region)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "WITH receipt AS (
+                 INSERT INTO review_evidence_receipts
+                     (workspace_id, check_id, evidence_revision_digest, evidence)
+                 VALUES ($1, $2, 'sha256:' || repeat('b', 64), '{}')
+                 RETURNING evidence_revision_digest
+             ), proposal AS (
+                 INSERT INTO check_exception_proposals
+                     (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason,
+                      expires_at, proposed_by_member_id, request_id)
+                 SELECT $1, $2, evidence_revision_digest, 'priya', 'Accepted for now.',
+                        now() + interval '30 days', 'priya', 'propose' FROM receipt
+                 RETURNING id
+             )
+             INSERT INTO check_exception_decisions
+                 (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, request_id)
+             SELECT $1, $2, id, 'approved', 'Accepted.', 'sam', 'approve' FROM proposal",
+        )
+        .bind(workspace)
+        .bind(&failure.0)
+        .execute(pool)
+        .await
+        .unwrap();
+        let mut connection = pool.acquire().await.unwrap();
+        let left_out = left_out::read(&mut connection, workspace).await.unwrap();
+        assert_eq!(left_out.len(), 1);
+
+        fake.left_out = Arc::new(LeftOut::new(left_out));
+        let public = evaluated_in(&fake, rules::RDS_NOT_PUBLIC, &regions()[..1]).await;
+        assert_eq!(public.outcome, Outcome::NotApplicable);
+        assert!(details(&public).contains("RDS trial-db"));
+        // Its backups are left out too, and a cluster takes the backups of its instances with it.
+        let mut cluster = fake.left_out.of(rules::RDS_NOT_PUBLIC.id)[0].clone();
+        cluster.service = "RDS cluster".to_owned();
+        cluster.id = "trial-cluster".to_owned();
+        let mut backups = healthy();
+        let mut node = db_instance("trial-node", Some(false), kms());
+        node.cluster = Some(cluster.id.clone());
+        let mut trial = db_resource(&cluster.id, "aurora-mysql", kms());
+        trial.backup_days = Some(0);
+        backups
+            .db_instances
+            .insert((region.clone(), None), page(vec![node]));
+        backups
+            .db_clusters
+            .insert((region.clone(), None, None), page(vec![trial]));
+        for (left_out, outcome) in [
+            (Vec::new(), Outcome::Failed),
+            (vec![cluster], Outcome::NotApplicable),
+        ] {
+            backups.left_out = Arc::new(LeftOut::new(left_out));
+            let judged = evaluated_in(&backups, rules::RDS_BACKUPS, &regions()[..1]).await;
+            assert_eq!(judged.outcome, outcome);
+        }
+        // With no other database the test has nothing to judge; with others it passes on them.
+        let mut alone = healthy();
+        alone.left_out = fake.left_out.clone();
+        alone
+            .db_instances
+            .values_mut()
+            .for_each(|listing| *listing = page(Vec::new()));
+        alone
+            .db_clusters
+            .values_mut()
+            .for_each(|listing| *listing = page(Vec::new()));
+        alone.db_instances.insert(
+            (region.clone(), None),
+            page(vec![db_instance(
+                "trial-db",
+                Some(false),
+                stored(None, Some(false)),
+            )]),
+        );
+        for (minutes, listed, status) in [(2, &alone, "not_applicable"), (3, &fake, "passed")] {
+            let run = record_encryption(pool, config, listed, minutes).await;
+            assert_eq!(run.1, status);
+            assert_eq!(
+                proof_of(pool, workspace, &failure.0, &run.0).await,
+                (None, true, 1)
+            );
+            let over: bool = sqlx::query_scalar("SELECT connector_check_over($1, $2)")
+                .bind(workspace)
+                .bind(&failure.0)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+            assert!(over, "{status}");
+        }
+
+        // Another database that fails while the first is left out is a new failure, which the
+        // exception accepted for the first does not cover and which is told although the task on
+        // the first is still open. Once the first is tested again, its own failure was never over.
+        fake.db_instances.insert(
+            (region.clone(), None),
+            page(vec![
+                db_instance("trial-db", Some(false), stored(None, Some(false))),
+                db_instance("orders-db", Some(false), stored(None, Some(false))),
+            ]),
+        );
+        for (minutes, over) in [(4, true), (5, false)] {
+            let failed = record_encryption(pool, config, &fake, minutes).await;
+            assert_eq!(failed.1, "failed");
+            let (was_over, covered, told): (bool, bool, bool) = sqlx::query_as(
+                "SELECT connector_check_fixed_before($1, $2, $3) AND connector_check_over($1, $2),
+                        EXISTS (SELECT 1 FROM check_exception_coverage
+                                WHERE (workspace_id, covered_check_id) = ($1, $3)),
+                        EXISTS (SELECT 1 FROM notification_events
+                                WHERE (workspace_id, dedupe_key) = ($1, $4))",
+            )
+            .bind(workspace)
+            .bind(&failure.0)
+            .bind(&failed.0)
+            .bind(crate::connector_contract::store::check_failed_dedupe_key(
+                &failed.0,
+            ))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!((was_over, covered, told), (over, !over, over));
+            // The task on the first can be closed without proof as long as its failure is over.
+            let (_, closable, _) = proof_of(pool, workspace, &failure.0, &failed.0).await;
+            assert_eq!(closable, over);
+            fake.left_out = Arc::default();
+        }
+
+        let proof = record_encryption(pool, config, &healthy(), 6).await;
+        assert_eq!(
+            proof_of(pool, workspace, &failure.0, &proof.0).await,
+            (Some(proof.0), false, 0)
+        );
+    }
+
+    /// The proof of a failure, whether its task may be closed without one, and how many resources
+    /// the check `latest` left out.
+    async fn proof_of(
+        pool: &PgPool,
+        workspace: &str,
+        failure: &str,
+        latest: &str,
+    ) -> (Option<String>, bool, i64) {
+        sqlx::query_as(
+            "SELECT connector_check_fixed_by($1, $2),
+                    EXISTS (SELECT 1 FROM removed_connector_check_records
+                            WHERE (workspace_id, check_id) = ($1, $2)),
+                    (SELECT count(*) FROM connector_check_left_out
+                     WHERE (workspace_id, check_id) = ($1, $3))",
+        )
+        .bind(workspace)
+        .bind(failure)
+        .bind(latest)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    /// Records a run of `fake` that began `minutes` from now, and returns the check of the test on
+    /// encryption at rest with its result.
+    async fn record_encryption(
+        pool: &PgPool,
+        config: &Config,
+        fake: &Fake,
+        minutes: i64,
+    ) -> (String, String) {
+        let started_at = Utc::now() + chrono::Duration::minutes(minutes);
+        let read = collected_from(config, fake, started_at).await;
+        let mut connection = pool.acquire().await.unwrap();
+        store_run(
+            &mut connection,
+            config,
+            Trigger::Manual,
+            Some("priya"),
+            read,
+        )
+        .await
+        .unwrap();
+        sqlx::query_as(
+            "SELECT checks.id, checks.status::text FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.rule_id = $2 AND record.target_id = $3
+             ORDER BY checks.checked_at DESC LIMIT 1",
+        )
+        .bind(&config.workspace)
+        .bind(rules::RDS_ENCRYPTED.id)
+        .bind(ACCOUNT)
+        .fetch_one(pool)
+        .await
+        .unwrap()
     }
 
     #[tokio::test]

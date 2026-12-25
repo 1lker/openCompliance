@@ -39,6 +39,25 @@ pub fn follows_check(check: &str) -> String {
     )
 }
 
+/// SQL: whether the connector task `task` is on a failure that was over before the check `check`, so
+/// that what `check` found is new although the task is still open: a pass that left resources out
+/// of the test ends a failure without proving it fixed. Wherever a task counts as covering a later
+/// failure of its test, one of these does not.
+pub fn on_earlier_failure(task: &str, check: &str) -> String {
+    format!(
+        "({task}.source_kind = 'connector_check' AND {task}.proof_check_id IS NULL
+          AND connector_check_fixed_before($1, {task}.failure_check_id, {check}))"
+    )
+}
+
+/// SQL: the time up to which the closed task `task` settles the failures of its test. One closed
+/// because the test passed with resources left out settles what failed before that pass: a later
+/// failure is on something else, or on a resource that is tested again. The recorded time can be later
+/// than that pass when the task was opened after it, so ask [`on_earlier_failure`] as well.
+pub fn settles_until(task: &str) -> String {
+    format!("COALESCE({task}.closed_resources_left_out_at, {task}.verified_at)")
+}
+
 /// SQL: the part of [`follows_check`] that compares check IDs: the task `task` was opened from the
 /// check `check` or from the auditor's disposition on it.
 pub fn names_check(check: &str) -> String {

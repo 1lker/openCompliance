@@ -9,7 +9,7 @@
 | Passed | Every item the test read met the rule, and the run read everything it needed. |
 | Failed | At least one item did not meet the rule. The test names the items and how to fix them. |
 | Insufficient evidence | The run could not decide: a permission, a setting or part of the data was missing. It is never counted as a pass. |
-| Not applicable | The source has nothing the rule applies to. |
+| Not applicable | The source has nothing the rule applies to, or everything it has was [left out](#leave-one-resource-out). |
 | No current result | No run has a result that still counts. |
 
 A pass stops counting when it is more than 8 days old, or when its connector was disconnected, turned off or pointed at another account. A failure stays until a later run replaces it. When a repository, subscription, project, email domain or account is no longer read, its failures stop counting too. The old results of a GitHub, GitLab, Bitbucket or Azure DevOps account you moved away from are the exception and stay. [The API guide](api.md) has the exact rules.
@@ -17,6 +17,18 @@ A pass stops counting when it is more than 8 days old, or when its connector was
 A test that needs a value of yours, such as the days allowed for a fix, shows it under **Settings** on its page. A setting without a published default starts empty, and the test records insufficient evidence until you set it. A change applies from the next run.
 
 A test your plan or setup can never answer, for example because the product is not in use, can be decided instead: a member who may approve chooses **Mark as not applicable** on the test or its check and writes why. It then counts as neither passed nor failed. The decision, its reason and its history stay on the test and on each of its checks, also for an auditor. A test that only waits for a setting, a permission or a list of people cannot be marked. **Take back** undoes it, and it ends by itself when a later run passes or fails.
+
+## Leave one resource out
+
+A trial server or a throwaway bucket can be left out of the tests without touching the rest. Open it under **Assets**, choose **Leave out of tests** in the page menu and write why. This needs both program management and approval, which an administrator has.
+
+- It works from the next run of the AWS connector. Results already recorded do not change.
+- What is left out never counts as passed. Every test and check that would have judged it lists it under **Left out of this test**, with the count, the reason, the person and the day. An auditor reads the same.
+- A test whose every resource is left out reads **Not applicable**.
+- **Test again** on the asset takes the decision back. It also ends when you retire the asset, when AWS stops listing the resource and later lists it again, and when AWS reports another resource ID for a database or Redshift cluster under the same name. The run that finds the other ID still leaves it out, and the next one tests it. A bucket, domain or cache that is deleted and made again under its name between two runs can't be told apart and stays left out.
+- A later pass that left out more than the failed run tested does not prove a fix. The task on that failure is not verified by it, and can be closed without proof. A new failure of the same test gets its own alert and task, unless something left out since the old failure is tested again.
+
+Resources that can be left out today are RDS instances and clusters, S3 buckets, EFS file systems, ElastiCache replication groups, OpenSearch domains and Redshift clusters. Leaving out a cluster also leaves out the encryption and the automated backups of its instances, but their public access is still tested, as are snapshots and AWS Backup. A bucket that your settings name for backups is still tested for Object Lock, and one that holds CloudTrail logs for the protection of those logs. Servers, functions, Kubernetes clusters, tests you wrote yourself and other clouds always include every resource.
 
 ## Choose which tests count
 

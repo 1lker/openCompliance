@@ -3,7 +3,7 @@
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
@@ -39,6 +39,7 @@ use chrono::{DateTime, Utc};
 use super::{
     Config,
     essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
+    left_out::LeftOut,
     source::{
         AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
         AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
@@ -77,6 +78,7 @@ mod essential_eight;
 mod identity_center;
 pub(super) mod inventory;
 mod log_protection;
+pub(super) mod organizations;
 mod resources;
 mod sigv4;
 mod storage;
@@ -238,6 +240,7 @@ pub struct Session {
     http: reqwest::Client,
     identity_center_probe_targets: ProbeTargetCache,
     agentcore_unavailable_regions: Mutex<HashSet<String>>,
+    left_out: Arc<LeftOut>,
 }
 
 impl Session {
@@ -367,7 +370,13 @@ impl Session {
             http,
             identity_center_probe_targets: ProbeTargetCache::default(),
             agentcore_unavailable_regions: Mutex::new(HashSet::new()),
+            left_out: Arc::default(),
         })
+    }
+
+    /// The session of a run that leaves these resources out of its tests.
+    pub(crate) fn leaving_out(self, left_out: Arc<LeftOut>) -> Self {
+        Self { left_out, ..self }
     }
 
     pub(super) fn http(&self) -> &reqwest::Client {
@@ -1595,6 +1604,9 @@ fn block_state(value: Option<&str>) -> BlockPublicAccess {
 }
 
 impl Source for Session {
+    fn left_out(&self) -> &LeftOut {
+        &self.left_out
+    }
     async fn public_access_block(&self) -> Result<Option<PublicAccessBlock>, CallError> {
         match aws_sdk_s3control::Client::new(&self.config)
             .get_public_access_block()

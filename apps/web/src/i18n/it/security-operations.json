@@ -227,6 +227,7 @@
     "gapNoGoogleBackup": "Se esegui i backup con Google Cloud Backup and DR, aggiungi le tue risorse a un piano di backup, poi esegui di nuovo il test.",
     "gapTooEarly": "La connessione funziona, ma ciò che questo test attende non può essere ancora avvenuto. Esegui di nuovo il test più tardi.",
     "gapContradictory": "La connessione funziona, ma alcuni valori della risposta non possono essere corretti insieme. Il record del controllo mostra quali, così puoi correggerli nella fonte.",
+    "gapEverythingLeftOut": "La connessione funziona, ma un amministratore ha escluso tutto ciò che elenca. Riprendi la lettura di un progetto o di una cartella nella pagina della connessione.",
     "gapLicense": "Verifica che il piano dell’account collegato consenta di accedere ai dati necessari.",
     "gapReconnect": "Ricollega la fonte con credenziali valide e ripeti il test.",
     "gapScope": "Controlla le risorse selezionate e autorizza il connettore a leggerle.",
@@ -558,6 +559,7 @@
     "notInUse": "La funzionalità letta da questo test non è in uso nella fonte",
     "tooEarly": "È troppo presto per decidere",
     "contradictory": "La risposta della fonte si contraddice",
+    "everythingLeftOut": "Tutto è escluso",
     "connect": "Connetti {{provider}}",
     "version": "Versione {{version}}",
     "onRequest": "Su richiesta",
@@ -2777,6 +2779,8 @@
     "uncounted": "Continua a essere eseguito e i suoi risultati non contano.",
     "loadError": "Impossibile caricare le decisioni alla base di questo controllo",
     "peopleList": "Elenco delle persone",
-    "listConfirmed": "Tenuto a mano e confermato"
+    "listConfirmed": "Tenuto a mano e confermato",
+    "leftOut": "Esclusi da questo test",
+    "leftOutHint": "Qualcuno ha deciso che questi non vengono testati. Nessuno conta come superato."
   }
 }

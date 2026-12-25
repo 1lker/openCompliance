@@ -88,6 +88,7 @@ define_openapi! {
         open_compliance_views::asset_routes::import::apply,
         open_compliance_views::asset_routes::update,
         open_compliance_views::asset_routes::retire,
+        open_compliance_views::asset_routes::tests::decide,
         connector_inventory_routes::list,
         connector_inventory_routes::server_setup,
         connector_settings_routes::read,

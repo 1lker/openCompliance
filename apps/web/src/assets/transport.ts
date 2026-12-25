@@ -89,6 +89,8 @@ const eventLabels: Record<string, string> = {
   get described() { return translate("descriptionChanged"); },
   get review_scheduled() { return translate("reviewDateChanged"); },
   get retired() { return translate("retiredStatus"); },
+  get left_out_of_tests() { return translate("assetTests.leftOut"); },
+  get tested_again() { return translate("assetTests.back"); },
 };
 
 /**
@@ -186,8 +188,15 @@ function isEvent(value: unknown): value is AssetEvent {
   return isRecord(value) && typeof value.id === "string" && typeof value.event === "string" && isTimestamp(value.at);
 }
 
+/** The decision about the tests; an asset of a kind that is always tested has none. */
+function isTests(value: unknown): value is AssetDetail["tests"] {
+  return value == null || (isRecord(value) && (value.leftOut === null || (isRecord(value.leftOut)
+    && typeof value.leftOut.reason === "string" && isTimestamp(value.leftOut.decidedAt) && isRecord(value.leftOut.decidedBy))));
+}
+
 function decodeDetail(payload: Record<string, unknown>): AssetDetail {
-  if (!isAsset(payload.asset) || !Array.isArray(payload.history) || !payload.history.every(isEvent)) {
+  if (!isAsset(payload.asset) || !Array.isArray(payload.history) || !payload.history.every(isEvent)
+    || !isTests(payload.tests)) {
     throw new Error("Invalid asset");
   }
   return payload as unknown as AssetDetail;
@@ -329,6 +338,23 @@ export function saveAssetChange(
 export async function retireAsset(access: WorkspaceAccess, asset: Asset, signal: AbortSignal): Promise<AssetDetail> {
   const { payload } = await requestControlResponse(`/api/assets/${encodeURIComponent(asset.id)}/retire`, access, {
     method: "POST",
+    signal,
+  });
+  return decodeDetail(payload);
+}
+
+/** Leaves the asset out of the tests from their next run, with a reason, or with `null` has it tested again. */
+export async function decideAssetTests(
+  access: WorkspaceAccess,
+  asset: Asset,
+  reason: string | null,
+  signal: AbortSignal,
+): Promise<AssetDetail> {
+  const body: components["schemas"]["DecideAssetTests"] = { tested: reason === null, reason };
+  const { payload } = await requestControlResponse(`/api/assets/${encodeURIComponent(asset.id)}/tests`, access, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
     signal,
   });
   return decodeDetail(payload);

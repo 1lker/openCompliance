@@ -9,6 +9,7 @@ use super::{
     auth::{self, AuthError},
     collect::{self, AncestorPolicies, Project},
     essential_eight::EssentialEightSettings,
+    exclusions::{self, Exclusion, LeftOut},
     rules, schedule,
     source::{Fetch, Google, SourceError},
 };
@@ -38,6 +39,10 @@ pub struct Summary {
     pub listed: Option<Vec<String>>,
     /// The projects this run read, whether or not the walk was complete.
     pub read: Vec<String>,
+    /// Organization scope: what an administrator left out and the walk found.
+    pub(crate) left_out: Option<Vec<LeftOut>>,
+    /// Organization scope: what an administrator left out and the organization no longer lists.
+    pub(crate) left_out_missing: Vec<Exclusion>,
     /// The connector's inventory change time when the run started. Every write checks the
     /// connector is still connected and unchanged since, so a disconnect and a reconnect during
     /// one project's read still stop the run. `None` before the run claimed one (only the
@@ -119,7 +124,11 @@ pub async fn collect_and_record(
     let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
     let inventory_fence = claim_fence(pool, &config.workspace).await?;
     let log_window_hours = e8_settings.app_control_log_window_hours();
-    let listed = collect::projects(fetch, &config.scope).await;
+    let exclusions = {
+        let mut connection = pool.acquire().await?;
+        exclusions::standing(&mut connection, config).await?
+    };
+    let listed = collect::projects_leaving_out(fetch, &config.scope, &exclusions).await;
     let first_gap = listed.gaps.first().map(|gap| gap.reason());
     let mut summary = Summary {
         projects: listed.projects.len(),
@@ -132,6 +141,8 @@ pub async fn collect_and_record(
             .iter()
             .map(|project| project.id.clone())
             .collect(),
+        left_out: matches!(config.scope, Scope::Organization(_)).then(|| listed.left_out.clone()),
+        left_out_missing: listed.missing.clone(),
         inventory_fence: Some(inventory_fence),
     };
     if let (Scope::Organization(_), Some(run)) = (&config.scope, run) {
@@ -143,10 +154,11 @@ pub async fn collect_and_record(
         let snapshot =
             collect::snapshot(fetch, project, &mut ancestors, log_window_hours, started_at).await;
         let opt_in_log_entries_denied = snapshot.only_opt_in_log_entries_denied();
-        let results = rules::results_with_settings(
+        let results = rules::results_leaving_out(
             &snapshot,
             &config.parameters,
             &e8_settings,
+            &listed.left_out,
             started_at,
             Utc::now(),
         );
@@ -178,13 +190,21 @@ pub async fn collect_and_record(
                 .first()
                 .copied()
                 .unwrap_or(SourceError::NotFound);
-            summary.gap.get_or_insert(reason.reason());
-            summary.health_gap.get_or_insert(reason.reason());
+            // Google answered, and an administrator left out all it listed: nothing is unreachable.
+            let all_left_out =
+                listed.gaps.is_empty() && !exclusions::project_ids(&listed.left_out).is_empty();
+            let run_reason = match all_left_out {
+                true => CoverageReason::EverythingLeftOut,
+                false => reason.reason(),
+            };
+            summary.gap.get_or_insert(run_reason);
+            summary.health_gap.get_or_insert(run_reason);
             record_unread(
                 pool,
                 &config.workspace,
                 run,
                 &summary.read.clone(),
+                &listed.left_out,
                 reason,
                 &e8_settings,
                 started_at,
@@ -208,6 +228,7 @@ async fn record_unread(
     workspace: &str,
     run: Option<i64>,
     read: &[String],
+    left_out: &[LeftOut],
     reason: SourceError,
     e8_settings: &EssentialEightSettings,
     started_at: DateTime<Utc>,
@@ -237,18 +258,29 @@ async fn record_unread(
     .fetch_all(pool)
     .await?;
     let finished_at = Utc::now();
-    for (id, name) in &recorded {
+    let by_decision = exclusions::project_ids(left_out);
+    let unread: Vec<_> = recorded
+        .into_iter()
+        .filter(|(id, _)| !by_decision.contains(id))
+        .collect();
+    for (id, name) in &unread {
         let project = Project {
             id: id.clone(),
             name: name.clone(),
             number: None,
             ancestors: None,
         };
-        let results =
-            rules::unread_with_settings(&project, reason, e8_settings, started_at, finished_at);
+        let results = rules::unread_leaving_out(
+            &project,
+            reason,
+            e8_settings,
+            left_out,
+            started_at,
+            finished_at,
+        );
         record(pool, workspace, run, &results, false, summary).await?;
     }
-    Ok(recorded.len())
+    Ok(unread.len())
 }
 
 fn record_result_gaps(
@@ -447,6 +479,8 @@ pub async fn execute(
                 refused: matches!(error, AuthError::Unreadable | AuthError::Refused),
                 listed: None,
                 read: Vec::new(),
+                left_out: None,
+                left_out_missing: Vec::new(),
                 inventory_fence: Some(claim_fence(pool, &config.workspace).await?),
             };
             match &config.scope {
@@ -479,6 +513,7 @@ pub async fn execute(
                         &config.workspace,
                         Some(run_id),
                         &[],
+                        &[],
                         reason,
                         &e8_settings,
                         Utc::now(),
@@ -506,7 +541,8 @@ pub async fn finish(
     require_connected(&mut tx, &config.workspace, summary.inventory_fence).await?;
     let started_at = sqlx::query_scalar::<_, DateTime<Utc>>(
         "UPDATE google_cloud_runs
-         SET finished_at = statement_timestamp(), projects = $3, complete = $4, listed_projects = $5
+         SET finished_at = statement_timestamp(), projects = $3, complete = $4, listed_projects = $5,
+             left_out = $6
          WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL
          RETURNING started_at",
     )
@@ -515,6 +551,12 @@ pub async fn finish(
     .bind(i32::try_from(summary.projects).unwrap_or(i32::MAX))
     .bind(summary.complete())
     .bind(summary.listed.as_deref())
+    .bind(
+        summary
+            .left_out
+            .as_deref()
+            .map(|left_out| exclusions::recorded(left_out, &summary.left_out_missing)),
+    )
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(RunError::Closed)?;
@@ -549,6 +591,22 @@ pub async fn finish(
             Provider::GoogleCloud,
             &summary.read,
             started_at,
+        )
+        .await?;
+        // A walk that missed something still knows what it left out on purpose, unless an
+        // administrator has it read again since.
+        let standing = exclusions::standing(&mut tx, config).await?;
+        let left_out: Vec<LeftOut> = summary
+            .left_out
+            .iter()
+            .flatten()
+            .filter(|item| standing.contains(&item.exclusion))
+            .cloned()
+            .collect();
+        exclusions::leave_out(
+            &mut tx,
+            &config.workspace,
+            &exclusions::project_ids(&left_out),
         )
         .await?;
     }
