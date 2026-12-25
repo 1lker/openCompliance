@@ -8245,6 +8245,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs/{origin}/{framework}/{edition}/level": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["chooseFrameworkLevel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
         parameters: {
             query?: never;
@@ -20016,6 +20032,7 @@ export interface components {
              *     follow-ups, responses, and resolutions.
              */
             feedbackCount: number;
+            frameworkLevel?: components["schemas"]["ChosenLevel"] | null;
             frameworkReadiness?: components["schemas"]["EngagementFrameworkReadiness"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             governanceRecords?: components["schemas"]["GovernanceRevision"][];
@@ -22691,10 +22708,26 @@ export interface components {
          * @enum {string}
          */
         ChoiceSource: "member" | "workspace" | "role";
+        ChooseFrameworkLevel: {
+            /** @description One of the framework's levels; absent or null to count every requirement. */
+            level?: string | null;
+            /** @description Adds the privacy baseline of NIST SP 800-53. */
+            withPrivacy?: boolean;
+        };
         ChoosePeopleSource: {
             memberId: string;
             provider: components["schemas"]["ConnectorProvider"] | null;
             workspaceId: string;
+        };
+        /** @description The level in force, as an audit or an export names it. */
+        ChosenLevel: components["schemas"]["FrameworkLevel"] & {
+            /** Format: date-time */
+            chosenAt: string;
+            chosenBy: components["schemas"]["PersonRef"];
+            /** @description The framework it belongs to. */
+            framework: string;
+            /** @description The level's name, as the framework writes it. */
+            name: string;
         };
         /**
          * @description Whether every citation points to a source the model was given.
@@ -30873,6 +30906,25 @@ export interface components {
             /** Format: int64 */
             noControl: number;
         };
+        /** @description The level a framework's figure counts. */
+        FrameworkLevel: {
+            /** @description As the framework marks it: `moderate`, `L2`, `B`, `ML1`, `2` or `IG1`. */
+            level: string;
+            /** @description The privacy baseline of NIST SP 800-53 counts too. */
+            withPrivacy?: boolean;
+        };
+        FrameworkLevelResponse: {
+            access: components["schemas"]["Member"];
+            levels: components["schemas"]["FrameworkLevels"];
+        };
+        /** @description The levels of a framework and the one in force. */
+        FrameworkLevels: {
+            chosen?: components["schemas"]["ChosenLevel"] | null;
+            /** @description Lowest first. */
+            options: components["schemas"]["LevelOption"][];
+            /** @description Requirements counted when no level is chosen. */
+            requirementCount: number;
+        };
         /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
         FrameworkPackKey: {
             edition: string;
@@ -31083,6 +31135,7 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Counts over the whole pack, independent of the filters. */
             counts: components["schemas"]["StateCounts"];
+            levels?: components["schemas"]["FrameworkLevels"] | null;
             pack: components["schemas"]["PackSummary"];
             /** @description Requirements in pack order after filters; the ancestors of each match are kept for context. */
             requirements: components["schemas"]["Requirement"][];
@@ -32349,6 +32402,7 @@ export interface components {
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
+            frameworkLevel?: components["schemas"]["ChosenLevel"] | null;
             githubRepositories?: components["schemas"]["GitHubRepositoryReport"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             governanceRecords?: components["schemas"]["GovernanceRevision"][];
@@ -35910,6 +35964,13 @@ export interface components {
          * @enum {string}
          */
         LegalHoldStatusFilter: "active" | "released" | "all";
+        /** @description A level that can be chosen, with the requirements it counts. */
+        LevelOption: {
+            level: string;
+            requirementCount: number;
+            /** @description With the privacy baseline added, where the framework has one. */
+            withPrivacyCount?: number | null;
+        };
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
             automatedRule?: string | null;
@@ -44591,7 +44652,8 @@ export interface components {
         ReadinessFigure: {
             /**
              * Format: int64
-             * @description Requirements that apply: every requirement except sections and those not applicable.
+             * @description Requirements that apply: every requirement except sections, those not applicable and those
+             *     outside the level.
              */
             applicable: number;
             /**
@@ -44599,6 +44661,7 @@ export interface components {
              * @description Met requirements whose evidence or a required document is due soon; part of `met`.
              */
             dueSoon: number;
+            level?: components["schemas"]["FrameworkLevel"] | null;
             /**
              * Format: int64
              * @description Requirements met, those due soon included.
@@ -44612,6 +44675,11 @@ export interface components {
             notApplicable: number;
             /** Format: int64 */
             notMet: number;
+            /**
+             * Format: int64
+             * @description Requirements left out of `applicable` because the level does not include them.
+             */
+            outsideLevel?: number;
             /**
              * Format: int64
              * @description `met` out of `applicable` as a whole percentage, rounded down; absent when none applies.
@@ -46616,7 +46684,7 @@ export interface components {
          * @description Where a requirement stands under the readiness rule.
          * @enum {string}
          */
-        RequirementReadiness: "met" | "due_soon" | "not_met" | "not_applicable";
+        RequirementReadiness: "met" | "due_soon" | "not_met" | "not_applicable" | "outside_level";
         /** @description A requirement of a shipped framework pack edition, by code. */
         RequirementRef: {
             edition: string;
@@ -46624,7 +46692,7 @@ export interface components {
             identifier: string;
         };
         /** @enum {string} */
-        RequirementState: "no_control" | "mapped" | "not_applicable" | "section";
+        RequirementState: "no_control" | "mapped" | "not_applicable" | "outside_level" | "section";
         RequirementSubsetSummary: {
             /** Format: int64 */
             dueSoon: number;
@@ -50564,6 +50632,8 @@ export interface components {
             mapped: number;
             noControl: number;
             notApplicable: number;
+            /** @description Requirements outside the level the workspace works towards. */
+            outsideLevel?: number;
         };
         StatementApplicabilityChange: {
             applicability: components["schemas"]["Applicability"];
@@ -96837,6 +96907,91 @@ export interface operations {
                 };
             };
             /** @description Evidence or a stored file unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    chooseFrameworkLevel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseFrameworkLevel"];
+            };
+        };
+        responses: {
+            /** @description Saved; the framework's figure counts only the requirements of the level at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkLevelResponse"];
+                };
+            };
+            /** @description Not a level of this framework */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management and approval capabilities, origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack inactive or superseded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The level could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

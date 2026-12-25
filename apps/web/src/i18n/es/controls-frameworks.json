@@ -2174,7 +2174,7 @@
     "choose": "Elegir nivel",
     "change": "Cambiar nivel",
     "title": "¿Hacia qué nivel trabajan?",
-    "every": "Todos los requisitos",
+    "every": "Los {{value}} requisitos",
     "lowBaseline": "Línea base baja",
     "moderateBaseline": "Línea base moderada",
     "highBaseline": "Línea base alta",

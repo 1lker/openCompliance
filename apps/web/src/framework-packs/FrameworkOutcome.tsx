@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { frameworkLevelName } from "./frameworkLevel";
+import { Actions, ContentStack } from "../ui/layout";
 import { OutcomeAttention, OutcomeDetails, OutcomePanel } from "../ui/layout/OutcomePanel";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import type { ReadinessFigure } from "./transport";
@@ -65,8 +66,10 @@ export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isP
         target: { href: notMetHref, isCurrent: isNotMetOpen },
       }] : []} />
       <OutcomeDetails>
-        <Text type="supporting" color="secondary">{t("metWhenMappedControlsHaveCurrentEvidencePassing")}</Text>
-        {levelAction}
+        <ContentStack>
+          <Text type="supporting" color="secondary">{t("metWhenMappedControlsHaveCurrentEvidencePassing")}</Text>
+          {levelAction && <Actions>{levelAction}</Actions>}
+        </ContentStack>
       </OutcomeDetails>
     </OutcomePanel>
   );

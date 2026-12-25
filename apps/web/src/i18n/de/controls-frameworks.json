@@ -2115,7 +2115,7 @@
     "choose": "Stufe wählen",
     "change": "Stufe ändern",
     "title": "Auf welche Stufe arbeiten Sie hin?",
-    "every": "Alle Anforderungen",
+    "every": "Alle {{value}} Anforderungen",
     "lowBaseline": "Baseline Niedrig",
     "moderateBaseline": "Baseline Moderat",
     "highBaseline": "Baseline Hoch",

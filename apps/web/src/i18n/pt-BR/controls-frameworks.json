@@ -2174,7 +2174,7 @@
     "choose": "Escolher nível",
     "change": "Alterar nível",
     "title": "Qual nível vocês buscam?",
-    "every": "Todos os requisitos",
+    "every": "Todos os {{value}} requisitos",
     "lowBaseline": "Linha de base baixa",
     "moderateBaseline": "Linha de base moderada",
     "highBaseline": "Linha de base alta",

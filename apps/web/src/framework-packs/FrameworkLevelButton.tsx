@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -15,6 +15,8 @@ import { chooseLevel, type FrameworkLevels, type PackKey } from "./transport";
 
 /** The choice that counts every requirement: never a level's own mark. */
 const EVERY_REQUIREMENT = "@every";
+/** The one value of the choice that adds the privacy baseline. */
+const PRIVACY = "privacy";
 
 type Props = {
   access: WorkspaceAccess;
@@ -59,7 +61,7 @@ function LevelDialog({ access, pack, levels, onChosen, onAccessChange, onClose }
     },
   });
   const hasPackChanged = ["pack_superseded", "pack_inactive"].includes(apiErrorCode(saving.error) ?? "");
-  const requirements = (count: number) => t("recordRequirements", { value: formatInlineCount(count) });
+  const withCount = (name: string, count: number) => `${name} · ${t("recordRequirements", { value: formatInlineCount(count) })}`;
   return (
     <FormDialog
       title={t("frameworkLevel.title")}
@@ -72,19 +74,24 @@ function LevelDialog({ access, pack, levels, onChosen, onAccessChange, onClose }
     >
       <RadioList label={t("level")} isLabelHidden value={level} isDisabled={saving.isPending} onChange={setLevel}>
         {[
-          <RadioListItem key={EVERY_REQUIREMENT} value={EVERY_REQUIREMENT} label={t("frameworkLevel.every")} description={requirements(levels.requirementCount)} />,
+          <RadioListItem key={EVERY_REQUIREMENT} value={EVERY_REQUIREMENT} label={t("frameworkLevel.every", { value: formatInlineCount(levels.requirementCount) })} />,
           ...levels.options.map((option) => (
             <RadioListItem
               key={option.level}
               value={option.level}
-              label={frameworkLevelName({ level: option.level })}
-              description={requirements(isPrivacyAdded ? option.withPrivacyCount ?? option.requirementCount : option.requirementCount)}
+              label={withCount(
+                frameworkLevelName({ level: option.level }),
+                (isPrivacyAdded ? option.withPrivacyCount : undefined) ?? option.requirementCount,
+              )}
             />
           )),
         ]}
       </RadioList>
       {offersPrivacy && (
-        <CheckboxInput label={t("frameworkLevel.addPrivacy")} value={withPrivacy} isDisabled={!chosen || saving.isPending} onChange={setPrivacyAdded} />
+        <CheckboxList label={t("privacy")} isLabelHidden value={withPrivacy ? [PRIVACY] : []} isDisabled={!chosen || saving.isPending}
+          onChange={(values) => setPrivacyAdded(values.includes(PRIVACY))}>
+          <CheckboxListItem value={PRIVACY} label={t("frameworkLevel.addPrivacy")} />
+        </CheckboxList>
       )}
     </FormDialog>
   );

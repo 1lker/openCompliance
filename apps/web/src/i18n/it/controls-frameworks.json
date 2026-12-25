@@ -2174,7 +2174,7 @@
     "choose": "Scegli livello",
     "change": "Cambia livello",
     "title": "A quale livello puntate?",
-    "every": "Tutti i requisiti",
+    "every": "Tutti i {{value}} requisiti",
     "lowBaseline": "Baseline bassa",
     "moderateBaseline": "Baseline moderata",
     "highBaseline": "Baseline alta",

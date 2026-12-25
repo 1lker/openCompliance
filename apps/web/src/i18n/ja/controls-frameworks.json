@@ -2115,7 +2115,7 @@
     "choose": "レベルを選択",
     "change": "レベルを変更",
     "title": "どのレベルを目指しますか？",
-    "every": "すべての要求事項",
+    "every": "全{{value}}件の要求事項",
     "lowBaseline": "低ベースライン",
     "moderateBaseline": "中ベースライン",
     "highBaseline": "高ベースライン",

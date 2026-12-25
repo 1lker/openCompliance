@@ -2115,7 +2115,7 @@
     "choose": "Niveau kiezen",
     "change": "Niveau wijzigen",
     "title": "Naar welk niveau werkt u toe?",
-    "every": "Alle vereisten",
+    "every": "Alle {{value}} vereisten",
     "lowBaseline": "Baseline laag",
     "moderateBaseline": "Baseline matig",
     "highBaseline": "Baseline hoog",

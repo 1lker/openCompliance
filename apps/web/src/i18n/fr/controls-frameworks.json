@@ -2174,7 +2174,7 @@
     "choose": "Choisir le niveau",
     "change": "Changer de niveau",
     "title": "Quel niveau visez-vous ?",
-    "every": "Toutes les exigences",
+    "every": "Les {{value}} exigences",
     "lowBaseline": "Référentiel faible",
     "moderateBaseline": "Référentiel modéré",
     "highBaseline": "Référentiel élevé",

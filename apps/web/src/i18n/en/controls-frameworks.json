@@ -2115,7 +2115,7 @@
     "choose": "Choose level",
     "change": "Change level",
     "title": "Which level do you work towards?",
-    "every": "Every requirement",
+    "every": "All {{value}} requirements",
     "lowBaseline": "Low baseline",
     "moderateBaseline": "Moderate baseline",
     "highBaseline": "High baseline",

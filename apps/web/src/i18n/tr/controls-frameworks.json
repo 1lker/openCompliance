@@ -2115,7 +2115,7 @@
     "choose": "Düzey seç",
     "change": "Düzeyi değiştir",
     "title": "Hangi düzeyi hedefliyorsunuz?",
-    "every": "Tüm gereksinimler",
+    "every": "{{value}} gereksinimin tümü",
     "lowBaseline": "Düşük taban çizgisi",
     "moderateBaseline": "Orta taban çizgisi",
     "highBaseline": "Yüksek taban çizgisi",
