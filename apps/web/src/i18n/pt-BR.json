@@ -354,6 +354,7 @@
     "testRetry": "Confira as configurações do provedor de identidade e tente novamente.",
     "testNotFinished": "O teste não foi concluído",
     "testNotFinishedHint": "A conexão não foi alterada. Verifique as configurações do provedor de identidade e tente novamente.",
+    "testServerBusyHint": "A conexão não foi alterada. O servidor estava ocupado ou falhou no caminho. Tente novamente em instantes.",
     "delete": "Excluir conexão",
     "deleteTitle": "Excluir conexão SAML?",
     "deleteWarning": "Todas as sessões SAML serão encerradas, os logins pendentes serão cancelados e a exigência por domínio será removida. Os membros poderão usar o método de login atual do servidor.",
@@ -541,7 +542,7 @@
     },
     "too_many_attempts": {
       "title": "Tentativas de acesso demais",
-      "description": "Aguarde alguns minutos e tente novamente."
+      "description": "Aguarde até meia hora e tente novamente."
     },
     "server_busy": {
       "title": "O servidor não conseguiu concluir essa entrada",

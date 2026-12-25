@@ -348,6 +348,7 @@
     "testRetry": "Kimlik sağlayıcı ayarlarını kontrol edip tekrar deneyin.",
     "testNotFinished": "Test tamamlanmadı",
     "testNotFinishedHint": "Bağlantı değişmedi. Kimlik sağlayıcı ayarlarını kontrol edip tekrar deneyin.",
+    "testServerBusyHint": "Bağlantı değişmedi. Sunucu meşguldü ya da deneme sırasında hata verdi. Birazdan tekrar deneyin.",
     "delete": "Bağlantıyı sil",
     "deleteTitle": "SAML bağlantısı silinsin mi?",
     "deleteWarning": "Tüm SAML oturumları sonlanır, bekleyen girişler iptal edilir ve alan adları için SAML zorunluluğu kalkar. Üyeler sunucunun mevcut giriş yöntemini kullanabilir.",
@@ -531,7 +532,7 @@
     },
     "too_many_attempts": {
       "title": "Çok fazla giriş denemesi yapıldı",
-      "description": "Birkaç dakika bekleyip yeniden deneyin."
+      "description": "Yarım saate kadar bekleyip yeniden deneyin."
     },
     "server_busy": {
       "title": "Sunucu bu girişi tamamlayamadı",

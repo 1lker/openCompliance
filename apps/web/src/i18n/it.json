@@ -405,7 +405,7 @@
     },
     "too_many_attempts": {
       "title": "Troppi tentativi di accesso",
-      "description": "Attendere qualche minuto, poi riprovare."
+      "description": "Attendere fino a mezz’ora, poi riprovare."
     },
     "server_busy": {
       "title": "Il server non ha potuto completare l’accesso",
@@ -783,6 +783,7 @@
     "testRetry": "Controllare le impostazioni del provider di identità e riprovare.",
     "testNotFinished": "Il test non è stato completato",
     "testNotFinishedHint": "La connessione è invariata. Controllare le impostazioni del provider di identità e riprovare.",
+    "testServerBusyHint": "La connessione è invariata. Il server era occupato o si è verificato un errore durante il test. Riprovare tra un momento.",
     "delete": "Elimina connessione",
     "deleteTitle": "Eliminare la connessione SAML?",
     "deleteWarning": "Tutte le sessioni SAML verranno chiuse, gli accessi in sospeso annullati e l’obbligo di usare SAML per i domini rimosso. I membri potranno usare il metodo di accesso già configurato sul server.",
