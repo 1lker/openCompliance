@@ -851,15 +851,15 @@ impl JiraClient {
         Ok(unseen)
     }
 
-    /// The names, trimmed and in lower case, that this site has no issue type or status for, from
-    /// `GET /rest/api/3/issuetype` or `GET /rest/api/3/status`. Both answer with one whole list.
-    pub async fn unknown_names(
+    /// The names of the issue types or statuses that Jira lists to this account, from
+    /// `GET /rest/api/3/issuetype` or `GET /rest/api/3/status`. Both answer with one whole list:
+    /// the types of the projects the account can browse, and the statuses of active workflows.
+    pub async fn listed_names(
         &self,
         auth: &header::HeaderValue,
         kind: NameKind,
-        mut names: BTreeSet<String>,
         deadline: Instant,
-    ) -> Result<BTreeSet<String>, SourceError> {
+    ) -> Result<Vec<String>, SourceError> {
         let list = match kind {
             NameKind::IssueType => "issuetype",
             NameKind::Status => "status",
@@ -879,8 +879,10 @@ impl JiraClient {
             })?;
         let listed: Vec<RawNamed> =
             serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
-        for name in listed.into_iter().filter_map(|item| item.name) {
-            names.remove(&name.trim().to_ascii_lowercase());
+        let names: Vec<String> = listed.into_iter().filter_map(|item| item.name).collect();
+        // Every site has types and statuses, so an empty list says nothing about a name.
+        if names.is_empty() {
+            return Err(SourceError::InvalidResponse);
         }
         Ok(names)
     }

@@ -182,6 +182,37 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
             );
         }
     }
+
+    // A name that differs only in upper and lower case is the same name, in Turkish and German too.
+    for (configured, read) in [
+        ("İptal", "iptal"),
+        ("iptal", "İPTAL"),
+        ("KAPALI", "kapalı"),
+        ("änderung", "Änderung"),
+    ] {
+        let names = crate::ticketing_approval::ConfiguredNames::new([configured]);
+        assert_eq!(names.spelling_of(read), Some(configured));
+    }
+    let other_case = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["İmplemented"]),
+        Some(30),
+    );
+    fake.serve_approved(Utc::now());
+    let collected = observe(&config, &other_case, super::deadline()).await;
+    assert!(collected.receipt.inputs.unknown_names.is_empty());
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+
+    // A refused look-up leaves the test undecided, and says nothing about the connection.
+    fake.refuse_name_lists();
+    let collected = observe(&config, &other_case, super::deadline()).await;
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(collected.receipt.assessment.sampled_tickets, 1);
+    assert_eq!(collected.health.state, HealthState::Verified);
 }
 
 #[tokio::test]

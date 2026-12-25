@@ -37,7 +37,7 @@ use crate::{
     connector_inventory::{self, CollectionState, SecretReference},
     installation_identity,
     test_settings::{self, Settings},
-    ticketing_approval,
+    ticketing_approval::{self, ConfiguredNames},
 };
 
 pub use self::rules::{
@@ -382,6 +382,7 @@ fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
         missing_scopes: Vec::new(),
         unseen_projects: Vec::new(),
         unknown_names: Vec::new(),
+        names_unread: None,
         tickets: Vec::new(),
     }
 }
@@ -396,6 +397,7 @@ struct CollectSpec<'a> {
     project_keys: &'a [String],
     issue_types: &'a [String],
     target_statuses: &'a [String],
+    approved_statuses: &'a [String],
     standard_lookback_days: u32,
     collection_lookback_days: u32,
     emergency_label: Option<&'a str>,
@@ -419,9 +421,38 @@ async fn collect_tickets(
     inputs: &mut Inputs,
 ) {
     inputs.queried = true;
+    let configured_types = ConfiguredNames::new(spec.issue_types.iter().map(String::as_str));
+    // Jira refuses a whole search that names an issue type it does not have, so the types are
+    // looked up first, and the unknown ones are named and left out. The search uses Jira's spelling.
+    let mut issue_types = spec.issue_types.to_vec();
+    if !issue_types.is_empty() {
+        match config
+            .client
+            .listed_names(auth, client::NameKind::IssueType, spec.deadline)
+            .await
+        {
+            Ok(listed) => {
+                issue_types = listed
+                    .into_iter()
+                    .filter(|name| configured_types.spelling_of(name).is_some())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let known = ConfiguredNames::new(issue_types.iter().map(String::as_str));
+                inputs.unknown_names.extend(
+                    spec.issue_types
+                        .iter()
+                        .filter(|name| known.spelling_of(name).is_none())
+                        .cloned(),
+                );
+            }
+            Err(error) => inputs.names_unread = Some(error),
+        }
+    }
+    let no_known_type = issue_types.is_empty() && !spec.issue_types.is_empty();
     // Read before the search and left out of it: Jira may refuse a search that names a project
     // the account cannot browse, and then nothing would say which one.
-    let listing = match config
+    let mut listing = match config
         .client
         .unseen_projects(auth, spec.project_keys, spec.deadline)
         .await
@@ -438,14 +469,13 @@ async fn collect_tickets(
                 .cloned()
                 .collect();
             inputs.unseen_projects = unseen;
-            if visible.is_empty() {
+            if visible.is_empty() || no_known_type {
                 client::Listing {
                     items: Vec::new(),
                     error: None,
                 }
             } else {
-                let jql =
-                    client::build_jql(&visible, spec.issue_types, spec.collection_lookback_days);
+                let jql = client::build_jql(&visible, &issue_types, spec.collection_lookback_days);
                 config.client.search_issues(auth, &jql, spec.deadline).await
             }
         }
@@ -485,10 +515,20 @@ async fn collect_tickets(
     let standard_updated_cutoff = standard_fetch_window_start
         .and_then(|start| start.checked_sub_signed(ChronoDuration::days(1)));
 
-    let mut unseen_types = type_set.clone();
+    let configured_statuses = ConfiguredNames::new(
+        spec.target_statuses
+            .iter()
+            .chain(spec.approved_statuses)
+            .map(String::as_str),
+    );
+    let configured_label = ConfiguredNames::new(spec.emergency_label);
     let mut unseen_statuses = target_status_set.clone();
-    for listed in &listing.items {
-        unseen_types.remove(&rules::normalize_token(&listed.issue_type));
+    for listed in &mut listing.items {
+        configured_types.adopt(&mut listed.issue_type);
+        configured_statuses.adopt(&mut listed.current_status);
+        for label in &mut listed.labels {
+            configured_label.adopt(label);
+        }
         unseen_statuses.remove(&rules::normalize_token(&listed.current_status));
     }
 
@@ -539,7 +579,17 @@ async fn collect_tickets(
             .issue_changelog(auth, &listed.key, spec.deadline)
             .await
         {
-            Ok(transitions) => ChangelogFetch::Ok { transitions },
+            Ok(mut transitions) => {
+                for transition in &mut transitions {
+                    for status in [&mut transition.from_status, &mut transition.to_status]
+                        .into_iter()
+                        .flatten()
+                    {
+                        configured_statuses.adopt(status);
+                    }
+                }
+                ChangelogFetch::Ok { transitions }
+            }
             Err(error) => {
                 if error == SourceError::ScopeDenied {
                     push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
@@ -650,35 +700,25 @@ async fn collect_tickets(
         });
     }
 
-    // A name on no ticket that was read may be one nobody uses yet, or a misspelled one whose
+    // A status on no ticket that was read may be one nobody uses yet, or a misspelled one whose
     // tickets were left out.
-    for (kind, names) in [
-        (client::NameKind::IssueType, unseen_types),
-        (client::NameKind::Status, unseen_statuses),
-    ] {
-        if names.is_empty() || inputs.listing_error.is_some() || state.auth_revoked {
-            continue;
+    if unseen_statuses.is_empty() || inputs.listing_error.is_some() || state.auth_revoked {
+        return;
+    }
+    match config
+        .client
+        .listed_names(auth, client::NameKind::Status, spec.deadline)
+        .await
+    {
+        Ok(listed) => {
+            let known = ConfiguredNames::new(listed.iter().map(String::as_str));
+            inputs.unknown_names.extend(
+                unseen_statuses
+                    .into_iter()
+                    .filter(|name| known.spelling_of(name).is_none()),
+            );
         }
-        match config
-            .client
-            .unknown_names(auth, kind, names, spec.deadline)
-            .await
-        {
-            Ok(unknown) => inputs.unknown_names.extend(unknown),
-            Err(error) => {
-                inputs.listing_error = Some(error);
-                match error {
-                    SourceError::Authentication => {
-                        state.auth_revoked = true;
-                        state.failure = Some(Failure::TokenRefused);
-                    }
-                    SourceError::ScopeDenied => {
-                        push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
-                    }
-                    _ => {}
-                }
-            }
-        }
+        Err(error) => inputs.names_unread = Some(error),
     }
 }
 
@@ -858,6 +898,10 @@ pub async fn observe_all(
                                     project_keys,
                                     issue_types,
                                     target_statuses: implemented_statuses,
+                                    approved_statuses: change_params
+                                        .approved_statuses
+                                        .as_deref()
+                                        .unwrap_or(&[]),
                                     standard_lookback_days,
                                     collection_lookback_days,
                                     emergency_label,
@@ -890,6 +934,10 @@ pub async fn observe_all(
                                         project_keys,
                                         issue_types,
                                         target_statuses: granted_statuses,
+                                        approved_statuses: access_params
+                                            .approved_statuses
+                                            .as_deref()
+                                            .unwrap_or(&[]),
                                         standard_lookback_days: lookback_days,
                                         collection_lookback_days: lookback_days,
                                         emergency_label: None,

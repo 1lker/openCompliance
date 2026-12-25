@@ -49,7 +49,7 @@ use crate::{
     connector_inventory::{self, CollectionState, SecretReference},
     installation_identity,
     test_settings::{self, Settings},
-    ticketing_approval,
+    ticketing_approval::{self, ConfiguredNames},
 };
 
 pub use self::{
@@ -403,6 +403,7 @@ fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
         missing_scopes: Vec::new(),
         missing_teams: Vec::new(),
         unknown_names: Vec::new(),
+        names_unread: None,
         organization_mismatch: false,
         tickets: Vec::new(),
     }
@@ -437,6 +438,7 @@ struct IssueFilter<'a> {
     /// Implemented (change) or access-granted states: an issue that never reaches one is not
     /// judged, so its pull request attachments are not read further.
     target_states: &'a [String],
+    approved_states: &'a [String],
     domain: ticketing_approval::ApprovalDomain,
 }
 
@@ -511,9 +513,25 @@ async fn collect_issues_with_auth(
 
     let mut unseen_labels = label_set.clone();
     let mut unseen_states = target_set.clone();
+    let configured_labels = ConfiguredNames::new(
+        filter
+            .ticket_labels
+            .iter()
+            .map(String::as_str)
+            .chain(filter.emergency_label),
+    );
+    let configured_states = ConfiguredNames::new(
+        filter
+            .target_states
+            .iter()
+            .chain(filter.approved_states)
+            .map(String::as_str),
+    );
     let mut kept = Vec::new();
-    for listed in listing.items {
-        for label in &listed.labels {
+    for mut listed in listing.items {
+        configured_states.adopt(&mut listed.current_state);
+        for label in &mut listed.labels {
+            configured_labels.adopt(label);
             unseen_labels.remove(&label.trim().to_ascii_lowercase());
         }
         unseen_states.remove(&listed.current_state.trim().to_ascii_lowercase());
@@ -564,7 +582,7 @@ async fn collect_issues_with_auth(
     };
 
     for listed in kept {
-        let history = if *sink.auth_revoked {
+        let mut history = if *sink.auth_revoked {
             HistoryFetch::Error {
                 error: SourceError::Authentication,
             }
@@ -612,6 +630,17 @@ async fn collect_issues_with_auth(
                 }
             }
         };
+
+        if let HistoryFetch::Ok { transitions, .. } = &mut history {
+            for transition in transitions {
+                for state in [&mut transition.from_state, &mut transition.to_state]
+                    .into_iter()
+                    .flatten()
+                {
+                    configured_states.adopt(state);
+                }
+            }
+        }
 
         // Pull request links matter only on an issue that is judged: one that reached a target
         // state, or whose history could not be read.
@@ -699,19 +728,7 @@ async fn collect_issues_with_auth(
             .await
         {
             Ok(unknown) => sink.inputs.unknown_names.extend(unknown),
-            Err(error) => {
-                sink.inputs.listing_error = Some(error);
-                match error {
-                    SourceError::Authentication => {
-                        *sink.auth_revoked = true;
-                        *sink.failure = Some(Failure::TokenRefused);
-                    }
-                    SourceError::ScopeDenied => {
-                        push_scope(&mut sink.inputs.missing_scopes, rules::READ_SCOPE);
-                    }
-                    _ => {}
-                }
-            }
+            Err(error) => sink.inputs.names_unread = Some(error),
         }
     }
 }
@@ -800,6 +817,7 @@ async fn collect_all_with_auth(
                 collection_days,
                 emergency_label,
                 target_states: params.implemented_states.as_deref().unwrap_or(&[]),
+                approved_states: params.approved_states.as_deref().unwrap_or(&[]),
                 domain: ticketing_approval::ApprovalDomain::Change,
             },
             IssueCollectSink {
@@ -830,6 +848,7 @@ async fn collect_all_with_auth(
                     collection_days,
                     emergency_label: None,
                     target_states: params.granted_states.as_deref().unwrap_or(&[]),
+                    approved_states: params.approved_states.as_deref().unwrap_or(&[]),
                     domain: ticketing_approval::ApprovalDomain::AccessRequest,
                 },
                 IssueCollectSink {

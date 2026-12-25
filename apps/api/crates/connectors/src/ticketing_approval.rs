@@ -8,7 +8,10 @@
 mod judged;
 mod workflow;
 
-use std::{collections::BTreeSet, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use chrono::{DateTime, Duration, Utc};
 
@@ -51,6 +54,62 @@ impl std::error::Error for TicketingOverflow {}
 /// Trims surrounding whitespace and lowercases ASCII characters for case-insensitive matching.
 pub fn normalize_token(value: &str) -> String {
     value.trim().to_ascii_lowercase()
+}
+
+/// `value` without the differences of upper and lower case in any language. A dotted and a dotless
+/// i count as one letter, because Turkish pairs them differently (`İptal` and `iptal`, `KAPALI` and
+/// `kapalı`).
+fn case_folded(value: &str) -> String {
+    /// What lower-casing `İ` leaves behind the `i`.
+    const COMBINING_DOT_ABOVE: char = '\u{307}';
+    value
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|letter| *letter != COMBINING_DOT_ABOVE)
+        .map(|letter| if letter == 'ı' { 'i' } else { letter })
+        .collect()
+}
+
+/// The names in a test's settings, to read a source's names as the same ones when only upper and
+/// lower case differ. The rules compare ASCII letters alone, and stored evidence replays through
+/// them, so a collector takes over the spelling of the settings before it records a name.
+pub struct ConfiguredNames(BTreeMap<String, String>);
+
+impl ConfiguredNames {
+    pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut spellings = BTreeMap::new();
+        for name in names {
+            spellings
+                .entry(case_folded(name))
+                .or_insert_with(|| name.to_owned());
+        }
+        Self(spellings)
+    }
+
+    /// The spelling in the settings of the name `read` at the source.
+    pub fn spelling_of(&self, read: &str) -> Option<&str> {
+        self.0.get(&case_folded(read)).map(String::as_str)
+    }
+
+    /// Gives `read` the spelling in the settings when the rules would take the two for different
+    /// names.
+    pub fn adopt(&self, read: &mut String) {
+        if let Some(configured) = self.spelling_of(read)
+            && normalize_token(configured) != normalize_token(read)
+        {
+            *read = configured.to_owned();
+        }
+    }
+}
+
+/// `name` in lower and upper case the Turkish way, for a source that ignores case by its own
+/// alphabet.
+pub fn turkish_cases(name: &str) -> [String; 2] {
+    [
+        name.replace('I', "ı").replace('İ', "i").to_lowercase(),
+        name.replace('i', "İ").replace('ı', "I").to_uppercase(),
+    ]
 }
 
 /// Normalizes a slice of setting names by trimming, ASCII-lowercasing, dropping blanks, sorting,

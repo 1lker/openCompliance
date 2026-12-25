@@ -434,7 +434,19 @@ async fn security_issues_of(
                         ..Gap::because(CoverageReason::NotStated)
                     });
                 }
-                Ok(SettingAnswer::Body(_)) => {}
+                Ok(SettingAnswer::Body(found)) => match found["name"].as_str() {
+                    Some(spelled) if spelled.trim().eq_ignore_ascii_case(label) => {}
+                    // The issues are compared with the name as it was set.
+                    Some(_) => {
+                        return Err(Gap {
+                            detail: Some(
+                                "the repository spells the security issue label with other capital letters than the setting",
+                            ),
+                            ..Gap::because(CoverageReason::NotStated)
+                        });
+                    }
+                    None => return Err(gap(SourceError::InvalidResponse)),
+                },
                 Ok(SettingAnswer::Empty(_) | SettingAnswer::Forbidden(_)) => {
                     return Err(gap(SourceError::Unavailable));
                 }

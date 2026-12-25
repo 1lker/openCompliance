@@ -402,6 +402,9 @@ fn evaluate_domain(
     if !inputs.unknown_names.is_empty() {
         coverage = coverage.and(true, CoverageReason::NotStated);
     }
+    if let Some(error) = inputs.names_unread {
+        coverage = coverage.and(true, coverage_reason(error));
+    }
 
     let include_attachments = spec.domain == ApprovalDomain::Change;
     let missing_ts_reason = match spec.domain {

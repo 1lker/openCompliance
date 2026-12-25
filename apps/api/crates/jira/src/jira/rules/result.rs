@@ -386,12 +386,22 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
         });
     }
 
+    if spec.inputs.names_unread.is_some() {
+        facts.push(Observation {
+            key: "names-not-checked".to_owned(),
+            label: "Names not checked".to_owned(),
+            detail: "Jira did not say whether every name in this test's settings exists, so the test cannot pass on this run.".to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
     if !spec.inputs.unknown_names.is_empty() {
         facts.push(Observation {
             key: "names-not-found".to_owned(),
             label: "Names not found".to_owned(),
             detail: format!(
-                "Jira does not know these names from this test's settings, so tickets may have been left out: {}. Correct them on this test's Settings page.",
+                "The test cannot pass while its settings hold a name that Jira does not list: {}. Correct it on this test's Settings page, or remove it when it is an old name. Capital letters may matter.",
                 spec.inputs.unknown_names.join(", ")
             ),
             source: SOURCE.to_owned(),

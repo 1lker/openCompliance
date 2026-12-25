@@ -29,7 +29,10 @@ use super::{
         Actor, AssignmentChange, AttachmentsFetch, LinkedPullRequest, SourceError, StateTransition,
     },
 };
-use crate::{evidence_store, limits, secret_file, ticketing_approval::ApprovalDomain};
+use crate::{
+    evidence_store, limits, secret_file,
+    ticketing_approval::{self, ApprovalDomain, ConfiguredNames},
+};
 
 /// Official Linear GraphQL API origin.
 pub const API_ORIGIN: &str = "https://api.linear.app";
@@ -1267,10 +1270,18 @@ impl LinearClient {
         mut names: BTreeSet<String>,
         deadline: Instant,
     ) -> Result<BTreeSet<String>, SourceError> {
+        // Linear ignores upper and lower case, but may not pair a dotted and a dotless i.
         let any_of: Vec<Value> = names
             .iter()
+            .flat_map(|name| {
+                std::iter::once(name.clone()).chain(ticketing_approval::turkish_cases(name))
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .map(|name| json!({ "name": { "eqIgnoreCase": name } }))
             .collect();
+        let configured: Vec<String> = names.iter().cloned().collect();
+        let configured = ConfiguredNames::new(configured.iter().map(String::as_str));
         let query = names_query(kind);
         let mut after: Option<String> = None;
         let mut seen_cursors: HashSet<String> = HashSet::new();
@@ -1289,7 +1300,9 @@ impl LinearClient {
                 .await
                 .map_err(|error| map_fetch_error(error, first))?;
             for node in data.names.nodes {
-                names.remove(&node.name.trim().to_ascii_lowercase());
+                if let Some(name) = configured.spelling_of(&node.name) {
+                    names.remove(name);
+                }
             }
             if names.is_empty() {
                 return Ok(names);

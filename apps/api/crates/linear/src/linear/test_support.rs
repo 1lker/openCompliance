@@ -1180,7 +1180,11 @@ fn handle_sync(
             .into_iter()
             .flatten()
             .map(|any| any["name"]["eqIgnoreCase"].clone())
-            .filter(|name| name != MISSING_NAME)
+            .filter(|name| {
+                !name
+                    .as_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(MISSING_NAME))
+            })
             .map(|name| json!({ "name": name }))
             .collect();
         Page::ok(json!({ "data": { "names": {
