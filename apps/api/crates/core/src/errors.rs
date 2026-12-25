@@ -147,7 +147,7 @@ impl AppError {
     /// [`ErrorCode::ServerBusy`], and a connection lost on the way is `504` with `fallback`.
     pub fn database_write(error: sqlx::Error, fallback: ErrorCode) -> Self {
         if let Some(mapped) = map_input_constraint_error(&error)
-            .or_else(|| unstorable_text(&error))
+            .or_else(|| unstorable_text(&error, fallback))
             .or_else(|| server_busy(&error))
             .or_else(|| answer_lost(&error, fallback))
         {
@@ -161,7 +161,7 @@ impl AppError {
     /// via `tracing::error!`. Text PostgreSQL cannot take (a NUL character) is `400`. No free connection in the pool is `503` with
     /// [`ErrorCode::ServerBusy`], and a connection lost on the way is `504` with `fallback`.
     pub fn database_unavailable(error: sqlx::Error, fallback: ErrorCode) -> Self {
-        if let Some(mapped) = unstorable_text(&error)
+        if let Some(mapped) = unstorable_text(&error, fallback)
             .or_else(|| server_busy(&error))
             .or_else(|| answer_lost(&error, fallback))
         {
@@ -204,12 +204,20 @@ fn map_input_constraint_error(error: &sqlx::Error) -> Option<AppError> {
 /// The SQLSTATE `character_not_in_repertoire`: PostgreSQL refuses text that holds a NUL character.
 const TEXT_NOT_STORABLE: &str = "22021";
 
-/// `400 invalid_request` when a value of the request holds a NUL character, which PostgreSQL
-/// cannot take as text, in a search as well as in a write. Only the request can bring one: a Rust
-/// string is valid UTF-8, and nothing stored holds a NUL. `None` for every other error.
-fn unstorable_text(error: &sqlx::Error) -> Option<AppError> {
+/// `400 invalid_request` when a value holds a NUL character, which PostgreSQL cannot take as
+/// text, in a search as well as in a write. It nearly always came with the request, but text
+/// another service answered with is stored through here too, so a warning with `fallback` goes
+/// to the log, never the text itself. `None` for every other error.
+fn unstorable_text(error: &sqlx::Error, fallback: ErrorCode) -> Option<AppError> {
     let code = error.as_database_error()?.code()?;
-    (code.as_ref() == TEXT_NOT_STORABLE).then(AppError::invalid)
+    if code.as_ref() != TEXT_NOT_STORABLE {
+        return None;
+    }
+    tracing::warn!(
+        code = fallback.as_str(),
+        "Text with a NUL character was refused by the database"
+    );
+    Some(AppError::invalid())
 }
 
 /// Seconds a client waits before it asks again after [`ErrorCode::ServerBusy`].
