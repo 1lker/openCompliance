@@ -2339,6 +2339,7 @@
     "back": "De nouveau dans les tests",
     "testAgain": "Tester à nouveau",
     "consequence": "Dès la prochaine exécution, les tests ne l’évaluent plus. Il ne compte jamais comme réussi : les tests l’affichent avec votre motif et votre nom.",
+    "consequenceCompute": "Dès la prochaine exécution, les tests ne l’évaluent plus. Il ne compte jamais comme réussi : les tests l’affichent avec votre motif et votre nom. Ses sauvegardes et la rapidité de traitement des menaces que les services de sécurité y détectent restent testées.",
     "consequenceBucket": "Dès la prochaine exécution, les tests ne l’évaluent plus. Il ne compte jamais comme réussi : les tests l’affichent avec votre motif et votre nom. Un bucket que vos réglages désignent pour les sauvegardes reste testé pour Object Lock, et celui qui contient des journaux CloudTrail pour leur protection.",
     "reason": "Motif",
     "placeholder": "Par exemple, c’est un serveur d’essai sans données réelles.",
