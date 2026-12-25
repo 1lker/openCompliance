@@ -2,6 +2,7 @@ import { site } from "../site.config.mjs";
 import { faq, icon, markup } from "./html.mjs";
 import { breadcrumbSchema, ctaBand, faqSchema } from "./layout.mjs";
 import { facts, namedFrameworks } from "./facts.mjs";
+import { releasedAfter } from "./release.mjs";
 
 // An honest comparison page for people searching for an alternative to a hosted compliance tool.
 // Only state facts about the other product that its own public pages show, and date them.
@@ -87,18 +88,21 @@ ${ctaBand({ title: `Try an open-source alternative to ${vendor}`, text: "Install
 
 // What carries over from the other product, what needs a person, and what does not carry over.
 function moving(vendor, importer) {
+  // Importing a policy from a PDF file came after 0.3.1.
+  const policyFiles = releasedAfter("0.3.1") ? "Markdown, Word or PDF files" : "Markdown or Word files";
+  const lists = "Risks, vendors, assets and people, each from a CSV file with our columns.";
   if (importer) {
     return [
       ["Carries over", `Controls with their codes, evidence files with their dates, policies written in ${vendor} (as plain text), framework mappings and the links between policies and controls.`],
       ["From your other tools", "People from your HR or identity connector, and training completions from a CSV export or the KnowBe4 connector."],
-      ["By hand", "Risks and vendors. Policy files kept as uploads can be imported as Markdown, Word or PDF files, each as a draft."],
+      ["With a file import", `${lists} Policy files kept as uploads, as ${policyFiles}, each as a draft.`],
       ["Does not carry over", `Test and monitoring results, readiness flags and audit status are kept as history only and never become passing checks here. Integrations are connected again, and files over 8 MiB or of an unsupported type are listed in the report and skipped.`],
     ];
   }
   return [
-    ["With a file import", "Your control list as CSV or JSON, with the requirement codes it maps to. Policies as Markdown, Word or PDF files, each as a draft. A custom framework as a CSV of requirements."],
+    ["With a file import", `Your control list as CSV or JSON, with the requirement codes it maps to. ${lists} Policies as ${policyFiles}, each as a draft. A custom framework as a CSV of requirements.`],
     ["From your other tools", "People from your HR or identity connector, and training completions from a CSV export or the KnowBe4 connector."],
-    ["By hand", "Evidence files, uploaded to their controls, and your risks and vendors."],
+    ["By hand", "Evidence files, uploaded to their controls."],
     ["Does not carry over", `${vendor}'s test results, monitoring history and audit history. Connect your systems here and the checks start from their first run.`],
   ];
 }
