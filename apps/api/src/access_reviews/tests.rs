@@ -2414,12 +2414,13 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             "sources",
             json!({
                 "source": "csv", "sourceNote": "export.csv",
-                "csv": "\u{feff}E-mail Address [Required];Name;Last seen;Role\r\nDANA@example.com;\"Dana, D.\";today;Owner\r\n;;;\r\n"
+                "csv": "\u{feff}E-mail Address [Required];Name;Last seen;Role\r\nDANA@example.com;\"'=Dana, D.\";today;Owner\r\n;;;\r\n"
             }),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{detail}");
-    assert_eq!(detail["accounts"][0]["displayName"], "Dana, D.");
+    // The apostrophe an exported file puts before a formula is taken off again.
+    assert_eq!(detail["accounts"][0]["displayName"], "=Dana, D.");
     let review = detail["review"]["id"].as_str().unwrap();
     let account = account_id(&detail, "DANA@example.com");
     let (status, _) = fixture

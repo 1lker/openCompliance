@@ -273,6 +273,7 @@
   "recordReview": "İncelemeyi kaydet",
   "startReview": "İncelemeyi başlat",
   "editDetails": "Ayrıntıları düzenle",
+  "addDetails": "Ayrıntıları ekle",
   "assessRisk": "Riski değerlendir",
   "reopenVendor": "Tedarikçi kaydını yeniden aç",
   "offboard": "İlişkiyi sonlandır",
@@ -422,6 +423,7 @@
   "vendor_not_proposed": "Bu tedarikçi için zaten bir onay kararı var.",
   "approval_required": "Tedarikçiyi kullanımda olarak işaretlemeden önce onaylayın.",
   "tier_required": "İnceleme kaydetmeden önce seviye sorularını yanıtlayın.",
+  "vendor_details_required": "Önce bu tedarikçinin hangi verileri aldığını, veri işleme rolünü ve ülkesini belirtin.",
   "role_not_allowed": "Rolünüz tedarikçileri değiştirmeye izin vermiyor.",
   "review_date_in_future": "İnceleme tarihi bugünden sonra olamaz.",
   "review_evidence_required": "İnceleme, tedarikçinin seviyesine göre zorunlu olan konuları kapsamalıdır.",
@@ -678,7 +680,9 @@
     "overdueFindings": "Süresi geçen bulgular",
     "openFindings": "Açık bulgular",
     "closedFindings": "Kapanan bulgular",
-    "late": "Süresi geçti"
+    "late": "Süresi geçti",
+    "noDetails": "Bu tedarikçinin bilgileri henüz eksik.",
+    "detailsWhy": "Seviye ve onay için paylaşılan veriler, veri işleme rolü ve ülke gerekir."
   },
   "signalChanges": {
     "title": "Değişenler",
