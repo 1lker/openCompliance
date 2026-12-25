@@ -301,6 +301,17 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     )
     .await;
     seed::report(&pool, &workspace, &retested, 2, "tomas-novak", "resolved").await;
+    // A confirmed finding nobody has fixed yet does not ask its tester for a retest.
+    let unfixed = seed::finding(&pool, &workspace, "tomas-novak", "Verbose error pages").await;
+    seed::report(
+        &pool,
+        &workspace,
+        &unfixed,
+        1,
+        "tomas-novak",
+        "finding_confirmed",
+    )
+    .await;
     seed::finding(
         &pool,
         &workspace,
