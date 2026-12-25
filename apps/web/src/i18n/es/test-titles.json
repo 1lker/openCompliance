@@ -209,6 +209,7 @@
   "microsoft-entra-id-m365-secure-score-controls": "Controles de Microsoft 365 Secure Score implementados",
   "microsoft-entra-id-m365-audit-log-activity": "Actividad observada en Microsoft Purview Unified Audit Log",
   "microsoft-entra-id-risk-detections-triaged": "Detecciones de riesgo de Entra ID Protection clasificadas dentro del SLA",
+  "microsoft-entra-id-users-mfa": "Todos los usuarios de Entra ID tienen MFA configurada",
   "microsoft-entra-id-leavers-disabled": "Cuentas de Entra ID cerradas tras la baja",
   "okta-admin-mfa": "Autenticación multifactor de administradores",
   "okta-log-streaming-enabled": "Transmisión del System Log de Okta activada",

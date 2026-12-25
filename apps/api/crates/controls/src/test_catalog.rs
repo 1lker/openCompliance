@@ -493,6 +493,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[3],
     entra::CATALOG_RISK_DETECTIONS_TRIAGED,
     entra::CATALOG_LEAVERS_DISABLED,
+    entra::CATALOG_USERS_MFA,
     okta_connector::rules::CATALOG,
     okta_connector::log_streams::CATALOG,
     okta_connector::posture::CATALOG[0],
@@ -918,7 +919,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(entra::PARAMETERS)
         .chain(entra::M365_PARAMETERS)
         .chain(entra::IDENTITY_PROTECTION_PARAMETERS)
-        .chain([entra::LEAVERS_PARAMETERS])
+        .chain([entra::LEAVERS_PARAMETERS, entra::USERS_MFA_PARAMETERS])
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
@@ -1050,7 +1051,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::HISTORICAL_JUDGES)
         .chain(entra::M365_JUDGES)
         .chain(entra::IDENTITY_PROTECTION_JUDGES)
-        .chain([entra::LEAVERS_JUDGE])
+        .chain([entra::LEAVERS_JUDGE, entra::USERS_MFA_JUDGE])
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)

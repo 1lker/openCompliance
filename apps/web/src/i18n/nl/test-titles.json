@@ -209,6 +209,7 @@
   "microsoft-entra-id-m365-secure-score-controls": "Maatregelen uit Microsoft 365 Secure Score geïmplementeerd",
   "microsoft-entra-id-m365-audit-log-activity": "Activiteit waargenomen in Microsoft Purview Unified Audit Log",
   "microsoft-entra-id-risk-detections-triaged": "Risicodetecties van Entra ID Protection binnen de SLA beoordeeld",
+  "microsoft-entra-id-users-mfa": "Alle Entra ID-gebruikers hebben MFA ingesteld",
   "microsoft-entra-id-leavers-disabled": "Entra ID-accounts van vertrokken medewerkers zijn gesloten",
   "okta-admin-mfa": "Multifactorauthenticatie voor beheerders",
   "okta-log-streaming-enabled": "Streaming van het Okta System Log aan",

@@ -1,6 +1,6 @@
 # Microsoft Entra ID setup
 
-The Microsoft Entra ID connector reads one tenant through an app registration and records twelve checks: **Administrator MFA**, **Backup role assignments restricted**, **Directory device operating systems vendor-supported** (`ISM-1501`), **Directory device operating systems on latest or previous release** (`ISM-1407`), **Microsoft 365 Backup policies and retention**, **Microsoft 365 Backup restore sessions verified**, **SharePoint and OneDrive external sharing restricted** (`microsoft-entra-id-m365-sharepoint-external-sharing`), **Microsoft 365 security alerts resolved within SLA** (`microsoft-entra-id-m365-security-alerts-triage`), **Microsoft 365 Secure Score controls implemented** (`microsoft-entra-id-m365-secure-score-controls`), **Microsoft Purview Unified Audit Log activity observed** (`microsoft-entra-id-m365-audit-log-activity`), **Entra ID Protection risk detections triaged within SLA** (`microsoft-entra-id-risk-detections-triaged`), and **Entra ID accounts of people who left are closed** (`microsoft-entra-id-leavers-disabled`). It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), reads for each selected account whether it is enabled, MFA capable, and subject to security defaults or Conditional Access MFA, and reads directory devices, Microsoft 365 Backup status, policies, and restore sessions, SharePoint and OneDrive tenant external sharing settings, Defender XDR security alerts, Microsoft Secure Score snapshots and control profiles, Purview Unified Audit Log search queries and records, and Microsoft Entra ID Protection risk detections where permitted. Every request is a Microsoft Graph `v1.0` HTTP `GET` request; the connector writes nothing to the tenant and requests **no write-capable permission by default**. Like the GitHub, Google Workspace, AWS and Azure connectors it is not available in the public demo: there the connector stays off, and the startup log names a setting it cannot accept.
+The Microsoft Entra ID connector reads one tenant through an app registration and records thirteen checks: **Administrator MFA**, **Backup role assignments restricted**, **Directory device operating systems vendor-supported** (`ISM-1501`), **Directory device operating systems on latest or previous release** (`ISM-1407`), **Microsoft 365 Backup policies and retention**, **Microsoft 365 Backup restore sessions verified**, **SharePoint and OneDrive external sharing restricted** (`microsoft-entra-id-m365-sharepoint-external-sharing`), **Microsoft 365 security alerts resolved within SLA** (`microsoft-entra-id-m365-security-alerts-triage`), **Microsoft 365 Secure Score controls implemented** (`microsoft-entra-id-m365-secure-score-controls`), **Microsoft Purview Unified Audit Log activity observed** (`microsoft-entra-id-m365-audit-log-activity`), **Entra ID Protection risk detections triaged within SLA** (`microsoft-entra-id-risk-detections-triaged`), **Entra ID accounts of people who left are closed** (`microsoft-entra-id-leavers-disabled`), and [**Every Entra ID user has MFA set up**](#mfa-for-every-user) (`microsoft-entra-id-users-mfa`). It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), reads for each selected account whether it is enabled, MFA capable, and subject to security defaults or Conditional Access MFA, and reads directory devices, Microsoft 365 Backup status, policies, and restore sessions, SharePoint and OneDrive tenant external sharing settings, Defender XDR security alerts, Microsoft Secure Score snapshots and control profiles, Purview Unified Audit Log search queries and records, and Microsoft Entra ID Protection risk detections where permitted. Every request is a Microsoft Graph `v1.0` HTTP `GET` request; the connector writes nothing to the tenant and requests **no write-capable permission by default**. Like the GitHub, Google Workspace, AWS and Azure connectors it is not available in the public demo: there the connector stays off, and the startup log names a setting it cannot accept.
 
 ## Connect Microsoft Entra ID step by step
 
@@ -127,6 +127,29 @@ The check **Entra ID accounts of people who left are closed** (`microsoft-entra-
 - A gap in this check does not change connection health or the result of any other check.
 
 The result is also shown per person under **People** > **Offboarding**.
+
+## MFA for every user
+
+The check **Every Entra ID user has MFA set up** (`microsoft-entra-id-users-mfa`) lists every user of the tenant and Microsoft's [registration report](https://learn.microsoft.com/en-us/graph/api/authenticationmethodsroot-list-userregistrationdetails?view=graph-rest-1.0). It passes when every enabled member account is **MFA capable**: it registered a strong method that the tenant's policy allows. An account that registered only a method the policy does not allow fails.
+
+- **Permissions:** `User.Read.All` and `AuditLog.Read.All`, both with admin consent. The administrator MFA check already uses them, so an app set up for it needs nothing more. Without one of them, this check alone reads insufficient evidence and names what is missing; the connection and the other checks carry on.
+- **Licence:** Microsoft gives the report only to a tenant with [Microsoft Entra ID P1 or P2](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-methods-activity). In a tenant without it, such as one on Microsoft Entra ID Free, this check stays at insufficient evidence. You can stop counting it under **Settings** > **Workspace** > **Which tests count**.
+
+Left out, and counted in every result:
+
+| Accounts | Why |
+| --- | --- |
+| Disabled accounts, such as most shared mailboxes | Nobody can sign in with them, and Microsoft's report does not list them |
+| Guests, and accounts from another tenant (`#EXT#` in the user principal name) | They normally sign in, and set up MFA, in their own organization, which the report does not show |
+| Accounts under **Excluded accounts** in the test's settings, by object ID | Your decision, for emergency accounts and service accounts that cannot register a method. Every result names them |
+
+Microsoft [recommends a passkey for emergency accounts](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access) too, so exclude one only if it cannot have a method. The administrator MFA check does not read this list.
+
+What Microsoft does not state never passes: an account without a stated status, type or MFA capability, and an account the report does not list, leave the check as insufficient evidence. The report can be up to 36 hours behind, so a new account, or a method registered today, may show only in a later run.
+
+MFA at another identity provider is not in the report. If your tenant signs in through one, such as Okta, its accounts can fail here: use that provider's test and stop counting this one.
+
+The check does not say whether sign-in asks for MFA. For administrators, [Administrator MFA](#what-the-check-decides) does.
 
 ## Runs, schedule and results
 

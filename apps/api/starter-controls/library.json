@@ -2903,6 +2903,7 @@
         "aws-iam-access-keys-rotated@1",
         "github.secret-alerts-resolved@2",
         "jumpcloud.users-mfa-configured@2",
+        "microsoft-entra-id-users-mfa@1",
         "supabase-auth-mfa-enabled@2",
         "supabase-auth-leaked-passwords@1",
         "supabase-auth-password-length@1",
