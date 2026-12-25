@@ -1789,17 +1789,20 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
             .await
             .unwrap()
     };
+    let give_up = async |email: &'static str| {
+        sqlx::query(
+            "UPDATE trust_center_unconfirmed_requests SET attempts = 7
+             WHERE workspace_id = $1 AND requester_email = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(email)
+        .execute(&fx.pool)
+        .await
+        .unwrap()
+    };
     hand_over().await;
     assert!(!listed(unsent).await);
-    sqlx::query(
-        "UPDATE trust_center_unconfirmed_requests SET attempts = 7
-         WHERE workspace_id = $1 AND requester_email = $2",
-    )
-    .bind(&fx.workspace)
-    .bind(unsent)
-    .execute(&fx.pool)
-    .await
-    .unwrap();
+    give_up(unsent).await;
     // As many unconfirmed ones as may wait neither lose it nor refuse a visitor who confirms.
     sqlx::query(
         "INSERT INTO trust_center_access_requests
@@ -1813,10 +1816,44 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
     .unwrap();
     hand_over().await;
     assert_eq!(kept(unsent).await, 1);
+    assert_eq!(requests(fx).await["keptCount"], 1);
+    // They are kept up to a limit, the newest ones.
+    sqlx::query(
+        "INSERT INTO trust_center_unconfirmed_requests
+             (workspace_id, requester_email, request, attempts)
+         SELECT $1, n || '@flood.example', '{}', 7 FROM generate_series(1, 1000) n",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    assert_eq!(kept(unsent).await, 0);
+    assert_eq!(requests(fx).await["keptCount"], 1000);
+    sqlx::query(
+        "DELETE FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $1 AND requester_email LIKE '%@flood.example'",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    ask(fx, &fx.workspace, unsent, &[shared]).await;
+    give_up(unsent).await;
     ask(fx, &fx.workspace, "flo@elsewhere.example", &[shared]).await;
     let confirmed = confirm(fx, &fx.workspace, "flo@elsewhere.example").await;
     assert_eq!(confirmed, StatusCode::NO_CONTENT);
     assert!(listed("flo@elsewhere.example").await);
+    // Someone else typing a confirmed address changes nothing in its request.
+    let confirmed_one = async || {
+        let list = requests(fx).await;
+        let mut items = list["requests"].as_array().unwrap().iter();
+        let found = items.find(|item| item["requesterEmail"] == "flo@elsewhere.example");
+        found.unwrap().clone()
+    };
+    let before = confirmed_one().await;
+    ask(fx, &fx.workspace, "flo@elsewhere.example", &[shared]).await;
+    give_up("flo@elsewhere.example").await;
     sqlx::query(
         "DELETE FROM trust_center_access_requests
          WHERE workspace_id = $1 AND requester_email LIKE '%@full.example'",
@@ -1835,6 +1872,8 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
     assert_eq!(handed[0]["status"], "pending");
     assert_eq!(handed[0]["emailConfirmedAt"], Value::Null);
     assert_eq!(kept(unsent).await, 0);
+    assert_eq!(confirmed_one().await, before);
+    assert_eq!(list["keptCount"], 1);
 }
 
 /// The requester alone gets the working link, in their language; a mail server that is down undoes

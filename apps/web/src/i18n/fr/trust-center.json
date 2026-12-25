@@ -77,6 +77,9 @@
     "columnDocuments": "Documents",
     "columnActions": "Actions",
     "columnAccess": "Accès",
+    "kept_one": "{{number}} autre demande non confirmée attend que vous en traitiez d’autres.",
+    "kept_many": "{{number}} autres demandes non confirmées attendent que vous en traitiez d’autres.",
+    "kept_other": "{{number}} autres demandes non confirmées attendent que vous en traitiez d’autres.",
     "unconfirmed": "Adresse non confirmée"
   },
   "access": {

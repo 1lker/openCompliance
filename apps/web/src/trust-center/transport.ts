@@ -497,16 +497,22 @@ export function publicDocumentDownloadHref(slug: string, id: string): string {
   return `/api/public/trust-center/${encodeURIComponent(slug)}/documents/${encodeURIComponent(id)}/download`;
 }
 
+export interface AccessRequestList {
+  requests: TrustCenterAccessRequest[];
+  /** Unconfirmed requests that join the list once the team has decided on others. */
+  keptCount: number;
+}
+
 /** Loads every waiting access request, then the most recent decided ones. */
 export async function loadAccessRequests(
   access: WorkspaceAccess,
   signal: AbortSignal,
-): Promise<TrustCenterAccessRequest[]> {
+): Promise<AccessRequestList> {
   const payload = await requestJson(`${TRUST_CENTER_PATH}/access-requests`, access, { method: "GET", signal });
-  if (!Array.isArray(payload.requests) || !payload.requests.every(isAccessRequest)) {
+  if (!Array.isArray(payload.requests) || !payload.requests.every(isAccessRequest) || typeof payload.keptCount !== "number") {
     throw new Error("Invalid Trust Center access request list");
   }
-  return payload.requests;
+  return { requests: payload.requests, keptCount: payload.keptCount };
 }
 
 /** The most requests the server declines in one call; more can wait once unconfirmed ones were handed over. */

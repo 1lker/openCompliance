@@ -99,6 +99,7 @@ function GrantFacts({ request }: { request: TrustCenterAccessRequest }) {
  */
 export default function AccessRequestsSection({
   requests,
+  keptCount,
   status,
   refreshFailed,
   hasOnRequestDocuments,
@@ -114,6 +115,8 @@ export default function AccessRequestsSection({
   onDeclineWaiting,
 }: {
   requests: readonly TrustCenterAccessRequest[] | undefined;
+  /** Unconfirmed requests that join the list once the team has decided on others. */
+  keptCount: number;
   status: "loading" | "ready" | "error";
   /** The list on screen is older than the last attempt to read it. */
   refreshFailed: boolean;
@@ -267,6 +270,7 @@ export default function AccessRequestsSection({
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
       )}
       {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
+      {keptCount > 0 && <Text color="secondary">{t("requests.kept", { count: keptCount, number: formatCount(keptCount) })}</Text>}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : status === "loading" && !requests ? (

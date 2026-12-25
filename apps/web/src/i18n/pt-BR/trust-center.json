@@ -77,6 +77,9 @@
     "columnDocuments": "Documentos",
     "columnActions": "Ações",
     "columnAccess": "Acesso",
+    "kept_one": "Mais {{number}} solicitação não confirmada aguarda até você decidir sobre outras.",
+    "kept_many": "Mais {{number}} solicitações não confirmadas aguardam até você decidir sobre outras.",
+    "kept_other": "Mais {{number}} solicitações não confirmadas aguardam até você decidir sobre outras.",
     "unconfirmed": "Endereço não confirmado"
   },
   "access": {

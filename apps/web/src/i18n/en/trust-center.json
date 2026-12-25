@@ -75,6 +75,8 @@
     "columnDocuments": "Documents",
     "columnActions": "Actions",
     "columnAccess": "Access",
+    "kept_one": "{{number}} more unconfirmed request waits until you decide on others.",
+    "kept_other": "{{number}} more unconfirmed requests wait until you decide on others.",
     "unconfirmed": "Address not confirmed"
   },
   "access": {
