@@ -253,7 +253,7 @@ export function firstSentenceLine(text: string): string {
   }
   const line = lines.find((entry) => sentenceEnd.test(entry)) ?? lines[0] ?? "";
   return line
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
-    .replace(/\\([\\`*[<])/g, "$1");
+    .replace(/(?<!\\)!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?<!\\)(\*\*|__|`)(.+?)(?<!\\)\1/g, "$2")
+    .replace(/\\([!-/:-@[-`{-~])/g, "$1");
 }
