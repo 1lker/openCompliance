@@ -2303,7 +2303,24 @@
     "countPassed_other": "{{value}} avec un test réussi",
     "decideOnCheck": "Ouvrir la vérification pour décider",
     "openCheck": "Ouvrir la vérification",
-    "countPassed_many": "{{value}} avec un test réussi"
+    "countPassed_many": "{{value}} avec un test réussi",
+    "say": {
+      "pending": "L’exception attend une décision depuis le {{date}}.",
+      "asks": "Elle demande d’accepter l’échec jusqu’au {{date}}.",
+      "approved": "L’échec est accepté jusqu’au {{date}}.",
+      "rejected": "L’exception a été refusée : l’échec n’est pas accepté.",
+      "withdrawn": "La proposition a été retirée : l’échec n’est pas accepté.",
+      "expired": "L’échec était accepté jusqu’au {{date}}, et ce délai est passé.",
+      "lapsed": "Personne n’a décidé avant le {{date}} : l’exception n’a jamais pris effet.",
+      "undecidable": "La preuve a changé après la proposition : plus aucune décision n’est possible.",
+      "partial_one": "Elle désigne {{value}} ressource, pas tout le test.",
+      "partial_other": "Elle désigne {{value}} ressources, pas tout le test.",
+      "passed": "Le test a réussi depuis.",
+      "alone": "Aucune personne indépendante ne l’a approuvée.",
+      "steps": "Étapes de l’exception",
+      "proposed": "Proposée",
+      "ends": "Fin"
+    }
   },
   "status": {
     "ended": "Terminée",

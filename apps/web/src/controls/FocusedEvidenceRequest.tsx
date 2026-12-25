@@ -33,6 +33,7 @@ import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from "./EvidenceRequestFacts";
+import { EvidenceRequestOutcome } from "./EvidenceRequestOutcome";
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
 import {
   awaitsSubmission,
@@ -631,6 +632,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       facts={<RequestFacts control={control} request={request} />}
       overlays={overlays}
     >
+      <EvidenceRequestOutcome request={request} />
       {request.submission && (
         <Region title={t("submission")} level={2}>
           <TightStack>

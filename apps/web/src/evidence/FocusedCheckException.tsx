@@ -8,6 +8,7 @@ import { HistoricalSnapshotBody } from "../auditor-review/RevisionHistorySection
 import { loadReviewedEvidenceRevision } from "../auditor-review/transport";
 import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { ExceptionOutcome } from "../check-exceptions/ExceptionOutcome";
 import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from "../check-exceptions/transport";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -121,6 +122,9 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
         />
       ) : state.kind === "ready" && target ? (
         <>
+          {state.exception.exception && (
+            <ExceptionOutcome exception={state.exception.exception} laterPass={state.exception.laterPass} />
+          )}
           <HistoricalSnapshotBody receipt={state.receipt} headingLevel={2} />
           <ExceptionGovernance
             access={access}

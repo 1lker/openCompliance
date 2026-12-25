@@ -2104,5 +2104,17 @@
   "theItemNoLongerCountsItAsEvidence": "L’élément ne la compte plus comme preuve. L’enregistrement lui-même ne change pas et le lien reste dans l’historique.",
   "alreadyOnThisControl": "Déjà sur cette mesure",
   "chooseAnAttachedDocument": "Choisir un document",
-  "documentOnThisControl": "Document de cette mesure"
+  "documentOnThisControl": "Document de cette mesure",
+  "requestSaysWaits": "{{person}} a jusqu’au {{date}} pour envoyer la preuve.",
+  "requestSaysWaitsUnnamed": "La preuve est attendue pour le {{date}}.",
+  "requestSaysLate": "La preuve était attendue pour le {{date}} et n’a pas été envoyée.",
+  "requestSaysInactive": "La personne assignée n’est plus active : personne ne peut répondre.",
+  "requestSaysReturned": "Le dernier envoi a été renvoyé pour modification.",
+  "requestSaysCovered": "D’autres preuves couvrent la période : aucune réponse n’est nécessaire.",
+  "requestSaysToReview": "La preuve est envoyée et attend une revue.",
+  "requestSaysAccepted": "La preuve envoyée a été acceptée.",
+  "requestSaysFollowUp": "La preuve a été examinée et un complément est demandé dans une demande de suivi.",
+  "requestSaysRejected": "La preuve envoyée a été refusée.",
+  "requestSaysNotIndependent": "Aucune personne indépendante ne l’a examinée.",
+  "requestSteps": "Étapes de la demande"
 }

@@ -2210,7 +2210,24 @@
     "countPassed_one": "{{value}} with a passing test",
     "countPassed_other": "{{value}} with a passing test",
     "decideOnCheck": "Open the check to decide",
-    "openCheck": "Open the check"
+    "openCheck": "Open the check",
+    "say": {
+      "pending": "The exception has waited for a decision since {{date}}.",
+      "asks": "It asks to accept the failed result until {{date}}.",
+      "approved": "The failed result is accepted until {{date}}.",
+      "rejected": "The exception was rejected, so the failed result is not accepted.",
+      "withdrawn": "The proposal was withdrawn, so the failed result is not accepted.",
+      "expired": "The failed result was accepted until {{date}}, and that has ended.",
+      "lapsed": "Nobody decided by {{date}}, so the exception never took effect.",
+      "undecidable": "The evidence changed after the proposal, so it can no longer be decided.",
+      "partial_one": "It names {{value}} resource, not the whole test.",
+      "partial_other": "It names {{value}} resources, not the whole test.",
+      "passed": "The test has passed since.",
+      "alone": "No independent person approved it.",
+      "steps": "Steps of the exception",
+      "proposed": "Proposed",
+      "ends": "Ends"
+    }
   },
   "status": {
     "ended": "Ended",

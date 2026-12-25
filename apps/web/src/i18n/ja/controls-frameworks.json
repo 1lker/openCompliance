@@ -2053,5 +2053,17 @@
   "theItemNoLongerCountsItAsEvidence": "この項目の証拠として数えられなくなります。記録自体は変わらず、関連付けは履歴に残ります。",
   "alreadyOnThisControl": "この管理策に追加済み",
   "chooseAnAttachedDocument": "文書を選択",
-  "documentOnThisControl": "この管理策の文書"
+  "documentOnThisControl": "この管理策の文書",
+  "requestSaysWaits": "{{person}}さんの証拠の提出期限は{{date}}です。",
+  "requestSaysWaitsUnnamed": "証拠の提出期限は{{date}}です。",
+  "requestSaysLate": "証拠は期限の{{date}}を過ぎても提出されていません。",
+  "requestSaysInactive": "担当者が無効になっているため、回答できる人がいません。",
+  "requestSaysReturned": "前回の提出は修正のため差し戻されました。",
+  "requestSaysCovered": "期間は別の証拠でカバーされているため、回答は不要です。",
+  "requestSaysToReview": "証拠は提出済みで、レビュー待ちです。",
+  "requestSaysAccepted": "提出された証拠は承認されました。",
+  "requestSaysFollowUp": "証拠はレビュー済みで、フォローアップ依頼で追加の証拠を求めています。",
+  "requestSaysRejected": "提出された証拠は却下されました。",
+  "requestSaysNotIndependent": "独立した担当者によるレビューではありません。",
+  "requestSteps": "依頼の流れ"
 }

@@ -2210,7 +2210,24 @@
     "countPassed_one": "{{value}} met een geslaagde test",
     "countPassed_other": "{{value}} met een geslaagde test",
     "decideOnCheck": "Controle openen om te beslissen",
-    "openCheck": "Controle openen"
+    "openCheck": "Controle openen",
+    "say": {
+      "pending": "De uitzondering wacht sinds {{date}} op een besluit.",
+      "asks": "Ze vraagt het mislukte resultaat te accepteren tot {{date}}.",
+      "approved": "Het mislukte resultaat is geaccepteerd tot {{date}}.",
+      "rejected": "De uitzondering is afgewezen, dus het mislukte resultaat is niet geaccepteerd.",
+      "withdrawn": "Het voorstel is ingetrokken, dus het mislukte resultaat is niet geaccepteerd.",
+      "expired": "Het mislukte resultaat was geaccepteerd tot {{date}}, en dat is voorbij.",
+      "lapsed": "Niemand besliste voor {{date}}, dus de uitzondering is nooit ingegaan.",
+      "undecidable": "Het bewijs is na het voorstel gewijzigd, dus er kan niet meer over worden besloten.",
+      "partial_one": "Ze noemt {{value}} resource, niet de hele test.",
+      "partial_other": "Ze noemt {{value}} resources, niet de hele test.",
+      "passed": "De test is sindsdien geslaagd.",
+      "alone": "Geen onafhankelijke persoon heeft ze goedgekeurd.",
+      "steps": "Stappen van de uitzondering",
+      "proposed": "Voorgesteld",
+      "ends": "Eindigt"
+    }
   },
   "status": {
     "ended": "Beëindigd",

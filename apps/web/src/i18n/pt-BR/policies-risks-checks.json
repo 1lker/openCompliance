@@ -2303,7 +2303,24 @@
     "countPassed_other": "{{value}} com teste aprovado",
     "decideOnCheck": "Abrir a verificação para decidir",
     "openCheck": "Abrir a verificação",
-    "countPassed_many": "{{value}} com teste aprovado"
+    "countPassed_many": "{{value}} com teste aprovado",
+    "say": {
+      "pending": "A exceção aguarda uma decisão desde {{date}}.",
+      "asks": "Ela pede para aceitar o resultado reprovado até {{date}}.",
+      "approved": "O resultado reprovado está aceito até {{date}}.",
+      "rejected": "A exceção foi rejeitada, então o resultado reprovado não está aceito.",
+      "withdrawn": "A proposta foi retirada, então o resultado reprovado não está aceito.",
+      "expired": "O resultado reprovado estava aceito até {{date}}, e o prazo terminou.",
+      "lapsed": "Ninguém decidiu até {{date}}, então a exceção nunca valeu.",
+      "undecidable": "A evidência mudou após a proposta, então não é mais possível decidir.",
+      "partial_one": "Ela indica {{value}} recurso, não o teste inteiro.",
+      "partial_other": "Ela indica {{value}} recursos, não o teste inteiro.",
+      "passed": "Desde então, o teste foi aprovado.",
+      "alone": "Nenhuma pessoa independente a aprovou.",
+      "steps": "Etapas da exceção",
+      "proposed": "Proposta",
+      "ends": "Termina"
+    }
   },
   "status": {
     "ended": "Encerrada",

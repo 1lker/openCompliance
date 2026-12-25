@@ -2210,7 +2210,24 @@
     "countPassed_one": "{{value}} istisnanın testi başarılı oldu",
     "countPassed_other": "{{value}} istisnanın testi başarılı oldu",
     "decideOnCheck": "Karar vermek için doğrulamayı aç",
-    "openCheck": "Doğrulamayı aç"
+    "openCheck": "Doğrulamayı aç",
+    "say": {
+      "pending": "İstisna {{date}} tarihinden beri karar bekliyor.",
+      "asks": "Başarısız sonucun {{date}} tarihine kadar kabul edilmesini istiyor.",
+      "approved": "Başarısız sonuç {{date}} tarihine kadar kabul edildi.",
+      "rejected": "İstisna reddedildi, başarısız sonuç kabul edilmiş değil.",
+      "withdrawn": "Öneri geri çekildi, başarısız sonuç kabul edilmiş değil.",
+      "expired": "Başarısız sonuç {{date}} tarihine kadar kabul edilmişti ve süre doldu.",
+      "lapsed": "{{date}} tarihine kadar kimse karar vermedi, istisna hiç yürürlüğe girmedi.",
+      "undecidable": "Kanıt öneriden sonra değişti, artık karar verilemez.",
+      "partial_one": "Testin tamamı için değil, {{value}} kayıt için.",
+      "partial_other": "Testin tamamı için değil, {{value}} kayıt için.",
+      "passed": "Test o tarihten sonra geçti.",
+      "alone": "Bağımsız bir kişi onaylamadı.",
+      "steps": "İstisnanın adımları",
+      "proposed": "Önerildi",
+      "ends": "Bitiş"
+    }
   },
   "status": {
     "ended": "Sona erdi",

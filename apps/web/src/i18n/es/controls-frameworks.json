@@ -2104,5 +2104,17 @@
   "theItemNoLongerCountsItAsEvidence": "El elemento deja de contarla como evidencia. El registro no cambia y el vínculo queda en el historial.",
   "alreadyOnThisControl": "Ya está en este control",
   "chooseAnAttachedDocument": "Elija un documento",
-  "documentOnThisControl": "Documento de este control"
+  "documentOnThisControl": "Documento de este control",
+  "requestSaysWaits": "{{person}} tiene hasta el {{date}} para presentar la evidencia.",
+  "requestSaysWaitsUnnamed": "La evidencia vence el {{date}}.",
+  "requestSaysLate": "La evidencia vencía el {{date}} y no se ha presentado.",
+  "requestSaysInactive": "La persona asignada ya no está activa, así que nadie puede responder.",
+  "requestSaysReturned": "La última entrega se devolvió para cambios.",
+  "requestSaysCovered": "Otra evidencia cubre el período, así que no hace falta responder.",
+  "requestSaysToReview": "La evidencia está presentada y espera una revisión.",
+  "requestSaysAccepted": "La evidencia presentada se aceptó.",
+  "requestSaysFollowUp": "La evidencia se revisó y se pidió más en una solicitud de seguimiento.",
+  "requestSaysRejected": "La evidencia presentada se rechazó.",
+  "requestSaysNotIndependent": "No la revisó una persona independiente.",
+  "requestSteps": "Pasos de la solicitud"
 }

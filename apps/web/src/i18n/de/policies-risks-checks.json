@@ -2210,7 +2210,24 @@
     "countPassed_one": "{{value}} mit bestandenem Test",
     "countPassed_other": "{{value}} mit bestandenem Test",
     "decideOnCheck": "Prüfung öffnen, um zu entscheiden",
-    "openCheck": "Prüfung öffnen"
+    "openCheck": "Prüfung öffnen",
+    "say": {
+      "pending": "Die Ausnahme wartet seit {{date}} auf eine Entscheidung.",
+      "asks": "Sie soll das nicht bestandene Ergebnis bis {{date}} akzeptieren.",
+      "approved": "Das nicht bestandene Ergebnis ist bis {{date}} akzeptiert.",
+      "rejected": "Die Ausnahme wurde abgelehnt, das nicht bestandene Ergebnis ist also nicht akzeptiert.",
+      "withdrawn": "Der Vorschlag wurde zurückgezogen, das nicht bestandene Ergebnis ist also nicht akzeptiert.",
+      "expired": "Das nicht bestandene Ergebnis war bis {{date}} akzeptiert, das ist abgelaufen.",
+      "lapsed": "Bis {{date}} hat niemand entschieden, die Ausnahme galt also nie.",
+      "undecidable": "Der Nachweis hat sich nach dem Vorschlag geändert, daher ist keine Entscheidung mehr möglich.",
+      "partial_one": "Sie nennt {{value}} Ressource, nicht den ganzen Test.",
+      "partial_other": "Sie nennt {{value}} Ressourcen, nicht den ganzen Test.",
+      "passed": "Der Test wurde seitdem bestanden.",
+      "alone": "Keine unabhängige Person hat sie genehmigt.",
+      "steps": "Schritte der Ausnahme",
+      "proposed": "Vorgeschlagen",
+      "ends": "Endet"
+    }
   },
   "status": {
     "ended": "Beendet",

@@ -2303,7 +2303,24 @@
     "countPassed_other": "{{value}} con la prueba superada",
     "decideOnCheck": "Abrir la comprobación para decidir",
     "openCheck": "Abrir la comprobación",
-    "countPassed_many": "{{value}} con la prueba superada"
+    "countPassed_many": "{{value}} con la prueba superada",
+    "say": {
+      "pending": "La excepción espera una decisión desde el {{date}}.",
+      "asks": "Pide aceptar el resultado fallido hasta el {{date}}.",
+      "approved": "El resultado fallido está aceptado hasta el {{date}}.",
+      "rejected": "La excepción se rechazó, así que el resultado fallido no está aceptado.",
+      "withdrawn": "La propuesta se retiró, así que el resultado fallido no está aceptado.",
+      "expired": "El resultado fallido estuvo aceptado hasta el {{date}} y ese plazo terminó.",
+      "lapsed": "Nadie decidió antes del {{date}}, así que la excepción nunca tuvo efecto.",
+      "undecidable": "La evidencia cambió después de la propuesta, así que ya no se puede decidir.",
+      "partial_one": "Nombra {{value}} recurso, no toda la prueba.",
+      "partial_other": "Nombra {{value}} recursos, no toda la prueba.",
+      "passed": "Desde entonces la prueba se ha aprobado.",
+      "alone": "No la aprobó una persona independiente.",
+      "steps": "Pasos de la excepción",
+      "proposed": "Propuesta",
+      "ends": "Termina"
+    }
   },
   "status": {
     "ended": "Finalizada",

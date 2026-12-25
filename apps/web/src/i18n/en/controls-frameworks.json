@@ -2053,5 +2053,17 @@
   "theItemNoLongerCountsItAsEvidence": "The item no longer counts it as evidence. The record itself does not change, and the link stays in the history.",
   "alreadyOnThisControl": "Already on this control",
   "chooseAnAttachedDocument": "Choose a document",
-  "documentOnThisControl": "Document on this control"
+  "documentOnThisControl": "Document on this control",
+  "requestSaysWaits": "{{person}} has until {{date}} to submit the evidence.",
+  "requestSaysWaitsUnnamed": "The evidence is due on {{date}}.",
+  "requestSaysLate": "The evidence was due on {{date}} and is not submitted.",
+  "requestSaysInactive": "The assignee is no longer active, so nobody can answer it.",
+  "requestSaysReturned": "The last submission came back for changes.",
+  "requestSaysCovered": "Other evidence covers the period, so this request needs no answer.",
+  "requestSaysToReview": "The evidence is submitted and waits for a review.",
+  "requestSaysAccepted": "The submitted evidence was accepted.",
+  "requestSaysFollowUp": "The evidence was reviewed, and more was asked for in a follow-up request.",
+  "requestSaysRejected": "The submitted evidence was rejected.",
+  "requestSaysNotIndependent": "No independent person reviewed it.",
+  "requestSteps": "Steps of the request"
 }

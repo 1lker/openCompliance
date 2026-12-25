@@ -2053,5 +2053,17 @@
   "theItemNoLongerCountsItAsEvidence": "Het item telt het niet meer als bewijs. Het record zelf verandert niet en de koppeling blijft in de geschiedenis.",
   "alreadyOnThisControl": "Al bij deze maatregel",
   "chooseAnAttachedDocument": "Kies een document",
-  "documentOnThisControl": "Document bij deze maatregel"
+  "documentOnThisControl": "Document bij deze maatregel",
+  "requestSaysWaits": "{{person}} heeft tot {{date}} om het bewijs in te dienen.",
+  "requestSaysWaitsUnnamed": "Het bewijs moet er op {{date}} zijn.",
+  "requestSaysLate": "Het bewijs had er op {{date}} moeten zijn en is niet ingediend.",
+  "requestSaysInactive": "De toegewezen persoon is niet meer actief, dus niemand kan antwoorden.",
+  "requestSaysReturned": "De laatste inzending is teruggestuurd voor wijzigingen.",
+  "requestSaysCovered": "Ander bewijs dekt de periode, dus een antwoord is niet nodig.",
+  "requestSaysToReview": "Het bewijs is ingediend en wacht op een beoordeling.",
+  "requestSaysAccepted": "Het ingediende bewijs is geaccepteerd.",
+  "requestSaysFollowUp": "Het bewijs is beoordeeld en in een vervolgverzoek is om meer gevraagd.",
+  "requestSaysRejected": "Het ingediende bewijs is afgewezen.",
+  "requestSaysNotIndependent": "Geen onafhankelijke persoon heeft het beoordeeld.",
+  "requestSteps": "Stappen van het verzoek"
 }

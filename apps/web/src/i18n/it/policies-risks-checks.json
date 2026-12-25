@@ -2303,7 +2303,24 @@
     "countPassed_other": "{{value}} con test superato",
     "decideOnCheck": "Apri la verifica per decidere",
     "openCheck": "Apri la verifica",
-    "countPassed_many": "{{value}} con test superato"
+    "countPassed_many": "{{value}} con test superato",
+    "say": {
+      "pending": "L’eccezione attende una decisione dal {{date}}.",
+      "asks": "Chiede di accettare l’esito non superato fino al {{date}}.",
+      "approved": "L’esito non superato è accettato fino al {{date}}.",
+      "rejected": "L’eccezione è stata rifiutata, quindi l’esito non superato non è accettato.",
+      "withdrawn": "La proposta è stata ritirata, quindi l’esito non superato non è accettato.",
+      "expired": "L’esito non superato era accettato fino al {{date}} e il termine è scaduto.",
+      "lapsed": "Nessuno ha deciso entro il {{date}}, quindi l’eccezione non ha mai avuto effetto.",
+      "undecidable": "L’evidenza è cambiata dopo la proposta, quindi non si può più decidere.",
+      "partial_one": "Indica {{value}} risorsa, non l’intero test.",
+      "partial_other": "Indica {{value}} risorse, non l’intero test.",
+      "passed": "Da allora il test è stato superato.",
+      "alone": "Nessuna persona indipendente l’ha approvata.",
+      "steps": "Fasi dell’eccezione",
+      "proposed": "Proposta",
+      "ends": "Termine"
+    }
   },
   "status": {
     "ended": "Terminata",

@@ -2104,5 +2104,17 @@
   "theItemNoLongerCountsItAsEvidence": "L’elemento non la conta più come evidenza. Il record non cambia e il collegamento resta nella cronologia.",
   "alreadyOnThisControl": "Già su questo controllo",
   "chooseAnAttachedDocument": "Scegli un documento",
-  "documentOnThisControl": "Documento su questo controllo"
+  "documentOnThisControl": "Documento su questo controllo",
+  "requestSaysWaits": "{{person}} ha tempo fino al {{date}} per inviare l’evidenza.",
+  "requestSaysWaitsUnnamed": "L’evidenza è attesa entro il {{date}}.",
+  "requestSaysLate": "L’evidenza era attesa entro il {{date}} e non è stata inviata.",
+  "requestSaysInactive": "La persona assegnata non è più attiva, quindi nessuno può rispondere.",
+  "requestSaysReturned": "L’ultimo invio è stato restituito per modifiche.",
+  "requestSaysCovered": "Altre evidenze coprono il periodo, quindi non serve una risposta.",
+  "requestSaysToReview": "L’evidenza è stata inviata e attende una revisione.",
+  "requestSaysAccepted": "L’evidenza inviata è stata accettata.",
+  "requestSaysFollowUp": "L’evidenza è stata esaminata e ne è stata chiesta altra in una richiesta successiva.",
+  "requestSaysRejected": "L’evidenza inviata è stata rifiutata.",
+  "requestSaysNotIndependent": "Nessuna persona indipendente l’ha esaminata.",
+  "requestSteps": "Fasi della richiesta"
 }
