@@ -28,6 +28,7 @@ import {
   type SkippedOwnerNotice,
 } from "../controls/ownerBatch";
 import { workspaceHref } from "../routes/paths";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import { BULK_SELECTION_MAX } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
@@ -96,7 +97,7 @@ import {
   VulnerabilityStatusText,
 } from "./status";
 import { useVulnerabilityStatusToggle } from "./statusToggle";
-import { VULNERABILITY_PAGE_SIZE } from "./transport";
+import { buildVulnerabilityListQuery, VULNERABILITY_PAGE_SIZE } from "./transport";
 import type {
   BulkVulnerabilityResult,
   Vulnerability,
@@ -511,6 +512,14 @@ export default function VulnerabilitiesView({
   const listedCount = sectioned
     ? drawnSections.reduce((sum, section) => sum + (section.count ?? section.rows.length), 0)
     : rows.length;
+  // The summary already applies the date range. A truncated section without a count is not a total.
+  const complete = sectioned
+    ? sectionList.sections.every((section) => section.count !== null)
+    : page === 1 && !hasMore;
+  // The file is one list, so it takes the order the sections rank by when the address names none.
+  const csvParams = buildVulnerabilityListQuery({ ...route.filters, sort: route.filters.sort ?? defaultVulnerabilitySort(sectioned) });
+  const csv = useRegisterCsv("vulnerabilities", pageData && listedCount > 0 ? csvParams : null, onAccessChange,
+    complete ? listedCount : undefined);
   const countText = pageData && (currentData || rows.length > 0)
     ? (listedCount === pageData.summary.total
       ? t("vulnerabilities.listed", { count: listedCount, number: formatInlineCount(listedCount) })
@@ -723,10 +732,6 @@ export default function VulnerabilitiesView({
     && rows.length === 0
     && page === 1
     && hasFilters;
-  // The summary already applies the date range. A truncated section without a count is not a total.
-  const complete = sectioned
-    ? sectionList.sections.every((section) => section.count !== null)
-    : page === 1 && !hasMore;
   const showFooter = hasFilters && !route.filters.foundFrom && !route.filters.foundTo
     && complete && currentData && listedCount < currentData.summary.total;
   const clearFiltersButton = hasFilters && !showFooter && !showFilteredEmpty
@@ -827,8 +832,13 @@ export default function VulnerabilitiesView({
     <PageHeaderMenu
       label={t("vulnerabilities.moreActions")}
       items={[
-        { label: t("vulnerabilities.importCsv"), onClick: () => setImportOpen(true) },
-        { label: t("vulnerabilities.deadlinePolicy"), onClick: () => setPolicyOpen(true) },
+        ...(operator ? [
+          { label: t("vulnerabilities.importCsv"), onClick: () => setImportOpen(true) },
+        ] : []),
+        ...csv,
+        ...(operator ? [
+          { label: t("vulnerabilities.deadlinePolicy"), onClick: () => setPolicyOpen(true) },
+        ] : []),
       ]}
     />
   );
@@ -965,7 +975,7 @@ export default function VulnerabilitiesView({
     <Page
       type="register"
       primaryAction={operator ? addButton : undefined}
-      secondaryActions={operator ? registerMenu : undefined}
+      secondaryActions={operator || csv.length > 0 ? registerMenu : undefined}
       toolbar={showListChrome ? toolbar : undefined}
       notice={isEmptyRegister ? staleBanner : skippedBanner}
       overlays={overlays}

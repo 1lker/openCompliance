@@ -146,7 +146,7 @@ impl EvidenceInterval {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EvidenceSchedule {
-    evidence_cadence: Option<EvidenceCadence>,
+    pub(super) evidence_cadence: Option<EvidenceCadence>,
     /// The test that checks a continuous automated control, with its version, such as
     /// `google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always
     /// a test this release knows.

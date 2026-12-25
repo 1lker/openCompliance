@@ -426,6 +426,8 @@
   },
   "ready": {
     "publish": "Pubblica il Trust Center",
+    "heading": "Un’intestazione con il nome dell’azienda",
+    "editHeading": "Modifica intestazione",
     "summary": "Un riepilogo sotto l’intestazione",
     "addSummary": "Aggiungi riepilogo",
     "document": "Un documento pubblicato",

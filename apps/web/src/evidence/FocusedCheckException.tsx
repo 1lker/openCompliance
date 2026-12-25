@@ -8,6 +8,7 @@ import { HistoricalSnapshotBody } from "../auditor-review/RevisionHistorySection
 import { loadReviewedEvidenceRevision } from "../auditor-review/transport";
 import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { ExceptionOutcome } from "../check-exceptions/ExceptionOutcome";
 import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from "../check-exceptions/transport";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -29,6 +30,8 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [state, setState] = useState<State>({ kind: "loading" });
+  /** The exception as it was last read: the section below reads it again when it expires. */
+  const [current, setCurrent] = useState<ExceptionResponse>();
   const [attempt, setAttempt] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const allowed = target && access.role === "operator" && access.workspaceId !== "demo";
@@ -49,6 +52,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
     const signal = controller.signal;
     const scope = { access, checkId, digest, expectedExceptionId: exceptionId };
     setState({ kind: "loading" });
+    setCurrent(undefined);
 
     async function read() {
       const exception = await loadCheckException(scope, withRequestTimeout(signal));
@@ -121,6 +125,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
         />
       ) : state.kind === "ready" && target ? (
         <>
+          <ExceptionOutcome data={current ?? state.exception} />
           <HistoricalSnapshotBody receipt={state.receipt} headingLevel={2} />
           <ExceptionGovernance
             access={access}
@@ -135,6 +140,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
             revalidateSession={revalidateSession}
             onCheckUnavailable={unavailable}
             onSaveRefused={onAccessChange}
+            onRead={setCurrent}
             reloadEvidence={retry}
           />
         </>

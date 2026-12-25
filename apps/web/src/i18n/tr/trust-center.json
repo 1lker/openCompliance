@@ -418,6 +418,8 @@
   },
   "ready": {
     "publish": "Güven Merkezi’ni yayımla",
+    "heading": "Şirketinizin adını taşıyan bir başlık",
+    "editHeading": "Başlığı düzenle",
     "summary": "Başlığın altında bir özet",
     "addSummary": "Özet ekle",
     "document": "Yayımlanmış bir belge",

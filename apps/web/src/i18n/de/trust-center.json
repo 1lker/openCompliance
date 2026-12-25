@@ -418,6 +418,8 @@
   },
   "ready": {
     "publish": "Trust Center veröffentlichen",
+    "heading": "Eine Überschrift mit dem Namen Ihres Unternehmens",
+    "editHeading": "Überschrift bearbeiten",
     "summary": "Eine Zusammenfassung unter der Überschrift",
     "addSummary": "Zusammenfassung hinzufügen",
     "document": "Ein veröffentlichtes Dokument",

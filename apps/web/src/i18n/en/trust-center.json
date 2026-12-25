@@ -418,6 +418,8 @@
   },
   "ready": {
     "publish": "Publish Trust Center",
+    "heading": "A heading that names your company",
+    "editHeading": "Edit heading",
     "summary": "A summary under the heading",
     "addSummary": "Add summary",
     "document": "A published document",

@@ -10,6 +10,7 @@ import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { myWorkKeys } from "../my-work/queries";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import { RegisterImportDrawer } from "../register-import/RegisterImportDrawer";
 import { useActionToast } from "../ui/feedback";
 import { PageHeaderMenu } from "../ui/PageHeader";
@@ -21,7 +22,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { vendorKeys } from "./queries";
 import { buildVendorSearch, parseVendorRoute, vendorHref, type VendorRoute, type VendorTab } from "./route";
-import { reassignVendorOwners, type Vendor, type VendorSuggestion } from "./transport";
+import { reassignVendorOwners, vendorListParams, type Vendor, type VendorSuggestion } from "./transport";
 import { useVendors } from "./useVendors";
 import {
   ApproveDrawer,
@@ -120,6 +121,9 @@ export default function VendorRegister({
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
     },
   });
+  const csv = useRegisterCsv("vendors",
+    vm.page.data && vm.page.data.total > 0 && route.view !== "suggested" ? vendorListParams({ ...route, view: route.view }) : null,
+    onAccessChange, vm.page.data?.total);
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
 
@@ -309,9 +313,12 @@ export default function VendorRegister({
     ? <Button data-create-action="true" id="add-vendor" data-command-id="create-vendor" label={tVendor("addVendor")} variant="primary" onClick={() => openAdd(null)} />
     : undefined;
 
-  const secondaryActions = canManage
-    ? <PageHeaderMenu label={tVendor("register-import:more.vendors")}
-        items={[{ label: tVendor("register-import:open"), onClick: () => setImportOpen(true) }]} />
+  const menuItems = [
+    ...(canManage ? [{ label: tVendor("register-import:open"), onClick: () => setImportOpen(true) }] : []),
+    ...csv,
+  ];
+  const secondaryActions = menuItems.length > 0
+    ? <PageHeaderMenu label={tVendor("register-import:more.vendors")} items={menuItems} />
     : undefined;
 
   if (showsSuggestions) {

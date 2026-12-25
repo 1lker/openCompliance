@@ -116,7 +116,7 @@
     "create": "Creare una ClusterRole che conceda solo list su namespace, pod, NetworkPolicy e ClusterRoleBinding.",
     "permissions": "Concederla in tutti i namespace con un ClusterRoleBinding. Il connettore non legge altro, quindi non serve alcun accesso a Secret, ConfigMap o log.",
     "slug": "Dalla voce cluster attendibile del kubeconfig, prendere l’indirizzo HTTPS del server e il certificato CA PEM. Decodificare certificate-authority-data da base64 se incorporato.",
-    "connect": "Eseguire kubectl -n NAMESPACE create token NAME per l’account. Scegliere «Connetti Kubernetes» e inserire server, CA e token. Sostituire il token prima che scada."
+    "connect": "Eseguire kubectl -n NAMESPACE create token NAME --duration=720h per l’account. Scegliere «Connetti Kubernetes» e inserire server, CA e token. Il cluster può assegnare al token una validità più breve. Sostituire il token prima che scada."
   },
   "sentry": {
     "role": "Per creare un’integrazione interna serve il ruolo Manager o Owner nell’organizzazione Sentry.",

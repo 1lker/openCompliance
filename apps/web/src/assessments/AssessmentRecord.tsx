@@ -10,7 +10,7 @@ import { processingActivityRecordHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
-import { Facts, InlineRow, PageFailure, Region, TextLink, TightStack } from "../ui/layout";
+import { Facts, ListRow, PageFailure, Region, Rows, TextLink, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -20,8 +20,13 @@ import { ASSESSMENT_RESULT_ID } from "./AssessmentOutcome";
 import { isEnteredForApprover } from "./openingSentence";
 import { type Kind, type Version, type Fields, canManage, useOptions, useSelection } from "./queries";
 
-export function ReviewDate({ fields }: { fields: Fields }) {
+export function ReviewDate({ fields, isLabelled = false }: {
+  fields: Fields;
+  /** It stands in a column named for it, so the date comes without its label. */
+  isLabelled?: boolean;
+}) {
   const { t } = useTranslation("privacy");
+  if (isLabelled && fields.reviewDate) return <DateText value={fields.reviewDate} />;
   return fields.reviewDate ? (
     <DueText date={fields.reviewDate} state="none" prefix={t("assessment.reviewDate")} />
   ) : (
@@ -134,7 +139,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
       {kind === "transfer" ? (
         <>
           <Region title={t("assessment.parties")}>
-            <Facts placement="page">
+            <Facts placement="stack">
               {fact("exporter")}
               {fact("importer")}
               {fact(
@@ -152,7 +157,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
             </Facts>
           </Region>
           <Region title={t("assessment.supplementary")}>
-            <Facts placement="page">
+            <Facts placement="stack">
               {fact("technical", f.technical || t("processing.missing"))}
               {fact("contractual")}
               {fact("organisational")}
@@ -163,7 +168,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
       ) : (
         <>
           <Region title={t("assessment.processing")}>
-            <Facts placement="page">
+            <Facts placement="stack">
               {fact("purposes", f.purposes || t("processing.missing"))}
               {fact("necessity")}
               {fact("measures")}
@@ -172,7 +177,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
           {f.harms?.map((h, index) => (
             <Region key={index} title={t("assessment.riskNumber", { number: index + 1 })}>
               <WrittenText>{h.harm}</WrittenText>
-              <Facts placement="page">
+              <Facts placement="stack">
                 <MetadataListItem label={t("assessment.likelihood")}>
                   {t(`assessment.${h.likelihood}`)}
                 </MetadataListItem>
@@ -187,7 +192,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
             </Region>
           ))}
           <Region title={t("assessment.consultation")}>
-            <Facts placement="page">
+            <Facts placement="stack">
               {fact("dpoAdvice")}
               {fact("subjectViews")}
               {fact(
@@ -201,7 +206,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
         </>
       )}
       <Region title={t("assessment.result")} headingId={ASSESSMENT_RESULT_ID} isFocusTarget>
-        <Facts placement="page">
+        <Facts placement="stack">
           {fact(
             "outcome",
             f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"),
@@ -218,20 +223,23 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
           <Text color="secondary">{t("assessment.shareHelp")}</Text>
           {share.isError && <PageFailure kind="refresh" title={t("assessment.shareFailed")} />}
           {!data.engagements.length && <Text>{t("assessment.noEngagement")}</Text>}
-          {data.engagements.map((e) => {
+          {data.engagements.length > 0 && <Rows aria-label={t("assessment.sharing")}>{data.engagements.map((e) => {
             const selected = row.selections.includes(e.id);
             return (
-              <InlineRow key={e.id}>
-                <Text>{e.name}</Text>
-                <Button
-                  variant="secondary"
-                  label={t(selected ? "assessment.unshare" : "assessment.share")}
-                  isDisabled={share.isPending}
-                  onClick={() => share.mutate({ engagementId: e.id, selected: !selected })}
-                />
-              </InlineRow>
+              <ListRow
+                key={e.id}
+                title={e.name}
+                action={(
+                  <Button
+                    variant="secondary"
+                    label={t(selected ? "assessment.unshare" : "assessment.share")}
+                    isDisabled={share.isPending}
+                    onClick={() => share.mutate({ engagementId: e.id, selected: !selected })}
+                  />
+                )}
+              />
             );
-          })}
+          })}</Rows>}
         </Region>
       )}
     </>
