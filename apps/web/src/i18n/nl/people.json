@@ -266,7 +266,7 @@
     "onboarding": "Onboarding",
     "addedBy": "Toegevoegd door",
     "checklist": "Checklist",
-    "noStepsHint": "Er wordt geen stap bijgehouden. Kies ze onder Onboardingstappen.",
+    "noStepsHint": "Er geldt geen onboardingstap voor deze persoon. Kies stappen onder Onboardingstappen.",
     "noSteps": "Geen stappen",
     "progress": "{{done}} van {{total}} klaar",
     "openPerson": "Persoon openen",
