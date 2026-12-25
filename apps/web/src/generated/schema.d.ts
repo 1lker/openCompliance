@@ -33254,18 +33254,33 @@ export interface components {
             title: string;
         };
         IsmsGap: {
-            detail: string;
+            /**
+             * Format: date
+             * @description The day an overdue treatment item was due; null on every other gap.
+             */
+            dueOn: string | null;
             id: string;
             kind: components["schemas"]["IsmsGapKind"];
+            /** @description The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap. */
+            parentTitle: string | null;
+            reason: components["schemas"]["IsmsGapReason"];
             referenceCode: string | null;
+            /** @description Every requirement the gap holds back, in pack order; empty for a risk or a treatment item. */
+            requirements: string[];
             secondaryId?: string | null;
             severity: components["schemas"]["IsmsGapSeverity"];
             targetId: string;
             targetKind: string;
+            /** @description The evidence item, check, control, policy, risk or treatment item the gap is about. */
             title: string;
         };
         /** @enum {string} */
         IsmsGapKind: "annex_a_unlinked" | "annex_a_evidence_not_defined" | "annex_a_evidence_missing_or_stale" | "annex_a_check_failed" | "required_policy_not_in_force" | "risk_no_treatment" | "risk_accepted_unapproved" | "treatment_item_overdue";
+        /**
+         * @description Why the record is a gap; the interface words it in the reader's language.
+         * @enum {string}
+         */
+        IsmsGapReason: "no_control_mapped" | "evidence_item_missing" | "evidence_item_stale" | "evidence_not_defined" | "evidence_never_provided" | "evidence_stale" | "evidence_not_collected" | "check_failed" | "check_insufficient_evidence" | "check_not_reported" | "control_not_adopted" | "no_policy_linked" | "policy_not_in_force" | "no_treatment" | "acceptance_not_proposed" | "acceptance_pending" | "acceptance_rejected" | "acceptance_withdrawn" | "acceptance_lapsed" | "acceptance_superseded" | "acceptance_review_due" | "treatment_item_overdue";
         /** @enum {string} */
         IsmsGapSeverity: "high" | "medium";
         IsmsObjective: {
@@ -42053,9 +42068,10 @@ export interface components {
             profile: components["schemas"]["ProgramProfile"] | null;
         };
         /**
-         * @description The framework an event is about, named as it was then, or the person, by the name they have now.
+         * @description The framework an event is about, named as it was then, or the person or asset, by the name they have now.
          *     The three names can be people's names, which AI assistants never receive. A person has none for a
-         *     reader who may not open People, or once they were erased.
+         *     reader who may not open People, or once they were erased; an asset has none for a reader who may not
+         *     open Assets, or once it was deleted.
          */
         ProgramRecord: {
             currentName: string | null;

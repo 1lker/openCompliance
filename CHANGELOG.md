@@ -9,6 +9,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
   **Export CSV** before.
+- The gaps of ISO/IEC 27001 say why something is a gap in the reader's language. The activity log names the asset that was
+  added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
+  for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
+  `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
