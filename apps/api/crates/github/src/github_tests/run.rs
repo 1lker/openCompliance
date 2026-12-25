@@ -552,7 +552,7 @@ async fn organization_with_health(
         )
     });
     let target = Target {
-        id: organization_target(transport.server().host(), installation.account_id),
+        id: organization_target(transport.server().host(), installation.account_id.get()),
         name: installation.account_login.clone(),
     };
     let finished_at = Utc::now();
