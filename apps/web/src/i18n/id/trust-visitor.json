@@ -62,7 +62,8 @@
   },
   "request": {
     "sentTitle": "Periksa kotak masuk Anda",
-    "sent": "Konfirmasi permintaan Anda dari email ke alamat ini, paling banyak tiga per hari.",
+    "sent": "Buka tautan di email kami untuk mengonfirmasi permintaan Anda.",
+    "sentLimit": "Kami mengirim paling banyak tiga email per hari.",
     "title": "Konfirmasi permintaan Anda",
     "description": "Tim melihat permintaan dokumen Anda setelah Anda mengonfirmasinya.",
     "asked": "Tim melihat data ini setelah Anda mengonfirmasi. Jika bukan Anda yang mengisinya, jangan konfirmasi.",

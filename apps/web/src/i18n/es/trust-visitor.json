@@ -45,7 +45,8 @@
   },
   "request": {
     "sentTitle": "Revise su bandeja de entrada",
-    "sent": "Confirme su solicitud desde el correo que enviamos a esa dirección, como máximo tres al día.",
+    "sent": "Abra el enlace de nuestro correo para confirmar su solicitud.",
+    "sentLimit": "Enviamos como máximo tres correos al día.",
     "title": "Confirme su solicitud",
     "description": "El equipo verá su solicitud de documentos cuando la confirme.",
     "asked": "El equipo verá estos datos cuando confirme. Si no los introdujo usted, no confirme.",

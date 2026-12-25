@@ -62,7 +62,8 @@
   },
   "request": {
     "sentTitle": "Check your inbox",
-    "sent": "Confirm your request from the email we send there, at most three a day.",
+    "sent": "Open the link in our email to confirm your request.",
+    "sentLimit": "We send at most three emails a day.",
     "title": "Confirm your request",
     "description": "The team sees your request for documents once you confirm it.",
     "asked": "The team sees these details once you confirm. If you did not enter them, do not confirm.",

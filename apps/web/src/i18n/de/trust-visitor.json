@@ -45,7 +45,8 @@
   },
   "request": {
     "sentTitle": "Prüfen Sie Ihren Posteingang",
-    "sent": "Bestätigen Sie Ihre Anfrage über die E-Mail an diese Adresse, höchstens drei pro Tag.",
+    "sent": "Öffnen Sie den Link in unserer E-Mail, um Ihre Anfrage zu bestätigen.",
+    "sentLimit": "Wir senden höchstens drei E-Mails pro Tag.",
     "title": "Anfrage bestätigen",
     "description": "Das Team sieht Ihre Dokumentenanfrage, sobald Sie sie bestätigen.",
     "asked": "Das Team sieht diese Angaben, sobald Sie bestätigen. Wenn sie nicht von Ihnen stammen, bestätigen Sie nicht.",

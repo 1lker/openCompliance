@@ -45,7 +45,8 @@
   },
   "request": {
     "sentTitle": "Controlla la posta in arrivo",
-    "sent": "Conferma la richiesta dall’email inviata a questo indirizzo, al massimo tre al giorno.",
+    "sent": "Apri il link nella nostra email per confermare la richiesta.",
+    "sentLimit": "Inviamo al massimo tre email al giorno.",
     "title": "Conferma la tua richiesta",
     "description": "Il team vede la tua richiesta di documenti dopo la conferma.",
     "asked": "Il team vedrà questi dati dopo la conferma. Se non li hai inseriti tu, non confermare.",

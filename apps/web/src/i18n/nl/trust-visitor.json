@@ -45,7 +45,8 @@
   },
   "request": {
     "sentTitle": "Controleer je inbox",
-    "sent": "Bevestig je aanvraag via de e-mail aan dit adres, hooguit drie per dag.",
+    "sent": "Open de link in onze e-mail om je aanvraag te bevestigen.",
+    "sentLimit": "We sturen hooguit drie e-mails per dag.",
     "title": "Bevestig je aanvraag",
     "description": "Het team ziet je documentaanvraag zodra je deze bevestigt.",
     "asked": "Het team ziet deze gegevens zodra je bevestigt. Heb je ze niet zelf ingevuld, bevestig dan niet.",

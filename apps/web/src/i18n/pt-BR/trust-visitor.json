@@ -45,7 +45,8 @@
   },
   "request": {
     "sentTitle": "Confira sua caixa de entrada",
-    "sent": "Confirme sua solicitação pelo e-mail enviado a esse endereço, no máximo três por dia.",
+    "sent": "Abra o link no nosso e-mail para confirmar sua solicitação.",
+    "sentLimit": "Enviamos no máximo três e-mails por dia.",
     "title": "Confirme sua solicitação",
     "description": "A equipe vê sua solicitação de documentos depois que você a confirma.",
     "asked": "A equipe vê estes dados depois que você confirmar. Se não foi você que os informou, não confirme.",

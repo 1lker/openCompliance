@@ -233,6 +233,7 @@ export function PublicTrustCenterPage({
             <TightStack>
               <Text weight="semibold" wordBreak="break-word"><bdi>{email}</bdi></Text>
               <Text>{t("request.sent")}</Text>
+              <Text color="secondary">{t("request.sentLimit")}</Text>
             </TightStack>
           </InfoDialog>
         )}

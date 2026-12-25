@@ -62,7 +62,8 @@
   },
   "request": {
     "sentTitle": "Gelen kutunuza bakın",
-    "sent": "Talebinizi bu adrese giden e-postadan onaylayın. Bir adrese günde en fazla üç e-posta gider.",
+    "sent": "Talebinizi onaylamak için e-postamızdaki bağlantıyı açın.",
+    "sentLimit": "Günde en fazla üç e-posta göndeririz.",
     "title": "Talebinizi onaylayın",
     "description": "Ekip belge talebinizi siz onayladıktan sonra görür.",
     "asked": "Ekip bu bilgileri siz onayladıktan sonra görür. Bilgileri siz girmediyseniz onaylamayın.",

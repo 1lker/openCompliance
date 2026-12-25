@@ -62,7 +62,8 @@
   },
   "request": {
     "sentTitle": "Sprawdź skrzynkę odbiorczą",
-    "sent": "Potwierdź prośbę w wiadomości wysłanej na ten adres, najwyżej trzy dziennie.",
+    "sent": "Otwórz link w naszej wiadomości, aby potwierdzić prośbę.",
+    "sentLimit": "Wysyłamy najwyżej trzy wiadomości dziennie.",
     "title": "Potwierdź swoją prośbę",
     "description": "Zespół zobaczy Twoją prośbę o dokumenty, gdy ją potwierdzisz.",
     "asked": "Zespół zobaczy te dane, gdy potwierdzisz. Jeśli to nie Twoje dane, nie potwierdzaj.",
