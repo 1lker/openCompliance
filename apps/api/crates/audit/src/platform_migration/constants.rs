@@ -3,8 +3,8 @@
 use crate::{control_register, evidence_store, limits};
 
 pub use open_compliance_parsers::platform_migration::constants::{
-    DEFAULT_SOURCE_WORKSPACE_ID, HELD_BYTES_FLOOR, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES,
-    MAX_MANIFEST_BYTES, POLICY_CONTENT_MAX,
+    DEFAULT_SOURCE_WORKSPACE_ID, ENTRY_PATH_BYTES_MAX, HELD_BYTES_FLOOR, HELD_BYTES_PER_ENTRY,
+    MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES, POLICY_CONTENT_MAX,
 };
 
 /// Source platform identifier for CISO Assistant `clica.py backup-full` archives.

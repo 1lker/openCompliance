@@ -24,8 +24,9 @@ use sha2::{Digest, Sha256};
 use crate::{ErrorCode, evidence_documents::unsafe_file_name_char, evidence_store};
 
 use super::constants::{
-    DEFAULT_SOURCE_WORKSPACE_ID, HELD_BYTES_FLOOR, HELD_BYTES_PER_COMPRESSED,
-    MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
+    DEFAULT_SOURCE_WORKSPACE_ID, ENTRY_PATH_BYTES_MAX, HELD_BYTES_FLOOR, HELD_BYTES_PER_COMPRESSED,
+    HELD_BYTES_PER_ENTRY, HELD_BYTES_PER_PATH_PART, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES,
+    MAX_MANIFEST_BYTES,
 };
 
 pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
@@ -416,14 +417,20 @@ fn held_bytes_max(compressed_bytes: u64) -> u64 {
         .max(HELD_BYTES_FLOOR)
 }
 
+/// What an entry counts for beside its content while the archive is read.
+fn held_for_entry(path: &[u8], segments: &[String]) -> u64 {
+    HELD_BYTES_PER_ENTRY + path.len() as u64 + HELD_BYTES_PER_PATH_PART * segments.len() as u64
+}
+
 /// Streams regular file entries directly out of a gzipped tar stream.
 ///
 /// When `max_total_tar_bytes` is `Some(limit)` (single-request uploads), the total decompressed
 /// tar stream (including trailing padding after tar EOF) is capped at `limit`. When `None`
 /// (staged multi-part uploads), there is no total stream decompression cap; each individual tar
 /// entry and trailing EOF section is bounded by `MAX_ARCHIVE_TAR_BYTES`, and entries above
-/// `evidence_store::MAX_OBJECT_BYTES` are drained without buffering them in RAM. The entries that
-/// are buffered may hold `held_bytes_max(compressed_bytes)` together.
+/// `evidence_store::MAX_OBJECT_BYTES` are drained without buffering them in RAM. The entries, with
+/// their paths and the content that is buffered, may hold `held_bytes_max(compressed_bytes)`
+/// together.
 pub(crate) fn read_gzipped_tar_members<R: Read>(
     reader: R,
     max_total_tar_bytes: Option<u64>,
@@ -461,9 +468,17 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
                 ));
             }
             let path_bytes = entry.path_bytes().into_owned();
+            // Checked before the path is split into its parts.
+            if path_bytes.len() > ENTRY_PATH_BYTES_MAX {
+                return Err(ArchiveError::Invalid("archive entry path is too long"));
+            }
             let raw_path = std::str::from_utf8(&path_bytes)
                 .map_err(|_| ArchiveError::Invalid("archive entry path is not valid UTF-8"))?;
             let segments = normalize_tar_path(raw_path)?;
+            // An entry takes memory whatever its content, also when it is empty.
+            room = room
+                .checked_sub(held_for_entry(&path_bytes, &segments))
+                .ok_or(ArchiveError::TooLarge)?;
             let declared_size = entry
                 .header()
                 .size()
