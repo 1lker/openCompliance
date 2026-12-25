@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Des lettres peuvent être fausses",
     "textMayBeStruck": "Du texte est peut-être barré",
     "orderMayBeWrong": "L’ordre du texte est peut-être incorrect",
-    "picturesLeftOut": "Des images ou des fichiers incorporés ont été omis",
+    "picturesLeftOut": "Certaines images ou certains fichiers intégrés ont été omis",
+    "pictureWithoutDescription": "Image sans description",
+    "pictureNotShown": "L’image n’a pas pu être affichée : {{description}}",
     "textBoxesLeftOut": "Des zones de texte ont été omises",
     "footnotesLeftOut": "Des notes de bas de page ou de fin ont été omises",
     "headersLeftOut": "Des en-têtes ou des pieds de page ont été omis",
@@ -787,7 +789,7 @@
     "effectiveOn": "En vigueur le <date/>",
     "supersededOn": "Remplacée le <date/>",
     "approvalBy": "Approuvée par <person/>",
-    "draftDetails": "Rédigée par <person/> · <date/>",
+    "draftedBy": "Rédigée par <person/>",
     "effectiveFromDate": "En vigueur à partir du <date/>",
     "nextReviewDate": "Prochain examen le <date/>",
     "acknowledgedAt": "Lecture confirmée le <date/>",
@@ -2366,7 +2368,8 @@
       "notNamed_other": "{{value}} autres ressources en échec ne sont pas désignées : elle n’accepte pas tout le résultat.",
       "other": "Une autre exception accepte l’échec jusqu’au {{date}}.",
       "onlyNamed": "Tout autre échec compte toujours.",
-      "passedEnds": "Le test a réussi ensuite, et un échec ultérieur n’est pas couvert."
+      "passedEnds": "Le test a réussi ensuite, et un échec ultérieur n’est pas couvert.",
+      "runIncomplete": "L’exécution n’a pas tout lu : l’exception n’accepte pas tout le résultat."
     }
   },
   "status": {

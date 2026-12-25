@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Afficher la révision complète",
+    "showFullNumbered": "Afficher la révision complète {{number}}",
     "changedFields": "Champs modifiés",
     "was": "Avant",
     "now": "Maintenant",

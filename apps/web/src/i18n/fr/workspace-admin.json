@@ -1586,6 +1586,7 @@
       "title": "Tâche",
       "notRelevant": "Marquer comme non pertinente",
       "unavailable": "Cette tâche n’est plus disponible.",
+      "unavailableReason": "Elle a été supprimée ou confiée à quelqu’un d’autre.",
       "new": "Nouvelle tâche",
       "repeatLabel": "Répéter",
       "completedNext": "Tâche terminée. La suivante figure dans Mon travail.",
@@ -2212,7 +2213,9 @@
       "paused": "Cette copie du serveur n’envoie pas d’e-mails pendant la suspension. Copiez plutôt le lien.",
       "expired": "Ce lien ne fonctionne plus. Générez-en un autre depuis le menu du membre.",
       "refused": "Le serveur de messagerie a refusé l’e-mail. Réessayez ou copiez le lien.",
-      "failed": "Impossible d’envoyer l’e-mail. Réessayez ou copiez le lien."
+      "refusedInBulk": "Le serveur de messagerie a refusé l’e-mail. Copiez le lien et envoyez-le vous-même.",
+      "failed": "Impossible d’envoyer l’e-mail. Réessayez ou copiez le lien.",
+      "failedInBulk": "Impossible d’envoyer l’e-mail. Copiez le lien et envoyez-le vous-même."
     },
     "description": {
       "operator": "Un membre de votre équipe. Vous définirez ses droits à l’étape suivante.",
@@ -3279,7 +3282,7 @@
     "failed": "Impossible d’enregistrer la modification. Réessayez.",
     "loading": "Chargement des tests pris en compte",
     "unavailable": "Indisponible",
-    "part": "Tests pris en compte",
+    "part": "tests pris en compte",
     "loadError": "Impossible de charger les tests pris en compte",
     "refreshError": "Impossible d’actualiser les tests pris en compte"
   },

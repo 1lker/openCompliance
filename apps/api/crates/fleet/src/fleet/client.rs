@@ -287,6 +287,10 @@ impl Fleet {
     /// Reads every page of `GET /api/v1/fleet/hosts`, ordered by host ID. Stops on
     /// `meta.has_next_results = false`, or on a short page when Fleet sends no `meta` (before
     /// Fleet 4.94). A full page that adds no new host is a pagination gap.
+    ///
+    /// Fleet states no total. A host deleted while the pages were read moved one not read yet onto
+    /// an earlier page, so a list of several pages is looked through once more: a host that is new
+    /// there was missed. It is judged too, and the list ends as a pagination gap.
     pub async fn list_hosts(
         &self,
         token: &ApiToken,
@@ -336,7 +340,25 @@ impl Fleet {
                 None => page_len >= self.page_size,
             };
             if !more {
-                return Listing { hosts, error: None };
+                let read = hosts.len();
+                for earlier in 0..page {
+                    let again = self
+                        .fetch_page(self.page_url(earlier, team_id), token, deadline)
+                        .await;
+                    let Some(again) = again
+                        .ok()
+                        .and_then(|bytes| serde_json::from_slice::<HostsPage>(&bytes).ok())
+                    else {
+                        return failed(SourceError::PaginationGap, hosts);
+                    };
+                    for raw in again.hosts {
+                        if seen.insert(raw.id) {
+                            hosts.push(raw.into_host());
+                        }
+                    }
+                }
+                let error = (hosts.len() > read).then_some(SourceError::PaginationGap);
+                return Listing { hosts, error };
             }
             if added == 0 {
                 return failed(SourceError::PaginationGap, hosts);

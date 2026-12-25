@@ -1,10 +1,11 @@
-import { Extension, getSchema, type JSONContent } from "@tiptap/core";
+import { Extension, getSchema, Node as DocumentNode, type JSONContent } from "@tiptap/core";
 import { TableKit } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { markdownSections } from "./markdownSource";
+import { pictureNamed, readPicture, withoutPictures } from "./pictureAddress";
 
 export function safeLink(href: string) {
   return /^(https?:\/\/|mailto:)\S+$/i.test(href);
@@ -35,8 +36,50 @@ const multilineInput = Extension.create({
   },
 });
 
+/** A picture kept with the policy, in a paragraph of its own. It can be moved and deleted, not changed. */
+const picture = DocumentNode.create({
+  name: "picture",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes: () => ({ address: { default: "" }, description: { default: "" } }),
+  parseHTML: () => [{
+    tag: "img[data-picture]",
+    getAttrs: (element) => {
+      const address = element.getAttribute("data-picture") ?? "";
+      return pictureNamed(address) ? { address, description: element.getAttribute("alt") ?? "" } : false;
+    },
+  }],
+  renderHTML({ node }) {
+    const { address, description } = node.attrs as { address: string; description: string };
+    const named = pictureNamed(address);
+    return ["img", {
+      class: "oc-text-picture", "data-picture": address, alt: description, width: named?.width, height: named?.height,
+    }];
+  },
+  addNodeView: () => ({ node, HTMLAttributes }) => {
+    const { address, description } = node.attrs as { address: string; description: string };
+    const named = pictureNamed(address);
+    const dom = document.createElement("img");
+    Object.entries({ ...HTMLAttributes, class: "oc-text-picture", "data-picture": address, alt: description, width: named?.width, height: named?.height })
+      .forEach(([name, value]) => { if (value !== undefined) dom.setAttribute(name, String(value)); });
+    const reading = new AbortController();
+    if (named) {
+      readPicture(named.digest, reading.signal).then((shown) => {
+        if (reading.signal.aborted) URL.revokeObjectURL(shown);
+        else dom.src = shown;
+      }).catch(() => undefined); // The description shows in its place.
+    }
+    return { dom, destroy: () => { reading.abort(); URL.revokeObjectURL(dom.src); } };
+  },
+  markdownTokenName: "image",
+  parseMarkdown: (token, helpers) => helpers.createNode("picture", { address: token.href, description: token.text }),
+  renderMarkdown: ({ attrs }) => `![${attrs?.description}](${attrs?.address})`,
+});
+
 export const extensions = [
   multilineInput,
+  picture,
   StarterKit.configure({
     underline: false,
     link: { openOnClick: false, autolink: false, isAllowedUri: safeLink },
@@ -59,9 +102,9 @@ function sections(source: string) {
 }
 
 function parse(source: string) {
-  // Never hand embedded HTML to a DOM parser. Images, reference definitions
-  // and task checkboxes also have no lossless counterpart in this schema.
-  if (/<\/?[a-z!][^>]*>|!\[|^\s*\[.+?\]:|^\s*[-+*] \[[ xX]\]/im.test(source)) return null;
+  // Never hand embedded HTML to a DOM parser. Images from elsewhere, reference
+  // definitions and task checkboxes also have no lossless counterpart in this schema.
+  if (/<\/?[a-z!][^>]*>|!\[|^\s*\[.+?\]:|^\s*[-+*] \[[ xX]\]/im.test(withoutPictures(source))) return null;
   const doc = schema.nodeFromJSON(markdown.parse(source));
   doc.check();
   let unsafe = false;

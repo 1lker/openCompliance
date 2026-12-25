@@ -18,9 +18,7 @@ const connectorGuides = readdirSync(join(repository, "docs/connectors"))
 
 // Connectors and policy templates merged after a release, under the version of that release. Add a
 // new one here; delete an entry once a newer release is out.
-const mergedAfter = {
-  "0.3.1": { connectors: ["hetzner-setup.md", "terraform-setup.md"], policyTemplates: ["artificial-intelligence-policy"] },
-};
+const mergedAfter = {};
 const unreleased = (kind) =>
   Object.entries(mergedAfter).flatMap(([version, added]) => (releasedAfter(version) ? [] : added[kind]));
 const shipped = (kind, names) => {

@@ -44,6 +44,13 @@ export function useSendInvitationEmail() {
   return useMutation({ mutationFn: sendInvitationEmail, gcTime: 0 });
 }
 
+/** The same for a bulk invitation, whose result offers the link to copy but no way to send the email again. */
+export function bulkInvitationEmailFailureKey(error: unknown): string {
+  const key = invitationEmailFailureKey(error);
+  if (key === "members.email.refused") return "members.email.refusedInBulk";
+  return key === "members.email.failed" ? "members.email.failedInBulk" : key;
+}
+
 /** What the dialog says when the email could not be sent; the link stays there to copy. */
 export function invitationEmailFailureKey(error: unknown): string {
   if (error instanceof ApiError) {
