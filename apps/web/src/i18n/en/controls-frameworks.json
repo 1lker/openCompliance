@@ -2053,7 +2053,7 @@
   "couldNotLoadApprovedPolicies": "Could not load approved policies.",
   "thatPolicyIsNoLongerInForce": "That policy is no longer in force. Choose another one.",
   "unlinkRecordQuestion": "Unlink {{value}}?",
-  "theItemNoLongerCountsItAsEvidence": "The item no longer counts it as evidence.",
+  "theItemNoLongerCountsItAsEvidence": "The item no longer counts it as evidence. The record itself stays.",
   "alreadyOnThisControl": "Already on this control",
   "chooseAnAttachedDocument": "Choose a document",
   "documentOnThisControl": "Document on this control",

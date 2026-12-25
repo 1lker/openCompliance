@@ -2053,7 +2053,7 @@
   "couldNotLoadApprovedPolicies": "Kan het goedgekeurde beleid niet laden.",
   "thatPolicyIsNoLongerInForce": "Dat beleid is niet meer van kracht. Kies een ander.",
   "unlinkRecordQuestion": "{{value}} ontkoppelen?",
-  "theItemNoLongerCountsItAsEvidence": "Het item telt het niet meer als bewijs.",
+  "theItemNoLongerCountsItAsEvidence": "Het item telt het niet meer als bewijs. Het record zelf blijft.",
   "alreadyOnThisControl": "Al bij deze maatregel",
   "chooseAnAttachedDocument": "Kies een document",
   "documentOnThisControl": "Document bij deze maatregel",

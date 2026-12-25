@@ -2053,7 +2053,7 @@
   "couldNotLoadApprovedPolicies": "Onaylı politikalar yüklenemedi.",
   "thatPolicyIsNoLongerInForce": "Bu politika artık yürürlükte değil. Başka birini seçin.",
   "unlinkRecordQuestion": "{{value}} bağlantısı kaldırılsın mı?",
-  "theItemNoLongerCountsItAsEvidence": "Madde bunu artık kanıt saymaz.",
+  "theItemNoLongerCountsItAsEvidence": "Madde bunu artık kanıt saymaz. Kaydın kendisi kalır.",
   "alreadyOnThisControl": "Bu kontrolde zaten var",
   "chooseAnAttachedDocument": "Bir belge seçin",
   "documentOnThisControl": "Bu kontroldeki belge",

@@ -2053,7 +2053,7 @@
   "couldNotLoadApprovedPolicies": "Genehmigte Richtlinien konnten nicht geladen werden.",
   "thatPolicyIsNoLongerInForce": "Diese Richtlinie ist nicht mehr in Kraft. Wählen Sie eine andere.",
   "unlinkRecordQuestion": "Verknüpfung mit {{value}} aufheben?",
-  "theItemNoLongerCountsItAsEvidence": "Der Eintrag zählt sie nicht mehr als Nachweis.",
+  "theItemNoLongerCountsItAsEvidence": "Der Eintrag zählt sie nicht mehr als Nachweis. Der Datensatz selbst bleibt.",
   "alreadyOnThisControl": "Bereits an dieser Maßnahme",
   "chooseAnAttachedDocument": "Dokument auswählen",
   "documentOnThisControl": "Dokument an dieser Maßnahme",

@@ -2108,7 +2108,7 @@
   "couldNotLoadApprovedPolicies": "Impossible de charger les politiques approuvées.",
   "thatPolicyIsNoLongerInForce": "Cette politique n’est plus en vigueur. Choisissez-en une autre.",
   "unlinkRecordQuestion": "Dissocier {{value}} ?",
-  "theItemNoLongerCountsItAsEvidence": "L’élément ne la compte plus comme preuve.",
+  "theItemNoLongerCountsItAsEvidence": "L’élément ne la compte plus comme preuve. La fiche elle-même reste.",
   "alreadyOnThisControl": "Déjà sur cette mesure",
   "chooseAnAttachedDocument": "Choisir un document",
   "documentOnThisControl": "Document de cette mesure",
