@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
+  approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
+  and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
+  day. The policy's owner is told before that, and can renew it. It changes no test or control result
+  ([Policies](docs/policies.md#record-an-exception)). Migration `0687_policy_exceptions`.
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
   tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
