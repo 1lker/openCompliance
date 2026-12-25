@@ -159,6 +159,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
+  state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
+  before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
+  remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
+  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
+  for security log groups names prefixes that match no log group in an account; its result stays the same.
 
 ## 0.4.0 (2026-12-25)
 
