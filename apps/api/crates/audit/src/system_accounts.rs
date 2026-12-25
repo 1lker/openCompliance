@@ -197,7 +197,11 @@ pub(crate) const PERSON_ACCOUNT: &str = "(person.member_id = ANY(account.linked_
 /// in workspace `$1`, each with its person. An account is a person's by their workspace member or
 /// their email. Someone who works here comes before people who left, and when that leaves more than
 /// one person the account is nobody's.
-const ACCOUNTS: &str = "WITH connected AS (
+///
+/// `only` narrows the accounts (`account`) that are matched at all.
+fn accounts_sql(only: &str) -> String {
+    format!(
+        "WITH connected AS (
          SELECT account.*
          FROM unnest($2::text[], $3::text[]) AS shown(provider, scope)
          JOIN system_account_sources source
@@ -206,6 +210,7 @@ const ACCOUNTS: &str = "WITH connected AS (
          JOIN system_accounts account
            ON (account.workspace_id, account.provider) = (source.workspace_id, source.provider)
              AND account.superseded_at IS NULL
+         WHERE {only}
      ), matches AS (
          SELECT account.id AS account_id, person.id, person.active
          FROM connected account
@@ -236,7 +241,9 @@ const ACCOUNTS: &str = "WITH connected AS (
          LEFT JOIN owners ON owners.account_id = account.id
          LEFT JOIN policy_directory_people person
            ON (person.workspace_id, person.id) = ($1, owners.person_id)
-     )";
+     )"
+    )
+}
 
 /// SQL: a `SystemAccount` from each row of `listed`.
 const SELECTED: &str =
@@ -330,9 +337,13 @@ pub async fn of_person(
 ) -> Result<(Vec<SystemAccount>, Vec<SystemAccountSource>), AppError> {
     let (sources, shown, through) = sources(&mut *db, state, connections, workspace).await?;
     let accounts = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
-        "{ACCOUNTS} {SELECTED}
+        "{} {SELECTED}
          WHERE person_id = $4
-         ORDER BY state <> 'open', provider, lower(account), id"
+         ORDER BY state <> 'open', provider, lower(account), id",
+        accounts_sql(&format!(
+            "EXISTS (SELECT 1 FROM policy_directory_people person
+                     WHERE (person.workspace_id, person.id) = ($1, $4) AND {PERSON_ACCOUNT})"
+        ))
     )))
     .bind(workspace)
     .bind(&shown)
@@ -384,8 +395,9 @@ pub async fn list(
     let workspace = member.workspace_id.as_str();
     let (sources, shown, through) = sources(&mut tx, &state, &connections, workspace).await?;
 
+    let accounts_sql = accounts_sql("true");
     let summary = sqlx::query_as::<_, SystemAccountSummary>(sqlx::AssertSqlSafe(format!(
-        "{ACCOUNTS}
+        "{accounts_sql}
          SELECT count(*) FILTER (WHERE state = 'open') AS open,
                 count(*) FILTER (WHERE state = 'open' AND left_on IS NOT NULL) AS left,
                 count(*) FILTER (WHERE state = 'open' AND reach = 'high') AS high_access,
@@ -402,7 +414,7 @@ pub async fn list(
     .await
     .map_err(database_unavailable)?;
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "{ACCOUNTS} SELECT count(*) FROM listed WHERE {MATCHING}"
+        "{accounts_sql} SELECT count(*) FROM listed WHERE {MATCHING}"
     )))
     .bind(workspace)
     .bind(&shown)
@@ -414,7 +426,7 @@ pub async fn list(
     .await
     .map_err(database_unavailable)?;
     let accounts = sqlx::query_as::<_, SystemAccount>(sqlx::AssertSqlSafe(format!(
-        "{ACCOUNTS} {SELECTED}
+        "{accounts_sql} {SELECTED}
          WHERE {MATCHING}
          ORDER BY (state = 'open' AND left_on IS NOT NULL) DESC,
                   CASE WHEN $4 = 'ended' THEN COALESCE(blocked_at, closed_at) END DESC NULLS LAST,

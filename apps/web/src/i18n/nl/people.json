@@ -1295,7 +1295,7 @@
     "noReviews": "Er is nog geen toegangsbeoordeling gedaan, dus de accounts van deze persoon zijn niet bekend.",
     "noAccounts": "De laatste toegangsbeoordelingen vermelden geen account voor deze persoon.",
     "accountsNoEmail": "Deze persoon heeft geen werk-e-mail, dus accounts die alleen op e-mail staan worden niet getoond.",
-    "accountsSharedEmail": "Een andere actieve persoon heeft dezelfde werk-e-mail, dus accounts die alleen op e-mail staan worden niet getoond.",
+    "accountsSharedEmail": "Een andere persoon heeft dezelfde werk-e-mail, dus accounts die alleen op e-mail staan kunnen hier ontbreken.",
     "roleUnknown": "Rol niet bekend",
     "reviewedAsOf": "Beoordeeld per",
     "openChecklist": "Checklist openen",
@@ -1328,6 +1328,12 @@
     "stillOpen_other": "{{value}} accounts zijn nog open.",
     "noneOpen": "Er is geen open account bekend.",
     "noneOpenUnread": "Er is geen open account bekend, maar niet elk verbonden systeem kon worden gelezen.",
+    "removedStillListed_one": "Van {{value}} account is de verwijdering vastgelegd, maar het stond bij de laatste lezing nog in de lijst.",
+    "removedStillListed_other": "Van {{value}} accounts is de verwijdering vastgelegd, maar ze stonden bij de laatste lezing nog in de lijst.",
+    "reviewedOnly_one": "{{value}} ander account is alleen bekend uit een toegangsbeoordeling.",
+    "reviewedOnly_other": "{{value}} andere accounts zijn alleen bekend uit toegangsbeoordelingen.",
+    "removalStillListed": "Verwijdering vastgelegd op {{removed}}, stond bij de laatste lezing op {{read}} nog in de lijst",
+    "inReview": "In de beoordeling: {{value}}",
     "accountsNone": "Geen verbonden systeem of toegangsbeoordeling vermeldt een account voor deze persoon.",
     "overdue_one": "{{value}} beleidsstuk of training is te laat.",
     "overdue_other": "{{value}} beleidsstukken en trainingen zijn te laat.",
@@ -1337,8 +1343,8 @@
     "open_other": "Er staan nog {{value}} beleidsstukken en trainingen open.",
     "checkAccounts_one": "{{value}} account te controleren",
     "checkAccounts_other": "{{value}} accounts te controleren",
-    "removalsOpen_one": "{{value}} account nog te verwijderen",
-    "removalsOpen_other": "{{value}} accounts nog te verwijderen"
+    "removalsOpen_one": "{{value}} verwijdering nog vast te leggen",
+    "removalsOpen_other": "{{value}} verwijderingen nog vast te leggen"
   },
   "handList": {
     "title": "Met de hand bijgehouden personenlijst",

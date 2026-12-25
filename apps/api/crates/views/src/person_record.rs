@@ -105,7 +105,8 @@ pub struct PersonRecord {
     system_sources: Vec<SystemAccountSource>,
     /// How many systems an access review has covered so far.
     reviewed_systems: i64,
-    /// Whether another active person has the same work email, so accounts are not matched by it.
+    /// Whether somebody else has the same work email, so an account listed only by it may be neither's:
+    /// someone who works here, or for a person who left anybody else, also one who left.
     shared_email: bool,
 }
 
@@ -205,22 +206,23 @@ async fn accounts(
 }
 
 /// Names, for each reviewed account, the same account as its system lists it now: the one of that
-/// name, else the only one with its email, since a review keeps the name an account had then.
+/// name, else the only one with its email, since a review keeps the name an account had then. An account
+/// first listed after the review started was not the one reviewed.
 fn match_listed(reviewed: &mut [PersonAccount], listed: &[SystemAccount]) {
     let find = |account: &PersonAccount, by_email: bool, taken: &[String]| {
-        let mut same = listed.iter().filter(|now| {
-            account.provider.as_deref() == Some(now.provider.as_str())
-                && !taken.contains(&now.id)
-                && if by_email {
-                    account
-                        .email
-                        .as_ref()
-                        .zip(now.email.as_ref())
-                        .is_some_and(|(then, now)| then.to_lowercase() == now.to_lowercase())
-                } else {
-                    account.account == now.account
-                }
-        });
+        let mut same =
+            listed.iter().filter(|now| {
+                account.provider.as_deref() == Some(now.provider.as_str())
+                    && !taken.contains(&now.id)
+                    && if by_email {
+                        now.first_listed_at <= account.as_of
+                            && account.email.as_ref().zip(now.email.as_ref()).is_some_and(
+                                |(then, now)| then.to_lowercase() == now.to_lowercase(),
+                            )
+                    } else {
+                        account.account == now.account
+                    }
+            });
         same.next()
             .filter(|_| same.next().is_none())
             .map(|now| now.id.clone())
@@ -276,6 +278,18 @@ pub async fn read(
         "SELECT count(*) FROM ({NEWEST_REVIEWS}) newest"
     )))
     .bind(workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let shared_email = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM policy_directory_people other
+                        WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
+                          AND other.details_erased_at IS NULL AND (other.active OR NOT person.active)
+                          AND lower(btrim(other.email)) = lower(btrim(person.email)))
+         FROM policy_directory_people person WHERE (person.workspace_id, person.id) = ($1, $2)",
+    )
+    .bind(workspace)
+    .bind(id)
     .fetch_one(&mut *tx)
     .await
     .map_err(database_unavailable)?;

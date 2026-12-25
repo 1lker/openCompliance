@@ -39740,7 +39740,10 @@ export interface components {
              * @description How many systems an access review has covered so far.
              */
             reviewedSystems: number;
-            /** @description Whether another active person has the same work email, so accounts are not matched by it. */
+            /**
+             * @description Whether somebody else has the same work email, so an account listed only by it may be neither's:
+             *     someone who works here, or for a person who left anybody else, also one who left.
+             */
             sharedEmail: boolean;
             /** @description Their accounts in the connected systems, as of each system's last complete read. */
             systemAccounts: components["schemas"]["SystemAccount"][];

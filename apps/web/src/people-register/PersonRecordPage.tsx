@@ -17,6 +17,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { inlineCount, translate } from "../i18n/people";
 import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, Rows } from "../ui/layout";
+import { formatDate } from "../ui/format";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { LateFact } from "../ui/layout/RowFacts";
@@ -35,7 +36,7 @@ import { PeopleStatus } from "./PeopleStatus";
 import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
 import { roleLabels, sourceLabels } from "./personLabels";
 import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
-import { awaitsRemoval, isOpenAccount, knownAccounts, personSentence } from "./personSentence";
+import { awaitsRemoval, isRemovedButListed, isOpenAccount, knownAccounts, personSentence } from "./personSentence";
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
@@ -95,9 +96,22 @@ function listedHref({ id, provider, account, state }: SystemAccount): string {
   return peopleHref({ tab: "accounts", show: state === "open" ? "open" : "ended", system: provider, q: account, peek: id });
 }
 
+/** The login and the role the access review recorded, where its system states others now. */
+function reviewedOtherwise(listed: SystemAccount, reviewed: PersonAccount): ReactNode {
+  const { account, role, groups } = reviewed;
+  const then = role === null ? groups ?? [] : [role];
+  const isSameRole = [...then].sort().join("\n") === [...listed.roles].sort().join("\n");
+  const value = [
+    account !== listed.account && account,
+    !isSameRole && (then.join(", ") || translate("personRecord.roleUnknown")),
+  ].filter(Boolean).join(", ");
+  return value && <bdi>{translate("personRecord.inReview", { value })}</bdi>;
+}
+
 function ListedAccountRow({ listed, reviewed }: { listed: SystemAccount; reviewed?: PersonAccount }) {
   const { t } = useTranslation("people");
   const state = listedState(listed);
+  const isStillListed = isRemovedButListed({ key: listed.id, listed, reviewed });
   const ended = state?.endedAt ? <DateText value={state.endedAt} /> : undefined;
   return (
     <ListRow
@@ -111,6 +125,10 @@ function ListedAccountRow({ listed, reviewed }: { listed: SystemAccount; reviewe
         listed.reach === "high" && t("accountList.highAccess"),
         listed.roles.length > 0 ? <bdi key="roles">{listed.roles.join(", ")}</bdi> : t("personRecord.roleUnknown"),
         listed.mfa === null ? t("accountList.mfaUnknown") : listed.mfa ? t("accountList.mfaEnabled") : <LateFact>{t("accountList.noMfa")}</LateFact>,
+        reviewed && reviewedOtherwise(listed, reviewed),
+        isStillListed && reviewed?.removedOn && (
+          <LateFact>{t("personRecord.removalStillListed", { removed: formatDate(reviewed.removedOn), read: formatDate(listed.lastListedAt) })}</LateFact>
+        ),
         reviewed && (
           <Link href={accessReviewsHref({ reviewId: reviewed.reviewId })} type="supporting" color="inherit">
             {t("personRecord.reviewedAsOf")} <DateText value={reviewed.asOf} />

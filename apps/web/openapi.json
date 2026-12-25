@@ -188078,7 +188078,7 @@
           },
           "sharedEmail": {
             "type": "boolean",
-            "description": "Whether another active person has the same work email, so accounts are not matched by it."
+            "description": "Whether somebody else has the same work email, so an account listed only by it may be neither's:\nsomeone who works here, or for a person who left anybody else, also one who left."
           },
           "systemAccounts": {
             "type": "array",

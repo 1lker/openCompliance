@@ -17,9 +17,14 @@ export function knownAccounts({ accounts, systemAccounts }: PersonRecord): Known
   return known.sort((a, b) => rank(a) - rank(b));
 }
 
-/** Whether the account still stands: its system says so now, else the newest access review does. */
+/** Whether the account may still stand: its system lists it as open, or only an access review knows it and lists it. */
 export function isOpenAccount({ listed, reviewed }: KnownAccount): boolean {
   return listed ? listed.state === "open" : reviewed?.state !== "removed";
+}
+
+/** Whether somebody recorded the removal of an account its system still listed as open at its last read. */
+export function isRemovedButListed({ listed, reviewed }: KnownAccount): boolean {
+  return listed?.state === "open" && reviewed?.state === "removed";
 }
 
 /** Whether an access review decided to remove the account and nobody recorded that it was. */
@@ -27,23 +32,33 @@ export function awaitsRemoval({ reviewed }: KnownAccount): boolean {
   return reviewed?.state === "removal_open";
 }
 
-/** What the connected systems and the access reviews say about the person's accounts, or why they say nothing. */
+/**
+ * What the connected systems and the access reviews say about the person's accounts, or why they say nothing. Only what a
+ * system lists as open counts as open; what only an access review knows is said to come from there.
+ */
 function accessText(record: PersonRecord): string {
   const { person, reviewedSystems, systemSources, sharedEmail } = record;
+  const standing = knownAccounts(record).filter(isOpenAccount);
+  const removed = standing.filter(isRemovedButListed).length;
+  const reviewedOnly = standing.filter(({ listed }) => !listed).length;
+  const open = standing.length - removed - reviewedOnly;
+  const said: string[] = [];
+  if (open > 0) said.push(translate(person.active ? "personRecord.openHeld" : "personRecord.stillOpen", { count: open, value: inlineCount(open) }));
+  if (removed > 0) said.push(translate("personRecord.removedStillListed", { count: removed, value: inlineCount(removed) }));
+  if (reviewedOnly > 0) {
+    const key = said.length > 0 ? "personRecord.reviewedOnly" : person.active ? "personRecord.accessHeld" : "personRecord.accessAfterLeaving";
+    said.push(translate(key, { count: reviewedOnly, value: inlineCount(reviewedOnly) }));
+  }
   const isRead = systemSources.some(({ readAt }) => readAt);
-  if (!isRead && reviewedSystems === 0) return translate("personRecord.accessNotReviewed");
-  const count = knownAccounts(record).filter(isOpenAccount).length;
-  // Without an email of their own an account may be listed and not be recognized as theirs.
-  if (count === 0 && !person.email) return translate("personRecord.accountsNoEmail");
-  if (count === 0 && sharedEmail) return translate("personRecord.accountsSharedEmail");
-  if (!isRead) {
-    if (count === 0) return translate("personRecord.accessNone");
-    return translate(person.active ? "personRecord.accessHeld" : "personRecord.accessAfterLeaving", { count, value: inlineCount(count) });
+  if (said.length === 0 && (isRead || reviewedSystems > 0)) {
+    // Without an email of their own an account may be listed and not be recognized as theirs.
+    said.push(translate(!person.email ? "personRecord.accountsNoEmail"
+      : sharedEmail ? "personRecord.accountsSharedEmail"
+        : !isRead ? "personRecord.accessNone"
+          : systemSources.some(({ readAt, failed }) => failed || !readAt) ? "personRecord.noneOpenUnread" : "personRecord.noneOpen"));
   }
-  if (count === 0) {
-    return translate(systemSources.some(({ readAt, failed }) => failed || !readAt) ? "personRecord.noneOpenUnread" : "personRecord.noneOpen");
-  }
-  return translate(person.active ? "personRecord.openHeld" : "personRecord.stillOpen", { count, value: inlineCount(count) });
+  if (reviewedSystems === 0) said.push(translate("personRecord.accessNotReviewed"));
+  return said.join(" ");
 }
 
 const isLeft = (task: PersonTask) => task.state !== "done";
