@@ -1079,7 +1079,7 @@
   "addDatedRoster": "Ajouter une liste datée",
   "hidePolicyVersionsAndRosters": "Masquer les versions et les listes de politiques",
   "browsePolicyVersionsAndRosters": "Parcourir les versions et les listes de politiques",
-  "policiesPickedAbovePinVersionsInForceForThese": "Les politiques choisies ci-dessus épinglent les versions en vigueur à ces dates. Épinglez ici une révision spécifique ou une liste datée d’accusés de lecture.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Les politiques ci-dessus sont partagées dans la version en vigueur à ces dates. Épinglez ici une révision précise ou une liste datée.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Versions de politiques et listes d’accusés de lecture figées",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Épingler les versions de politique publiées ou les listes d’accusés de lecture datées pour ces dates.",
   "loadingPublishedPolicies": "Chargement des politiques publiées",
@@ -1190,7 +1190,7 @@
   "annexAControls": "Mesures de l’annexe A",
   "implementation": "Mise en œuvre",
   "noISO27001StatementOfApplicabilitySelected": "Aucune déclaration d’applicabilité ISO 27001 sélectionnée",
-  "selectAnApprovedISOIEC270012022StatementOf": "Sélectionnez une version ISO/IEC 27001:2022 de la déclaration d’applicabilité approuvée à partager avec l’équipe d’audit.",
+  "selectAnApprovedISOIEC270012022StatementOf": "Choisissez une version approuvée à partager avec l’équipe d’audit.",
   "removeVersionVersionNumberFromThisEngagement": "Retirer la version {{versionNumber}} de cette mission ?",
   "theAuditTeamWillNoLongerSeeThisStatement": "L’équipe d’audit ne verra plus cette version. Elle reste sous ISO 27001.",
   "cancel": "Annuler",
@@ -1240,7 +1240,7 @@
   "captured": "Capturés",
   "moreActionsForTitle": "Plus d’actions pour {{title}}",
   "noRiskAssessmentSnapshotsSelected": "Pas d’instantanés d’appréciation du risque sélectionnés",
-  "selectOneOrMoreFrozenRiskAssessmentSnapshotsTo": "Choisissez un ou plusieurs instantanés d’appréciation du risque figés à partager avec l’équipe d’audit.",
+  "selectOneOrMoreFrozenRiskAssessmentSnapshotsTo": "Choisissez des instantanés figés à partager avec l’équipe d’audit.",
   "removeTitleFromThisEngagement": "Retirer {{title}} de cette mission ?",
   "theAuditTeamWillNoLongerSeeThisFrozen": "L’équipe d’audit ne verra plus cet instantané. Il reste dans votre espace des risques.",
   "theAuditTypeCouldNotBeSavedTryAgain": "Impossible d’enregistrer le type d’audit. Réessayez.",
@@ -1788,5 +1788,20 @@
   "chooseWhoLeadsTheAuditTeam": "Choisissez qui dirige l’équipe d’audit.",
   "theEarlierLeadIsNotTakenOver": "L’examinateur principal précédent n’est pas repris. Choisissez qui dirige l’équipe d’audit.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "La nouvelle équipe d’audit lit les textes tels quels. Écartez ce qu’elle ne doit pas voir.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un examinateur, un enregistrement sélectionné ou une demande de l’audit antérieur n’est plus disponible. Choisissez à nouveau l’audit antérieur."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un examinateur, un enregistrement sélectionné ou une demande de l’audit antérieur n’est plus disponible. Choisissez à nouveau l’audit antérieur.",
+  "policyExceptions": {
+    "title": "Dérogations",
+    "none": "Aucune dérogation à cette politique n’était en vigueur pendant la période d’audit.",
+    "person": "Une personne",
+    "thing": "Une équipe, un système ou un appareil",
+    "withheld": "Le nom et les motifs ne sont pas communiqués, car cette mission ne partage que des copies expurgées.",
+    "until": "Jusqu’au <date/>",
+    "policyRetired": "Politique retirée",
+    "ended": "Interrompue avant terme",
+    "proposed": "Proposée",
+    "approved": "Approuvée",
+    "count_one": "{{value}} dérogation",
+    "count_other": "{{value}} dérogations",
+    "count_many": "{{value}} dérogations"
+  }
 }

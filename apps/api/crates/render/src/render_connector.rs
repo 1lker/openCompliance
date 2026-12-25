@@ -314,11 +314,27 @@ impl Config {
                 org_audit,
                 ..
             } => Ok(Credentials {
-                token: read_key_file(token_file).await.ok(),
+                token: saved_settings::credential_or(
+                    &mut *connection,
+                    Provider::Render,
+                    TOKEN_FILE_ENV,
+                    token_file,
+                    ApiKey::parse,
+                    async { read_key_file(token_file).await.ok() },
+                )
+                .await?,
                 org_audit: match org_audit {
                     Some((org_id, path)) => Some(OrgAudit {
                         org_id: org_id.clone(),
-                        token: read_key_file(path).await.ok(),
+                        token: saved_settings::credential_or(
+                            &mut *connection,
+                            Provider::Render,
+                            ORG_AUDIT_TOKEN_FILE_ENV,
+                            path,
+                            ApiKey::parse,
+                            async { read_key_file(path).await.ok() },
+                        )
+                        .await?,
                     }),
                     None => None,
                 },

@@ -1079,7 +1079,7 @@
   "addDatedRoster": "Gedateerde bevestigingslijst toevoegen",
   "hidePolicyVersionsAndRosters": "Beleidsversies en bevestigingslijsten verbergen",
   "browsePolicyVersionsAndRosters": "Beleidsversies en bevestigingslijsten bekijken",
-  "policiesPickedAbovePinVersionsInForceForThese": "Voor hierboven gekozen beleidsdocumenten worden de versies vastgezet die op deze datums van kracht waren. Zet hier een specifieke versie of gedateerde bevestigingslijst vast.",
+  "policiesPickedAbovePinVersionsInForceForThese": "Van het beleid hierboven wordt de versie gedeeld die op deze datums gold. Zet hier een specifieke versie of gedateerde lijst vast.",
   "frozenPolicyVersionsAndAcknowledgementRosters": "Bevroren beleidsversies en bevestigingslijsten",
   "pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters": "Zet voor deze datums specifieke gepubliceerde beleidsversies of gedateerde bevestigingslijsten vast.",
   "loadingPublishedPolicies": "Gepubliceerde beleidsdocumenten laden",
@@ -1190,7 +1190,7 @@
   "annexAControls": "Maatregelen uit bijlage A",
   "implementation": "Implementatie",
   "noISO27001StatementOfApplicabilitySelected": "Geen verklaring van toepasselijkheid voor ISO 27001 geselecteerd",
-  "selectAnApprovedISOIEC270012022StatementOf": "Kies een goedgekeurde versie van de verklaring van toepasselijkheid voor ISO/IEC 27001:2022 om met het auditteam te delen.",
+  "selectAnApprovedISOIEC270012022StatementOf": "Kies een goedgekeurde versie om met het auditteam te delen.",
   "removeVersionVersionNumberFromThisEngagement": "Versie {{versionNumber}} uit deze opdracht verwijderen?",
   "theAuditTeamWillNoLongerSeeThisStatement": "Het auditteam ziet deze versie niet meer. Ze blijft onder ISO 27001 staan.",
   "cancel": "Annuleren",
@@ -1240,7 +1240,7 @@
   "captured": "Vastgelegd",
   "moreActionsForTitle": "Meer acties voor {{title}}",
   "noRiskAssessmentSnapshotsSelected": "Geen momentopnamen van risicobeoordelingen geselecteerd",
-  "selectOneOrMoreFrozenRiskAssessmentSnapshotsTo": "Kies een of meer vastgelegde momentopnamen van risicobeoordelingen om met het auditteam te delen.",
+  "selectOneOrMoreFrozenRiskAssessmentSnapshotsTo": "Kies vastgelegde momentopnamen om met het auditteam te delen.",
   "removeTitleFromThisEngagement": "{{title}} uit deze opdracht verwijderen?",
   "theAuditTeamWillNoLongerSeeThisFrozen": "Het auditteam ziet deze momentopname niet meer. Ze blijft in je risicowerkruimte.",
   "theAuditTypeCouldNotBeSavedTryAgain": "Kan audittype niet opslaan. Probeer het opnieuw.",
@@ -1721,5 +1721,19 @@
   "chooseWhoLeadsTheAuditTeam": "Kies wie het auditteam leidt.",
   "theEarlierLeadIsNotTakenOver": "De eerdere hoofdbeoordelaar wordt niet overgenomen. Kies wie het auditteam leidt.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "Het nieuwe auditteam leest de teksten zoals ze zijn. Laat weg wat het niet mag zien.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Een beoordelaar, een geselecteerd record of een verzoek van de eerdere audit is niet meer beschikbaar. Kies de eerdere audit opnieuw."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Een beoordelaar, een geselecteerd record of een verzoek van de eerdere audit is niet meer beschikbaar. Kies de eerdere audit opnieuw.",
+  "policyExceptions": {
+    "title": "Uitzonderingen",
+    "none": "Tijdens de auditperiode was er geen uitzondering op dit beleid van kracht.",
+    "person": "Een persoon",
+    "thing": "Een team, systeem of apparaat",
+    "withheld": "De naam en de redenen worden niet getoond, omdat deze audit alleen afgeschermde kopieën deelt.",
+    "until": "Tot en met <date/>",
+    "policyRetired": "Beleidsdocument uitgefaseerd",
+    "ended": "Voortijdig beëindigd",
+    "proposed": "Voorgesteld",
+    "approved": "Goedgekeurd",
+    "count_one": "{{value}} uitzondering",
+    "count_other": "{{value}} uitzonderingen"
+  }
 }

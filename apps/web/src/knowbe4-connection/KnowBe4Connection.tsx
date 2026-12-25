@@ -154,7 +154,6 @@ export default function KnowBe4Connection({ access }: {
           permissions: (
             <KnowBe4AccessRegion
               scopes={connection.scopes}
-              description={t("providers.knowbe4.readOnlyGETEndpointsCalledOnTheRegional")}
             />
           ),
         }}
@@ -163,7 +162,6 @@ export default function KnowBe4Connection({ access }: {
   }
 
   const { running, disconnected, schedule } = connection;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -217,11 +215,10 @@ export default function KnowBe4Connection({ access }: {
       overlays={overlays}
       results={{ rows: testRows, connection }}
     >
-      <KnowBe4PeopleRegion connection={connection} runLabel={runLabel} />
+      <KnowBe4PeopleRegion connection={connection} />
 
       <KnowBe4AccessRegion
         scopes={connection.scopes}
-        description={t("providers.knowbe4.eachRunReadsTheServerManagedReportingAPI")}
       />
     </ConnectorScreen>
   );

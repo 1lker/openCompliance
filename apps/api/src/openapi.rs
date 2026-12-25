@@ -45,7 +45,7 @@ mod connectors;
 mod controls;
 mod remediation;
 mod system;
-pub(crate) mod v1;
+pub mod v1;
 mod views;
 
 use std::io;
@@ -54,7 +54,7 @@ use utoipa::OpenApi;
 
 use crate::{access::AccessPolicy, evidence_retention, limits, route_guard, router::api_routes};
 
-pub(crate) struct Api;
+pub struct Api;
 
 impl OpenApi for Api {
     fn openapi() -> utoipa::openapi::OpenApi {
@@ -75,7 +75,7 @@ impl OpenApi for Api {
 
 /// The published API contract: every documented route, with the refusals its declared
 /// requirement adds.
-pub(crate) fn contract() -> io::Result<utoipa::openapi::OpenApi> {
+pub fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     let mut access = AccessPolicy::new("http://127.0.0.1:3000", false, false)?;
     access.approval_example = true;
     access.multi_workspace = true;

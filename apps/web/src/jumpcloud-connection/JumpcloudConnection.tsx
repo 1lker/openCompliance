@@ -1,6 +1,7 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -333,7 +334,10 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   });
   const { mutate: performDisconnect, isPending: disconnecting } = useMutation({
     mutationFn: () => disconnectJumpcloud(),
-    onSuccess: setConnection,
+    onSuccess: (connection) => {
+      setConnection(connection);
+      readAgainAfterKeyDeleted(queryClient, access, "jumpcloud");
+    },
   });
   const { mutate: performReconnect, isPending: reconnecting } = useMutation({
     mutationFn: () => setConnected(access, "jumpcloud", true),

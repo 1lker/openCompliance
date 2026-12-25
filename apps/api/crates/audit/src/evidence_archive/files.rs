@@ -20,7 +20,7 @@ use crate::{
     access::Member,
     attachment::CSV_BOM,
     audit_engagement::{
-        handoff::{MAX_DOWNLOAD_BYTES, MAX_PICTURE_BYTES},
+        handoff::{MAX_DOWNLOAD_BYTES, MAX_PICTURE_BYTES, MAX_RECEIPT_TEXT_BYTES},
         period::EvidenceWindow,
     },
     check_review_store,
@@ -89,8 +89,15 @@ pub(super) async fn generate(
         let bytes = serde_json::to_vec_pretty(&approved).map_err(|_| unavailable())?;
         files.push(statement.path(), bytes)?;
     }
-    // In groups: the sign-in policy row is held until the transaction ends.
     let checks: Vec<(&str, &str)> = found.checks().into_iter().collect();
+    // Measured before any is loaded: results too large for one archive must not fill the memory first.
+    let text_bytes = check_review_store::receipt_text_bytes(tx, member, &checks)
+        .await
+        .map_err(database_unavailable)?;
+    if text_bytes > MAX_RECEIPT_TEXT_BYTES {
+        return Err(too_large());
+    }
+    // In groups: the sign-in policy row is held until the transaction ends.
     for group in checks.chunks(RECEIPTS_PER_READ) {
         let receipts = check_review_store::receipts(tx, member, group)
             .await
@@ -156,10 +163,13 @@ controls.csv   {} controls{}
 evidence.csv   Each piece of evidence, the control it supports, its file here and its digest.
                A stored file's digest is the SHA-256 of its bytes; that of any other row is the one
                the workspace recorded.
-               A check that passed when it was attached reads failed once a later run on the same
-               target failed{by_then}. Coverage says how much the source read: a result with partial or
-               incomplete coverage says nothing about the rest. The note says when evidence was
-               attached to an earlier revision of the control
+               A check attached to a control reads as the latest run on the same target that
+               counts{by_then}: a passed one can read failed. A failed one reads passed only once
+               it is proven fixed, and insufficient evidence when that proof no longer counts or a
+               later run could not read enough. The note says which run took its place.
+               Coverage says how much the source read: a result with partial or incomplete coverage
+               says nothing about the rest. The note also says when evidence was attached to an
+               earlier revision of the control
 tests.csv      {} automated test results: {tests}.
                Resources left out were not tested because a member decided so
 documents/     {} stored files, each version once
@@ -294,6 +304,13 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
             evidence.dated,
             at.date_naive()
         ));
+        if evidence.pass_lapsed {
+            notes.push(
+                "The later run passed, but it no longer counts: it is too old, or its source is \
+                 disconnected"
+                    .to_owned(),
+            );
+        }
     }
     if evidence.failure_deleted {
         notes.push(

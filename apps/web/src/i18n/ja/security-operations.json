@@ -794,6 +794,19 @@
     "more": "名前をさらに入力して絞り込んでください。"
   },
   "vulnerabilities": {
+    "exploited": {
+      "label": "悪用を確認済み",
+      "row": "悪用を確認済み、掲載日<date/>",
+      "listed": "CISAリストに掲載",
+      "listedOn": "CISAリスト掲載日<date/>",
+      "notListed": "掲載なし",
+      "noCve": "照合できるCVEなし",
+      "notCompared": "未照合",
+      "list": "CISAリスト（<date/>時点）",
+      "oldList": "CISAリスト（<date/>時点、古い可能性あり）",
+      "count": "未完了・悪用確認済み{{number}}件",
+      "sort": "悪用確認済みを先に"
+    },
     "selectionUnavailable": "選択した脆弱性の一部が利用できなくなりました。再読み込みしてお試しください。",
     "statusRequestReused": "このリクエスト ID は別の状態変更で使用済みです。閉じてからもう一度お試しください。",
     "statusChangeFailed": "選択した脆弱性の状態を変更できませんでした。変更はありません。もう一度お試しください。",

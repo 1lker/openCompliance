@@ -489,7 +489,7 @@ fn source_uses_one_error_mapping_and_shared_helpers() {
         violations.extend(limit_violations);
 
         for (line_no, line) in prod_lines {
-            if rel == "src/router.rs" && line.contains("pub(crate) fn api_routes(") {
+            if rel == "src/router.rs" && line.contains("pub fn api_routes(") {
                 lib_saw_api_routes = true;
             }
             let trimmed = line.trim();
