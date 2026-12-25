@@ -2112,5 +2112,24 @@
     "miB": "{{value}} MiB"
   },
   "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost.",
-  "stepDue": "Due <date/>"
+  "stepDue": "Due <date/>",
+  "help": {
+    "title": "Help",
+    "whatsNew": "What's new",
+    "fullChangelog": "Full changelog",
+    "documentation": "Documentation",
+    "changelog": "Changelog",
+    "running": "Running version: {{version}}",
+    "unreleased": "Not released yet",
+    "loading": "Loading the changelog",
+    "failed": "Could not load the changelog",
+    "onGitHub": "Releases on GitHub",
+    "news": {
+      "policyPdf": "Import policies from PDF",
+      "allAccounts": "Every account in one list",
+      "auditFromEarlier": "Start from an earlier audit",
+      "questionnaireFiles": "Answer in the customer's file",
+      "testTickets": "Tickets from failed tests"
+    }
+  }
 }

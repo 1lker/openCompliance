@@ -2153,5 +2153,24 @@
     "miB": "{{value}} Mio"
   },
   "languageFailed": "Impossible de charger la langue {{language}}. Rechargez la page pour réessayer. Les modifications non enregistrées seront perdues.",
-  "stepDue": "Échéance le <date/>"
+  "stepDue": "Échéance le <date/>",
+  "help": {
+    "title": "Aide",
+    "whatsNew": "Nouveautés",
+    "fullChangelog": "Toutes les notes de version",
+    "documentation": "Documentation",
+    "changelog": "Notes de version",
+    "running": "Version en service : {{version}}",
+    "unreleased": "Pas encore publié",
+    "loading": "Chargement des notes de version",
+    "failed": "Impossible de charger les notes de version",
+    "onGitHub": "Versions sur GitHub",
+    "news": {
+      "policyPdf": "Politiques importées de PDF",
+      "allAccounts": "Liste de tous les comptes",
+      "auditFromEarlier": "Reprendre un audit passé",
+      "questionnaireFiles": "Répondre dans le fichier client",
+      "testTickets": "Tickets des tests échoués"
+    }
+  }
 }
