@@ -35,7 +35,6 @@ import {
   FlaskConical,
   Gauge,
   Gavel,
-  GitCommitHorizontal,
   HeartPulse,
   History,
   Hourglass,
@@ -162,7 +161,6 @@ const ocIcons = {
   "oc:factDate": <CalendarClock {...iconProps} />,
   "oc:factSeverity": <Gauge {...iconProps} />,
   "oc:factSystems": <Server {...iconProps} />,
-  "oc:factRevision": <GitCommitHorizontal {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

@@ -1,6 +1,7 @@
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -550,15 +551,14 @@ export default function ApplicabilityStatements({
               />
             ) : (
               <>
-                <EmptyState
-                  isCompact
+                <OcEmptyState variant="no-results"
                   headingLevel={2}
-                  title={t("noApplicabilityStatementsMatch")}
-                  description={isPaged
+                  hint={isPaged
                     ? t("noStatementsOnThisPageMatchYourSearch")
                     : t("changeOrClearTheSearchToSeeMore")}
-                  actions={<Button label={t("clearSearch")} variant="secondary" onClick={clearSearch} />}
-                />
+                  action={<Button label={t("clearSearch")} variant="secondary" onClick={clearSearch} />}>
+                  {t("noApplicabilityStatementsMatch")}
+                </OcEmptyState>
                 {pagination}
               </>
             )}

@@ -687,10 +687,13 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{issued}");
+    let before = team.events(&b).await;
     let (status, repeated) = team
         .post(&manager, &invite(&b), "manager", invitation)
         .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{repeated}");
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(repeated, hidden.1);
+    assert_eq!(team.events(&b).await, before);
     assert_eq!(redeemed(&issued).await, StatusCode::NO_CONTENT);
 }
 

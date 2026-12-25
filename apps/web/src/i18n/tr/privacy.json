@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Bu sayılar kendi kayıtlarınızdan alınır. Bu özet kanıtları düzenler, yasalara uygunluğunuzu belirlemez.",
     "empty": "Henüz kayıt yok",
-    "requirements": "Gereksinimler",
-    "requirementsMet": "Karşılanan gereksinimler",
-    "requirementsLink": "Gereksinimler, toplam {{total}} gereksinimin {{met}} tanesi karşılandı",
-    "noRequirement": "Uygulanabilir gereksinim yok",
     "records": "Veri işleme faaliyetleri kayıtları",
     "article30": "30. madde ele alınmadı",
     "noRecords": "Veri işleme faaliyetleri kayıtları, henüz kayıt yok",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Veri işleme faaliyetleri kayıtları, {{total}} faaliyet",
     "recordsLink_other": "Veri işleme faaliyetleri kayıtları, {{total}} faaliyet",
     "retention": "Saklama",
+    "recordsAndRetention": "Veri işleme faaliyetleri kayıtları ve saklama",
     "noRetention": "Saklama, henüz kayıt yok",
     "withoutPeriod": "Süresi belirtilmeyen {{total}} faaliyet",
     "noRequestPeriod": "Kapatılan başvurular için süre belirlenmedi",
@@ -1497,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Özet en fazla {{value}} karakter olabilir.",
     "referenceLimit": "Takma referans en fazla {{value}} karakter olabilir.",
+    "referenceCharacters": "Takma referansta yalnızca İngilizce harfler (A-Z), rakamlar, kısa çizgi ve alt çizgi kullanın.",
     "methodLimit": "Doğrulama yöntemi en fazla {{value}} karakter olabilir.",
     "nameLimit": "Ad ve soyad en fazla {{value}} karakter olabilir.",
     "emailLimit": "İletişim e-postası en fazla {{value}} karakter olabilir.",
@@ -1632,7 +1630,7 @@
     "answer": "Yanıt",
     "filterThreats": "Tehditleri filtrele",
     "rating": "Derecelendirme",
-    "export": "CSV olarak dışa aktar",
+    "export": "CSV indir",
     "clear": "Filtreyi temizle",
     "noSafeguards": "Eşleşen önlem yok.",
     "noThreats": "Eşleşen tehdit yok.",
@@ -2194,6 +2192,19 @@
           "description": "İndirilen bir dosyadan veya ekten yüklenen kötü amaçlı yazılım, verileri izler veya çalar."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{total}} önlemden {{value}} tanesi yanıtlanmadı.",
+      "safeguardsOpen_other": "{{total}} önlemden {{value}} tanesi yanıtlanmadı.",
+      "safeguardsDone": "Tüm önlemler yanıtlandı.",
+      "gaps_one": "{{value}} önlem kısmen uygulandı ya da uygulanmadı.",
+      "gaps_other": "{{value}} önlem kısmen uygulandı ya da uygulanmadı.",
+      "threatsOpen_one": "{{total}} tehditten {{value}} tanesi derecelendirilmedi.",
+      "threatsOpen_other": "{{total}} tehditten {{value}} tanesi derecelendirilmedi.",
+      "threatsDone": "Tüm tehditler derecelendirildi.",
+      "highRisks_one": "{{value}} tehdit yüksek risk olarak derecelendirildi.",
+      "highRisks_other": "{{value}} tehdit yüksek risk olarak derecelendirildi.",
+      "noHighRisks": "Derecelendirilen tehditler arasında yüksek risk yok."
     }
   },
   "questionnaires": {
@@ -2263,15 +2274,15 @@
     "suggestions_one": "{{value}} yanıt önerildi. Onaylamadan önce yanıtı inceleyin.",
     "suggestions_other": "{{value}} yanıt önerildi. Onaylamadan önce yanıtları inceleyin.",
     "suggestFailed": "Yanıt önerilemedi. Tekrar deneyin.",
-    "exported": "Onaylanan yanıtlar CSV olarak dışa aktarıldı.",
-    "exportFailed": "Yanıtlar dışa aktarılamadı.",
+    "exported": "Onaylanan yanıtlar CSV olarak indirildi.",
+    "exportFailed": "Yanıtlar indirilemedi.",
     "completed": "Anket tamamlandı. Yanıtlar artık değiştirilemez.",
     "completeFailed": "Anket tamamlanamadı. Tekrar deneyin.",
     "question": "Soru",
     "complete": "Tamamla",
     "approveAll": "Önce tüm yanıtları onaylayın.",
     "suggest": "Yanıt öner",
-    "export": "CSV olarak dışa aktar",
+    "export": "CSV indir",
     "approveOne": "Önce bir yanıtı onaylayın.",
     "refreshFailed": "Bu anket yenilenemedi.",
     "sender": "Gönderen",
@@ -2281,7 +2292,7 @@
     "savedAndAdded": "Yanıt kaydedildi ve kitaplığa eklendi.",
     "saved": "Yanıt kaydedildi.",
     "confirm": "Bu anket tamamlansın mı?",
-    "confirmHint": "Yanıtlar gönderildiği hâliyle saklanır ve artık değiştirilemez. Yanıtları dışa aktarmaya devam edebilirsiniz.",
+    "confirmHint": "Yanıtlar gönderildiği hâliyle saklanır ve artık değiştirilemez. Yanıtları indirmeye devam edebilirsiniz.",
     "questions": "Sorular",
     "toReview": "İncelenecekler",
     "unanswered": "Yanıtsız",
@@ -2322,7 +2333,7 @@
     "findHint": "Soruda veya yanıtta geçen sözcükler",
     "libraryAnswers": "Kitaplıktaki yanıtlar",
     "noResults": "Kitaplıkta bu sözcükleri içeren bir yanıt yok.",
-    "approvedHint": "İncelendi ve gönderilmeye hazır. Yalnızca onaylanan yanıtlar dışa aktarılır.",
+    "approvedHint": "İncelendi ve gönderilmeye hazır. Yalnızca onaylanan yanıtlar indirilir.",
     "addToLibrary": "Yanıt kitaplığına ekle",
     "addHint": "Sonraki anketlerde aynı soru sorulduğunda bu yanıt önerilir.",
     "writeQuestion": "Soruyu yazın.",
@@ -2483,7 +2494,7 @@
     "commentColumn": "Yorum sütunu",
     "commentColumnHint": "Yanıt sütunu açılır listeyse seçim oraya, metniniz buraya yazılır.",
     "noCommentColumn": "Yorum sütunu yok",
-    "answersAsCsv": "Yanıtlar CSV olarak dışa aktarılacak",
+    "answersAsCsv": "Yanıtlar CSV olarak indirilecek",
     "choice": "Dosyaya yazılacak seçim",
     "choiceHint": "Müşterinin dosyası bu soru için seçenekler sunuyor. Yanıt onaylanınca seçiminiz oraya yazılır.",
     "chooseChoice": "Bir seçenek belirleyin",
@@ -2525,9 +2536,19 @@
     "downloadFile": "Yanıtlanmış dosyayı indir",
     "fileFilled": "Tüm yanıtlar dosyada.",
     "filePartlyFilled": "{{total}} yanıttan {{written}} tanesi dosyada eksiksiz. Onaylı yanıtların tümü CSV'de.",
-    "fillFailed": "Müşterinin dosyası doldurulamadı. Yanıtları CSV olarak dışa aktarın.",
+    "fillFailed": "Müşterinin dosyası doldurulamadı. Yanıtları CSV olarak indirin.",
     "originalFile": "Müşterinin dosyası",
     "messageFile": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz.",
-    "messageBoth": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz. Dosyanızda yeri olmayanlar dahil tüm yanıtların tam metni ekteki CSV dosyasındadır."
+    "messageBoth": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz. Dosyanızda yeri olmayanlar dahil tüm yanıtların tam metni ekteki CSV dosyasındadır.",
+    "opening": {
+      "late": "Yanıtların son tarihi {{date}} idi.",
+      "toReview_one": "{{value}} yanıt inceleme bekliyor.",
+      "toReview_other": "{{value}} yanıt inceleme bekliyor.",
+      "unanswered_one": "{{value}} soru yanıtsız.",
+      "unanswered_other": "{{value}} soru yanıtsız.",
+      "allApproved": "Tüm yanıtlar onaylandı.",
+      "notComplete": "Anket henüz tamamlandı olarak işaretlenmedi.",
+      "completedOn": "Anket {{date}} tarihinde tamamlandı."
+    }
   }
 }

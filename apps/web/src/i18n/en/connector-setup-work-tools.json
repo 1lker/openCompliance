@@ -10,10 +10,11 @@
   },
   "github": {
     "owner": "You need to be an owner of the GitHub organization, or use your personal account.",
-    "create": "Choose Create GitHub App at the top of this page. Enter the organization's login (leave it blank for a personal account) and a unique App name of up to 34 characters. Choose Continue to GitHub.",
+    "create": "For github.com, choose Create GitHub App at the top of this page. Enter the organization's login (leave it blank for a personal account) and a unique App name of up to 34 characters. Choose Continue to GitHub.",
     "save": "On GitHub, check the read-only permissions and choose Create GitHub App. Back here, choose Save to the connection.",
     "install": "Choose Install the App. On GitHub, select your organization or personal account, choose Only select repositories, pick the repositories in scope under Select repositories and choose Install.",
-    "connect": "GitHub returns you here. A single installation connects automatically. If prompted, choose I installed it, connect. For multiple installations, choose {{button}} and enter the installation ID for this workspace."
+    "connect": "GitHub returns you here. A single installation connects automatically. If prompted, choose I installed it, connect. For multiple installations, choose {{button}} and enter the installation ID for this workspace.",
+    "enterprise": "GitHub Enterprise with its own address: create the App there by hand as the guide describes. Then choose {{button}} and enter the App ID, installation ID, private key and GitHub address."
   },
   "gitlab": {
     "plan": "GitLab.com group and project tokens require Premium or Ultimate. Trials allow one project token and no group tokens. On GitLab.com Free, use a dedicated user’s avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free lacks project approval rules and settings.",
@@ -115,7 +116,7 @@
     "create": "Create a ClusterRole that grants only list on namespaces, pods, NetworkPolicies and ClusterRoleBindings.",
     "permissions": "Grant it across all namespaces with a ClusterRoleBinding. The connector reads nothing else, so no access to Secrets, ConfigMaps or logs is needed.",
     "slug": "From the trusted kubeconfig cluster entry, take the HTTPS server address and the PEM CA certificate. Decode certificate-authority-data from base64 if embedded.",
-    "connect": "Run kubectl -n NAMESPACE create token NAME for the account. Choose Connect Kubernetes and enter the server, CA and token. Replace the token before it expires."
+    "connect": "Run kubectl -n NAMESPACE create token NAME --duration=720h for the account. Choose Connect Kubernetes and enter the server, CA and token. The cluster may give the token a shorter lifetime. Replace the token before it expires."
   },
   "sentry": {
     "role": "You need the Manager or Owner role in the Sentry organization to create an internal integration.",

@@ -429,6 +429,9 @@ export const policyEventLabelResolvers = new Map([
   ["policy_control_unlinked", () => translate("events.policy_control_unlinked")],
   ["policy_control_link_restored", () => translate("events.policy_control_link_restored")],
   ["policy_owner_changed", () => translate("events.policy_owner_changed")],
+  ["trust_center_policy_published", () => translate("events.trust_center_policy_published")],
+  ["trust_center_policy_updated", () => translate("events.trust_center_policy_updated")],
+  ["trust_center_policy_withdrawn", () => translate("events.trust_center_policy_withdrawn")],
 ]);
 
 /** Signature request events, which name no policy: the request keeps the document it is about. */

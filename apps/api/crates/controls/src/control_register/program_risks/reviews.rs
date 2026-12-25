@@ -97,16 +97,16 @@ pub struct RiskReviewSchedule {
     /// The date that counts: the review date of the approved acceptance of this revision, otherwise
     /// `nextReviewOn`. A closed risk keeps it, but nothing is due on a closed risk.
     #[schema(required = true)]
-    due_on: Option<NaiveDate>,
+    pub(super) due_on: Option<NaiveDate>,
     /// The latest review; null when none was recorded.
     #[schema(required = true)]
-    last_review: Option<LastRiskReview>,
+    pub(super) last_review: Option<LastRiskReview>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LastRiskReview {
-    reviewed_at: DateTime<Utc>,
+    pub(super) reviewed_at: DateTime<Utc>,
     reviewed_by_member_id: String,
     reviewed_by: PersonRef,
     /// What the reviewer found, up to 2,000 characters.
