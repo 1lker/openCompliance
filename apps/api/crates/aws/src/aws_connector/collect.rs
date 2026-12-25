@@ -29,6 +29,7 @@ use super::{
         PublicAccessBlock, RecorderLastStatus, S3Bucket, Source, SsmAssociation, StandardStatus,
         Trail, TrailStatus,
     },
+    untested,
 };
 use crate::{
     connector_contract::{
@@ -674,6 +675,9 @@ pub(crate) struct Evaluation {
     /// Every resource a failed test failed on; `None` when any failure names no resource or any
     /// part could not be judged.
     pub(crate) failing_resources: Option<Vec<FailingResource>>,
+    /// What the test did not judge although it still exists, as failing resources are named or the
+    /// leading part of such names; never recorded as evidence.
+    pub(crate) passed_over: Vec<String>,
     /// What the account's reads say about its organization's Identity Center; only on the three
     /// Identity Center tests, and never recorded.
     pub(crate) organization: Option<identity_center::OrganizationView>,
@@ -739,6 +743,7 @@ impl Evaluation {
             judged: None,
             finding: None,
             failing_resources: None,
+            passed_over: Vec::new(),
         }
     }
 
@@ -782,6 +787,7 @@ impl Evaluation {
             judged: None,
             finding: None,
             failing_resources: None,
+            passed_over: Vec::new(),
         }
     }
 
@@ -1092,6 +1098,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
             },
         )),
         failing_resources: resources.filter(|_| outcome == Outcome::Failed && unread.is_empty()),
+        passed_over: Vec::new(),
         outcome,
         coverage,
         facts,
@@ -1162,6 +1169,7 @@ fn account_findings(
     Evaluation {
         finding: None,
         failing_resources: listed.resources().filter(|_| outcome == Outcome::Failed),
+        passed_over: Vec::new(),
         outcome,
         coverage,
         facts: vec![Fact {
@@ -1566,6 +1574,7 @@ pub(crate) fn password_policy(
                 judged: None,
                 finding: None,
                 failing_resources: None,
+                passed_over: Vec::new(),
             };
         }
     }
@@ -2413,6 +2422,7 @@ pub(crate) async fn run_all<S: Source>(
         ),
     ];
     source.left_out().describe(&mut evaluations);
+    untested::note(&ec2_instances, &mut evaluations);
     (evaluations, finished_at)
 }
 

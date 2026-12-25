@@ -89,7 +89,7 @@
     "effectivenessClosure": "Se cierra cuando una revisión independiente de la eficacia confirma la acción correctiva.",
     "decisionClosure": "Se cierra con una decisión y una nota.",
     "passingClosure": "Se cierra cuando la comprobación se supera en una ejecución posterior.",
-    "leftOutClosure": "Se cierra por decisión o cuando una ejecución posterior se supera sin excluir el recurso.",
+    "leftOutClosure": "Una ejecución posterior se superó, pero no volvió a probar lo que había fallado, por ejemplo porque está detenido o excluido. Se cierra cuando se supere una ejecución que lo pruebe, o por decisión.",
     "disconnectedClosure": "Se cierra por decisión o cuando la comprobación se supera en una ejecución posterior.",
     "openCheck": "Abrir comprobación",
     "observations": "Observaciones",

@@ -454,8 +454,9 @@ pub(crate) async fn failed_before(
 }
 
 /// Follows the check `check_id` with the tasks on earlier failures of its test. While such a failure
-/// is over but not proven fixed, because the pass that ended it left resources out, a member may
-/// close its task without proof, also when the test has failed on something else since.
+/// is over but not proven fixed, because the pass that ended it left resources out or did not test
+/// again what had failed ([`super::untested`]), a member may close its task without proof, also when
+/// the test has failed on something else since.
 pub(crate) async fn follow(
     connection: &mut PgConnection,
     workspace: &str,

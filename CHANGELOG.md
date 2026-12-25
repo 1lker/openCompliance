@@ -128,6 +128,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after it was refused. The page of the check showed only the renewal.
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
+- A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
+  complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
+  settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser
+  ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -179,6 +183,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Fixed: a linked test result could count twice.** A failed result linked to a control stayed counted beside the
+  newer result of the same test on the same resource, so one resource read as two failed checks. A linked result now
+  counts with the latest one of its test on that resource. A later pass replaces a linked failure only when it proves
+  it fixed. Counts of failed checks can go down after the update, and a control whose linked failure was fixed since
+  no longer reads failed. A failure that was proven fixed does not come back: once the pass is too old to count, the
+  control lacks evidence instead. A run that found the test not applicable no longer hides a later failure either: a
+  linked pass that failed since reads failed until a run passes. Trends reads past days the same way, so earlier days
+  can change after the update too. Closed audit periods, signed statements and results imported from Prowler keep what
+  was linked.
+- **Fixed: a pass no longer closes a failure it did not test again.** In AWS, a task was verified as fixed although the
+  server that had failed was only stopped, although monitoring was still off in a Region where no server runs any more, or
+  although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
+  passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
+  `0700_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
 - Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
   page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
@@ -194,7 +212,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 - **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
-  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
+  requirements without one, and why. Accept or dismiss them one by one or together, and Activity lists each decision
+  (#2609). Migration `0698_control_suggestion_activity`.
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
