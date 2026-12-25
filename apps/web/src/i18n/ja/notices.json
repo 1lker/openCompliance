@@ -30,7 +30,7 @@
     "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です。その後、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
     "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした。現在、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
     "requested_task_finished": "依頼したタスクが完了しました: {{title}}",
-    "returned_for_changes": "{{title}} が修正のため差し戻されました",
+    "returned_for_changes": "{{title}}が修正のため差し戻されました",
     "retest_ready": "修正が検証されました。再テストできます: {{title}}"
   },
   "mention": {
