@@ -1059,8 +1059,6 @@
     "permissionsItNeeds": "Erforderliche Berechtigungen",
     "adminConnect": "Ein Administrator stellt hier die Verbindung her. Die Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
     "setItUpOnTheServerInstead": "Alternativ auf dem Server einrichten",
-    "degradedRateLimitedOrPartial": "Eingeschränkt: Anfragelimit erreicht oder unvollständig",
-    "failingAccessRefusedOrUnreachable": "Fehler: Zugriff verweigert oder Quelle nicht erreichbar",
     "noRepositorySelected": "Kein Repository ausgewählt",
     "validatedOnly": "{{repositories}}, nur validiert",
     "collectedValidatedOnly": "{{repository}} erfasst, {{others}} nur validiert",

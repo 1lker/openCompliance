@@ -6,7 +6,7 @@ import { listControlRequirements, requirementKey, type ControlRequirement } from
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { packHref } from "../framework-packs/pack-display";
 import { sessionScopeKey } from "../shared/access";
-import { InlineFacts, PageFailure, Region, RequirementCode, TextLink, TightStack } from "../ui/layout";
+import { CommaList, PageFailure, Region, RequirementCode, TextLink, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { Named } from "./api";
 
@@ -41,11 +41,13 @@ export function FrameworkRequirements({ access, controls }: { access: WorkspaceA
       {groups.size === 0 && <Text color="secondary">{t("noRequirementsMapped")}</Text>}
       {[...groups].map(([key, group]) => <TightStack key={key}>
         <Text>{group.name}</Text>
-        <InlineFacts>{[...group.items].map(([id, item]) => (
-          <TextLink key={id} href={packHref(item, item.requirementIdentifier)}>
-            <RequirementCode>{item.requirementIdentifier}</RequirementCode>
-          </TextLink>
-        ))}</InlineFacts>
+        <Text color="secondary"><CommaList>{[...group.items]
+          .sort(([, a], [, b]) => a.requirementIdentifier.localeCompare(b.requirementIdentifier, undefined, { numeric: true }))
+          .map(([id, item]) => (
+            <TextLink key={id} href={packHref(item, item.requirementIdentifier)}>
+              <RequirementCode>{item.requirementIdentifier}</RequirementCode>
+            </TextLink>
+          ))}</CommaList></Text>
       </TightStack>)}
     </TightStack>
   </Region>;

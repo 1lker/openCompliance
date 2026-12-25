@@ -12,7 +12,7 @@ import { language, t } from "./docs-i18n.mjs";
 const groups = {
   start: [
     "README", "install", "self-hosting", "hardening", "helm",
-    "updates", "concepts", "glossary", "languages", "migrations",
+    "updates", "find-your-way", "concepts", "glossary", "languages", "migrations",
   ],
   connectors: [
     "first-connector", "connector-setup",
@@ -42,7 +42,8 @@ const groups = {
     "snyk-setup", "tenable-vm-setup", "task-sync",
   ],
   frameworks: [
-    "first-framework", "framework-packs", "controls", "tests", "risks",
+    "first-framework", "framework-packs", "iso-27001", "hipaa-risk-assessment", "controls", "tests", "risks",
+    "governance",
     "policies", "people", "access-reviews", "vendor-register", "vulnerabilities",
     "changes", "response", "privacy",
   ],

@@ -1059,8 +1059,6 @@
     "permissionsItNeeds": "Gereken izinler",
     "adminConnect": "Bağlantıyı burada bir yönetici kurar. Anahtarlar sunucuda şifrelenir ve bir daha gösterilmez.",
     "setItUpOnTheServerInstead": "Bunun yerine sunucuda yapılandır",
-    "degradedRateLimitedOrPartial": "Kısıtlı: istek sınırı aşıldı veya kısmen okundu",
-    "failingAccessRefusedOrUnreachable": "Başarısız: erişim reddedildi veya kaynağa ulaşılamıyor",
     "noRepositorySelected": "Kod deposu seçilmedi",
     "validatedOnly": "{{repositories}}, yalnızca doğrulandı",
     "collectedValidatedOnly": "{{repository}} için veri toplandı, {{others}} depo yalnızca doğrulandı",

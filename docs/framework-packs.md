@@ -141,6 +141,17 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
   - A file that is not in the expected form is refused with `unreadable_publisher_file`, naming the part (`C5_machine_readable.zip`, `version_and_license.yml`, `domain file`, `ISA workbook`, `Information Security`, `Cover`, `License`, `CIS Controls workbook`, `Controls`, `header row`). The archive and workbook readers refuse archives with more than 2,000 entries or entries that unpack past 32 MiB (96 MiB in all), keep YAML aliases unresolved and stop at 32 nesting levels. Tests use synthetic files with the publisher's layout.
 - A control list imported from Starter controls as CSV gives each control's requirement codes in its last column, separated by semicolons. Each code is trimmed, and a space inside it is part of the code, so `GOVERN 1.1; GOVERN 1.2` names two requirements. With a header row the columns may stand in any order and among others, so a [downloaded control list](migrations.md#download-a-list-as-a-csv-file) can be imported.
 
+## Write a framework in the app
+
+For requirements that exist in no pack, such as an internal standard or a customer's security schedule, choose **Custom frameworks** beside **Active** on the Frameworks page.
+
+1. Choose **Create custom framework**, or start from the latest edition of a custom framework you already have.
+2. Give it a name, an ID, an edition, and a note on its source and licence. Use your own words unless the licence lets you copy the text.
+3. Add sections and requirements, and choose the controls that cover each requirement.
+4. **Save draft** keeps it for the whole team: a colleague can resume the same draft. **Publish version** activates the edition for the workspace.
+
+A published edition can no longer change. To change it, start a new version from it and publish that under a new edition name. Discarding a draft leaves the published editions as they are.
+
 ## Activation and mappings
 
 - Activation is recorded per workspace with who and when; the newest entry is the current state. Shipped packs are copied into the workspace on first activation.

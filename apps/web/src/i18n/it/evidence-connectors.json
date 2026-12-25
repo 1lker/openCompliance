@@ -1074,8 +1074,6 @@
     "permissionsItNeeds": "Autorizzazioni necessarie",
     "adminConnect": "Un amministratore può connetterlo qui. Le chiavi vengono cifrate sul server e non vengono più mostrate.",
     "setItUpOnTheServerInstead": "Configura sul server",
-    "degradedRateLimitedOrPartial": "Funzionalità ridotta: limite di richieste o lettura parziale",
-    "failingAccessRefusedOrUnreachable": "Errore: accesso negato o origine non raggiungibile",
     "noRepositorySelected": "Nessun repository selezionato",
     "validatedOnly": "{{repositories}}, solo convalida",
     "collectedValidatedOnly": "Raccolta da {{repository}}, solo convalida per altri {{others}}",

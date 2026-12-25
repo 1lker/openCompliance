@@ -25,6 +25,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a Bitbucket workspace, an Azure DevOps organization or a MongoDB Atlas organization is an invalid answer, not a pass.
   A PagerDuty service or incident, or a CrowdStrike Falcon host or alert, that was read and fails still fails the test when
   the rest of the list could not be read.
+- Notices say more clearly what happened: one about several failed checks names each test once in the email's plain text,
+  Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
+  emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
+  reader's language too.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
@@ -43,6 +47,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When somebody leaves, their panel under **People > Leavers** offers the vendors you have recorded as systems to close.
   Choose those where the person had an account; each joins that person's list only. Migration
   `0673_offboarding_vendor_systems` ([People](docs/people.md#record-that-someone-left)).
+- An email relay that is down no longer costs anyone their news. The updates in a daily digest that could not be sent
+  come with the next one, for a little more than four days; before, they were never emailed. Policy links for people
+  without an account and Trust Center messages to subscribers are tried for a little more than four days instead of 15
+  minutes and one hour. An address that the mail server refuses for good ends at once, so the list of a policy shows it
+  without delay ([Notifications](docs/notifications.md#server-settings)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
@@ -115,6 +124,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
   works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
   ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
+- `scripts/setup.sh` stops a new install on Docker Engine older than 28, the version the guides ask for. An install you
+  have already keeps working and gets a warning.
+- A server installed with a cloud template keeps `/var/lib/opencompliance/settings.env` readable by administrators only,
+  also after an edit.
 - KVKK lists the four principle decisions the Personal Data Protection Board published in 2026: loyalty cards
   (2026/266, to be met by 28 February 2027), biometric time tracking (2026/921), personal data that public bodies
   publish online (2026/1301) and monitoring work email and other work channels (2026/2035). In a workspace that already
