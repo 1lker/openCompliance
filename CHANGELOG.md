@@ -18,6 +18,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
+  when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
+  several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
+  missed Defender machine or Azure DevOps project leaves the test at insufficient evidence.
 
 ## 0.4.0 (2026-12-25)
 
