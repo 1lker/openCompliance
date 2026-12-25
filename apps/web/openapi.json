@@ -221328,6 +221328,7 @@
         "required": [
           "access",
           "statement",
+          "standing",
           "entries",
           "nextBefore"
         ],
@@ -221346,6 +221347,9 @@
               "string",
               "null"
             ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/StatementStanding"
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
@@ -221541,6 +221545,40 @@
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
+          }
+        }
+      },
+      "StatementStanding": {
+        "type": "object",
+        "description": "Where every pinned control of a statement stood when it was recorded, whichever page of them is read.",
+        "required": [
+          "excluded",
+          "implemented",
+          "inProgress",
+          "notImplemented",
+          "notRecorded"
+        ],
+        "properties": {
+          "excluded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "implemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notImplemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notRecorded": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Applicable controls recorded without an implementation status."
           }
         }
       },
