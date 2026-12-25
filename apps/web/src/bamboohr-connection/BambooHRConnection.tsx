@@ -334,7 +334,6 @@ export default function BambooHRConnection({ access }: {
   }
 
   const { running, disconnected, schedule } = connection;
-  const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = catalogState !== "forbidden" && testsQuery.isRefetchError;
@@ -392,7 +391,6 @@ export default function BambooHRConnection({ access }: {
         rosterDescription={t("providers.bamboohr.eachPersonSStatusHireAndTerminationDates")}
         roster={connection.roster}
         latestRun={connection.latestRun}
-        runLabel={runLabel}
         connectionQueryKey={connectionQueryKey}
         joinersAndLeaversQueryKey={joinersAndLeaversQueryKey}
         loadJoinersAndLeavers={loadPeriod}

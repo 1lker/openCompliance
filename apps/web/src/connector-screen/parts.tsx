@@ -113,7 +113,7 @@ export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconn
         <Quiet>
           {disconnected
             ? t("connections.reconnectRun", { label })
-            : t("connections.startRun", { label })}
+            : t("connections.startRun")}
         </Quiet>
       )}
       {setParameters.length > 0 && (
