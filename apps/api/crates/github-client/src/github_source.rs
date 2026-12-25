@@ -22,6 +22,12 @@ pub(crate) struct PullRequest {
     user: Option<User>,
     merged: Option<bool>,
     merged_at: Option<DateTime<Utc>>,
+    labels: Option<Vec<PullLabel>>,
+}
+
+#[derive(Deserialize)]
+struct PullLabel {
+    name: Option<String>,
 }
 
 impl PullRequest {
@@ -82,7 +88,7 @@ const BOT_SUFFIX: &str = "[bot]";
 /// A login as GitHub writes one: 1 to 39 letters, digits, `-` or `_` (managed users), then
 /// optionally `[bot]`. Anything else is not recorded, so the capture never carries text a reader
 /// could mistake for a sentence.
-fn recorded_login(login: String) -> Option<String> {
+pub(crate) fn recorded_login(login: String) -> Option<String> {
     let name = login.strip_suffix(BOT_SUFFIX).unwrap_or(&login);
     let valid = (1..=MAX_LOGIN_BYTES).contains(&name.len())
         && name
@@ -252,6 +258,11 @@ pub(crate) fn normalize(
         dismissal_history_complete,
         reviews: Some(reviews),
         dismissals: Some(dismissals),
+        labels: pull_request
+            .labels
+            // A label without a name could be the emergency label, so none of them count as read.
+            .and_then(|labels| labels.into_iter().map(|label| label.name).collect()),
+        emergency: None,
     }
 }
 

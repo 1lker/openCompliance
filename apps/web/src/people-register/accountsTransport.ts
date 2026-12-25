@@ -31,7 +31,7 @@ function isPerson(value: unknown): boolean {
     && isNullableText(value.email) && isNullableText(value.leftOn));
 }
 
-function isAccount(value: unknown): value is SystemAccount {
+export function isSystemAccount(value: unknown): value is SystemAccount {
   return isRecord(value) && isNonBlankString(value.id) && isNonBlankString(value.provider)
     && isNonBlankString(value.account) && isNullableText(value.displayName) && isNullableText(value.email)
     && isPerson(value.person) && typeof value.severalPeople === "boolean"
@@ -41,7 +41,7 @@ function isAccount(value: unknown): value is SystemAccount {
     && isTimestamp(value.firstListedAt) && isTimestamp(value.lastListedAt) && isNullableTime(value.endedAt);
 }
 
-function isSource(value: unknown): value is SystemAccountSource {
+export function isSystemSource(value: unknown): value is SystemAccountSource {
   return isRecord(value) && isNonBlankString(value.provider) && isNullableTime(value.readAt)
     && typeof value.failed === "boolean";
 }
@@ -67,7 +67,7 @@ export async function listSystemAccounts(access: WorkspaceAccess, query: SystemA
     throw new ControlScopeError();
   }
   const { accounts, sources, summary, total, page, pageSize } = payload;
-  if (!Array.isArray(accounts) || !accounts.every(isAccount) || !Array.isArray(sources) || !sources.every(isSource)
+  if (!Array.isArray(accounts) || !accounts.every(isSystemAccount) || !Array.isArray(sources) || !sources.every(isSystemSource)
     || !isSummary(summary) || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(page)
     || !isNonNegativeSafeInteger(pageSize)) {
     throw new Error("Invalid accounts page");

@@ -1,28 +1,71 @@
 import { inlineCount, translate } from "../i18n/people";
 import { formatDate } from "../ui/format";
+import type { SystemAccount } from "./accountsTransport";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
 
-/** Whether the newest access review still lists the account as standing. */
-export function isHeld(account: PersonAccount): boolean {
-  return account.state !== "removed";
+/** One account of a person: as its system lists it now, as the newest access review of that system lists it, or both. */
+export type KnownAccount = { key: string; listed?: SystemAccount; reviewed?: PersonAccount };
+
+/** Every account known of a person, each once. What waits for a removal comes first, what no longer stands last. */
+export function knownAccounts({ accounts, systemAccounts }: PersonRecord): KnownAccount[] {
+  const reviewed = new Map(accounts.flatMap((account) => account.systemAccountId ? [[account.systemAccountId, account] as const] : []));
+  const known: KnownAccount[] = [
+    ...systemAccounts.map((listed) => ({ key: listed.id, listed, reviewed: reviewed.get(listed.id) })),
+    ...accounts.flatMap((account, index) => account.systemAccountId ? [] : [{ key: `${account.reviewId}:${index}`, reviewed: account }]),
+  ];
+  const rank = (account: KnownAccount) => awaitsRemoval(account) ? 0 : isOpenAccount(account) ? 1 : 2;
+  return known.sort((a, b) => rank(a) - rank(b));
 }
 
-/** What the access reviews say about the person's accounts, or why they say nothing. */
-function accessText({ person, accounts, reviewedSystems, sharedEmail }: PersonRecord): string {
-  if (reviewedSystems === 0) return translate("personRecord.accessNotReviewed");
-  const count = accounts.filter(isHeld).length;
-  // Without an email of their own an account may stand in a review and not be recognized as theirs.
-  if (count === 0 && !person.email) return translate("personRecord.accountsNoEmail");
-  if (count === 0 && sharedEmail) return translate("personRecord.accountsSharedEmail");
-  if (count === 0) return translate("personRecord.accessNone");
-  return translate(person.active ? "personRecord.accessHeld" : "personRecord.accessAfterLeaving", { count, value: inlineCount(count) });
+/** Whether the account may still stand: its system lists it as open, or only an access review knows it and lists it. */
+export function isOpenAccount({ listed, reviewed }: KnownAccount): boolean {
+  return listed ? listed.state === "open" : reviewed?.state !== "removed";
+}
+
+/** Whether somebody recorded the removal of an account its system still listed as open at its last read. */
+export function isRemovedButListed({ listed, reviewed }: KnownAccount): boolean {
+  return listed?.state === "open" && reviewed?.state === "removed";
+}
+
+/** Whether an access review decided to remove the account and nobody recorded that it was. */
+export function awaitsRemoval({ reviewed }: KnownAccount): boolean {
+  return reviewed?.state === "removal_open";
+}
+
+/**
+ * What the connected systems and the access reviews say about the person's accounts, or why they say nothing. Only what a
+ * system lists as open counts as open; what only an access review knows is said to come from there.
+ */
+function accessText(record: PersonRecord): string {
+  const { person, reviewedSystems, systemSources, sharedEmail } = record;
+  const standing = knownAccounts(record).filter(isOpenAccount);
+  const removed = standing.filter(isRemovedButListed).length;
+  const reviewedOnly = standing.filter(({ listed }) => !listed).length;
+  const open = standing.length - removed - reviewedOnly;
+  const said: string[] = [];
+  if (open > 0) said.push(translate(person.active ? "personRecord.openHeld" : "personRecord.stillOpen", { count: open, value: inlineCount(open) }));
+  if (removed > 0) said.push(translate("personRecord.removedStillListed", { count: removed, value: inlineCount(removed) }));
+  if (reviewedOnly > 0) {
+    const key = said.length > 0 ? "personRecord.reviewedOnly" : person.active ? "personRecord.accessHeld" : "personRecord.accessAfterLeaving";
+    said.push(translate(key, { count: reviewedOnly, value: inlineCount(reviewedOnly) }));
+  }
+  const isRead = systemSources.some(({ readAt }) => readAt);
+  if (said.length === 0 && (isRead || reviewedSystems > 0)) {
+    // Without an email of their own an account may be listed and not be recognized as theirs.
+    said.push(translate(!person.email ? "personRecord.accountsNoEmail"
+      : sharedEmail ? "personRecord.accountsSharedEmail"
+        : !isRead ? "personRecord.accessNone"
+          : systemSources.some(({ readAt, failed }) => failed || !readAt) ? "personRecord.noneOpenUnread" : "personRecord.noneOpen"));
+  }
+  if (reviewedSystems === 0) said.push(translate("personRecord.accessNotReviewed"));
+  return said.join(" ");
 }
 
 const isLeft = (task: PersonTask) => task.state !== "done";
 
 /**
  * What a person still owes and which access they hold, from their record alone. Someone who left or is excluded owes
- * nothing and is told apart from someone who finished; accounts no access review has covered are said to be unknown.
+ * nothing and is told apart from someone who finished; accounts that no system and no access review lists yet are said to be unknown.
  */
 export function personSentence(record: PersonRecord): { lead: string; rest: string } {
   const { person } = record;

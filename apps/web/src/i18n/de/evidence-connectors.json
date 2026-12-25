@@ -1600,6 +1600,14 @@
         "label": "Privater Schlüssel",
         "hint": "Die von GitHub bereitgestellte .pem-Datei"
       },
+      "GITHUB_URL": {
+        "label": "GitHub-Adresse",
+        "hint": "Für github.com leer lassen; Ihr GitHub Enterprise wie https://github.example.com oder https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Zertifizierungsstelle",
+        "hint": "Nur wenn die eigene Zertifizierungsstelle Ihres Unternehmens das Zertifikat Ihres GitHub ausgestellt hat: deren PEM-Zertifikat"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Zugriffstoken",
         "hint": "Nur read_api verwenden. Für eine Gruppe oder ein Projekt: Settings > Access tokens. Für ein persönliches Token unter Generate token die Option Legacy token wählen"
@@ -3867,6 +3875,7 @@
       "githubLimitedRequests": "GitHub hat Anfragen begrenzt.",
       "githubNoLongerListsItSoItCannot": "GitHub führt das Repository nicht mehr auf. Es kann daher nicht ausgewählt werden.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub führt dieses Repository nicht mehr auf. Sie können es daher nicht auswählen. Prüfen Sie die Repositorys erneut oder schließen Sie es aus dem Geltungsbereich aus.",
+      "repositoryNumberUsedOnAnotherGitHub": "Dieses Repository hat dieselbe Nummer wie eines auf einem anderen GitHub, über das Sie bereits entschieden haben. Sie können es daher nicht auswählen.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub führt dieses Repository nicht mehr auf. Bis es wieder in der Liste steht, können Sie es nur aus dem Geltungsbereich ausschließen.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub öffnet sich mit den voreingestellten Berechtigungen. Prüfen Sie diese dort und erstellen Sie die App.",
       "githubRateLimitedTheRequestTryAgainLater": "Anfragelimit bei GitHub erreicht. Versuchen Sie es später erneut.",
@@ -3991,7 +4000,20 @@
       "viewTests": "Tests anzeigen",
       "windowRange": "Zeitraum",
       "windowStatus": "Status des Zeitfensters",
-      "workspaceID": "Arbeitsbereichs-ID"
+      "workspaceID": "Arbeitsbereichs-ID",
+      "emergencyChanges": "Notfalländerungen",
+      "approvalWindowNotSet": "Frist für nachträgliche Genehmigung noch nicht festgelegt",
+      "emergencyChangesHint": "Ohne unabhängige Genehmigung zusammengeführt und mit dem Notfall-Label markiert. Der Test zur Änderungsgenehmigung wartet, bis eine andere Person als die Autorin oder der Autor die Änderung genehmigt.",
+      "latestApprovalsShown": "Es werden die {{v0}} neuesten Genehmigungen angezeigt.",
+      "approveBy": "Genehmigen bis",
+      "githubUsername": "Benutzername in GitHub",
+      "enterTheApproverSGitHubUsername": "Geben Sie den Benutzernamen der genehmigenden Person in GitHub ein.",
+      "approverHasNoAccess": "Laut GitHub hat diese Person keinen Zugriff auf das Repository.",
+      "approverOpenedThePullRequest": "Diese Person hat den Pull Request erstellt und kann ihn daher nicht genehmigen.",
+      "noEmergencyChangeIsWaiting": "Zu diesem Pull Request wartet keine Notfalländerung auf Genehmigung. Prüfen Sie das Notfall-Label, beide Notfalleinstellungen des Tests zur Änderungsgenehmigung und die Frist.",
+      "couldNotLoadEmergencyChanges": "Notfalländerungen konnten nicht geladen werden",
+      "unlistedRepository": "Nicht aufgeführtes Repository",
+      "recordedBy": "Erfasst von"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Für GitLab läuft bereits eine Erfassung.",
@@ -6413,6 +6435,8 @@
     "refusedCredential": "{{setting}} enthält keine gültigen Zugangsdaten",
     "refusedMissing": "{{setting}} fehlt oder ist ungültig",
     "refusedValue": "{{setting}} ist ungültig ({{detail}})",
+    "refusedOtherGithub": "{{setting}} ist ein anderes GitHub als das, mit dem diese Installations-ID verwendet wurde. Geben Sie die Installations-ID ein, die die App auf diesem GitHub hat",
+    "refusedSecondGithubEnterprise": "{{setting}} ist ein zweites GitHub Enterprise. Dieser Arbeitsbereich enthält bereits Ergebnisse eines anderen und kann nur dieses und github.com verwenden",
     "slackLeaversManyRosters": "Die Slack-Konten der ausgeschiedenen Personen in Slack {{team}} konnten nicht beurteilt werden: Mehrere HR-Quellen haben Personenlisten ({{sources}}). Trennen Sie die nicht mehr genutzten und führen Sie den Test erneut aus.",
     "refusedOneOf": "Legen Sie genau eine der Einstellungen {{first}} und {{second}} fest",
     "refusedEitherFile": "{{first}} oder {{second}} muss die Datei mit den Zugangsdaten angeben"

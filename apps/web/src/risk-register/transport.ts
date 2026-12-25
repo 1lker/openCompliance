@@ -1,3 +1,4 @@
+import { translate as commonText } from "../i18n/common";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { formatNumber, i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
@@ -243,7 +244,7 @@ export const treatmentStrategies: Record<TreatmentStrategy, string> = {
   get transfer() { return translate("risks.transfer"); },
 };
 export const treatmentItemStatuses: Record<RiskTreatmentItemStatus, string> = {
-  get open() { return translate("risks.open"); },
+  get open() { return commonText("lifecycle.treatment_item.open"); },
   get in_progress() { return translate("risks.inProgress"); },
   get completed() { return translate("risks.completed"); },
 };

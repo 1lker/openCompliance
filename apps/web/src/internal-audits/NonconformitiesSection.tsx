@@ -477,18 +477,18 @@ export default function NonconformitiesSection({
                 actions={<Button label={t("goToFirstPage")} variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
               />
             ) : list.loaded && hasFilters ? (
-              <EmptyState
+              <OcEmptyState variant="no-results"
                 headingLevel={2}
-                title={t("noCorrectiveActionsMatch")}
-                description={t("correctiveFiltersHint")}
-                actions={
+                hint={t("correctiveFiltersHint")}
+                action={
                   <Button
                     label={t("clearFilters")}
                     variant="secondary"
                     onClick={() => onNavigate({ status: [], source: [], q: "", page: 1, before: null }, true)}
                   />
-                }
-              />
+                }>
+                {t("noCorrectiveActionsMatch")}
+              </OcEmptyState>
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={canManageProgram

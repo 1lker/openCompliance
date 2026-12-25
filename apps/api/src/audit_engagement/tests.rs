@@ -118,6 +118,7 @@ async fn capture(pool: &PgPool, workspace: &str, number: u64, merged_at: Option<
         },
         NonZeroU64::new(number).unwrap(),
         Capture {
+            server: None,
             repository_id: NonZeroU64::new(800),
             snapshot: serde_json::from_value(json!({
                 "authorId":1, "mergedAt":merged_at,

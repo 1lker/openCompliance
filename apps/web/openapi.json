@@ -23409,7 +23409,7 @@
             }
           },
           "409": {
-            "description": "The last verification did not list a repository to select",
+            "description": "The last verification did not list a repository to select, or its number already names a repository of another GitHub (`github_repository_on_another_server`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -23531,6 +23531,156 @@
           },
           "502": {
             "description": "GitHub could not list the installation's repositories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/github/retrospective-approvals": {
+      "get": {
+        "tags": [
+          "github_routes::retrospective"
+        ],
+        "operationId": "listGitHubEmergencyChanges",
+        "responses": {
+          "200": {
+            "description": "Emergency changes that wait for an approval, and the approvals recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubEmergencyChanges"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "post": {
+        "tags": [
+          "github_routes::retrospective"
+        ],
+        "operationId": "recordGitHubRetrospectiveApproval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubRetrospectiveApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The approval is recorded at the server's time and the pull request judged again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pull request, reason or approver, an approver without access to the repository, or the pull request's own author",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connection in the workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, the repository is not selected, the pull request is not an emergency change inside its approval window, or its approval is already recorded; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limited the call",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not supply the pull request or the account",
             "content": {
               "application/json": {
                 "schema": {
@@ -70310,7 +70460,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The person with each policy and training asked of them, and their accounts in the newest access review of each system",
+            "description": "The person with each policy and training asked of them, and their accounts in the connected systems and in the newest access review of each system",
             "content": {
               "application/json": {
                 "schema": {
@@ -148034,6 +148184,7 @@
           "framework_pack_not_active",
           "framework_status_undecided",
           "github_code_refused",
+          "github_repository_on_another_server",
           "github_window_incomplete",
           "github_window_outside_engagement_period",
           "github_window_sample_already_pinned",
@@ -154892,7 +155043,7 @@
               "string",
               "null"
             ],
-            "description": "The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it."
+            "description": "The App's page on GitHub, such as `https://github.com/apps/<slug>`, when GitHub gave it."
           },
           "installations": {
             "type": "array",
@@ -155005,6 +155156,28 @@
           }
         }
       },
+      "GitHubEmergencyChanges": {
+        "type": "object",
+        "description": "The connection's emergency changes: those that wait, and the approvals recorded.",
+        "required": [
+          "open",
+          "approvals"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubRetrospectiveApproval"
+            }
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubOpenEmergencyChange"
+            }
+          }
+        }
+      },
       "GitHubMissingPermission": {
         "type": "object",
         "description": "A permission that the latest results need and the installation has not accepted.",
@@ -155023,6 +155196,48 @@
               "type": "string"
             },
             "description": "Titles of the rules that need it."
+          }
+        }
+      },
+      "GitHubOpenEmergencyChange": {
+        "type": "object",
+        "description": "An emergency change whose result still waits.",
+        "required": [
+          "repositoryId",
+          "repository",
+          "pullRequest",
+          "checkId",
+          "mergedAt",
+          "deadline"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The last moment an approval counts; absent while the approval window is not set."
+          },
+          "mergedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pullRequest": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The repository's current name; absent once the installation no longer lists it."
+          },
+          "repositoryId": {
+            "type": "string"
           }
         }
       },
@@ -155407,6 +155622,78 @@
           }
         }
       },
+      "GitHubRetrospectiveApproval": {
+        "type": "object",
+        "description": "An approval recorded after an emergency merge.",
+        "required": [
+          "repositoryId",
+          "repository",
+          "pullRequest",
+          "approverLogin",
+          "recordedBy",
+          "approvedAt",
+          "reason"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approverLogin": {
+            "type": "string"
+          },
+          "pullRequest": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repositoryId": {
+            "type": "string"
+          }
+        }
+      },
+      "GitHubRetrospectiveApprovalRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "repositoryId",
+          "pullRequest",
+          "approverLogin",
+          "reason"
+        ],
+        "properties": {
+          "approverLogin": {
+            "type": "string",
+            "description": "The GitHub login of the person who approved the change after the merge."
+          },
+          "pullRequest": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": "string",
+            "description": "Selected repository ID, as a decimal string."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "GitHubSettingsReport": {
         "type": "object",
         "required": [
@@ -155532,9 +155819,14 @@
             "required": [
               "workspaceId",
               "memberId",
-              "installationId"
+              "installationId",
+              "githubUrl"
             ],
             "properties": {
+              "githubUrl": {
+                "type": "string",
+                "description": "The GitHub the App is installed on, such as `https://github.com`."
+              },
               "installationId": {
                 "type": "string",
                 "description": "The GitHub App installation, as a decimal string, to link to its settings."
@@ -188072,6 +188364,7 @@
         "description": "An account an access review lists for the person, from the newest review of that system.",
         "required": [
           "reviewId",
+          "systemAccountId",
           "source",
           "systemName",
           "provider",
@@ -188141,6 +188434,13 @@
           },
           "state": {
             "$ref": "#/components/schemas/AccessReviewAccountState"
+          },
+          "systemAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The same account in `systemAccounts`; null when the systems connected now do not list it."
           },
           "systemName": {
             "type": "string",
@@ -188262,6 +188562,8 @@
           "policies",
           "trainings",
           "accounts",
+          "systemAccounts",
+          "systemSources",
           "reviewedSystems",
           "sharedEmail"
         ],
@@ -188273,7 +188575,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PersonAccount"
-            }
+            },
+            "description": "Their accounts in the newest access review of each system."
           },
           "directoryPerson": {
             "$ref": "#/components/schemas/PolicyDirectoryPerson",
@@ -188298,11 +188601,24 @@
           "reviewedSystems": {
             "type": "integer",
             "format": "int64",
-            "description": "How many systems an access review has covered so far. With none, nothing is known about the\nperson's accounts."
+            "description": "How many systems an access review has covered so far."
           },
           "sharedEmail": {
             "type": "boolean",
-            "description": "Whether another active person has the same work email, so accounts are not matched by it."
+            "description": "Whether an account may be missing because it could be somebody else's too: another active person\nhas the same work email, or a system's account matches more than one person."
+          },
+          "systemAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccount"
+            },
+            "description": "Their accounts in the connected systems, as of each system's last complete read."
+          },
+          "systemSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccountSource"
+            }
           },
           "trainings": {
             "type": "array",
