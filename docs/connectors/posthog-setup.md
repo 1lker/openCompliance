@@ -4,7 +4,7 @@ This connector reads one organization and one project. It checks two-factor auth
 
 ## Connect PostHog step by step
 
-1. Use an organization admin or owner account with access to the project. Check your [organization settings](https://posthog.com/docs/settings/organizations) for restrictions on personal keys. Setting [default project access](https://posthog.com/docs/settings/access-control) and enforcing [SSO on verified cloud domains](https://posthog.com/docs/settings/sso) require Boost, Scale or Enterprise. Check whether your plan includes two-factor enforcement. A self-hosted server can enforce SSO outside the API, so this check stays undecided there.
+1. Use an organization admin or owner account with access to the project. Check your [organization settings](https://posthog.com/docs/settings/organizations) for restrictions on personal keys. Setting [default project access](https://posthog.com/docs/settings/access-control) and enforcing [SSO on verified cloud domains](https://posthog.com/docs/settings/authentication/sso) require Boost, Scale or Enterprise. Check whether your plan includes two-factor enforcement. A self-hosted server can enforce SSO outside the API, so this check stays undecided there.
 2. In PostHog account settings, open [Personal API keys](https://posthog.com/docs/api/personal-api-keys), choose **Create a personal API Key** and give it a label. Restrict it to the organization that owns your project. It needs organization endpoints as well as access to that project.
 3. Select just these [read scopes](https://posthog.com/docs/api/scopes). Leave all write permissions and **All access** off. Copy the key once when it appears and keep it private.
    - `organization:read` reads organization policies and authentication domains.
@@ -28,4 +28,4 @@ For server configuration, use the following settings instead of entering the key
 | `OPEN_COMPLIANCE_POSTHOG_PROJECT` | Numeric project ID |
 | `OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE` | Path to a regular file holding the personal API key, at most 64 KiB |
 
-The Docker Compose overlay `deploy/compose/posthog.yaml` mounts the key at `/run/secrets/posthog_auth_token`. Rotate the file before revoking an old key. A run reads the current file and never includes the key in its receipt. Schedules are off until an administrator enables one.
+The Docker Compose overlay `deploy/compose/posthog.yaml` mounts the key at `/run/secrets/posthog_auth_token`. Rotate the file before revoking an old key. A run reads the current file and never includes the key in its receipt. Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables one.

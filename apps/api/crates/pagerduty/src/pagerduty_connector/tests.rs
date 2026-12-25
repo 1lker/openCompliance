@@ -21,8 +21,8 @@ use super::{
         ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN,
         AUDIT_RECORDS_FIRST_PAGE, CLIENT_ID, CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE,
         ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, Page, REVIEWS_ACCESS_TOKEN, REVIEWS_FIRST_PAGE,
-        SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE, api_key_file,
-        client_secret_file, secret_file_with,
+        SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE, api_key_file, classic_page,
+        client_secret_file, secret_file_with, service_json,
     },
 };
 use crate::{
@@ -374,6 +374,74 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         assert_eq!(check.failing_resources()[0].id, "incident/PINC1");
     }
 
+    // A listing that broke off keeps the failures that were read, and passes nothing.
+    let gap = Some(super::rules::SourceError::PaginationGap);
+    let outcomes = |inputs: &super::rules::Inputs| {
+        let assessed = super::rules::assess_all(inputs, &settings);
+        [
+            assessed.service_coverage.outcome,
+            assessed.incident_timings.outcome,
+            assessed.post_incident_reviews.outcome,
+        ]
+    };
+    inputs.services_error = gap;
+    inputs.schedules_error = gap;
+    inputs.incidents_error = gap;
+    assert_eq!(outcomes(&inputs), [Outcome::Failed; 3]);
+    let assessed = super::rules::assess_all(&inputs, &settings);
+    let partial = service_coverage_result(
+        "northwind",
+        &key_config.target_id(),
+        &key_config.target_name(),
+        &inputs,
+        &assessed.service_coverage,
+        collected_key.started_at,
+    );
+    assert!(partial.failing_resources().is_empty());
+    let replayed = portable::export("northwind", &partial)
+        .unwrap()
+        .replay_judged(
+            [super::rules::SERVICE_ONCALL_COVERAGE],
+            &super::rules::JUDGES,
+        )
+        .unwrap();
+    assert_eq!(replayed.outcome, partial.outcome());
+    let mut undecided = collected_key.receipt.inputs.clone();
+    undecided.services_error = gap;
+    undecided.incidents_error = gap;
+    assert_eq!(outcomes(&undecided), [Outcome::InsufficientEvidence; 3]);
+    // An incident merged into one that was read never counts itself, also when that one was
+    // merged into an unread incident or its own review was not read.
+    for unread_review in [false, true] {
+        let mut chain = undecided.clone();
+        let mut source = chain.incidents[0].clone();
+        source.id = "PINC1-MERGED".to_owned();
+        source.acknowledgements.clear();
+        source.log_acknowledged_at = None;
+        source.merged_into = Some(chain.incidents[0].id.clone());
+        if unread_review {
+            chain.reviews_error = gap;
+            chain.incident_reviews[0].incident_id = source.id.clone();
+            chain.incident_reviews[0].status = "started".to_owned();
+        } else {
+            chain.incidents[0].merged_into = Some("PUNREAD".to_owned());
+        }
+        chain.incidents.push(source);
+        assert_eq!(outcomes(&chain), [Outcome::InsufficientEvidence; 3]);
+    }
+    // What an unread policy, responder, incident or review may settle is no failure.
+    undecided.escalation_policies.clear();
+    undecided.escalation_policies_error = gap;
+    undecided.incidents[0].log_acknowledged_at = None;
+    undecided.incidents[0].merged_into = Some("PUNREAD".to_owned());
+    undecided.incident_reviews.clear();
+    undecided.reviews_error = gap;
+    assert_eq!(outcomes(&undecided), [Outcome::InsufficientEvidence; 3]);
+    undecided.escalation_policies = collected_key.receipt.inputs.escalation_policies.clone();
+    undecided.oncalls.clear();
+    undecided.oncalls_error = gap;
+    assert_eq!(outcomes(&undecided), [Outcome::InsufficientEvidence; 3]);
+
     // Mode B: Scoped OAuth in EU region (core token + isolated audit token).
     let (_sec_dir, sec_path) = client_secret_file();
     let oauth_config = Config::fixture_oauth(
@@ -482,6 +550,32 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     assert!(fake.hits(REVIEWS_FIRST_PAGE) >= 1);
     assert!(fake.hits(ACTION_ITEMS_FIRST_PAGE) >= 1);
     assert!(fake.hits(AUDIT_RECORDS_FIRST_PAGE) >= 1);
+
+    // A service deleted while the pages are read lowers the total and moves another one, never
+    // read, onto the first page.
+    let service = service_json("PSVC1", "Checkout API", "active", Some("PEPOL1"));
+    fake.set(
+        SERVICES_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "services",
+            vec![service],
+            true,
+            Some(2),
+        ))],
+    );
+    fake.set(
+        &SERVICES_FIRST_PAGE.replace("offset=0", "offset=1"),
+        vec![Page::ok(classic_page("services", vec![], false, Some(1)))],
+    );
+    let shrunk = observe(&key_config, &settings, deadline_in(10)).await;
+    assert_eq!(
+        shrunk.receipt.inputs.services_error,
+        Some(super::rules::SourceError::PaginationGap)
+    );
+    assert_eq!(
+        shrunk.receipt.assessments.service_coverage.outcome,
+        Outcome::InsufficientEvidence
+    );
 }
 
 #[test]

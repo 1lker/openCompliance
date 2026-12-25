@@ -543,6 +543,11 @@
     margin-block-start: var(--spacing-1-5);
   }
 
+  /* Home's first row has a larger name than the rows under it, so its tile starts lower to stay level with that name. */
+  .oc-home-group .oc-list-row-item:has(.oc-home-lead-end) > .oc-list-row-leading {
+    margin-block-start: var(--spacing-0-5);
+  }
+
   /* Home's first row keeps its button under everything the row says. */
   .oc-list-row-body > .oc-home-lead-end {
     padding-block-start: var(--spacing-2);

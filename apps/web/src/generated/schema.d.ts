@@ -867,6 +867,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/carry-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAuditEngagementCarryOver"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}": {
         parameters: {
             query?: never;
@@ -6419,6 +6435,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportControls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/reassign-owner": {
         parameters: {
             query?: never;
@@ -8543,6 +8575,22 @@ export interface paths {
         get: operations["listIncidents"];
         put?: never;
         post: operations["createIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportIncidents"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12108,6 +12156,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportProgramRisks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/import/apply": {
         parameters: {
             query?: never;
@@ -13060,6 +13124,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getTrustCenterLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/trust-center/{slug}/policies/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadPublicTrustCenterPolicy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14876,6 +14956,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trust-center/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTrustCenterPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/policies/{policyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["publishTrustCenterPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/policies/{policyId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawTrustCenterPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trust-center/settings": {
         parameters: {
             query?: never;
@@ -15596,6 +15724,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportVendors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/import/apply": {
         parameters: {
             query?: never;
@@ -16054,6 +16198,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["changeVulnerabilityStatuses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportVulnerabilities"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -21339,6 +21499,48 @@ export interface components {
             checkId: string;
             outcome: components["schemas"]["Outcome"];
         };
+        /** @description A control the new engagement can select. */
+        CarriedControl: {
+            id: string;
+            /**
+             * Format: int32
+             * @description The current revision, which the new engagement would pin.
+             */
+            revision: number;
+            title: string;
+        };
+        /** @description A record the new engagement can select. */
+        CarriedRecord: {
+            id: string;
+            title: string;
+        };
+        /** @description A request of the earlier engagement, without its answers, messages and dates. */
+        CarriedRequest: {
+            /** @description Its text, which the new audit team reads as it stands; empty without one. */
+            detail: string;
+            id: string;
+            /** Format: int32 */
+            number: number;
+            owner: components["schemas"]["PersonRef"] | null;
+            /**
+             * @description Whether the owner may still answer requests. Without it the new request starts with no
+             *     owner.
+             */
+            ownerAnswers: boolean;
+            title: string;
+        };
+        /** @description Requests of an earlier engagement to ask again in a new one. */
+        CarriedRequests: {
+            /** @description The earlier engagement. */
+            engagementId: string;
+            requestIds: string[];
+        };
+        /** @description A reviewer of the earlier engagement. */
+        CarriedReviewer: {
+            availability: components["schemas"]["ReviewerAvailability"];
+            lead: boolean;
+            person: components["schemas"]["PersonRef"];
+        };
         /** @description One certification or assurance claim stated by the vendor on a public source page. */
         CatalogCertification: {
             access: components["schemas"]["CertificationAccess"] | null;
@@ -23957,6 +24159,7 @@ export interface components {
              */
             assuranceType?: components["schemas"]["AssuranceType"];
             auditorFirm?: string | null;
+            carriedRequests?: components["schemas"]["CarriedRequests"] | null;
             /** @description Control register records pinned at their current revision, included in the shared 300-item limit. */
             controlIds?: string[];
             /** @description Document versions pinned to controls, frozen with their digest and included in the shared 300-item limit. */
@@ -23982,6 +24185,8 @@ export interface components {
              *     shared 300-item limit.
              */
             nonconformityIds?: string[];
+            /** @description Existing reviewer members on the audit team next to the lead, who must be named with them. */
+            otherReviewerMemberIds?: string[];
             /**
              * Format: date
              * @description First included UTC date of the operating period. Not for a point-in-time type.
@@ -27831,6 +28036,25 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description In request number order. */
             requests: components["schemas"]["AuditRequest"][];
+        };
+        /** @description What a new engagement can take over from an earlier one. */
+        EngagementCarryOver: {
+            access: components["schemas"]["Member"];
+            /** @description Controls not retired by the end of the earlier period. */
+            controls: components["schemas"]["CarriedControl"][];
+            engagement: components["schemas"]["AuditEngagement"];
+            /** @description Records that ended by the end of the earlier period, which are not offered. */
+            leftOut: components["schemas"]["LeftOutRecord"][];
+            /** @description Policies published and not retired by the end of the earlier period. */
+            policies: components["schemas"]["CarriedRecord"][];
+            /** @description The requests in number order, without withdrawn ones and those about a sampled record. */
+            requests: components["schemas"]["CarriedRequest"][];
+            /** @description The audit team, the lead first, with those who cannot be taken over. */
+            reviewers: components["schemas"]["CarriedReviewer"][];
+            /** @description Scope entries in scope on a day after the earlier period. */
+            scopeEntries: components["schemas"]["ScopeEntryRef"][];
+            /** @description Vendors not ended by the end of the earlier period. */
+            vendors: components["schemas"]["CarriedRecord"][];
         };
         EngagementCheckDisposition: {
             disposition: components["schemas"]["RecordedDisposition"];
@@ -34615,6 +34839,13 @@ export interface components {
             /** @description The newest release, such as `0.1.6`. */
             version: string;
         };
+        /** @enum {string} */
+        LeftOutKind: "scope_entry" | "control" | "policy" | "vendor";
+        /** @description A record of the earlier engagement that ended by the end of its period. */
+        LeftOutRecord: {
+            kind: components["schemas"]["LeftOutKind"];
+            title: string;
+        };
         /** @description A resource a run did not test, with the decision it followed. */
         LeftOutResource: {
             assetId: string;
@@ -41059,6 +41290,7 @@ export interface components {
             reviewIntervalMonths: number | null;
             template?: components["schemas"]["PolicyTemplateOrigin"] | null;
             title: string;
+            trustCenter: components["schemas"]["TrustCenterPublication"] | null;
         };
         PolicySummaryResponse: {
             access: components["schemas"]["Member"];
@@ -42406,6 +42638,8 @@ export interface components {
             logoUrl: string | null;
             /** @description Whether a visitor must accept confidentiality terms before opening documents shared on request. */
             ndaRequired: boolean;
+            /** @description Published policies with a revision in force, by title. */
+            policies: components["schemas"]["PublicTrustCenterPolicy"][];
             privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
@@ -42431,6 +42665,18 @@ export interface components {
             publishedAt: string;
             /** Format: int64 */
             sizeBytes: number;
+            summary: string | null;
+            title: string;
+        };
+        /** @description One policy as anonymous visitors see it. */
+        PublicTrustCenterPolicy: {
+            /** @description Anonymous download path of the text as a PDF. */
+            downloadPath: string;
+            /** Format: date */
+            effectiveFrom: string;
+            id: string;
+            /** Format: int32 */
+            revision: number;
             summary: string | null;
             title: string;
         };
@@ -42487,6 +42733,28 @@ export interface components {
              * @description Specific evidence document version to publish; defaults to the document's latest version.
              */
             version?: number | null;
+            workspaceId: string;
+        };
+        /** @description Publish a policy, or change how it is published. */
+        PublishTrustCenterPolicy: {
+            /**
+             * @description True: each later revision becomes public when it takes effect. False: the policy leaves the
+             *     page when a later revision takes effect, until a member publishes that one.
+             */
+            automaticUpdates: boolean;
+            /**
+             * Format: date-time
+             * @description `updatedAt` as last read; null for a policy nobody published yet.
+             */
+            expectedUpdatedAt?: string | null;
+            memberId: string;
+            /** @description Shown under the title, up to 2,000 characters. */
+            publicSummary?: string | null;
+            /**
+             * Format: int32
+             * @description The revision in force that the member read; refused when another one is in force by now.
+             */
+            revision: number;
             workspaceId: string;
         };
         PublishTrustCenterUpdate: {
@@ -45456,6 +45724,8 @@ export interface components {
             /** Format: int64 */
             waitingForReview: number;
         };
+        /** @enum {string} */
+        ReviewerAvailability: "available" | "removed" | "no_access";
         ReviseControl: components["schemas"]["ControlWriteInput"] & {
             /** Format: int32 */
             expectedRevision: number;
@@ -48940,6 +49210,7 @@ export interface components {
             access: components["schemas"]["Member"];
             entries: components["schemas"]["StatementEntry"][];
             nextBefore: string | null;
+            standing: components["schemas"]["StatementStanding"];
             statement: components["schemas"]["StatementHeader"];
         };
         StatementEntry: {
@@ -48987,6 +49258,22 @@ export interface components {
         StatementResponse: {
             access: components["schemas"]["Member"];
             statement: components["schemas"]["StatementHeader"];
+        };
+        /** @description Where every pinned control of a statement stood when it was recorded, whichever page of them is read. */
+        StatementStanding: {
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            implemented: number;
+            /** Format: int32 */
+            inProgress: number;
+            /** Format: int32 */
+            notImplemented: number;
+            /**
+             * Format: int32
+             * @description Applicable controls recorded without an implementation status.
+             */
+            notRecorded: number;
         };
         /** @enum {string} */
         Status: "ok" | "warning" | "failed" | "skipped";
@@ -51651,6 +51938,62 @@ export interface components {
             /** Format: int64 */
             withdrawnCount: number;
         };
+        TrustCenterPolicies: {
+            access: components["schemas"]["Member"];
+            policies: components["schemas"]["TrustCenterPolicy"][];
+        };
+        /** @description A policy as the members who run the Trust Center see it. */
+        TrustCenterPolicy: {
+            /**
+             * @description Whether later revisions become public when they take effect; null for a policy nobody
+             *     published.
+             */
+            automaticUpdates: boolean | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** Format: int32 */
+            inForceRevision: number | null;
+            policyId: string;
+            publicSummary: string | null;
+            /**
+             * Format: int32
+             * @description The revision a member last published; null for a policy nobody published.
+             */
+            publishedRevision: number | null;
+            /**
+             * Format: date
+             * @description The day it takes effect (UTC).
+             */
+            scheduledOn: string | null;
+            /**
+             * Format: int32
+             * @description The approved revision that takes effect next; null when none is scheduled.
+             */
+            scheduledRevision: number | null;
+            status: components["schemas"]["TrustCenterPolicyStatus"];
+            /** @description The title of the revision in force, or of the one last published here. */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Send it back with a change; null for a policy nobody published.
+             */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["PersonRef"] | null;
+        };
+        TrustCenterPolicyResponse: {
+            access: components["schemas"]["Member"];
+            policy: components["schemas"]["TrustCenterPolicy"];
+        };
+        /**
+         * @description What visitors see of a policy.
+         * @enum {string}
+         */
+        TrustCenterPolicyStatus: "not_public" | "public" | "waiting_for_revision" | "not_in_force";
+        /**
+         * @description How a published policy stands on the public Trust Center, and what a new revision does to it there.
+         * @enum {string}
+         */
+        TrustCenterPublication: "automatic" | "manual" | "waiting";
         /** @description Workspace Trust Center display and subprocessor publication settings. */
         TrustCenterSettings: {
             /**
@@ -53479,6 +53822,10 @@ export interface components {
         /** @description Request body to withdraw a published Trust Center document immediately. */
         WithdrawTrustCenterDocument: {
             frameworkStatus?: components["schemas"]["UnprovenStatus"] | null;
+            memberId: string;
+            workspaceId: string;
+        };
+        WithdrawTrustCenterPolicy: {
             memberId: string;
             workspaceId: string;
         };
@@ -56994,6 +57341,8 @@ export interface operations {
                 attention?: "unowned" | "unscoped" | "review_due";
                 /** @description Part of the name, any case. */
                 q?: string;
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path?: never;
@@ -57640,7 +57989,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace */
+            /** @description The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -57649,7 +57998,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Selected records outside the period or unavailable (listed in refused), or the request ID conflicts */
+            /** @description Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58324,6 +58673,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateConflict"];
+                };
+            };
+        };
+    };
+    readAuditEngagementCarryOver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a new engagement can take over from this one, and what it cannot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementCarryOver"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The caller's role cannot create engagements; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -83850,6 +84258,94 @@ export interface operations {
             };
         };
     };
+    exportControls: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                q?: string;
+                /** @description As on the list */
+                applicability?: "applicable" | "excluded";
+                /** @description As on the list */
+                evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
+                /** @description As on the list */
+                freshness?: "current" | "due_soon" | "stale" | "never_provided";
+                /** @description As on the list */
+                framework?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description As on the list */
+                review?: "overdue" | "due_today" | "due_soon" | "upcoming";
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
+                /** @description As on the list */
+                includeRetired?: boolean;
+                /** @description Only controls the register shows in this group */
+                health?: "check_failed" | "needs_attention" | "review_overdue" | "no_evidence" | "current" | "excluded";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every control the list holds under these filters, one row each, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 controls match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Controls could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reassignControlOwners: {
         parameters: {
             query?: never;
@@ -96349,6 +96845,92 @@ export interface operations {
                 };
             };
             /** @description Incident could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportIncidents: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                search?: string;
+                /** @description As on the list */
+                kind?: string;
+                /** @description As on the list */
+                severity?: string;
+                /** @description As on the list */
+                state?: string;
+                /** @description As on the list */
+                exercises?: components["schemas"]["ExerciseFilter"];
+                /** @description As on the list */
+                breachStatus?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description As on the list */
+                engagementId?: string;
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "deadline_asc";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every incident the list holds under these filters, one row each, as CSV; reviewers get only incidents pinned to their open engagements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 incidents match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incidents could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -115907,6 +116489,88 @@ export interface operations {
             };
         };
     };
+    exportProgramRisks: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                q?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description As on the list */
+                treatment?: "mitigate" | "accept" | "avoid" | "transfer" | "not_set";
+                /** @description As on the list */
+                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance" | "draft";
+                /** @description As on the list */
+                rating?: "high" | "medium" | "low" | "not_assessed";
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "title_asc" | "title_desc" | "rating_desc" | "rating_asc";
+                /** @description Only risks in this cell of the matrix: `unassessed`, or `inherent` or `residual` with a likelihood and an impact from 1 to 5, such as `inherent-4-3` */
+                matrix?: string;
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every risk the list holds for this member under these filters, one row each, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 risks match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risks could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     applyRiskImport: {
         parameters: {
             query?: never;
@@ -121104,7 +121768,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Published document titles and summaries */
+            /** @description Titles and summaries of published documents, then of published policies */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -121179,6 +121843,58 @@ export interface operations {
             };
             /** @description No logo is uploaded, or the Trust Center is not public */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadPublicTrustCenterPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+                /** @description Published policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy text in force as a PDF attachment, without the names of its owner and approvers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description Published policy not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many policy files are being written; try again shortly */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be read or written as PDF */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -129938,6 +130654,215 @@ export interface operations {
             };
         };
     };
+    listTrustCenterPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every policy with a revision in force, and published policies that have none any more, with what visitors see of each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterPolicies"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policies could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publishTrustCenterPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                policyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishTrustCenterPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy is published with these settings, recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterPolicyResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The revision is not the one in force (policy_revision_not_in_force), or the publication changed since it was read (revision_changed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The PDF cannot show some characters of the text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingCharacters"];
+                };
+            };
+            /** @description Policy could not be published */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawTrustCenterPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                policyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawTrustCenterPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy is no longer public, recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterPolicyResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy not found in this workspace, or never published */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be withdrawn */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     updateTrustCenterSettings: {
         parameters: {
             query?: never;
@@ -134482,6 +135407,88 @@ export interface operations {
             };
         };
     };
+    exportVendors: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                search?: string;
+                /** @description As on the list */
+                view?: components["schemas"]["VendorView"];
+                /** @description As on the list */
+                catalogVendorId?: string;
+                /** @description As on the list */
+                status?: string;
+                /** @description As on the list */
+                tier?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "name_asc" | "name_desc" | "next_review_asc" | "next_review_desc";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every vendor the list holds under these filters, one row each, as CSV; a reviewer gets only vendors selected in their open engagements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read the vendor register; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 vendors match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendors could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     applyVendorImport: {
         parameters: {
             query?: never;
@@ -137555,6 +138562,94 @@ export interface operations {
                 };
             };
             /** @description The status change could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportVulnerabilities: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                q?: string;
+                /** @description As on the list */
+                status?: "open" | "in_progress" | "fixed" | "accepted" | "false_positive";
+                /** @description As on the list */
+                severity?: "critical" | "high" | "medium" | "low";
+                /** @description As on the list */
+                source?: "scanner_import" | "penetration_test" | "manual";
+                /** @description As on the list */
+                timeliness?: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
+                /** @description As on the list */
+                scopeId?: string;
+                /** @description As on the list */
+                ownerMemberId?: string;
+                /** @description As on the list */
+                foundFrom?: string;
+                /** @description As on the list */
+                foundTo?: string;
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every vulnerability the list holds for this member under these filters, one row each, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 vulnerabilities match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerabilities could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

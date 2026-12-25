@@ -35,6 +35,9 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   Reserve the shell bar for navigation. Prefer the nearest parent, omit distant ancestors first and keep
   breadcrumbs on one line. Check at 360 px in English, Turkish and a longer translation. Check the last
   row and keyboard focus above the action bar.
+  The bar appears only when the page has an action with a label, a button or a link. When the "…" is the only
+  action it stands at the end of the title's row, and there is no bar and no space kept for one. `PageHeader` decides
+  this from what the page shows, so a screen passes its actions as usual.
 
 - The ancestors joined by `›` (`Breadcrumbs`) sit in the shell's top row, after the workspace's name, on every page
   (`TopBarTrail`; `Page` puts them there, a screen only passes `breadcrumbs`). Never a trail above the title in the
@@ -80,7 +83,7 @@ tab aligned with the title, the current tab on the current marker. New page: als
 
 > **Changed by the guide (22 Dec 2026).** A record page that has moved to the model has the opening panel and the facts beside the content with no box, in the widths of [DESIGN.md](../../../DESIGN.md#measures). The Properties panel below describes the pages that have not moved yet.
 
-- A region is a `Region` (`ui/Region.tsx`). On a register, overview, settings or form page it sits on the page line, 32 px from the next, with no divider or frame. It is the same on a record page and a connection page (product owner, 22 Dec 2026): an 18 px title with its content under it on one edge, no band, frame or hairline; its rows' fills reach 12 px past that edge. `Page` and `src/ui` CSS own this; screens pass nothing. Collections are rows (`RegisterTable`, `Rows`, `DividerRows`). Astryx `Card` is imported only inside `src/ui`: count and stat tiles (`TileGrid`, `Tile`, `StatTile`, `WideTile` in `ui/layout/Grids.tsx`), the one-time secret display (`SecretCard`), `CatalogueCard` and the legacy `RingStatCard`; Home's regions (`HomeCard`, a title over its rows with no frame) and the record and connection sections are `src/ui` CSS, never a screen's `Card` (4.10). Bordered `Panel` frames are removed.
+- A region is a `Region` (`ui/Region.tsx`). On a register, overview, settings or form page it sits on the page line, 32 px from the next, with no divider or frame. It is the same on a record page and a connection page (product owner, 22 Dec 2026): an 18 px title with its content under it on one edge, no band, frame or hairline; its rows' fills reach 12 px past that edge. `Page` and `src/ui` CSS own this; screens pass nothing. Collections are rows (`RegisterTable`, `Rows`, `DividerRows`). Astryx `Card` is imported only inside `src/ui`: count and stat tiles (`TileGrid`, `Tile`, `StatTile`, `WideTile` in `ui/layout/Grids.tsx`), the one-time secret display (`SecretCard`) and `CatalogueCard`; Home's regions (`HomeCard`, a title over its rows with no frame) and the record and connection sections are `src/ui` CSS, never a screen's `Card` (4.10). Bordered `Panel` frames are removed.
 - **One frame level.** Nothing with a border sits inside something with a border.
 - A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
 - `muted` is not used. Attention is a `Banner`'s job.

@@ -15,6 +15,7 @@ import {
   isValidElement,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -124,7 +125,7 @@ export function PageHeader({
   areaRefs?: HeaderAreaRefs;
   isRecord?: boolean;
   compactActions?: boolean;
-  /** Destination for phone register actions below the list. */
+  /** The bar below a phone register's list, which holds its actions while one of them has a label. */
   registerActions?: HTMLDivElement | null;
 }) {
   const narrow = useIsNarrow();
@@ -192,8 +193,19 @@ export function PageHeader({
     : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   const mobileRegister = registerActions !== undefined;
-  const menuOnly = mobileRegister && !!menu && !arranged.titlePrimary && !arranged.primary.length
-    && !arranged.lead.length && !arranged.secondaries.length;
+  const [registerHost] = useState(() => {
+    const host = document.createElement("div");
+    host.className = "oc-portal-slot";
+    return host;
+  });
+  const isMenuOnly = useIsMenuOnly(registerHost) && mobileRegister;
+  const [titleEnd, setTitleEnd] = useState<HTMLElement | null>(null);
+  const registerPlace = isMenuOnly ? titleEnd : registerActions;
+  // The element moves, not its content, so an open form or menu of a view keeps its state.
+  useLayoutEffect(() => {
+    registerPlace?.append(registerHost);
+  }, [registerPlace, registerHost]);
+  useLayoutEffect(() => () => registerHost.remove(), [registerHost]);
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
   const phoneActions = compact && !isRecord;
@@ -209,7 +221,7 @@ export function PageHeader({
       gap={narrow ? 2 : 4}
       justify="between"
       vAlign="start"
-      wrap={compact || arranged.titlePrimary || !narrow ? "wrap" : "nowrap"}
+      wrap={!isMenuOnly && (compact || arranged.titlePrimary || !narrow) ? "wrap" : "nowrap"}
       className="oc-page-header-row"
       data-compact-actions={compact || undefined}
       data-phone-actions={phoneActions || undefined}
@@ -221,11 +233,7 @@ export function PageHeader({
           <HStack gap={2} vAlign="center" justify="between">{titleRow}{menu}</HStack>
         ) : titleRow}
       </StackItem>
-      {menuOnly && (
-        <HStack vAlign="center" style={titleLine} className="oc-header-actions">
-          <Actions align="end">{menu}</Actions>
-        </HStack>
-      )}
+      {isMenuOnly && <HStack ref={setTitleEnd} vAlign="center" style={titleLine} className="oc-header-actions" />}
       {hasActions && !mobileRegister && !recordRow && (
         <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
           <Actions align="end">
@@ -273,19 +281,35 @@ export function PageHeader({
       <TopBarBack>{arrivalBack}</TopBarBack>
       <TopBarTrail>{breadcrumbs}</TopBarTrail>
       {row}
-      {registerActions && createPortal(
-        <Actions align="end" stretchBelow="narrow">
+      {mobileRegister && createPortal(
+        <Actions align="end" stretchBelow={isMenuOnly ? undefined : "narrow"}>
           {arranged.lead}
           {arranged.secondaries}
-          {!menuOnly && menu}
+          {menu}
           {slot}
           {arranged.titlePrimary}
           {arranged.primary}
         </Actions>,
-        registerActions,
+        registerHost,
       )}
     </VStack>
   );
+}
+
+/** Whether the "..." is the only action in `host`; a button with a label and a link both count as another one. */
+function useIsMenuOnly(host: HTMLElement) {
+  const [isMenuOnly, setIsMenuOnly] = useState(false);
+  useLayoutEffect(() => {
+    const read = () => {
+      const controls = [...host.querySelectorAll("button, a[href]")].filter((control) => !control.closest('[popover], [role="menu"], dialog'));
+      setIsMenuOnly(controls.length > 0 && controls.every((control) => control.matches('.oc-action-fixed [aria-haspopup="menu"]')));
+    };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(host, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [host]);
+  return isMenuOnly;
 }
 
 function useRecordLink() {
