@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
+  projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
+  listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
+  ([People](docs/people.md#see-every-account-in-one-list)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
