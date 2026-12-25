@@ -195607,6 +195607,8 @@
           "firewall",
           "antivirus",
           "outdated",
+          "needsSetup",
+          "reportable",
           "standing",
           "sourceComplete"
         ],
@@ -195648,6 +195650,13 @@
               "null"
             ]
           },
+          "needsSetup": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the connector's tests miss a setting an operator fills in."
+          },
           "osVersion": {
             "type": [
               "string",
@@ -195677,6 +195686,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "reportable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings this device manager is able to report for the device, whether or not it did."
           },
           "screenLock": {
             "type": [

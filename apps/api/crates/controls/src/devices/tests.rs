@@ -20,6 +20,8 @@ fn device(encrypted: Option<bool>, complete: bool) -> PostureDevice {
         firewall: Some(true),
         antivirus: Some(true),
         outdated: Vec::new(),
+        needs_setup: Vec::new(),
+        reportable: Vec::new(),
         standing: DeviceStanding::NotReported,
         source_complete: complete,
     }
@@ -61,6 +63,10 @@ fn a_device_meets_its_checks_only_when_a_full_read_states_what_its_manager_can_s
         (firewall_off, &[], DeviceStanding::Attention),
     ];
     for (device, reportable, expected) in cases {
-        assert_eq!(standing(&device, reportable), expected, "{device:?}");
+        let device = PostureDevice {
+            reportable: reportable.to_vec(),
+            ..device
+        };
+        assert_eq!(standing(&device), expected, "{device:?}");
     }
 }

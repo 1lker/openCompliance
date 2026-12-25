@@ -129,6 +129,14 @@ async fn all_managed_macs_encrypted_and_with_approved_app_pass() {
             .filter(|posture| posture.device_id != MAC_ENCRYPTED)
             .all(|posture| posture.firewall.is_none())
     );
+    // Without a list of approved applications the antivirus waits for the operator, not for Jamf Pro.
+    let mut unset = receipt.inputs.clone();
+    unset.antimalware_parameters.approved_applications = None;
+    assert!(super::rules::device_postures(&unset).iter().all(|posture| {
+        posture.antivirus.is_none()
+            && posture.needs_setup
+                == [open_compliance_connectors::device_roster::Setting::Antivirus]
+    }));
 
     let mut inputs = receipt.inputs.clone();
     let mac = inputs

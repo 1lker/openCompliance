@@ -54,7 +54,7 @@ function isDevice(value: unknown): value is PostureDevice {
     && (value.lastSeenAt === null || isTimestamp(value.lastSeenAt)) && isOwner(value.owner)
     && typeof value.userNamed === "boolean" && isNullableFlag(value.diskEncrypted)
     && isNullableFlag(value.screenLock) && isNullableFlag(value.firewall) && isNullableFlag(value.antivirus)
-    && isSettings(value.outdated)
+    && isSettings(value.outdated) && isSettings(value.needsSetup) && isSettings(value.reportable)
     && isOneOf(STANDINGS, value.standing) && typeof value.sourceComplete === "boolean";
 }
 

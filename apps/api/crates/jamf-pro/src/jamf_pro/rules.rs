@@ -2001,6 +2001,18 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
             .into_iter()
             .flatten()
             .collect(),
+            needs_setup: [
+                inputs
+                    .filevault_parameters
+                    .max_days_since_inventory_report
+                    .is_none()
+                    .then_some(device_roster::Setting::Firewall),
+                (!inputs.antimalware_parameters.missing_keys().is_empty())
+                    .then_some(device_roster::Setting::Antivirus),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             last_seen_at: computer.report_date,
             ..Default::default()
         })

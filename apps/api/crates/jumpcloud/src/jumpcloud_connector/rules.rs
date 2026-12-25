@@ -4443,6 +4443,7 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
                 last_seen_at: system.last_contact,
                 ..Default::default()
             }
+            .awaiting_window(days)
         })
         .collect()
 }

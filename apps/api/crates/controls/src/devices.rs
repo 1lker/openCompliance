@@ -119,6 +119,10 @@ pub struct PostureDevice {
     pub antivirus: Option<bool>,
     /// The settings that are null because the device reported them before the operator's window.
     pub outdated: Vec<Setting>,
+    /// The settings that are null because the connector's tests miss a setting an operator fills in.
+    pub needs_setup: Vec<Setting>,
+    /// The settings this device manager is able to report for the device, whether or not it did.
+    pub reportable: Vec<Setting>,
     pub standing: DeviceStanding,
     /// False when the source's last read was incomplete: the device is as of its last full read.
     pub source_complete: bool,
@@ -201,14 +205,14 @@ struct PersonRow {
 
 /// Where a device stands on its disk encryption and the settings its manager is able to state
 /// (`reportable`). Any setting reported as off needs attention, whoever reports it.
-fn standing(device: &PostureDevice, reportable: &[Setting]) -> DeviceStanding {
+fn standing(device: &PostureDevice) -> DeviceStanding {
     let every = [
         device.disk_encrypted,
         device.screen_lock,
         device.firewall,
         device.antivirus,
     ];
-    let expected = reportable.iter().map(|setting| match setting {
+    let expected = device.reportable.iter().map(|setting| match setting {
         Setting::ScreenLock => device.screen_lock,
         Setting::Firewall => device.firewall,
         Setting::Antivirus => device.antivirus,
@@ -283,13 +287,12 @@ pub(crate) async fn read_devices(
                 firewall: posture.and_then(|posture| posture.firewall),
                 antivirus: posture.and_then(|posture| posture.antivirus),
                 outdated: posture.map_or_else(Vec::new, |posture| posture.outdated.clone()),
+                needs_setup: posture.map_or_else(Vec::new, |posture| posture.needs_setup.clone()),
+                reportable: posture.map_or_else(Vec::new, |posture| posture.reportable.clone()),
                 standing: DeviceStanding::NotReported,
                 source_complete: row.complete,
             };
-            entry.standing = standing(
-                &entry,
-                posture.map_or(&[], |posture| posture.reportable.as_slice()),
-            );
+            entry.standing = standing(&entry);
             devices.push((entry, digest));
         }
     }

@@ -1101,7 +1101,9 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                 .collect(),
                 os_version: device.os_version.clone(),
                 last_seen_at: device.last_sync_date_time,
+                ..Default::default()
             }
+            .awaiting_window(days)
         })
         .collect()
 }

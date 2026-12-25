@@ -1574,41 +1574,44 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
         .collect();
     latest_devices_by_id(&inputs.devices)
         .into_values()
-        .map(|device| device_roster::DevicePosture {
-            device_id: device.device_id.clone(),
-            user_email: device.user_email.clone(),
-            disk_encrypted: match kandji_filevault_standing(
-                device,
-                filevault.get(device.device_id.as_str()).copied(),
-                inputs,
-                &excluded_blueprint_ids,
-            )
-            .0
-            {
-                FileVaultStanding::Encrypted => Some(true),
-                FileVaultStanding::NotEncrypted => Some(false),
-                _ => None,
-            },
-            firewall: firewall
-                .get(device.device_id.as_str())
-                .copied()
-                .flatten()
-                .filter(|_| within(effective_checkin(device))),
-            reportable: match classify_kandji_family(device.device_family.as_deref()) {
-                KandjiFamily::Mac => vec![device_roster::Setting::Firewall],
-                _ => Vec::new(),
-            },
-            outdated: stated_firewall
-                .get(device.device_id.as_str())
-                .filter(|record| {
-                    before(record.last_collected_at) || before(effective_checkin(device))
-                })
-                .map(|_| device_roster::Setting::Firewall)
-                .into_iter()
-                .collect(),
-            os_version: device.os_version.clone(),
-            last_seen_at: device.last_checkin,
-            ..Default::default()
+        .map(|device| {
+            device_roster::DevicePosture {
+                device_id: device.device_id.clone(),
+                user_email: device.user_email.clone(),
+                disk_encrypted: match kandji_filevault_standing(
+                    device,
+                    filevault.get(device.device_id.as_str()).copied(),
+                    inputs,
+                    &excluded_blueprint_ids,
+                )
+                .0
+                {
+                    FileVaultStanding::Encrypted => Some(true),
+                    FileVaultStanding::NotEncrypted => Some(false),
+                    _ => None,
+                },
+                firewall: firewall
+                    .get(device.device_id.as_str())
+                    .copied()
+                    .flatten()
+                    .filter(|_| within(effective_checkin(device))),
+                reportable: match classify_kandji_family(device.device_family.as_deref()) {
+                    KandjiFamily::Mac => vec![device_roster::Setting::Firewall],
+                    _ => Vec::new(),
+                },
+                outdated: stated_firewall
+                    .get(device.device_id.as_str())
+                    .filter(|record| {
+                        before(record.last_collected_at) || before(effective_checkin(device))
+                    })
+                    .map(|_| device_roster::Setting::Firewall)
+                    .into_iter()
+                    .collect(),
+                os_version: device.os_version.clone(),
+                last_seen_at: device.last_checkin,
+                ..Default::default()
+            }
+            .awaiting_window(inputs.parameters.max_days_since_last_checkin)
         })
         .collect()
 }
