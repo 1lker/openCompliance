@@ -13,15 +13,23 @@ In **Policies**, open the menu beside **New policy** and choose **Import policie
 A PDF only says where its letters stand, so headings, paragraphs, lists and tables are worked out from the size and place of the text. **Compare the draft with the PDF before you submit it.** When you have the Word file, import that instead.
 
 - **Left out:** pictures, links, and bold and italic text. A header or footer is left out only when it stands at the same place on at least half of the pages, and is the same there apart from the page number. Any other stays in the draft, where you can delete it.
-- **Kept:** the values of filled-in form fields and text typed onto a page. A note mark stays apart from the number before it, as in 72¹.
+- **Kept:** the values of filled-in form fields and text typed onto a page. A note mark stays apart from the number before it, as in 72¹. Footnotes that the file marks as such come at the end of the draft.
 - **Not noticed:** a hyphen that the file stores as an optional one (a soft hyphen) can be missing from the draft, for example in a date.
-- **Hidden text:** white or invisible text is imported too. The app names each draft that holds some, so that you can remove what does not belong there.
 
 Your browser reads the text of the PDF and sends only that text. The PDF itself is not kept with the policy. If you need it, add it under [evidence documents](evidence-documents.md). The file may be up to 50 MB, and reading it may take up to 60 seconds. **Cancel** stops the reading; drafts made from earlier files stay.
 
-A PDF is imported whole or not at all. Before the draft is made, the app compares its letters and digits with those on the pages. It names each file it did not import and says why:
+One rule holds for every PDF: text that is certain is imported, text in doubt is imported and named with its pages, and a file with a page that can't be read is not imported at all.
 
-- **Page 3 can’t be read for certain, for example because it is a scan.** The page is a picture or a drawing of its text, its letters have no readable meaning, it has struck-out text or turned column heads, or it is written from right to left or from top to bottom. Run text recognition (OCR) on the file, or import the Word file.
+After the import, the app names each draft with text in doubt. Compare these pages with the PDF:
+
+- **Some letters may be wrong.** A font in the file may not say which letters it draws. The draft can then hold other letters than the page shows. Some programs, such as dompdf and mPDF, write every file this way, and their text is usually right.
+- **Some text may be struck out.** A line runs through letters. The draft holds the text without the line.
+- **Some text may be out of order.** The file's own reading order puts text after some that stands below it.
+- **Holds text that can’t be seen in the PDF.** White, invisible or tiny text is in the draft too. Remove what does not belong there.
+
+Before a draft is made, the app compares its letters and digits with those on the pages. It names each file it did not import and says why:
+
+- **Page 3 can’t be read, for example because it is a scan.** The page is a picture or a drawing of its text, has signs without a readable meaning, has turned column heads or marks for removed or added text, or is written from right to left or from top to bottom. A file in which most of the text has no readable letters is refused too. Run text recognition (OCR) on the file, or import the Word file.
 - **Protected by a password.** Save a copy without the password.
 - **Too large to import.** The file is larger than 50 MB, or its text is longer than a policy may be.
 - **Could not be read.** The file is damaged, took longer than 60 seconds, is a kind of form that keeps its text apart from its pages, or lost letters on the way to the draft.

@@ -27,7 +27,9 @@ const DRAWN_LETTERS_CURVES = 300;
 /** Words this long on average mean that the file's spaces, and so its letters, were not read right. */
 const WORD_LENGTH_MAX = 20;
 
-export type PdfPolicy = { markdown: string; /** Whether it holds text that cannot be seen in the PDF. */ hasHiddenText: boolean };
+/** Text that was imported although it may not say what the page shows, and the numbers of its pages. */
+export type PdfDoubt = { kind: "letters" | "struck" | "order" | "hidden"; pages: number[] };
+export type PdfPolicy = { markdown: string; doubts: PdfDoubt[] };
 
 function isRunTogether(markdown: string): boolean {
   const words = markdown.match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\d]+/gu) ?? [];
@@ -59,18 +61,27 @@ async function read(opened: ReturnType<typeof openPdf>, signal: AbortSignal): Pr
   }
   const unread = unreadPage(pages);
   if (unread >= 0) throw new PdfPolicyError("page", unread + 1);
-  const { markdown, pageCharacters, isWhole } = pdfMarkdown(pages);
+  const { markdown, pageCharacters, isWhole, disordered } = pdfMarkdown(pages);
   // Without its header and footer a page may hold nothing but a picture.
   const picture = pages.findIndex((page, at) => page.isPainted && isPicture(page, pageCharacters[at]!));
   if (picture >= 0) throw new PdfPolicyError("page", picture + 1);
   if (!/\p{L}/u.test(markdown)) throw new PdfPolicyError("empty");
   if (!isWhole || isRunTogether(markdown)) throw new PdfPolicyError("unreadable");
-  return { markdown, hasHiddenText: pages.some((page) => page.hasHiddenText) };
+  const doubt = (kind: PdfDoubt["kind"], isDoubtful: (page: ReadPage, at: number) => boolean): PdfDoubt => (
+    { kind, pages: pages.flatMap((page, at) => (isDoubtful(page, at) ? [at + 1] : [])) });
+  const doubts = [
+    doubt("letters", ({ suspects }) => suspects.size > 0),
+    doubt("struck", ({ hasStruckText }) => hasStruckText),
+    doubt("order", (_, at) => disordered.has(at)),
+    doubt("hidden", ({ hasHiddenText }) => hasHiddenText),
+  ];
+  return { markdown, doubts: doubts.filter((found) => found.pages.length > 0) };
 }
 
 /**
  * The text of a PDF as policy Markdown, read in the browser by the PDF.js of the file preview. A PDF is imported whole
- * or not at all: one with a page whose text cannot be read for certain is refused with a `PdfPolicyError`.
+ * or not at all: one with a page whose text cannot be read is refused with a `PdfPolicyError`. Text in doubt is
+ * imported, and `doubts` names its pages.
  */
 export async function pdfPolicyMarkdown(file: File, signal: AbortSignal): Promise<PdfPolicy> {
   if (file.size > PDF_BYTES_MAX) throw new PdfPolicyError("too_large");

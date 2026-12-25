@@ -14,6 +14,7 @@ import { useMissingInput } from "../ui/forms/useMissingInput";
 import { Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
+import type { PdfDoubt } from "./pdfPolicy";
 import { importPolicyFile, type PolicyRevision } from "./transport";
 
 /** The server reads `.md` and `.markdown` as Markdown and `.docx` as Word; the text of a `.pdf` is read here first. */
@@ -25,8 +26,8 @@ export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "pag
 export type PolicyImportOutcome = {
   drafts: PolicyRevision[];
   failed: { name: string; reason: ImportFailure; /** The page the reason `page` is about. */ page?: number }[];
-  /** The files whose draft holds text that cannot be seen in the PDF. */
-  hidden: { name: string }[];
+  /** The files whose draft holds text that may not say what the PDF shows. */
+  toCheck: { name: string; doubts: PdfDoubt[] }[];
 };
 
 const FAILURE_LABELS: Record<Exclude<ImportFailure, "page">, string> = {
@@ -39,12 +40,39 @@ const FAILURE_LABELS: Record<Exclude<ImportFailure, "page">, string> = {
   get unconfirmed() { return translate("policies.importNotConfirmed"); },
 };
 
+const DOUBT_LABELS: Record<PdfDoubt["kind"], string> = {
+  get letters() { return translate("policies.lettersMayBeWrong"); },
+  get struck() { return translate("policies.textMayBeStruck"); },
+  get order() { return translate("policies.orderMayBeWrong"); },
+  get hidden() { return translate("policies.holdsHiddenText"); },
+};
+
+/** `2, 4–6` for the pages 2, 4, 5 and 6. */
+function pageRanges(pages: number[]): string {
+  const ranges: [number, number][] = [];
+  for (const page of pages) {
+    const last = ranges.at(-1);
+    if (last?.[1] === page - 1) last[1] = page;
+    else ranges.push([page, page]);
+  }
+  return ranges.map(([from, to]) => (from === to ? formatInlineCount(from) : `${formatInlineCount(from)}–${formatInlineCount(to)}`)).join(", ");
+}
+
+/** A sentence for each kind of doubt that names every file and page it applies to: a doubt left out would pass for certain. */
+function doubtsText(toCheck: PolicyImportOutcome["toCheck"]): string {
+  return (Object.keys(DOUBT_LABELS) as PdfDoubt["kind"][]).flatMap((kind) => {
+    const items = toCheck.flatMap(({ name, doubts }) => doubts.filter((doubt) => doubt.kind === kind)
+      .map(({ pages }) => translate("policies.fileOnPages", { count: pages.length, file: name, pages: pageRanges(pages) })));
+    return items.length > 0 ? [translate("policies.skippedItems", { reason: DOUBT_LABELS[kind], items: items.join(", ") })] : [];
+  }).join(" ");
+}
+
 function failureLabel({ reason, page }: PolicyImportOutcome["failed"][number]): string {
   return reason === "page" ? translate("policies.pageNotReadable", { page: formatInlineCount(page ?? 1) }) : FAILURE_LABELS[reason];
 }
 
 /** The import's toast, when it made any draft, and its notice of the files it skipped and the drafts to check, with why. */
-export function importSummary({ drafts, failed, hidden }: PolicyImportOutcome): { message: string | null; notice: BatchNotice | null } {
+export function importSummary({ drafts, failed, toCheck }: PolicyImportOutcome): { message: string | null; notice: BatchNotice | null } {
   const unconfirmed = failed.filter(({ reason }) => reason === "unconfirmed").length;
   const refused = failed.length - unconfirmed;
   const skipped = batchTitle(
@@ -53,17 +81,14 @@ export function importSummary({ drafts, failed, hidden }: PolicyImportOutcome): 
   );
   const title = batchTitle(
     skipped,
-    hidden.length ? translate("policies.draftsToCheck", { count: hidden.length, value: formatInlineCount(hidden.length) }) : "",
+    toCheck.length ? translate("policies.draftsToCheck", { count: toCheck.length, value: formatInlineCount(toCheck.length) }) : "",
   );
+  const skippedFiles = skippedNotice(title, failed.map((file) => ({ title: file.name, reason: failureLabel(file) })));
   return {
     message: drafts.length > 0 ? translate("policies.imported", { count: drafts.length, value: formatInlineCount(drafts.length) }) : null,
-    notice: skippedNotice(
-      title,
-      [
-        ...failed.map((file) => ({ title: file.name, reason: failureLabel(file) })),
-        ...hidden.map(({ name }) => ({ title: name, reason: translate("policies.holdsHiddenText") })),
-      ],
-    ),
+    notice: toCheck.length > 0
+      ? { title, description: [skippedFiles?.description, doubtsText(toCheck)].filter(Boolean).join(" ") }
+      : skippedFiles,
   };
 }
 
@@ -89,10 +114,10 @@ function tooLarge(file: File): boolean {
 const isPdf = (file: File) => file.name.toLowerCase().endsWith(PDF);
 
 /** A PDF's text as a Markdown file of the same name, which the server reads. */
-async function textOf(pdf: File, signal: AbortSignal): Promise<{ file: File; hasHiddenText: boolean }> {
+async function textOf(pdf: File, signal: AbortSignal): Promise<{ file: File; doubts: PdfDoubt[] }> {
   const { pdfPolicyMarkdown } = await import("./pdfPolicy");
-  const { markdown, hasHiddenText } = await pdfPolicyMarkdown(pdf, signal);
-  return { file: new File([markdown], `${pdf.name.slice(0, -PDF.length)}.md`, { type: "text/markdown" }), hasHiddenText };
+  const { markdown, doubts } = await pdfPolicyMarkdown(pdf, signal);
+  return { file: new File([markdown], `${pdf.name.slice(0, -PDF.length)}.md`, { type: "text/markdown" }), doubts };
 }
 
 /** Why a PDF's text was not read. The reader's own code may also fail to load, which says nothing about the file. */
@@ -123,7 +148,7 @@ export default function PolicyImportDialog({
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [isReading, setIsReading] = useState(false);
-  const reached = useRef<PolicyImportOutcome>({ drafts: [], failed: [], hidden: [] });
+  const reached = useRef<PolicyImportOutcome>({ drafts: [], failed: [], toCheck: [] });
   const inflight = useRef<AbortController | null>(null);
   useEffect(() => () => inflight.current?.abort(), []);
 
@@ -141,15 +166,15 @@ export default function PolicyImportDialog({
     const controller = new AbortController();
     inflight.current = controller;
     setBusy(true);
-    const outcome: PolicyImportOutcome = { drafts: [], failed: [], hidden: [] };
+    const outcome: PolicyImportOutcome = { drafts: [], failed: [], toCheck: [] };
     reached.current = outcome;
     for (const chosen of files) {
       let file = chosen;
-      let hasHiddenText = false;
+      let doubts: PdfDoubt[] = [];
       setIsReading(isPdf(chosen));
       if (isPdf(chosen)) {
         try {
-          ({ file, hasHiddenText } = await textOf(chosen, controller.signal));
+          ({ file, doubts } = await textOf(chosen, controller.signal));
         } catch (failure: unknown) {
           if (controller.signal.aborted) return;
           outcome.failed.push({ name: chosen.name, ...pdfFailure(failure) });
@@ -165,7 +190,7 @@ export default function PolicyImportDialog({
       try {
         const requestId = createRequestId("policy-import");
         outcome.drafts.push(await importPolicyFile(access, file, requestId, withRequestTimeout(controller.signal)));
-        if (hasHiddenText) outcome.hidden.push({ name: chosen.name });
+        if (doubts.length > 0) outcome.toCheck.push({ name: chosen.name, doubts });
       } catch (failure: unknown) {
         if (controller.signal.aborted) return;
         const refused = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);

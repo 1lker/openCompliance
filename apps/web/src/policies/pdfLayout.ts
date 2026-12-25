@@ -12,6 +12,8 @@ export type PdfText = {
   cell: string | null;
   /** The paragraph, heading or cell the file says the text belongs to. Such text comes in the file's reading order. */
   block: string | null;
+  /** The footnote or endnote the file says the text is of. */
+  note: string | null;
   /** The angle text stands at when it is far from level, else 0. Its `x` and `y` follow that angle. */
   angle: number;
   /** Whether it was filled in or written onto the page, and so comes after all the page's own text in the file. */
@@ -315,6 +317,12 @@ function runningLines(pages: PdfPage[], lines: Line[][]): Set<Line> {
   return running;
 }
 
+/** Whether the file's own order puts text after some that stands below it in the same column. */
+function isOutOfOrder(lines: Line[]): boolean {
+  const ordered = lines.filter(({ block, note, angle }) => block !== null && note === null && angle === 0);
+  return ordered.some((line, at) => ordered.slice(0, at).some((before) => isOver(line, before) && isBelow(before, line)));
+}
+
 /** How often each letter and digit occurs, whatever form it is written in. */
 function letterCounts(texts: Iterable<string>): Map<string, number> {
   const counts = new Map<string, number>();
@@ -450,17 +458,21 @@ function tableOf(rows: Cell[][], words: ReadonlySet<string>): string {
 }
 
 /**
- * The Markdown of the pages, how many characters of its own each page holds, and whether every letter and digit on the
+ * The Markdown of the pages, how many characters of its own each page holds, the pages (from 0) whose order is in doubt, and whether every letter and digit on the
  * pages, but for those of the running headers and footers, is in the Markdown as often as on the pages.
  */
-export function pdfMarkdown(pages: PdfPage[]): { markdown: string; pageCharacters: number[]; isWhole: boolean } {
+export function pdfMarkdown(pages: PdfPage[]): {
+  markdown: string; pageCharacters: number[]; isWhole: boolean; disordered: Set<number>;
+} {
   const leftOut: string[] = [];
   const written = pages.map((page, number) => linesOf(page, number, leftOut));
   const running = runningLines(pages, written);
   for (const line of running) leftOut.push(line.text);
   const lines = written.map((page) => page.filter((line) => !running.has(line)));
   const pageCharacters = lines.map((page) => page.reduce((count, line) => count + line.text.length, 0));
-  const all = lines.flat();
+  const disordered = new Set(lines.flatMap((page, number) => (isOutOfOrder(page) ? [number] : [])));
+  // Notes come after all of the text, so that none cuts a sentence that goes on after its mark or on the next page.
+  const all = [...lines.flat().filter(({ note }) => note === null), ...lines.flat().filter(({ note }) => note !== null)];
   for (const page of lines) {
     const edge = Math.max(0, ...page.map(end));
     for (const line of page) line.edge = edge;
@@ -570,5 +582,5 @@ export function pdfMarkdown(pages: PdfPage[]): { markdown: string; pageCharacter
   }
   const read = letterCounts(pages.flatMap((page) => page.texts.map(({ text }) => text)));
   for (const [letter, count] of letterCounts([...leftOut, markdown])) read.set(letter, (read.get(letter) ?? 0) - count);
-  return { markdown, pageCharacters, isWhole: [...read.values()].every((count) => count === 0) };
+  return { markdown, pageCharacters, disordered, isWhole: [...read.values()].every((count) => count === 0) };
 }

@@ -7,10 +7,12 @@ import type { PdfPage, PdfText } from "./pdfLayout";
  */
 
 export type ReadPage = PdfPage & {
-  /** Whether the letters of the page cannot be read for certain. */
+  /** Whether the page has text that cannot be put into a draft: signs without a meaning, or an order that would be lost. */
   isUncertain: boolean;
   /** The text of each font that may give codes instead of letters, see `unreadPage`. */
   suspects: Map<string, string>;
+  /** Whether some of the text may be struck through. */
+  hasStruckText: boolean;
   /** Whether some of the text cannot be seen: it is invisible, white on white, or tiny. */
   hasHiddenText: boolean;
   /** Whether anything is painted besides text. */
@@ -38,8 +40,10 @@ const FIELD_BASELINE = 0.35;
 const FIELD_LINE = 1.2;
 /** Annotation flags: hidden, and not shown on screen. */
 const HIDDEN_FLAGS = 2 | 32;
-/** Marks that change what the text under them says. */
-const EDITING_MARKS = new Set(["StrikeOut", "Redact", "Caret"]);
+/** Marks that take text away or add some that the page does not hold. */
+const EDITING_MARKS = new Set(["Redact", "Caret"]);
+/** Notes of a text. They stand in the middle of the paragraph that refers to them, and are read after all of the text. */
+const NOTE_ROLES = new Set(["Note", "FENote", "Footnote", "Endnote"]);
 
 const BOLD_NAME = /bold|black|heavy|demi/iu;
 const RIGHT_TO_LEFT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}]/u;
@@ -48,13 +52,9 @@ const MEANINGLESS = /[\uFFFD\p{Cc}\p{Cn}\p{Co}]/u;
 /** The names fonts give the signs of ASCII. A font that names its signs otherwise does not say what they are. */
 const GLYPH_NAME = /^(?:.|[a-z]{2,}|uni[0-9A-F]{4,}|u[0-9A-F]{4,6}|[a-z]+(?:\.[a-z]+|_[a-z]+)+)$/iu;
 
-/** Fonts that draw fewer signs than this are judged by all the signs of the file. */
-const SAMPLE_SIGNS = 20;
-/** The least share of spaces in written text, of small letters in Latin text and of vowels among those, and of signs in East Asian text. */
-const SPACE_SHARE = 0.05;
-const SMALL_LETTER_SHARE = 0.5;
+/** The least share of letters in written text, and of vowels among its Latin letters. */
+const LETTER_SHARE = 0.6;
 const VOWEL_SHARE = 0.25;
-const EAST_ASIAN_SHARE = 0.9;
 /** A line drawn at this height above the baseline strikes the letters through, in text sizes, unless it is thicker than the last. */
 const STRIKE_FROM = 0.12;
 const STRIKE_TO = 0.5;
@@ -288,25 +288,28 @@ function isSuspect(font: Font | undefined, drawn: ReadonlyMap<number, string>): 
   return signs.length > 0 && signs.every(([code, letter]) => letter === String.fromCharCode(code));
 }
 
-/** Whether signs read as written text: with spaces between words, small letters with vowels among them, or in East Asian letters. */
+/** Whether signs read as written text, and not as the numbers a font gives its letters. */
 function isWritten(text: string): boolean {
-  const signs = [...text];
-  const share = (pattern: RegExp, of = signs) => of.filter((sign) => pattern.test(sign)).length / Math.max(1, of.length);
-  const small = signs.filter((sign) => /[a-z]/u.test(sign));
-  return share(/ /u) >= SPACE_SHARE
-    || (small.length >= SMALL_LETTER_SHARE * signs.length && share(/[aeiouy]/u, small) >= VOWEL_SHARE)
-    || share(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u) >= EAST_ASIAN_SHARE;
+  const signs = text.replace(/\s/gu, "");
+  const count = (pattern: RegExp, of = signs) => of.match(pattern)?.length ?? 0;
+  const latin = (signs.match(/[a-z]/giu) ?? []).join("");
+  return count(/\p{L}/gu) >= LETTER_SHARE * signs.length
+    && (latin.length < signs.length / 2 || count(/[aeiouy]/giu, latin) >= VOWEL_SHARE * latin.length);
 }
 
-/** The first page with a font whose codes were taken for letters and do not read as text, or -1. */
+/**
+ * The first page that cannot be read when most of the file cannot be, or -1: its fonts do not say which letters they
+ * draw, and what they give does not read as text. No test tells such text from real text for certain, so in any other
+ * file it is imported and named.
+ */
 export function unreadPage(pages: ReadPage[]): number {
   const texts = new Map<string, string>();
   for (const { suspects } of pages) for (const [font, text] of suspects) texts.set(font, (texts.get(font) ?? "") + text);
-  const isFileWritten = isWritten([...texts.values()].join(""));
-  return pages.findIndex(({ suspects }) => [...suspects.keys()].some((font) => {
-    const text = texts.get(font)!;
-    return !(text.length < SAMPLE_SIGNS ? isFileWritten : isWritten(text));
-  }));
+  const unread = new Set([...texts].filter(([, text]) => !isWritten(text)).map(([font]) => font));
+  const length = (some: Iterable<string>) => [...some].join("").replace(/\s/gu, "").length;
+  const all = length(pages.flatMap((page) => page.texts.map(({ text }) => text)));
+  if (length([...unread].map((font) => texts.get(font)!)) <= all / 2) return -1;
+  return pages.findIndex(({ suspects }) => [...suspects.keys()].some((font) => unread.has(font)));
 }
 
 /** Joins level lines that go on in each other: underlined text with a raised or lowered sign has a line for each part. */
@@ -346,22 +349,25 @@ function isStruckThrough(texts: Placed[], rules: Rule[]): boolean {
 type StructureNode = { role?: string; type?: string; id?: string; children?: StructureNode[] };
 
 /** Parts of the structure that stand inside a line of text. */
-const INLINE_ROLES = new Set(["Span", "Link", "Em", "Strong", "Sub", "Reference", "Note", "FENote", "Annot", "Quote", "Code", "NonStruct"]);
+const INLINE_ROLES = new Set(["Span", "Link", "Em", "Strong", "Sub", "Reference", "Annot", "Quote", "Code", "NonStruct"]);
 
-type Part = { order: number; cell: string | null; block: string | null };
+type Part = { order: number; cell: string | null; block: string | null; /** The note it is of. */ note: string | null };
 
 /** Where the file says each marked part of a page's text belongs: its place in reading order, its table cell and its block. */
 function structureOf(tree: StructureNode | null): Map<string, Part> {
   const parts = new Map<string, Part>();
   let count = 0;
-  const visit = (node: StructureNode, cell: string | null, block: string | null) => {
-    if (node.type === "content" && node.id) parts.set(node.id, { order: parts.size, cell, block });
+  const visit = (node: StructureNode, cell: string | null, block: string | null, note: string | null, isInline: boolean) => {
+    if (node.type === "content" && node.id) parts.set(node.id, { order: parts.size, cell, block, note });
+    const ownNote = note ?? (NOTE_ROLES.has(node.role ?? "") ? `${count += 1}` : null);
     const isCell = node.role === "TD" || node.role === "TH";
     const own = isCell ? `${count += 1}` : cell;
-    const ownBlock = node.role && !INLINE_ROLES.has(node.role) ? `${count += 1}` : block;
-    for (const child of node.children ?? []) visit(child, own, ownBlock);
+    // What stands inside a reference, a link or a note is of its line, whatever it is: a note's mark stands before its text.
+    const isInLine = (isInline || node.role === "Reference" || node.role === "Link" || note !== null) && ownNote === note;
+    const ownBlock = node.role && !isInLine && !INLINE_ROLES.has(node.role) ? `${count += 1}` : block;
+    for (const child of node.children ?? []) visit(child, own, ownBlock, ownNote, isInLine);
   };
-  if (tree) visit(tree, null, null);
+  if (tree) visit(tree, null, null, null, false);
   return parts;
 }
 
@@ -415,15 +421,28 @@ export async function readPage(page: PDFPageProxy): Promise<ReadPage> {
     const part = mark === undefined ? undefined : parts.get(mark);
     texts.push({
       text, x, y, width: item.width, size: Math.hypot(c, d) || 1, turn: Math.atan2(b, a), font: item.fontName,
-      bold: Boolean(font && (font.bold || font.black || BOLD_NAME.test(font.name ?? ""))), cell: part?.cell ?? null, block: part?.block ?? null, isAdded: false,
+      bold: Boolean(font && (font.bold || font.black || BOLD_NAME.test(font.name ?? ""))), cell: part?.cell ?? null, block: part?.block ?? null, note: part?.note ?? null, isAdded: false,
       // Text without a mark, such as a page number, comes after the marked text, and the layout finds its place.
-      order: part?.order ?? parts.size,
+      order: part?.order ?? 2 * parts.size,
     });
   }
+  // A number alone is the mark of a note in its text, also when the file says that it is the note.
+  const notes = new Set(texts.flatMap(({ note, text }) => (note !== null && /\p{L}{2}/u.test(text) ? [note] : [])));
+  for (const text of texts) {
+    if (text.note === null) continue;
+    if (notes.has(text.note)) text.order += parts.size;
+    else text.note = null;
+  }
   texts.sort((a, b) => a.order - b.order);
-  isUncertain ||= isStruckThrough(texts, painted.rules);
+  // The mark before a note must not join a number that the note starts with.
+  for (const note of notes) {
+    const first = texts.find((text) => text.note === note && text.text.trim() !== "");
+    if (first && !/\p{L}/u.test(first.text)) first.text += " ";
+  }
+  let hasStruckText = isStruckThrough(texts, painted.rules);
   for (const annotation of annotations) {
     if ((annotation.annotationFlags ?? 0) & HIDDEN_FLAGS) continue;
+    if (annotation.subtype === "StrikeOut") hasStruckText = true;
     if (EDITING_MARKS.has(annotation.subtype)) isUncertain = true;
     const lines = writtenIn(annotation);
     if (lines.every((line) => line.trim() === "")) continue;
@@ -435,15 +454,15 @@ export async function readPage(page: PDFPageProxy): Promise<ReadPage> {
     lines.forEach((text, at) => {
       isUncertain ||= MEANINGLESS.test(text) || RIGHT_TO_LEFT.test(text);
       texts.push({
-        text, x: left, y: first + at * FIELD_LINE * size, width: Math.min(right - left, text.length * size * 0.5), size, turn: 0, font: "", bold: false, cell: null, block: null, isAdded: true,
-        order: parts.size,
+        text, x: left, y: first + at * FIELD_LINE * size, width: Math.min(right - left, text.length * size * 0.5), size, turn: 0, font: "", bold: false, cell: null, block: null, note: null, isAdded: true,
+        order: 2 * parts.size,
       });
     });
   }
   page.cleanup();
   const placed = placedOn(texts, viewport.width, viewport.height);
   const { hasHiddenText, isPainted, pictureShare, curves } = painted;
-  return { ...placed, hasHiddenText, isPainted, pictureShare, curves, suspects, isUncertain: isUncertain || hasTurnedText(placed.texts) };
+  return { ...placed, hasStruckText, hasHiddenText, isPainted, pictureShare, curves, suspects, isUncertain: isUncertain || hasTurnedText(placed.texts) };
 }
 
 /** Whether text stands at an angle among the level text, as turned column heads do: its place there would be lost. */
