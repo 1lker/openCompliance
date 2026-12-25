@@ -126,7 +126,14 @@ for name in $per_run; do
     sql "ALTER DATABASE ${prefix}_$name SET lock_timeout = '$LOCK_TIMEOUT'"
 done
 
+# Every test is a new process with new connections, so PostgreSQL plans most queries anew, which can
+# take longer than running them. These options reach only the test command and what it starts. A
+# generic plan is made once for each connection and answers the same. The server turns just-in-time
+# compilation off as well (database_pool in apps/api/src/runtime_config.rs).
+test_options='-c plan_cache_mode=force_generic_plan -c jit=off'
+
 # shellcheck disable=SC2086 # run_tests is a command and its arguments
+PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }$test_options" \
 OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL="$server_url/$main" \
 OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL="$server_url/${prefix}_deploy" \
 OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL="$server_url/${prefix}_oidc" \
