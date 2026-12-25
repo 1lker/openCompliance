@@ -335,6 +335,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "Arşivlenen kanıtın anlık görüntüsü alınamadı veya doğrulanamadı.",
   "dueFromAssessment": "Varsayılan son tarihi, ilk raporun değerlendirme tarihinden itibaren hesaplar.",
   "dueFromRecord": "Varsayılan son tarihi, bulgunun kaydedildiği günden itibaren hesaplar.",
+  "ownerSeesFinding": "Sorumlu kişi, görevinde bulgunun kapsamını, önem derecesini ve son raporun özetini okur.",
   "assignRemediation": "Düzeltme görevi ata",
   "recordRegression": "Tekrarlanan bulguyu kaydet",
   "createFinding": "Bulgu oluştur",

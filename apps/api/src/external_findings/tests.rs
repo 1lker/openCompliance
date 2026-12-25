@@ -586,6 +586,49 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, &format!("{detail}?beforeRevision=0"), &owner, None).await,
         (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
     );
+
+    // Only the task's owner reads what the finding is about, on the task alone, while it is theirs.
+    let fixer = sign_in(&app, &pool, &workspace, "fixer", Role::Operator, None).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'fixer'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let due = (chrono::Utc::now().date_naive() + chrono::Duration::days(7)).to_string();
+    let assign = json!({"workspaceId": workspace, "memberId": "operator", "requestId": "assign",
+        "sourceKind": "external_finding", "sourceId": id, "ownerMemberId": "fixer",
+        "severity": "high", "dueOn": due, "dueReason": "Agreed with the owner."});
+    let (status, task) = call(&app, "/api/remediations", &operator, Some(assign.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let task = format!("/api/remediations/{}", task["id"].as_str().unwrap());
+    let (_, own) = call(&app, &task, &fixer, None).await;
+    assert_eq!(
+        own["findingDetail"],
+        json!({"scope": finding["scope"], "reportSummary": "Synthetic retained retest",
+               "assessedOn": "2026-01-20"})
+    );
+    assert_eq!(
+        call(&app, &detail, &fixer, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (_, others) = call(&app, &task, &operator, None).await;
+    assert!(others.get("findingDetail").is_none());
+    let mut handed_over = assign;
+    handed_over["requestId"] = json!("hand-over");
+    handed_over["ownerMemberId"] = json!("owner");
+    handed_over["expectedOwnerMemberId"] = json!("fixer");
+    for field in ["severity", "dueOn", "dueReason"] {
+        handed_over.as_object_mut().unwrap().remove(field);
+    }
+    let (status, body) = call(&app, "/api/remediations", &operator, Some(handed_over)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        call(&app, &task, &fixer, None).await.0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 async fn put(

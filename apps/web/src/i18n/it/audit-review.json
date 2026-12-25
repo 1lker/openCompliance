@@ -351,6 +351,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "Impossibile recuperare o verificare l’istantanea archiviata dell’evidenza.",
   "dueFromAssessment": "Imposta la scadenza predefinita a partire dalla data di valutazione del rapporto originale.",
   "dueFromRecord": "Imposta la scadenza predefinita a partire dalla data di registrazione del rilievo.",
+  "ownerSeesFinding": "Nella propria attività, il responsabile legge l'ambito del rilievo, la gravità e la sintesi dell'ultimo report.",
   "assignRemediation": "Assegna intervento correttivo",
   "recordRegression": "Registra regressione",
   "createFinding": "Crea rilievo",

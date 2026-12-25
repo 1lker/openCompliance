@@ -335,6 +335,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "Die archivierte Nachweismomentaufnahme konnte nicht abgerufen oder verifiziert werden.",
   "dueFromAssessment": "Legt das standardmäßige Fälligkeitsdatum ab dem Beurteilungsdatum des Originalberichts fest.",
   "dueFromRecord": "Legt das standardmäßige Fälligkeitsdatum ab dem Tag der Erfassung der Feststellung fest.",
+  "ownerSeesFinding": "Die verantwortliche Person liest in ihrer Aufgabe den Geltungsbereich und den Schweregrad der Feststellung sowie die Zusammenfassung des neuesten Berichts.",
   "assignRemediation": "Behebung zuweisen",
   "recordRegression": "Regression erfassen",
   "createFinding": "Feststellung erstellen",
