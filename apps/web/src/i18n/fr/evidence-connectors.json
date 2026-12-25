@@ -3330,7 +3330,7 @@
       "unmatchedFalconHosts": "Hôtes Falcon sans correspondance",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
       "withoutSerialAllowed": "Ordinateurs sans n° de série autorisés",
-      "crowdstrikeFalconHostsThatDidNotMatchAn": "Introuvables parmi les ordinateurs gérés de la dernière liste d’appareils"
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Ne correspond à aucun ordinateur du périmètre dans la dernière liste d’appareils"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Impossible de lire un fichier de clé Datadog",
@@ -3812,7 +3812,7 @@
       "servicePrincipal": "Principal de service",
       "someFactsWereNotObserved": "Certaines informations n’ont pas été observées",
       "thatAccountIsNoLongerInTheRoster": "Ce compte ne figure plus dans la liste.",
-      "theAppRegistrationReadsWithTheseApplicationPermissions": "Accordez ces autorisations d’application avec le consentement administrateur",
+      "theAppRegistrationReadsWithTheseApplicationPermissions": "N’accordez que celles dont vos tests ont besoin, avec le consentement administrateur",
       "theAppRegistrationReadsWithTheseApplicationPermissions2": "Une lecture refusée manque d’autorisation ou de licence. Microsoft ne précise pas laquelle.",
       "theCertificateSPrivateKeyIsNotAn": "La clé privée du certificat n’est pas une clé RSA",
       "theExclusionCouldNotBeSavedCheckThe": "Impossible d’enregistrer l’exclusion. Vérifiez le motif et la date.",
@@ -4967,7 +4967,7 @@
       "users_other": "{{amount}} utilisateurs",
       "users_many": "{{amount}} utilisateurs",
       "withinOnboardingGrace": "Délai de grâce à l’embauche en cours",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Aucun utilisateur actif ni inscription KnowBe4 n’a leur e-mail professionnel",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Aucun utilisateur actif ni inscription KnowBe4 n’a leur e-mail professionnel, ou la liste du personnel ne l’indique pas",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Aucune personne active de la liste RH n’a leur e-mail ni leurs alias"
     },
     "linear": {

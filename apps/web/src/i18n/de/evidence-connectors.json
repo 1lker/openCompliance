@@ -3261,7 +3261,7 @@
       "unmatchedFalconHosts": "Nicht zugeordnete Falcon-Hosts",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
       "withoutSerialAllowed": "Ohne Seriennummer zulässig",
-      "crowdstrikeFalconHostsThatDidNotMatchAn": "Nicht unter den verwalteten Computern der letzten Geräteliste gefunden"
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Passt zu keinem Computer im Geltungsbereich der letzten Geräteliste"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Eine Schlüsseldatei für Datadog konnte nicht gelesen werden",
@@ -3731,7 +3731,7 @@
       "servicePrincipal": "Dienstprinzipal",
       "someFactsWereNotObserved": "Einige Angaben wurden nicht erfasst",
       "thatAccountIsNoLongerInTheRoster": "Dieses Konto steht nicht mehr in der Liste.",
-      "theAppRegistrationReadsWithTheseApplicationPermissions": "Erteilen Sie diese Anwendungsberechtigungen mit Administratorzustimmung",
+      "theAppRegistrationReadsWithTheseApplicationPermissions": "Erteilen Sie nur die, die Ihre Tests benötigen, mit Administratorzustimmung",
       "theAppRegistrationReadsWithTheseApplicationPermissions2": "Bei einem abgelehnten Lesezugriff fehlt die Berechtigung oder die Lizenz. Microsoft nennt nicht, welche.",
       "theCertificateSPrivateKeyIsNotAn": "Der private Schlüssel des Zertifikats ist kein RSA-Schlüssel",
       "theExclusionCouldNotBeSavedCheckThe": "Der Ausschluss konnte nicht gespeichert werden. Prüfen Sie Begründung und Datum.",
@@ -4871,7 +4871,7 @@
       "users_one": "{{amount}} Benutzer",
       "users_other": "{{amount}} Benutzer",
       "withinOnboardingGrace": "Innerhalb der Schonfrist",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Kein aktiver KnowBe4-Benutzer und keine Einschreibung hat ihre geschäftliche E-Mail",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Kein aktiver KnowBe4-Benutzer und keine Einschreibung hat ihre geschäftliche E-Mail, oder sie fehlt in der Personalliste",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Keine aktive Person der HR-Liste hat ihre E-Mail oder Aliasse"
     },
     "linear": {

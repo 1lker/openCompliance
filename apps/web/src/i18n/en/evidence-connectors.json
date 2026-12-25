@@ -3261,7 +3261,7 @@
       "unmatchedFalconHosts": "Unmatched Falcon hosts",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
       "withoutSerialAllowed": "Without serial allowed",
-      "crowdstrikeFalconHostsThatDidNotMatchAn": "Not found among the managed computers on the latest device roster"
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Matches no computer in scope on the latest device roster"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "A Datadog key file could not be read",
@@ -3731,7 +3731,7 @@
       "servicePrincipal": "Service principal",
       "someFactsWereNotObserved": "Some facts were not observed",
       "thatAccountIsNoLongerInTheRoster": "That account is no longer in the roster.",
-      "theAppRegistrationReadsWithTheseApplicationPermissions": "Grant these application permissions with admin consent",
+      "theAppRegistrationReadsWithTheseApplicationPermissions": "Grant only those your tests need, with admin consent",
       "theAppRegistrationReadsWithTheseApplicationPermissions2": "A refused read lacks the permission or the license. Microsoft does not say which.",
       "theCertificateSPrivateKeyIsNotAn": "The certificate's private key is not an RSA key",
       "theExclusionCouldNotBeSavedCheckThe": "The exclusion could not be saved. Check the reason and date.",
@@ -4871,7 +4871,7 @@
       "users_one": "{{amount}} user",
       "users_other": "{{amount}} users",
       "withinOnboardingGrace": "Within onboarding grace",
-      "activeNonExcludedHRRosterPeopleWhoDid": "No active KnowBe4 user or enrolment has their work email",
+      "activeNonExcludedHRRosterPeopleWhoDid": "No active KnowBe4 user or enrolment has their work email, or the roster has none for them",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "No active person on the HR roster has their email or aliases"
     },
     "linear": {
