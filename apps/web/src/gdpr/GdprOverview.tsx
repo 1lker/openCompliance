@@ -225,10 +225,13 @@ export default function GdprOverview({
   access,
   framework,
   notMetHref,
+  notice,
 }: {
   access: WorkspaceAccess;
   framework: GdprFramework;
   notMetHref: string;
+  /** What the framework's page has to say above the overview, while it has no notice of its own. */
+  notice?: ReactNode;
 }) {
   const { t } = useTranslation("privacy");
   const query = useQuery(gdprReadinessQuery(access, framework));
@@ -294,7 +297,7 @@ export default function GdprOverview({
           title={t("gdpr.processorOnly")}
           description={t("gdpr.processorHelp")}
         />
-      ) : undefined}
+      ) : notice}
     >
       {data ? (
         <>

@@ -36,6 +36,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
+import { ControlSuggestionsNotice, useControlSuggestions } from "./ControlSuggestions";
 import FrameworkApplicabilitySection, { frameworkApplicabilityHref } from "./FrameworkApplicabilitySection";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import { InactivePackPreviewBody } from "./FrameworkPreviewPeek";
@@ -176,6 +177,20 @@ export default function FrameworkPageShell({
     enabled: fetchIsoReadinessInShell,
     meta: fetchIsoReadinessInShell ? { shellBackground: true } : undefined,
   });
+
+  // Requirements shows its own suggestions; ISO 27001 and GDPR open on an overview, which shows them too.
+  const isOnOverview = isIso ? activeIsoSectionForRead === "overview"
+    : isGdprPack(pack) && resolveFrameworkTab(pack, params) === "overview";
+  const suggested = useControlSuggestions(access, pack, Boolean(packSummary?.active && !packSummary.superseded) && isOnOverview);
+  const suggestionsNotice = isOnOverview && packSummary && suggested && suggested.suggestions.length > 0 ? (
+    <ControlSuggestionsNotice access={access} pack={pack} name={packListName(packSummary)} found={suggested}
+      onDecided={() => {
+        if (isIso) void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
+        else if (isGdprFramework(pack.framework)) {
+          void queryClient.invalidateQueries({ queryKey: gdprKeys.readiness(access, pack.framework), exact: true });
+        }
+      }} />
+  ) : undefined;
 
   const [activateOpen, setActivateOpen] = useState(false);
   const requests = useRef(new Map<string, string>());
@@ -507,6 +522,7 @@ export default function FrameworkPageShell({
               access={access}
               search={search}
               embeddedInFramework
+              notice={suggestionsNotice}
               onNavigateSearch={onNavigateSearch}
               onAccessChange={onAccessChange}
             />
@@ -564,7 +580,7 @@ export default function FrameworkPageShell({
         ) : activeTab === RISK_ASSESSMENT_TAB ? (
           <AssessmentsPage access={access} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
         ) : activeTab === "overview" && isGdprFramework(pack.framework) ? (
-          <GdprOverview access={access} framework={pack.framework} notMetHref={packHref(pack, undefined, "requirements")} />
+          <GdprOverview access={access} framework={pack.framework} notMetHref={packHref(pack, undefined, "requirements")} notice={suggestionsNotice} />
         ) : (
           <GapView
             access={access}

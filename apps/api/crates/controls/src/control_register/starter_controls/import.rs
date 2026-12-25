@@ -19,7 +19,7 @@ use super::{
     adoption::{AdoptionResponse, by_request, read},
     create_control, definition,
     library::ReviewInterval,
-    lock_workspace, map_requirements, request_digest, require_owner, today,
+    lock_workspace, map_and_cite_requirements, request_digest, require_owner, today,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -455,7 +455,7 @@ pub async fn import(
         let control_id =
             create_control(&mut tx, &member, &definition, &prefix, row.interval).await?;
         for (pack, codes) in &row.mappings {
-            map_requirements(
+            map_and_cite_requirements(
                 &mut tx,
                 &member,
                 control_id,

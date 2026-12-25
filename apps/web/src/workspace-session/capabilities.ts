@@ -147,6 +147,9 @@ export const TEAM_QUEUE_REQUIRES = "program_management:workspace";
 /** What adopting starter controls requires: `POST /api/starter-controls/adoptions`. */
 export const ADOPT_STARTER_CONTROLS_REQUIRES = "program_management:workspace";
 
+/** Mapping a control to a framework's requirement, and deciding about a suggested one. */
+export const MAP_CONTROL_REQUIRES = "program_management:workspace";
+
 /**
  * What changing a control requires: `POST /api/controls/{id}/revisions`, adding evidence to it
  * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`),

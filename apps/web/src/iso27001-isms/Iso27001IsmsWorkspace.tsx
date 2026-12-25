@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -56,12 +56,15 @@ export default function Iso27001IsmsWorkspace({
   onNavigateSearch,
   onAccessChange,
   embeddedInFramework = false,
+  notice,
 }: {
   access: WorkspaceAccess;
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
   embeddedInFramework?: boolean;
+  /** What the framework's page has to say above the section, while no refresh has failed. */
+  notice?: ReactNode;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
@@ -453,7 +456,7 @@ export default function Iso27001IsmsWorkspace({
           isRetrying={readinessQuery.isRefetching}
           onRetry={() => void readinessQuery.refetch()}
         />
-      ) : undefined}
+      ) : notice}
     >
       {readinessQuery.isLoading && !data ? (
         <PageSkeleton kind="overview" label={t("loadingISO27001ISMS")} />
