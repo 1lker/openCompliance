@@ -8,7 +8,7 @@
   },
   "field": {
     "changeToSave": "Effectuez une modification avant d’enregistrer.",
-    "fillIn": "Renseignez le champ « {{name}} ».",
+    "fillIn": "Renseignez le champ « {{name}} ».",
     "savedSecret": "Déjà enregistré. Saisissez une nouvelle valeur pour remplacer celle-ci.",
     "secretAgain": "L’adresse ou le nom d’utilisateur a changé. Saisissez de nouveau la valeur."
   },
@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Afficher la révision complète",
+    "showFullNumbered": "Afficher la révision complète {{number}}",
     "changedFields": "Champs modifiés",
     "was": "Avant",
     "now": "Maintenant",
@@ -45,11 +46,11 @@
     "otherActionsFor": "Autres actions pour {{title}}"
   },
   "splitView": {
-    "resize": "Redimensionner : {{lowerLabel}}"
+    "resize": "Redimensionner : {{lowerLabel}}"
   },
   "copy": {
-    "label": "Copier : {{label}}",
-    "announced": "Copié : {{label}}",
+    "label": "Copier : {{label}}",
+    "announced": "Copié : {{label}}",
     "done": "Copié",
     "failed": "Copie impossible. Sélectionnez la valeur pour la copier."
   },
@@ -58,9 +59,9 @@
     "backPattern": "^(Retour|Revenir)\\b"
   },
   "dateTime": {
-    "enterDate": "Saisissez la date en UTC pour : {{lowerLabel}}.",
-    "invalidDate": "Saisissez une date UTC valide pour : {{lowerLabel}}.",
-    "invalidTime": "Saisissez une heure UTC au format 24 h (HH:MM) pour : {{lowerLabel}}.",
+    "enterDate": "Saisissez la date en UTC pour : {{lowerLabel}}.",
+    "invalidDate": "Saisissez une date UTC valide pour : {{lowerLabel}}.",
+    "invalidTime": "Saisissez une heure UTC au format 24 h (HH:MM) pour : {{lowerLabel}}.",
     "dateLabel": "{{label}} – date (UTC)",
     "timeLabel": "{{label}} – heure (UTC)",
     "timePlaceholder": "HH:MM"
@@ -558,9 +559,9 @@
   },
   "pdfCharacters": {
     "title": "Il manque des caractères dans ce PDF",
-    "description": "Le PDF imprime une marque à la place de chaque caractère qu’il ne peut pas afficher : {{characters}}",
+    "description": "Le PDF imprime une marque à la place de chaque caractère qu’il ne peut pas afficher : {{characters}}",
     "download": "Télécharger quand même",
-    "refused": "Le PDF ne peut pas afficher certains caractères. Remplacez-les, puis réessayez : {{characters}}",
-    "nameRefused": "Le PDF signé ne peut pas afficher ces caractères de votre nom : {{characters}}. Écrivez votre nom en lettres latines."
+    "refused": "Le PDF ne peut pas afficher certains caractères. Remplacez-les, puis réessayez : {{characters}}",
+    "nameRefused": "Le PDF signé ne peut pas afficher ces caractères de votre nom : {{characters}}. Écrivez votre nom en lettres latines."
   }
 }

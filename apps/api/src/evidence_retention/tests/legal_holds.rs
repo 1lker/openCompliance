@@ -436,6 +436,21 @@ async fn w2_356_8_and_9_holders_current_revision_submissions_indirect_engagement
         )
         .await;
         assert_eq!(st, StatusCode::CREATED, "{rev}");
+        // The submitter is told apart what is decided and what they have to change.
+        let told: String = sqlx::query_scalar(
+            "SELECT event_kind FROM notification_events
+             WHERE workspace_id = $1 AND target_kind = 'evidence_request' AND target_id = $2",
+        )
+        .bind(&workspace)
+        .bind(req_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let expected = match kind {
+            "returned" => "returned_for_changes",
+            _ => "approval_decided",
+        };
+        assert_eq!(told, expected, "{kind}");
     }
 
     // Seed indirect open engagement referencing change, vendor review, incident, nonconformity

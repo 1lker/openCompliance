@@ -17,7 +17,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { reviewers, ReviewersCell } from "./AccessReviewList";
 import { accessReviewKeys, accessReviewSchedulesQuery } from "./queries";
-import { ReviewSystems } from "./ReviewSystems";
+import { canListNobody, ReviewSystems } from "./ReviewSystems";
 import { systemLabel } from "./systems";
 import { stopAccessReviewSchedule, type AccessReviewSchedule } from "./transport";
 
@@ -77,7 +77,7 @@ export default function AccessReviewSchedules({ access, onAccessChange }: {
             { key: "reviewer", size: "person", content: <ReviewersCell review={schedule} /> },
             { key: "date", size: "date", content: date },
           ]}
-          note={unreadable ? t("unreadable", { systems: unreadable }) : failed ? t("startFailedRetrying") : undefined}
+          note={unreadable ? t(schedule.failedProviders.every(canListNobody) ? "unreadableOrEmpty" : "unreadable", { systems: unreadable }) : failed ? t("startFailedRetrying") : undefined}
           menu={(
             <MoreMenu
               alignment="end"

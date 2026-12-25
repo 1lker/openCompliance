@@ -14,7 +14,8 @@ export function useScrollEdges(
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
 
   // On touch, Astryx focuses the first field, which scrolls it into view, and then moves the focus to the title: the
-  // overlay would open with its first label cut. It opens at its top unless a field below keeps the focus.
+  // overlay would open with its first label cut. It opens at its top unless a field below keeps the focus. An overlay
+  // that opens at a certain part has to scroll there after this effect.
   useEffect(() => {
     if (scrollEl && isActive && !scrollEl.contains(document.activeElement)) scrollEl.scrollTop = 0;
   }, [scrollEl, isActive]);

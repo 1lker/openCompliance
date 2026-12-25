@@ -90,12 +90,12 @@ function heldRole({ source, role, groups }: PersonAccount): ReactNode {
 /** What the system says now that the reader should notice: how the access ended, or that it is open although the person left. */
 function listedState(account: SystemAccount): { label: string; endedAt: string | null } | null {
   if (account.state === "open") return account.person?.leftOn ? { label: translate("accountList.stateOpen"), endedAt: null } : null;
-  return { label: translate(account.state === "blocked" ? "accountList.blocked" : "accountList.closed"), endedAt: account.endedAt };
+  return { label: translate(`accountList.${account.state}`), endedAt: account.endedAt };
 }
 
 /** The account in the Accounts tab, which holds everything its system states about it. */
 function listedHref({ id, provider, account, state }: SystemAccount): string {
-  return peopleHref({ tab: "accounts", show: state === "open" ? "open" : "ended", system: provider, q: account, peek: id });
+  return peopleHref({ tab: "accounts", show: state === "open" || state === "unlisted" ? "open" : "ended", system: provider, q: account, peek: id });
 }
 
 /** The login and the role the access review recorded, where its system states others now. */
@@ -157,7 +157,7 @@ function listedFacts(listed: SystemAccount, reviewed?: PersonAccount): AccountFa
     // What the system says now, then what the review decided.
     status: (state || reviewed) && (
       <TightStack>
-        {state && <StatusMark form={listed.state === "open" ? "attention" : "plain"} label={state.label} detail={ended} />}
+        {state && <StatusMark form={listed.state === "open" || (listed.state === "unlisted" && listed.person?.leftOn) ? "attention" : "plain"} label={state.label} detail={ended} />}
         {reviewed && <AccountStatus account={reviewed} />}
       </TightStack>
     ),

@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Some letters may be wrong",
     "textMayBeStruck": "Some text may be struck out",
     "orderMayBeWrong": "Some text may be out of order",
-    "picturesLeftOut": "Pictures or embedded files were left out",
+    "picturesLeftOut": "Some pictures or embedded files were left out",
+    "pictureWithoutDescription": "Picture without a description",
+    "pictureNotShown": "Picture could not be shown: {{description}}",
     "textBoxesLeftOut": "Text boxes were left out",
     "footnotesLeftOut": "Footnotes or endnotes were left out",
     "headersLeftOut": "Headers or footers were left out",
@@ -785,7 +787,7 @@
     "effectiveOn": "Effective <date/>",
     "supersededOn": "Superseded <date/>",
     "approvalBy": "Approved by <person/>",
-    "draftDetails": "Drafted by <person/> · <date/>",
+    "draftedBy": "Drafted by <person/>",
     "effectiveFromDate": "Effective from <date/>",
     "nextReviewDate": "Next review <date/>",
     "acknowledgedAt": "Acknowledged <date/>",
@@ -2266,7 +2268,8 @@
       "notNamed_other": "{{value}} other failed resources are not named, so the exception does not accept the whole result.",
       "other": "Another exception accepts the failed result until {{date}}.",
       "onlyNamed": "Any other failure still counts.",
-      "passedEnds": "The test passed later, and a failure after that is not covered."
+      "passedEnds": "The test passed later, and a failure after that is not covered.",
+      "runIncomplete": "The run did not read everything, so the exception does not accept the whole result."
     }
   },
   "status": {

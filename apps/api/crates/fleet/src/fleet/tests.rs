@@ -11,9 +11,11 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use super::{
-    Config, Failure, api_origin, deadline, observe,
+    Config, Failure, api_origin,
+    client::PAGE_SIZE,
+    deadline, observe,
     rules::{Host, Inputs, Outcome, SourceError, assess, device_roster},
-    test_support::{test_settings, token_file},
+    test_support::{FakeFleet, Page, host_json, hosts_page, test_settings, token_file},
 };
 
 #[test]
@@ -97,6 +99,29 @@ async fn redirect_is_refused_without_forwarding_bearer_token() {
     let collected = observe(&config, &test_settings(), deadline()).await;
     assert_eq!(collected.failure, Some(Failure::Unavailable));
     assert_eq!(*target_hits.lock().unwrap(), 0);
+
+    // A host deleted while the pages are read moves another one onto the first page. A second look
+    // finds it: its unencrypted disk fails the test, and the list still counts as incomplete.
+    let fake = FakeFleet::start().await;
+    let last = PAGE_SIZE as u64 + 1;
+    let host = |id: u64| {
+        let serial = format!("SER{id:05}");
+        host_json(id, "darwin", Some(&serial), None, Some(0), Some(id != last))
+    };
+    fake.set_page(
+        0,
+        vec![
+            Page::ok(hosts_page((1..last).map(host).collect(), Some(true))),
+            Page::ok(hosts_page((2..=last).map(host).collect(), Some(true))),
+        ],
+    );
+    fake.set_page(1, vec![Page::ok(hosts_page(Vec::new(), Some(false)))]);
+    let (_dir, path) = token_file();
+    let config = Config::with_origin_for_test("northwind", fake.origin.clone(), path);
+    let collected = observe(&config, &test_settings(), deadline()).await;
+    let inputs = &collected.receipt.inputs;
+    assert_eq!(inputs.hosts_error, Some(SourceError::PaginationGap));
+    assert_eq!(assess(inputs).outcome, Outcome::Failed);
 }
 
 fn host(id: u64, platform: &str, seen_days_ago: Option<i64>, encrypted: Option<bool>) -> Host {
