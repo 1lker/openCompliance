@@ -197126,6 +197126,14 @@
           "id": {
             "$ref": "#/components/schemas/ProbeId"
           },
+          "lastBackupAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest finished nightly backup was started."
+          },
           "status": {
             "$ref": "#/components/schemas/Status"
           }
@@ -197247,6 +197255,7 @@
           "qualys_vmdr_workspace",
           "tls_certificate",
           "evidence_directory",
+          "nightly_backup",
           "clock_skew",
           "database_role",
           "active_operator"

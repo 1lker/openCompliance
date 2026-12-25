@@ -59,6 +59,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a PagerDuty incident whose own log could be read, count when another part could not be read. PagerDuty priorities named
   in a test's settings are compared with the priorities of the account: a name the account does not have, or that could
   not be looked up, leaves the test undecided, or its coverage partial when an incident fails it.
+- **Setup check** shows the nightly backup: when the last one was made, and a failed try. An overdue backup also makes
+  `check-deployment --live` exit 1, so a scheduled probe reports it. The notice about a missing backup comes sooner when
+  the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
+- In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
+  is beside it when you open the notice, and on small screens below the title in the list.
 
 ## 0.4.0 (2026-12-25)
 
