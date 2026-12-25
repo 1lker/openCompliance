@@ -254,6 +254,7 @@ impl Hibob {
                         .map_err(|_| SourceError::InvalidResponse);
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
+                StatusCode::BAD_REQUEST => return Err(SourceError::RequestRejected),
                 StatusCode::FORBIDDEN => return Err(SourceError::PermissionDenied),
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;

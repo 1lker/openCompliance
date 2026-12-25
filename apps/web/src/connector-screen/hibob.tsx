@@ -164,7 +164,7 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
     const assessment = connection.latestRun?.assessment;
     if (!assessment) return null;
     // With a gap in what was read no people list exists, and the gap has a notice of its own.
-    if (assessment.noLongerShown > 0 && (assessment.leaversUnconfirmed || assessment.coverage === "complete")) {
+    if (assessment.noLongerShown > 0 && (assessment.leaversUnconfirmed || assessment.hiddenFields.length === 0)) {
       return {
         title: translate("connections.hibobNoLongerShown"),
         description: translate(assessment.leaversUnconfirmed ? "connections.hibobNoLongerShownHint" : "connections.hibobStatusOpenHint"),

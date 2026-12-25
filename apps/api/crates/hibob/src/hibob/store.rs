@@ -2,7 +2,7 @@
 //! connector contract, updates connection health, records run receipts, and manages fenced
 //! schedule claims.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool, types::Json};
@@ -21,8 +21,14 @@ use crate::{
 pub enum RunError {
     Disconnected,
     Superseded,
+    /// Somebody's details were erased here while the run was being recorded. It would have written
+    /// them back, so it recorded nothing.
+    Erased,
     Store,
 }
+
+/// When each person whose details were erased here was erased, by HiBob's ID.
+pub(crate) type Erased = BTreeMap<String, DateTime<Utc>>;
 
 impl From<sqlx::Error> for RunError {
     fn from(_: sqlx::Error) -> Self {
@@ -69,14 +75,12 @@ const LISTED: &str = "listed AS (
          UNION ALL
          SELECT jsonb_array_elements(latest.missing), false) listed)";
 
-/// Takes the lock on HiBob's stored roster. A run writes the roster before it touches
-/// `hibob_erased_people`, so an erasure locks them in the same order and neither waits for the
-/// other in turn. Both take the shared `evidence-retention-rule:` lock before the roster: a run
-/// through the roster's trigger, an erasure before it deletes a record.
-async fn lock_roster(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT 1 FROM hr_rosters WHERE workspace_id = $1 AND provider = $2 FOR UPDATE")
+/// Lets a run that is being recorded and an erasure take turns, also while no roster is stored. Both
+/// take the shared `evidence-retention-rule:` lock first (a run through the roster's trigger), then
+/// the row in `hr_rosters` when they write it, then this one.
+async fn lock_erasures(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('hibob-erasure:' || $1, 0))")
         .bind(workspace)
-        .bind(Provider::Hibob.as_str())
         .execute(connection)
         .await?;
     Ok(())
@@ -100,45 +104,51 @@ pub(crate) async fn expected_people(
     Ok(expected.into_iter().map(|Json(person)| person).collect())
 }
 
-/// The IDs of the people whose details were erased here.
+/// The people whose details were erased here.
 pub(crate) async fn erased_people(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<BTreeSet<String>, sqlx::Error> {
-    Ok(
-        sqlx::query_scalar("SELECT person_id FROM hibob_erased_people WHERE workspace_id = $1")
-            .bind(workspace)
-            .fetch_all(connection)
-            .await?
-            .into_iter()
-            .collect(),
+) -> Result<Erased, sqlx::Error> {
+    let erased: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT person_id, erased_at FROM hibob_erased_people WHERE workspace_id = $1",
     )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?;
+    Ok(erased.into_iter().collect())
 }
 
 /// Takes the person behind an entry in People off the people later runs still expect. Called by an
 /// erasure of someone who left, before it clears the entry. The entry names the person by its
-/// reference to HiBob, and by an email nobody else in People has: somebody who came back can have a
-/// second HiBob ID, which the entry does not hold.
+/// reference to HiBob, and by an email nobody else in People has, the entry's or the one HiBob has under
+/// that reference: somebody who came back can have a second HiBob ID, which the entry does not hold.
 pub async fn erase_person(
     connection: &mut PgConnection,
     workspace: &str,
     entry: i64,
 ) -> Result<(), sqlx::Error> {
-    lock_roster(connection, workspace).await?;
+    lock_erasures(connection, workspace).await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "WITH {LISTED}
+        "WITH {LISTED},
+         entry AS (
+             SELECT id, external_ref, email FROM policy_directory_people
+             WHERE workspace_id = $1 AND id = $2 AND NOT active),
+         addresses AS (
+             SELECT lower(btrim(entry.email)) AS address FROM entry
+             UNION
+             SELECT lower(btrim(listed.person->>'email')) FROM listed
+             JOIN entry ON entry.external_ref = 'hibob:' || (listed.person->>'id'))
          INSERT INTO hibob_erased_people (workspace_id, person_id)
          SELECT DISTINCT $1, listed.person->>'id'
-         FROM listed
-         JOIN policy_directory_people entry
-           ON entry.workspace_id = $1 AND entry.id = $2 AND NOT entry.active
+         FROM listed CROSS JOIN entry
          WHERE entry.external_ref = 'hibob:' || (listed.person->>'id')
-            OR (lower(btrim(entry.email)) = lower(btrim(listed.person->>'email'))
+            OR (EXISTS (SELECT 1 FROM addresses
+                        WHERE addresses.address = lower(btrim(listed.person->>'email')))
                 AND NOT EXISTS (
                     SELECT 1 FROM policy_directory_people other
                     WHERE other.workspace_id = $1 AND other.id <> entry.id
                       AND (other.external_ref = 'hibob:' || (listed.person->>'id')
-                           OR lower(btrim(other.email)) = lower(btrim(entry.email)))))
+                           OR lower(btrim(other.email)) = lower(btrim(listed.person->>'email')))))
          ON CONFLICT (workspace_id, person_id) DO UPDATE SET erased_at = EXCLUDED.erased_at"
     )))
     .bind(workspace)
@@ -150,12 +160,13 @@ pub async fn erase_person(
 
 /// Takes the people HiBob no longer shows, and those it shows as having left, off the people later
 /// runs still expect, because the whole roster was erased. Whoever HiBob shows as working here stays
-/// expected: they may leave before the next run, and their accounts must then be looked at. The
-/// caller holds the lock on the roster.
+/// expected: they may leave before the next run, and their accounts must then be looked at. Called
+/// after the roster was deleted.
 pub async fn erase_roster(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {
+    lock_erasures(connection, workspace).await?;
     let latest: Vec<(Json<Person>, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH {LISTED} SELECT person, shown FROM listed"
     )))
@@ -181,12 +192,14 @@ pub async fn erase_roster(
 
 /// Persists a run's check, health, receipt, and optional manual Activity event in
 /// the caller's transaction after the caller has verified connection state and claim ownership.
+/// `erased` is what the caller took off the run; an erasure since then ends it.
 pub(crate) async fn write_run(
     connection: &mut PgConnection,
     config: &Config,
     trigger: Trigger,
     member: Option<&str>,
     collected: Collected,
+    erased: &Erased,
 ) -> Result<i64, RunError> {
     let receipt = &collected.receipt;
     let check = rules::roster_result(
@@ -234,6 +247,10 @@ pub(crate) async fn write_run(
         &rules::roster(&receipt.inputs),
     )
     .await?;
+    lock_erasures(connection, config.workspace()).await?;
+    if erased_people(connection, config.workspace()).await? != *erased {
+        return Err(RunError::Erased);
+    }
     // Whoever HiBob shows after an erasure without having left works here again, and counts as anybody
     // else. One it still lists as having left stays erased, also once it lists them no more.
     let returned: Vec<&str> = receipt
@@ -353,6 +370,18 @@ pub(crate) async fn lock_claim(
     .fetch_optional(connection)
     .await?
     .is_some())
+}
+
+/// Makes an enabled schedule due now, for a run that has to be read again.
+pub(crate) async fn read_again(pool: &PgPool, workspace: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE hibob_check_schedules SET next_due_at = statement_timestamp()
+         WHERE workspace_id = $1 AND enabled",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 pub(crate) async fn release(

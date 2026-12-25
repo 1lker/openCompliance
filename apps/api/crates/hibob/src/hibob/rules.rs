@@ -100,9 +100,9 @@ pub const ROSTER_CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: ROSTER_RULE_VERSION,
         checks: "Reads the ID of every person from POST /v1/people/search, people who left included, then the work email, lifecycle status, start date and termination date of each of them, and publishes the people roster for the leaver and account-linking tests of other connectors. The search only reads. Never asks for names, pay, health, time off, documents, or any other field.",
-        passes_when: "Every person was read with the four fields, at least one person is active, every active person has a work email recorded, no person has an unrecognized lifecycle status, and at least one person who left was read, or you confirmed that nobody has left yet and everyone an earlier run read still comes back.",
+        passes_when: "Every person was read with the four fields, at least one person is active, every active person has a work email recorded, no person has an unrecognized lifecycle status, and everyone an earlier run read still comes back, and at least one person who left was read or you confirmed that nobody has left yet.",
         fails_when: "Any active person has no work email recorded.",
-        insufficient_when: "The token file is unreadable, HiBob refused the service user (401 or 403), requests were rate limited or failed, a listed person could not be read, HiBob showed no people or left out one of the four fields, no person is active, a person has an unrecognized lifecycle status, or no person who left was read and either you did not confirm that nobody has left yet or someone an earlier run read no longer comes back.",
+        insufficient_when: "The token file is unreadable, HiBob refused the service user (401 or 403), requests were rate limited or failed, a listed person could not be read, HiBob showed no people or left out one of the four fields, no person is active, a person has an unrecognized lifecycle status, someone an earlier run read no longer comes back, or no person who left was read and you did not confirm that nobody has left yet.",
         ..RuleVersion::BASE
     }],
 };
@@ -160,6 +160,8 @@ pub enum SourceError {
     Authentication,
     /// HiBob returned HTTP 403: the service user may not search people.
     PermissionDenied,
+    /// HiBob returned HTTP 400: it does not take one of the fields the search names.
+    RequestRejected,
     /// HiBob returned HTTP 429 and retries within the run deadline did not succeed.
     RateLimited,
     /// A later request failed, a listed person did not come back, or there were more people than
@@ -176,7 +178,9 @@ pub enum SourceError {
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
-        SourceError::PermissionDenied => CoverageReason::MissingPermission,
+        SourceError::PermissionDenied | SourceError::RequestRejected => {
+            CoverageReason::MissingPermission
+        }
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::IncompleteListing => CoverageReason::PaginationGap,
         SourceError::Authentication => CoverageReason::CredentialRefused,
@@ -411,9 +415,9 @@ pub struct RosterAssessment {
     /// Whether every person was read and none of them had left, and no confirmation that this is
     /// right counts. No people roster was published then.
     pub leavers_unconfirmed: bool,
-    /// How many people an earlier run read no longer come back and may have left. While nobody who
-    /// left is read, a confirmation that nobody has left does not count and no people roster is
-    /// published. Otherwise the roster lists them with an unknown status.
+    /// How many people an earlier run read no longer come back and may have left. The check does not
+    /// pass then. While nobody who left is read, no people roster is published either. Otherwise the
+    /// roster lists them with an unknown status.
     pub no_longer_shown: u32,
     /// Active people and people whose status is unknown.
     pub in_scope: u32,
@@ -510,7 +514,7 @@ fn coverage(inputs: &Inputs) -> Coverage {
     if shows_nobody(inputs) {
         coverage = coverage.and(false, CoverageReason::MissingPermission);
     }
-    if !hidden_fields(inputs).is_empty() {
+    if !hidden_fields(inputs).is_empty() || !may_have_left(inputs).is_empty() {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
     }
     coverage
@@ -525,6 +529,10 @@ fn source_error_reason(error: SourceError) -> String {
         SourceError::Authentication => "HiBob rejected the service user's ID or token.".to_owned(),
         SourceError::PermissionDenied => {
             "HiBob does not let the service user search people. Add the service user to a permission group that may view people's data."
+                .to_owned()
+        }
+        SourceError::RequestRejected => {
+            "HiBob did not accept the search for people. One of the fields it names may not exist in your HiBob, or the service user may not use it: allow its permission group to view Email, Lifecycle status, Start date and Termination date."
                 .to_owned()
         }
         SourceError::RateLimited => {
@@ -564,6 +572,15 @@ fn no_longer_shown_reason(count: usize) -> String {
     let people = people_count(count);
     format!(
         "HiBob no longer shows {people} an earlier run read, and showed no one who left, so they may have left. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed, which hides people on leave too. If a record was deleted in HiBob, erase that person's details here from a data subject request. No people roster was published."
+    )
+}
+
+/// The reason a run gives when people an earlier run read no longer come back while others who left
+/// are shown.
+fn still_missing_reason(count: usize) -> String {
+    let people = people_count(count);
+    format!(
+        "HiBob no longer shows {people} an earlier run read, so they may have left. The people roster lists them with an unknown status. In the service user's permission group, check under Access data for that it may see everyone. If a record was deleted in HiBob, erase that person's details here from a data subject request."
     )
 }
 
@@ -656,6 +673,16 @@ fn may_have_left(inputs: &Inputs) -> Vec<&Person> {
     } else {
         inputs.no_longer_shown.iter().collect()
     }
+}
+
+/// The people who left and for whom HiBob holds no termination date. A date it hides is a gap of its own.
+fn left_without_date(inputs: &Inputs) -> Vec<&Person> {
+    latest_people_by_id(&inputs.people)
+        .into_values()
+        .filter(|person| {
+            person.has_left() && person.end_date.is_none() && !person.hides(Field::TerminationDate)
+        })
+        .collect()
 }
 
 /// `1 person` or `<count> people`.
@@ -824,17 +851,15 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
         )
     } else if leavers_unconfirmed {
         (Outcome::InsufficientEvidence, leavers_reason(inputs))
+    } else if !may_have_left.is_empty() {
+        (
+            Outcome::InsufficientEvidence,
+            still_missing_reason(may_have_left.len()),
+        )
     } else {
         (
             Outcome::Passed,
-            if may_have_left.is_empty() {
-                format!("All {complete} active people have a work email recorded.")
-            } else {
-                format!(
-                    "All {complete} active people HiBob showed have a work email recorded. HiBob no longer shows {} an earlier run read, so the people roster lists them with an unknown status.",
-                    people_count(may_have_left.len())
-                )
-            },
+            format!("All {complete} active people have a work email recorded."),
         )
     };
 
@@ -939,7 +964,8 @@ impl RosterJudged {
             ContractOutcome::Failed
         } else if self.undecided > 0
             || self.complete == 0
-            || (self.left == 0 && (!no_one_left || self.no_longer_shown > 0))
+            || self.no_longer_shown > 0
+            || (self.left == 0 && !no_one_left)
         {
             ContractOutcome::InsufficientEvidence
         } else {
@@ -959,12 +985,11 @@ fn judge_roster(judged: &Judged<'_>) -> Option<ContractOutcome> {
         .map(|inputs| inputs.outcome(parameters.no_one_left))
 }
 
-/// How many people HiBob no longer shows a recorded check names; the receipt holds all of them.
-const NO_LONGER_SHOWN_LISTED: usize = 20;
+/// How many people a recorded check names for one finding; the receipt holds all of them.
+const PEOPLE_LISTED: usize = 20;
 
-/// Names the first of `people` HiBob no longer shows, and says how many there are when some are left
-/// out.
-fn missing_observations(
+/// One observation for each of the first of `people`, and how many there are when some are left out.
+fn people_observations(
     people: &[&Person],
     key: &str,
     detail: &str,
@@ -979,7 +1004,7 @@ fn missing_observations(
     };
     let mut facts: Vec<Observation> = people
         .iter()
-        .take(NO_LONGER_SHOWN_LISTED)
+        .take(PEOPLE_LISTED)
         .map(|person| {
             fact(
                 format!("{key}-{}", person.id),
@@ -988,14 +1013,14 @@ fn missing_observations(
             )
         })
         .collect();
-    if people.len() > NO_LONGER_SHOWN_LISTED {
+    if people.len() > PEOPLE_LISTED {
         facts.push(fact(
             format!("{key}-not-listed"),
             "Not listed".to_owned(),
             format!(
                 "The same goes for {} in all. {} of them are not listed here; the run's receipt holds each of them.",
                 people_count(people.len()),
-                people.len() - NO_LONGER_SHOWN_LISTED
+                people.len() - PEOPLE_LISTED
             ),
         ));
     }
@@ -1032,16 +1057,22 @@ fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observ
             observed_at: finished_at,
         });
     }
-    facts.extend(missing_observations(
+    facts.extend(people_observations(
         &may_have_left(inputs),
         "no-longer-shown",
         "HiBob no longer shows this person, whom an earlier run read.",
         finished_at,
     ));
-    facts.extend(missing_observations(
+    facts.extend(people_observations(
         &address_taken(inputs),
         "address-taken",
         "HiBob no longer shows this person, whom an earlier run read. Somebody it shows has their work email now, so the people roster leaves them out.",
+        finished_at,
+    ));
+    facts.extend(people_observations(
+        &left_without_date(inputs),
+        "no-termination-date",
+        "HiBob records that this person left, without a termination date.",
         finished_at,
     ));
     if let Some(error) = inputs.people_error {

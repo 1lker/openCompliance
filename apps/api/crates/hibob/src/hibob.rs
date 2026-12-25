@@ -8,7 +8,7 @@ pub mod rules;
 pub mod schedule;
 pub mod store;
 
-use std::{collections::BTreeSet, fmt, io, path::PathBuf, sync::Arc};
+use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::saved_settings::Change;
@@ -202,11 +202,11 @@ pub struct Collected {
 
 impl Collected {
     /// Drops the missing people whose details were erased while the run read.
-    pub(crate) fn without_erased(mut self, erased: &BTreeSet<String>) -> Self {
+    pub(crate) fn without_erased(mut self, erased: &store::Erased) -> Self {
         let mut inputs = self.receipt.inputs;
         inputs
             .no_longer_shown
-            .retain(|person| !erased.contains(&person.id));
+            .retain(|person| !erased.contains_key(&person.id));
         self.receipt = Receipt::new(inputs);
         self
     }

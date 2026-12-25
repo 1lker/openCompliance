@@ -1007,7 +1007,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .bind(json!({ "inputs": {
         "peopleError": null,
         "people": [
-            { "id": "h1", "email": "Skipped-1@example.test" },
+            { "id": "h1", "email": "Former@example.test" },
+            { "id": "h6", "email": "former@example.test", "lifecycleStatus": "Terminated" },
             { "id": "h5", "email": "skipped-1@example.test", "lifecycleStatus": "Employed" },
             { "id": "h2", "email": "present@example.test", "lifecycleStatus": "Employed" },
             { "id": "h4", "email": "left@example.test", "lifecycleStatus": "Terminated" },
@@ -1099,7 +1100,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             ],
             "{step}"
         );
-        // Later HiBob runs do not carry an erased person over, under either ID they had; nobody else is
+        // Later HiBob runs do not carry an erased person over, under any ID they had; nobody else is
         // taken off with them.
         let forgotten: Vec<String> = sqlx::query_scalar(hibob_erased)
             .bind(&workspace)
@@ -1107,7 +1108,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             .await
             .unwrap();
         let expected: &[&str] = if skipped == "skipped" {
-            &["h1", "h5"]
+            &["h1", "h5", "h6"]
         } else {
             &[]
         };
@@ -1143,7 +1144,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(forgotten, ["h1", "h3", "h4", "h5"]);
+    assert_eq!(forgotten, ["h1", "h3", "h4", "h5", "h6"]);
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
     let (status, replay_ok) = send_json(

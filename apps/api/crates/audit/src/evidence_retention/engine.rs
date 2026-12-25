@@ -65,7 +65,11 @@
 //!     after their `google_admin_accounts` (`PR.2`) writes
 //!   - `PR.15`: `okta_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
-//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`
+//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`. Erasing the
+//!     details of an entry first takes `hibob-erasure:` (below).
+//!   - `hibob-erasure:` || ws, an advisory lock: a HiBob run takes it after its `hr_rosters` row
+//!     (`PR.3`), as an erasure of that roster does, so a run being recorded never writes erased
+//!     details back
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob

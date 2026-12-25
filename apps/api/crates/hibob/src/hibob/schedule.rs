@@ -9,7 +9,8 @@ use super::{
     Config, Trigger, observe,
     rules::ROSTER_PARAMETERS,
     store::{
-        Claim, RunError, claim_due, erased_people, expected_people, lock_claim, release, write_run,
+        Claim, RunError, claim_due, erased_people, expected_people, lock_claim, read_again,
+        release, write_run,
     },
 };
 use crate::{
@@ -69,7 +70,7 @@ pub async fn run(
         }
         let erased = erased_people(&mut tx, config.workspace()).await?;
         let collected = collected.without_erased(&erased);
-        let id = write_run(&mut tx, config, trigger, member, collected).await?;
+        let id = write_run(&mut tx, config, trigger, member, collected, &erased).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
@@ -77,6 +78,9 @@ pub async fn run(
     .await;
     if recorded.is_err() {
         release_unrecorded(pool, Provider::Hibob, &claim.workspace, claim.fence).await;
+    }
+    if matches!(recorded, Err(RunError::Erased)) {
+        read_again(pool, &claim.workspace).await?;
     }
     recorded
 }
@@ -97,6 +101,9 @@ pub async fn run_logged(
                 "HiBob run outlived its lease and a later run took it; it recorded nothing"
             );
         }
+        Err(RunError::Erased) => tracing::info!(
+            "HiBob run recorded nothing because somebody's details were erased meanwhile"
+        ),
         Err(RunError::Store) => tracing::error!("HiBob run could not be recorded"),
     }
 }
