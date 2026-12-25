@@ -2352,6 +2352,8 @@
     "alwaysTested": "Ahora no se puede excluir, porque su fuente ya no lo muestra."
   },
   "findingOpening": {
+    "yourRetest": "Este hallazgo espera su nueva prueba.",
+    "yourReport": "Este hallazgo espera su informe.",
     "noReport": "Aún no se ha registrado ningún informe.",
     "finding_confirmed": "El informe del {{date}} confirmó este hallazgo.",
     "still_open": "Según el informe del {{date}}, sigue abierto.",

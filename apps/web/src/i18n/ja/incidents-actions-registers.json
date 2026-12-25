@@ -2304,6 +2304,8 @@
     "alwaysTested": "ソースの一覧に表示されなくなったため、現在は除外できません。"
   },
   "findingOpening": {
+    "yourRetest": "この指摘は再テスト待ちです。",
+    "yourReport": "この指摘は報告待ちです。",
     "noReport": "レポートはまだ記録されていません。",
     "finding_confirmed": "{{date}}のレポートでこの指摘事項が確認されました。",
     "still_open": "{{date}}のレポートではまだ未解決でした。",

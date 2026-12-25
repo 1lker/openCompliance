@@ -2352,6 +2352,8 @@
     "alwaysTested": "Ele não pode ficar de fora agora, porque a fonte não o lista mais."
   },
   "findingOpening": {
+    "yourRetest": "Este achado aguarda o seu novo teste.",
+    "yourReport": "Este achado aguarda o seu relatório.",
     "noReport": "Nenhum relatório foi registrado ainda.",
     "finding_confirmed": "O relatório de {{date}} confirmou esta constatação.",
     "still_open": "Segundo o relatório de {{date}}, ela continua em aberto.",

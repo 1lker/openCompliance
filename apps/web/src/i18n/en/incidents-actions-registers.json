@@ -2304,6 +2304,8 @@
     "alwaysTested": "It can't be left out now, because its source no longer lists it."
   },
   "findingOpening": {
+    "yourRetest": "This finding waits for your retest.",
+    "yourReport": "This finding waits for your report.",
     "noReport": "No report is recorded.",
     "finding_confirmed": "The report of {{date}} confirmed this finding.",
     "still_open": "The report of {{date}} found it still open.",

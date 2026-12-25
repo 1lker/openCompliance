@@ -2304,6 +2304,8 @@
     "alwaysTested": "Kaynağı artık listelemediği için şu anda dışarıda bırakılamaz."
   },
   "findingOpening": {
+    "yourRetest": "Bu bulgu yeniden testinizi bekliyor.",
+    "yourReport": "Bu bulgu raporunuzu bekliyor.",
     "noReport": "Henüz rapor kaydedilmedi.",
     "finding_confirmed": "{{date}} tarihli rapor bu bulguyu doğruladı.",
     "still_open": "{{date}} tarihli rapora göre bulgu hâlâ açık.",

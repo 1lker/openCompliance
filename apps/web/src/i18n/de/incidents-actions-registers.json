@@ -2304,6 +2304,8 @@
     "alwaysTested": "Es kann gerade nicht ausgenommen werden, weil seine Quelle es nicht mehr aufführt."
   },
   "findingOpening": {
+    "yourRetest": "Diese Feststellung wartet auf Ihren Nachtest.",
+    "yourReport": "Diese Feststellung wartet auf Ihren Bericht.",
     "noReport": "Es wurde noch kein Bericht erfasst.",
     "finding_confirmed": "Der Bericht vom {{date}} hat diese Feststellung bestätigt.",
     "still_open": "Laut Bericht vom {{date}} ist die Feststellung noch offen.",
