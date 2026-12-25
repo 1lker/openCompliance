@@ -392,7 +392,7 @@ pub enum Message {
         headline: String,
         /// The headline for the reader's language. Not known for an event stored before this was kept.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        said: Option<Said>,
+        said: Option<Box<Said>>,
         /// The records a batch names, when it names more than one.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items: Vec<String>,
@@ -859,7 +859,7 @@ impl Message {
     /// What the message says, for its reader's language. An event stored before its words were kept has none.
     pub(super) fn said(&self) -> Option<Said> {
         match self {
-            Self::Update { said, .. } => said.clone(),
+            Self::Update { said, .. } => said.as_deref().cloned(),
             Self::CollectionIncomplete { runs, raised_at } => Some(Said {
                 count: Some(*runs),
                 date: Some(raised_at.date_naive()),

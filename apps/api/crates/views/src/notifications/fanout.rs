@@ -709,7 +709,7 @@ fn message_for(
         kind,
         category,
         headline,
-        said,
+        said: said.map(Box::new),
         items,
         items_said,
         asks: Vec::new(),
