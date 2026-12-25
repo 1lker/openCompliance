@@ -763,9 +763,6 @@ export default function ManagementReviewRecord({
                 isCompact
                 headingLevel={3}
                 title={t("noDecisionsRecorded")}
-                description={canMutate && isDraft
-                  ? t("recordLeadershipDecisionsOnContinualImprovementProgramChanges")
-                  : t("noDecisionsWereRecordedForThisManagementReview")}
               />
             ) : (
               <Rows aria-label={t("recordedDecisions")}>
@@ -792,9 +789,6 @@ export default function ManagementReviewRecord({
                 isCompact
                 headingLevel={3}
                 title={t("noActionsAssigned")}
-                description={canMutate
-                  ? t("assignFollowUpActionsWithNamedOwnersAnd")
-                  : t("noActionsWereRecordedForThisManagementReview")}
               />
             ) : (
               <Rows aria-label={t("managementReviewActions")}>
