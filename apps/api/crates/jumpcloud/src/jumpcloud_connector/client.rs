@@ -1594,8 +1594,8 @@ impl JumpCloud {
             .collect()
     }
 
-    /// Every row of a System Insights table that holds one row per computer, until a page fails or
-    /// brings no computer that an earlier one did not.
+    /// Every row of a System Insights table, until a page fails or brings no computer that an
+    /// earlier one did not. A computer may have several rows: its strictest one decides.
     async fn list_system_insights<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -1622,13 +1622,14 @@ impl JumpCloud {
                 break;
             };
             let count = page.len();
-            let known = rows.len();
+            let known = seen.len();
             for row in page {
-                if system_id(&row).is_some_and(|id| seen.insert(id)) {
+                if let Some(id) = system_id(&row) {
+                    seen.insert(id);
                     rows.push(row);
                 }
             }
-            if count < self.system_insights_page_limit || rows.len() == known {
+            if count < self.system_insights_page_limit || seen.len() == known {
                 break;
             }
             skip += count;

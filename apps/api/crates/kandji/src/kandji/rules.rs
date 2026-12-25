@@ -1553,6 +1553,19 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
             inputs.parameters.max_days_since_last_checkin,
         )
     };
+    let before = |time| {
+        device_roster::reported_before(
+            time,
+            inputs.observed_at,
+            inputs.parameters.max_days_since_last_checkin,
+        )
+    };
+    let stated_firewall: BTreeMap<&str, &FirewallRecord> = inputs
+        .firewall
+        .iter()
+        .filter(|record| record.status.is_some())
+        .map(|record| (record.device_id.as_str(), record))
+        .collect();
     let firewall: BTreeMap<&str, Option<bool>> = inputs
         .firewall
         .iter()
@@ -1585,6 +1598,14 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
                 KandjiFamily::Mac => vec![device_roster::Setting::Firewall],
                 _ => Vec::new(),
             },
+            outdated: stated_firewall
+                .get(device.device_id.as_str())
+                .filter(|record| {
+                    before(record.last_collected_at) || before(effective_checkin(device))
+                })
+                .map(|_| device_roster::Setting::Firewall)
+                .into_iter()
+                .collect(),
             os_version: device.os_version.clone(),
             last_seen_at: device.last_checkin,
             ..Default::default()

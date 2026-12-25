@@ -25,6 +25,8 @@ export type DevicesPage = {
 export type MyDevices = { devices: PostureDevice[] };
 
 const STANDINGS = ["meets", "attention", "partly_reported", "not_reported"] as const satisfies readonly DeviceStanding[];
+export type DeviceSetting = Schemas["DeviceSetting"];
+const SETTINGS = ["screen_lock", "firewall", "antivirus"] as const satisfies readonly DeviceSetting[];
 type Platform = Schemas["DeviceRosterPlatform"];
 const PLATFORMS = ["macos", "windows", "linux", "ios", "ipados", "android", "chromeos", "other"] as const satisfies readonly Platform[];
 
@@ -34,6 +36,10 @@ function isNullableText(value: unknown): boolean {
 
 function isNullableFlag(value: unknown): boolean {
   return value === null || typeof value === "boolean";
+}
+
+function isSettings(value: unknown): value is DeviceSetting[] {
+  return Array.isArray(value) && value.every((setting) => isOneOf(SETTINGS, setting));
 }
 
 function isOwner(value: unknown): boolean {
@@ -48,6 +54,7 @@ function isDevice(value: unknown): value is PostureDevice {
     && (value.lastSeenAt === null || isTimestamp(value.lastSeenAt)) && isOwner(value.owner)
     && typeof value.userNamed === "boolean" && isNullableFlag(value.diskEncrypted)
     && isNullableFlag(value.screenLock) && isNullableFlag(value.firewall) && isNullableFlag(value.antivirus)
+    && isSettings(value.outdated)
     && isOneOf(STANDINGS, value.standing) && typeof value.sourceComplete === "boolean";
 }
 

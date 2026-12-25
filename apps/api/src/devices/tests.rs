@@ -199,6 +199,7 @@ impl Fixture {
                 firewall: Some(true),
                 antivirus: Some(true),
                 reportable: vec![Setting::ScreenLock, Setting::Firewall, Setting::Antivirus],
+                outdated: Vec::new(),
                 os_version: Some("15.2".to_owned()),
                 last_seen_at: Some(as_of),
             })

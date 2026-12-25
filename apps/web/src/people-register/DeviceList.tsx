@@ -38,7 +38,7 @@ import { Person, personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { deviceKey, type DeviceFilter, type DeviceSource, type PostureDevice } from "./devicesTransport";
+import { deviceKey, type DeviceFilter, type DeviceSetting, type DeviceSource, type PostureDevice } from "./devicesTransport";
 import { hasFirewallAndAntivirus, DeviceSettingsMark } from "./deviceSettings";
 import { DEVICE_FILTERS } from "./listFilters";
 import { devicesPageQuery } from "./queries";
@@ -307,10 +307,24 @@ function EncryptionValue({ device }: { device: PostureDevice }) {
   return <Text color="secondary">{t("deviceList.notDecided", { source: device.source })}</Text>;
 }
 
-/** One of the other settings: met, not met, or that the device manager does not report it. */
-function SettingValue({ device, value, met, unmet }: { device: PostureDevice; value: boolean | null; met: string; unmet: string }) {
+/** One of the other settings: met, not met, reported too long ago to count, or not reported by the device manager. */
+function SettingValue({ device, setting, value, met, unmet }: {
+  device: PostureDevice;
+  setting: DeviceSetting;
+  value: boolean | null;
+  met: string;
+  unmet: string;
+}) {
   const { t } = useTranslation("people");
-  if (value === null) return <Text color="secondary">{t("deviceList.noReport", { source: device.source })}</Text>;
+  if (value === null) {
+    return (
+      <Text color="secondary">
+        {device.outdated.includes(setting)
+          ? t("deviceList.reportTooOld", { source: device.source })
+          : t("deviceList.noReport", { source: device.source })}
+      </Text>
+    );
+  }
   return <StatusMark form={value ? "done" : "attention"} label={value ? met : unmet} />;
 }
 
@@ -355,16 +369,16 @@ function DevicePeek({
                 <EncryptionValue device={device} />
               </MetadataListItem>
               <MetadataListItem label={t("deviceList.screenLock")}>
-                <SettingValue device={device} value={device.screenLock} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
+                <SettingValue device={device} setting="screen_lock" value={device.screenLock} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
               </MetadataListItem>
               {(device.firewall !== null || hasFirewallAndAntivirus(device)) && (
                 <MetadataListItem label={t("deviceList.firewall")}>
-                  <SettingValue device={device} value={device.firewall} met={t("deviceList.on")} unmet={t("deviceList.off")} />
+                  <SettingValue device={device} setting="firewall" value={device.firewall} met={t("deviceList.on")} unmet={t("deviceList.off")} />
                 </MetadataListItem>
               )}
               {(device.antivirus !== null || hasFirewallAndAntivirus(device)) && (
                 <MetadataListItem label={t("deviceList.antivirus")}>
-                  <SettingValue device={device} value={device.antivirus} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
+                  <SettingValue device={device} setting="antivirus" value={device.antivirus} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
                 </MetadataListItem>
               )}
               <MetadataListItem label={t("deviceList.person")}>

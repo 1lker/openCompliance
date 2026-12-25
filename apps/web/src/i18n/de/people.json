@@ -49,6 +49,7 @@
     "encrypted": "Verschlüsselt",
     "notDecided": "Keine Entscheidung bei der Prüfung der Laufwerksverschlüsselung durch {{source}}",
     "noReport": "Von {{source}} nicht gemeldet",
+    "reportTooOld": "Meldung von {{source}} ist zu alt",
     "loadingDevice": "Gerät wird geladen",
     "deviceMissing": "Dieses Gerät ist auf dieser Listenseite nicht enthalten.",
     "searchForItOrClearTheFilters": "Suchen Sie danach oder setzen Sie die Filter zurück.",

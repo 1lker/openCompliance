@@ -909,7 +909,8 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
         (device.screen_lock, device.firewall, device.antivirus)
     };
     assert_eq!(stated(SYS_MAC_ID), (None, Some(false), None));
-    assert_eq!(stated(SYS_WIN_ID), (None, Some(true), None));
+    // Two rows of one computer disagree: the stricter one decides.
+    assert_eq!(stated(SYS_WIN_ID), (None, Some(false), None));
     assert_eq!(stated(SYS_LINUX_ID), (None, None, None));
     let mut collected_long_ago = observed.inputs.clone();
     for row in &mut collected_long_ago.protections {
@@ -919,6 +920,12 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
         rules::device_postures(&collected_long_ago)
             .iter()
             .all(|device| device.firewall.is_none())
+    );
+    assert!(
+        rules::device_postures(&collected_long_ago)
+            .iter()
+            .any(|device| device.device_id == SYS_WIN_ID
+                && device.outdated == [crate::device_roster::Setting::Firewall])
     );
 
     let receipt = Receipt::new(WORKSPACE, observed.inputs.clone());

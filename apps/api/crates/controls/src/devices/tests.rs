@@ -19,6 +19,7 @@ fn device(encrypted: Option<bool>, complete: bool) -> PostureDevice {
         screen_lock: Some(true),
         firewall: Some(true),
         antivirus: Some(true),
+        outdated: Vec::new(),
         standing: DeviceStanding::NotReported,
         source_complete: complete,
     }

@@ -25938,6 +25938,11 @@ export interface components {
          * @enum {string}
          */
         DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
+        /**
+         * @description A security setting beside disk encryption that some device managers state about a device.
+         * @enum {string}
+         */
+        DeviceSetting: "screen_lock" | "firewall" | "antivirus";
         /** @description A connected device manager and when it last read its devices. */
         DeviceSource: {
             /** Format: date-time */
@@ -41255,6 +41260,8 @@ export interface components {
             lastSeenAt: string | null;
             name: string | null;
             osVersion: string | null;
+            /** @description The settings that are null because the device reported them before the operator's window. */
+            outdated: components["schemas"]["DeviceSetting"][];
             owner: components["schemas"]["DeviceOwner"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];

@@ -139357,6 +139357,15 @@
           "other"
         ]
       },
+      "DeviceSetting": {
+        "type": "string",
+        "description": "A security setting beside disk encryption that some device managers state about a device.",
+        "enum": [
+          "screen_lock",
+          "firewall",
+          "antivirus"
+        ]
+      },
       "DeviceSource": {
         "type": "object",
         "description": "A connected device manager and when it last read its devices.",
@@ -193057,6 +193066,7 @@
           "screenLock",
           "firewall",
           "antivirus",
+          "outdated",
           "standing",
           "sourceComplete"
         ],
@@ -193103,6 +193113,13 @@
               "string",
               "null"
             ]
+          },
+          "outdated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the device reported them before the operator's window."
           },
           "owner": {
             "oneOf": [

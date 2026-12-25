@@ -401,7 +401,8 @@ impl FakeJumpCloud {
         self.set(
             "/api/v2/systeminsights/windows_security_center?limit=10000&skip=0&sort=system_id",
             Reply::ok(json!([
-                { "system_id": SYS_WIN_ID, "firewall": "Good", "antivirus": "Not Monitored", "collection_time": recent }
+                { "system_id": SYS_WIN_ID, "firewall": "Good", "antivirus": "Not Monitored", "collection_time": recent },
+                { "system_id": SYS_WIN_ID, "firewall": "Poor", "antivirus": "Not Monitored", "collection_time": recent }
             ])),
         );
     }

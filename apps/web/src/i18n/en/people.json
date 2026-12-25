@@ -49,6 +49,7 @@
     "encrypted": "Encrypted",
     "notDecided": "Not decided by {{source}}'s disk encryption check",
     "noReport": "Not reported by {{source}}",
+    "reportTooOld": "Report from {{source}} is too old",
     "loadingDevice": "Loading device",
     "deviceMissing": "This device is not on this page of the list.",
     "searchForItOrClearTheFilters": "Search for it, or clear the filters.",

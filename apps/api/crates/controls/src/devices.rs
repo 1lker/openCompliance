@@ -117,6 +117,8 @@ pub struct PostureDevice {
     /// Whether an antivirus is in place as required; false also when it is out of date.
     #[schema(required = true)]
     pub antivirus: Option<bool>,
+    /// The settings that are null because the device reported them before the operator's window.
+    pub outdated: Vec<Setting>,
     pub standing: DeviceStanding,
     /// False when the source's last read was incomplete: the device is as of its last full read.
     pub source_complete: bool,
@@ -280,6 +282,7 @@ pub(crate) async fn read_devices(
                 screen_lock: posture.and_then(|posture| posture.screen_lock),
                 firewall: posture.and_then(|posture| posture.firewall),
                 antivirus: posture.and_then(|posture| posture.antivirus),
+                outdated: posture.map_or_else(Vec::new, |posture| posture.outdated.clone()),
                 standing: DeviceStanding::NotReported,
                 source_complete: row.complete,
             };

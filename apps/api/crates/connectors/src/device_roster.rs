@@ -47,6 +47,19 @@ pub fn reported_within(
         && observed_at - contact <= Duration::days(i64::from(days))
 }
 
+/// Whether a device last reported before the operator's window of `days` began, so that what it
+/// reported is known but too old to count. Not for an unset window or an unknown date.
+pub fn reported_before(
+    last_contact: Option<DateTime<Utc>>,
+    observed_at: DateTime<Utc>,
+    days: Option<u32>,
+) -> bool {
+    let (Some(contact), Some(days)) = (last_contact, days) else {
+        return false;
+    };
+    observed_at - contact > Duration::days(i64::from(days))
+}
+
 /// Joins two statements about one setting of one device: one that says it is off wins.
 pub fn stricter(a: Option<bool>, b: Option<bool>) -> Option<bool> {
     match (a, b) {
@@ -426,8 +439,9 @@ pub async fn record_with_postures(
 }
 
 /// A security setting beside disk encryption that some device managers state about a device.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = DeviceSetting)]
 pub enum Setting {
     ScreenLock,
     Firewall,
@@ -456,6 +470,8 @@ pub struct DevicePosture {
     /// The settings this device manager is able to state for the device's platform, whether or not
     /// it did. The device is judged on these and its disk encryption.
     pub reportable: Vec<Setting>,
+    /// The settings left `None` because the device reported them before the operator's window.
+    pub outdated: Vec<Setting>,
     pub os_version: Option<String>,
     /// When the device last checked in with the device manager.
     pub last_seen_at: Option<DateTime<Utc>>,
@@ -480,6 +496,9 @@ pub struct StoredPosture {
     /// three settings, which is judged on its disk encryption until the next read.
     #[serde(default)]
     pub reportable: Vec<Setting>,
+    /// [`DevicePosture::outdated`].
+    #[serde(default)]
+    pub outdated: Vec<Setting>,
     pub os_version: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -515,6 +534,7 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
                     firewall: posture.firewall,
                     antivirus: posture.antivirus,
                     reportable: posture.reportable.clone(),
+                    outdated: posture.outdated.clone(),
                     os_version: posture
                         .os_version
                         .as_deref()

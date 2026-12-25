@@ -49,6 +49,7 @@
     "encrypted": "Şifrelenmiş",
     "notDecided": "{{source}} disk şifreleme doğrulaması sonuç vermedi",
     "noReport": "{{source}} bildirmiyor",
+    "reportTooOld": "{{source}} bildirimi çok eski",
     "loadingDevice": "Cihaz yükleniyor",
     "deviceMissing": "Bu cihaz listenin bu sayfasında yer almıyor.",
     "searchForItOrClearTheFilters": "Cihazı arayın veya filtreleri temizleyin.",

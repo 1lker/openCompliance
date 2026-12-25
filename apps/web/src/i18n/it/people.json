@@ -52,6 +52,7 @@
     "encrypted": "Cifrato",
     "notDecided": "La verifica della cifratura del disco di {{source}} non fornisce un esito",
     "noReport": "Non segnalato da {{source}}",
+    "reportTooOld": "La segnalazione di {{source}} è troppo vecchia",
     "loadingDevice": "Caricamento dispositivo",
     "deviceMissing": "Il dispositivo non si trova in questa pagina dell’elenco.",
     "searchForItOrClearTheFilters": "Cercarlo o azzerare i filtri.",

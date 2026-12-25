@@ -49,6 +49,7 @@
     "encrypted": "Versleuteld",
     "notDecided": "Geen uitsluitsel bij de controle op schijfversleuteling van {{source}}",
     "noReport": "Niet gemeld door {{source}}",
+    "reportTooOld": "Melding van {{source}} is te oud",
     "loadingDevice": "Apparaat laden",
     "deviceMissing": "Dit apparaat staat niet op deze pagina van de lijst.",
     "searchForItOrClearTheFilters": "Zoek het op of wis de filters.",

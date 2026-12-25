@@ -998,6 +998,7 @@ fn reportable_settings(operating_system: Option<&str>) -> Vec<Setting> {
 /// What the Intune run read about each managed device of [`device_roster`]: its primary user,
 /// encryption, OS version and last sync, what its compliance policies say about its screen lock,
 /// firewall and antivirus, and the Microsoft Defender check's verdict where that check decides it.
+/// When a policy and that check disagree about the antivirus, it is not met.
 pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
     let verdicts: BTreeMap<&str, DiskEncryptionStanding> = receipt
         .disk_encryption
@@ -1005,11 +1006,11 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
         .iter()
         .map(|device| (device.id.as_str(), device.standing))
         .collect();
-    let defender: BTreeMap<&str, Option<Outcome>> = receipt
+    let defender: BTreeMap<&str, &DefenderDeviceResult> = receipt
         .defender_protection_state
         .devices
         .iter()
-        .map(|device| (device.id.as_str(), device.standing.outcome()))
+        .map(|device| (device.id.as_str(), device))
         .collect();
     let days = receipt
         .parameters
@@ -1026,14 +1027,28 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                 .compliance_settings
                 .get(&device.id.to_ascii_lowercase())
                 .copied()
-                .filter(|_| {
-                    device_roster::reported_within(
-                        device.last_sync_date_time,
-                        receipt.inputs.observed_at,
-                        days,
-                    )
-                })
                 .unwrap_or_default();
+            let observed_at = receipt.inputs.observed_at;
+            let synced = device.last_sync_date_time;
+            let current = Some(stated)
+                .filter(|_| device_roster::reported_within(synced, observed_at, days))
+                .unwrap_or_default();
+            let policies_outdated = device_roster::reported_before(synced, observed_at, days);
+            let defender = defender.get(device.id.as_str());
+            let defender_outdated = defender.is_some_and(|check| {
+                check.standing == DefenderStanding::ReportStale
+                    && check
+                        .last_reported_date_time
+                        .is_some_and(|reported| reported <= observed_at)
+            });
+            let antivirus = device_roster::stricter(
+                match defender.and_then(|check| check.standing.outcome()) {
+                    Some(Outcome::Passed) => Some(true),
+                    Some(Outcome::Failed) => Some(false),
+                    _ => None,
+                },
+                current.antivirus,
+            );
             device_roster::DevicePosture {
                 device_id: device.id.clone(),
                 user_email: device.user_principal_name.clone(),
@@ -1042,14 +1057,22 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                     Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
                     _ => None,
                 },
-                screen_lock: stated.screen_lock,
-                firewall: stated.firewall,
-                antivirus: match defender.get(device.id.as_str()) {
-                    Some(Some(Outcome::Passed)) => Some(true),
-                    Some(Some(Outcome::Failed)) => Some(false),
-                    _ => stated.antivirus,
-                },
+                screen_lock: current.screen_lock,
+                firewall: current.firewall,
+                antivirus,
                 reportable: reportable_settings(device.operating_system.as_deref()),
+                outdated: [
+                    (policies_outdated && stated.screen_lock.is_some())
+                        .then_some(Setting::ScreenLock),
+                    (policies_outdated && stated.firewall.is_some()).then_some(Setting::Firewall),
+                    (antivirus.is_none()
+                        && (defender_outdated
+                            || (policies_outdated && stated.antivirus.is_some())))
+                    .then_some(Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 os_version: device.os_version.clone(),
                 last_seen_at: device.last_sync_date_time,
             }

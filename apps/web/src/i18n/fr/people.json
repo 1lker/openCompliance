@@ -51,6 +51,7 @@
     "encrypted": "Chiffré",
     "notDecided": "Aucune conclusion de la vérification du chiffrement du disque par {{source}}",
     "noReport": "Non signalé par {{source}}",
+    "reportTooOld": "Le signalement de {{source}} est trop ancien",
     "loadingDevice": "Chargement de l’appareil",
     "deviceMissing": "Ce périphérique n’est pas sur cette page de la liste.",
     "searchForItOrClearTheFilters": "Cherchez-le, ou videz les filtres.",

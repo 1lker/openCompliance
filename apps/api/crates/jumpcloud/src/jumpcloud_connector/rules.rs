@@ -4375,6 +4375,7 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
     let licensed = ![inputs.disk_encryption_error, inputs.bitlocker_error]
         .contains(&Some(SourceError::PaymentRequired));
     let mut protections: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
+    let mut earlier: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
     for row in &inputs.protections {
         // A value collected before the operator's window is no longer current, however recently the
         // computer itself was in contact.
@@ -4383,23 +4384,34 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
             .as_deref()
             .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
             .map(|time| time.to_utc());
-        if !device_roster::reported_within(collected, inputs.observed_at, days) {
+        let target = if device_roster::reported_within(collected, inputs.observed_at, days) {
+            &mut protections
+        } else if device_roster::reported_before(collected, inputs.observed_at, days) {
+            &mut earlier
+        } else {
             continue;
-        }
-        let entry = protections.entry(row.system_id.as_str()).or_default();
+        };
+        let entry = target.entry(row.system_id.as_str()).or_default();
         entry.0 = device_roster::stricter(entry.0, row.firewall);
         entry.1 = device_roster::stricter(entry.1, row.antivirus);
     }
     latest_systems_by_id(&inputs.systems)
         .into_values()
         .map(|system| {
-            let (firewall, antivirus) = protections
+            let current = protections
                 .get(system.id.as_str())
                 .copied()
-                .filter(|_| {
-                    device_roster::reported_within(system.last_contact, inputs.observed_at, days)
-                })
                 .unwrap_or_default();
+            let mut old = earlier.get(system.id.as_str()).copied().unwrap_or_default();
+            if device_roster::reported_before(system.last_contact, inputs.observed_at, days) {
+                old = (old.0.or(current.0), old.1.or(current.1));
+            }
+            let (firewall, antivirus) =
+                if device_roster::reported_within(system.last_contact, inputs.observed_at, days) {
+                    current
+                } else {
+                    (None, None)
+                };
             device_roster::DevicePosture {
                 device_id: system.id.clone(),
                 disk_encrypted: match verdicts.get(&system.id) {
@@ -4418,6 +4430,15 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
                     ],
                     _ => Vec::new(),
                 },
+                outdated: [
+                    (old.0.is_some() && firewall.is_none())
+                        .then_some(device_roster::Setting::Firewall),
+                    (old.1.is_some() && antivirus.is_none())
+                        .then_some(device_roster::Setting::Antivirus),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 os_version: system.os_version.clone(),
                 last_seen_at: system.last_contact,
                 ..Default::default()

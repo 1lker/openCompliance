@@ -52,6 +52,7 @@
     "encrypted": "Criptografado",
     "notDecided": "Sem decisão na verificação de criptografia de disco de {{source}}",
     "noReport": "Não informado por {{source}}",
+    "reportTooOld": "A informação de {{source}} é antiga demais",
     "loadingDevice": "Carregando dispositivo",
     "deviceMissing": "O dispositivo não está nesta página da lista.",
     "searchForItOrClearTheFilters": "Busque o dispositivo ou limpe os filtros.",

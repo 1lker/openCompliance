@@ -1973,6 +1973,34 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
                 device_roster::Setting::Firewall,
                 device_roster::Setting::Antivirus,
             ],
+            outdated: [
+                computer
+                    .firewall_enabled
+                    .filter(|_| {
+                        device_roster::reported_before(
+                            computer.report_date,
+                            inputs.observed_at,
+                            inputs.filevault_parameters.max_days_since_inventory_report,
+                        )
+                    })
+                    .map(|_| device_roster::Setting::Firewall),
+                computer
+                    .applications
+                    .as_ref()
+                    .filter(|_| {
+                        device_roster::reported_before(
+                            computer.report_date,
+                            inputs.observed_at,
+                            inputs
+                                .antimalware_parameters
+                                .max_days_since_inventory_report,
+                        )
+                    })
+                    .map(|_| device_roster::Setting::Antivirus),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             last_seen_at: computer.report_date,
             ..Default::default()
         })
