@@ -13,8 +13,7 @@
 //!   training tool lists for them;
 //! - background screening: the newest screening import has theirs completed on a day, with an
 //!   outcome the screening test's settings accept;
-//! - device: a device assigned to them meets the settings its device manager reports, and none of
-//!   theirs fails them.
+//! - device: a device assigned to them has its disk encrypted, and none of theirs does not.
 //!
 //! Each is tracked once the workspace has the record it reads, unless the workspace says
 //! otherwise. The team adds its own steps, with an owner and a due date counted from the start
@@ -1884,14 +1883,12 @@ async fn device_evidence(
             .chars()
             .take(DETAIL_MAX)
             .collect();
-        // A laptop is set up once its disk is encrypted and nothing its manager reports is off, also
-        // where the manager does not state every setting.
-        let standing = match device.standing {
-            DeviceStanding::PartlyReported if device.disk_encrypted == Some(true) => {
-                DeviceStanding::Meets
-            }
-            DeviceStanding::PartlyReported => DeviceStanding::NotReported,
-            standing => standing,
+        // A laptop is set up once its disk is encrypted. The other settings the register shows are
+        // not part of this step, so a manager that starts to report one reopens nothing.
+        let standing = match device.disk_encrypted {
+            Some(false) => DeviceStanding::Attention,
+            Some(true) if device.source_complete => DeviceStanding::Meets,
+            _ => DeviceStanding::NotReported,
         };
         by_person
             .entry(person)

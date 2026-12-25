@@ -122,6 +122,13 @@ async fn all_managed_macs_encrypted_and_with_approved_app_pass() {
         ),
         (Some(true), None, Some(false), Some(true))
     );
+    // An off firewall Jamf Pro never collected is not stated.
+    assert!(
+        postures
+            .iter()
+            .filter(|posture| posture.device_id != MAC_ENCRYPTED)
+            .all(|posture| posture.firewall.is_none())
+    );
 
     let mut inputs = receipt.inputs.clone();
     let mac = inputs

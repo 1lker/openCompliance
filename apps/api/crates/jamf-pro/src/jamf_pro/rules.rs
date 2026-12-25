@@ -1969,6 +1969,10 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
                 AntimalwareStanding::Missing => Some(false),
                 _ => None,
             },
+            reportable: vec![
+                device_roster::Setting::Firewall,
+                device_roster::Setting::Antivirus,
+            ],
             last_seen_at: computer.report_date,
             ..Default::default()
         })

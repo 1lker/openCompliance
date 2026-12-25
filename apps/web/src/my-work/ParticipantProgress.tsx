@@ -2,12 +2,12 @@ import { useTranslation } from "react-i18next";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { UnmetSettingsMark } from "../people-register/deviceSettings";
+import { UnmetSettingsMark, unmetSettings } from "../people-register/deviceSettings";
 import { deviceKey, type PostureDevice } from "../people-register/devicesTransport";
 import { myDevicesQuery, myTrainingsQuery } from "../people-register/queries";
 import type { Assignment } from "../policy-acknowledgements/transport";
 import { formatCount } from "../ui/format";
-import { ActionLink, HomeCard, ListRow, MeterLine, MeterList, Rows } from "../ui/layout";
+import { ActionLink, HomeCard, InlineFacts, ListRow, MeterLine, MeterList, Rows } from "../ui/layout";
 import { StatusMark } from "../ui/status/StatusMark";
 import { views } from "../workspace-nav";
 import { assignedPolicyProgressQuery } from "./queries";
@@ -59,6 +59,12 @@ function ProgressLine({ name, count }: { name: string; count: Progress }) {
   );
 }
 
+/** A device's second line: its manager and, when several settings are not met, each of them, since this card opens no panel. */
+function deviceFacts(device: PostureDevice, source: string): string[] {
+  const unmet = unmetSettings(device);
+  return unmet.length > 1 ? [source, ...unmet] : [source];
+}
+
 export function ParticipantProgress({ progress }: { progress: ParticipantProgressState }) {
   const { t } = useTranslation("workspace-admin");
   const { policy, training, devices } = progress;
@@ -81,8 +87,9 @@ export function ParticipantProgress({ progress }: { progress: ParticipantProgres
             {devices.map((device) => (
               <ListRow
                 key={deviceKey(device)}
+                wrapMeta
                 title={device.name ?? device.serialNumber ?? t("myWork.progress.unnamed")}
-                meta={device.sourceComplete ? device.source : t("myWork.progress.incomplete", { source: device.source })}
+                meta={<InlineFacts items={deviceFacts(device, device.sourceComplete ? device.source : t("myWork.progress.incomplete", { source: device.source }))} />}
                 status={device.standing === "attention" ? <UnmetSettingsMark device={device} />
                   : device.diskEncrypted && device.sourceComplete ? <StatusMark form="done" label={t("myWork.progress.encrypted")} />
                   : <StatusMark form="plain" label={t("myWork.progress.notReported")} />}

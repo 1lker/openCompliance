@@ -579,7 +579,11 @@ async fn handle(
     } else if path == FILEVAULT_PATH {
         (&inner.filevault_pages, &mut inner.filevault_hits)
     } else if path == FIREWALL_PATH {
-        let records = vec![json!({ "device_id": MAC_ENCRYPTED, "status": false })];
+        let records = vec![json!({
+            "device_id": MAC_ENCRYPTED,
+            "status": false,
+            "last_collected_at": Utc::now().to_rfc3339(),
+        })];
         return axum::Json(prism_page(0, 300, Some(1), records)).into_response();
     } else {
         return StatusCode::NOT_FOUND.into_response();

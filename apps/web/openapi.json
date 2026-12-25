@@ -168215,7 +168215,8 @@
         "required": [
           "systemId",
           "firewall",
-          "antivirus"
+          "antivirus",
+          "collectionTime"
         ],
         "properties": {
           "antivirus": {
@@ -168223,6 +168224,13 @@
               "boolean",
               "null"
             ]
+          },
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the JumpCloud agent collected these values, as JumpCloud wrote it."
           },
           "firewall": {
             "type": [
@@ -193057,7 +193065,8 @@
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "Whether an antivirus is in place as required; false also when it is out of date."
           },
           "deviceId": {
             "type": "string",
@@ -193117,7 +193126,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the device locks itself after inactivity and asks for a password; null when its\ndevice manager does not state it or has not seen the device within the operator's window. The\nsame holds for the next two."
+            "description": "Whether the device locks itself after inactivity as its device manager requires; false also\nwhen it locks later than required. Null when the manager does not state it or has not seen the\ndevice within the operator's window. The same holds for the next two."
           },
           "serialNumber": {
             "type": [

@@ -10,7 +10,7 @@ import { OutcomeSection } from "../ui/layout/OutcomePanel";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { ConnectorTrainingState } from "./ConnectorTrainingState";
 import { deviceName, osText } from "./DeviceList";
-import { UnmetSettingsMark } from "./deviceSettings";
+import { DeviceSettingsMark } from "./deviceSettings";
 import { deviceKey } from "./devicesTransport";
 import { PeopleStatus } from "./PeopleStatus";
 import { devicesPageQuery, personTrainingRecordsQuery } from "./queries";
@@ -121,7 +121,7 @@ export function PersonDevices({ isPage = false, access, personId }: { isPage?: b
             wrapFacts
             key={deviceKey(device)}
             title={<Link href={peopleHref({ tab: "devices", peek: deviceKey(device) })}><bdi>{deviceName(device)}</bdi></Link>}
-            status={<UnmetSettingsMark device={device} />}
+            status={<DeviceSettingsMark device={device} />}
             meta={<InlineFacts items={[osText(device), device.source]} />}
           />
         ))}

@@ -325,6 +325,8 @@ pub struct FirewallRecord {
     pub device_id: String,
     #[schema(required = true)]
     pub status: Option<bool>,
+    #[schema(required = true)]
+    pub last_collected_at: Option<DateTime<Utc>>,
 }
 
 /// Everything one Kandji (Iru) run observed, plus the operator parameters it ran with.
@@ -1544,9 +1546,17 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
     let excluded_blueprint_ids =
         normalize_blueprint_ids(inputs.parameters.excluded_blueprint_ids.clone());
     let filevault = latest_filevault_by_id(&inputs.filevault);
+    let within = |time| {
+        device_roster::reported_within(
+            time,
+            inputs.observed_at,
+            inputs.parameters.max_days_since_last_checkin,
+        )
+    };
     let firewall: BTreeMap<&str, Option<bool>> = inputs
         .firewall
         .iter()
+        .filter(|record| within(record.last_collected_at))
         .map(|record| (record.device_id.as_str(), record.status))
         .collect();
     latest_devices_by_id(&inputs.devices)
@@ -1570,13 +1580,11 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
                 .get(device.device_id.as_str())
                 .copied()
                 .flatten()
-                .filter(|_| {
-                    device_roster::reported_within(
-                        effective_checkin(device),
-                        inputs.observed_at,
-                        inputs.parameters.max_days_since_last_checkin,
-                    )
-                }),
+                .filter(|_| within(effective_checkin(device))),
+            reportable: match classify_kandji_family(device.device_family.as_deref()) {
+                KandjiFamily::Mac => vec![device_roster::Setting::Firewall],
+                _ => Vec::new(),
+            },
             os_version: device.os_version.clone(),
             last_seen_at: device.last_checkin,
             ..Default::default()

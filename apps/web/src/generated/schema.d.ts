@@ -33988,6 +33988,8 @@ export interface components {
          */
         JumpcloudSystemProtection: {
             antivirus: boolean | null;
+            /** @description When the JumpCloud agent collected these values, as JumpCloud wrote it. */
+            collectionTime: string | null;
             firewall: boolean | null;
             systemId: string;
         };
@@ -41239,6 +41241,7 @@ export interface components {
         };
         /** @description One managed device with what its device manager reports. */
         PostureDevice: {
+            /** @description Whether an antivirus is in place as required; false also when it is out of date. */
             antivirus: boolean | null;
             /** @description The device manager's own ID for the device. */
             deviceId: string;
@@ -41256,9 +41259,9 @@ export interface components {
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];
             /**
-             * @description Whether the device locks itself after inactivity and asks for a password; null when its
-             *     device manager does not state it or has not seen the device within the operator's window. The
-             *     same holds for the next two.
+             * @description Whether the device locks itself after inactivity as its device manager requires; false also
+             *     when it locks later than required. Null when the manager does not state it or has not seen the
+             *     device within the operator's window. The same holds for the next two.
              */
             screenLock: boolean | null;
             serialNumber: string | null;

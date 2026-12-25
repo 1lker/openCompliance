@@ -464,6 +464,8 @@ struct RawAlfRow {
     system_id: Option<String>,
     #[serde(default)]
     global_state: Option<i64>,
+    #[serde(default)]
+    collection_time: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -474,6 +476,8 @@ struct RawSecurityCenterRow {
     firewall: Option<String>,
     #[serde(default)]
     antivirus: Option<String>,
+    #[serde(default)]
+    collection_time: Option<String>,
 }
 
 /// Whether osquery's `alf.global_state` says the macOS application firewall is on: 0 is off, 1 on
@@ -1544,10 +1548,22 @@ impl JumpCloud {
         deadline: Instant,
     ) -> Vec<SystemProtection> {
         let firewalls: Vec<RawAlfRow> = self
-            .list_system_insights(ALF_PATH, api_key, org_header, deadline)
+            .list_system_insights(
+                ALF_PATH,
+                api_key,
+                org_header,
+                deadline,
+                |row: &RawAlfRow| row.system_id.clone(),
+            )
             .await;
         let security_centers: Vec<RawSecurityCenterRow> = self
-            .list_system_insights(SECURITY_CENTER_PATH, api_key, org_header, deadline)
+            .list_system_insights(
+                SECURITY_CENTER_PATH,
+                api_key,
+                org_header,
+                deadline,
+                |row: &RawSecurityCenterRow| row.system_id.clone(),
+            )
             .await;
         firewalls
             .into_iter()
@@ -1556,6 +1572,7 @@ impl JumpCloud {
                     row.system_id,
                     row.global_state.and_then(alf_firewall_on),
                     None,
+                    row.collection_time,
                 )
             })
             .chain(security_centers.into_iter().map(|row| {
@@ -1563,35 +1580,40 @@ impl JumpCloud {
                     row.system_id,
                     row.firewall.as_deref().and_then(security_center_on),
                     row.antivirus.as_deref().and_then(security_center_on),
+                    row.collection_time,
                 )
             }))
-            .filter_map(|(system_id, firewall, antivirus)| {
+            .filter_map(|(system_id, firewall, antivirus, collection_time)| {
                 Some(SystemProtection {
                     system_id: system_id.filter(|id| valid_jumpcloud_id(id))?,
                     firewall,
                     antivirus,
+                    collection_time: trimmed(collection_time),
                 })
             })
             .collect()
     }
 
-    /// Every row of a System Insights table that holds one row per computer, until a page fails.
+    /// Every row of a System Insights table that holds one row per computer, until a page fails or
+    /// brings no computer that an earlier one did not.
     async fn list_system_insights<T: DeserializeOwned>(
         &self,
         path: &str,
         api_key: &ApiKey,
         org_header: Option<&str>,
         deadline: Instant,
+        system_id: impl Fn(&T) -> Option<String>,
     ) -> Vec<T> {
         let mut rows = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut skip = 0_usize;
         while Instant::now() < deadline {
             let Ok(mut url) = self.api_origin.join(path) else {
                 break;
             };
             url.set_query(Some(&format!(
-                "limit={}&skip={}&sort={SYSTEM_SORT}",
-                self.system_insights_page_limit,
-                rows.len()
+                "limit={}&skip={skip}&sort={SYSTEM_SORT}",
+                self.system_insights_page_limit
             )));
             let Ok(page) = self
                 .get_with_retry::<Vec<T>>(url, api_key, org_header, deadline)
@@ -1600,10 +1622,16 @@ impl JumpCloud {
                 break;
             };
             let count = page.len();
-            rows.extend(page);
-            if count < self.system_insights_page_limit {
+            let known = rows.len();
+            for row in page {
+                if system_id(&row).is_some_and(|id| seen.insert(id)) {
+                    rows.push(row);
+                }
+            }
+            if count < self.system_insights_page_limit || rows.len() == known {
                 break;
             }
+            skip += count;
         }
         rows
     }

@@ -19,7 +19,7 @@ pub mod tamper_protection;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
-use open_compliance_connectors::device_roster;
+use open_compliance_connectors::device_roster::{self, Setting};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -980,6 +980,21 @@ pub fn device_roster(inputs: &Snapshot) -> device_roster::Roster {
     }
 }
 
+/// The settings a compliance policy can ask for on a platform, or the Defender check can decide.
+/// Without such a policy a setting is still one the team can have reported.
+fn reportable_settings(operating_system: Option<&str>) -> Vec<Setting> {
+    match classify_graph_os(operating_system) {
+        GraphOs::Platform(IntunePlatform::Windows) => {
+            vec![Setting::ScreenLock, Setting::Firewall, Setting::Antivirus]
+        }
+        GraphOs::Platform(IntunePlatform::Macos) => vec![Setting::ScreenLock, Setting::Firewall],
+        GraphOs::Platform(
+            IntunePlatform::Ios | IntunePlatform::Ipados | IntunePlatform::Android,
+        ) => vec![Setting::ScreenLock],
+        _ => Vec::new(),
+    }
+}
+
 /// What the Intune run read about each managed device of [`device_roster`]: its primary user,
 /// encryption, OS version and last sync, what its compliance policies say about its screen lock,
 /// firewall and antivirus, and the Microsoft Defender check's verdict where that check decides it.
@@ -1034,6 +1049,7 @@ pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
                     Some(Some(Outcome::Failed)) => Some(false),
                     _ => stated.antivirus,
                 },
+                reportable: reportable_settings(device.operating_system.as_deref()),
                 os_version: device.os_version.clone(),
                 last_seen_at: device.last_sync_date_time,
             }

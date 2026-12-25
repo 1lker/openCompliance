@@ -640,6 +640,9 @@ pub struct SystemProtection {
     pub firewall: Option<bool>,
     #[schema(required = true)]
     pub antivirus: Option<bool>,
+    /// When the JumpCloud agent collected these values, as JumpCloud wrote it.
+    #[schema(required = true)]
+    pub collection_time: Option<String>,
 }
 
 /// Everything one run observed and the settings snapshot it judged with: the receipt's inputs.
@@ -4368,8 +4371,21 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
         .collect();
     let days = DiskEncryptionParameters::from_settings(&disk_encryption_settings_of(inputs))
         .max_days_since_last_checkin;
+    // Both settings come from System Insights, a paid add-on. Without it JumpCloud cannot state them.
+    let licensed = ![inputs.disk_encryption_error, inputs.bitlocker_error]
+        .contains(&Some(SourceError::PaymentRequired));
     let mut protections: BTreeMap<&str, (Option<bool>, Option<bool>)> = BTreeMap::new();
     for row in &inputs.protections {
+        // A value collected before the operator's window is no longer current, however recently the
+        // computer itself was in contact.
+        let collected = row
+            .collection_time
+            .as_deref()
+            .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
+            .map(|time| time.to_utc());
+        if !device_roster::reported_within(collected, inputs.observed_at, days) {
+            continue;
+        }
         let entry = protections.entry(row.system_id.as_str()).or_default();
         entry.0 = device_roster::stricter(entry.0, row.firewall);
         entry.1 = device_roster::stricter(entry.1, row.antivirus);
@@ -4393,6 +4409,15 @@ pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePostu
                 },
                 firewall,
                 antivirus,
+                reportable: match system_platform(system) {
+                    _ if !licensed => Vec::new(),
+                    device_roster::Platform::Macos => vec![device_roster::Setting::Firewall],
+                    device_roster::Platform::Windows => vec![
+                        device_roster::Setting::Firewall,
+                        device_roster::Setting::Antivirus,
+                    ],
+                    _ => Vec::new(),
+                },
                 os_version: system.os_version.clone(),
                 last_seen_at: system.last_contact,
                 ..Default::default()

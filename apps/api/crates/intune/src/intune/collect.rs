@@ -8,17 +8,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::{
-    device_roster::stricter,
-    microsoft_graph::{Fetch, GRAPH, SourceError as GraphError, list_all_until},
+use open_compliance_connectors::microsoft_graph::{
+    Fetch, GRAPH, SourceError as GraphError, list_all_until,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::time::Instant;
 
 use super::constants::{
-    CONFIGURATION_READ, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform, PostureSetting,
-    classify_graph_os, compliance_met, is_config_manager_agent, posture_setting, valid_intune_id,
+    CONFIGURATION_READ, ComplianceState, GraphOs, MANAGED_DEVICES_READ, OwnerType, Platform,
+    PostureSetting, classify_graph_os, compliance_state, is_config_manager_agent, posture_setting,
+    valid_intune_id,
 };
 use crate::connector_contract::CoverageReason;
 
@@ -312,43 +312,78 @@ fn valid_summary_id(value: &str) -> bool {
     value.contains(|character: char| character != '.') && valid_intune_id(&value.replace('.', "-"))
 }
 
+/// The most of the time left that reading the settings of the device register may take, as one part
+/// in this many, so that the reads the tests need come through.
+const SETTINGS_TIME_SHARE: u32 = 4;
+
+/// What the rows of one setting say about one device, which has a row per user.
+#[derive(Default)]
+struct SettingRows {
+    met: bool,
+    unmet: bool,
+    undecided: bool,
+}
+
+impl SettingRows {
+    /// Not met as soon as one row says so. Met only when every row was read and none is undecided.
+    fn verdict(&self, complete: bool) -> Option<bool> {
+        if self.unmet {
+            Some(false)
+        } else {
+            (self.met && !self.undecided && complete).then_some(true)
+        }
+    }
+}
+
 /// What each device's compliance policies say about its screen lock, firewall and antivirus, one
-/// listing per setting over every device. A read that failed leaves its setting unstated, and
-/// changes neither the connection's health nor a test, because only the device register shows it.
+/// listing per setting over every device. A listing that stopped early can still show that a setting
+/// is not met, never that it is. A failed read changes neither the connection's health nor a test,
+/// because only the device register shows these.
 async fn compliance_settings(
     fetch: &impl Fetch,
     deadline: Instant,
 ) -> BTreeMap<String, ComplianceSettings> {
     let mut devices: BTreeMap<String, ComplianceSettings> = BTreeMap::new();
-    for summary in list_all_until(fetch, setting_summaries_url(), deadline)
-        .await
-        .items
-    {
+    let summaries = list_all_until(fetch, setting_summaries_url(), deadline).await;
+    let every_setting = summaries.gap.is_none() && !summaries.deadline_exceeded;
+    let mut rows: BTreeMap<(PostureSetting, String), SettingRows> = BTreeMap::new();
+    let mut partly_read: BTreeSet<PostureSetting> = BTreeSet::new();
+    for summary in summaries.items {
         let Some(setting) = text(&summary, "setting").and_then(|name| posture_setting(&name))
         else {
             continue;
         };
         let Some(id) = text(&summary, "id").filter(|id| valid_summary_id(id)) else {
+            partly_read.insert(setting);
             continue;
         };
-        for row in list_all_until(fetch, setting_device_states_url(&id), deadline)
-            .await
-            .items
-        {
-            let (Some(device), Some(met)) = (
-                text(&row, "deviceId"),
-                text(&row, "state").and_then(|state| compliance_met(&state)),
-            ) else {
+        let states = list_all_until(fetch, setting_device_states_url(&id), deadline).await;
+        if states.gap.is_some() || states.deadline_exceeded {
+            partly_read.insert(setting);
+        }
+        for row in states.items {
+            let (Some(device), Some(state)) = (text(&row, "deviceId"), text(&row, "state")) else {
+                partly_read.insert(setting);
                 continue;
             };
-            let entry = devices.entry(device.to_ascii_lowercase()).or_default();
-            let field = match setting {
-                PostureSetting::ScreenLock => &mut entry.screen_lock,
-                PostureSetting::Firewall => &mut entry.firewall,
-                PostureSetting::Antivirus => &mut entry.antivirus,
-            };
-            // A device has one row per user; one that is not compliant counts.
-            *field = stricter(*field, Some(met));
+            let device = rows
+                .entry((setting, device.to_ascii_lowercase()))
+                .or_default();
+            match compliance_state(&state) {
+                ComplianceState::Met => device.met = true,
+                ComplianceState::NotMet => device.unmet = true,
+                ComplianceState::Undecided => device.undecided = true,
+                ComplianceState::NotAsked => {}
+            }
+        }
+    }
+    for ((setting, device), rows) in rows {
+        let verdict = rows.verdict(every_setting && !partly_read.contains(&setting));
+        let entry = devices.entry(device).or_default();
+        match setting {
+            PostureSetting::ScreenLock => entry.screen_lock = verdict,
+            PostureSetting::Firewall => entry.firewall = verdict,
+            PostureSetting::Antivirus => entry.antivirus = verdict,
         }
     }
     devices
@@ -768,6 +803,16 @@ pub async fn snapshot(
         .map(|device| device.id.as_str())
         .collect();
 
+    // Before the reads below, one per Windows device, which can use up the time of a large tenant.
+    let compliance_settings =
+        if deadline_hit || managed_devices.is_empty() || compliance_policies.is_empty() {
+            BTreeMap::new()
+        } else {
+            let now = Instant::now();
+            let share = deadline.saturating_duration_since(now) / SETTINGS_TIME_SHARE;
+            compliance_settings(fetch, now + share).await
+        };
+
     let mut protection_states = BTreeMap::new();
     let mut protection_state_errors = BTreeMap::new();
     let mut protection_states_error = None;
@@ -836,13 +881,6 @@ pub async fn snapshot(
             }
         }
     }
-
-    let compliance_settings =
-        if deadline_hit || managed_devices.is_empty() || compliance_policies.is_empty() {
-            BTreeMap::new()
-        } else {
-            compliance_settings(fetch, deadline).await
-        };
 
     Snapshot {
         tenant_id: tenant_id.to_owned(),

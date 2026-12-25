@@ -235,6 +235,16 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
     let mut stale = passed.receipt.inputs.clone();
     stale.observed_at += chrono::Duration::days(365);
     assert_eq!(settings_of(&stale), (None, None, None, None));
+    let mut collected_long_ago = passed.receipt.inputs.clone();
+    for record in &mut collected_long_ago.firewall {
+        record.last_collected_at = record
+            .last_collected_at
+            .map(|at| at - chrono::Duration::days(365));
+    }
+    assert_eq!(
+        settings_of(&collected_long_ago),
+        (Some(true), None, None, None)
+    );
 
     // Export portable bundle and verify offline replay.
     let check = filevault_result(

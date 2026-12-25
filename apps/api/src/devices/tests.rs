@@ -8,7 +8,7 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use open_compliance_connectors::{
     connector_contract::Provider,
-    device_roster::{self, Device, DevicePosture, Platform, Roster},
+    device_roster::{self, Device, DevicePosture, Platform, Roster, Setting},
 };
 use serde_json::Value;
 use sqlx::PgPool;
@@ -198,6 +198,7 @@ impl Fixture {
                 screen_lock: Some(true),
                 firewall: Some(true),
                 antivirus: Some(true),
+                reportable: vec![Setting::ScreenLock, Setting::Firewall, Setting::Antivirus],
                 os_version: Some("15.2".to_owned()),
                 last_seen_at: Some(as_of),
             })

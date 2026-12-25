@@ -409,7 +409,7 @@ pub(crate) fn is_antimalware_setting_name(setting_name: Option<&str>) -> bool {
 }
 
 /// A compliance setting that states one of the security settings the device register shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum PostureSetting {
     ScreenLock,
     Firewall,
@@ -436,14 +436,24 @@ pub(crate) fn posture_setting(setting: &str) -> Option<PostureSetting> {
     }
 }
 
-/// Whether a `complianceStatus` says the device meets the setting. Every other status (unknown,
-/// not applicable, error, conflict, not assigned) says neither.
+/// What a `complianceStatus` says about a setting of a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ComplianceState {
+    Met,
+    NotMet,
+    /// No policy asks for the setting here.
+    NotAsked,
+    /// Unknown, an error or a conflict between policies: the setting may be off.
+    Undecided,
+}
+
 /// Source: <https://learn.microsoft.com/en-us/graph/api/resources/intune-shared-compliancestatus?view=graph-rest-1.0>
-pub(crate) fn compliance_met(state: &str) -> Option<bool> {
+pub(crate) fn compliance_state(state: &str) -> ComplianceState {
     match state.trim().to_ascii_lowercase().as_str() {
-        "compliant" | "remediated" => Some(true),
-        "noncompliant" => Some(false),
-        _ => None,
+        "compliant" | "remediated" => ComplianceState::Met,
+        "noncompliant" => ComplianceState::NotMet,
+        "notapplicable" | "notassigned" => ComplianceState::NotAsked,
+        _ => ComplianceState::Undecided,
     }
 }
 

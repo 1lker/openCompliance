@@ -425,6 +425,15 @@ pub async fn record_with_postures(
     Ok(())
 }
 
+/// A security setting beside disk encryption that some device managers state about a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Setting {
+    ScreenLock,
+    Firewall,
+    Antivirus,
+}
+
 /// What a device connector reported about one device of its roster: its assigned user and whether
 /// its disk is encrypted, as the connector's own disk encryption check decides it for the device.
 /// `disk_encrypted` is `None` when that check does not decide the device (not seen within the
@@ -438,10 +447,15 @@ pub struct DevicePosture {
     /// The email of the user the device manager assigns the device to.
     pub user_email: Option<String>,
     pub disk_encrypted: Option<bool>,
-    /// Whether the device locks itself after inactivity and asks for a password.
+    /// Whether the device locks itself after inactivity and asks for a password as its manager
+    /// requires. One that locks later than required is not met.
     pub screen_lock: Option<bool>,
     pub firewall: Option<bool>,
+    /// Whether an antivirus is in place as required. One that is installed but out of date is not met.
     pub antivirus: Option<bool>,
+    /// The settings this device manager is able to state for the device's platform, whether or not
+    /// it did. The device is judged on these and its disk encryption.
+    pub reportable: Vec<Setting>,
     pub os_version: Option<String>,
     /// When the device last checked in with the device manager.
     pub last_seen_at: Option<DateTime<Utc>>,
@@ -462,6 +476,10 @@ pub struct StoredPosture {
     pub firewall: Option<bool>,
     #[serde(default)]
     pub antivirus: Option<bool>,
+    /// [`DevicePosture::reportable`]. Empty for a posture stored before the connectors read the
+    /// three settings, which is judged on its disk encryption until the next read.
+    #[serde(default)]
+    pub reportable: Vec<Setting>,
     pub os_version: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -496,6 +514,7 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
                     screen_lock: posture.screen_lock,
                     firewall: posture.firewall,
                     antivirus: posture.antivirus,
+                    reportable: posture.reportable.clone(),
                     os_version: posture
                         .os_version
                         .as_deref()

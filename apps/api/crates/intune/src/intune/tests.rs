@@ -201,7 +201,11 @@ async fn null_is_encrypted_and_stale_sync_are_insufficient_evidence_never_pass()
         )
         .ok(
             setting_device_states_url(LOCK_SETTING),
-            json!({ "value": [{ "deviceId": DEV_WIN_NULL_ENC, "state": "notApplicable" }] }),
+            // One user's row meets the lock, another's could not be judged: not stated.
+            json!({ "value": [
+                { "deviceId": DEV_WIN_NULL_ENC, "state": "compliant" },
+                { "deviceId": DEV_WIN_NULL_ENC, "state": "error" },
+            ]}),
         );
     let collected_null = observe_with_fetch(&graph_null, TENANT_ID, &configured_settings()).await;
     assert_eq!(

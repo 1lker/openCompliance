@@ -167,6 +167,8 @@ struct RawFirewall {
     device_id: Option<String>,
     #[serde(default)]
     status: Option<bool>,
+    #[serde(default)]
+    last_collected_at: Option<DateTime<Utc>>,
 }
 
 impl RawFirewall {
@@ -174,6 +176,7 @@ impl RawFirewall {
         Ok(FirewallRecord {
             device_id: trimmed(self.device_id).ok_or(SourceError::InvalidResponse)?,
             status: self.status,
+            last_collected_at: self.last_collected_at,
         })
     }
 }

@@ -254,7 +254,12 @@ pub fn computer_json(
         },
         "groupMemberships": groups,
         "applications": apps,
-        "security": { "firewallEnabled": false }
+        "security": {
+            "firewallEnabled": false,
+            // Jamf Pro collected the security section of this Mac alone.
+            "sipStatus": if id == MAC_ENCRYPTED { "ENABLED" } else { "NOT_COLLECTED" },
+            "gatekeeperStatus": "NOT_COLLECTED"
+        }
     })
 }
 

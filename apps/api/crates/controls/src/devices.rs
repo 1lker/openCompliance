@@ -7,8 +7,9 @@
 //! the person's email. Disk encryption is what the connector's own disk encryption check decides
 //! for the device: a device it does not decide (not seen within the operator's window, out of
 //! scope, not reported) is not met, and a device of a source whose last read was incomplete never
-//! counts as meeting its checks. No device manager states all four settings for every platform; one
-//! it does not state is never read as met, so such a device is at most partly reported.
+//! counts as meeting its checks. Few device managers state all four settings. A device is judged on
+//! those its manager is able to state, and one of them left out is never read as met; the register
+//! says on each device which settings are not reported.
 
 use std::collections::BTreeMap;
 
@@ -18,7 +19,10 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::{connector_contract::Provider, device_roster};
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    device_roster::{self, Setting},
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::{IntoParams, ToSchema};
@@ -38,11 +42,12 @@ const PAGE_SIZE: usize = 50;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceStanding {
-    /// Every setting that applies to the device is reported and met, and its source read in full.
+    /// Every setting the device manager is able to state is reported and met, and its source read in
+    /// full. A setting it cannot state is null and is not judged.
     Meets,
     /// A reported setting is not met.
     Attention,
-    /// Every reported setting is met, but the device manager does not state all of them.
+    /// Every reported setting is met, but one the device manager is able to state is missing.
     PartlyReported,
     /// No setting is reported, or the source's last read was incomplete.
     NotReported,
@@ -102,13 +107,14 @@ pub struct PostureDevice {
     /// the device (not seen within the operator's window, out of scope, or not reported).
     #[schema(required = true)]
     pub disk_encrypted: Option<bool>,
-    /// Whether the device locks itself after inactivity and asks for a password; null when its
-    /// device manager does not state it or has not seen the device within the operator's window. The
-    /// same holds for the next two.
+    /// Whether the device locks itself after inactivity as its device manager requires; false also
+    /// when it locks later than required. Null when the manager does not state it or has not seen the
+    /// device within the operator's window. The same holds for the next two.
     #[schema(required = true)]
     pub screen_lock: Option<bool>,
     #[schema(required = true)]
     pub firewall: Option<bool>,
+    /// Whether an antivirus is in place as required; false also when it is out of date.
     #[schema(required = true)]
     pub antivirus: Option<bool>,
     pub standing: DeviceStanding,
@@ -191,24 +197,25 @@ struct PersonRow {
     digest: String,
 }
 
-fn standing(device: &PostureDevice) -> DeviceStanding {
+/// Where a device stands on its disk encryption and the settings its manager is able to state
+/// (`reportable`). Any setting reported as off needs attention, whoever reports it.
+fn standing(device: &PostureDevice, reportable: &[Setting]) -> DeviceStanding {
     let every = [
         device.disk_encrypted,
         device.screen_lock,
         device.firewall,
         device.antivirus,
     ];
-    // Phones, tablets and Chromebooks have no firewall or antivirus of their own to turn on.
-    let applicable = if device.platform.is_non_computer() {
-        &every[..2]
-    } else {
-        &every[..]
-    };
+    let expected = reportable.iter().map(|setting| match setting {
+        Setting::ScreenLock => device.screen_lock,
+        Setting::Firewall => device.firewall,
+        Setting::Antivirus => device.antivirus,
+    });
     if every.contains(&Some(false)) {
         DeviceStanding::Attention
-    } else if !device.source_complete || applicable.iter().all(Option::is_none) {
+    } else if !device.source_complete || every.iter().all(Option::is_none) {
         DeviceStanding::NotReported
-    } else if applicable.contains(&None) {
+    } else if device.disk_encrypted.is_none() || expected.into_iter().any(|value| value.is_none()) {
         DeviceStanding::PartlyReported
     } else {
         DeviceStanding::Meets
@@ -276,7 +283,10 @@ pub(crate) async fn read_devices(
                 standing: DeviceStanding::NotReported,
                 source_complete: row.complete,
             };
-            entry.standing = standing(&entry);
+            entry.standing = standing(
+                &entry,
+                posture.map_or(&[], |posture| posture.reportable.as_slice()),
+            );
             devices.push((entry, digest));
         }
     }

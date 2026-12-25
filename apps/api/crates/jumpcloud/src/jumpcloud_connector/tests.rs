@@ -911,6 +911,15 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
     assert_eq!(stated(SYS_MAC_ID), (None, Some(false), None));
     assert_eq!(stated(SYS_WIN_ID), (None, Some(true), None));
     assert_eq!(stated(SYS_LINUX_ID), (None, None, None));
+    let mut collected_long_ago = observed.inputs.clone();
+    for row in &mut collected_long_ago.protections {
+        row.collection_time = Some("2020-01-01T00:00:00Z".to_owned());
+    }
+    assert!(
+        rules::device_postures(&collected_long_ago)
+            .iter()
+            .all(|device| device.firewall.is_none())
+    );
 
     let receipt = Receipt::new(WORKSPACE, observed.inputs.clone());
     assert_eq!(

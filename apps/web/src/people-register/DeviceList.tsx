@@ -39,7 +39,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { deviceKey, type DeviceFilter, type DeviceSource, type PostureDevice } from "./devicesTransport";
-import { UnmetSettingsMark } from "./deviceSettings";
+import { hasFirewallAndAntivirus, DeviceSettingsMark } from "./deviceSettings";
 import { DEVICE_FILTERS } from "./listFilters";
 import { devicesPageQuery } from "./queries";
 import { peopleHref, type PeopleRoute } from "./route";
@@ -172,7 +172,8 @@ export default function DeviceList({
             <bdi>{deviceName(device)}</bdi>
           </Link>
         )}
-        status={<UnmetSettingsMark device={device} />}
+        status={<DeviceSettingsMark device={device} />}
+        statusSize="long"
         columns={[
           { key: "owner", size: "person", content: device.owner ? <PersonCell person={device.owner} label={ownerFact(device)} /> : ownerFact(device) },
           { key: "os", size: "text", content: osText(device) },
@@ -306,15 +307,12 @@ function EncryptionValue({ device }: { device: PostureDevice }) {
   return <Text color="secondary">{t("deviceList.notDecided", { source: device.source })}</Text>;
 }
 
-/** One of the other settings: met, not met, or that the device manager says nothing current about it. */
+/** One of the other settings: met, not met, or that the device manager does not report it. */
 function SettingValue({ device, value, met, unmet }: { device: PostureDevice; value: boolean | null; met: string; unmet: string }) {
   const { t } = useTranslation("people");
   if (value === null) return <Text color="secondary">{t("deviceList.noReport", { source: device.source })}</Text>;
   return <StatusMark form={value ? "done" : "attention"} label={value ? met : unmet} />;
 }
-
-/** Platforms with a firewall and an antivirus of their own to turn on; phones, tablets and Chromebooks have neither. */
-const NO_FIREWALL_OR_ANTIVIRUS: readonly PostureDevice["platform"][] = ["ios", "ipados", "android", "chromeos"];
 
 function DevicePeek({
   device,
@@ -357,16 +355,16 @@ function DevicePeek({
                 <EncryptionValue device={device} />
               </MetadataListItem>
               <MetadataListItem label={t("deviceList.screenLock")}>
-                <SettingValue device={device} value={device.screenLock} met={t("deviceList.on")} unmet={t("deviceList.off")} />
+                <SettingValue device={device} value={device.screenLock} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
               </MetadataListItem>
-              {(device.firewall !== null || !NO_FIREWALL_OR_ANTIVIRUS.includes(device.platform)) && (
+              {(device.firewall !== null || hasFirewallAndAntivirus(device)) && (
                 <MetadataListItem label={t("deviceList.firewall")}>
                   <SettingValue device={device} value={device.firewall} met={t("deviceList.on")} unmet={t("deviceList.off")} />
                 </MetadataListItem>
               )}
-              {(device.antivirus !== null || !NO_FIREWALL_OR_ANTIVIRUS.includes(device.platform)) && (
+              {(device.antivirus !== null || hasFirewallAndAntivirus(device)) && (
                 <MetadataListItem label={t("deviceList.antivirus")}>
-                  <SettingValue device={device} value={device.antivirus} met={t("deviceList.inPlace")} unmet={t("deviceList.notInPlace")} />
+                  <SettingValue device={device} value={device.antivirus} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
                 </MetadataListItem>
               )}
               <MetadataListItem label={t("deviceList.person")}>

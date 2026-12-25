@@ -394,12 +394,14 @@ impl FakeJumpCloud {
         );
         self.set(
             "/api/v2/systeminsights/alf?limit=10000&skip=0&sort=system_id",
-            Reply::ok(json!([{ "system_id": SYS_MAC_ID, "global_state": 0 }])),
+            Reply::ok(
+                json!([{ "system_id": SYS_MAC_ID, "global_state": 0, "collection_time": recent }]),
+            ),
         );
         self.set(
             "/api/v2/systeminsights/windows_security_center?limit=10000&skip=0&sort=system_id",
             Reply::ok(json!([
-                { "system_id": SYS_WIN_ID, "firewall": "Good", "antivirus": "Not Monitored" }
+                { "system_id": SYS_WIN_ID, "firewall": "Good", "antivirus": "Not Monitored", "collection_time": recent }
             ])),
         );
     }

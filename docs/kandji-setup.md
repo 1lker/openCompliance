@@ -23,7 +23,7 @@ A Kandji (Iru) administrator performs these steps once in the Kandji (Iru) web a
 | --- | --- | --- |
 | `Device information` (Prism read-only `GET`) | `GET /api/v1/prism/device_information` | Lists every device with MDM enrollment (`mdm_enabled`), device family (`Mac`, `Windows`, `iPhone`, `iPad`, `Android`, etc.), serial number, OS version, blueprint ID/name, assigned user email, and check-in timestamps to scope managed Macs and record the shared device roster. |
 | `FileVault` (Prism read-only `GET`) | `GET /api/v1/prism/filevault` | Reads macOS FileVault encryption status (`status`), key type (`key_type`), and recovery-key escrow status (`key_escrowed`) without reading any recovery key value. |
-| `Application firewall` (Prism read-only `GET`, optional) | `GET /api/v1/prism/application_firewall` | Shows in **People > Devices** whether the firewall of each Mac is on (`status`). No check uses it: without this permission the device shows no current report for the firewall and the connection stays healthy. |
+| `Application firewall` (Prism read-only `GET`, optional) | `GET /api/v1/prism/application_firewall` | Shows in **People > Devices** whether the firewall of each Mac is on (`status`). No check uses it: without this permission the firewall reads as not reported and the connection stays healthy. |
 
 > **Security warning — NEVER grant recovery-key or write permissions:**
 > - **Never grant** `Device FileVault recovery key` (`GET /api/v1/devices/{device_id}/secrets/filevaultkey`), `Device bypass code` (`GET /api/v1/devices/{device_id}/secrets/bypasscode`), or `Device recovery password` (`GET /api/v1/devices/{device_id}/secrets/recoverypassword`). Open Compliance never requests those endpoints and never stores recovery keys.
