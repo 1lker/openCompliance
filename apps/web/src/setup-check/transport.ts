@@ -53,7 +53,7 @@ const probeIds = new Set<string>([
   "notion_connection", "notion_workspace",
   "confluence_connection", "confluence_workspace",
   "zendesk_connection", "zendesk_workspace",
-  "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
+  "tls_certificate", "evidence_directory", "clock_skew", "database_role", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);
 const nextSteps = new Set<string>(["fix_failed_probes", "open_github_connection", "enable_connector", "open_evidence"]);

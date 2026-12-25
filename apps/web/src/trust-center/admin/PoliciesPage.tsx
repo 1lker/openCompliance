@@ -115,7 +115,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
   const publish = useMutation({
     mutationFn: ({ policy, input }: { policy: PublishablePolicy; input: PublishPolicyInput }) =>
       publishTrustCenterPolicy(access, policy, input),
-    onSuccess: (policy, sent) => saved(policy, t(sent.policy.status === "public" ? "policies.saved" : "policies.published")),
+    onSuccess: (policy, sent) => saved(policy, t(sent.policy.status === "public" ? "policies.saved" : settings.publicVisible ? "policies.published" : "policies.publishedHidden")),
     onError: (failure, { policy }) => failed(failure, policy.policyId, t("policies.publishFailed")),
   });
   const withdraw = useMutation({
@@ -154,7 +154,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
       return (
         <RowSummary
           title={<Link href={recordHref}><bdi>{policy.title}</bdi></Link>}
-          status={<TrustStatus kind="trust_center_policy" state={policy.status} />}
+          status={<TrustStatus kind="trust_center_policy" state={policy.status === "public" && !settings.publicVisible ? "page_hidden" : policy.status} />}
           statusSize="long"
           columns={[
             ...(showUpdates ? [{
@@ -209,6 +209,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
               <PublishPolicyDialog
                 key={policy.policyId}
                 policy={policy}
+                isPageHidden={!settings.publicVisible}
                 error={error}
                 isBusy={isBusy}
                 onClose={() => { if (!isBusy) setTask(undefined); }}
@@ -222,7 +223,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
                 cancelLabel={t("cancel")}
                 isOpen
                 title={t("confirm.withdraw", { title: policy.title })}
-                description={t("policies.withdrawHint")}
+                description={t(settings.publicVisible ? "policies.withdrawHint" : "policies.withdrawHintHidden")}
                 error={error || undefined}
                 actionLabel={error ? t("retry") : t("policies.withdraw")}
                 isBusy={isBusy}
