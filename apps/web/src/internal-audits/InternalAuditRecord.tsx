@@ -27,9 +27,11 @@ import {
   ListRow,
   Page,
   PageFailure,
-  DividerRows,
+  RecordText,
+  RecordTexts,
   Rows,
   TightStack,
+  Timeline,
   useTabPanelIds,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
@@ -58,15 +60,6 @@ const TABS: readonly AuditRecordTab[] = ["overview", "findings", "history"];
 
 function resolveTab(raw: string | null): AuditRecordTab {
   return TABS.includes(raw as AuditRecordTab) ? (raw as AuditRecordTab) : "overview";
-}
-
-function ProseBlock({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TightStack>
-      <Text type="label" color="secondary">{label}</Text>
-      {children}
-    </TightStack>
-  );
 }
 
 function InternalAuditHistory({
@@ -181,7 +174,7 @@ function InternalAuditHistory({
             <RegionSkeleton label={t("loadingRevisionHistory")} rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <DividerRows kind="log" aria-label={t("internalAuditRevisions")}>
+              <Timeline aria-label={t("internalAuditRevisions")}>
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [audit];
                   const byRev = new Map<number, InternalAudit>();
@@ -199,7 +192,7 @@ function InternalAuditHistory({
                     />
                   ));
                 })()}
-              </DividerRows>
+              </Timeline>
               {revisions.totalPages > 1 && (
                 <Pager
                   label={t("internalAuditRevisionPages")}
@@ -423,23 +416,23 @@ export default function InternalAuditRecord({
             onOpenFindings={() => onTab("findings")}
           />
           <Region title={t("programAndIndependence")}>
-            <ContentStack>
+            <RecordTexts>
               {audit.auditorAffiliation && (
-                <ProseBlock label={t("auditorAffiliation")}>
+                <RecordText label={t("auditorAffiliation")}>
                   <Text>{audit.auditorAffiliation}</Text>
-                </ProseBlock>
+                </RecordText>
               )}
-              <ProseBlock label={t("scope")}>
+              <RecordText label={t("scope")}>
                 <WrittenText as="p">{audit.scope}</WrittenText>
-              </ProseBlock>
-              <ProseBlock label={t("criteria")}>
+              </RecordText>
+              <RecordText label={t("criteria")}>
                 <WrittenText as="p">{audit.criteria}</WrittenText>
-              </ProseBlock>
-              <ProseBlock label={t("independenceNote")}>
+              </RecordText>
+              <RecordText label={t("independenceNote")}>
                 <WrittenText as="p">{audit.independenceNote}</WrittenText>
-              </ProseBlock>
+              </RecordText>
               {audit.independenceConflictControlIds.length > 0 && (
-                <ProseBlock label={t("conflictAcknowledgement")}>
+                <RecordText label={t("conflictAcknowledgement")}>
                   <TightStack>
                     <WrittenText as="p">{audit.independenceConflictReason ?? ""}</WrittenText>
                     {audit.independenceAcknowledgedBy && audit.independenceAcknowledgedAt && (
@@ -449,48 +442,48 @@ export default function InternalAuditRecord({
                       </InlineFacts>
                     )}
                   </TightStack>
-                </ProseBlock>
+                </RecordText>
               )}
               {audit.frameworkCodes.length > 0 && (
-                <ProseBlock label={t("frameworkReferences")}>
+                <RecordText label={t("frameworkReferences")}>
                   <Text>{audit.frameworkCodes.map(formatFramework).join(", ")}</Text>
-                </ProseBlock>
+                </RecordText>
               )}
               {audit.testingGuardrails && (
-                <ProseBlock label={t("safeTestingBoundaries")}>
+                <RecordText label={t("safeTestingBoundaries")}>
                   <WrittenText as="p">{audit.testingGuardrails}</WrittenText>
-                </ProseBlock>
+                </RecordText>
               )}
-            </ContentStack>
+            </RecordTexts>
           </Region>
 
           {showFieldworkRegion && (
             <Region title={t("fieldworkRecord")}>
-              <ContentStack>
-                <ProseBlock label={t("areasCovered")}>
+              <RecordTexts>
+                <RecordText label={t("areasCovered")}>
                   {audit.areasCovered
                     ? <WrittenText as="p">{audit.areasCovered}</WrittenText>
                     : <Text color="secondary">{t("notRecordedYet")}</Text>}
-                </ProseBlock>
-                <ProseBlock label={t("evidenceReviewed")}>
+                </RecordText>
+                <RecordText label={t("evidenceReviewed")}>
                   {audit.evidenceReviewed
                     ? <WrittenText as="p">{audit.evidenceReviewed}</WrittenText>
                     : <Text color="secondary">{t("notRecordedYet")}</Text>}
-                </ProseBlock>
-                <ProseBlock label={t("summary")}>
+                </RecordText>
+                <RecordText label={t("summary")}>
                   {audit.summary
                     ? <WrittenText as="p">{audit.summary}</WrittenText>
                     : <Text color="secondary">{t("noSummaryRecorded")}</Text>}
-                </ProseBlock>
+                </RecordText>
                 {audit.completedAt && (
-                  <ProseBlock label={t("completed")}>
+                  <RecordText label={t("completed")}>
                     <InlineFacts>
                       {audit.completedBy && <InlineFact>{personName(audit.completedBy)}</InlineFact>}
                       <InlineFact><DateText value={audit.completedAt} withTime /></InlineFact>
                     </InlineFacts>
-                  </ProseBlock>
+                  </RecordText>
                 )}
-              </ContentStack>
+              </RecordTexts>
             </Region>
           )}
 

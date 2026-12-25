@@ -1625,11 +1625,6 @@ export function EngagementEvidencePicker({
         </Text>
       </TightStack>
 
-      <GovernancePicker access={access} disabled={submitting || atLimit} selected={bundle.registers}
-        held={held?.registerIds} onAuthFailure={onAuthFailure}
-        onSelect={({ id, title, revision, kind }) => onChangeBundle(prev => ({
-          ...prev, registers: [...prev.registers, { id, title, revision, kind }],
-        }))} />
       {!candidates.scopeFailed && preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
       <RecordPicker
@@ -1747,6 +1742,12 @@ export function EngagementEvidencePicker({
       )}
 
       {policyVersionsSlot}
+
+      <GovernancePicker access={access} disabled={submitting || atLimit} selected={bundle.registers}
+        held={held?.registerIds} onAuthFailure={onAuthFailure}
+        onSelect={({ id, title, revision, kind }) => onChangeBundle(prev => ({
+          ...prev, registers: [...prev.registers, { id, title, revision, kind }],
+        }))} />
 
       <FormDrawerFooterContent>
         <SelectionTray

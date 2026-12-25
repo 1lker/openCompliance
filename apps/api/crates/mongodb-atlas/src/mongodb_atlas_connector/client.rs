@@ -521,6 +521,7 @@ impl MongodbAtlas {
         options: PagedOptions,
     ) -> Listing<T> {
         let mut items = Vec::new();
+        let mut expected_total: Option<u64> = None;
         for page_num in 1..=MAX_PAGES {
             let mut query = base_query.to_vec();
             query.push(("pageNum", page_num.to_string()));
@@ -587,14 +588,13 @@ impl MongodbAtlas {
                 .any(|link| link.rel.eq_ignore_ascii_case("next"));
             items.extend(page.results);
 
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(page.total_count);
             let total_short = options.include_count
-                && page
-                    .total_count
-                    .is_some_and(|total| (items.len() as u64) < total);
+                && expected_total.is_some_and(|total| (items.len() as u64) < total);
             let total_satisfied = options.include_count
-                && page
-                    .total_count
-                    .is_some_and(|total| (items.len() as u64) >= total);
+                && expected_total.is_some_and(|total| (items.len() as u64) >= total);
 
             if (has_next || total_short) && page_count == 0 {
                 return Listing {
@@ -718,7 +718,13 @@ impl MongodbAtlas {
             .into_iter()
             .map(WireOrgUser::into_model)
             .collect();
-        inputs.org_users_error = org_users.error;
+        // An organization always has an owner: an empty list left the users out.
+        inputs.org_users_error = org_users.error.or_else(|| {
+            inputs
+                .org_users
+                .is_empty()
+                .then_some(SourceError::InvalidResponse)
+        });
 
         // 4. Legacy organization API keys + each key's API access list.
         let api_keys = self

@@ -27,7 +27,7 @@ import {
   ListRow,
   Page,
   PageFailure,
-  DividerRows,
+  Timeline,
   Rows,
   TightStack,
   useTabPanelIds,
@@ -45,7 +45,7 @@ import {
   MANAGEMENT_REVIEW_INPUT_BY_KEY,
   MANAGEMENT_REVIEW_INPUTS,
 } from "./constants";
-import { SeverityFact } from "./rowFacts";
+import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import {
   governanceKeys,
   managementReviewDetailQuery,
@@ -206,7 +206,7 @@ function ManagementReviewHistory({
             <RegionSkeleton label={t("loadingRevisionHistory")} rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <DividerRows kind="log" aria-label={t("managementReviewRevisions")}>
+              <Timeline aria-label={t("managementReviewRevisions")}>
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [review];
                   const byRev = new Map<number, ManagementReview>();
@@ -223,7 +223,7 @@ function ManagementReviewHistory({
                     />
                   ));
                 })()}
-              </DividerRows>
+              </Timeline>
               {revisions.totalPages > 1 && (
                 <Pager
                   label={t("managementReviewRevisionPages")}
@@ -702,17 +702,12 @@ export default function ManagementReviewRecord({
             ) : (
               <Rows aria-label={t("linkedInternalAudits")}>
                 {detail.linkedAudits.map((audit) => (
-                  <ListItem
+                  <ListRow
                     key={audit.id}
-                    label={(
-                      <InlineRow>
-                        <Link href={internalAuditHref(audit.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
-                          {audit.title}
-                        </Link>
-                        <AuditStatusText status={audit.status} />
-                      </InlineRow>
-                    )}
-                    description={(
+                    title={audit.title}
+                    href={internalAuditHref(audit.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
+                    status={<AuditStatusText status={audit.status} />}
+                    meta={(
                       <InlineFacts>
                         <InlineFact>{t("auditId", { id: audit.id })}</InlineFact>
                         <InlineFact>
@@ -734,21 +729,16 @@ export default function ManagementReviewRecord({
             ) : (
               <Rows aria-label={t("linkedCorrectiveActions")}>
                 {detail.linkedNonconformities.map((nc) => (
-                  <ListItem
+                  <ListRow
                     key={nc.id}
-                    label={(
-                      <InlineRow>
-                        <Link href={nonconformityHref(nc.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
-                          {nc.title}
-                        </Link>
-                        <NonconformityStatusText status={nc.status} />
-                      </InlineRow>
-                    )}
-                    description={(
+                    title={nc.title}
+                    href={nonconformityHref(nc.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
+                    status={<NonconformityStatusText status={nc.status} />}
+                    meta={(
                       <InlineFacts>
                         <InlineFact>{t("actionId", { id: nc.id })}</InlineFact>
-                        <InlineFact><SeverityFact severity={nc.severity} isLabelled /></InlineFact>
-                        <InlineFact><Trans ns="audit-review" i18nKey="dueOn" components={{ date: <DateText value={nc.dueOn} /> }} /></InlineFact>
+                        <InlineFact><SeverityFact severity={nc.severity} /></InlineFact>
+                        <InlineFact>{correctiveDueFact(nc)}</InlineFact>
                       </InlineFacts>
                     )}
                   />
@@ -780,10 +770,10 @@ export default function ManagementReviewRecord({
             ) : (
               <Rows aria-label={t("recordedDecisions")}>
                 {review.decisions.map((decision, idx) => (
-                  <ListItem
+                  <ListRow
                     key={`${decision.category}:${idx}`}
-                    label={DECISION_CATEGORY_LABELS[decision.category]}
-                    description={<WrittenText as="p">{decision.summary}</WrittenText>}
+                    title={<WrittenText as="span" type="inherit">{decision.summary}</WrittenText>}
+                    meta={<InlineFacts items={[DECISION_CATEGORY_LABELS[decision.category]]} />}
                   />
                 ))}
               </Rows>

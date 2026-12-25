@@ -11,6 +11,7 @@ import { Identifier } from "../Identifier";
 import { PageHeader } from "../PageHeader";
 import { Person, personFact, type PersonRecord } from "../Person";
 import { SortMenu } from "../SortMenu";
+import { AsideSection, AsideSections } from "../layout/AsideSection";
 import { CountLinks } from "../layout/CountLinks";
 import { Facts } from "../layout/Facts";
 import { DateRangeFilter, type DateRangeValue } from "../layout/DateRangeFilter";
@@ -20,14 +21,13 @@ import { StatTile, TileGrid, WideTile } from "../layout/Grids";
 import { InlineFacts } from "../layout/InlineFacts";
 import { ItemLines } from "../layout/ItemLines";
 import { RegisterTable } from "../layout/RegisterTable";
-import { RingStatCard } from "../layout/RingStatCard";
 import { SeverityGrid, SeverityLegend } from "../layout/SeverityGrid";
 import type { Severity } from "../layout/SeverityCell";
 import { SegmentedBar } from "../SegmentedBar";
-import { DividerRows, FoldedRows, ListRow, RowSection, RowSections, RowSummary, Rows } from "../layout/Rows";
+import { FoldedRows, ListRow, RowSection, RowSections, RowGoEnd, RowSummary, Rows } from "../layout/Rows";
 import { SettingRow, SettingRows } from "../layout/SettingRow";
 import { SettingsGroup } from "../layout/SettingsGroup";
-import { TimelineEntry } from "../layout/TimelineEntry";
+import { Timeline, TimelineEntry } from "../layout/TimelineEntry";
 import { ViewTabs } from "../layout/ViewTabs";
 import { CheckResultBadge, type CheckResult } from "../status/CheckResultBadge";
 import { DueText } from "../status/DueText";
@@ -235,15 +235,6 @@ export function PageLayoutGroups() {
             <StatTile label="Personal data breaches" value={<Text color="secondary">Nothing recorded</Text>} />
           </TileGrid>
         </WideSpecimen>
-        <WideSpecimen id="tiles-ring" label="Ring card (kept for existing screens; prefer a stat tile with a bar)">
-          <TileGrid maxColumns={3} aria-label="Checks">
-            <RingStatCard
-              label="Checks passing"
-              ring={{ value: 41, max: 48, centre: 41, caption: "of 48", label: "Checks passing: 41 of 48" }}
-              context={["5 failed", "2 insufficient evidence"].map((fact) => <Text key={fact} type="supporting" color="secondary">{fact}</Text>)}
-            />
-          </TileGrid>
-        </WideSpecimen>
         <WideSpecimen id="tiles-wide" label="Wide tile: one fact across the row">
           <TileGrid aria-label="Next audit">
             <WideTile label="Next audit" value={<DateText value="2027-03-01" />} facts={["SOC 2 Type II"]} />
@@ -257,6 +248,16 @@ export function PageLayoutGroups() {
               { label: "With a complete test run", count: 12, variant: "accent" },
               { label: "Automated, run incomplete", count: 4, variant: "warning" },
               { label: "Manual evidence only", count: 9, variant: "neutral" },
+            ]}
+          />
+          <SegmentedBar
+            total={5000}
+            tone="solid"
+            isLead
+            segments={[
+              { label: "Failed", count: 1, variant: "error" },
+              { label: "Insufficient evidence", count: 2, variant: "info" },
+              { label: "Passed", count: 4996, variant: "success" },
             ]}
           />
           <SegmentedBar
@@ -311,6 +312,26 @@ export function PageLayoutGroups() {
             ]}
           />
         </Specimen>
+      </Group>
+
+      <Group id="gallery-aside-section" title="Repeated parts of a page">
+        <WideSpecimen id="aside-section" label="What it is and its facts on the left, its records on the right">
+          <AsideSections>
+            {["Context and scope", "Leadership"].map((title) => (
+              <AsideSection
+                key={title}
+                title={title}
+                state={<LifecycleText kind="record" state="active" />}
+                facts={<Facts placement="peek" aria-label={`${title} facts`} items={[{ label: "Active entries", value: "5" }]} />}
+              >
+                <Rows kind="links" aria-label={`${title} records`}>
+                  <ListRow title="Program scope" href="#aside-section" status={<RowGoEnd count={5} />} />
+                  <ListRow title="Interested parties" href="#aside-section" status={<RowGoEnd count="None yet" />} />
+                </Rows>
+              </AsideSection>
+            ))}
+          </AsideSections>
+        </WideSpecimen>
       </Group>
 
       <Group id="gallery-settings" title="Settings">
@@ -443,11 +464,14 @@ export function ListGroups() {
 
       <Group id="gallery-timeline" title="Timeline">
         <WideSpecimen id="timeline-entry" label="A history: entries on one rail, newest first">
-          <DividerRows aria-label="Revisions">
+          <Timeline aria-label="Revisions">
             <TimelineEntry
+              icon="oc:statusOn"
+              tone="success"
               title="Revision 3"
               status={<LifecycleText kind="record" state="active" />}
-              meta={[personFact(priya), <DateText key="d" value="2026-12-03T09:00:00Z" withTime />]}
+              at={<DateText value="2026-12-03T09:00:00Z" withTime />}
+              by={[personFact(priya)]}
               changes={[
                 { key: "owner", label: "Owner", before: <Person person={daniel} />, after: <Person person={priya} /> },
                 { key: "due", label: "Due", before: <DateText value="2026-12-01" />, after: <DateText value="2026-12-22" /> },
@@ -456,9 +480,9 @@ export function ListGroups() {
             >
               <Text>Owner changed after the team reorganisation.</Text>
             </TimelineEntry>
-            <TimelineEntry title="Revision 2" meta={[personFact(daniel), <DateText key="d" value="2026-11-20" />]} changes={[]} noChanges="Nothing shown here changed." />
-            <TimelineEntry title="Revision 1" meta={["Created", personFact(daniel), <DateText key="d" value="2026-11-02" />]} />
-          </DividerRows>
+            <TimelineEntry icon="oc:draft" title="Revision 2" at={<DateText value="2026-11-20" />} by={[personFact(daniel)]} changes={[]} noChanges="Nothing shown here changed." />
+            <TimelineEntry icon="oc:add" title="Revision 1" at={<DateText value="2026-11-02" />} by={["Created", personFact(daniel)]} />
+          </Timeline>
         </WideSpecimen>
       </Group>
     </>

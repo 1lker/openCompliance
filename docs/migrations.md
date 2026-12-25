@@ -18,7 +18,7 @@ Operators migrate controls, evidence documents, plain-text policies, and framewo
 
 ## Large backups and chunked uploads
 
-The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individual HTTP request bodies to `8388608` bytes (8 MiB, matching `evidence_store::MAX_OBJECT_BYTES`).
+The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individual HTTP request bodies to `8388608` bytes (8 MiB, matching `evidence_store::MAX_OBJECT_BYTES`), and those of a policy import to 9 MiB.
 
 - **Single-request uploads (up to 8 MiB):** Archives up to 8 MiB upload directly to `POST /api/migrations/preview` and `POST /api/migrations`.
 - **Chunked uploads (larger than 8 MiB):** For backups larger than 8 MiB compressed (including backups larger than 16 MiB decompressed), the web app automatically opens a staged upload session and streams sequential chunks up to 8 MiB each:
@@ -35,7 +35,7 @@ The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individu
 | `OPEN_COMPLIANCE_MIGRATION_MAX_ARCHIVE_BYTES` | Unset (no total cap) | Optional maximum total compressed size, in bytes, accepted by a staged chunked upload session. Must be a whole number greater than zero when set; the app refuses to start with an invalid value. Each individual chunk still obeys the 8 MiB request limit, and each individual evidence file obeys `OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES`. |
 | `OPEN_COMPLIANCE_MIGRATION_UPLOAD_DIRECTORY` | `<temp dir>/open-compliance-migration-uploads-<uid>` | Optional directory for staged upload `.part` files. Must be an owner-only (`0700`) directory owned by the app user; the app refuses to start if permissions are broader or the path is a symlink. The default is one fixed directory, so a staged upload survives an app restart, and the expiry sweep also removes the files of sessions staged before an unclean stop. The app never stages into a default directory another user owns; on a host shared with other local users, set this to a directory only the app user can reach. `compose.yaml` does not pass this setting, because another directory needs its own mount: add both in a Compose override file. |
 
-Decompression remains bounded against gzip bombs: single-request archives obey the 16 MiB tar stream cap (`MAX_ARCHIVE_TAR_BYTES`, matching `portable_bundle::MAX_ARCHIVE_BYTES`). Staged chunked uploads have no cap on the whole tar stream. The files read into memory may take 256 MiB together, or four times the archive's compressed size when that is more (`HELD_BYTES_FLOOR` and `HELD_BYTES_PER_COMPRESSED`), and one staged archive is read at a time: another one waits a few seconds and then answers `503 server_busy`. Each entry is bounded by the existing limits: metadata payloads (`backup.json.gz`, `backup-manifest.jsonl`, `drata-snapshot.json`) are capped at 8 MiB each (`MAX_BACKUP_JSON_BYTES` and `MAX_MANIFEST_BYTES`), evidence entries up to 8 MiB (`evidence_store::MAX_OBJECT_BYTES`) are buffered, oversized individual evidence entries above 8 MiB are drained without buffering up to the per-entry `MAX_ARCHIVE_TAR_BYTES` (16 MiB) guard, and any entry or trailing stream exceeding its bound returns `413 archive_too_large`.
+Decompression remains bounded against gzip bombs: single-request archives obey the 16 MiB tar stream cap (`MAX_ARCHIVE_TAR_BYTES`, matching `portable_bundle::MAX_ARCHIVE_BYTES`). Staged chunked uploads have no cap on the whole tar stream. The files read into memory may take 256 MiB together, or four times the archive's compressed size when that is more (`HELD_BYTES_FLOOR` and `HELD_BYTES_PER_COMPRESSED`). Every entry counts towards that amount too, with each copy of its path that is kept, also when the file is empty, and a path longer than 4096 bytes (`ENTRY_PATH_BYTES_MAX`) is refused with `400`. One staged archive is read at a time: another one waits a few seconds and then answers `503 server_busy`. Each entry is bounded by the existing limits: metadata payloads (`backup.json.gz`, `backup-manifest.jsonl`, `drata-snapshot.json`) are capped at 8 MiB each (`MAX_BACKUP_JSON_BYTES` and `MAX_MANIFEST_BYTES`), evidence entries up to 8 MiB (`evidence_store::MAX_OBJECT_BYTES`) are buffered, oversized individual evidence entries above 8 MiB are drained without buffering up to the per-entry `MAX_ARCHIVE_TAR_BYTES` (16 MiB) guard, and any entry or trailing stream exceeding its bound returns `413 archive_too_large`.
 
 ## Add records from a CSV file
 
@@ -48,6 +48,17 @@ A list you keep in a spreadsheet does not need a migration. **Risks**, **Vendors
 An import only adds records and never changes one that exists. Records are matched by name, and people by work email. Imported vendors start as **Proposed** and still need approval. Importing people is offered on a computer or tablet, not on a phone.
 
 Controls have an import of their own under [starter controls](self-hosting.md#starter-controls), and [vulnerabilities](vulnerabilities.md#bring-findings-in) and [changes](changes.md#bring-changes-in-from-another-tool) on their pages.
+
+## Download a list as a CSV file
+
+**Risks**, **Controls**, **Vendors**, **Incidents**, **Vulnerabilities** and **Assets** have **Download CSV** in the page's menu, for everyone who can read the list. The file holds the list as it is filtered and sorted, with every page of it, and only the records you can see in the app. It holds up to 50,000 records; filter a longer list first.
+
+- The cells are separated the way your browser's region expects: a semicolon and a decimal comma where numbers are written 7,5, otherwise a comma. Names in any script open correctly in Excel.
+- Text that a spreadsheet would run as a formula has an apostrophe before it, also after a comma, a semicolon, a tab or a line break inside a cell. An import takes the apostrophe off again.
+- A person who has set no name is written as "Name not set".
+- States and choices are written by their API names, such as `in_use`, and times are in UTC. An empty cell means nobody has filled the value in. A risk with **Draft** `yes` still has the ratings suggested by the risk library.
+- The files for risks, controls and vendors can be imported into another workspace. An import leaves out the columns it does not know, such as a vendor's status, and names each row it cannot add. Split a file with more than 1,000 risks or vendors before you import it.
+- The file for vulnerabilities can be imported too, with two limits. The import does not read the status, so findings that were fixed or accepted come in as open. And it takes the file whole or not at all: an affected scope or an owner that the other workspace does not have stops it until you correct or clear that cell. Filter the list to the open findings first.
 
 ## Fetching a read-only Drata API v2 snapshot
 

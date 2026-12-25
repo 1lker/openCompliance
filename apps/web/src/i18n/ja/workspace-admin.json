@@ -244,6 +244,13 @@
     "settings": "通知設定"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}}件の項目が未解決です。",
+    "openUnresolved_other": "{{number}}件の項目が未解決です。",
+    "openMigrated_one": "{{number}}件の記録を移行しました。",
+    "openMigrated_other": "{{number}}件の記録を移行しました。",
+    "openNone": "未解決の項目はありません。",
+    "openNoRecords": "移行した記録はありません。",
+    "barMigrated": "移行済み",
     "upload": "エクスポートをアップロード",
     "previewFindings": "指摘事項をプレビュー",
     "report": "インポートレポート",
@@ -1544,6 +1551,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "外部指摘事項の修正タスクの責任者は、タスクが終了するまで、そのタスクで指摘事項の適用範囲、重大度、最新の報告書の概要を読めます。",
     "task": {
       "repeat": {
         "none": "繰り返しなし",
@@ -1555,6 +1563,7 @@
       "title": "タスク",
       "notRelevant": "対象外にする",
       "unavailable": "このタスクはもう利用できません。",
+      "unavailableReason": "削除されたか、別の担当者に割り当てられました。",
       "new": "新規タスク",
       "repeatLabel": "繰り返し",
       "completedNext": "タスクを完了しました。次のタスクは自分の作業にあります。",
@@ -1716,7 +1725,6 @@
       "devices": "自分のデバイス",
       "unnamed": "名前のないデバイス",
       "encrypted": "暗号化済み",
-      "notEncrypted": "未暗号化",
       "notReported": "未報告",
       "completed": "{{done}} / {{total}}",
       "incomplete": "{{source}} · 前回の同期が未完了"
@@ -1743,7 +1751,7 @@
       "risk_acceptance_decision": "リスク受容",
       "risk_acceptance_review": "リスク受容のレビュー",
       "risk_review": "リスクのレビュー",
-      "risk_owner_acceptance": "残留リスクの受容",
+      "risk_owner_acceptance": "リスク所有者の最終承認",
       "management_review": "マネジメントレビュー",
       "internal_audit": "内部監査",
       "corrective_action": "是正処置",
@@ -2162,7 +2170,9 @@
       "paused": "このサーバーのコピーは一時停止中のためメールを送信しません。リンクをコピーしてください。",
       "expired": "このリンクはもう使えません。メンバーのメニューから再発行してください。",
       "refused": "メールサーバーがメールを受け付けませんでした。再試行するかリンクをコピーしてください。",
-      "failed": "メールを送信できませんでした。再試行するか、リンクをコピーしてください。"
+      "refusedInBulk": "メールサーバーがメールを受け付けませんでした。リンクをコピーして、ご自身で送ってください。",
+      "failed": "メールを送信できませんでした。再試行するか、リンクをコピーしてください。",
+      "failedInBulk": "メールを送信できませんでした。リンクをコピーして、ご自身で送ってください。"
     },
     "description": {
       "operator": "チームのメンバーです。次に許可する操作を選択します。",

@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Show full revision",
+    "showFullNumbered": "Show full revision {{number}}",
     "changedFields": "Changed fields",
     "was": "Was",
     "now": "Now",
@@ -122,6 +123,13 @@
     "trust_center_document": {
       "published": "Published",
       "withdrawn": "Withdrawn"
+    },
+    "trust_center_policy": {
+      "not_public": "Not published",
+      "public": "Published",
+      "waiting_for_revision": "Update waiting",
+      "not_in_force": "No longer in force",
+      "page_hidden": "Published, page hidden"
     },
     "trust_center_domain": {
       "unverified": "Not verified",

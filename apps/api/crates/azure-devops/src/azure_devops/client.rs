@@ -432,7 +432,9 @@ impl AdoClient {
     /// Lists all `wellFormed` projects in the organisation (`Projects - List`).
     /// Follows `x-ms-continuationtoken` when provided (terminating as soon as a continuation-token
     /// page returns no next token, even when it has exactly `$top` items) and falls back to
-    /// `$skip` when no continuation token is used.
+    /// `$skip` when no continuation token is used. That listing states no total: a project deleted
+    /// while its pages were read moves one not read yet onto an earlier page, so the earlier pages
+    /// are read once more, and a project that is new there makes the listing incomplete.
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/core/projects/list?view=azure-devops-rest-7.1
     pub async fn projects(&self, deadline: Instant) -> Result<Vec<Project>, SourceError> {
         let mut projects = Vec::new();
@@ -492,6 +494,29 @@ impl AdoClient {
                     });
                 }
             } else if continuation.is_some() || count < DEFAULT_TOP_PAGE_SIZE {
+                if continuation.is_none() {
+                    for earlier in (0..skip).step_by(DEFAULT_TOP_PAGE_SIZE) {
+                        let query = [
+                            ("stateFilter", "wellFormed".to_owned()),
+                            ("$top", DEFAULT_TOP_PAGE_SIZE.to_string()),
+                            ("$skip", earlier.to_string()),
+                            ("api-version", API_VERSION_7_1.to_owned()),
+                        ];
+                        let url = self.build_url(&self.hosts.dev, &["_apis", "projects"], &query);
+                        let (again, _): (ValueList<RawProject>, Option<String>) = self
+                            .get_json(url, SCOPE_PROJECTS_READ, NotFoundMode::Standard, deadline)
+                            .await?;
+                        if again
+                            .value
+                            .iter()
+                            .any(|item| !seen_ids.contains(item.id.trim()))
+                        {
+                            return Err(SourceError::PaginationGap {
+                                detail: "projects listing changed while it was read".to_owned(),
+                            });
+                        }
+                    }
+                }
                 // When paginating with continuation tokens, absence of `x-ms-continuationtoken`
                 // ends the listing even if the final page contained exactly `$top` items.
                 return Ok(projects);
@@ -1325,6 +1350,13 @@ impl AdoClient {
             }
         }
 
+        // The group always holds an administrator: an empty one was left out, not approved.
+        if members.is_empty() && unexpanded_groups.is_empty() && unresolved_members.is_empty() {
+            return Err(SourceError::InvalidResponse {
+                detail: "Project Collection Administrators listed no member at all".to_owned(),
+            });
+        }
+
         members.sort_by(|a, b| a.descriptor.cmp(&b.descriptor));
         unexpanded_groups.sort_by(|a, b| a.descriptor.cmp(&b.descriptor));
         unresolved_members.sort();
@@ -1425,6 +1457,13 @@ impl AdoClient {
                                 users.len(),
                                 total
                             ),
+                        });
+                    }
+                    // An organization always has a user: an empty list means that Azure DevOps
+                    // left them out, not that nobody has access.
+                    if users.is_empty() {
+                        return Err(SourceError::InvalidResponse {
+                            detail: "user entitlements listed no user at all".to_owned(),
                         });
                     }
                     users.sort_by(|a, b| a.id.cmp(&b.id));

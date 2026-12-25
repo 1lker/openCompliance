@@ -60,17 +60,19 @@ pub(super) const DECISIONS: Source = Source {
 
 /// The requests the organization still has to act on, in engagements that did not end: once the
 /// audit team's access is over, an answer would wait on nobody. One whose reviewer left stays,
-/// because the next reviewer reads the answers.
+/// because the next reviewer reads the answers. A draft's requests wait
+/// until the engagement is released.
 const OPEN: &str = "FROM audit_engagement_requests request
      JOIN audit_engagements engagement
        ON (engagement.workspace_id,engagement.id)=(request.workspace_id,request.engagement_id)
      WHERE request.workspace_id=$1
+       AND engagement.released_at IS NOT NULL
        AND engagement.revoked_at IS NULL AND engagement.completed_at IS NULL
        AND (engagement.access_ends_on IS NULL
             OR engagement.access_ends_on>=(now() AT TIME ZONE 'UTC')::date)";
 
 const DUE_ON: &str = "LEAST(request.auditor_due_on,request.internal_due_on)";
-const ASKED_AT: &str = "request.requested_at";
+const ASKED_AT: &str = "GREATEST(request.requested_at,engagement.released_at)";
 
 /// SQL: a row's second line. What was sampled stays here, because the digest sends only titles.
 const DETAIL: &str = "CASE WHEN request.population_id IS NULL THEN ''

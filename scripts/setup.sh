@@ -23,6 +23,9 @@
 #   --https HOST --certificate FILE --key FILE
 #                                       the same with a certificate of your own, for a server the
 #                                       internet does not reach.
+#   --nightly-backup FOLDER             back up the database and the documents every night into FOLDER, an
+#                                       empty folder of its own, best on another disk, and keep 14 of them.
+#                                       The encryption secret is not in it: keep that somewhere else.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -46,18 +49,19 @@ fail() {
     exit 1
 }
 
-usage="Usage: scripts/setup.sh [--new] [--https HOST [--certificate FILE --key FILE]]"
-new_server=false https_host="" certificate="" certificate_key=""
+usage="Usage: scripts/setup.sh [--new] [--https HOST [--certificate FILE --key FILE]] [--nightly-backup FOLDER]"
+new_server=false https_host="" certificate="" certificate_key="" backup_folder=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --new) new_server=true; shift; continue ;;
-        --https | --certificate | --key) [ -n "${2:-}" ] || fail "$usage" ;;
+        --https | --certificate | --key | --nightly-backup) [ -n "${2:-}" ] || fail "$usage" ;;
         *) fail "$usage" ;;
     esac
     case "$1" in
         --https) https_host=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]') ;;
         --certificate) certificate=$2 ;;
         --key) certificate_key=$2 ;;
+        --nightly-backup) backup_folder=$2 ;;
     esac
     shift 2
 done
@@ -71,6 +75,13 @@ if [ -n "$certificate$certificate_key" ]; then
         case "$file" in /*) ;; *) fail "Give the full path of $file, starting with a slash." ;; esac
         [ -f "$file" ] || fail "$file is not there."
     done
+fi
+
+if [ -n "$backup_folder" ]; then
+    case "$backup_folder" in /*) ;; *) fail "Give the full path of the backup folder, starting with a slash." ;; esac
+    [ -d "$backup_folder" ] || fail "$backup_folder is not there. Mount its disk if it has one, make the folder, then run this again."
+    backup_folder=$(cd "$backup_folder" && pwd -P) || fail "Your user cannot open the backup folder."
+    [ -w "$backup_folder" ] || fail "Your user cannot write to $backup_folder."
 fi
 
 # Sets $value to a setting's value in .env. Compose takes the last line when a name repeats, and also
@@ -102,7 +113,7 @@ read_saved() {
 }
 
 # A setting as a line of .env that Compose reads back unchanged.
-additions="" added_https=false replace_env=false
+additions="" added_https=false added_backup=false replace_env=false
 add() {
     case "$2" in
         *[\'\\]* | *$'\n'* | *$'\r'*) fail "$1 has a quote, a backslash or a line break, which .env cannot hold safely. $by_hand" ;;
@@ -125,10 +136,13 @@ read_saved COMPOSE_FILE; files=$value
 read_saved OPEN_COMPLIANCE_VERSION; version=$value
 read_saved OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE; saved_secret=$value
 read_saved COMPOSE_PROJECT_NAME; saved_project=$value
-saved_host="" saved_sign_in=""
+saved_host="" saved_sign_in="" saved_backup_folder=""
 if [ -n "$https_host" ]; then
     read_saved OPEN_COMPLIANCE_HTTPS_AUTHORITY; saved_host=$value
     read_saved OPEN_COMPLIANCE_AUTH_MODE; saved_sign_in=$value
+fi
+if [ -n "$backup_folder" ]; then
+    read_saved OPEN_COMPLIANCE_BACKUP_DIRECTORY; saved_backup_folder=$value
 fi
 read_saved OPEN_COMPLIANCE_DATABASE_URL; own_database=${value:-${OPEN_COMPLIANCE_DATABASE_URL:-}}
 read_saved OPEN_COMPLIANCE_DATABASE_URL_FILE; own_database=$own_database${value:-${OPEN_COMPLIANCE_DATABASE_URL_FILE:-}}
@@ -227,6 +241,17 @@ fi
 container_setting() {
     docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n "s/^$2=//p" | head -n 1
 }
+
+# --- Docker before 28 lets the local network reach a port published on 127.0.0.1 only ---------------
+
+docker_needed=28
+docker_version=$(docker version -f '{{.Server.Version}}' 2>/dev/null) || docker_version=""
+if [[ $docker_version =~ ^([0-9]+)\. ]] && [ "${BASH_REMATCH[1]}" -lt "$docker_needed" ]; then
+    old_docker="Docker Engine $docker_version is older than $docker_needed: other machines on this network can reach the server, although it listens on 127.0.0.1 only. Update Docker: https://docs.docker.com/engine/install/"
+    # A server that is there already keeps working and only gets the warning.
+    [ -n "$files$app$db" ] || [ "$own_volume" = true ] || fail "$old_docker"
+    say "Warning: $old_docker"
+fi
 
 # --- An installed server: never a new password, never a second secret -------------------------------
 
@@ -329,6 +354,39 @@ if [ -n "$https_host" ]; then
     esac
 fi
 
+if [ -n "$backup_folder" ]; then
+    backup_file=deploy/compose/nightly-backup.yaml
+    # The backup only works in a folder with this file. A disk that is not mounted does not have it.
+    marker="$backup_folder/.open-compliance-backups"
+    secret_path=${own_secret:-$here/$secret_file}
+    case "$secret_path" in /*) ;; *) secret_path="$here/$secret_path" ;; esac
+    case "$backup_folder/" in
+        "$here"/*) fail "Choose a backup folder outside $here, which holds the encryption secret and goes when this folder goes." ;;
+    esac
+    case "$secret_path" in
+        "${backup_folder%/}"/*) fail "The encryption secret is inside $backup_folder. Whoever gets the backups would get it too: choose another folder." ;;
+    esac
+    case ":$all_files:" in
+        *":$backup_file:"*)
+            [ "$saved_backup_folder" = "$backup_folder" ] \
+                || fail "This server makes its nightly backups in $saved_backup_folder already. See \"Back up every night\" in docs/workspace-recovery.md to change that." ;;
+        *)
+            [ -z "$own_database" ] || fail "This server uses a database of its own, which the nightly backup does not reach. Use the backups of your database provider, and see docs/workspace-recovery.md for the documents."
+            case ":$all_files:" in
+                *:compose.evidence-store.yaml:*) ;;
+                *) fail "The nightly backup needs the document storage. $by_hand" ;;
+            esac
+            [ -z "$saved_backup_folder" ] || [ "$saved_backup_folder" = "$backup_folder" ] \
+                || fail ".env has OPEN_COMPLIANCE_BACKUP_DIRECTORY=$saved_backup_folder already. Remove that line, then run this again."
+            # Two servers in one folder would remove each other's backups. lost+found is on every new disk.
+            [ -z "$(find "$backup_folder" -mindepth 1 -maxdepth 1 ! -name lost+found ! -name "${marker##*/}" | head -n 1)" ] \
+                || fail "$backup_folder is not empty. Choose an empty folder for the backups of this server alone."
+            all_files="$all_files:$backup_file"
+            [ -n "$saved_backup_folder" ] || add OPEN_COMPLIANCE_BACKUP_DIRECTORY "$backup_folder"
+            added_backup=true ;;
+    esac
+fi
+
 # --- Nothing was written up to here -----------------------------------------------------------------
 
 if [ -z "$saved_password" ] && [ -z "$files" ]; then
@@ -373,6 +431,10 @@ if [ "$uses_own_file" = true ] && [ ! -e "$secret_file" ]; then
     say "Made the encryption secret: $secret_file"
 fi
 
+if [ "$added_backup" = true ]; then
+    printf 'Backups of the Open Compliance server in %s. It makes none here without this file.\n' "$here" >"$marker"
+fi
+
 if [ -z "$additions" ]; then
     say "This checkout is set up already; no setting was changed."
 else
@@ -405,4 +467,9 @@ if [ "$added_https" = true ]; then
             "After the start, confirm that it is the same server:"
         say "docker compose exec -T app open-compliance-api confirm-instance production"
     fi
+fi
+if [ "$added_backup" = true ]; then
+    say "Every night at 02:30 UTC it backs up to $backup_folder and keeps the newest 14. The first backup starts right away."
+    say "The backups are not encrypted, and the encryption secret is NOT in them: without your own copy of it, saved credentials and signing keys are lost with this server."
+    say "They protect against a broken server only if $backup_folder is on another disk, or you copy it elsewhere."
 fi

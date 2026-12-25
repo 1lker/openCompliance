@@ -3683,6 +3683,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -4479,7 +4493,7 @@
             }
           },
           "404": {
-            "description": "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace",
+            "description": "The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -4489,7 +4503,7 @@
             }
           },
           "409": {
-            "description": "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts",
+            "description": "Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -5356,6 +5370,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateConflict"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/carry-over": {
+      "get": {
+        "tags": [
+          "audit_engagement::carry_over"
+        ],
+        "operationId": "readAuditEngagementCarryOver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a new engagement can take over from this one, and what it cannot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementCarryOver"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller's role cannot create engagements; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The engagement could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -10963,7 +11049,7 @@
         },
         "responses": {
           "200": {
-            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one.",
+            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; their unused code is replaced by a new one when the caller made it and they have never signed in.",
             "content": {
               "application/json": {
                 "schema": {
@@ -36122,6 +36208,228 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/controls/export": {
+      "get": {
+        "tags": [
+          "control_register::export"
+        ],
+        "operationId": "exportControls",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicability",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "applicable",
+                "excluded"
+              ]
+            }
+          },
+          {
+            "name": "evidenceCadence",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/EvidenceCadence"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "not_set"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "freshness",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How recent a control's evidence is, computed on the server against its clock.",
+              "enum": [
+                "current",
+                "due_soon",
+                "stale",
+                "never_provided"
+              ]
+            }
+          },
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "review",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The time state the register filters a control's next review by, as My work groups reviews: a review due today is `due_today` whatever the due-soon window, so `due_soon` and `upcoming` leave it out.",
+              "enum": [
+                "overdue",
+                "due_today",
+                "due_soon",
+                "upcoming"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Order of the controls register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "includeRetired",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "health",
+            "in": "query",
+            "description": "Only controls the register shows in this group",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The groups the register shows controls in, by what they ask for.",
+              "enum": [
+                "check_failed",
+                "needs_attention",
+                "review_overdue",
+                "no_evidence",
+                "current",
+                "excluded"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every control the list holds under these filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 controls match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Controls could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/reassign-owner": {
       "post": {
         "tags": [
@@ -52147,6 +52455,181 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/incidents/export": {
+      "get": {
+        "tags": [
+          "incidents::export"
+        ],
+        "operationId": "exportIncidents",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exercises",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExerciseFilter"
+            }
+          },
+          {
+            "name": "breachStatus",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the incident register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "deadline_asc"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every incident the list holds under these filters, one row each, as CSV; reviewers get only incidents pinned to their open engagements",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 incidents match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incidents could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
     "/api/incidents/follow-ups": {
       "get": {
         "tags": [
@@ -59265,7 +59748,7 @@
         },
         "responses": {
           "200": {
-            "description": "Role changed; the member's sessions ended and grants of the previous role ended. Repeating a request ID with the same request returns the member.",
+            "description": "Role changed; the member's sessions and grants of the previous role ended, and so did unused sign-in links whose maker may no longer make them. Repeating a request ID with the same request returns the member.",
             "content": {
               "application/json": {
                 "schema": {
@@ -67793,7 +68276,7 @@
           {
             "name": "standing",
             "in": "query",
-            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "description": "`all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -67801,6 +68284,7 @@
               "enum": [
                 "all",
                 "attention",
+                "partly_reported",
                 "not_reported",
                 "meets",
                 "unassigned"
@@ -71419,7 +71903,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                  "$ref": "#/components/schemas/ImportedPolicyResponse"
                 }
               }
             }
@@ -71429,7 +71913,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                  "$ref": "#/components/schemas/ImportedPolicyResponse"
                 }
               }
             }
@@ -71475,7 +71959,7 @@
             }
           },
           "413": {
-            "description": "The text is longer than a policy may be, or a part of the Word file unpacks past the request limit (document_too_large)",
+            "description": "The text is longer than a policy may be, or a part of the Word file unpacks past its limit (document_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -71506,6 +71990,16 @@
           },
           "500": {
             "description": "Policy could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Another Word file is being read (server_busy); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -76659,6 +77153,83 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policy-pictures/{digest}": {
+      "get": {
+        "tags": [
+          "control_register::policies::pictures"
+        ],
+        "operationId": "readPolicyPicture",
+        "parameters": [
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "The SHA-256 a policy text names the picture by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role may not read the policy library; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such picture in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The picture could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
     "/api/program/profile": {
       "get": {
         "tags": [
@@ -77329,6 +77900,189 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/export": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::export"
+        ],
+        "operationId": "exportProgramRisks",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "treatment",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Treatment strategy filter on the risk register.",
+              "enum": [
+                "mitigate",
+                "accept",
+                "avoid",
+                "transfer",
+                "not_set"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Lifecycle / acceptance status filter on the risk register.",
+              "enum": [
+                "open",
+                "closed",
+                "accepted",
+                "pending_acceptance",
+                "review_due",
+                "needs_acceptance",
+                "draft"
+              ]
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Peak inherent rating filter on the risk register.",
+              "enum": [
+                "high",
+                "medium",
+                "low",
+                "not_assessed"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the risk register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "rating_desc",
+                "rating_asc"
+              ]
+            }
+          },
+          {
+            "name": "matrix",
+            "in": "query",
+            "description": "Only risks in this cell of the matrix: `unassessed`, or `inherent` or `residual` with a likelihood and an impact from 1 to 5, such as `inherent-4-3`",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every risk the list holds for this member under these filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 risks match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Risks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
       }
     },
     "/api/program/risks/import/apply": {
@@ -83973,7 +84727,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Published document titles and summaries",
+            "description": "Titles and summaries of published documents, then of published policies",
             "content": {
               "application/json": {
                 "schema": {
@@ -84081,6 +84835,82 @@
           },
           "404": {
             "description": "No logo is uploaded, or the Trust Center is not public",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/policies/{id}/download": {
+      "get": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "downloadPublicTrustCenterPolicy",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Published policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The policy text in force as a PDF attachment, without the names of its owner and approvers",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published policy not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This address asked for too many policy files, or too many are being written; try again later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be read or written as PDF",
             "content": {
               "application/json": {
                 "schema": {
@@ -84656,6 +85486,482 @@
           },
           "500": {
             "description": "Entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/import": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_import"
+        ],
+        "operationId": "importQuestionnaireAnswers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportQuestionnaireAnswers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this requestId already imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersImported"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The accepted answers are in the library with who they were given to and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersImported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, a file that cannot be read, or accepted answers that the library has already or that answer one question twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The library changed since the preview (import_preview_changed), or requestId was already used for a different import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large), or the chosen sheets hold more than 2,000 answers or 2,000 questions without one (too_many_answers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The answers could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/import/preview": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_import"
+        ],
+        "operationId": "previewQuestionnaireAnswersImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnsweredQuestionnaireFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every question of the chosen sheets with the answer beside it, how the library stands to each, and the questions that give no answer; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a Word document or CSV (questionnaire_file_unreadable), or one with no questions (questionnaire_has_no_questions)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large), or the chosen sheets hold more than 2,000 answers or 2,000 questions without one (too_many_answers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The file could not be compared with the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/imports/{id}": {
+      "get": {
+        "tags": [
+          "security_questionnaires::library_undo"
+        ],
+        "operationId": "readQuestionnaireAnswerImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import ID, from an answer's origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The import and what undoing it would do now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Import unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The import could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "security_questionnaires::library_undo"
+        ],
+        "operationId": "correctQuestionnaireAnswerImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import ID, from an answer's origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectQuestionnaireAnswerImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Corrected on every answer of the import and on the questions of open questionnaires that took one; completed questionnaires stay as they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid customer or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Import unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The import was corrected since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The correction could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/imports/{id}/undo": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_undo"
+        ],
+        "operationId": "undoQuestionnaireAnswerImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import ID, from an answer's origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoQuestionnaireAnswerImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answers the import added are archived and those it replaced are back, except for answers edited since; questionnaires keep the answers they took. A second call changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Import unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The import could not be undone",
             "content": {
               "application/json": {
                 "schema": {
@@ -91872,7 +93178,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), a mapped member has more permissions than the caller (member_has_more_rights), or than whoever entered the signing secret this save would keep (connector_secret_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -94736,6 +96042,261 @@
           },
           "500": {
             "description": "Document could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/policies": {
+      "get": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "listTrustCenterPolicies",
+        "responses": {
+          "200": {
+            "description": "Every policy with a revision in force, and published policies that have none any more, with what visitors see of each",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterPolicies"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policies could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/policies/{policyId}": {
+      "put": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "publishTrustCenterPolicy",
+        "parameters": [
+          {
+            "name": "policyId",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishTrustCenterPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy is published with these settings, recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The revision is not the one in force (policy_revision_not_in_force), or the publication changed since it was read (revision_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/policies/{policyId}/withdraw": {
+      "post": {
+        "tags": [
+          "trust_center::policies"
+        ],
+        "operationId": "withdrawTrustCenterPolicy",
+        "parameters": [
+          {
+            "name": "policyId",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawTrustCenterPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy is no longer public, recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy not found in this workspace, or never published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be withdrawn",
             "content": {
               "application/json": {
                 "schema": {
@@ -100392,6 +101953,164 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/export": {
+      "get": {
+        "tags": [
+          "vendors::export"
+        ],
+        "operationId": "exportVendors",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/VendorView"
+            }
+          },
+          {
+            "name": "catalogVendorId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vendor register page.",
+              "enum": [
+                "newest",
+                "name_asc",
+                "name_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every vendor the list holds under these filters, one row each, as CSV; a reviewer gets only vendors selected in their open engagements",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read the vendor register; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 vendors match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendors could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
+      }
+    },
     "/api/vendors/import/apply": {
       "post": {
         "tags": [
@@ -104631,6 +106350,225 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/export": {
+      "get": {
+        "tags": [
+          "vulnerabilities::export"
+        ],
+        "operationId": "exportVulnerabilities",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Effective lifecycle status of a vulnerability.",
+              "enum": [
+                "open",
+                "in_progress",
+                "fixed",
+                "accepted",
+                "false_positive"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Severity rating of a vulnerability.",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Where a vulnerability finding originated.",
+              "enum": [
+                "scanner_import",
+                "penetration_test",
+                "manual"
+              ]
+            }
+          },
+          {
+            "name": "timeliness",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Server-computed timeliness state; `on_time`, `late`, and `open_past_due` stay strictly separate.",
+              "enum": [
+                "within_deadline",
+                "due_soon",
+                "open_past_due",
+                "on_time",
+                "late",
+                "accepted",
+                "false_positive"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerMemberId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "foundFrom",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "foundTo",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vulnerability register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "due_asc",
+                "due_desc",
+                "urgency"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every vulnerability the list holds for this member under these filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 vulnerabilities match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerabilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       }
     },
     "/api/vulnerabilities/import/apply": {
@@ -113836,6 +115774,43 @@
         },
         "additionalProperties": false
       },
+      "AnswerOrigin": {
+        "type": "object",
+        "description": "The earlier questionnaire a library answer came from.",
+        "required": [
+          "importId",
+          "givenTo",
+          "answeredOn",
+          "givenInFile",
+          "isEdited"
+        ],
+        "properties": {
+          "answeredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was given."
+          },
+          "givenInFile": {
+            "type": "string",
+            "description": "The name of the file it was read from, which often names the customer."
+          },
+          "givenTo": {
+            "type": "string",
+            "description": "The customer or prospect it was given to."
+          },
+          "importId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The import, which can be corrected or undone. Null where a question took the answer before\nthis was kept."
+          },
+          "isEdited": {
+            "type": "boolean",
+            "description": "Whether someone edited the entry since the import."
+          }
+        }
+      },
       "AnswerPlace": {
         "oneOf": [
           {
@@ -114152,6 +116127,40 @@
           "document_or_url"
         ]
       },
+      "AnsweredQuestionnaireFile": {
+        "type": "object",
+        "description": "An answered questionnaire and where its answers stand.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "file",
+          "fileName",
+          "sheets"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx) or CSV text."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireSheetChoice"
+            },
+            "description": "The sheets to read, each with its answer column."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AnthropicAssessment": {
         "type": "object",
         "required": [
@@ -114214,7 +116223,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an Anthropic organization configured."
+            "description": "Whether this workspace has an Anthropic organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and Admin API key\nit saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -116957,7 +118966,8 @@
           "effectiveFrom",
           "dueOn",
           "revisionDigest",
-          "agreementStatement"
+          "agreementStatement",
+          "pictures"
         ],
         "properties": {
           "agreementStatement": {
@@ -116976,6 +118986,13 @@
           "effectiveFrom": {
             "type": "string",
             "format": "date"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names."
           },
           "policyId": {
             "type": "string"
@@ -124621,6 +126638,130 @@
           }
         }
       },
+      "CarriedControl": {
+        "type": "object",
+        "description": "A control the new engagement can select.",
+        "required": [
+          "id",
+          "title",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current revision, which the new engagement would pin."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRecord": {
+        "type": "object",
+        "description": "A record the new engagement can select.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequest": {
+        "type": "object",
+        "description": "A request of the earlier engagement, without its answers, messages and dates.",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "detail",
+          "owner",
+          "ownerAnswers"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Its text, which the new audit team reads as it stands; empty without one."
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who prepared the answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerAnswers": {
+            "type": "boolean",
+            "description": "Whether the owner may still answer requests. Without it the new request starts with no\nowner."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequests": {
+        "type": "object",
+        "description": "Requests of an earlier engagement to ask again in a new one.",
+        "required": [
+          "engagementId",
+          "requestIds"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string",
+            "description": "The earlier engagement."
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CarriedReviewer": {
+        "type": "object",
+        "description": "A reviewer of the earlier engagement.",
+        "required": [
+          "person",
+          "lead",
+          "availability"
+        ],
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/ReviewerAvailability"
+          },
+          "lead": {
+            "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
       "CatalogCertification": {
         "type": "object",
         "description": "One certification or assurance claim stated by the vendor on a public source page.",
@@ -127342,7 +129483,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Clerk instance configured."
+            "description": "Whether this workspace has a Clerk instance configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the instance ID and secret key it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -131455,7 +133596,7 @@
           },
           {
             "type": "object",
-            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons, each trimmed, so a code may hold a space; an optional header row is skipped.",
+            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons, each trimmed, so a code may hold a space; an optional header row is skipped.\nA header row may also name these columns in another order and among others, as a downloaded\ncontrol register does.",
             "required": [
               "content",
               "format"
@@ -132461,6 +134602,37 @@
         },
         "additionalProperties": false
       },
+      "CorrectQuestionnaireAnswerImport": {
+        "type": "object",
+        "description": "Corrects who the answers of an import were given to and when.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "givenTo",
+          "answeredOn"
+        ],
+        "properties": {
+          "answeredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "givenTo": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CorrectScopeFirstDay": {
         "type": "object",
         "required": [
@@ -132960,6 +135132,17 @@
                   "null"
                 ]
               },
+              "carriedRequests": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CarriedRequests",
+                    "description": "Requests of an earlier engagement to ask again in this one, without their answers."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "controlIds": {
                 "type": "array",
                 "items": {
@@ -133042,6 +135225,13 @@
                   "type": "string"
                 },
                 "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 300-item limit."
+              },
+              "otherReviewerMemberIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Existing reviewer members on the audit team next to the lead, who must be named with them."
               },
               "periodFrom": {
                 "type": [
@@ -140047,6 +142237,15 @@
           "other"
         ]
       },
+      "DeviceSetting": {
+        "type": "string",
+        "description": "A security setting beside disk encryption that some device managers state about a device.",
+        "enum": [
+          "screen_lock",
+          "firewall",
+          "antivirus"
+        ]
+      },
       "DeviceSource": {
         "type": "object",
         "description": "A connected device manager and when it last read its devices.",
@@ -140078,6 +142277,7 @@
         "enum": [
           "meets",
           "attention",
+          "partly_reported",
           "not_reported"
         ]
       },
@@ -140088,6 +142288,7 @@
           "total",
           "meets",
           "attention",
+          "partlyReported",
           "notReported",
           "unassigned"
         ],
@@ -140101,6 +142302,10 @@
             "format": "int64"
           },
           "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partlyReported": {
             "type": "integer",
             "format": "int64"
           },
@@ -143898,7 +146103,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Doppler workplace configured."
+            "description": "Whether this workspace has a Doppler workplace configured: in the deployment settings or,\non a server that hosts several workspaces, with the workplace ID and tokens it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -144858,6 +147063,17 @@
           },
           "kind": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The earlier questionnaire a library answer was imported from."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revision": {
             "type": [
@@ -146724,6 +148940,78 @@
           }
         }
       },
+      "EngagementCarryOver": {
+        "type": "object",
+        "description": "What a new engagement can take over from an earlier one.",
+        "required": [
+          "access",
+          "engagement",
+          "scopeEntries",
+          "controls",
+          "policies",
+          "vendors",
+          "leftOut",
+          "reviewers",
+          "requests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedControl"
+            },
+            "description": "Controls not retired by the end of the earlier period."
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutRecord"
+            },
+            "description": "Records that ended by the end of the earlier period, which are not offered."
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Policies published and not retired by the end of the earlier period."
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRequest"
+            },
+            "description": "The requests in number order, without withdrawn ones and those about a sampled record."
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedReviewer"
+            },
+            "description": "The audit team, the lead first, with those who cannot be taken over."
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRef"
+            },
+            "description": "Scope entries in scope on a day after the earlier period."
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Vendors not ended by the end of the earlier period."
+          }
+        }
+      },
       "EngagementCheckDisposition": {
         "type": "object",
         "required": [
@@ -148260,6 +150548,7 @@
           "assessment_version_open",
           "assurance_type_dates_mismatch",
           "audit_completion_fields_required",
+          "audit_handoff_pictures_too_large",
           "audit_handoff_too_large",
           "audit_handoff_unavailable",
           "audit_period_unavailable",
@@ -148969,6 +151258,7 @@
           "tier_required",
           "token_seal_failed",
           "token_unavailable",
+          "too_many_answers",
           "too_many_controls",
           "tracker_issue_refused",
           "tracker_key_refused",
@@ -151875,6 +154165,7 @@
           "earlierNextBefore",
           "coveredBy",
           "failingResources",
+          "namesEveryFailure",
           "partlyAccepted",
           "laterPass",
           "retestAvailable"
@@ -151961,6 +154252,13 @@
             ],
             "format": "int32",
             "description": "The maximum exception length in calendar months that `latestExpiresAt` comes from; set\nwith it."
+          },
+          "namesEveryFailure": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether what `exception` names covers everything this run failed on. False when a failing\nresource is not named, and also when the run did not read everything, because named\nresources never accept incomplete evidence. Null without an exception."
           },
           "partlyAccepted": {
             "oneOf": [
@@ -152969,6 +155267,7 @@
             "type": "object",
             "required": [
               "reports",
+              "waitsForRetest",
               "reportFileLimits"
             ],
             "properties": {
@@ -153001,6 +155300,10 @@
                 "items": {
                   "$ref": "#/components/schemas/Report"
                 }
+              },
+              "waitsForRetest": {
+                "type": "boolean",
+                "description": "Whether the finding waits for its tester's retest: it is not resolved and its verified fix stands."
               }
             }
           }
@@ -161280,6 +163583,51 @@
           }
         }
       },
+      "ImportQuestionnaireAnswers": {
+        "type": "object",
+        "description": "Adds the accepted answers of a previewed file to the library.",
+        "required": [
+          "questionnaire",
+          "requestId",
+          "givenTo",
+          "answeredOn",
+          "previewDigest",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The positions of the answers to add. One whose question the library answers differently\ntakes the place of the library's answer.",
+            "uniqueItems": true
+          },
+          "answeredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day they were given."
+          },
+          "givenTo": {
+            "type": "string",
+            "description": "The customer or prospect the answers were given to."
+          },
+          "previewDigest": {
+            "type": "string",
+            "description": "The `digest` of the preview the person looked through."
+          },
+          "questionnaire": {
+            "$ref": "#/components/schemas/AnsweredQuestionnaireFile"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry import the answers once."
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportRowAction": {
         "type": "string",
         "description": "Preview action for one CSV row.",
@@ -161395,6 +163743,27 @@
             "type": "integer",
             "description": "Rows whose key the engagement already had.",
             "minimum": 0
+          }
+        }
+      },
+      "ImportedPolicyResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "revision",
+          "picturesLeftOut"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "picturesLeftOut": {
+            "type": "integer",
+            "description": "How many pictures of a Word file its draft does not hold: one in a table, outside the file,\nof a kind that is not kept, too large, cut out or turned in a way that is not drawn, or one\nwhose name no longer fits beside the text within the length of a policy.",
+            "minimum": 0
+          },
+          "revision": {
+            "$ref": "#/components/schemas/PolicyRevision"
           }
         }
       },
@@ -165026,13 +167395,21 @@
           "severity",
           "referenceCode",
           "title",
-          "detail",
+          "parentTitle",
+          "reason",
+          "requirements",
+          "dueOn",
           "targetKind",
           "targetId"
         ],
         "properties": {
-          "detail": {
-            "type": "string"
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day an overdue treatment item was due; null on every other gap."
           },
           "id": {
             "type": "string"
@@ -165040,11 +167417,28 @@
           "kind": {
             "$ref": "#/components/schemas/IsmsGapKind"
           },
+          "parentTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/IsmsGapReason"
+          },
           "referenceCode": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every requirement the gap holds back, in pack order; empty for a risk or a treatment item."
           },
           "secondaryId": {
             "type": [
@@ -165062,7 +167456,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The evidence item, check, control, policy, risk or treatment item the gap is about."
           }
         }
       },
@@ -165076,6 +167471,34 @@
           "required_policy_not_in_force",
           "risk_no_treatment",
           "risk_accepted_unapproved",
+          "treatment_item_overdue"
+        ]
+      },
+      "IsmsGapReason": {
+        "type": "string",
+        "description": "Why the record is a gap; the interface words it in the reader's language.",
+        "enum": [
+          "no_control_mapped",
+          "evidence_item_missing",
+          "evidence_item_stale",
+          "evidence_not_defined",
+          "evidence_never_provided",
+          "evidence_stale",
+          "evidence_not_collected",
+          "check_failed",
+          "check_insufficient_evidence",
+          "check_not_reported",
+          "control_not_adopted",
+          "no_policy_linked",
+          "policy_not_in_force",
+          "no_treatment",
+          "acceptance_not_proposed",
+          "acceptance_pending",
+          "acceptance_rejected",
+          "acceptance_withdrawn",
+          "acceptance_lapsed",
+          "acceptance_superseded",
+          "acceptance_review_due",
           "treatment_item_overdue"
         ]
       },
@@ -168679,6 +171102,13 @@
               }
             ]
           },
+          "protections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemProtection"
+            },
+            "description": "Firewall and antivirus of each computer. No test judges them; the device register shows\nthem. Empty when System Insights is not readable and in receipts recorded before they were read."
+          },
           "providerId": {
             "type": [
               "string",
@@ -169025,6 +171455,41 @@
               "boolean",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudSystemProtection": {
+        "type": "object",
+        "description": "What System Insights reports of one computer's firewall and antivirus: on a Mac the application\nfirewall (`GET /api/v2/systeminsights/alf`), on Windows what Windows Security Center says\n(`GET /api/v2/systeminsights/windows_security_center`).",
+        "required": [
+          "systemId",
+          "firewall",
+          "antivirus",
+          "collectionTime"
+        ],
+        "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "collectionTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the JumpCloud agent collected these values, as JumpCloud wrote it."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "systemId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -170754,6 +173219,69 @@
           }
         }
       },
+      "LeftOutKind": {
+        "type": "string",
+        "enum": [
+          "scope_entry",
+          "control",
+          "policy",
+          "vendor"
+        ]
+      },
+      "LeftOutQuestion": {
+        "type": "object",
+        "description": "A question of the file that gives no answer.",
+        "required": [
+          "sheet",
+          "row",
+          "question",
+          "reason"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "sheet": {
+            "type": "string"
+          }
+        }
+      },
+      "LeftOutReason": {
+        "type": "string",
+        "description": "Why a question of the file gives no answer.",
+        "enum": [
+          "no_answer",
+          "too_long",
+          "theirs"
+        ]
+      },
+      "LeftOutRecord": {
+        "type": "object",
+        "description": "A record of the earlier engagement that ended by the end of its period.",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LeftOutKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "LeftOutResource": {
         "type": "object",
         "description": "A resource a run did not test, with the decision it followed.",
@@ -170762,7 +173290,6 @@
           "name",
           "service",
           "region",
-          "reason",
           "decidedBy",
           "decidedAt"
         ],
@@ -170781,7 +173308,11 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent beside a redacted copy of the check, because it can repeat what the copy masks."
           },
           "region": {
             "type": "string"
@@ -170967,6 +173498,40 @@
           }
         },
         "additionalProperties": false
+      },
+      "LibraryMatch": {
+        "type": "object",
+        "description": "The library's entry for a question that was read.",
+        "required": [
+          "kind",
+          "entry"
+        ],
+        "properties": {
+          "entry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireAnswer",
+                "description": "The entry; null for an archived one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LibraryMatchKind"
+          }
+        }
+      },
+      "LibraryMatchKind": {
+        "type": "string",
+        "description": "How the library stands to a question that was read.",
+        "enum": [
+          "same_answer",
+          "other_answer",
+          "similar",
+          "archived"
+        ]
       },
       "LibraryPack": {
         "type": "object",
@@ -184381,7 +186946,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an OpenAI organization configured."
+            "description": "Whether this workspace has an OpenAI organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and admin key it\nsaved."
           },
           "disconnected": {
             "type": "boolean",
@@ -192124,6 +194689,29 @@
           }
         }
       },
+      "PolicyPicture": {
+        "type": "object",
+        "description": "A picture of a policy text, sent with the text.",
+        "required": [
+          "digest",
+          "mediaType",
+          "fileContent"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "The SHA-256 the text names the picture by."
+          },
+          "fileContent": {
+            "type": "string",
+            "description": "The file, base64-encoded. An AI assistant is not given it."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "`image/png` or `image/jpeg`."
+          }
+        }
+      },
       "PolicyPublication": {
         "type": "object",
         "required": [
@@ -192760,7 +195348,8 @@
           "effectiveFrom",
           "nextReviewOn",
           "reviewDue",
-          "retiredAt"
+          "retiredAt",
+          "trustCenter"
         ],
         "properties": {
           "createdAt": {
@@ -192856,6 +195445,17 @@
           },
           "title": {
             "type": "string"
+          },
+          "trustCenter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrustCenterPublication",
+                "description": "How the policy is published on the public Trust Center; null while it is not."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -193920,10 +196520,21 @@
           "owner",
           "userNamed",
           "diskEncrypted",
+          "screenLock",
+          "firewall",
+          "antivirus",
+          "outdated",
           "standing",
           "sourceComplete"
         ],
         "properties": {
+          "antivirus": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether an antivirus is in place as required; false also when it is out of date."
+          },
           "deviceId": {
             "type": "string",
             "description": "The device manager's own ID for the device."
@@ -193934,6 +196545,12 @@
               "null"
             ],
             "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "lastSeenAt": {
             "type": [
@@ -193954,6 +196571,13 @@
               "null"
             ]
           },
+          "outdated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSetting"
+            },
+            "description": "The settings that are null because the device reported them before the operator's window."
+          },
           "owner": {
             "oneOf": [
               {
@@ -193970,6 +196594,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "screenLock": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the device locks itself after inactivity as its device manager requires; false also\nwhen it locks later than required. Null when the manager does not state it or has not seen the\ndevice within the operator's window. The same holds for the next two."
           },
           "serialNumber": {
             "type": [
@@ -194354,6 +196985,10 @@
           "file"
         ],
         "properties": {
+          "answered": {
+            "type": "boolean",
+            "description": "The questionnaire was answered before and is read for its answers. A PDF is refused then."
+          },
           "file": {
             "type": "string",
             "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with\nform fields or CSV text."
@@ -194573,6 +197208,7 @@
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
+          "database_role",
           "active_operator"
         ]
       },
@@ -195392,7 +198028,7 @@
       },
       "ProgramRecord": {
         "type": "object",
-        "description": "The framework an event is about, named as it was then, or the person, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased.",
+        "description": "The framework an event is about, named as it was then, or the person or asset, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased; an asset has none for a reader who may not\nopen Assets, or once it was deleted.",
         "required": [
           "id",
           "displayName",
@@ -197442,7 +200078,8 @@
           "revision",
           "dueOn",
           "title",
-          "content"
+          "content",
+          "pictures"
         ],
         "properties": {
           "content": {
@@ -197451,6 +200088,13 @@
           "dueOn": {
             "type": "string",
             "format": "date"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names."
           },
           "revision": {
             "type": "integer",
@@ -197530,6 +200174,7 @@
           "summary",
           "updatedAt",
           "documents",
+          "policies",
           "updates",
           "emailEnabled",
           "privacyRequestsEnabled",
@@ -197624,6 +200269,13 @@
             "type": "boolean",
             "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
           },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicTrustCenterPolicy"
+            },
+            "description": "Published policies with a revision in force, by title."
+          },
           "privacyRequestsEnabled": {
             "type": "boolean"
           },
@@ -197714,6 +200366,44 @@
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PublicTrustCenterPolicy": {
+        "type": "object",
+        "description": "One policy as anonymous visitors see it.",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "revision",
+          "effectiveFrom",
+          "downloadPath"
+        ],
+        "properties": {
+          "downloadPath": {
+            "type": "string",
+            "description": "Anonymous download path of the text as a PDF."
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
           },
           "summary": {
             "type": [
@@ -197849,6 +200539,49 @@
             ],
             "format": "int32",
             "description": "Specific evidence document version to publish; defaults to the document's latest version."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublishTrustCenterPolicy": {
+        "type": "object",
+        "description": "Publish a policy, or change how it is published.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "automaticUpdates"
+        ],
+        "properties": {
+          "automaticUpdates": {
+            "type": "boolean",
+            "description": "True: each later revision becomes public when it takes effect. False: the policy leaves the\npage when a later revision takes effect, until a member publishes that one."
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`updatedAt` as last read; null for a policy nobody published yet."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown under the title, up to 2,000 characters."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision in force that the member read; refused when another one is in force by now."
           },
           "workspaceId": {
             "type": "string"
@@ -198999,7 +201732,8 @@
           "answer",
           "revision",
           "updatedBy",
-          "updatedAt"
+          "updatedAt",
+          "origin"
         ],
         "properties": {
           "answer": {
@@ -199007,6 +201741,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The questionnaire the answer was first given in, when it was imported from one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "question": {
             "type": "string"
@@ -199022,6 +201767,76 @@
           },
           "updatedBy": {
             "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "QuestionnaireAnswerImport": {
+        "type": "object",
+        "description": "An import into the answer library and what undoing it would do now.",
+        "required": [
+          "id",
+          "givenTo",
+          "answeredOn",
+          "givenInFile",
+          "revision",
+          "removed",
+          "restored",
+          "kept",
+          "inUse"
+        ],
+        "properties": {
+          "answeredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "givenInFile": {
+            "type": "string"
+          },
+          "givenTo": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inUse": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Questions of open questionnaires that hold an answer taken from this import. They keep it."
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers that would stay, because someone edited them since."
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers the import added that would leave the library."
+          },
+          "restored": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers that would get back the text the import replaced."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by every correction, which is saved against the revision it was read at."
+          }
+        }
+      },
+      "QuestionnaireAnswerImportResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "import"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "import": {
+            "$ref": "#/components/schemas/QuestionnaireAnswerImport"
           }
         }
       },
@@ -199064,6 +201879,61 @@
           },
           "answer": {
             "$ref": "#/components/schemas/QuestionnaireAnswer"
+          }
+        }
+      },
+      "QuestionnaireAnswersImported": {
+        "type": "object",
+        "description": "What an import changed; the same for a retry.",
+        "required": [
+          "access",
+          "added",
+          "replaced"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries added to the library."
+          },
+          "replaced": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries whose answer was replaced."
+          }
+        }
+      },
+      "QuestionnaireAnswersPreview": {
+        "type": "object",
+        "description": "What a file would add to the library as it is now. Nothing is stored.",
+        "required": [
+          "access",
+          "digest",
+          "answers",
+          "leftOut"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadQuestionnaireAnswer"
+            }
+          },
+          "digest": {
+            "type": "string",
+            "description": "Names this preview when it is imported: another file or a library that changed since gives\nanother digest."
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutQuestion"
+            }
           }
         }
       },
@@ -199217,6 +202087,7 @@
           "columns",
           "questionCount",
           "withoutCell",
+          "answerCount",
           "problem",
           "readByDefault"
         ],
@@ -199228,6 +202099,11 @@
             ],
             "format": "int32",
             "description": "The column the answers go into, when one was found.",
+            "minimum": 0
+          },
+          "answerCount": {
+            "type": "integer",
+            "description": "How many of them have an answer beside them, in a file read for its answers.",
             "minimum": 0
           },
           "columns": {
@@ -199491,6 +202367,91 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReadQuestionnaireAnswer": {
+        "type": "object",
+        "description": "A question of the file with the answer that stands beside it.",
+        "required": [
+          "position",
+          "sheet",
+          "row",
+          "section",
+          "question",
+          "answer",
+          "isUnsure",
+          "isNumberUnsure",
+          "library",
+          "repeats",
+          "otherAnswers"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "isNumberUnsure": {
+            "type": "boolean",
+            "description": "The answer is a number that its cell may show in another way, such as with a unit."
+          },
+          "isUnsure": {
+            "type": "boolean",
+            "description": "The row may be no question with its answer, or has boxes to tick in place of an answer."
+          },
+          "library": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "otherAnswers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The positions that answer the same question differently. Only one of them can be added."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the answers that were read, from 1.",
+            "minimum": 0
+          },
+          "question": {
+            "type": "string"
+          },
+          "repeats": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The earlier position with the same question and answer. Such an answer is not added again.",
+            "minimum": 0
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sheet": {
+            "type": "string",
+            "description": "The sheet or table; empty for CSV text and for the questions in a document's text."
+          }
+        }
       },
       "ReadVendorSignals": {
         "type": "object",
@@ -202705,6 +205666,17 @@
           "failedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "findingDetail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskFinding",
+                "description": "What the external finding is about, read through the task by the member who owns it while the\ntask is open; absent for everyone else, in lists and on other sources."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fixDocument": {
             "oneOf": [
@@ -207796,6 +210768,14 @@
           }
         }
       },
+      "ReviewerAvailability": {
+        "type": "string",
+        "enum": [
+          "available",
+          "removed",
+          "no_access"
+        ]
+      },
       "ReviseControl": {
         "allOf": [
           {
@@ -212275,6 +215255,7 @@
           "sourcePolicyId",
           "sourcePolicyRevision",
           "sourceTitle",
+          "sourceOrigin",
           "matchedTopics",
           "draftSources",
           "answerLanguage",
@@ -212373,6 +215354,17 @@
               "null"
             ],
             "description": "The library entry the answer came from."
+          },
+          "sourceOrigin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The earlier questionnaire the library entry came from when the answer was taken from it, if\nit was imported from one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sourcePolicyId": {
             "type": [
@@ -213721,6 +216713,13 @@
           },
           "frozen": {
             "type": "boolean"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names, when one policy is read. A list and the audit package leave them out."
           },
           "policyId": {
             "type": "string"
@@ -215880,11 +218879,19 @@
           "title",
           "content",
           "revision",
-          "viewedAt"
+          "viewedAt",
+          "pictures"
         ],
         "properties": {
           "content": {
             "type": "string"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names."
           },
           "revision": {
             "type": "integer",
@@ -219606,6 +222613,7 @@
         "required": [
           "access",
           "statement",
+          "standing",
           "entries",
           "nextBefore"
         ],
@@ -219624,6 +222632,9 @@
               "string",
               "null"
             ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/StatementStanding"
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
@@ -219819,6 +222830,40 @@
           },
           "statement": {
             "$ref": "#/components/schemas/StatementHeader"
+          }
+        }
+      },
+      "StatementStanding": {
+        "type": "object",
+        "description": "Where every pinned control of a statement stood when it was recorded, whichever page of them is read.",
+        "required": [
+          "excluded",
+          "implemented",
+          "inProgress",
+          "notImplemented",
+          "notRecorded"
+        ],
+        "properties": {
+          "excluded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "implemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notImplemented": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notRecorded": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Applicable controls recorded without an implementation status."
           }
         }
       },
@@ -221417,6 +224462,35 @@
           "not_applicable"
         ]
       },
+      "TaskFinding": {
+        "type": "object",
+        "description": "The external finding a task names, as its assignee reads it on the task. It holds no report\nfile and no reference to one: those stay on the finding.",
+        "required": [
+          "scope",
+          "reportSummary",
+          "assessedOn"
+        ],
+        "properties": {
+          "assessedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the assessment the newest report describes; absent before the first one."
+          },
+          "reportSummary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The summary of the newest report; absent before the first one."
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
       "TaskObservation": {
         "type": "object",
         "required": [
@@ -221673,11 +224747,16 @@
         "required": [
           "team",
           "users",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "readable": {
             "type": "boolean"
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "team": {
             "type": "string"
@@ -221711,7 +224790,8 @@
         "required": [
           "users",
           "links",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "doneState": {
@@ -221737,6 +224817,10 @@
           "readable": {
             "type": "boolean",
             "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "updatedAt": {
             "type": [
@@ -228528,6 +231612,159 @@
           }
         }
       },
+      "TrustCenterPolicies": {
+        "type": "object",
+        "required": [
+          "access",
+          "policies"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterPolicy"
+            }
+          }
+        }
+      },
+      "TrustCenterPolicy": {
+        "type": "object",
+        "description": "A policy as the members who run the Trust Center see it.",
+        "required": [
+          "policyId",
+          "title",
+          "status",
+          "inForceRevision",
+          "effectiveFrom",
+          "scheduledRevision",
+          "scheduledOn",
+          "publishedRevision",
+          "automaticUpdates",
+          "publicSummary",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "automaticUpdates": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether later revisions become public when they take effect; null for a policy nobody\npublished."
+          },
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "inForceRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "publicSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publishedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision a member last published; null for a policy nobody published."
+          },
+          "scheduledOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it takes effect (UTC)."
+          },
+          "scheduledRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The approved revision that takes effect next; null when none is scheduled."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TrustCenterPolicyStatus"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the revision in force, or of the one last published here."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Send it back with a change; null for a policy nobody published."
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TrustCenterPolicyResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "policy"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/TrustCenterPolicy"
+          }
+        }
+      },
+      "TrustCenterPolicyStatus": {
+        "type": "string",
+        "description": "What visitors see of a policy.",
+        "enum": [
+          "not_public",
+          "public",
+          "waiting_for_revision",
+          "not_in_force"
+        ]
+      },
+      "TrustCenterPublication": {
+        "type": "string",
+        "description": "How a published policy stands on the public Trust Center, and what a new revision does to it there.",
+        "enum": [
+          "automatic",
+          "manual",
+          "waiting",
+          "hidden_automatic",
+          "hidden_manual"
+        ]
+      },
       "TrustCenterSettings": {
         "type": "object",
         "description": "Workspace Trust Center display and subprocessor publication settings.",
@@ -228865,6 +232102,23 @@
       },
       "UndoPersonDeparture": {
         "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UndoQuestionnaireAnswerImport": {
+        "type": "object",
+        "description": "Undoes an import.",
         "required": [
           "workspaceId",
           "memberId"
@@ -234999,6 +238253,22 @@
               }
             ]
           },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WithdrawTrustCenterPolicy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
           "memberId": {
             "type": "string"
           },

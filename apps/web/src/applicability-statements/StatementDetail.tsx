@@ -22,14 +22,15 @@ import { useStatementDetail } from "./queries";
 import { statementListHref, withStatementPeek } from "./route";
 import StatementControlList from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
+import { StatementOutcome } from "./StatementOutcome";
 import type { Statement, StatementEntry } from "./transport";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { Pager, RecordNotFound } from "../ui/states";
 
 /**
  * Dedicated applicability statement record page (IAN-290, DESIGN.md pattern 1):
- * breadcrumbs, `PageHeader` with `Export statement` as primary, frameless multi-column
- * `Facts` strip, and a controls `RegisterTable` with `Pagination`.
+ * breadcrumbs, `PageHeader` with `Export statement` as primary, `Facts` beside the content,
+ * where the statement's controls stand (`StatementOutcome`), and a controls `RegisterTable` with `Pagination`.
  */
 export default function StatementDetail({
   access,
@@ -216,6 +217,7 @@ export default function StatementDetail({
       facts={facts}
       overlays={overlays}
     >
+      <StatementOutcome standing={loaded.standing} />
       <Region title={t("controls")} meta={controlsMeta}>
         {detail.failure && (
           <PageFailure

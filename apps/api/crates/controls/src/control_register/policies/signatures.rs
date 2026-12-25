@@ -17,8 +17,9 @@ use utoipa::ToSchema;
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevisionResponse, bind_session, invalid,
-    not_found, pdf, positive_id, record_event, require_current, require_policy, revision,
-    revision_number,
+    not_found, pdf,
+    pictures::{self, Pictures, PolicyPicture},
+    positive_id, record_event, require_current, require_policy, revision, revision_number,
     second_text::{SecondText, second_text_sql, whole},
 };
 use crate::{
@@ -272,6 +273,9 @@ pub struct SignatureDocument {
     revision: i32,
     viewed_at: DateTime<Utc>,
     signed_at: Option<DateTime<Utc>>,
+    /// The pictures the text names.
+    #[sqlx(skip)]
+    pictures: Vec<PolicyPicture>,
 }
 
 #[utoipa::path(post,path="/api/document-signatures/{id}",params(("id"=String,Path)),request_body=SignatureAction,
@@ -318,6 +322,8 @@ pub async fn act(
         FROM document_signature_requests WHERE workspace_id=$1 AND id=$2 AND member_id=$3 AND viewed_at IS NOT NULL")
         .bind(workspace).bind(id).bind(&member.member_id).fetch_optional(&mut *tx).await.map_err(errors::database_unavailable)?
         .ok_or_else(invalid)?;
+    let pictures = pictures::load(&mut tx, workspace, [doc.content.as_str()]).await?;
+    doc.pictures = pictures.sent();
     if input.consent.is_some() || input.full_name.is_some() {
         let name = input.full_name.as_deref().unwrap_or_default().trim();
         if input.consent != Some(true)
@@ -341,6 +347,7 @@ pub async fn act(
             name: name.to_owned(),
             consented,
             signed,
+            pictures,
         };
         let (doc_back, pdf, cert) = tokio::task::spawn_blocking(move || receipt.render(doc))
             .await
@@ -362,6 +369,7 @@ struct Receipt {
     name: String,
     consented: DateTime<Utc>,
     signed: DateTime<Utc>,
+    pictures: Pictures,
 }
 
 impl Receipt {
@@ -388,9 +396,11 @@ impl Receipt {
             ("Signed", self.signed.to_rfc3339()),
         ];
         let document = pdf::Document {
+            link_addresses: true,
             title: title.clone(),
             facts: facts.clone(),
             content: doc.content.clone(),
+            pictures: self.pictures,
             footer: self.reference.clone(),
         };
         // A signed copy and its certificate are sealed records: they carry no logo, so their
@@ -406,9 +416,9 @@ impl Receipt {
             ("Ed25519 public key", hex_lower(key)),
             ("Ed25519 signature", hex_lower(seal)),
         ]);
-        let cert=pdf::Document{title:"Completion certificate".to_owned(),facts,
+        let cert=pdf::Document{link_addresses: true, title:"Completion certificate".to_owned(),facts,
             content:"Verify the detached signature over the original PDF bytes using the public key in the workspace copy of this certificate.".to_owned(),
-            footer:self.reference};
+            pictures:Pictures::default(),footer:self.reference};
         Ok((
             doc,
             bytes,

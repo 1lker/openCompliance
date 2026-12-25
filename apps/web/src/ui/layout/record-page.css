@@ -306,6 +306,9 @@
   line-height: var(--spacing-5);
 }
 .oc-lead-facts dd { margin: 0; min-inline-size: 0; }
+
+/* The owner selector's fill reaches over the space before the name: the label stands clear of it. */
+.oc-lead-facts > div:has(.oc-owner-field) { column-gap: var(--spacing-3); }
 /* A value over its quiet second line keeps its label beside the first line, not between the two. */
 .oc-lead-facts > div:has(> dd > .oc-tight-stack) {
   align-items: baseline;
@@ -380,12 +383,12 @@
   font-weight: var(--font-weight-semibold, 600);
 }
 /*
- * A heading inside a section names a part of it, so it never reads larger than the section's own title
- * (18 px): it takes the label step, semibold (§4.10 "Cards: one anatomy").
+ * A heading inside a section names a part of it: smaller than the section's own title (18 px) and never smaller than
+ * the row titles under it (15 px), so it takes the row step, semibold (§4.10 "Cards: one anatomy").
  */
 .oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) .astryx-heading:is(h3, h4) {
-  font-size: var(--text-label-size);
-  line-height: var(--text-label-leading);
+  font-size: var(--oc-text-row-size);
+  line-height: var(--oc-text-row-leading);
   font-weight: var(--font-weight-semibold, 600);
 }
 /* Row lists straight in a tab (reviews, history) are a column of cards. */

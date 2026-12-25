@@ -7,7 +7,6 @@
     "filesCount": "Archivos {{countText}}",
     "requiredCount": "Requeridos {{countText}}",
     "uploadNamedItem": "Subir {{name}}",
-    "versionUploadedAt": "Fecha de carga",
     "versionRetention": "Conservación",
     "uploadForItem": "Subir",
     "finding": {
@@ -190,7 +189,6 @@
     "rBACAccessReviewMatrix": "Matriz de control de acceso basado en roles (RBAC) y revisión de accesos",
     "heldBy": "Retenido por",
     "version": "Versión {{version}}",
-    "uploadedBy": "Subida por",
     "deletedUnderRetention": "Eliminado según la política de conservación",
     "downloadNotAvailable": "Descarga no disponible",
     "retentionDue": "Fin del plazo de conservación",
@@ -259,7 +257,7 @@
     "redactedCopyCreated": "Copia con datos ocultos creada",
     "theRedactedCopyCouldNotBeCreated": "No se pudo crear la copia con datos ocultos. Inténtelo de nuevo.",
     "fieldsToHide": "Campos que se ocultarán",
-    "replacedWithREDACTEDInTheCopyThe": "En la copia se sustituyen por [REDACTED]. La evidencia original no se modifica.",
+    "replacedWithREDACTEDInTheCopyThe": "En la copia se sustituyen por [REDACTED]. La evidencia original no se modifica. Los auditores siguen viendo los motivos y las notas de su equipo sobre el resultado, y los nombres de quienes decidieron.",
     "otherFieldsToHide": "Otros campos que se ocultarán",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Indique los nombres de los campos de la evidencia descargada, separados por comas. Para un campo dentro de otro, escriba ambos nombres unidos por un punto, como en observations.actor.",
     "textValuesCanBeHiddenOnThe": "El servidor solo puede ocultar valores de texto en documentos de texto sin formato y CSV.",
@@ -1071,8 +1069,6 @@
     "permissionsItNeeds": "Permisos necesarios",
     "adminConnect": "Un administrador lo conecta aquí. Sus claves se cifran en el servidor y no se vuelven a mostrar.",
     "setItUpOnTheServerInstead": "Configurar en el servidor",
-    "degradedRateLimitedOrPartial": "Funcionamiento limitado por exceso de solicitudes o lectura parcial",
-    "failingAccessRefusedOrUnreachable": "Fallo por acceso denegado o fuente inaccesible",
     "noRepositorySelected": "Ningún repositorio seleccionado",
     "validatedOnly": "Solo validación de {{repositories}}",
     "collectedValidatedOnly": "Recopilación de {{repository}}, solo validación de {{others}}",
@@ -1275,6 +1271,8 @@
     "fixSentBack": "Corrección devuelta",
     "taskClosedByDecision": "Tarea cerrada por decisión",
     "nothingLeftToAssign": "Esto se corrigió o se cerró mientras usted elegía. Cierre este formulario para ver el estado actual.",
+    "takesNoTask": "Aquí no queda nada por asignar",
+    "takesNoTaskReason": "Puede que un resultado más reciente haya sustituido a este o que su corrección ya esté cerrada.",
     "openedMeanwhile": "Alguien abrió esta tarea mientras usted elegía. Al guardar, pasa a la persona que eligió.",
     "openedForSameOwner": "Alguien abrió esta tarea para la misma persona mientras usted elegía. No queda nada por guardar.",
     "theDueDateWasFixedWhenThe": "La fecha límite se fijó al registrar la tarea y no puede cambiarse.",
@@ -1712,7 +1710,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information y FileVault"
+        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information, FileVault y, de forma opcional, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Dirección de API de informes",
@@ -6396,6 +6394,10 @@
     "theChangeWasNotSaved": "El cambio no se guardó. Inténtelo de nuevo.",
     "couldNotBeLoaded": "No se pudo cargar la sincronización de tareas",
     "enterTheSecretsAgain": "El secreto de cifrado del servidor cambió. Edite la conexión y vuelva a introducir los secretos de {{name}}.",
+    "saveAgain": "Guarde esto de nuevo con su secreto",
+    "saveAgainDetail": "Se rechazan los cambios y comandos de algunas personas de aquí. Un administrador que tenga al menos sus permisos debe editar la conexión e introducir el secreto de firma.",
+    "aPersonHasMorePermissions": "Una persona asignada aquí tiene permisos que usted no tiene. Pídaselo a un administrador que los tenga.",
+    "enterTheSigningSecretAgain": "Primero edite la conexión y vuelva a introducir el secreto de firma.",
     "webhookUrl": "URL del webhook",
     "requestUrl": "URL de solicitud",
     "secrets": "Credenciales",

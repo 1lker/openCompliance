@@ -244,6 +244,15 @@
     "settings": "configurações de notificação"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} item está pendente.",
+    "openUnresolved_other": "{{number}} itens estão pendentes.",
+    "openUnresolved_many": "{{number}} itens estão pendentes.",
+    "openMigrated_one": "{{number}} registro foi migrado.",
+    "openMigrated_other": "{{number}} registros foram migrados.",
+    "openMigrated_many": "{{number}} registros foram migrados.",
+    "openNone": "Nada ficou pendente.",
+    "openNoRecords": "Nenhum registro foi migrado.",
+    "barMigrated": "Migrados",
     "upload": "Enviar exportação",
     "previewFindings": "Visualizar constatações",
     "report": "Relatório de importação",
@@ -1565,6 +1574,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "O responsável por uma tarefa de correção de uma constatação externa lê nela o escopo, a gravidade e o resumo do último relatório até que a tarefa seja encerrada.",
     "task": {
       "repeat": {
         "none": "Não se repete",
@@ -1576,6 +1586,7 @@
       "title": "Tarefa",
       "notRelevant": "Marcar como irrelevante",
       "unavailable": "Esta tarefa não está mais disponível.",
+      "unavailableReason": "Ela foi removida ou atribuída a outra pessoa.",
       "new": "Nova tarefa",
       "repeatLabel": "Repetir",
       "completedNext": "Tarefa concluída. A próxima já está em Meu trabalho.",
@@ -1748,7 +1759,6 @@
       "devices": "Seus dispositivos",
       "unnamed": "Dispositivo sem nome",
       "encrypted": "Criptografado",
-      "notEncrypted": "Sem criptografia",
       "notReported": "Não informado",
       "completed": "{{done}} de {{total}}",
       "incomplete": "{{source}} · Última sincronização incompleta"
@@ -1775,7 +1785,7 @@
       "risk_acceptance_decision": "Aceitação do risco",
       "risk_acceptance_review": "Análise de aceitação do risco",
       "risk_review": "Análise do risco",
-      "risk_owner_acceptance": "Aceitação do risco residual",
+      "risk_owner_acceptance": "Assinatura do responsável pelo risco",
       "management_review": "Análise crítica pela direção",
       "internal_audit": "Auditoria interna",
       "corrective_action": "Ação corretiva",
@@ -2203,7 +2213,9 @@
       "paused": "Esta cópia do servidor não envia e-mails enquanto está pausada. Copie o link.",
       "expired": "Este link não funciona mais. Gere outro no menu do membro.",
       "refused": "O servidor de e-mail não aceitou a mensagem. Tente novamente ou copie o link.",
-      "failed": "Não foi possível enviar o e-mail. Tente novamente ou copie o link."
+      "refusedInBulk": "O servidor de e-mail não aceitou a mensagem. Copie o link e envie-o você mesmo.",
+      "failed": "Não foi possível enviar o e-mail. Tente novamente ou copie o link.",
+      "failedInBulk": "Não foi possível enviar o e-mail. Copie o link e envie-o você mesmo."
     },
     "description": {
       "operator": "Uma pessoa da sua equipe. Você escolhe as permissões na próxima etapa.",
@@ -3270,7 +3282,7 @@
     "failed": "Não foi possível salvar a alteração. Tente de novo.",
     "loading": "Carregando quais testes contam",
     "unavailable": "Indisponível",
-    "part": "Quais testes contam",
+    "part": "quais testes contam",
     "loadError": "Não foi possível carregar quais testes contam",
     "refreshError": "Não foi possível atualizar quais testes contam"
   },

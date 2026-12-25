@@ -1,7 +1,7 @@
 //! Tells members about work that became theirs, an approval that is asked of them, the decision on
-//! what they proposed and the end of a task they asked for. Each function adds one event to the
-//! notification outbox in the caller's transaction, so a change that rolls back tells nobody. The
-//! member who acts is never told.
+//! what they proposed, work that came back to them, a finding to test again and the end of a task they
+//! asked for. Each function adds one event to the notification outbox in the caller's transaction, so a
+//! change that rolls back tells nobody. The member who acts is never told.
 
 use sqlx::PgConnection;
 
@@ -197,16 +197,21 @@ pub async fn decided(
     occurrence: &str,
     proposer: &str,
 ) -> Result<(), sqlx::Error> {
-    if change.workspace == DEMO_WORKSPACE || change.actor == Some(proposer) {
-        return Ok(());
-    }
-    let event = change.event(
-        NotificationEventKind::ApprovalDecided,
-        &format!("decided:{occurrence}"),
-        vec![proposer.to_owned()],
-    );
-    emit_in_connection(connection, event).await?;
-    Ok(())
+    let occurrence = format!("decided:{occurrence}");
+    let kind = NotificationEventKind::ApprovalDecided;
+    tell_one(connection, change, kind, &occurrence, proposer).await
+}
+
+/// What `submitter` handed in was sent back to them, and they are asked to change it.
+pub async fn returned(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+    submitter: &str,
+) -> Result<(), sqlx::Error> {
+    let occurrence = format!("returned:{occurrence}");
+    let kind = NotificationEventKind::ReturnedForChanges;
+    tell_one(connection, change, kind, &occurrence, submitter).await
 }
 
 /// The member the task was given to finished it, and `requester` had asked for it.
@@ -215,14 +220,34 @@ pub async fn finished(
     change: Change<'_>,
     requester: &str,
 ) -> Result<(), sqlx::Error> {
-    if change.workspace == DEMO_WORKSPACE || change.actor == Some(requester) {
+    let kind = NotificationEventKind::RequestedTaskFinished;
+    tell_one(connection, change, kind, "finished", requester).await
+}
+
+/// The fix of the finding was verified, so `tester` can test it again. `occurrence` is the fix.
+pub async fn retest_ready(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+    tester: &str,
+) -> Result<(), sqlx::Error> {
+    let occurrence = format!("retest:{occurrence}");
+    let kind = NotificationEventKind::RetestReady;
+    tell_one(connection, change, kind, &occurrence, tester).await
+}
+
+/// Tells one member, unless the change is their own.
+async fn tell_one(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    kind: NotificationEventKind,
+    occurrence: &str,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    if change.workspace == DEMO_WORKSPACE || change.actor == Some(member) {
         return Ok(());
     }
-    let event = change.event(
-        NotificationEventKind::RequestedTaskFinished,
-        "finished",
-        vec![requester.to_owned()],
-    );
+    let event = change.event(kind, occurrence, vec![member.to_owned()]);
     emit_in_connection(connection, event).await?;
     Ok(())
 }

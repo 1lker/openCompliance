@@ -87,6 +87,49 @@ struct Attempt {
     source: Option<IpAddr>,
 }
 
+/// Where the failures of one kind of attempt are counted.
+#[derive(Clone)]
+struct Counted {
+    /// The count with a member's limit.
+    near: MemberTarget,
+    /// For a count that is kept per address, the wider one over all addresses.
+    everywhere: Option<MemberTarget>,
+}
+
+impl Counted {
+    /// One count for all addresses, with a member's limit.
+    fn one(workspace: &str, name: &str) -> Self {
+        Self {
+            near: member_target(workspace, name),
+            everywhere: None,
+        }
+    }
+
+    /// What the attempts are about, whichever address they come from.
+    fn name(&self) -> &MemberTarget {
+        self.everywhere.as_ref().unwrap_or(&self.near)
+    }
+
+    /// Counts a failure at once and without waiting for anything. When that uses a limit up, the
+    /// answer is what Activity should record, for `member`, the member the attempt was about,
+    /// when there is one.
+    fn failed(
+        &self,
+        throttle: &SignInThrottle,
+        source: IpAddr,
+        member: Option<MemberTarget>,
+    ) -> Option<ThrottledSummary> {
+        let near = throttle.record_failure(source, Some(&self.near));
+        let everywhere = self
+            .everywhere
+            .as_ref()
+            .and_then(|count| throttle.record_failure_everywhere(source, count));
+        let mut summary = near.or(everywhere)?;
+        summary.target = summary.target.and(member);
+        Some(summary)
+    }
+}
+
 impl Attempt {
     fn new(
         throttle: Option<Extension<SignInThrottle>>,
@@ -109,41 +152,59 @@ impl Attempt {
         }
     }
 
-    fn admit(&self, counted: &MemberTarget) -> Result<(), AppError> {
-        match self.throttle.as_ref() {
-            Some(throttle) => throttle.check_member(counted).map_or(Ok(()), |retry| {
+    fn admit(&self, counted: &Counted) -> Result<(), AppError> {
+        let Some(throttle) = self.throttle.as_ref() else {
+            return Ok(());
+        };
+        throttle
+            .check_member(&counted.near)
+            .or_else(|| {
+                let everywhere = counted.everywhere.as_ref()?;
+                throttle.check_everywhere(everywhere)
+            })
+            .map_or(Ok(()), |retry| {
                 Err(access::ended::rate_limited_error(retry))
-            }),
-            None => Ok(()),
+            })
+    }
+
+    /// Where wrong passwords for an email are counted: under the email, whether a member has it
+    /// or not, so the limit runs out the same way for both and the answer does not tell them
+    /// apart. Each address has a count of its own, so wrong ones from one address leave the
+    /// others their attempts; a wider one covers all addresses together.
+    fn password_count(&self, email: &str) -> Counted {
+        let digest = Sha256::digest(email.as_bytes());
+        let mut name = String::from("password:");
+        for byte in &digest[..16] {
+            name.push_str(&format!("{byte:02x}"));
+        }
+        let near = match self.source {
+            Some(source) => format!("{name}@{}", signin_throttle::counted_source(source)),
+            None => name.clone(),
+        };
+        Counted {
+            near: member_target("", &near),
+            everywhere: Some(member_target("", &name)),
         }
     }
 
-    /// Counts a failure under `counted`, at once and without waiting for anything. When that
-    /// uses the limit up, the answer is what Activity should record, for `member`, the member
-    /// the attempt was about, when there is one.
-    fn count(
-        &self,
-        counted: &MemberTarget,
-        member: Option<MemberTarget>,
-    ) -> Option<ThrottledSummary> {
+    /// Counts a failure, as [`Counted::failed`] does.
+    fn count(&self, counted: &Counted, member: Option<MemberTarget>) -> Option<ThrottledSummary> {
         let (throttle, source) = self.throttle.as_ref().zip(self.source)?;
-        let mut summary = throttle.record_failure(source, Some(counted))?;
-        if summary.target.as_ref() == Some(counted) {
-            summary.target = member;
-        }
-        Some(summary)
+        counted.failed(throttle, source, member)
     }
 
     /// Counts a failure and records in Activity a limit it used up.
-    fn failed(&self, state: &AppState, counted: &MemberTarget, member: Option<MemberTarget>) {
+    fn failed(&self, state: &AppState, counted: &Counted, member: Option<MemberTarget>) {
         if let Some(summary) = self.count(counted, member) {
             record_limit(state, summary);
         }
     }
 
-    fn succeeded(&self, counted: &MemberTarget) {
+    fn succeeded(&self, counted: &Counted) {
         if let Some(throttle) = self.throttle.as_ref() {
-            throttle.clear_member(counted);
+            for count in std::iter::once(&counted.near).chain(&counted.everywhere) {
+                throttle.clear_member(count);
+            }
         }
     }
 
@@ -156,21 +217,21 @@ impl Attempt {
     fn begin(
         &self,
         state: &AppState,
-        counted: &MemberTarget,
+        counted: &Counted,
         from_source: bool,
     ) -> Result<Arc<UnderWay>, AppError> {
         let source = self.source.filter(|_| from_source);
         let mut under_way = UNDER_WAY
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let busy = under_way.names.contains(counted)
+        let busy = under_way.names.contains(counted.name())
             || source.is_some_and(|source| {
                 under_way.sources.get(&source).copied().unwrap_or(0) >= SOURCE_CHECKS
             });
         if busy {
             return Err(access::ended::rate_limited_error(1));
         }
-        under_way.names.insert(counted.clone());
+        under_way.names.insert(counted.name().clone());
         if let Some(source) = source {
             *under_way.sources.entry(source).or_insert(0) += 1;
         }
@@ -196,7 +257,7 @@ impl Attempt {
     fn begin_counted(
         &self,
         state: &AppState,
-        counted: &MemberTarget,
+        counted: &Counted,
         from_source: bool,
     ) -> Result<Arc<UnderWay>, AppError> {
         self.admit(counted)?;
@@ -247,7 +308,7 @@ static UNDER_WAY: LazyLock<Mutex<ChecksUnderWay>> = LazyLock::new(Mutex::default
 /// A password check under way. The request and the password work each hold it, and it is over
 /// when both have let go.
 struct UnderWay {
-    counted: MemberTarget,
+    counted: Counted,
     source: Option<IpAddr>,
     /// Whether the request got as far as its answer, which counts its own failure.
     answered: AtomicBool,
@@ -262,6 +323,15 @@ struct GivenUp {
     source: IpAddr,
     state: AppState,
     member: Mutex<Option<MemberTarget>>,
+}
+
+impl GivenUp {
+    fn member(&self) -> Option<MemberTarget> {
+        self.member
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+    }
 }
 
 impl UnderWay {
@@ -287,23 +357,16 @@ impl Drop for UnderWay {
         // but it used a check: it counts like a wrong password, before the next one is let in.
         if !self.answered.load(Ordering::Acquire)
             && let Some(given_up) = self.given_up.as_ref()
-            && let Some(mut summary) = given_up
-                .throttle
-                .record_failure(given_up.source, Some(&self.counted))
+            && let Some(summary) =
+                self.counted
+                    .failed(&given_up.throttle, given_up.source, given_up.member())
         {
-            if summary.target.as_ref() == Some(&self.counted) {
-                summary.target = given_up
-                    .member
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .take();
-            }
             record_limit(&given_up.state, summary);
         }
         let mut under_way = UNDER_WAY
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        under_way.names.remove(&self.counted);
+        under_way.names.remove(self.counted.name());
         if let Some(source) = self.source
             && let Some(count) = under_way.sources.get_mut(&source)
         {
@@ -322,37 +385,17 @@ fn member_target(workspace: &str, member: &str) -> MemberTarget {
     }
 }
 
-/// Where wrong passwords for an email are counted: under the email, whether a member has it or
-/// not, so the limit runs out the same way for both and the answer does not tell them apart.
-fn password_count(email: &str) -> MemberTarget {
-    let digest = Sha256::digest(email.as_bytes());
-    let mut name = String::from("password:");
-    for byte in &digest[..16] {
-        name.push_str(&format!("{byte:02x}"));
-    }
-    MemberTarget {
-        workspace_id: String::new(),
-        member_id: name,
-    }
-}
-
 /// Where a signed-in member's wrong current passwords and wrong confirming codes are counted.
 /// No member ID holds a colon, so the name is nobody's.
-fn proof_count(workspace: &str, member: &str) -> MemberTarget {
-    MemberTarget {
-        workspace_id: workspace.to_owned(),
-        member_id: format!("proof:{member}"),
-    }
+fn proof_count(workspace: &str, member: &str) -> Counted {
+    Counted::one(workspace, &format!("proof:{member}"))
 }
 
 /// Where wrong second steps of a member's sign-in are counted: apart from their own account
 /// page, so somebody who has the password but not the app cannot keep the member from changing
 /// that password.
-fn step_count(workspace: &str, member: &str) -> MemberTarget {
-    MemberTarget {
-        workspace_id: workspace.to_owned(),
-        member_id: format!("step:{member}"),
-    }
+fn step_count(workspace: &str, member: &str) -> Counted {
+    Counted::one(workspace, &format!("step:{member}"))
 }
 
 fn secret_aad(workspace: &str, member: &str) -> Vec<u8> {
@@ -1092,7 +1135,7 @@ pub async fn confirm(
 /// password proved is still the one kept.
 struct Proof {
     attempt: Attempt,
-    counted: MemberTarget,
+    counted: Counted,
     hash: Vec<u8>,
 }
 
@@ -1133,7 +1176,7 @@ impl Proof {
     async fn checked(
         state: &AppState,
         attempt: &Attempt,
-        counted: &MemberTarget,
+        counted: &Counted,
         under_way: &Arc<UnderWay>,
         member: &Member,
         current_password: String,
@@ -1477,7 +1520,7 @@ pub async fn sign_in(
     {
         return Err(errors::invalid());
     }
-    let counted = password_count(&email);
+    let counted = attempt.password_count(&email);
     let under_way = attempt.begin_counted(&state, &counted, true)?;
     let step = password_step(
         &state,
@@ -1497,7 +1540,7 @@ pub async fn sign_in(
 async fn password_step(
     state: &AppState,
     attempt: &Attempt,
-    counted: &MemberTarget,
+    counted: &Counted,
     under_way: &Arc<UnderWay>,
     email: &str,
     password: String,

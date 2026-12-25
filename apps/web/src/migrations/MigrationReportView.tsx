@@ -11,7 +11,9 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, ItemLines, Page, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, Page, PageFailure, Region, RowSection, RowSections, TightStack } from "../ui/layout";
+import { OutcomePanel } from "../ui/layout/OutcomePanel";
+import { SegmentedBar } from "../ui/SegmentedBar";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -26,7 +28,7 @@ import {
   reasonCodeLabel,
   sourcePlatformLabels,
 } from "./display";
-import { isFileContentLink, totalPreserved, totalUnresolved } from "./labels";
+import { isFileContentLink, totalPreserved, totalUnresolved, UNRESOLVED_GROUPS } from "./labels";
 import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { MIGRATION_REPORT_PAGE_SIZE } from "./transport";
@@ -74,7 +76,11 @@ export default function MigrationReportView({
   if (!importId || vm.status === "not_found") {
     return (
       <Page type="record" title={t("migrations.report")} breadcrumbs={breadcrumbs}>
-        <RecordNotFound title={t("migrations.notFound")} description={t("migrations.notHere")} />
+        <RecordNotFound
+          title={t("migrations.notFound")}
+          description={t("migrations.notHere")}
+          back={{ href: migrationHref({ kind: "list" }), label: t("migrations.backToImport") }}
+        />
       </Page>
     );
   }
@@ -268,6 +274,103 @@ export default function MigrationReportView({
     </InfoDrawer>
   );
 
+  const migratedSentence = migratedCount > 0
+    ? t("migrations.openMigrated", { count: migratedCount, number: formatInlineCount(migratedCount) })
+    : t("migrations.openNoRecords");
+
+  const migrated = (
+    <Region
+      title={t("migrations.migrated")}
+      meta={shown(report.sourceLinks.length, vm.linkPage > 1 || vm.hasMoreLinks)}
+      description={t("migrations.recordHint", { platform: platformLabel })}
+    >
+      {report.sourceLinks.length > 0 ? (
+        <>
+          <SourceLinksTable
+            links={report.sourceLinks}
+            sourcePlatform={summary.sourcePlatform}
+            isBusy={vm.loadingLinks}
+            pagination={vm.linkPage > 1 || vm.hasMoreLinks ? (
+              <Pager
+                label={t("migrations.recordPages")}
+                page={vm.linkPage}
+                pageSize={MIGRATION_REPORT_PAGE_SIZE}
+                itemCount={report.sourceLinks.length}
+                hasMore={vm.hasMoreLinks}
+                isDisabled={vm.loadingLinks}
+                onChange={vm.goToLinksPage}
+              />
+            ) : undefined}
+          />
+          {vm.pagingError === "links" && (
+            <PageFailure
+              kind="load"
+              title={t("migrations.moreFailed")}
+              onRetry={vm.retryLinksPage}
+            />
+          )}
+        </>
+      ) : (
+        <EmptyState
+          headingLevel={3}
+          isCompact
+          title={t("migrations.noMigrated")}
+          description={t("migrations.noMigratedHint")}
+        />
+      )}
+    </Region>
+  );
+
+  const unresolved = (
+    <Region
+      title={t("migrations.unresolved")}
+      meta={shown(report.unresolvedItems.length, vm.unresolvedPage > 1 || vm.hasMoreUnresolved)}
+      description={t("migrations.boundary")}
+    >
+      {report.unresolvedItems.length > 0 ? (
+        <>
+          <RowSections>
+            {UNRESOLVED_GROUPS.map((group) => {
+              const items = report.unresolvedItems.filter((item) => group.categories.some((category) => category === item.category));
+              return items.length > 0 && (
+                // On one page of several the group's rows are only part of it, so its count is the import's own.
+                <RowSection key={group.key} label={t(group.label)} count={summary.counts[group.key]}>
+                  {/* A group of one category has it as its heading, so its rows do not repeat it. */}
+                  <FindingsTable items={items} ariaLabel={t(group.label)} showCategory={group.categories.length > 1} isBusy={vm.loadingUnresolved} />
+                </RowSection>
+              );
+            })}
+          </RowSections>
+          {(vm.unresolvedPage > 1 || vm.hasMoreUnresolved) && (
+            <Pager
+              label={t("migrations.unresolvedPages")}
+              page={vm.unresolvedPage}
+              pageSize={MIGRATION_REPORT_PAGE_SIZE}
+              itemCount={report.unresolvedItems.length}
+              hasMore={vm.hasMoreUnresolved}
+              isDisabled={vm.loadingUnresolved}
+              onChange={vm.goToUnresolvedPage}
+            />
+          )}
+          {vm.pagingError === "unresolved" && (
+            <PageFailure
+              kind="load"
+              title={t("migrations.unresolvedFailed")}
+              onRetry={vm.retryUnresolvedPage}
+            />
+          )}
+        </>
+      ) : (
+        <EmptyState
+          headingLevel={3}
+          isCompact
+          title={t("migrations.noUnresolved")}
+          description={t("migrations.clean")}
+        />
+      )}
+    </Region>
+  );
+
   return (
     <Page
       type="record"
@@ -285,88 +388,24 @@ export default function MigrationReportView({
         </>
       )}
     >
-      <Region
-        title={t("migrations.migrated")}
-        meta={shown(report.sourceLinks.length, vm.linkPage > 1 || vm.hasMoreLinks)}
-        description={t("migrations.recordHint", { platform: platformLabel })}
+      <OutcomePanel
+        lead={unresolvedCount > 0
+          ? t("migrations.openUnresolved", { count: unresolvedCount, number: formatInlineCount(unresolvedCount) })
+          : migratedSentence}
+        rest={unresolvedCount > 0 ? migratedSentence : t("migrations.openNone")}
       >
-        {report.sourceLinks.length > 0 ? (
-          <>
-            <SourceLinksTable
-              links={report.sourceLinks}
-              sourcePlatform={summary.sourcePlatform}
-              isBusy={vm.loadingLinks}
-              pagination={vm.linkPage > 1 || vm.hasMoreLinks ? (
-                <Pager
-                  label={t("migrations.recordPages")}
-                  page={vm.linkPage}
-                  pageSize={MIGRATION_REPORT_PAGE_SIZE}
-                  itemCount={report.sourceLinks.length}
-                  hasMore={vm.hasMoreLinks}
-                  isDisabled={vm.loadingLinks}
-                  onChange={vm.goToLinksPage}
-                />
-              ) : undefined}
-            />
-            {vm.pagingError === "links" && (
-              <PageFailure
-                kind="load"
-                title={t("migrations.moreFailed")}
-                onRetry={vm.retryLinksPage}
-              />
-            )}
-          </>
-        ) : (
-          <EmptyState
-            headingLevel={3}
-            isCompact
-            title={t("migrations.noMigrated")}
-            description={t("migrations.noMigratedHint")}
-          />
-        )}
-      </Region>
-
-      <Region
-        title={t("migrations.unresolved")}
-        meta={shown(report.unresolvedItems.length, vm.unresolvedPage > 1 || vm.hasMoreUnresolved)}
-        description={t("migrations.boundary")}
-      >
-        {report.unresolvedItems.length > 0 ? (
-          <>
-            <FindingsTable
-              items={report.unresolvedItems}
-              ariaLabel={t("migrations.unresolved")}
-              showCategory
-              isBusy={vm.loadingUnresolved}
-              pagination={vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? (
-                <Pager
-                  label={t("migrations.unresolvedPages")}
-                  page={vm.unresolvedPage}
-                  pageSize={MIGRATION_REPORT_PAGE_SIZE}
-                  itemCount={report.unresolvedItems.length}
-                  hasMore={vm.hasMoreUnresolved}
-                  isDisabled={vm.loadingUnresolved}
-                  onChange={vm.goToUnresolvedPage}
-                />
-              ) : undefined}
-            />
-            {vm.pagingError === "unresolved" && (
-              <PageFailure
-                kind="load"
-                title={t("migrations.unresolvedFailed")}
-                onRetry={vm.retryUnresolvedPage}
-              />
-            )}
-          </>
-        ) : (
-          <EmptyState
-            headingLevel={3}
-            isCompact
-            title={t("migrations.noUnresolved")}
-            description={t("migrations.clean")}
-          />
-        )}
-      </Region>
+        <SegmentedBar
+          isLead
+          tone="solid"
+          total={migratedCount + unresolvedCount}
+          segments={[
+            { label: t("migrations.barMigrated"), count: migratedCount, variant: "success" },
+            ...UNRESOLVED_GROUPS.map((group) => ({ label: t(group.label), count: summary.counts[group.key], variant: group.variant })),
+          ]}
+        />
+      </OutcomePanel>
+      {/* What still needs a look comes first; with nothing unresolved, the migrated records do. */}
+      {unresolvedCount > 0 ? <>{unresolved}{migrated}</> : <>{migrated}{unresolved}</>}
     </Page>
   );
 }

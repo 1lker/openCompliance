@@ -22,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DescriptionTip, usePageHelp } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, Rows, ListRow, TableRowButton } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, TableRowButton, Timeline, TimelineEntry } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -261,7 +261,7 @@ export default function ResponsibilitiesView({
     <InlineRow wrap="nowrap">
       <TableRowButton label={entry.name} selected={entry.key === peekKey} onClick={() => setPeekKey(entry.key)}>
         <InlineRow as="span" wrap="nowrap">
-          <WrittenText weight="semibold"><bdi>{entry.name}</bdi></WrittenText>
+          <bdi>{entry.name}</bdi>
           <Icon icon="chevronRight" size="sm" color="secondary" />
         </InlineRow>
       </TableRowButton>
@@ -352,22 +352,17 @@ export default function ResponsibilitiesView({
               ]} />
               <PeekBand title={t("responsibilities.history")}>
                 {changes.length ? (
-                  <Rows aria-label={t("responsibilities.historyTable")}>
+                  <Timeline aria-label={t("responsibilities.historyTable")}>
                     {changes.map((change) => (
-                      <ListRow
+                      <TimelineEntry
                         key={change.revision}
                         title={changeText(change)}
-                        body={(
-                          <InlineRow>
-                            <Person person={change.changedBy} size="supporting" inline />
-                            <Text type="supporting" color="secondary">
-                              <DateText value={change.changedAt} withTime hasRelativeHint />
-                            </Text>
-                          </InlineRow>
-                        )}
+                        icon={change.holderChanged ? "oc:factOwner" : "oc:draft"}
+                        at={<DateText value={change.changedAt} withTime hasRelativeHint />}
+                        by={[<Person key="by" person={change.changedBy} inline />]}
                       />
                     ))}
-                  </Rows>
+                  </Timeline>
                 ) : (
                   <EmptyState placement="region" variant="first-use">{t("responsibilities.historyEmpty")}</EmptyState>
                 )}
