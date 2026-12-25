@@ -260,6 +260,16 @@ export function PageLayoutGroups() {
             ]}
           />
           <SegmentedBar
+            total={5000}
+            tone="solid"
+            isLead
+            segments={[
+              { label: "Failed", count: 1, variant: "error" },
+              { label: "Insufficient evidence", count: 2, variant: "info" },
+              { label: "Passed", count: 4996, variant: "success" },
+            ]}
+          />
+          <SegmentedBar
             total={48}
             tone="muted"
             segments={[
