@@ -11100,6 +11100,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/offboarding/{id}/vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOffboardingVendors"];
+        put?: never;
+        post: operations["addOffboardingVendors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/{id}/vendors/{vendor_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeOffboardingVendor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/people": {
         parameters: {
             query?: never;
@@ -17945,6 +17977,12 @@ export interface components {
              * @description Their first day, from 2000 to a year ahead.
              */
             startOn: string;
+            workspaceId: string;
+        };
+        AddOffboardingVendors: {
+            memberId: string;
+            /** @description The vendors the person had an account at, up to 100. */
+            vendorIds: string[];
             workspaceId: string;
         };
         AddPolicyAudienceGroupMembers: {
@@ -37854,6 +37892,11 @@ export interface components {
             systemId: string | null;
             /** @description For a connected system: the account, organisation or workspace its rule reads. */
             targetName: string | null;
+            /**
+             * @description For a recorded vendor on this leaver's list: the vendor's ID. Null for an audit team's
+             *     sample.
+             */
+            vendorId: string | null;
         };
         /** @description A page of leavers, newest end date first. */
         OffboardingPage: {
@@ -37996,6 +38039,22 @@ export interface components {
         OffboardingSystemResponse: {
             access: components["schemas"]["Member"];
             system: components["schemas"]["OffboardingSystem"];
+        };
+        /** @description A recorded vendor that is not on the leaver's list. */
+        OffboardingVendor: {
+            id: string;
+            name: string;
+            status: components["schemas"]["OffboardingVendorStatus"];
+        };
+        /**
+         * @description Where the workspace stands with a vendor.
+         * @enum {string}
+         */
+        OffboardingVendorStatus: "proposed" | "approved" | "in_use" | "ended";
+        OffboardingVendorsResponse: {
+            access: components["schemas"]["Member"];
+            /** @description Those in use first, then by name. */
+            vendors: components["schemas"]["OffboardingVendor"][];
         };
         OfferedEntry: components["schemas"]["LibraryEntry"] & {
             /** @description The control created from this entry. */
@@ -39991,6 +40050,8 @@ export interface components {
             role: string | null;
             source: components["schemas"]["AccessReviewSource"];
             state: components["schemas"]["AccessReviewAccountState"];
+            /** @description The same account in `systemAccounts`; null when the systems connected now do not list it. */
+            systemAccountId: string | null;
             /** @description The review's own name for what it covers. */
             systemName: string;
         };
@@ -40025,6 +40086,7 @@ export interface components {
         };
         PersonRecord: {
             access: components["schemas"]["Member"];
+            /** @description Their accounts in the newest access review of each system. */
             accounts: components["schemas"]["PersonAccount"][];
             /**
              * @description The person as the directory lists them, with the app membership that marking them as left can
@@ -40037,12 +40099,17 @@ export interface components {
             policies: components["schemas"]["PersonTask"][];
             /**
              * Format: int64
-             * @description How many systems an access review has covered so far. With none, nothing is known about the
-             *     person's accounts.
+             * @description How many systems an access review has covered so far.
              */
             reviewedSystems: number;
-            /** @description Whether another active person has the same work email, so accounts are not matched by it. */
+            /**
+             * @description Whether an account may be missing because it could be somebody else's too: another active person
+             *     has the same work email, or a system's account matches more than one person.
+             */
             sharedEmail: boolean;
+            /** @description Their accounts in the connected systems, as of each system's last complete read. */
+            systemAccounts: components["schemas"]["SystemAccount"][];
+            systemSources: components["schemas"]["SystemAccountSource"][];
             trainings: components["schemas"]["PersonTask"][];
         };
         /**
@@ -110275,6 +110342,229 @@ export interface operations {
             };
         };
     };
+    listOffboardingVendors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Departure ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The recorded vendors that are not on the leaver's list yet, neither themselves nor as a connected system or one tracked by hand. Vendors that ended before the person's last day are left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingVendorsResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendors could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addOffboardingVendors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Departure ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddOffboardingVendors"];
+            };
+        };
+        responses: {
+            /** @description The vendors are on this leaver's list, each a system whose removal a member confirms; one already on it stays as it is. The leaver's record as it stands now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingRecordResponse"];
+                };
+            };
+            /** @description No vendor or an invalid ID, or more than 100 vendors on the list (offboarding_system_limit) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver or vendor unavailable in this scope, or a vendor that ended before the person's last day */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendors could not be added */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeOffboardingVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Departure ID */
+                id: string;
+                /** @description Vendor ID */
+                vendor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OffboardingActor"];
+            };
+        };
+        responses: {
+            /** @description The vendor is off this leaver's list, kept with who took it off and when; the leaver's record as it stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingRecordResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required, or the leaver changing their own list (offboarding_self_confirmation); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver unavailable in this scope, or the vendor is not on their list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The removal has a standing confirmation, which is withdrawn first (offboarding_already_confirmed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor could not be taken off */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listPeopleRegister: {
         parameters: {
             query?: {
@@ -110907,7 +111197,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The person with each policy and training asked of them, and their accounts in the newest access review of each system */
+            /** @description The person with each policy and training asked of them, and their accounts in the connected systems and in the newest access review of each system */
             200: {
                 headers: {
                     [name: string]: unknown;

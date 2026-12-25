@@ -1506,48 +1506,6 @@
   "noLikelihood": "発生可能性未評価",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "承認済み",
-      "superseded": "旧版"
-    },
-    "policy_acknowledgement": {
-      "pending": "保留中",
-      "acknowledged": "確認済み",
-      "excluded": "除外済み",
-      "not_required": "不要"
-    },
-    "follow_up": {
-      "open": "未完了",
-      "responded": "回答済み",
-      "resolved": "解決済み",
-      "superseded": "旧版"
-    },
-    "risk_acceptance": {
-      "pending": "承認待ち",
-      "approved": "受容済み",
-      "review_due": "要レビュー",
-      "rejected": "未受容",
-      "withdrawn": "撤回済み",
-      "lapsed": "期限内に決定されず",
-      "superseded": "以前の版"
-    },
-    "treatment_item": {
-      "open": "未完了",
-      "in_progress": "進行中",
-      "completed": "完了"
-    },
-    "retention": {
-      "withdrawn": "撤回済み",
-      "tombstoned": "削除済み",
-      "redacted": "マスキング済みのコピー"
-    },
-    "finding": {
-      "awaiting_report": "元の報告書待ち",
-      "finding_confirmed": "指摘事項を確認済み",
-      "still_open": "未解決",
-      "inconclusive": "結論に至らず",
-      "resolved": "解決済み"
-    },
     "request": {
       "open": "未完了",
       "in_review": "回答送信準備完了",
@@ -1572,9 +1530,6 @@
     "sample": {
       "held": "証拠保有済み",
       "outstanding": "証拠未提出"
-    },
-    "prowler_verdict": {
-      "excepted": "例外扱い"
     }
   },
   "notSpecified": "なし",

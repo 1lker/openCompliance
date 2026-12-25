@@ -1759,6 +1759,14 @@
         "label": "Private key",
         "hint": "The .pem file GitHub gave you"
       },
+      "GITHUB_URL": {
+        "label": "GitHub address",
+        "hint": "Leave empty for github.com; your GitHub Enterprise such as https://github.example.com or https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Certificate authority",
+        "hint": "Only when your company's own authority signed your GitHub's certificate: that authority's PEM certificate"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Access token",
         "hint": "Use only read_api. For a group or project, go to Settings > Access tokens. For a personal token, choose Legacy token under Generate token"
@@ -3878,6 +3886,7 @@
       "githubLimitedRequests": "GitHub limited requests.",
       "githubNoLongerListsItSoItCannot": "GitHub no longer lists it, so it cannot be selected.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub no longer lists this repository, so it cannot be selected. Verify repositories again, or mark it out of scope.",
+      "repositoryNumberUsedOnAnotherGitHub": "This repository has the same number as one you already decided on another GitHub, so it cannot be selected.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub no longer lists this repository, so it can only be marked out of scope until it is listed again.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub opens with the permissions filled in. Review them there and create the App.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub rate limited the request. Try again later.",
@@ -6437,6 +6446,8 @@
     "refusedCredential": "{{setting}} does not hold a valid credential",
     "refusedMissing": "{{setting}} is missing or not valid",
     "refusedValue": "{{setting}} is not valid ({{detail}})",
+    "refusedOtherGithub": "{{setting}} is another GitHub than the one this installation ID was used with. Enter the installation ID the App has on this GitHub",
+    "refusedSecondGithubEnterprise": "{{setting}} is a second GitHub Enterprise. This workspace already holds results of another one and can use only that one and github.com",
     "slackLeaversManyRosters": "The Slack accounts of the people who left could not be judged in Slack {{team}}: several HR sources have people rosters ({{sources}}). Disconnect the ones you no longer use and run the test again.",
     "refusedOneOf": "Set exactly one of {{first}} and {{second}}",
     "refusedEitherFile": "{{first}} or {{second}} must name the credential file"

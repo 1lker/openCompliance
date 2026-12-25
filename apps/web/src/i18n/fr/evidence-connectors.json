@@ -1637,6 +1637,14 @@
         "label": "Clé privée",
         "hint": "Fichier .pem fourni par GitHub"
       },
+      "GITHUB_URL": {
+        "label": "Adresse de GitHub",
+        "hint": "Laissez vide pour github.com ; votre GitHub Enterprise tel que https://github.example.com ou https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Autorité de certification",
+        "hint": "Uniquement si l’autorité interne de votre entreprise a signé le certificat de votre GitHub : le certificat PEM de cette autorité"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Jeton d’accès",
         "hint": "Utilisez uniquement read_api. Pour un groupe ou un projet, ouvrez Settings > Access tokens. Pour un jeton personnel, choisissez Legacy token sous Generate token"
@@ -3961,6 +3969,7 @@
       "githubLimitedRequests": "GitHub a limité les requêtes.",
       "githubNoLongerListsItSoItCannot": "GitHub ne répertorie plus ce dépôt. Il ne peut donc pas être sélectionné.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub ne répertorie plus ce dépôt. Il ne peut donc pas être sélectionné. Vérifiez à nouveau les dépôts ou excluez-le du périmètre.",
+      "repositoryNumberUsedOnAnotherGitHub": "Ce dépôt porte le même numéro qu’un dépôt d’un autre GitHub pour lequel vous avez déjà décidé. Il ne peut donc pas être sélectionné.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub ne répertorie plus ce dépôt. Vous pouvez uniquement l’exclure du périmètre jusqu’à sa réapparition dans la liste.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub s’ouvre avec les autorisations préremplies. Examinez-les et créez l’application.",
       "githubRateLimitedTheRequestTryAgainLater": "Limite de requêtes GitHub atteinte. Réessayez ultérieurement.",
@@ -6568,6 +6577,8 @@
     "refusedCredential": "{{setting}} ne contient pas d’identifiants valides",
     "refusedMissing": "{{setting}} est manquant ou non valide",
     "refusedValue": "{{setting}} n’est pas valide ({{detail}})",
+    "refusedOtherGithub": "{{setting}} est un autre GitHub que celui utilisé avec cet ID d’installation. Saisissez l’ID d’installation de l’App sur ce GitHub",
+    "refusedSecondGithubEnterprise": "{{setting}} est un deuxième GitHub Enterprise. Cet espace de travail contient déjà les résultats d’un autre et ne peut utiliser que celui-ci et github.com",
     "slackLeaversManyRosters": "Les comptes Slack des personnes parties n’ont pas pu être évalués dans Slack {{team}} : plusieurs sources RH ont des listes de personnes ({{sources}}). Déconnectez celles que vous n’utilisez plus et relancez le test.",
     "refusedOneOf": "Définissez exactement l’un des deux réglages {{first}} et {{second}}",
     "refusedEitherFile": "{{first}} ou {{second}} doit indiquer le fichier d’identifiants"

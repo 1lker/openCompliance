@@ -13,6 +13,8 @@
 //!   A named member confirms each removal with the day and a reference, and a leaver never
 //!   confirms their own. A connected system the connector could not prove may be confirmed the
 //!   same way.
+//! - every recorded vendor a member put on this leaver's list, a system tracked by hand that
+//!   applies to nobody else (`vendors`);
 //! - workspace checklist tasks, each with its own owner and due offset. A member confirms
 //!   completion with the same audit trail. Only explicitly optional tasks can omit a reference.
 //! - every service account of the workspace that the leaver answered for on the end date and that
@@ -79,6 +81,8 @@ use crate::{
     route_guard::MANAGE_PROGRAM,
     test_catalog, validation,
 };
+
+pub mod vendors;
 
 /// Days after the end date by which access is removed when the workspace has not set its own.
 pub const DEFAULT_REMOVAL_DAYS: i32 = 1;
@@ -281,6 +285,10 @@ pub struct OffboardingItem {
     /// For a system tracked by hand: its ID.
     #[schema(required = true)]
     pub system_id: Option<String>,
+    /// For a recorded vendor on this leaver's list: the vendor's ID. Null for an audit team's
+    /// sample.
+    #[schema(required = true)]
+    pub vendor_id: Option<String>,
     /// For a service account: its ID.
     #[schema(required = true)]
     pub service_account_id: Option<String>,
@@ -655,6 +663,10 @@ struct SystemRow {
     evidence_required: bool,
     created_at: DateTime<Utc>,
     archived_at: Option<DateTime<Utc>>,
+    /// The one departure a recorded vendor was put on the list of. None for a system that applies
+    /// to everybody who leaves.
+    departure_id: Option<i64>,
+    vendor_id: Option<i64>,
 }
 
 impl From<SystemRow> for OffboardingSystem {
@@ -681,6 +693,7 @@ fn system_columns() -> String {
     );
     format!(
         "id, name, kind, created_at, archived_at, due_offset_days, evidence_required,
+         departure_id, vendor_id,
          {owner} AS owner,
          CASE WHEN owner_member_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM workspace_members m
@@ -691,18 +704,21 @@ fn system_columns() -> String {
     )
 }
 
+/// The systems that apply to everybody who leaves, and the vendors on the lists of `departures`.
 async fn systems(
     connection: &mut PgConnection,
     workspace: &str,
+    departures: &[i64],
 ) -> Result<Vec<SystemRow>, AppError> {
     sqlx::query_as::<_, SystemRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {}
          FROM offboarding_systems
-         WHERE workspace_id = $1
+         WHERE workspace_id = $1 AND (departure_id IS NULL OR departure_id = ANY($2))
          ORDER BY archived_at IS NOT NULL, lower(name), id",
         system_columns()
     )))
     .bind(workspace)
+    .bind(departures)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
@@ -1307,12 +1323,12 @@ async fn evidence(
 ) -> Result<Evidence, AppError> {
     let settings = settings(&mut *connection, workspace).await?;
     let today = today_utc(&mut *connection).await?;
-    let systems = systems(&mut *connection, workspace).await?;
     let rules = leaver_rules();
     let connectors = connectors(&mut *connection, workspace, &rules).await?;
     let hits = hits(&mut *connection, workspace, &rules, departures).await?;
     let conflicts = conflicts(&mut *connection, workspace, &rules, departures).await?;
     let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
+    let systems = systems(&mut *connection, workspace, &ids).await?;
     let confirmations = confirmations(&mut *connection, workspace, &ids).await?;
     let samples = samples(&mut *connection, workspace, &ids).await?;
     let service_accounts = service_accounts(&mut *connection, workspace, departures).await?;
@@ -1400,6 +1416,9 @@ fn confirmation_view(row: &ConfirmationRow) -> OffboardingConfirmation {
 /// Checklist tasks start with new departures. A backdated HR import must not
 /// create an obligation before the task existed, even if recorded later.
 fn system_applies(system: &SystemRow, departure: &DepartureRow) -> bool {
+    if let Some(only) = system.departure_id {
+        return only == departure.id && system.archived_at.is_none();
+    }
     if system.kind == OffboardingSystemKind::Checklist {
         return departure.left_on >= system.created_at.date_naive()
             && departure.left_at >= system.created_at
@@ -1515,6 +1534,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             target_name: Some(connector.view.target_name.clone()),
             provider: Some(connector.view.provider),
             system_id: None,
+            vendor_id: None,
             service_account_id: None,
             service_account_end: None,
             owner: None,
@@ -1532,7 +1552,11 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         };
         items.push((item, timing));
     }
-    for system in &evidence.systems {
+    for system in evidence.systems.iter().filter(|system| {
+        system
+            .departure_id
+            .is_none_or(|departure_id| departure_id == departure.id)
+    }) {
         let confirmation = evidence
             .confirmations
             .iter()
@@ -1556,6 +1580,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             target_name: None,
             provider: None,
             system_id: Some(system.id.to_string()),
+            vendor_id: system.vendor_id.map(|id| id.to_string()),
             service_account_id: None,
             service_account_end: None,
             owner: system.owner.clone(),
@@ -1601,6 +1626,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             target_name: None,
             provider: None,
             system_id: None,
+            vendor_id: None,
             service_account_id: Some(account.id.to_string()),
             service_account_end: ended.map(|(_, how)| how),
             owner: Some(account.responsible.clone()),
@@ -1772,7 +1798,11 @@ pub async fn list(
     Ok(Json(OffboardingPage {
         access: member,
         settings,
-        systems: systems.into_iter().map(OffboardingSystem::from).collect(),
+        systems: systems
+            .into_iter()
+            .filter(|system| system.departure_id.is_none())
+            .map(OffboardingSystem::from)
+            .collect(),
         connectors: connectors
             .into_iter()
             .map(|connector| connector.view)
@@ -1930,7 +1960,7 @@ pub async fn create_system(
     let (active, taken): (i64, bool) = sqlx::query_as(
         "SELECT count(*), coalesce(bool_or(lower(name) = lower($2)), false)
          FROM offboarding_systems
-         WHERE workspace_id = $1 AND archived_at IS NULL",
+         WHERE workspace_id = $1 AND archived_at IS NULL AND departure_id IS NULL",
     )
     .bind(&member.workspace_id)
     .bind(&name)
@@ -1998,7 +2028,7 @@ pub async fn archive_system(
     let row = sqlx::query_as::<_, SystemRow>(sqlx::AssertSqlSafe(format!(
         "UPDATE offboarding_systems
          SET archived_at = statement_timestamp(), archived_by_member_id = $3
-         WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
+         WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL AND departure_id IS NULL
          RETURNING {}",
         system_columns()
     )))
@@ -2310,6 +2340,8 @@ pub async fn sampled_record(
             .samples
             .retain(|sample| sample.engagement_id == engagement);
         for item in &mut record.items {
+            // The audit team reads only the vendors the engagement selects.
+            item.vendor_id = None;
             if let Some(confirmation) = &mut item.confirmation {
                 confirmation
                     .documents
@@ -2440,7 +2472,7 @@ pub async fn confirm(
     let (system_id, connector_key, evidence_required) =
         if let Some(raw) = input.item_key.strip_prefix("system:") {
             let system = validation::positive_id(raw)?;
-            let definition = systems(&mut tx, &member.workspace_id)
+            let definition = systems(&mut tx, &member.workspace_id, &[id])
                 .await?
                 .into_iter()
                 .find(|candidate| candidate.id == system && system_applies(candidate, &row))

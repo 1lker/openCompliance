@@ -662,13 +662,12 @@ pub async fn save(
     let live = tokio::time::timeout(
         VERIFICATION_TIMEOUT,
         live_credentials::verify(
-            &state.pool,
+            &state,
             scope,
             &member.workspace_id,
             connection,
             &mut changes,
             &platforms,
-            &state.access,
         ),
     )
     .await
@@ -814,6 +813,16 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    // A key rotated for the server's own file would otherwise stay in force over the one just entered.
+    if connection.provider == Provider::Github
+        && changes
+            .iter()
+            .any(|(key, _)| key == "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE")
+    {
+        crate::github_inventory::use_settings_key(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     if taken_away && connection.provider == Provider::Aws {
         aws_connector::accounts::stop_reading_all(&mut tx, &member.workspace_id, &member.member_id)
             .await

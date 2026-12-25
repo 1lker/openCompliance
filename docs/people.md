@@ -12,7 +12,7 @@ Suspended and deleted accounts wait under **To confirm** until someone answers w
 
 You can also use **Add person**, or **Import from CSV** in the page's menu on a computer or tablet. An import matches people by work email and only adds: see [Add records from a CSV file](migrations.md#add-records-from-a-csv-file).
 
-A person's side panel has **Open full record**: what they still owe, and the accounts the newest access review of each system lists for them, also after they left.
+A person's side panel has **Open full record**: what they still owe, and their accounts, also after they left. An account shows as its connected system listed it at the last daily read, with its role and MFA, and with the decision of the newest access review of that system. Accounts that only a review lists, such as those of a pasted list, are there too. Only an account a system lists as open counts as open; one that only a review knows is counted apart. When a removal was recorded but the system still listed the account at its last read, the page gives both dates. When a system could not be read, the page names it.
 
 ## See every account in one list
 
@@ -41,10 +41,13 @@ A departure comes from your source of people, or from **Mark left** in the menu 
 
 - each connected system with a leaver check. A complete run that finds no active account proves the removal;
 - each system you track by hand, and each shared account whose password must change. A program manager other than the leaver confirms it, with the day and, where required, a reference;
+- each recorded vendor you put on this person's list;
 - the checklist items you added, such as a returned laptop;
 - the service accounts the person answered for, until each is revoked, expires or is handed to someone else.
 
 **Confirm removals** in the leaver's side panel confirms several systems at once, with one day and one reference. Choose the systems in the form; none is chosen for you. Each keeps its own confirmation, so a wrong one is withdrawn alone. To attach a file as proof, confirm that system from its own menu.
+
+**Add vendors** in the same panel offers the vendors from your register that the list does not name yet, so you need not type them again. Choose those where this person had an account. Each joins this person's list only and is confirmed like a system you track by hand. A vendor whose connector already checks leavers is not offered, nor one that ended before the person's last day. **Take off this list** in a vendor's menu removes one added by mistake; withdraw its confirmation first.
 
 **Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. When a system's leaver test runs for the first time, after a new connection or an update that adds the test, the system appears on every departure recorded before, also one that read **Nothing to check**. It counts as late when that first run comes after the deadline, and as overdue until a complete run finds no active account or you confirm the removal. The one exception: a departure that was already finished stays as it was while that first run and every later one that names the person find the account closed. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing to check**, never as removed on time.
 

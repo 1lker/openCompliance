@@ -6,6 +6,8 @@ import type { components } from "../generated/schema";
 import { InlineRow, MachineText, RegisterTable } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ConnectorScreenDefinition } from "./definition";
+import { guide } from "../ui/GuideLinks";
+import { Identifier } from "../ui/Identifier";
 import { Person as RosterPerson, type PersonRecord } from "../ui/Person";
 import { Quiet, RunFigures, RunRegion } from "./parts";
 
@@ -13,6 +15,7 @@ type Connection = components["schemas"]["HibobConnection"];
 type Person = components["schemas"]["HibobPersonResult"];
 
 const RULE_ID = "hibob.roster-complete";
+const INCOMPLETE_GUIDE = guide("connectors/hibob-setup", "when-the-result-is-insufficient-evidence");
 const TOKEN_FILE = "OPEN_COMPLIANCE_HIBOB_TOKEN_FILE";
 
 function personName(person: Person): string {
@@ -32,6 +35,7 @@ function PeopleTable({ people, directory }: { people: readonly Person[]; directo
   const identity = (person: Person) => {
     const email = person.email?.trim();
     const displayName = names.get(person.personId)?.trim() || email || "";
+    if (!displayName) return <Identifier value={person.personId} label={t("connections.hibobPersonId")} />;
     const detail = email || (person.standing === "status_unknown" ? t("connections.hibobNoEmail") : null);
     return (
       <RosterPerson
@@ -137,6 +141,9 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
       missingParameters: [],
       checkId: run.checkId,
       summary: null,
+      // Someone without a work email has no other label than HiBob's number, so the row counts them instead.
+      finding: assessment.missingEmail > 0
+        ? translate("connections.hibobWithoutEmail", { count: assessment.missingEmail }) : undefined,
     };
   },
   failures: {
@@ -161,11 +168,13 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
       return {
         title: translate("connections.hibobNoLongerShown"),
         description: translate(assessment.leaversUnconfirmed ? "connections.hibobNoLongerShownHint" : "connections.hibobStatusOpenHint"),
+        guide: { label: translate("connections.hibobHowToFix"), href: INCOMPLETE_GUIDE.site },
       };
     }
     return assessment.leaversUnconfirmed ? {
       title: translate("connections.hibobNoLeavers"),
       description: translate("connections.hibobNoLeaversHint"),
+      guide: { label: translate("connections.hibobHowToFix"), href: INCOMPLETE_GUIDE.site },
     } : null;
   },
   secretSetting: TOKEN_FILE,
