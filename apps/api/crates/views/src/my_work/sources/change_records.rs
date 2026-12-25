@@ -1,6 +1,9 @@
 use open_compliance_controls::independence;
 
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    owned_or_stuck, program_member,
+};
 use crate::{
     access::Role,
     route_guard::{APPROVE, Admits, MANAGE_PROGRAM},
@@ -68,6 +71,41 @@ fn everyone() -> String {
 
 fn no_owner() -> String {
     query(&format!("\n           AND NOT ({})", active_requester()))
+}
+
+/// Approved changes nobody has recorded as carried out, asked of the requester when they may record it
+/// and otherwise of every member who may. The planned day is the deadline; without one the change
+/// waits since its approval.
+pub(super) const IMPLEMENTATIONS: Source = Source {
+    kind: WorkKind::ChangeRecord,
+    action: WorkAction::ImplementChange,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: || implementations(&owned_or_stuck("c.requester_member_id")),
+    everyone_items: Some(|| implementations("")),
+    no_owner_items: Some(|| {
+        implementations(&format!(
+            " AND NOT ({})",
+            program_member("c.requester_member_id")
+        ))
+    }),
+};
+
+fn implementations(extra: &str) -> String {
+    format!(
+        "SELECT c.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
+                NULL::text AS check_id, NULL::text AS evidence_revision_digest,
+                c.title AS title, NULL::text AS detail,
+                (c.planned_at AT TIME ZONE 'UTC')::date AS due_on,
+                CASE WHEN c.planned_at IS NULL
+                     THEN COALESCE(c.approved_at, c.submitted_at, c.created_at) END AS waiting_since,
+                c.requester_member_id AS owner_member_id,
+                ({active}) AS owner_active,
+                FALSE AS can_move_due_date, NULL::text AS state_override
+         FROM change_records c
+         WHERE c.workspace_id = $1 AND c.state = 'approved' AND c.implemented_at IS NULL{extra}",
+        active = program_member("c.requester_member_id"),
+    )
 }
 
 /// Changes that wait for an approval: submitted ones, and emergencies that were implemented before

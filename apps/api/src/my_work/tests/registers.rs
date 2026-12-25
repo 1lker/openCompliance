@@ -1656,4 +1656,37 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
         .iter()
         .filter(|item| item.title == "Requester-only emergency change");
     assert_eq!(asked.count(), 1);
+
+    // An approved change waits for its requester to record that it was carried out, and for every
+    // program manager once the requester may not record it.
+    for (requester, title) in [
+        ("req-operator", "Approved and not carried out"),
+        ("gone-member", "Approved for somebody who left"),
+    ] {
+        seed_emergency_change(
+            &pool,
+            &ws,
+            requester,
+            title,
+            "approved",
+            None,
+            None,
+            Some("peer-operator"),
+            None,
+        )
+        .await;
+    }
+    let left = (
+        "waiting".to_owned(),
+        "Approved for somebody who left".to_owned(),
+    );
+    let (_, req_body) = call(&app, MY_WORK, Some(&requester_cookie), None).await;
+    let asked = all_of_kind(&req_body, "change_record");
+    assert!(asked.contains(&left), "{asked:?}");
+    assert!(
+        asked.contains(&("waiting".into(), "Approved and not carried out".into())),
+        "{asked:?}"
+    );
+    let (_, peer_body) = call(&app, MY_WORK, Some(&peer_cookie), None).await;
+    assert_eq!(all_of_kind(&peer_body, "change_record"), [left]);
 }

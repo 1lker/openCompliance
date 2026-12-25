@@ -106,6 +106,7 @@ const workActions: readonly WorkAction[] = [
   "open_data_subject_request",
   "open_vulnerability",
   "open_change_record",
+  "implement_change",
   "open_incident",
   "open_incident_follow_up",
   "send_reminders",

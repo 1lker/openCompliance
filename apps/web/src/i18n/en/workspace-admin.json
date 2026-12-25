@@ -1845,6 +1845,7 @@
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
       "record_retest": "Record retest",
+      "implement_change": "Record implementation",
       "assign_remediation": "Assign remediation",
       "review_control": "Review control",
       "open_check": "Open check",

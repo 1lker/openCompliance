@@ -12,6 +12,8 @@ Choose **New change**. Describe it, pick the system and the category, and add th
 | Normal | Another member who may approve decides before it is carried out. |
 | Emergency | Carried out first and approved afterwards. It stays marked as an emergency for good. |
 
+An approved change stays in **My work** of the person who requested it until somebody records that it was carried out, by its planned day when it has one. When that person cannot record it, for example an API token or somebody who left, it goes to everyone who manages the program.
+
 The person who requested a change can never approve it. A normal change carried out before its approval is recorded as **Implemented without approval**.
 
 **Emergency approval window**, in the page's menu, sets how many hours the follow-up approval may take. Until you set it, emergency changes wait without a due time. When nobody else in the workspace may approve, an emergency change can be closed without approval, and the record says so.

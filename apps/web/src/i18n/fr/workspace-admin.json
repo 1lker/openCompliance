@@ -1880,6 +1880,7 @@
       "upload_evidence": "Importer une preuve",
       "record_report": "Enregistrer le rapport initial",
       "record_retest": "Enregistrer le nouveau test",
+      "implement_change": "Enregistrer la mise en œuvre",
       "assign_remediation": "Attribuer la remédiation",
       "review_control": "Examiner la mesure",
       "open_check": "Ouvrir la vérification",

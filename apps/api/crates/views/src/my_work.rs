@@ -327,6 +327,8 @@ pub(crate) enum WorkAction {
     OpenDataSubjectRequest,
     OpenVulnerability,
     OpenChangeRecord,
+    /// Record that an approved change was carried out.
+    ImplementChange,
     OpenIncident,
     OpenIncidentFollowUp,
     SendReminders,
@@ -400,6 +402,7 @@ impl WorkAction {
             Self::OpenDataSubjectRequest => "open_data_subject_request",
             Self::OpenVulnerability => "open_vulnerability",
             Self::OpenChangeRecord => "open_change_record",
+            Self::ImplementChange => "implement_change",
             Self::OpenIncident => "open_incident",
             Self::OpenIncidentFollowUp => "open_incident_follow_up",
             Self::SendReminders => "send_reminders",

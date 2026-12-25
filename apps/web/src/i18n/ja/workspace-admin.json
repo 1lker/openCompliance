@@ -1845,6 +1845,7 @@
       "upload_evidence": "証拠をアップロード",
       "record_report": "元の報告を記録",
       "record_retest": "再テストを記録",
+      "implement_change": "実施を記録",
       "assign_remediation": "是正を割り当て",
       "review_control": "管理策をレビュー",
       "open_check": "チェックを開く",
