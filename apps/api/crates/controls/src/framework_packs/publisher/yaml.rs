@@ -6,6 +6,8 @@ use yaml_rust2::parser::{Event, Parser};
 
 /// Deeper nesting than this is refused; publisher files nest a few levels.
 const DEPTH_MAX: usize = 32;
+/// Most bytes one file may hold. The largest part of the C5 catalogue is far below it.
+const TEXT_BYTES_MAX: usize = 1024 * 1024;
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Node {
@@ -176,11 +178,13 @@ fn still_open(quote: char, text: &str) -> bool {
 /// Indents the continuation lines of multi-line quoted scalars past their key. Some publishers
 /// (the BSI's C5 files among them) start those lines at column 0, which YAML parsers that follow
 /// the specification refuse; a scalar's continuation lines lose their leading spaces when it is
-/// folded, so its value does not change. Line endings become `\n`.
-fn indent_quoted_continuations(text: &str) -> String {
+/// folded, so its value does not change. Line endings become `\n`. `None` when the indentation
+/// would add more than the size of the text.
+fn indent_quoted_continuations(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len() + text.len() / 8);
     // The quote of the scalar still open, and the indentation its continuation lines need.
     let mut open: Option<(char, usize)> = None;
+    let mut addable = text.len();
     // The indentation of the key whose block scalar (`|` or `>`) is being read, if any.
     let mut block: Option<usize> = None;
     for line in text.lines() {
@@ -197,6 +201,7 @@ fn indent_quoted_continuations(text: &str) -> String {
             Some((quote, indent)) => {
                 let content = line.trim_start_matches([' ', '\t']);
                 if !content.is_empty() {
+                    addable = addable.checked_sub(indent)?;
                     out.extend(std::iter::repeat_n(' ', indent));
                 }
                 out.push_str(content);
@@ -225,16 +230,18 @@ fn indent_quoted_continuations(text: &str) -> String {
         }
         out.push('\n');
     }
-    out
+    Some(out)
 }
 
 /// The single document of `text`, or `None` when it is not YAML this reader accepts.
 pub(super) fn load(text: &str) -> Option<Node> {
-    let text = indent_quoted_continuations(text);
+    if text.len() > TEXT_BYTES_MAX {
+        return None;
+    }
+    let text = indent_quoted_continuations(text)?;
     let mut parser = Parser::new_from_str(&text);
     let mut builder = Builder::default();
-    // One event at a time instead of `Parser::load`, which reads the whole document before the
-    // depth limit applies: here the first level past it ends the reading.
+    // One event at a time, so that the first level past the depth limit ends the reading.
     loop {
         let (event, _) = parser.next_token().ok()?;
         let ended = event == Event::StreamEnd;
@@ -267,9 +274,19 @@ mod tests {
         assert!(load("? [a]\n: b\n").is_none());
         assert!(load("a: 1\n---\nb: 2\n").is_none());
         assert!(load(&format!("{}x{}", "[".repeat(40), "]".repeat(40))).is_none());
-        // The limit ends the reading, however much nesting follows.
         for nested in ["- ", "? "] {
-            assert!(load(&format!("{}x\n", nested.repeat(200_000))).is_none());
+            assert!(load(&format!("{}x\n", nested.repeat(TEXT_BYTES_MAX / 4))).is_none());
         }
+        // Indented continuation lines add no more than the text's own size, and a text has a size limit.
+        let continued = |column: usize| {
+            format!(
+                "{}- 'a\n{}'\n",
+                " ".repeat(column),
+                "a line of text\n".repeat(200)
+            )
+        };
+        assert!(load(&continued(1)).is_some());
+        assert!(load(&continued(100)).is_none());
+        assert!(load(&format!("[{}a]", "a,".repeat(TEXT_BYTES_MAX / 2))).is_none());
     }
 }
