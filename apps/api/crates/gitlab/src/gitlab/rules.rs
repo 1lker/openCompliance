@@ -112,8 +112,8 @@ pub const CATALOG: [CatalogRule; 4] = [
         versions: &[RuleVersion {
             version: MERGED_MR_APPROVED.version,
             checks: "Every merge request merged to the production branch during the window: author, approvers, server-side diff version push times and head commit SHAs, system activity notes, merged head SHA, merge user, labels, approval rule overrides, and recorded retrospective approvals for emergency changes.",
-            passes_when: "Every merged merge request has at least one active independent pre-merge approval on the merged head commit with no bypassed or overwritten required approvals, or is an emergency change with verified independent retrospective approval recorded within the configured window.",
-            fails_when: "A merged merge request has only self-approval, stale approval from before a later push or older commit, post-merge approval, dismissed or reset approvals, bypassed or overwritten required approvals, or an emergency change past its retrospective-approval deadline without verified independent retrospective approval.",
+            passes_when: "Every merged merge request has at least one active independent pre-merge approval on the merged head commit with no bypassed or overwritten required approvals, or is an emergency change with an independent retrospective approval recorded within the configured window. A workspace member records that approval and names the approver, whose GitLab account must have access to the project and must not be the author.",
+            fails_when: "A merged merge request has only self-approval, stale approval from before a later push or older commit, post-merge approval, dismissed or reset approvals, bypassed or overwritten required approvals, or an emergency change past its retrospective-approval deadline without a recorded independent retrospective approval.",
             insufficient_when: "The project is unreachable, the production or default branch is unset, any merge request listing or sub-endpoint read failed, head commit timing or retrospective approver independence cannot be verified, an emergency change is still inside its retrospective-approval window without independent retrospective approval, or a needed emergency setting is unset.",
             ..RuleVersion::BASE
         }],
@@ -433,6 +433,35 @@ pub struct RetrospectiveApprovalReceipt {
     pub approver_email: Option<String>,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
+    /// The display name of the member who recorded the approval, only in the answer to them.
+    /// Evidence keeps the member ID alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_by_name: Option<String>,
+    /// Where the approver gave the approval, as the recorder stated it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_url: Option<String>,
+}
+
+impl RetrospectiveApprovalReceipt {
+    /// Why the approval does not count when it is the author's own: they gave it, or they only
+    /// recorded it.
+    fn own_approval(&self, author: &GitLabActor) -> String {
+        if self
+            .approver_gitlab_username
+            .as_deref()
+            .is_some_and(|name| !name.trim().eq_ignore_ascii_case(&author.username))
+        {
+            format!(
+                "a retrospective approval that its author '{}' recorded",
+                author.username
+            )
+        } else {
+            format!(
+                "a self retrospective approval by its author '{}'",
+                author.username
+            )
+        }
+    }
 }
 
 /// Complete receipt for one merged GitLab merge request assembled from GitLab REST v4
@@ -1279,7 +1308,7 @@ fn evaluate_single_mr(
                     return Some(EvaluatedMr {
                         bucket: MrBucket::PassedEmergencyRetro,
                         detail: format!(
-                            "MR !{} (project {}, emergency label '{emergency_label}', head {head_sha}, merged {}, observed {}) retrospectively approved by {} ({}) at {} (deadline {})",
+                            "MR !{} (project {}, emergency label '{emergency_label}', head {head_sha}, merged {}, observed {}) approved after the merge: approval by {}, recorded by member {} at {} (deadline {}){}",
                             mr.mr_iid,
                             mr.project_id,
                             mr.merged_at.to_rfc3339(),
@@ -1288,6 +1317,11 @@ fn evaluate_single_mr(
                             retro.approver_member_id,
                             retro.approved_at.to_rfc3339(),
                             deadline.to_rfc3339(),
+                            retro
+                                .approval_url
+                                .as_deref()
+                                .map(|url| format!(", given at {url}"))
+                                .unwrap_or_default(),
                         ),
                         approvers: vec![approver.to_owned()],
                         approved_commit_sha: Some(head_sha.to_owned()),
@@ -1298,7 +1332,7 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::InsufficientEmergencyUnverifiedApprover,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) has a retrospective approval by member '{}' without a verifiable GitLab username, so approver independence from author '{}' cannot be verified; awaits valid independent retrospective approval until {}",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) has a retrospective approval recorded by member {} without a valid GitLab username of the approver, so approver independence from author '{}' cannot be verified; awaits valid independent retrospective approval until {}",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
                                 retro.approver_member_id,
@@ -1312,7 +1346,7 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::FailedEmergencyPastDeadline,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} without a verifiable independent retrospective approval (member '{}' had no verifiable GitLab username)",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} without an independent retrospective approval (the one recorded by member {} names no valid GitLab username)",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
                                 deadline.to_rfc3339(),
@@ -1328,10 +1362,10 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::InsufficientEmergencyPending,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) only has self retrospective approval by author '{}' and awaits independent retrospective approval until {}",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) only has {} and awaits independent retrospective approval until {}",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
-                                mr.author.username,
+                                retro.own_approval(&mr.author),
                                 deadline.to_rfc3339(),
                             ),
                             approvers: all_approver_names,
@@ -1341,11 +1375,11 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::FailedEmergencyPastDeadline,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} with only self retrospective approval by author '{}'",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} with only {}",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
                                 deadline.to_rfc3339(),
-                                mr.author.username,
+                                retro.own_approval(&mr.author),
                             ),
                             approvers: all_approver_names,
                             approved_commit_sha: latest_approved_sha,

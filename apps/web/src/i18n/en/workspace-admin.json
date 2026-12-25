@@ -1736,6 +1736,8 @@
       "remediation_task": "Remediation",
       "exception_decision": "Exception decision",
       "expired_exception": "Expired exception",
+      "policy_exception_decision": "Policy exception decision",
+      "policy_exception_ending": "Policy exception ends soon",
       "policy_acknowledgement": "Policy acknowledgement",
       "finding": "External finding",
       "engagement": "Audit engagement",
@@ -2730,7 +2732,7 @@
       "applicability": "Applicability",
       "review": "Next review",
       "search": "Search controls",
-      "searchHint": "Matches the control title, objective or scope. Press Enter to search.",
+      "searchHint": "Matches the control title, objective or scope.",
       "noMatch": "No controls match this search."
     },
     "form": {
