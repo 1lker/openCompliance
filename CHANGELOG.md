@@ -42,6 +42,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
   `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
 - The summary of an audit package names each risk's treatment. The column was always empty.
+- The plan of a new audit engagement ends its follow-ups on the last day of the audit team's access. They used to start
+  after it, when the auditor could no longer resolve them. Access that ends before the audited period does leaves no such
+  day, so set those dates by hand. A plan whose dates were saved keeps them.
+- **Leavers** says **Nothing tracked** where no system or item applies to somebody, in place of **Nothing to check**, and
+  the side panel names the accounts still to check, as the person's own page does.
+- Suggested evidence that a control does not have reads **Not added** instead of **Missing**, since the control does not
+  require it. **Select all active people** leaves out external auditors and testers. Inviting somebody as an
+  administrator alone says that they cannot open controls, policies or audits.
 - In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
@@ -111,6 +119,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
   own evidence says when that is possible. A check linked to a control names its AWS account, project or tenant instead of
   a repository.
+- When the directory (SCIM) gives an administrator another email address, the old and the new address both get an email
+  about it. Adding a password to an account that already signs in with a passkey, or removing a passkey, asks to sign
+  in again first when the last sign-in is more than ten minutes old ([Sign-in and access](docs/sign-in-and-access.md)).
 - While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
   the approved exception that is still in force.
 - An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
@@ -187,16 +198,30 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Vendors > DORA register**, where DORA is one of your active frameworks: the facts about ICT contracts that Article 28(3)
+  asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
+  still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
+  package. Migration `0696_dora_register`
+  ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 - **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
   before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
-  remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
-  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
-  for security log groups names prefixes that match no log group in an account; its result stays the same.
+  remove it on the test's Settings page. The states and statuses that mean "approved" are looked up too, so a ticket that
+  fails because of a misspelled one says which. A ticket that fails still fails the test, without a complete list. Names
+  now match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings
+  spell them. GitHub's test for security issues does the same for its label. The AWS test for security log groups names
+  prefixes that match no log group in an account; its result stays the same.
 - A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
   or signs at its end, one short piece typed over and over, or little more than the member's own email, the
   workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
   Passwords members already have keep working.
+- Five new AWS tests: KMS keys rotate automatically, every VPC in use has a working flow log, certificates in use are not
+  about to expire (30 days unless you change it), and CloudFront distributions require HTTPS and have a web application
+  firewall. They run with the next run of a connected AWS account and may fail there. The AWS managed `SecurityAudit`
+  policy already covers what they read; a narrower role needs `kms:GetKeyRotationStatus`, `ec2:DescribeVpcs`,
+  `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
+  **Assets**, where one that needs no firewall can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
 
 ## 0.4.0 (2026-12-25)
 

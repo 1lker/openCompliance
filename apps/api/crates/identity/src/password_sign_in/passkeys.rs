@@ -33,8 +33,9 @@ use super::{Attempt, offered, refused, unavailable, wrong_proof};
 
 /// How long a device has to answer once a passkey is asked for.
 const ANSWER_SECONDS: u32 = 5 * 60;
-/// How long after signing in a member who already has a password or a passkey may add a passkey.
-pub(super) const ADD_MINUTES: i32 = 10;
+/// How long after signing in a member who already has a password or a passkey may add another way
+/// in, or remove a passkey.
+pub(super) const RECENT_MINUTES: i32 = 10;
 /// Passkeys one member may have.
 const MEMBER_PASSKEYS: i64 = 10;
 /// Passkey sign-ins that may be waiting for their device at once, on the whole server. Anybody
@@ -136,11 +137,51 @@ pub(super) async fn may_add(
         return Err(errors::conflict(ErrorCode::PasskeyLimitReached));
     }
     if (has_password || passkeys > 0)
-        && !access::signed_in_within(connection, state, headers, ADD_MINUTES).await?
+        && !access::signed_in_within(connection, state, headers, RECENT_MINUTES).await?
     {
         return Err(errors::conflict(ErrorCode::SignInAgainRequired));
     }
     Ok(())
+}
+
+/// Whether the member may remove a passkey now: only right after signing in, as for adding one,
+/// because the next way in would count as the member's first once the last passkey is gone. A
+/// member who signs in another way here can add none, so nothing is asked of them.
+async fn may_remove(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+) -> Result<(), AppError> {
+    let saml_only: Option<bool> = sqlx::query_scalar(concat!(
+        "SELECT ",
+        saml_only!(),
+        " FROM workspace_member_profiles p WHERE p.workspace_id = $1 AND p.member_id = $2"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if offered(state)
+        && saml_only != Some(true)
+        && !access::signed_in_within(connection, state, headers, RECENT_MINUTES).await?
+    {
+        return Err(errors::conflict(ErrorCode::SignInAgainRequired));
+    }
+    Ok(())
+}
+
+/// Whether the member has a passkey.
+pub(super) async fn any(connection: &mut PgConnection, member: &Member) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member_passkeys WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 /// What the member's device needs to make a passkey: the options of
@@ -366,6 +407,7 @@ pub struct PasskeyRemoval {
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
         (status = 404, description = "The member has no such passkey", body = ApiError),
+        (status = 409, description = "`sign_in_again_required`: a passkey is removed within ten minutes of signing in", body = ApiError),
         (status = 500, description = "The passkey could not be removed", body = ApiError)
     )
 )]
@@ -389,6 +431,8 @@ pub async fn remove(
     if removed == 0 {
         return Err(errors::not_found());
     }
+    // A refusal drops the transaction, and the passkey stays.
+    may_remove(&mut tx, &state, &headers, &member).await?;
     access::end_other_sessions(
         &mut tx,
         &state,
