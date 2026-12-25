@@ -3729,7 +3729,7 @@ impl CloudWatchServerLogsInputs {
             Some(State::None) => {
                 let any_running = self.running_internet_facing_ec2 > 0
                     || self.running_non_internet_facing_ec2 > 0;
-                any_running == (self.failures > 0)
+                (any_running || self.nothing_left) == (self.failures > 0)
                     && self.failures <= self.region_count.saturating_sub(self.regions_with_gaps)
             }
             Some(State::Operator { .. }) => true,

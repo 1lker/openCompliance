@@ -622,6 +622,8 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                     ));
                                     continue;
                                 }
+                                // It is judged also when EC2 doesn't list it as running.
+                                judged = judged.saturating_add(1);
                                 ec2_coverage_by_id.entry(norm_id).or_default().push(res);
                             }
                             Some("eks") => {
@@ -651,6 +653,7 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                                 );
                             }
                             _ => {
+                                judged = judged.saturating_add(1);
                                 let raw_type = res
                                     .resource_type
                                     .as_deref()

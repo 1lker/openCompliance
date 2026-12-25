@@ -82,6 +82,8 @@ pub struct LeftOutAsset {
     pub event_id: i64,
     /// What the test left out along with it and would otherwise fail on, such as a server's volume.
     pub parts: Vec<String>,
+    /// Whether the test judged no single resource in this run, so what it failed on is the service.
+    pub alone: bool,
 }
 
 /// Like [`record`], for a run that can leave resources out of its test. They are written before the
@@ -200,14 +202,15 @@ async fn write(
         insert(&mut write, workspace, &check_id, collection, &document).await?;
         if let Some((left_out, held)) = left_out {
             sqlx::query(
-                "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, parts)
-                 SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[], $5::jsonb[])",
+                "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, parts, alone)
+                 SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[], $5::jsonb[], $6::bool[])",
             )
             .bind(workspace)
             .bind(&check_id)
             .bind(left_out.iter().map(|asset| asset.asset_id).collect::<Vec<_>>())
             .bind(left_out.iter().map(|asset| asset.event_id).collect::<Vec<_>>())
             .bind(left_out.iter().map(|asset| Json(&asset.parts)).collect::<Vec<_>>())
+            .bind(left_out.iter().map(|asset| asset.alone).collect::<Vec<_>>())
             .execute(&mut *write)
             .await?;
             note_unmet(

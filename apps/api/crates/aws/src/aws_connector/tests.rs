@@ -2337,25 +2337,24 @@ async fn a_server_a_function_and_a_cluster_left_out() {
         ])
     );
 
-    fake.left_out = Arc::new(LeftOut::new(
-        [
-            ("EC2", TRIAL),
-            ("Lambda", "trial-fn"),
-            ("EKS", "trial-cluster"),
-        ]
-        .into_iter()
-        .zip(1..)
-        .map(|((service, id), number)| left_out::Resource {
-            asset_id: number,
-            event_id: number,
-            account: ACCOUNT.to_owned(),
-            service: service.to_owned(),
-            region: EU.to_owned(),
-            id: id.to_owned(),
-            name: id.to_owned(),
-        })
-        .collect(),
-    ));
+    let decisions: Vec<_> = [
+        ("EC2", TRIAL),
+        ("Lambda", "trial-fn"),
+        ("EKS", "trial-cluster"),
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|((service, id), number)| left_out::Resource {
+        asset_id: number,
+        event_id: number,
+        account: ACCOUNT.to_owned(),
+        service: service.to_owned(),
+        region: EU.to_owned(),
+        id: id.to_owned(),
+        name: id.to_owned(),
+    })
+    .collect();
+    fake.left_out = Arc::new(LeftOut::new(decisions.clone()));
     assert_eq!(outcomes(&fake).await, before);
     // The server log test only counts servers, so this one changes no result there.
     let counted = rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id;
@@ -2450,7 +2449,25 @@ async fn a_server_a_function_and_a_cluster_left_out() {
     );
     let deadlines = evaluated_in(&fake, rules::INSPECTOR_VULNERABILITY_SLA, &here).await;
     assert_eq!(deadlines.outcome, Outcome::Passed);
+    // One it can't read leaves that open.
+    fake.inspector_coverage
+        .insert(key(), Err(CallError::Denied));
+    let rule = rules::INSPECTOR_VULNERABILITY_SLA;
+    let deadlines = evaluated_in(&fake, rule, &here).await;
+    assert_eq!(
+        replay_eval_in(&fake, &here, rule, deadlines, fake.now_utc).unwrap(),
+        Outcome::InsufficientEvidence
+    );
     fake.inspector_coverage.insert(key(), Ok(covered));
+    // No server log group is right only while no server runs, a left-out one included.
+    let logs = rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS;
+    let none = EssentialEightSettings::defaults().with_no_server_log_groups();
+    let (unlogged, finished_at) = eval_rule_in(&fake, &here, &none, logs).await;
+    assert_eq!(unlogged.outcome, Outcome::Failed);
+    assert_eq!(
+        replay_eval_in(&fake, &here, logs, unlogged, finished_at).unwrap(),
+        Outcome::Failed
+    );
     // A server left out still needs the services it runs under: what is wrong with one stands.
     for detector in fake.guardduty_detector.values_mut().flatten() {
         for feature in &mut detector.features {
@@ -2482,8 +2499,26 @@ async fn a_server_a_function_and_a_cluster_left_out() {
             Outcome::InsufficientEvidence,
         ),
     ] {
-        let service = evaluated_in(&fake, rule, &here).await;
-        assert_eq!(service.outcome, outcome, "{}", rule.id);
+        // The record of a failure says that it was about the service, unless a server was judged.
+        let servers = fake.ec2_instances[&key()].clone();
+        for alone in [true, false] {
+            fake.left_out = Arc::new(LeftOut::new(decisions.clone()));
+            if !alone {
+                let mut other = servers.as_ref().unwrap().items[0].clone();
+                other.id = "i-0ccc3333dddd4444e".to_owned();
+                add(&mut fake.ec2_instances, key(), other);
+            }
+            let service = evaluated_in(&fake, rule, &here).await;
+            assert_eq!(service.outcome, outcome, "{}", rule.id);
+            let recorded = fake.left_out.recorded(rule.id);
+            assert!(!recorded.is_empty(), "{}", rule.id);
+            assert!(
+                recorded.iter().all(|asset| asset.alone == alone),
+                "{} {alone}",
+                rule.id
+            );
+        }
+        fake.ec2_instances.insert(key(), servers);
     }
     // A stopped server is left out too: once it starts again it would fail as before.
     for page in fake.ec2_instances.values_mut().flatten() {
@@ -2750,9 +2785,7 @@ fn replayed(
         record,
     }
     .replay_judged(
-        rules::ALL
-            .into_iter()
-            .chain(rules::identity_center_history()),
+        rules::ALL.into_iter().chain(rules::permission_history()),
         &judges,
     )
 }
@@ -4224,29 +4257,34 @@ mod lease {
                 .unwrap();
             assert!(over, "{status}");
             if status == "not_applicable" {
-                // So is one that left out as much: what failed was the service, not a resource.
-                let mut same = pool.begin().await.unwrap();
-                sqlx::query(
-                    "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
-                     SELECT $1, $2, asset_id, event_id FROM connector_check_left_out
-                     WHERE (workspace_id, check_id) = ($1, $3)",
-                )
-                .bind(workspace)
-                .bind(&failure.0)
-                .bind(&run.0)
-                .execute(&mut *same)
-                .await
-                .unwrap();
-                let ended: (bool, bool) = sqlx::query_as(
-                    "SELECT connector_check_over($1, $2),
-                            connector_check_fixed_by($1, $2) IS NULL",
-                )
-                .bind(workspace)
-                .bind(&failure.0)
-                .fetch_one(&mut *same)
-                .await
-                .unwrap();
-                assert_eq!(ended, (true, true));
+                // One that left out no more than the failed run ends a failure of the service only,
+                // where that run judged no single resource.
+                for alone in [false, true] {
+                    let mut same = pool.begin().await.unwrap();
+                    sqlx::query(
+                        "INSERT INTO connector_check_left_out
+                             (workspace_id, check_id, asset_id, event_id, alone)
+                         SELECT $1, $2, asset_id, event_id, $4 FROM connector_check_left_out
+                         WHERE (workspace_id, check_id) = ($1, $3)",
+                    )
+                    .bind(workspace)
+                    .bind(&failure.0)
+                    .bind(&run.0)
+                    .bind(alone)
+                    .execute(&mut *same)
+                    .await
+                    .unwrap();
+                    let ended: (bool, bool) = sqlx::query_as(
+                        "SELECT connector_check_over($1, $2),
+                                connector_check_fixed_by($1, $2) IS NULL",
+                    )
+                    .bind(workspace)
+                    .bind(&failure.0)
+                    .fetch_one(&mut *same)
+                    .await
+                    .unwrap();
+                    assert_eq!(ended, (alone, true));
+                }
             }
         }
 

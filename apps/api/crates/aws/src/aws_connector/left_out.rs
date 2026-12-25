@@ -84,12 +84,15 @@ pub(crate) struct LeftOut {
     /// Rule IDs with the position of the resource in `resources`, and what else the test left out
     /// with it.
     met: Mutex<BTreeMap<(&'static str, usize), BTreeSet<String>>>,
+    /// Rule IDs of the tests that judged no single resource.
+    alone: Mutex<BTreeSet<&'static str>>,
 }
 
 /// A run in which nothing is left out.
 pub(crate) static NOTHING: LeftOut = LeftOut {
     resources: Vec::new(),
     met: Mutex::new(BTreeMap::new()),
+    alone: Mutex::new(BTreeSet::new()),
 };
 
 impl LeftOut {
@@ -97,6 +100,7 @@ impl LeftOut {
         Self {
             resources,
             met: Mutex::default(),
+            alone: Mutex::default(),
         }
     }
 
@@ -184,6 +188,20 @@ impl LeftOut {
             .collect()
     }
 
+    /// Whether the test `rule` left something out and `judged`, the number of single resources it
+    /// judged in the whole run, is none: then it has nothing to pass on, and what it fails on is a
+    /// service. Its record keeps that. `judged` counts every resource a failure can name.
+    pub(crate) fn nothing_left(&self, rule: RuleIdentity, judged: usize) -> bool {
+        let alone = judged == 0 && !self.of(rule.id).is_empty();
+        if alone {
+            self.alone
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(rule.id);
+        }
+        alone
+    }
+
     /// Every resource the run leaves out wherever it meets it.
     pub(crate) fn held(&self) -> Vec<LeftOutAsset> {
         self.resources
@@ -192,12 +210,18 @@ impl LeftOut {
                 asset_id: resource.asset_id,
                 event_id: resource.event_id,
                 parts: Vec::new(),
+                alone: false,
             })
             .collect()
     }
 
     /// What the test `rule` left out in this run, as its record keeps it.
     pub(crate) fn recorded(&self, rule: &str) -> Vec<LeftOutAsset> {
+        let alone = self
+            .alone
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(rule);
         self.met
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -207,6 +231,7 @@ impl LeftOut {
                 asset_id: self.resources[*position].asset_id,
                 event_id: self.resources[*position].event_id,
                 parts: parts.iter().cloned().collect(),
+                alone,
             })
             .collect()
     }

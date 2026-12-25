@@ -219,12 +219,6 @@ pub(crate) fn other(ec2: Option<&[Ec2Instance]>) -> &'static str {
     }
 }
 
-/// Whether the test `rule` left something out and `judged`, the number of resources it judged, is
-/// none: then it has nothing to pass on.
-pub(crate) fn nothing_left(left_out: &LeftOut, rule: RuleIdentity, judged: usize) -> bool {
-    judged == 0 && !left_out.of(rule.id).is_empty()
-}
-
 /// A test that would pass although nothing it judges is left does not apply. What it found about a
 /// service itself stands.
 pub(crate) fn not_applicable_when_nothing_left(
@@ -233,9 +227,10 @@ pub(crate) fn not_applicable_when_nothing_left(
     rule: RuleIdentity,
     judged: usize,
 ) -> Evaluation {
-    if evaluation.outcome == Outcome::Passed
+    let nothing_left = left_out.nothing_left(rule, judged);
+    if nothing_left
+        && evaluation.outcome == Outcome::Passed
         && evaluation.coverage.state() == crate::connector_contract::CoverageState::Complete
-        && nothing_left(left_out, rule, judged)
     {
         evaluation.outcome = Outcome::NotApplicable;
     }
@@ -589,30 +584,6 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
             }
         }
         judged = judged.saturating_add(servers).saturating_add(checked_count);
-        // Images and functions without a finding are judged too, but only the coverage names them.
-        if nothing_left(
-            source.left_out(),
-            rules::INSPECTOR_VULNERABILITY_SLA,
-            judged,
-        ) && let Ok(rows) = by(
-            deadline,
-            all_pages(|token| source.inspector_coverage(region, token)),
-        )
-        .await
-        {
-            judged = source
-                .left_out()
-                .keep_mentions(rules::INSPECTOR_VULNERABILITY_SLA, rows, |row| {
-                    Some(&row.resource_id)
-                })
-                .iter()
-                .filter(|row| {
-                    row.resource_type
-                        .as_deref()
-                        .is_some_and(|kind| normalize_token(kind) != "aws_ec2_instance")
-                })
-                .count();
-        }
         let passes = if checked_count == 0 {
             "Inspector is enabled; no active fixable vulnerability findings.".to_owned()
         } else {
@@ -634,12 +605,49 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
             ),
         ));
     }
+    let mut calls =
+        "Amazon Inspector v2 BatchGetAccountStatus, ListFindings and EC2 DescribeInstances";
+    if judged == 0
+        && !source
+            .left_out()
+            .of(rules::INSPECTOR_VULNERABILITY_SLA.id)
+            .is_empty()
+    {
+        // Images and functions without a finding are judged too, but only the coverage names them.
+        calls = "Amazon Inspector v2 BatchGetAccountStatus, ListFindings, ListCoverage and EC2 DescribeInstances";
+        for (region, verdict) in &mut verdicts {
+            if !matches!(verdict, RegionVerdict::Pass(_)) {
+                continue;
+            }
+            match by(
+                deadline,
+                all_pages(|token| source.inspector_coverage(region, token)),
+            )
+            .await
+            {
+                Ok(rows) => {
+                    let covered = source
+                        .left_out()
+                        .keep_mentions(rules::INSPECTOR_VULNERABILITY_SLA, rows, |row| {
+                            Some(&row.resource_id)
+                        })
+                        .iter()
+                        .filter(|row| {
+                            row.resource_type
+                                .as_deref()
+                                .is_some_and(|kind| normalize_token(kind) != "aws_ec2_instance")
+                        })
+                        .count();
+                    judged = judged.saturating_add(covered);
+                }
+                Err(error) => {
+                    *verdict = RegionVerdict::Unread(error, INSPECTOR_COVERAGE_CALL.to_owned());
+                }
+            }
+        }
+    }
     not_applicable_when_nothing_left(
-        regional(
-            "Amazon Inspector vulnerability SLAs",
-            "Amazon Inspector v2 BatchGetAccountStatus, ListFindings and EC2 DescribeInstances",
-            verdicts,
-        ),
+        regional("Amazon Inspector vulnerability SLAs", calls, verdicts),
         source.left_out(),
         rules::INSPECTOR_VULNERABILITY_SLA,
         judged,
@@ -1013,8 +1021,11 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             inputs.regions_with_gaps = inputs.regions_with_gaps.saturating_add(1);
         }
 
+        let servers = ec2_res.as_ref().map_or(0, |list| {
+            list.iter().filter(|server| server.judged()).count()
+        });
         judged = judged
-            .saturating_add(ec2_checked)
+            .saturating_add(servers)
             .saturating_add(online_checked);
         let base_pass = if ec2_checked == 0 && online_checked == 0 {
             format!(
@@ -1066,11 +1077,9 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         "Amazon Inspector v2 BatchGetAccountStatus, ListCoverage, GetConfiguration and EC2 DescribeInstances",
         verdicts,
     );
-    inputs.nothing_left = nothing_left(
-        source.left_out(),
-        rules::INSPECTOR_SCANNING_COVERAGE,
-        judged,
-    );
+    inputs.nothing_left = source
+        .left_out()
+        .nothing_left(rules::INSPECTOR_SCANNING_COVERAGE, judged);
     eval.outcome = inspector_scanning_coverage_outcome(&inputs, settings);
     eval.with_judging(settings.clone(), to_judged_value(inputs))
 }
@@ -1379,6 +1388,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         no_servers: false,
     };
 
+    let mut judged: usize = 0;
     let mut verdicts = Vec::with_capacity(region_count);
     for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
     {
@@ -1455,6 +1465,9 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             }
         }
 
+        judged = judged
+            .saturating_add(running_ec2.len())
+            .saturating_add(active_managed.len());
         let no_server = running_ec2.is_empty() && managed.is_some() && active_managed.is_empty();
         let empty = format!(
             "No {}EC2 or SSM-managed servers in this Region.",
@@ -1654,6 +1667,9 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         && verdicts
             .iter()
             .all(|(_, verdict)| matches!(verdict, RegionVerdict::Empty(_)));
+    source
+        .left_out()
+        .nothing_left(rules::SSM_APP_CONTROL_COMPLIANCE, judged);
     regional(
         "SSM application control compliance",
         "AWS Systems Manager ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation and EC2 DescribeInstances",
@@ -2671,6 +2687,7 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
                 {
                     continue;
                 }
+                judged = judged.saturating_add(1);
                 let resource = finding.resource_id.as_deref().unwrap_or("unnamed resource");
                 match finding
                     .compliance_status
@@ -2699,7 +2716,6 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
                 }
             }
         }
-        judged = judged.saturating_add(passed_count);
         let passes = if passed_count == 0 {
             "Security Hub CSPM controls Lambda.2, EKS.2, and EKS.9 are enabled; zero active failed findings."
                 .to_owned()

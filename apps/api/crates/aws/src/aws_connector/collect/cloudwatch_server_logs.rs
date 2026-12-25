@@ -14,7 +14,7 @@ use super::{
     ELB_V2_LOAD_BALANCERS_CALL, Evaluation, Gap, RegionVerdict, RegionalElbExposure,
     RegionalLogGroups, RegionalSsmAssociationsCache, all_pages, by, cached_ssm_associations,
     count_running_ec2_by_exposure,
-    essential_eight::{RegionalEc2, nothing_left, other},
+    essential_eight::{RegionalEc2, other},
     fact, regional,
 };
 use crate::{
@@ -25,6 +25,7 @@ use crate::{
             SIEM_DESTINATION_ARNS, VERIFY_SSM_MANAGE_AGENT, cw_server_logs_outcome,
             to_judged_value,
         },
+        left_out::LeftOut,
         rules,
         source::{
             CallError, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, Ec2Instance, LogGroup,
@@ -608,10 +609,12 @@ fn evaluate_unset_server_log_groups(
 fn evaluate_confirmed_no_server_log_groups(
     ec2_by_region: &RegionalEc2,
     elb_exposure: &RegionalElbExposure,
+    left_out: &LeftOut,
     settings: &Settings,
     mut inputs: CloudWatchServerLogsInputs,
 ) -> Evaluation {
     inputs.region_count = ec2_by_region.len();
+    let mut judged: usize = 0;
     let mut verdicts = Vec::with_capacity(ec2_by_region.len());
     for (region, ec2_res) in ec2_by_region {
         match ec2_res {
@@ -624,6 +627,18 @@ fn evaluate_confirmed_no_server_log_groups(
             }
             Ok(instances) => {
                 let running_total = instances.iter().filter(|i| i.judged()).count();
+                judged = judged.saturating_add(running_total);
+                if running_total == 0 && instances.iter().any(|server| server.running) {
+                    inputs.failures = inputs.failures.saturating_add(1);
+                    verdicts.push((
+                        region.clone(),
+                        RegionVerdict::Fail(
+                            "Server log groups were confirmed none, but servers left out of this test are running."
+                                .to_owned(),
+                        ),
+                    ));
+                    continue;
+                }
                 if running_total == 0 {
                     let other = other(Some(instances));
                     verdicts.push((
@@ -696,6 +711,11 @@ fn evaluate_confirmed_no_server_log_groups(
         }
     }
 
+    left_out.nothing_left(rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS, judged);
+    // Only left-out servers were seen running: the counts name none, and the failure stands.
+    inputs.nothing_left = inputs.failures > 0
+        && inputs.running_internet_facing_ec2 == 0
+        && inputs.running_non_internet_facing_ec2 == 0;
     let mut eval = regional(RULE_LABEL, EXPOSURE_ONLY_SOURCE, verdicts);
     if inputs.region_count == 0 {
         eval.facts.push(fact(
@@ -1451,6 +1471,7 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
             return evaluate_confirmed_no_server_log_groups(
                 ec2_by_region,
                 elb_exposure,
+                source.left_out(),
                 settings,
                 inputs,
             );
@@ -1629,11 +1650,9 @@ pub(crate) async fn cloudwatch_server_log_forwarding_and_alerts<S: Source>(
         ));
     }
 
-    inputs.nothing_left = nothing_left(
-        source.left_out(),
-        rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
-        judged,
-    );
+    inputs.nothing_left = source
+        .left_out()
+        .nothing_left(rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS, judged);
     eval.outcome = cw_server_logs_outcome(&inputs, settings);
     if missing_routing_target {
         eval.failing_resources = None;
