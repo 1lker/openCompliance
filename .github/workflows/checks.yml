@@ -1,10 +1,13 @@
 name: Checks
 on:
   pull_request:
+    # The default types, and a draft marked ready, which then gets its full checks.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   schedule:
-    - cron: "17 3 * * *"
+    # GitHub starts scheduled runs hours late, so this lands in the maintainers' night (UTC+3).
+    - cron: "19 17 * * *"
   workflow_dispatch:
 
 permissions:
@@ -20,17 +23,17 @@ concurrency:
 # when every job that ran passed. Hosted runners are free for public repositories; while the
 # repository is private every job is opt-in (workflow_dispatch) to save Actions minutes.
 #
-# A pull request runs what its diff can break:
-# - always: formatting and web lint, whose wording and translation checks also read the docs, the
-#   website and some API files;
-# - when it changes the web app: its build, and in Chromium at 1440 px the core browser specs
-#   plus the specs of the screens it changes (every spec when it changes shared code), against
-#   the built web app with mocked responses. The policy templates are the only files
-#   outside apps/web they read;
-# - when it changes the API, the CLI, migrations, the API contract or a file they embed: clippy,
-#   every Rust test (database-backed included) and the contract check;
-# - when it changes the image or Compose files: the image build, the Compose smoke test and
-#   the evidence access test and the demo evidence browser test.
+# A pull request runs what its diff can break; scripts/test-scope.mjs holds the rules, and a file
+# no rule names runs everything:
+# - always: formatting, web lint, whose wording and translation checks also read the docs, the
+#   website and some API files, and the test budget;
+# - for the server: clippy, every Rust test (database-backed included) and the contract check;
+# - for the web app: its build, and in Chromium at 1440 px the core browser specs plus the specs
+#   of the screens it changes (every spec when it changes shared code), against the built web app
+#   with mocked responses;
+# - for the image or Compose files: the image build, the Compose smoke test, the evidence access
+#   test and the demo evidence browser test.
+# A draft runs only what always runs, and the web build. Marking it ready runs the rest.
 # Main, the nightly run and a manual run do all of it, with every browser test in Chromium at
 # 1440 px and the phone-width smoke (@narrow) at 360 px.
 jobs:
@@ -41,6 +44,7 @@ jobs:
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
       web: ${{ steps.diff.outputs.web }}
+      web-build: ${{ steps.diff.outputs.web-build }}
       image: ${{ steps.diff.outputs.image }}
       api-clients: ${{ steps.diff.outputs.api-clients }}
       full: ${{ steps.diff.outputs.full }}
@@ -53,11 +57,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           if [ "$EVENT" != pull_request ]; then
             {
               echo "rust=true"
               echo "web=true"
+              echo "web-build=true"
               echo "image=true"
               echo "api-clients=true"
               echo "full=true"
@@ -69,25 +75,14 @@ jobs:
           # The checkout is the merge commit, so this is exactly the pull request's change.
           # A moved file counts at its old path too, and paths are printed unquoted.
           files=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA" HEAD)
-          printf '%s\n' "$files"
-          has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
-          rust=$(has '^(apps/api/|apps/cli/|deploy/(github|slack)/app-manifest\.json$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|scripts/build-api-clients\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|apps/web/src/i18n/[^/]+/(notices|test-titles|trust-mail)\.json$|apps/web/src/languages\.json$|apps/web/tests/fixtures/ciso-assistant-backup-full\.tar\.gz$|\.github/workflows/(checks|api-clients|release)\.yml$)')
-          web=$(has '^(apps/web/|apps/api/policy-templates/|\.github/workflows/checks\.yml$)')
-          image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
-          api_clients=$(has '^(apps/api/src/openapi/v1\.rs$|apps/web/openapi\.json$|scripts/build-api-clients\.sh$|\.github/workflows/(checks|api-clients|release)\.yml$)')
-          {
-            echo "rust=$rust"
-            echo "web=$web"
-            echo "image=$image"
-            echo "api-clients=$api_clients"
-            echo "full=false"
-          } >> "$GITHUB_OUTPUT"
-          specs=$(printf '%s\n' "$files" | node apps/web/scripts/pr-e2e-specs.mjs)
-          if [ "$specs" = all ]; then
-            echo "e2e-args=--project=chromium-1440" >> "$GITHUB_OUTPUT"
-          else
-            echo "e2e-args=--project=chromium-1440 $(printf '%s\n' "$specs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          scope=$(printf '%s\n' "$files" | node scripts/test-scope.mjs)
+          printf '%s\n' "$scope"
+          # The web build is quick, so a draft builds it too.
+          grep '^web=' <<< "$scope" | sed 's/^web=/web-build=/' >> "$GITHUB_OUTPUT"
+          if [ "$DRAFT" = true ]; then
+            scope=$(sed -E 's/^(rust|web|image|api-clients|full)=.*/\1=false/' <<< "$scope")
           fi
+          printf '%s\n' "$scope" >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -113,7 +108,7 @@ jobs:
       - run: pnpm --dir apps/web lint
       - run: pnpm --dir apps/web i18n:missing --check
       - run: node scripts/workspace-scope-check.mjs
-      - if: needs.changes.outputs.web == 'true'
+      - if: needs.changes.outputs.web-build == 'true'
         run: pnpm --dir apps/web build
       - if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -247,7 +242,7 @@ jobs:
 
   # Browser tests of the critical journeys against the built web app, with each test's mocked
   # responses. A pull request runs the specs its diff can reach in Chromium at 1440 px
-  # (apps/web/scripts/pr-e2e-specs.mjs); main, the nightly run and a manual run run every test in
+  # (scripts/test-scope.mjs); main, the nightly run and a manual run run every test in
   # both projects (chromium-1440, and the @narrow smoke in chromium-360).
   e2e:
     needs: changes
@@ -377,8 +372,10 @@ jobs:
         run: docker compose -f compose.yaml -f compose.demo.yaml logs app
 
   # The required status check. A job a pull request's diff does not need is skipped, and a
-  # skipped job counts as passed; a failed or cancelled one fails this check.
+  # skipped job counts as passed; a failed or cancelled one fails this check. A draft reports under
+  # another name, so the required check stays open until the full run after it is marked ready.
   verify:
+    name: ${{ github.event.pull_request.draft && 'verify draft (light checks)' || 'verify' }}
     if: always() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
     needs: [changes, lint, test-budget, rust-test, e2e, image, compose]
     runs-on: ubuntu-24.04

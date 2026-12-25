@@ -780,6 +780,7 @@
     "auditRequestMessage": "Denetim talebi mesajı",
     "auditCompleted": "Denetim tamamlandı",
     "trustCenterProofExpiring": "Güven Merkezi dayanağının süresi doluyor",
+    "backupOverdue": "Gece yedeği gecikti",
     "trustCenterProofExpired": "Güven Merkezi dayanağının süresi doldu",
     "commentReply": "Yoruma yanıt",
     "requestedTaskFinished": "İstenen görev tamamlandı"
@@ -790,6 +791,8 @@
     "unavailable": "Bu bildirim artık mevcut değil.",
     "resizePane": "Bildirim bölmesinin boyutunu değiştir",
     "openRecord": "Kaydı aç",
+    "openBackupGuide": "Yedek kılavuzunu aç",
+    "backupCommand": "Nedenini görmek için sunucuda çalıştırın",
     "viewFailedChecks": "Başarısız doğrulamaları görüntüle",
     "viewChecks": "Doğrulamaları görüntüle",
     "searchLoaded": "Yüklenen bildirimlerde ara",

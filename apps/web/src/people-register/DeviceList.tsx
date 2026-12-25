@@ -38,7 +38,8 @@ import { Person, personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { deviceKey, type DeviceFilter, type DeviceSource, type PostureDevice } from "./devicesTransport";
+import { deviceKey, type DeviceFilter, type DeviceSetting, type DeviceSource, type PostureDevice } from "./devicesTransport";
+import { hasFirewallAndAntivirus, DeviceSettingsMark } from "./deviceSettings";
 import { DEVICE_FILTERS } from "./listFilters";
 import { devicesPageQuery } from "./queries";
 import { peopleHref, type PeopleRoute } from "./route";
@@ -52,6 +53,7 @@ const STANDING_OPTIONS: { value: DeviceFilter; label: string }[] = [
   { value: "all", get label() { return translate("deviceList.everyDevice"); } },
   { value: "attention", get label() { return translate("deviceList.needsAttention"); } },
   { value: "meets", get label() { return translate("deviceList.meetsChecks"); } },
+  { value: "partly_reported", get label() { return translate("deviceList.partlyReported"); } },
   { value: "not_reported", get label() { return translate("deviceList.nothingReported"); } },
   { value: "unassigned", get label() { return translate("deviceList.noPerson"); } },
 ];
@@ -78,12 +80,6 @@ export function osText(device: PostureDevice): string {
 /** The device's name, else its serial number; a device the manager names neither way is an unnamed device. */
 export function deviceName(device: PostureDevice): string {
   return device.name ?? device.serialNumber ?? translate("deviceList.unnamedDevice");
-}
-
-/** The one mark worth noticing at the end of a device's title line: that its disk is not encrypted; nothing otherwise. */
-export function DeviceStandingMark({ device }: { device: PostureDevice }) {
-  const { t } = useTranslation("people");
-  return device.standing === "attention" ? <StatusMark form="attention" label={t("deviceList.notEncrypted")} /> : null;
 }
 
 /** Who uses a device, as one fact on its meta line. */
@@ -176,7 +172,8 @@ export default function DeviceList({
             <bdi>{deviceName(device)}</bdi>
           </Link>
         )}
-        status={<DeviceStandingMark device={device} />}
+        status={<DeviceSettingsMark device={device} />}
+        statusSize="long"
         columns={[
           { key: "owner", size: "person", content: device.owner ? <PersonCell person={device.owner} label={ownerFact(device)} /> : ownerFact(device) },
           { key: "os", size: "text", content: osText(device) },
@@ -196,6 +193,7 @@ export default function DeviceList({
           aria-label={t("deviceList.devicesSummary")}
           items={[
             { id: "attention", label: <Text color="secondary">{t("deviceList.needsAttention")}</Text>, count: data.summary.attention, ...showStanding("attention") },
+            { id: "partly_reported", label: <Text color="secondary">{t("deviceList.partlyReported")}</Text>, count: data.summary.partlyReported, ...showStanding("partly_reported") },
             { id: "not_reported", label: <Text color="secondary">{t("deviceList.nothingReported")}</Text>, count: data.summary.notReported, ...showStanding("not_reported") },
             { id: "unassigned", label: <Text color="secondary">{t("deviceList.noPerson")}</Text>, count: data.summary.unassigned, ...showStanding("unassigned") },
           ]}
@@ -309,6 +307,27 @@ function EncryptionValue({ device }: { device: PostureDevice }) {
   return <Text color="secondary">{t("deviceList.notDecided", { source: device.source })}</Text>;
 }
 
+/** One of the other settings: met, not met, reported too long ago to count, or not reported by the device manager. */
+function SettingValue({ device, setting, value, met, unmet }: {
+  device: PostureDevice;
+  setting: DeviceSetting;
+  value: boolean | null;
+  met: string;
+  unmet: string;
+}) {
+  const { t } = useTranslation("people");
+  if (value === null) {
+    return (
+      <Text color="secondary">
+        {device.outdated.includes(setting)
+          ? t("deviceList.reportTooOld", { source: device.source })
+          : t("deviceList.noReport", { source: device.source })}
+      </Text>
+    );
+  }
+  return <StatusMark form={value ? "done" : "attention"} label={value ? met : unmet} />;
+}
+
 function DevicePeek({
   device,
   loading,
@@ -349,6 +368,19 @@ function DevicePeek({
               <MetadataListItem label={t("deviceList.diskEncryption")}>
                 <EncryptionValue device={device} />
               </MetadataListItem>
+              <MetadataListItem label={t("deviceList.screenLock")}>
+                <SettingValue device={device} setting="screen_lock" value={device.screenLock} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
+              </MetadataListItem>
+              {(device.firewall !== null || hasFirewallAndAntivirus(device)) && (
+                <MetadataListItem label={t("deviceList.firewall")}>
+                  <SettingValue device={device} setting="firewall" value={device.firewall} met={t("deviceList.on")} unmet={t("deviceList.off")} />
+                </MetadataListItem>
+              )}
+              {(device.antivirus !== null || hasFirewallAndAntivirus(device)) && (
+                <MetadataListItem label={t("deviceList.antivirus")}>
+                  <SettingValue device={device} setting="antivirus" value={device.antivirus} met={t("deviceList.asRequired")} unmet={t("deviceList.notAsRequired")} />
+                </MetadataListItem>
+              )}
               <MetadataListItem label={t("deviceList.person")}>
                 {device.owner
                   ? <Person person={device.owner} secondary={device.owner.email} />
