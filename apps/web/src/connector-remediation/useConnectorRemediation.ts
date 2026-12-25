@@ -90,6 +90,8 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
 
   const [activeScope, setActiveScope] = useState(scopeToken);
   const [state, setState] = useState<TaskState>(initialStateForScope);
+  /** Whether the check can take a new task now, undefined until the server has said so. */
+  const [takesTask, setTakesTask] = useState<boolean>();
   const lifetime = useRef<AbortController | null>(null);
   const assignRequest = useRef<{ key: string; id: string } | null>(null);
   const toast = useActionToast();
@@ -99,6 +101,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
   if (scopeChanged) {
     setActiveScope(scopeToken);
     setState(effectiveState);
+    setTakesTask(undefined);
   }
 
   const authFailure = useCallback((error: unknown) => {
@@ -123,10 +126,11 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : { phase: "loading" }
     ));
     try {
-      const tasks = await loadCheckTasks(checkId, controller.signal);
+      const { tasks, takesTask: takesNew } = await loadCheckTasks(checkId, controller.signal);
       if (!controller.signal.aborted) {
         queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, tasks);
         setState({ phase: "ready", tasks });
+        setTakesTask(takesNew);
       }
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
@@ -181,7 +185,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
   /** The check's open task as it is now, read for a form whose save was refused; undefined when it cannot be read. */
   const readOpenTask = useCallback(async (): Promise<RemediationTask | null | undefined> => {
     try {
-      return openTaskOf(ownTaskFirst(await loadCheckTasks(checkId), checkId));
+      return openTaskOf(ownTaskFirst((await loadCheckTasks(checkId)).tasks, checkId));
     } catch (error) {
       authFailure(error);
       return undefined;
@@ -325,6 +329,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
 
   return {
     state: effectiveState,
+    takesTask: scopeChanged ? undefined : takesTask,
     reload: load,
     assign,
     readOpenTask,

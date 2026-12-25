@@ -16,6 +16,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useEvidenceExport } from "../evidence-archive/useEvidenceExport";
 import { ApiError } from "../shared/apiError";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -447,6 +448,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const [peekRevision, setPeekRevision] = useState<number | undefined>();
   const [linkingPolicyControlId, setLinkingPolicyControlId] = useState<string | undefined>();
   const view = gaps.data?.value;
+  const evidenceExport = useEvidenceExport(access, view && { kind: "framework", pack, name: packListName(view.pack) });
   const requirements = view?.requirements ?? [];
   const facets = useMemo(() => deriveRequirementFacets(requirements), [requirements, t]);
   const activeFacets = useMemo(() => resolveFacetFilters(rawFacets, facets), [rawFacets, facets]);
@@ -659,10 +661,18 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <Button label={t("mapControl")} variant="primary"
       onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
   ) : undefined;
-  const headerSecondary = !view.superseded && view.counts.noControl > 0 ? (
-    <Button label={t("addStarterControls")} variant="secondary"
-      onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
-  ) : undefined;
+  const offersStarterControls = !view.superseded && view.counts.noControl > 0;
+  const headerSecondary = (
+    <>
+      {/* Beside a second button the header would fold both away, so the export takes the "..." itself. */}
+      {offersStarterControls ? evidenceExport.menu : evidenceExport.button}
+      {offersStarterControls && (
+        // The id keeps the button in sight on a phone, where the header would fold it into that "...".
+        <Button id="framework-add-starter-controls" label={t("addStarterControls")} variant="secondary"
+          onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+      )}
+    </>
+  );
 
   const requirementsHref = buildRequirementHref(undefined, undefined, period, filters);
   const overviewHref = packOverviewHref ?? packHref(pack);
@@ -901,6 +911,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const overlays = (
     <>
+      {evidenceExport.dialog}
       <PeekPanel
         isOpen={Boolean(requirementBody) && !(canOpenControls && !narrow && peekedControlId)}
         title={selected ? `${selected.identifier} ${selected.title}` : t("selectedRequirement")}

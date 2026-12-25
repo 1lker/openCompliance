@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 310] {
+fn writers() -> [Writer; 314] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -705,6 +705,20 @@ fn writers() -> [Writer; 310] {
             method: Method::POST,
             path: "/api/checks/missing/export",
             body: |workspace, _| json!({"workspaceId": workspace}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a control's evidence",
+            method: Method::POST,
+            path: "/api/controls/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "export a framework's evidence",
+            method: Method::POST,
+            path: "/api/framework-packs/custom/missing/1/evidence-archive",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("evidence_exported"),
         },
         Writer {
@@ -1483,6 +1497,20 @@ fn writers() -> [Writer; 310] {
             path: "/api/connectors/bamboohr/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("bamboohr_schedule_configured"),
+        },
+        Writer {
+            name: "run the HiBob check",
+            method: Method::POST,
+            path: "/api/connectors/hibob/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("hibob_collected"),
+        },
+        Writer {
+            name: "configure the HiBob schedule",
+            method: Method::POST,
+            path: "/api/connectors/hibob/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("hibob_schedule_configured"),
         },
         Writer {
             name: "run the Deel check",

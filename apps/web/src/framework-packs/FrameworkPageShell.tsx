@@ -521,6 +521,7 @@ export default function FrameworkPageShell({
             <Iso27001IsmsWorkspace
               access={access}
               search={search}
+              pack={packSummary}
               embeddedInFramework
               notice={suggestionsNotice}
               onNavigateSearch={onNavigateSearch}
@@ -580,7 +581,8 @@ export default function FrameworkPageShell({
         ) : activeTab === RISK_ASSESSMENT_TAB ? (
           <AssessmentsPage access={access} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
         ) : activeTab === "overview" && isGdprFramework(pack.framework) ? (
-          <GdprOverview access={access} framework={pack.framework} notMetHref={packHref(pack, undefined, "requirements")} notice={suggestionsNotice} />
+          <GdprOverview access={access} framework={pack.framework} pack={packSummary} notMetHref={packHref(pack, undefined, "requirements")}
+            notice={suggestionsNotice} />
         ) : (
           <GapView
             access={access}

@@ -35,8 +35,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    hetzner, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector,
+    hetzner, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
     qualys_vmdr, render_connector, rippling, sentinelone, sentry,
@@ -651,6 +651,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     kandji::rules::CATALOG[0],
     fleet::rules::CATALOG[0],
     personio::rules::CATALOG[0],
+    hibob::rules::CATALOG[0],
     auth0::rules::CATALOG[0],
     tailscale::rules::CATALOG[0],
     sentinelone::rules::CATALOG[0],
@@ -812,6 +813,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(kandji::rules::RULES);
     rules.extend(fleet::rules::RULES);
     rules.extend(personio::rules::RULES);
+    rules.extend(hibob::rules::RULES);
     rules.extend(auth0::rules::RULES);
     rules.extend(tailscale::rules::RULES);
     rules.extend(sentinelone::rules::RULES);
@@ -922,6 +924,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(kandji::rules::PARAMETERS)
         .chain(fleet::rules::PARAMETERS)
         .chain(personio::rules::PARAMETERS)
+        .chain(hibob::rules::PARAMETERS)
         .chain(auth0::rules::PARAMETERS)
         .chain(tailscale::rules::PARAMETERS)
         .chain(sentinelone::rules::PARAMETERS)
@@ -972,6 +975,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
     aws::PARAMETER_INPUTS
         .iter()
         .chain(sentry::rules::PARAMETER_INPUTS)
+        .chain(hibob::rules::PARAMETER_INPUTS)
         .chain(aws::IDENTITY_CENTER_PARAMETER_INPUTS)
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
@@ -1052,6 +1056,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(kandji::rules::JUDGES)
         .chain(fleet::rules::JUDGES)
         .chain(personio::rules::JUDGES)
+        .chain(hibob::rules::JUDGES)
         .chain(auth0::rules::JUDGES)
         .chain(tailscale::rules::JUDGES)
         .chain(sentinelone::rules::JUDGES)

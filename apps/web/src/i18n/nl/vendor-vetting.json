@@ -16,7 +16,6 @@
   "answered": "Al beantwoord",
   "source": "Bron",
   "references": "Websiteverwijzingen",
-  "domainHelp": "We zoeken ook naar beveiligingsinformatie op de website om antwoorden op de vragenlijst voor te stellen.",
   "kinds": {
     "security": "Beveiligingsoverzicht",
     "dpa": "Verwerkersovereenkomst",
