@@ -739,6 +739,30 @@ pub(crate) fn known_start_sql(person: &str) -> String {
     )
 }
 
+/// SQL: the first day of the person `person`, where one is known. Somebody who came back was here
+/// before the first time they left.
+pub fn first_day_sql(person: &str) -> String {
+    let known = known_start_sql(person);
+    format!(
+        "(CASE WHEN {known} IS NOT NULL THEN LEAST({known}, (
+             SELECT min(departure.left_on) FROM policy_directory_person_departures departure
+             WHERE (departure.workspace_id, departure.person_id) = ({person}.workspace_id, {person}.id)
+               AND departure.undone_at IS NULL)) END)"
+    )
+}
+
+/// SQL: whether an account of an address that `person`, who left, and `other` share was used from
+/// `first` to `last` (dates; `first` may be null) before `other` came, and so is not theirs. Where
+/// nobody recorded their first day, it was when `person` still worked here at its start and `other`
+/// was added to the directory after its end.
+pub fn before_other_came_sql(first: &str, last: &str) -> String {
+    let first_day = first_day_sql("other");
+    format!(
+        "COALESCE({first_day} > {last},
+                  other.joined_on > {last} AND COALESCE({first} <= person.left_on, true))"
+    )
+}
+
 /// SQL: new hires of workspace `$1`, dismissed ones too.
 fn hire_select() -> String {
     let added_by = person_sql!("hire.workspace_id", "hire.added_by_member_id");

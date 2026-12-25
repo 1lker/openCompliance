@@ -23,6 +23,7 @@ use crate::{
     access_reviews::live::{Connections, Source},
     errors::{self, database_unavailable},
     limits::TITLE_MAX,
+    new_hires::before_other_came_sql,
     validation,
 };
 
@@ -195,6 +196,20 @@ pub struct SystemAccountQuery {
 pub(crate) const PERSON_ACCOUNT: &str = "(person.member_id = ANY(account.linked_members)
      OR lower(btrim(person.email)) IN
          (lower(account.email), lower(COALESCE(account.user_name, account.account))))";
+
+/// SQL: whether a `system_accounts` row (`account`) that matches `person`, whose details are erased,
+/// is not to go with them because it is `other`'s.
+pub(crate) fn of_other() -> String {
+    let others = PERSON_ACCOUNT.replace("person.", "other.");
+    let before_other_came = before_other_came_sql(
+        "(account.first_listed_at AT TIME ZONE 'UTC')::date",
+        "(account.last_listed_at AT TIME ZONE 'UTC')::date",
+    );
+    format!(
+        "(other.active OR other.details_erased_at IS NULL) AND {others}
+         AND NOT ({PERSON_ACCOUNT} AND {before_other_came})"
+    )
+}
 
 /// SQL: the accounts of the systems connected now (`$2`, each with the scope in `$3`)
 /// in workspace `$1`, each with its person. An account is a person's by their workspace member or

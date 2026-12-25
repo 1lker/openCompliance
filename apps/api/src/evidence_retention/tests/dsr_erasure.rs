@@ -860,6 +860,16 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // Their address goes to somebody who starts tomorrow, whose accounts these cannot have been.
+    sqlx::query(
+        "INSERT INTO policy_directory_people
+             (workspace_id, display_name, email, active, joined_on, joined_on_known)
+         VALUES ($1, 'New Holder', 'secret.hire@example.test', true, current_date + 1, true)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     // Notices about their departure and first weeks, beside one about somebody else with the same name.
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         r#"WITH namesake AS (
@@ -1073,6 +1083,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             [
                 ("erased-person".to_owned(), true),
                 (format!("Person {person}"), true),
+                ("New Holder".to_owned(), false),
                 ("Secret Hire".to_owned(), true),
                 (skipped.to_owned(), skipped == "skipped"),
             ],

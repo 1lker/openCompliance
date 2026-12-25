@@ -154,6 +154,8 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
   for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
+- When two people had the same email address one after the other, an erasure for the first one tells their accounts
+  apart by the first and last day of each ([People](docs/people.md#see-every-account-in-one-list)).
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
   it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,

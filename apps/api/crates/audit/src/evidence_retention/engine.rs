@@ -213,7 +213,8 @@ impl From<TombstoneRow> for RetentionTombstone {
 }
 
 use super::types::RetentionBlocker;
-use crate::system_accounts::PERSON_ACCOUNT as SYSTEM_ACCOUNT;
+use crate::new_hires::before_other_came_sql;
+use crate::system_accounts::{PERSON_ACCOUNT as SYSTEM_ACCOUNT, of_other};
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
     match class {
@@ -1784,8 +1785,15 @@ struct MemberRequestRow {
 
 /// SQL: whether `account`, a row of `people_source_accounts`, is an account of `person`, a row of
 /// `policy_directory_people`: the entry names it, or has its email while neither the entry names another
-/// account of the provider nor anybody else in People has the account or the email.
-const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
+/// account of the provider nor anybody else in People has the account or, by the time it was in use, the email.
+fn person_account() -> String {
+    // An account that still works may have been taken over, whenever it was made.
+    let before_other_came = before_other_came_sql(
+        "account.created_on",
+        "COALESCE(account.state_since, (statement_timestamp() AT TIME ZONE 'UTC')::date)",
+    );
+    format!(
+        "account.workspace_id = person.workspace_id
     AND (person.external_ref = account.provider || ':' || account.account_id
          OR (split_part(COALESCE(person.external_ref, ''), ':', 1) <> account.provider
              AND lower(btrim(person.email)) = lower(btrim(account.email))
@@ -1793,7 +1801,11 @@ const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
                  SELECT 1 FROM policy_directory_people other
                  WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                    AND (other.external_ref = account.provider || ':' || account.account_id
-                        OR lower(btrim(other.email)) = lower(btrim(account.email))))))";
+                        OR (lower(btrim(other.email)) = lower(btrim(account.email))
+                            AND split_part(COALESCE(other.external_ref, ''), ':', 1) <> account.provider
+                            AND NOT (account.state IN ('deleted', 'suspended') AND {before_other_came}))))))"
+    )
+}
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of
 /// them does, so that an erasure and a read wait for each other in one order.
@@ -1845,11 +1857,12 @@ async fn erase_person_details(
     workspace_id: &str,
     person_id: i64,
 ) -> Result<(), AppError> {
+    let person_account = person_account();
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM people_source_accounts account
          USING policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND account.state = 'deleted' AND {PERSON_ACCOUNT}"
+           AND account.state = 'deleted' AND {person_account}"
     )))
     .bind(workspace_id)
     .bind(person_id)
@@ -1861,7 +1874,7 @@ async fn erase_person_details(
         "UPDATE people_source_accounts account SET erased_person_id = person.id
          FROM policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND {PERSON_ACCOUNT}
+           AND {person_account}
            AND (person.external_ref = account.provider || ':' || account.account_id
                 OR account.state = 'suspended')"
     )))
@@ -1879,8 +1892,8 @@ async fn erase_person_details(
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-               AND (other.active OR other.details_erased_at IS NULL) AND {})",
-        SYSTEM_ACCOUNT.replace("person.", "other.")
+               AND {})",
+        of_other()
     );
     for statement in [
         format!(
