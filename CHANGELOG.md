@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Checks passed before merge**, a new GitHub test. For every pull request merged into the default branch in the last 7
+  days it reads how GitHub itself judged the required checks at that moment, and fails when one had not passed, for
+  example because someone bypassed the rule. A merge GitHub keeps no record for never passes. It needs no new permission.
+  A team that lets administrators bypass required checks will see it fail after the update
+  ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

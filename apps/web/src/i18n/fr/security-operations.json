@@ -466,6 +466,7 @@
       "github-accounts-linked-to-current-people@1": "Les comptes restés actifs après un départ peuvent donner à des tiers accès au code privé.",
       "github-default-code-security-configuration@1": "Sans les paramètres de l’équipe, le dépôt risque de manquer des contrôles de sécurité importants.",
       "github-security-issues-resolved-within-time@1": "Un problème de sécurité signalé peut exposer les utilisateurs si personne ne le résout à temps.",
+      "github-merged-with-passing-checks@1": "Une personne autorisée à contourner les règles peut fusionner un changement qui n’a jamais réussi ses contrôles.",
       "github-change-approval@1": "Une dernière relecture peut repérer les changements risqués ajoutés après une première approbation.",
       "github-change-approval@2": "Une dernière relecture peut repérer les changements risqués ajoutés après une première approbation."
     },

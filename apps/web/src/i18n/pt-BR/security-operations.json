@@ -466,6 +466,7 @@
       "github-accounts-linked-to-current-people@1": "Contas ativas após o desligamento podem dar a terceiros acesso a código privado.",
       "github-default-code-security-configuration@1": "Sem as configurações da equipe, o repositório pode ficar sem verificações importantes de segurança.",
       "github-security-issues-resolved-within-time@1": "Um problema de segurança relatado pode expor os usuários se não for resolvido a tempo.",
+      "github-merged-with-passing-checks@1": "Quem pode ignorar as regras pode mesclar uma mudança que nunca passou nas verificações.",
       "github-change-approval@1": "Uma revisão final pode detectar alterações arriscadas feitas após uma aprovação anterior.",
       "github-change-approval@2": "Uma revisão final pode detectar alterações arriscadas feitas após uma aprovação anterior."
     },

@@ -13,7 +13,7 @@ use super::{
     alerts::{self, AlertSettings},
     code_security, collect,
     evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
-    linked_people, owners,
+    linked_people, merged_checks, owners,
     rules::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
@@ -307,6 +307,7 @@ pub(crate) async fn collect_with_status<'a>(
     };
     let workspace = connection.workspace();
     let issue_query = security_issues::query_params(&settings.security_issues, started_at);
+    let mut merge_reads = merged_checks::Budget::for_run();
     let mut results = Vec::new();
     let mut current_repositories = Vec::with_capacity(repositories.len());
     for repository in repositories {
@@ -376,11 +377,40 @@ pub(crate) async fn collect_with_status<'a>(
         ));
         results.push(security_issues::result(
             workspace,
-            target,
+            target.clone(),
             read,
             &settings.security_issues,
             started_at,
             finished_at,
+        ));
+        // Left out of the connection's health: the repository and its pull requests are read
+        // above, and a plan or an older GitHub Enterprise may refuse this history alone.
+        let merges = match (&described, &facts) {
+            (Ok((credentials, installation)), Ok(facts)) => {
+                merged_checks::read(
+                    transport,
+                    credentials,
+                    installation,
+                    repository.id,
+                    facts,
+                    started_at,
+                    &mut merge_reads,
+                )
+                .await
+            }
+            (Err(error), _) => Err(collect::gap(*error)),
+            (_, Err(gap)) => Err(*gap),
+        };
+        results.push(merged_checks::result(
+            workspace,
+            target,
+            facts
+                .as_ref()
+                .ok()
+                .map(|facts| facts.default_branch.as_str()),
+            merges.as_ref().map_err(|gap| *gap),
+            started_at,
+            Utc::now(),
         ));
     }
     if let Ok((credentials, installation)) = &described

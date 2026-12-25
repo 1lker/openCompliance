@@ -118,6 +118,7 @@
   "github-accounts-linked-to-current-people": "Contas da organização vinculadas a pessoas atuais",
   "github-default-code-security-configuration": "Configuração padrão de segurança de código aplicada",
   "github-security-issues-resolved-within-time": "Problemas de segurança resolvidos a tempo",
+  "github-merged-with-passing-checks": "Verificações aprovadas antes do merge",
   "aws-s3-account-public-access-block": "S3 Block Public Access para a conta",
   "aws-cloudtrail-all-regions": "Registro do CloudTrail em todas as regiões selecionadas",
   "aws-vpc-flow-logs-enabled": "As VPCs têm logs de fluxo",

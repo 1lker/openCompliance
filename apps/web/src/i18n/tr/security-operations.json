@@ -466,6 +466,7 @@
       "github-accounts-linked-to-current-people@1": "İşten ayrılanların açık kalan hesapları özel koda dışarıdan erişim sağlayabilir.",
       "github-default-code-security-configuration@1": "Ekip ayarları uygulanmayan depolarda önemli güvenlik kontrolleri atlanabilir.",
       "github-security-issues-resolved-within-time@1": "Bildirilen bir güvenlik sorunu zamanında çözülmezse kullanıcılar risk altında kalabilir.",
+      "github-merged-with-passing-checks@1": "Kuralları atlayabilen biri, durum kontrollerinden hiç geçmemiş bir değişikliği birleştirebilir.",
       "github-change-approval@1": "Son inceleme önceki onaydan sonra eklenen riskli değişiklikleri ortaya çıkarabilir.",
       "github-change-approval@2": "Son inceleme önceki onaydan sonra eklenen riskli değişiklikleri ortaya çıkarabilir."
     },

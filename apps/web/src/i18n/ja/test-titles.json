@@ -118,6 +118,7 @@
   "github-accounts-linked-to-current-people": "組織のアカウントが現在の人員に紐付け済み",
   "github-default-code-security-configuration": "既定のコードセキュリティ構成を適用済み",
   "github-security-issues-resolved-within-time": "セキュリティ問題を期限内に解決",
+  "github-merged-with-passing-checks": "マージ前にチェックが成功",
   "aws-s3-account-public-access-block": "アカウントのS3 Block Public Access",
   "aws-cloudtrail-all-regions": "選択した全リージョンでのCloudTrailログ記録",
   "aws-vpc-flow-logs-enabled": "VPCのフローログが有効になっている",
