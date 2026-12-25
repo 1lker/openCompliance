@@ -97,17 +97,44 @@ export function openMarkdown(value: string): JSONContent | null {
   }
 }
 
+// Markdown has no spelling for a heading or a list item without text. One stands in the document from the moment
+// somebody picks the style until they type, so the saved text leaves it out and the editor keeps it.
+const EMPTY_WITHOUT_TEXT = new Set(["heading", "listItem", "bulletList", "orderedList", "blockquote"]);
+
+function isEmptyParagraph(node: Node | null) {
+  return node?.type.name === "paragraph" && !node.content.size;
+}
+
+function withoutEmptyBlocks(node: Node): Node {
+  const kept: Node[] = [];
+  node.forEach(child => {
+    const next = child.isTextblock || child.isLeaf ? child : withoutEmptyBlocks(child);
+    const isEmpty = !next.childCount || (next.childCount === 1 && isEmptyParagraph(next.firstChild));
+    if (!isEmpty || !EMPTY_WITHOUT_TEXT.has(next.type.name)) kept.push(next);
+  });
+  return node.type.create(node.attrs, kept, node.marks);
+}
+
+function serialize(doc: Node, value: string) {
+  const source = markdown.serialize(doc.toJSON())
+    .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, (link, url) => value.includes(link) ? link : url)
+    .replace(/\\(\[[^\n\]]*?)\\\]/g, "$1]");
+  const parsed = parse(source);
+  return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;
+}
+
+function isBlank(doc: Node) {
+  return !doc.childCount || (doc.childCount === 1 && isEmptyParagraph(doc.firstChild));
+}
+
 // Keep the original source on open and undo. For edits, require equivalent
 // ProseMirror trees before allowing a save, including marks and table cells.
 export function writeMarkdown(doc: Node, original: JSONContent, value: string) {
   try {
     if (doc.eq(doc.type.schema.nodeFromJSON(original))) return value;
-    if (doc.childCount === 1 && doc.firstChild?.type.name === "paragraph" && !doc.firstChild.content.size) return "";
-    const source = markdown.serialize(doc.toJSON())
-      .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, (link, url) => value.includes(link) ? link : url)
-      .replace(/\\(\[[^\n\]]*?)\\\]/g, "$1]");
-    const parsed = parse(source);
-    return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;
+    const written = withoutEmptyBlocks(doc);
+    if (isBlank(written)) return "";
+    return serialize(doc, value) ?? serialize(written, value);
   } catch {
     return null;
   }

@@ -22,6 +22,13 @@ test("editing one paragraph preserves the rest of a Markdown policy and its temp
     expect(saved, source).not.toBeNull();
     if (body.includes("[Identity Provider Name]")) expect(saved).toContain("[Identity Provider Name]");
     expect(schema.nodeFromJSON(openMarkdown(saved!)!).eq(edited)).toBe(true);
+    // A heading or list item picked but not typed in yet must not stop the save, nor lose a word.
+    for (const empty of [schema.node("heading", { level: 2 }),
+      schema.node("bulletList", null, [schema.node("listItem", null, [schema.node("paragraph")])])]) {
+      const started = new Transform(edited).insert(edited.content.size, empty).doc;
+      expect(writeMarkdown(started, original!, source), source).toBe(saved);
+      expect(writeMarkdown(schema.node("doc", null, [empty]), openMarkdown("")!, "")).toBe("");
+    }
   }
 });
 
