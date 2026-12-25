@@ -25857,6 +25857,13 @@ export interface components {
             deadlineRuleSummary: string;
             /** Format: date */
             effectiveDueOnAtClose: string | null;
+            /**
+             * @description Accounts an erasure under this request kept, because they may be somebody else's who has the
+             *     same email address. Empty for a member who may not read people records, and once anonymised.
+             */
+            erasureKeptAccounts: components["schemas"]["DsrKeptAccount"][];
+            /** @description How many accounts were kept, also for a member who may not see which. */
+            erasureKeptCount: number;
             /** @description Targeted records retained during erasure execution together with their legal basis. */
             erasureRetainedItems: components["schemas"]["DsrErasureRetainedItem"][];
             /** @description Immutable digest tombstones created by executing erasure under this DSR. */
@@ -28011,6 +28018,14 @@ export interface components {
         };
         /** @enum {string} */
         DsrIntakeChannel: "email" | "web_form" | "support_ticket" | "postal" | "verbal" | "other";
+        /** @description An account of a connected system or of the people source that an erasure kept. */
+        DsrKeptAccount: {
+            account: string;
+            id: string;
+            provider: string;
+            /** @description What the last read of the system or the people source said. */
+            state: components["schemas"]["SystemAccountState"];
+        };
         /** @enum {string} */
         DsrOutcome: "fulfilled" | "partially_fulfilled" | "refused" | "withdrawn";
         /** @enum {string} */

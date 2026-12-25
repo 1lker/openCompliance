@@ -141367,7 +141367,9 @@
               "eventsTotal",
               "eventsNextBefore",
               "erasureTombstones",
-              "erasureRetainedItems"
+              "erasureRetainedItems",
+              "erasureKeptAccounts",
+              "erasureKeptCount"
             ],
             "properties": {
               "acceptedAt": {
@@ -141448,6 +141450,18 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "erasureKeptAccounts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrKeptAccount"
+                },
+                "description": "Accounts an erasure under this request kept, because they may be somebody else's who has the\nsame email address. Empty for a member who may not read people records, and once anonymised."
+              },
+              "erasureKeptCount": {
+                "type": "integer",
+                "description": "How many accounts were kept, also for a member who may not see which.",
+                "minimum": 0
               },
               "erasureRetainedItems": {
                 "type": "array",
@@ -149247,6 +149261,31 @@
           "verbal",
           "other"
         ]
+      },
+      "DsrKeptAccount": {
+        "type": "object",
+        "description": "An account of a connected system or of the people source that an erasure kept.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "state"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SystemAccountState",
+            "description": "What the last read of the system or the people source said."
+          }
+        }
       },
       "DsrOutcome": {
         "type": "string",
