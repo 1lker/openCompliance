@@ -154,7 +154,6 @@ export function RecordPicker({
   onToggleAll,
   search,
   onSearch,
-  liveSearch = false,
   searchLabel,
   searchDescription,
   filters = [],
@@ -187,9 +186,8 @@ export function RecordPicker({
   onToggle: (record: PickerRecord, checked: boolean) => void;
   onToggleAll: (records: PickerRecord[], checked: boolean) => void;
   search: string;
+  /** Called while the user types, once typing settles, and at once on Enter or when the box is cleared. */
   onSearch: (search: string) => void;
-  /** Filter as the user types using the shared search debounce instead of waiting for Enter. */
-  liveSearch?: boolean;
   searchLabel: string;
   searchDescription?: string;
   filters?: readonly PickerFilter[];
@@ -209,12 +207,11 @@ export function RecordPicker({
   const isNarrow = useMediaQuery(NARROW_QUERY);
   useEffect(() => setDraft(search), [search]);
   useEffect(() => {
-    if (!liveSearch) return;
     const trimmed = draft.trim();
     if (trimmed === search) return;
     const timer = window.setTimeout(() => onSearchRef.current(trimmed), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [draft, liveSearch, search]);
+  }, [draft, search]);
   const noun = label.toLowerCase();
   const atLimit = limit !== undefined && count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
@@ -353,7 +350,7 @@ export function RecordPicker({
       data-has-query={compactFilters && draft.length > 0 ? "true" : undefined}
     >
       {compactFilters ? (
-        <FilterBar label={label} committedSearch={liveSearch ? "" : undefined}>{searchField}{facets}</FilterBar>
+        <FilterBar label={label} committedSearch="">{searchField}{facets}</FilterBar>
       ) : (
         <>
           {searchField}

@@ -160,7 +160,8 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
           </Rows>
         </PeekBlock>
         <PeekBlock
-          title={t("newHires.teamSteps", { value: inlineCount(team.length) })}
+          title={t("newHires.teamSteps")}
+          count={team.length}
           actions={<Button label={t("newHires.addStep")} variant="secondary" onClick={() => start({ kind: "add" })} />}
         >
           {team.length === 0 ? (

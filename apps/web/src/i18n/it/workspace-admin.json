@@ -2807,7 +2807,7 @@
       "applicability": "Applicabilità",
       "review": "Prossimo riesame",
       "search": "Cerca controlli",
-      "searchHint": "Cerca nel titolo, nell’obiettivo o nell’ambito del controllo. Premere Invio per cercare.",
+      "searchHint": "Cerca nel titolo, nell’obiettivo o nell’ambito del controllo.",
       "noMatch": "Nessun controllo corrisponde alla ricerca."
     },
     "form": {

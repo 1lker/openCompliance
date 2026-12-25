@@ -62,7 +62,7 @@
     "newDeadline": "Nuova scadenza assegnata a {{requests}}",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Nessuna verifica",
-    "checkResultsSelectedForYourAuditEngagements": "Qui appariranno gli esiti delle verifiche selezionate per gli incarichi di audit dell’utente. Un operatore dell’area di lavoro li condivide nell’ambito di un incarico.",
+    "checkResultsSelectedForYourAuditEngagements": "Qui appariranno gli esiti delle verifiche selezionate per gli incarichi di audit dell’utente. Il team dell’azienda li condivide nell’ambito di un incarico.",
     "checksComeFromAConnectedSourceSuch": "Le verifiche provengono da un’origine connessa, ad esempio GitHub o un account cloud. Gli esiti appariranno qui dopo la prima esecuzione.",
     "setUpAConnector": "Configura un connettore",
     "accessToThisRecordHasBeenWithdrawn": "L’accesso a questo record è stato revocato.",

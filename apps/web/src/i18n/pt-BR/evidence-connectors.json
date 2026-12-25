@@ -62,7 +62,7 @@
     "newDeadline": "Novo prazo definido para {{requests}}",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Ainda não há verificações",
-    "checkResultsSelectedForYourAuditEngagements": "Os resultados das verificações selecionadas para seus trabalhos de auditoria aparecem aqui. Um operador deste espaço de trabalho os compartilha em um trabalho de auditoria.",
+    "checkResultsSelectedForYourAuditEngagements": "Os resultados das verificações selecionadas para seus trabalhos de auditoria aparecem aqui. A equipe da empresa os compartilha em um trabalho de auditoria.",
     "checksComeFromAConnectedSourceSuch": "As verificações vêm de uma fonte conectada, como o GitHub ou uma conta na nuvem. Os resultados aparecem aqui após a primeira execução.",
     "setUpAConnector": "Configurar conector",
     "accessToThisRecordHasBeenWithdrawn": "O acesso a este registro foi retirado.",

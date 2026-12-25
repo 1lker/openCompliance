@@ -52,7 +52,7 @@
     "newDeadline": "Nieuwe uiterste datum voor {{requests}}",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Nog geen controles",
-    "checkResultsSelectedForYourAuditEngagements": "Hier zie je de controleresultaten die voor je auditopdrachten zijn geselecteerd. Een operator van deze werkruimte deelt ze binnen een auditopdracht.",
+    "checkResultsSelectedForYourAuditEngagements": "Hier zie je de controleresultaten die voor je auditopdrachten zijn geselecteerd. Het team van het bedrijf deelt ze binnen een auditopdracht.",
     "checksComeFromAConnectedSourceSuch": "Controles komen van een verbonden bron, zoals GitHub of een cloudaccount. Na de eerste uitvoering zie je hier de resultaten.",
     "setUpAConnector": "Connector instellen",
     "accessToThisRecordHasBeenWithdrawn": "De toegang tot dit record is ingetrokken.",

@@ -52,7 +52,7 @@
     "newDeadline": "Neues Fälligkeitsdatum für {{requests}} festgelegt",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Noch keine Prüfungen",
-    "checkResultsSelectedForYourAuditEngagements": "Hier sehen Sie die für Ihre Auditaufträge ausgewählten Prüfergebnisse. Ein Operator dieses Arbeitsbereichs gibt sie im jeweiligen Auftrag frei.",
+    "checkResultsSelectedForYourAuditEngagements": "Hier sehen Sie die für Ihre Auditaufträge ausgewählten Prüfergebnisse. Das Team des Unternehmens gibt sie im jeweiligen Auftrag frei.",
     "checksComeFromAConnectedSourceSuch": "Prüfungen stammen aus einer verbundenen Quelle wie GitHub oder einem Cloud-Konto. Die Ergebnisse erscheinen hier nach dem ersten Lauf.",
     "setUpAConnector": "Konnektor einrichten",
     "accessToThisRecordHasBeenWithdrawn": "Der Zugriff auf diesen Datensatz wurde entzogen.",

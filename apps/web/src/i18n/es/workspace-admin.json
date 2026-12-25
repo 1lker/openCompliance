@@ -2807,7 +2807,7 @@
       "applicability": "Aplicabilidad",
       "review": "Próxima revisión",
       "search": "Buscar control",
-      "searchHint": "Busca por título, objetivo o alcance del control. Pulse Intro para buscar.",
+      "searchHint": "Busca por título, objetivo o alcance del control.",
       "noMatch": "Ningún control coincide con la búsqueda."
     },
     "form": {

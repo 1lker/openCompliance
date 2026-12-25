@@ -599,6 +599,9 @@ export default function PolicyRosterPicker({
                     const picked = isVersionSelected(selectedPolicy.id, version.revision);
                     const canFreeze = !disabled && !atLimit && !held && !picked;
                     const activeForRoster = activeRosterVersion?.revision === version.revision;
+                    const isOfVersion = (roster: { policyId: string; revision: number }) =>
+                      roster.policyId === selectedPolicy.id && roster.revision === version.revision;
+                    const hasRoster = selectedRosters.some(isOfVersion) || heldRosters.some(isOfVersion);
                     return (
                       <InlineRow key={version.revision} justify="between" vAlign="start">
                         <TightStack>
@@ -629,7 +632,7 @@ export default function PolicyRosterPicker({
                             }}
                           />
                           <Button
-                            label={activeForRoster ? auditT("rosterSelected") : auditT("chooseForRoster")}
+                            label={activeForRoster && hasRoster ? auditT("rosterSelected") : auditT("chooseForRoster")}
                             variant="ghost"
                             isDisabled={disabled || activeForRoster}
                             onClick={() => {

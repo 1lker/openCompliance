@@ -52,7 +52,7 @@
     "newDeadline": "{{requests}} için yeni son tarih belirlendi",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Henüz doğrulama sonucu yok",
-    "checkResultsSelectedForYourAuditEngagements": "Denetimleriniz için seçilen doğrulama sonuçları burada görünür. Çalışma alanındaki bir operatör bu sonuçları ilgili denetimde paylaşır.",
+    "checkResultsSelectedForYourAuditEngagements": "Denetimleriniz için seçilen doğrulama sonuçları burada görünür. Şirketin ekibi bu sonuçları ilgili denetimde paylaşır.",
     "checksComeFromAConnectedSourceSuch": "Doğrulamalar GitHub veya bir bulut hesabı gibi bağlı kaynaklardan gelir. Sonuçlar ilk çalıştırmadan sonra burada görünür.",
     "setUpAConnector": "Entegrasyon kur",
     "accessToThisRecordHasBeenWithdrawn": "Bu kayda erişim izniniz kaldırıldı.",

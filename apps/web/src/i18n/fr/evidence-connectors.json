@@ -62,7 +62,7 @@
     "newDeadline": "Nouvelle échéance pour {{requests}}",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Aucune vérification pour le moment",
-    "checkResultsSelectedForYourAuditEngagements": "Les résultats de vérification retenus pour vos missions d’audit s’affichent ici. Un opérateur de cet espace de travail les partage dans le cadre d’une mission.",
+    "checkResultsSelectedForYourAuditEngagements": "Les résultats de vérification retenus pour vos missions d’audit s’affichent ici. L’équipe de l’entreprise les partage dans le cadre d’une mission.",
     "checksComeFromAConnectedSourceSuch": "Les vérifications proviennent d’une source connectée, comme GitHub ou un compte cloud. Les résultats apparaissent après la première exécution.",
     "setUpAConnector": "Configurer un connecteur",
     "accessToThisRecordHasBeenWithdrawn": "L’accès à cette fiche a été retiré.",

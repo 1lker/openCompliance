@@ -154,7 +154,7 @@ export function ReportingTree<T extends Entry>({
       ) : <p>{t("orgChart.start")}</p>}
       {unassigned.length > 0 && (
         <section className="org-unassigned" aria-label={t("orgChart.unassigned")}>
-          <strong>{t("orgChart.unassigned")} ({formatCount(unassigned.length)})</strong>
+          <strong>{t("orgChart.unassigned")} {formatCount(unassigned.length)}</strong>
           {unassigned.map(person => branch(person, -1))}
         </section>
       )}

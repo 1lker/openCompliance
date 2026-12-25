@@ -52,7 +52,7 @@
     "newDeadline": "{{requests}} given a new due date",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "No checks yet",
-    "checkResultsSelectedForYourAuditEngagements": "Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement.",
+    "checkResultsSelectedForYourAuditEngagements": "Check results selected for your audit engagements appear here. The company's team shares them in an engagement.",
     "checksComeFromAConnectedSourceSuch": "Checks come from a connected source, such as GitHub or a cloud account. Results appear here after its first run.",
     "setUpAConnector": "Set up a connector",
     "accessToThisRecordHasBeenWithdrawn": "Access to this record has been withdrawn.",

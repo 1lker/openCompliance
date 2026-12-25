@@ -2730,7 +2730,7 @@
       "applicability": "Applicability",
       "review": "Next review",
       "search": "Search controls",
-      "searchHint": "Matches the control title, objective or scope. Press Enter to search.",
+      "searchHint": "Matches the control title, objective or scope.",
       "noMatch": "No controls match this search."
     },
     "form": {

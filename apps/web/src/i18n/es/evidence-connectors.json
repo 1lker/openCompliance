@@ -62,7 +62,7 @@
     "newDeadline": "Se cambió el vencimiento de {{requests}}",
     "stateTotal": "{{state}} ({{total}})",
     "noChecksYet": "Aún no hay comprobaciones",
-    "checkResultsSelectedForYourAuditEngagements": "Aquí aparecen los resultados de las comprobaciones seleccionadas para sus encargos de auditoría. Un operador de este espacio de trabajo los comparte en un encargo.",
+    "checkResultsSelectedForYourAuditEngagements": "Aquí aparecen los resultados de las comprobaciones seleccionadas para sus encargos de auditoría. El equipo de la empresa los comparte en un encargo.",
     "checksComeFromAConnectedSourceSuch": "Las comprobaciones proceden de una fuente conectada, como GitHub o una cuenta en la nube. Los resultados aparecen aquí tras la primera ejecución.",
     "setUpAConnector": "Configurar un conector",
     "accessToThisRecordHasBeenWithdrawn": "Se ha retirado el acceso a este registro.",

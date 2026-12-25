@@ -2730,7 +2730,7 @@
       "applicability": "Anwendbarkeit",
       "review": "Nächste Überprüfung",
       "search": "Maßnahmen suchen",
-      "searchHint": "Sucht in Titel, Ziel oder Geltungsbereich der Maßnahme. Drücken Sie zum Suchen die Eingabetaste.",
+      "searchHint": "Sucht in Titel, Ziel oder Geltungsbereich der Maßnahme.",
       "noMatch": "Keine Maßnahmen entsprechen dieser Suche."
     },
     "form": {
