@@ -575,14 +575,6 @@ function ChangeCsvImportDrawerContent({
             />
           )}
 
-          {allDuplicates && (
-            <Banner
-              status="warning"
-              title={t("changes.allImportedTitle")}
-              description={t("changes.allImportedHelp")}
-            />
-          )}
-
           <FormSection title={t("vulnerabilities.summary")}>
           <Facts placement="page">
             <MetadataListItem label={t("changes.source")}>{preview.sourceName}</MetadataListItem>
