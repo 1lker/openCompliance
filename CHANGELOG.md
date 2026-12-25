@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **External findings** and **Prowler** scans explain less. What cannot be undone, and what does not count as passing, is
+  still said, in fewer words.
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
   tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
