@@ -28,7 +28,8 @@ import type { PublishPolicyInput, TrustCenterPolicy, TrustCenterSettings } from 
 import { PublishPolicyDialog, type PublishablePolicy } from "./PublishPolicyDialog";
 import { trustCenterHref } from "./route";
 
-type Task = { kind: "publish" | "withdraw"; policyId: string };
+/** `policy` is as it was read when the dialog opened: what the person decides on, whatever the list reads since. */
+type Task = { kind: "publish" | "withdraw"; policy: TrustCenterPolicy };
 
 function isPublishable(policy: TrustCenterPolicy): policy is PublishablePolicy {
   return policy.inForceRevision !== null;
@@ -58,8 +59,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
   const policies = query.data;
   const visible = policies?.filter((policy) => search.matches(policy.title)) ?? [];
   const showUpdates = visible.some((policy) => policy.status !== "not_public");
-  // Read from the list, so a dialog that stays open after a refusal shows the policy as it is now.
-  const chosen = task && policies?.find((policy) => policy.policyId === task.policyId);
+  const chosen = task?.policy;
 
   /** What a new revision does to the page; nothing for a policy that is not on it for another reason. */
   function updatesText(policy: TrustCenterPolicy) {
@@ -73,7 +73,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
   function open(kind: Task["kind"], policy: TrustCenterPolicy) {
     toast.clearFailures();
     setError("");
-    setTask({ kind, policyId: policy.policyId });
+    setTask({ kind, policy });
   }
 
   function saved(policy: TrustCenterPolicy, message: string) {
@@ -103,6 +103,8 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
     await client.invalidateQueries({ queryKey: key, exact: true });
     const current = client.getQueryData<TrustCenterPolicy[]>(key)?.find((policy) => policy.policyId === policyId);
     if (current && isPublishable(current)) {
+      // Only now, with the message, does the open dialog move on to the policy as it is.
+      setTask((shown) => shown && { ...shown, policy: current });
       setError(t("policies.changed"));
     } else {
       setTask(undefined);
