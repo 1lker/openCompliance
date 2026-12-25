@@ -219,7 +219,13 @@ export async function switchConnector(access: WorkspaceAccess, provider: Connect
   }));
 }
 
+/** Certificates of a private authority: kept like a secret, but no credential that can be replaced on its own. */
+export const certificateSettings: ReadonlySet<string> = new Set([
+  "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+  "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
+]);
+
 /** A secret that holds several lines (a PEM key or certificate, a JSON key file) gets a multi-line field. */
 export function isMultilineSecret(field: ConnectorSettingField): boolean {
-  return field.secret && /PRIVATE_KEY|CERTIFICATE|CREDENTIALS|KUBERNETES_CA_FILE/.test(field.key);
+  return field.secret && (certificateSettings.has(field.key) || /PRIVATE_KEY|CERTIFICATE|CREDENTIALS/.test(field.key));
 }

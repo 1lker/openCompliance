@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
+  for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
+  token must come from a team that can only read; one that can change something or read the variables or state of a
+  workspace is refused. Controls you already added from the starter library count the new tests at once.
+  Migration `0668_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -355,6 +360,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   saved key stays unless you enter a new one; a new address, site or region asks for it again. Slack and Google
   Workspace have **Change credentials** too, an added AWS account can be edited, Google Cloud can be disconnected on
   its page, and a turned-off connector's settings can be removed there.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
+  Supabase organization and Vercel team from Connectors.
 - A saved key, token or password shows as saved in every form that has one: dots stand in its field, and the line under
   its name says that typing a new one replaces it.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
@@ -542,6 +549,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
   email, so nothing is loaded from a server, and the plain text for other mail programs stays
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
+- An offboarding that was finished stays finished when a leaver test runs for the first time later and finds the account
+  closed. Until now the new system made it read as removed late. The system still appears when that run or a later one
+  finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)). A
+  person Snowflake could not judge, because an active user there has no email address, no longer reads as removed: such an
+  offboarding can turn late or overdue until a run proves the removal or you confirm it.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
@@ -552,7 +564,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
   Entra ID can lose readiness on those controls when it has no people list, or when an account is open and the grace days
   are not set. Under **People**, **Offboarding**, every recorded departure gets the new system after its first run, also
-  one that was finished: it is late when the deadline has passed by then, and overdue while the account is open or not
+  one that was finished, unless that run finds the account closed. It is late when the deadline has passed by then, and overdue while the account is open or not
   judged. An old departure that read **Nothing to check** changes the same way
   ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).

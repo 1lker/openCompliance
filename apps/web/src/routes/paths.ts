@@ -84,6 +84,7 @@ export const viewPaths = {
   clerk: "/clerk",
   doppler: "/doppler",
   hetzner: "/hetzner",
+  terraform: "/terraform",
   kubernetes: "/kubernetes",
   sentry: "/sentry",
   posthog: "/posthog",

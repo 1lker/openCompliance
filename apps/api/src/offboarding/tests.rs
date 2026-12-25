@@ -20,6 +20,7 @@ use crate::{
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const OFFBOARDING: &str = "/api/program/offboarding";
 const NEW_HIRES: &str = "/api/program/new-hires";
+const OKTA_RULE: &str = "okta.leavers-deactivated";
 const GOOGLE_RULE: &str = "google-workspace.leavers-suspended";
 const BACKGROUND_CHECK_RULE: &str = "people-joins-background-check-before-start";
 const AWS_RULE: &str = "aws-identity-center-leavers-deactivated";
@@ -511,6 +512,95 @@ async fn an_incomplete_run_proves_nothing() {
         let record = fixture.record(departure).await;
         assert_eq!(google_item(&record)["state"], "on_time", "{record}");
         assert_eq!(google_item(&record)["evidence"], "observed", "{record}");
+    }
+
+    // A test that arrives after the departures were finished leaves one out only when its first
+    // run already found the account closed. Open, undecided or unnamed, the system stays.
+    let fixture = self::fixture().await;
+    let left_on = today() - Days::new(60);
+    let mut departures = Vec::new();
+    for id in ["2001", "2002", "2003", "2004", "2005"] {
+        let email = format!("leaver-{id}@example.com");
+        departures.push(fixture.leaver(id, id, &email, left_on).await);
+    }
+    let closed = ["2001", "2002", "2003", "2004", "2005"].map(|id| (3, id));
+    fixture.run(at(left_on, 1), true, &closed).await;
+    let arrived = at(today() - Days::new(1), 1);
+    for (hours, orders) in [
+        (0, vec![(3, "2001"), (0, "2002"), (1, "2003"), (3, "2005")]),
+        (
+            1,
+            vec![
+                (3, "2001"),
+                (0, "2002"),
+                (1, "2003"),
+                (3, "2004"),
+                (3, "2005"),
+            ],
+        ),
+    ] {
+        let facts: Vec<_> = orders
+            .iter()
+            .map(|(order, id)| (format!("who-left-{order}-{id}"), "Leaver", "Leaver"))
+            .collect();
+        let finished = arrived + Duration::hours(hours);
+        fixture
+            .connector_run("northwind", finished, true, "okta", OKTA_RULE, &facts)
+            .await;
+        let unnamed = if hours == 0 { "overdue" } else { "late" };
+        for (departure, expected) in departures
+            .iter()
+            .zip(["on_time", "overdue", "overdue", unnamed, "on_time"])
+        {
+            let record = fixture.record(*departure).await;
+            assert_eq!(record["state"], expected, "{record}");
+            let systems = record["items"].as_array().unwrap().len();
+            assert_eq!(systems, if expected == "on_time" { 1 } else { 2 });
+        }
+    }
+    // Once a later run cannot judge the account, also one that read only a part or that names the
+    // person as an HR conflict, it is back. Snowflake once wrote an undecided person as closed.
+    for (departure, provider, rule, key, label, detail, state) in [
+        (
+            0,
+            "okta",
+            OKTA_RULE,
+            "who-left-1-2001",
+            "Undecided",
+            "Leaver",
+            "late",
+        ),
+        (
+            4,
+            "okta",
+            OKTA_RULE,
+            "hr-roster-conflict-0",
+            "Conflicting HR record",
+            "Leaver-2005@example.com has conflicting end dates.",
+            "late",
+        ),
+        (
+            0,
+            "snowflake",
+            "snowflake.leavers-disabled",
+            "who-left-3-2001",
+            "Undecided leaver",
+            "Leaver",
+            "overdue",
+        ),
+    ] {
+        fixture
+            .connector_run(
+                "northwind",
+                arrived + Duration::hours(2 + departure),
+                false,
+                provider,
+                rule,
+                &[(key.to_owned(), label, detail)],
+            )
+            .await;
+        let record = fixture.record(departures[departure as usize]).await;
+        assert_eq!(record["state"], state, "{record}");
     }
 }
 

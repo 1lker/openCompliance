@@ -102,6 +102,14 @@
     "serviceAccount": "Facultatif, pour le test des jetons (offre Team ou Enterprise) : dans Team → Service Accounts, créez un compte, donnez-lui un rôle intégré avec uniquement View Service Accounts et View Service Account API Tokens et aucun accès aux projets, puis ajoutez un jeton d’API. Il commence par dp.sa.",
     "connect": "Choisissez « Connecter Doppler », saisissez l’ID du workplace et le jeton d’audit (et le jeton de compte de service si vous l’avez créé), puis enregistrez et lancez les tests."
   },
+  "terraform": {
+    "plan": "Connectez-vous à Terraform en tant que propriétaire de l’organisation. Il vous faut HCP Terraform Essentials, Standard ou Premium, ou Terraform Enterprise : l’offre gratuite n’a que l’équipe owners, dont le jeton peut tout modifier.",
+    "team": "Ouvrez Settings > Teams et créez une équipe telle que open-compliance, sans accès à l’organisation et sans aucune personne. Dans HCP Europe, utilisez un groupe et son Group Token au lieu d’une équipe.",
+    "project": "Dans chaque projet à vérifier, ouvrez Settings > Team access > Add team and permissions et choisissez Custom : project access sur Read, runs sur Read, variables sur No access, state sur No access et rien d’autre.",
+    "owners": "Sous Settings > Teams, mettez l’équipe owners et toute équipe ayant accès à l’organisation sur Visible, afin que le jeton voie qui administre l’organisation.",
+    "token": "Sous Settings > API tokens > Team Tokens, créez un jeton pour la nouvelle équipe et copiez-le.",
+    "connect": "Choisissez « Connecter Terraform », laissez l’adresse vide pour app.terraform.io, saisissez le nom de l’organisation et le jeton, puis enregistrez. Indiquez ensuite vos workspaces ou projets de production dans les réglages du test d’approbation."
+  },
   "kubernetes": {
     "role": "Demandez à un administrateur du cluster de créer un ServiceAccount dédié dans un namespace que vous gérez.",
     "create": "Créez une ClusterRole n’accordant que list sur les namespaces, les pods, les NetworkPolicies et les ClusterRoleBindings.",
