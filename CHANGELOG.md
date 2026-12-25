@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
+  or signs at its end, one short piece typed over and over, or little more than the member's own email, the
+  workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
+  Passwords members already have keep working.
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who

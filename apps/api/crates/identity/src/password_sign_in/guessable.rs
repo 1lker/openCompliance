@@ -18,6 +18,9 @@ const COMMON_PASSWORDS: &str = include_str!("common_passwords.txt");
 const PRODUCT_NAME: &str = "Open Compliance";
 /// The longest piece that, typed over and over, makes a password of nothing else.
 const REPEATED_PIECE_MAX_CHARS: usize = 4;
+/// A listed password's beginning shorter than this is not looked for on its own: it is too short
+/// to say that a password is common.
+const BEGINNING_MIN_CHARS: usize = 6;
 /// A name shorter than this is not looked for: a few letters turn up in any password by chance.
 const NAME_MIN_CHARS: usize = 4;
 
@@ -37,8 +40,26 @@ fn letters_and_digits(text: &str) -> String {
         .collect()
 }
 
+/// What is left of a text without the digits and signs at its end.
+fn without_ending(text: &str) -> &str {
+    text.trim_end_matches(|character: char| !character.is_alphabetic())
+}
+
+/// The listed passwords without the digits and signs at their ends: what people put a year or
+/// an exclamation mark after.
+static COMMON_BEGINNINGS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    COMMON_PASSWORDS
+        .lines()
+        .map(without_ending)
+        .filter(|beginning| beginning.chars().count() >= BEGINNING_MIN_CHARS)
+        .collect()
+});
+
+/// Whether the password is on the list, as it is or with other digits and signs at its end. A
+/// long phrase that only ends in a digit is not: what stands before the digit is on no list.
 fn is_common(password: &str) -> bool {
-    COMMON.contains(folded(password).as_str())
+    let password = folded(password);
+    COMMON.contains(password.as_str()) || COMMON_BEGINNINGS.contains(without_ending(&password))
 }
 
 fn is_one_piece_repeated(password: &str) -> bool {

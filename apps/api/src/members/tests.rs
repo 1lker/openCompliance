@@ -2348,10 +2348,15 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "password_too_short"})
         )
     );
-    // A common password, one piece typed over and over, and the member's own email are long
-    // enough and still refused.
+    // A common password, one with another sign at its end, one piece typed over and over, and the
+    // member's own email are long enough and still refused.
     let own_email = format!("{email}2026!");
-    for guessable in ["PasswordPassword", "abc!abc!abc!abc!", own_email.as_str()] {
+    for guessable in [
+        "PasswordPassword",
+        "Qwerty123456!",
+        "abc!abc!abc!abc!",
+        own_email.as_str(),
+    ] {
         let (status, body) = call(
             &app,
             "POST",
