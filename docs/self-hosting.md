@@ -156,10 +156,10 @@ Keep a proxy in front of the app: don't publish the app's own port to other mach
 
 ### Automatic certificate
 
-On a server the internet reaches, the proxy can get its certificate from [Let's Encrypt](https://letsencrypt.org) and renew it by itself. It is free and needs no account and no email address.
+On a server the internet reaches, the proxy can get its certificate from [Let's Encrypt](https://letsencrypt.org) and renew it by itself. It is free and asks for no email address. The proxy registers the server at Let's Encrypt and accepts the [Subscriber Agreement](https://letsencrypt.org/repository/) for you, so read it before the first start.
 
 1. Point a DNS record for the host name, such as `compliance.example.com`, at the server.
-2. Let the internet reach ports 80 and 443. Let's Encrypt checks the host name on port 80, at the first start and at every renewal, so keep it open. Everything else that comes in there moves on to HTTPS.
+2. Let the internet reach ports 80 and 443. Let's Encrypt checks the host name on port 80, at the first start and at every renewal, so keep it open. Everything else that comes in there moves on to HTTPS. If a router sends the internet's port 80 to another port of this machine, name that one with `OPEN_COMPLIANCE_HTTP_PORT` in `.env`, and `OPEN_COMPLIANCE_HTTPS_PORT` for 443.
 3. Run the setup with the host name, for a new server or for one it set up before, and start the server:
 
    ```sh
@@ -177,7 +177,7 @@ docker compose exec -T app open-compliance-api confirm-instance production
 
 And passkeys belong to the address they were added at, so members sign in another way once and add them again.
 
-**If the certificate does not come**, `docker compose logs proxy` names the reason, mostly a DNS record that leads elsewhere or a closed port 80. The proxy tries again after about 1, 10 and 100 minutes, then less often. Once the cause is fixed, `docker compose restart proxy` tries at once. Let's Encrypt limits how often one name may fail in an hour. To try your setup without counting against that, set `OPEN_COMPLIANCE_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory`: browsers do not trust its certificates. Remove the line and run `docker compose up -d` for the real one. The same setting takes the ACME address of another issuer that needs no account of its own and that the proxy's system certificates trust.
+**If the certificate does not come**, `docker compose logs proxy` names the reason, mostly a DNS record that leads elsewhere or a closed port 80. The proxy tries again after about 1, 10 and 100 minutes, then less often. Once the cause is fixed, `docker compose restart proxy` tries at once. Let's Encrypt limits how often one name may fail in an hour. To try your setup without counting against that, set `OPEN_COMPLIANCE_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory`: browsers do not trust its certificates. Remove the line and run `docker compose up -d` for the real one. The same setting takes the ACME address of another issuer that lets any server register and that the proxy's system certificates trust.
 
 **A server the internet does not reach**, in an office network or behind a VPN, uses a certificate of your own, for example from your company's certificate authority or one your DNS provider's tool renews. Both files are PEM; the proxy runs as user 101, which must be able to read them:
 
@@ -188,7 +188,7 @@ scripts/setup.sh --https compliance.example.com \
 
 You renew that certificate, and recreate the proxy afterwards with `docker compose up -d --force-recreate proxy`. A server without a host name stays at `http://127.0.0.1:3000`; reach it from other machines over an SSH tunnel.
 
-`open-compliance-api check-deployment --live` and **Setup check** in the app show when the certificate ends. The certificate and its key are in the volume `certificates`. They are not part of a backup, because a new server gets its own.
+`open-compliance-api check-deployment --live` and **Setup check** in the app show when the certificate ends. A failed renewal is reported only in the proxy's log, and the container stays "healthy", so look there now and then: with fewer than 14 days left, `docker compose logs proxy` names what stops the renewal. The certificate and its key are in the volume `certificates`. They are not part of a backup, because a new server gets its own.
 
 ### Your own certificate
 
