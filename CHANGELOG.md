@@ -540,6 +540,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
   email, so nothing is loaded from a server, and the plain text for other mail programs stays
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
+- Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
+  permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
+  account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
+  Entra ID can lose readiness on those controls when it has no people list, or when an account is open and the grace days
+  are not set. Under **People**, **Offboarding**, every recorded departure gets the new system after its first run, also
+  one that was finished: it is late when the deadline has passed by then, and overdue while the account is open or not
+  judged. An old departure that read **Nothing to check** changes the same way
+  ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
 
 ## 0.3.1 (2026-12-24)
 

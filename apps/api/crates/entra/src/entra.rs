@@ -8,6 +8,7 @@ pub mod auth;
 pub mod collect;
 pub mod constants;
 pub mod essential_eight;
+pub mod leavers;
 pub mod m365;
 pub mod risk_detections;
 pub mod roster;
