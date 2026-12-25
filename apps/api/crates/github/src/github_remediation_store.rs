@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 use crate::{
     access,
     evidence_store::EvidenceStore,
-    github_approval::{self, ApprovalSnapshot, Outcome, RULE_VERSION},
+    github_approval::{self, ApprovalSnapshot, KNOWN_VERSIONS, Outcome},
     github_source::has_required_facts,
     github_store::{self, CaptureLocation},
     people::{PersonRef, person_sql},
@@ -611,7 +611,7 @@ pub(crate) async fn verify(
          JOIN github_scheduled_check_runs proof
            ON proof.workspace_id = failure.workspace_id AND proof.id = $3
           AND proof.installation_id = failure.installation_id AND proof.repository_id = failure.repository_id
-          AND proof.rule_version = failure.rule_version AND proof.due_at > failure.due_at
+          AND proof.rule_version = ANY($5) AND proof.due_at > failure.due_at
           AND proof.recorded_at > failure.recorded_at AND proof.outcome = 'passed' AND proof.complete
          JOIN github_scheduled_check_run_checks proof_link
            ON (proof_link.workspace_id, proof_link.run_id, proof_link.check_id) =
@@ -624,7 +624,7 @@ pub(crate) async fn verify(
           AND receipt.status = CASE WHEN run.id = failure.id THEN 'failed'::check_status ELSE 'passed'::check_status END
          LEFT JOIN github_change_captures capture
            ON (capture.workspace_id, capture.check_id) = (receipt.workspace_id, receipt.id)
-         WHERE task.workspace_id = $1 AND task.id = $2 AND failure.rule_version = $5
+         WHERE task.workspace_id = $1 AND task.id = $2 AND failure.rule_version = ANY($5)
            AND task.failure_check_id <> $4
          ORDER BY run.due_at",
     )
@@ -632,7 +632,7 @@ pub(crate) async fn verify(
     .bind(id)
     .bind(input.run_id)
     .bind(&input.check_id)
-    .bind(RULE_VERSION)
+    .bind(KNOWN_VERSIONS.as_slice())
     .fetch_all(&mut **tx)
     .await?;
     let [failure, proof]: [RunCapture; 2] = captures.try_into().map_err(|_| Error::InvalidProof)?;

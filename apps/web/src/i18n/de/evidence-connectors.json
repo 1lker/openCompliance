@@ -4000,7 +4000,20 @@
       "viewTests": "Tests anzeigen",
       "windowRange": "Zeitraum",
       "windowStatus": "Status des Zeitfensters",
-      "workspaceID": "Arbeitsbereichs-ID"
+      "workspaceID": "Arbeitsbereichs-ID",
+      "emergencyChanges": "Notfalländerungen",
+      "approvalWindowNotSet": "Frist für nachträgliche Genehmigung noch nicht festgelegt",
+      "emergencyChangesHint": "Ohne unabhängige Genehmigung zusammengeführt und mit dem Notfall-Label markiert. Der Test zur Änderungsgenehmigung wartet, bis eine andere Person als die Autorin oder der Autor die Änderung genehmigt.",
+      "latestApprovalsShown": "Es werden die {{v0}} neuesten Genehmigungen angezeigt.",
+      "approveBy": "Genehmigen bis",
+      "githubUsername": "Benutzername in GitHub",
+      "enterTheApproverSGitHubUsername": "Geben Sie den Benutzernamen der genehmigenden Person in GitHub ein.",
+      "approverHasNoAccess": "Laut GitHub hat diese Person keinen Zugriff auf das Repository.",
+      "approverOpenedThePullRequest": "Diese Person hat den Pull Request erstellt und kann ihn daher nicht genehmigen.",
+      "noEmergencyChangeIsWaiting": "Zu diesem Pull Request wartet keine Notfalländerung auf Genehmigung. Prüfen Sie das Notfall-Label, beide Notfalleinstellungen des Tests zur Änderungsgenehmigung und die Frist.",
+      "couldNotLoadEmergencyChanges": "Notfalländerungen konnten nicht geladen werden",
+      "unlistedRepository": "Nicht aufgeführtes Repository",
+      "recordedBy": "Erfasst von"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Für GitLab läuft bereits eine Erfassung.",

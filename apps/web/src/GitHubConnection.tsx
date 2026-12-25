@@ -21,6 +21,7 @@ import { isRecord } from "./shared/decoders";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useConnectionVerification } from "./github-connection/ConnectionVerification";
 import { useCreateGitHubApp } from "./github-connection/CreateGitHubApp";
+import { EmergencyChangesRegion, RecordApprovalDrawer, type ApprovalTarget } from "./github-connection/EmergencyChanges";
 import GitHubNotSetUp from "./github-connection/GitHubNotSetUp";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
 import GitHubRepositories, { GitHubRepositoryDecisionOverlay } from "./github-connection/GitHubRepositories";
@@ -277,6 +278,8 @@ function ConfiguredView({
   const verification = useConnectionVerification({ scope: connection, signal, onAccessFailure, onHealthChanged: healthChanged });
   /** The form for collecting by hand that is open. */
   const [collecting, setCollecting] = useState<"pull-request" | "window">();
+  /** The retrospective approval form is open, for one listed change or for any. */
+  const [approving, setApproving] = useState<{ target?: ApprovalTarget }>();
   const toast = useActionToast();
   /** Run again was pressed here, and its end is still to be said. */
   const awaitingEnd = useRef(false);
@@ -378,6 +381,7 @@ function ConfiguredView({
       { label: t("providers.common.verifyConnection"), isDisabled: disconnected || verification.checking, onClick: () => void verification.verify() },
       { label: t("providers.github.recordPullRequest"), isDisabled: blocked, onClick: () => setCollecting("pull-request") },
       { label: t("connectors.githubSchedule.dateCollection"), isDisabled: blocked, onClick: () => setCollecting("window") },
+      { label: t("providers.common.recordRetrospectiveApproval"), isDisabled: blocked || selected.length === 0, onClick: () => setApproving({}) },
       { type: "divider" as const },
       ...(credentials.items ?? []),
       ...(connected
@@ -490,6 +494,17 @@ function ConfiguredView({
           onClose={() => setCollecting(undefined)}
         />
       </OverlayPresence>
+      <OverlayPresence value={approving}>
+        {(form) => (
+          <RecordApprovalDrawer
+            access={access}
+            target={form.target}
+            selected={selected}
+            onRecorded={healthChanged}
+            onClose={() => setApproving(undefined)}
+          />
+        )}
+      </OverlayPresence>
       <SettingsTestsDrawer repositories={repositoryResults} />
       <GitHubScheduleDialog state={schedule} />
     </>
@@ -562,6 +577,11 @@ function ConfiguredView({
         isReadingResults={catalog.isPending}
         onSelectRepository={setDecidingRepositoryId}
         onOpenTests={(repositoryId) => onNavigateSearch(withOpenTests(search, repositoryId))}
+      />
+      <EmergencyChangesRegion
+        access={access}
+        canRecord={!blocked}
+        onRecord={(target) => setApproving({ target })}
       />
       <GitHubRunHistory state={schedule} repositoryNames={repositoryNames} />
     </ConnectorScreen>

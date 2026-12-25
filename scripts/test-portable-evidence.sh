@@ -136,7 +136,7 @@ for fixture in 720:passed 712:failed 532:insufficient_evidence; do
     bundle_request "$operator_cookie" "$check_id" "$workspace" --fail --max-filesize 2097152 --output "$bundle"
     verify "$bundle" >"$scratch/verified.json"
     jq -e --arg id "$check_id" --arg outcome "$outcome" --argjson number "$number" '
-        .checkId == $id and .ruleVersion == "github.change-approval@1"
+        .checkId == $id and .ruleVersion == "github.change-approval@2"
         and .recordedOutcome == $outcome and .outcome == $outcome
         and .source == {
             kind: "synthetic_example", repository: "1lker/opencompliance", repositoryId: null,

@@ -39,6 +39,7 @@ use crate::{
 };
 
 pub mod coverage;
+pub mod retrospective;
 mod window_parts;
 
 use window_parts::{WindowParts, WindowSummary};

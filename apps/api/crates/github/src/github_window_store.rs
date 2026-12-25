@@ -7,6 +7,7 @@ use sqlx::{Acquire, PgPool, Postgres, Transaction, types::Json};
 use crate::{
     access::DEMO_WORKSPACE,
     evidence_store::EvidenceStore,
+    github_emergency::EmergencyRule,
     github_store,
     github_transport::{Repository, SourceError, WindowCaptures},
 };
@@ -298,15 +299,20 @@ pub(crate) async fn record_with_batch_key(
     let count = i64::try_from(captured).map_err(|_| WindowStoreError::Storage)?;
     let mut failure = result.failure;
     let mut prepared_captures = Vec::with_capacity(captured);
-    for (orig_idx, (number, capture)) in result.captures.into_iter().enumerate() {
+    let emergency = EmergencyRule::load(&mut write, workspace).await?;
+    for (orig_idx, (number, mut capture)) in result.captures.into_iter().enumerate() {
         if capture.repository_id != Some(result.repository_id) {
             return Err(WindowStoreError::Storage);
         }
         failure = failure
             .or(capture.review_failure)
             .or(capture.dismissal_failure);
-        let prepared = github_store::prepare_capture(workspace, repository, number, capture, None)
-            .map_err(|_| WindowStoreError::Storage)?;
+        github_store::judge_emergency(&mut write, &emergency, workspace, number, &mut capture)
+            .await?;
+        let prepared =
+            github_store::prepare_latest(&mut write, workspace, repository, number, capture)
+                .await
+                .map_err(|_| WindowStoreError::Storage)?;
         prepared_captures.push((orig_idx, prepared));
     }
 
@@ -401,7 +407,16 @@ pub(crate) async fn record_with_batch_key(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{github_approval::ApprovalSnapshot, github_transport::Capture};
+    use chrono::TimeDelta;
+    use serde_json::json;
+
+    use crate::{
+        access::{Member, Role},
+        connector_contract,
+        github_approval::{ApprovalSnapshot, CommitSha, Outcome, Review, ReviewState},
+        github_emergency,
+        github_transport::{Capture, GitHubAccount},
+    };
 
     fn day(offset: i64) -> DateTime<Utc> {
         DateTime::from_timestamp(1_767_225_600 + offset * 86_400, 0).unwrap()
@@ -436,10 +451,197 @@ mod tests {
                 dismissal_history_complete: true,
                 reviews: Some(vec![]),
                 dismissals: Some(vec![]),
+                labels: None,
+                emergency: None,
             },
             review_failure,
             dismissal_failure: None,
         }
+    }
+
+    /// An unapproved merge passes only as a marked emergency change that someone other than its
+    /// author approved in time; until then it waits, and it never passes by default.
+    async fn emergency_changes_wait_pass_and_expire(
+        tx: &mut Transaction<'_, Postgres>,
+        workspace: &str,
+        repo: &Repository<'_>,
+    ) {
+        const REPOSITORY: u64 = 40;
+        let now: DateTime<Utc> = sqlx::query_scalar("SELECT date_trunc('second', now())")
+            .fetch_one(&mut **tx)
+            .await
+            .unwrap();
+        let merged = |days_ago, labels: Option<&[&str]>| {
+            let mut capture = capture(REPOSITORY, now - TimeDelta::days(days_ago), None);
+            capture.snapshot.head_sha = Some(CommitSha::try_from("a".repeat(40)).unwrap());
+            capture.snapshot.labels =
+                labels.map(|labels| labels.iter().map(|label| (*label).to_owned()).collect());
+            capture
+        };
+        let set = async |tx: &mut Transaction<'_, Postgres>, parameter: &str, value| {
+            sqlx::query(
+                "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+                 VALUES ($1, 'github.change-approval', $2, $3, 'operator')",
+            )
+            .bind(workspace)
+            .bind(parameter)
+            .bind(Json::<serde_json::Value>(value))
+            .execute(&mut **tx)
+            .await
+            .unwrap();
+        };
+        let judged = async |tx: &mut Transaction<'_, Postgres>, number, capture| {
+            github_store::store_judged(tx, None, workspace, repo, id(number), capture, None)
+                .await
+                .unwrap()
+                .outcome
+        };
+        let latest = async |tx: &mut Transaction<'_, Postgres>, number| -> String {
+            sqlx::query_scalar(
+                "SELECT checks.status::text FROM connector_check_records record
+                 JOIN checks ON (checks.workspace_id, checks.id)
+                                = (record.workspace_id, record.check_id)
+                 WHERE record.workspace_id = $1 AND record.target_id = $2
+                 ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
+            )
+            .bind(workspace)
+            .bind(connector_contract::github::target_id(
+                Some(id(REPOSITORY)),
+                "",
+                id(number),
+            ))
+            .fetch_one(&mut **tx)
+            .await
+            .unwrap()
+        };
+        let marked = Some(["Emergency"].as_slice());
+
+        // With neither setting an unapproved merge fails, whatever its labels say.
+        for number in [1, 5] {
+            assert_eq!(judged(tx, number, merged(1, marked)).await, Outcome::Failed);
+        }
+        set(
+            tx,
+            "emergency_label",
+            json!({"kind": "label", "label": "emergency"}),
+        )
+        .await;
+        assert_eq!(
+            judged(tx, 1, merged(1, marked)).await,
+            Outcome::InsufficientEvidence
+        );
+        set(
+            tx,
+            "retrospective_approval_days",
+            json!({"kind": "days", "days": 5}),
+        )
+        .await;
+        for (number, capture, expected) in [
+            (1, merged(1, marked), Outcome::InsufficientEvidence),
+            (2, merged(1, Some(&["feature"])), Outcome::Failed),
+            (3, merged(1, None), Outcome::InsufficientEvidence),
+            (4, merged(10, marked), Outcome::Failed),
+            (5, merged(1, marked), Outcome::InsufficientEvidence),
+        ] {
+            assert_eq!(judged(tx, number, capture).await, expected, "{number}");
+        }
+        let open = github_emergency::open_changes(tx, workspace, id(REPOSITORY))
+            .await
+            .unwrap();
+        assert_eq!(open, [id(1), id(3), id(5)]);
+
+        let member = Member::new(workspace, "operator", Role::Operator, &[]);
+        // The author's own approval does not count, and one after the deadline comes too late.
+        for (number, days_ago, approver, expected) in [
+            (1, 1, 1, Outcome::InsufficientEvidence),
+            (4, 10, 2, Outcome::Failed),
+            (1, 1, 2, Outcome::Passed),
+        ] {
+            let approver = GitHubAccount {
+                id: id(approver),
+                login: "reviewer".to_owned(),
+            };
+            sqlx::query("DELETE FROM github_retrospective_approvals WHERE workspace_id = $1")
+                .bind(workspace)
+                .execute(&mut **tx)
+                .await
+                .unwrap();
+            // The first approval of a change stands; another one is refused.
+            for (approver, expected) in [
+                (&approver, true),
+                (
+                    &GitHubAccount {
+                        id: id(8),
+                        login: "second".to_owned(),
+                    },
+                    false,
+                ),
+            ] {
+                let recorded = github_emergency::record_approval(
+                    tx,
+                    &member,
+                    id(REPOSITORY),
+                    id(number),
+                    approver,
+                    "Emergency production fix",
+                )
+                .await
+                .unwrap();
+                assert_eq!(recorded, expected);
+            }
+            assert_eq!(
+                judged(tx, number, merged(days_ago, marked)).await,
+                expected,
+                "{number}"
+            );
+        }
+        // A reviewer who asked for changes before the merge is not overruled afterwards.
+        let mut refused = merged(1, marked);
+        refused.snapshot.reviews = Some(vec![Review {
+            id: Some(id(9)),
+            reviewer_id: Some(id(3)),
+            reviewer_login: None,
+            submitted_at: Some(now - TimeDelta::days(2)),
+            state: Some(ReviewState::ChangesRequested),
+            commit_sha: refused.snapshot.head_sha.clone(),
+        }]);
+        assert_eq!(judged(tx, 1, refused).await, Outcome::Failed);
+
+        // Content that comes back is a new record, so the pass in between is not the latest.
+        for (labels, expected) in [
+            (marked, Outcome::Passed),
+            (None, Outcome::InsufficientEvidence),
+            (marked, Outcome::Passed),
+            (None, Outcome::InsufficientEvidence),
+            (None, Outcome::InsufficientEvidence),
+            (marked, Outcome::Passed),
+        ] {
+            assert_eq!(judged(tx, 1, merged(1, labels)).await, expected);
+            let latest = latest(tx, 1).await;
+            assert_eq!(latest == "passed", expected == Outcome::Passed, "{latest}");
+        }
+        // With both settings cleared the first failure is the latest result again, after a pass and
+        // after a wait, and nothing waits any longer.
+        sqlx::query("DELETE FROM test_settings WHERE workspace_id = $1")
+            .bind(workspace)
+            .execute(&mut **tx)
+            .await
+            .unwrap();
+        for number in [1, 5] {
+            assert_eq!(judged(tx, number, merged(1, marked)).await, Outcome::Failed);
+            assert_eq!(latest(tx, number).await, "failed", "{number}");
+        }
+        // An incomplete read that comes back does not hide the failure read in full after it.
+        for read_in_full in [false, true, false, true] {
+            let mut capture = merged(1, marked);
+            capture.review_failure = (!read_in_full).then_some(SourceError::Unavailable);
+            judged(tx, 6, capture).await;
+        }
+        assert_eq!(latest(tx, 6).await, "failed");
+        let open = github_emergency::open_changes(tx, workspace, id(REPOSITORY))
+            .await
+            .unwrap();
+        assert_eq!(open, [id(3)]);
     }
 
     #[tokio::test]
@@ -676,6 +878,7 @@ mod tests {
             .unwrap();
             assert_eq!(result.checkpoint, Some(day(1)));
         }
+        emergency_changes_wait_pass_and_expire(&mut tx, "window-b", &repo).await;
         assert_eq!(
             record(
                 &mut tx,

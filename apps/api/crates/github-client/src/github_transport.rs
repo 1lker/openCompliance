@@ -152,6 +152,7 @@ impl AppCredentials {
     }
 }
 
+#[derive(Clone)]
 pub struct Capture {
     /// The host of the GitHub it was read from, when that is not github.com.
     pub server: Option<String>,
@@ -159,6 +160,13 @@ pub struct Capture {
     pub snapshot: ApprovalSnapshot,
     pub review_failure: Option<SourceError>,
     pub dismissal_failure: Option<SourceError>,
+}
+
+/// A GitHub account by its immutable ID, with the login it has now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitHubAccount {
+    pub id: NonZeroU64,
+    pub login: String,
 }
 
 pub struct WindowSource {
@@ -318,6 +326,59 @@ impl GitHubTransport {
         let repository = source.repository().ok_or(SourceError::InvalidResponse)?;
         self.read_snapshot(&source.token, &repository, number, None)
             .await
+    }
+
+    /// The account behind a login, when it can reach the repository. `None` for a login GitHub
+    /// does not know and for an account without access.
+    /// https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user
+    pub async fn repository_account(
+        &self,
+        source: &WindowSource,
+        login: &str,
+    ) -> Result<Option<GitHubAccount>, SourceError> {
+        #[derive(Deserialize)]
+        struct Access {
+            permission: String,
+            user: Option<Account>,
+        }
+        #[derive(Deserialize)]
+        struct Account {
+            id: NonZeroU64,
+            login: String,
+        }
+        /// The permission GitHub reports for an account that cannot reach the repository.
+        const NO_ACCESS: &str = "none";
+
+        let Some(login) = github_source::recorded_login(login.to_owned()) else {
+            return Ok(None);
+        };
+        let repository = source.repository().ok_or(SourceError::InvalidResponse)?;
+        let endpoint = self.url(&[
+            "repos",
+            repository.owner,
+            repository.name,
+            "collaborators",
+            &login,
+            "permission",
+        ]);
+        let request = self.client.get(endpoint).bearer_auth(&source.token);
+        let response = match self.respond(request, true).await {
+            Ok(response) => response,
+            Err((Some(StatusCode::NOT_FOUND), _)) => return Ok(None),
+            Err((_, error)) => return Err(error),
+        };
+        let access: Access = decode(response).await?;
+        if access.permission == NO_ACCESS {
+            return Ok(None);
+        }
+        let account = access.user.ok_or(SourceError::InvalidResponse)?;
+        if !account.login.eq_ignore_ascii_case(&login) {
+            return Err(SourceError::InvalidResponse);
+        }
+        Ok(Some(GitHubAccount {
+            id: account.id,
+            login: account.login,
+        }))
     }
 
     async fn installation_token(
