@@ -152,7 +152,7 @@ CHECKS = {
     "Maintained": ("The project is active (and older than 90 days).", "Clears by itself once the repository is 90 days old."),
     "Packaging": ("Releases are published as packages by CI.", "Publish the image and releases from workflows."),
     "Pinned-Dependencies": ("Actions, images and tools are pinned by hash.", "Pin anything flagged by its SHA or digest."),
-    "SAST": ("Every change is checked by a static analyser.", "CodeQL runs on every pull request; rises as new commits are analysed."),
+    "SAST": ("Every change is checked by a static analyser.", "CodeQL scans main, and outside pull requests before they merge; rises as new commits are analysed."),
     "Security-Policy": ("SECURITY.md tells people how to report a vulnerability.", "Keep SECURITY.md current."),
     "Signed-Releases": ("Release assets are signed or carry provenance.", "Attach signatures or provenance to release assets."),
     "Token-Permissions": ("Workflow tokens are read-only unless a job needs more.", "Move write permissions to the single job that needs them."),

@@ -27,6 +27,17 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      website-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
     directory: /deploy/docker/corepack
     schedule:
       interval: weekly
