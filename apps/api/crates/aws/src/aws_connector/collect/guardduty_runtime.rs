@@ -22,6 +22,7 @@ use super::{
 };
 use crate::aws_connector::{
     essential_eight_constants::normalize_token,
+    left_out, rules,
     source::{
         CallError, Ec2Instance, GuardDutyCoverageResource, GuardDutyDetector,
         GuardDutyDetectorFeature, Source,
@@ -568,6 +569,32 @@ pub(crate) async fn guardduty_runtime_and_server_coverage<S: Source>(
                     read_any = true;
                     det_coverage_read_succeeded = true;
                     any_coverage_read_succeeded = true;
+                    let mut resources = resources;
+                    let stopped = |id: &str| {
+                        ec2_state
+                            .as_ref()
+                            .is_some_and(|inv| inv.non_running.contains(&normalize_token(id)))
+                    };
+                    for (service, kind) in
+                        [(left_out::SERVERS, "ec2"), (left_out::KUBERNETES, "eks")]
+                    {
+                        resources = source.left_out().keep(
+                            &[rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE],
+                            (service, region),
+                            resources,
+                            |res| {
+                                let of_kind = res
+                                    .resource_type
+                                    .as_deref()
+                                    .is_some_and(|found| normalize_token(found) == kind);
+                                if of_kind && !stopped(&res.resource_id) {
+                                    &res.resource_id
+                                } else {
+                                    ""
+                                }
+                            },
+                        );
+                    }
                     for res in resources {
                         let res_type_norm = res.resource_type.as_deref().map(normalize_token);
                         match res_type_norm.as_deref() {

@@ -36,12 +36,13 @@ use crate::{
             SsmOsCurrencyInputs, SsmOsEolInputs, inspector_scanning_coverage_outcome,
             to_judged_value,
         },
+        left_out, rules,
         source::{
             CallError, Ec2Instance, InspectorAccountStatus, LogGroup, ManagedInstance,
             SecurityHubControlStatus, Source, StandardStatus,
         },
     },
-    connector_contract::Outcome,
+    connector_contract::{Outcome, RuleIdentity},
     lifecycle_catalog::{
         self, CurrencyProvenance, CurrencyStatus, DecisionProvenance, SupportStatus,
     },
@@ -76,6 +77,41 @@ pub(crate) type RegionalEc2 = Vec<(String, Result<Vec<Ec2Instance>, CallError>)>
 pub(crate) type RegionalManaged = Vec<(String, Result<Vec<ManagedInstance>, CallError>)>;
 pub(crate) type RegionalInspectorStatus = Vec<(String, Result<InspectorAccountStatus, CallError>)>;
 
+/// The tests that judge every running server.
+const SERVER_RULES: [RuleIdentity; 7] = [
+    rules::INSPECTOR_VULNERABILITY_SLA,
+    rules::INSPECTOR_SCANNING_COVERAGE,
+    rules::SSM_APP_CONTROL_COMPLIANCE,
+    rules::SSM_OS_VERSION_AND_EOL,
+    rules::SSM_OS_RELEASE_CURRENCY,
+    rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+];
+/// The tests that judge every running Windows server.
+const WINDOWS_SERVER_RULES: [RuleIdentity; 8] = [
+    rules::SSM_WINDOWS_FEATURE_INVENTORY,
+    rules::INSPECTOR_VULNERABILITY_SLA,
+    rules::INSPECTOR_SCANNING_COVERAGE,
+    rules::SSM_APP_CONTROL_COMPLIANCE,
+    rules::SSM_OS_VERSION_AND_EOL,
+    rules::SSM_OS_RELEASE_CURRENCY,
+    rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
+    rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+];
+/// The tests that judge every server Systems Manager knows.
+const MANAGED_SERVER_RULES: [RuleIdentity; 3] = [
+    rules::SSM_APP_CONTROL_COMPLIANCE,
+    rules::SSM_OS_VERSION_AND_EOL,
+    rules::SSM_OS_RELEASE_CURRENCY,
+];
+/// The tests that judge every Windows server Systems Manager knows.
+const MANAGED_WINDOWS_SERVER_RULES: [RuleIdentity; 4] = [
+    rules::SSM_WINDOWS_FEATURE_INVENTORY,
+    rules::SSM_APP_CONTROL_COMPLIANCE,
+    rules::SSM_OS_VERSION_AND_EOL,
+    rules::SSM_OS_RELEASE_CURRENCY,
+];
+
 /// Reads EC2 instances once per selected Region for reuse across Inspector and SSM rules.
 pub(crate) async fn read_ec2_instances<S: Source>(
     source: &S,
@@ -88,7 +124,22 @@ pub(crate) async fn read_ec2_instances<S: Source>(
             deadline,
             all_pages(|token| source.ec2_instances(region, token)),
         )
-        .await;
+        .await
+        // The tests of running servers compare the other listings with the stopped ones.
+        .map(|listed| {
+            source.left_out().keep_each(
+                |server| {
+                    if server.is_windows {
+                        &WINDOWS_SERVER_RULES
+                    } else {
+                        &SERVER_RULES
+                    }
+                },
+                (left_out::SERVERS, region),
+                listed,
+                |server| if server.running { &server.id } else { "" },
+            )
+        });
         out.push((region.clone(), listing));
     }
     out
@@ -97,16 +148,39 @@ pub(crate) async fn read_ec2_instances<S: Source>(
 /// Reads SSM managed instances once per selected Region for reuse across SSM rules.
 pub(crate) async fn read_managed_instances<S: Source>(
     source: &S,
-    regions: &[String],
+    ec2_by_region: &RegionalEc2,
     deadline: Instant,
 ) -> RegionalManaged {
-    let mut out = Vec::with_capacity(regions.len());
-    for region in regions {
+    let mut out = Vec::with_capacity(ec2_by_region.len());
+    for (region, ec2) in ec2_by_region {
         let listing = by(
             deadline,
             all_pages(|token| source.managed_instances(region, token)),
         )
-        .await;
+        .await
+        .map(|listed| {
+            let stopped = non_running_ec2_ids(ec2.as_ref().ok().map(Vec::as_slice));
+            source.left_out().keep_each(
+                |server| match server
+                    .platform_type
+                    .as_deref()
+                    .map(normalize_token)
+                    .as_deref()
+                {
+                    None | Some("" | "windows") => &MANAGED_WINDOWS_SERVER_RULES,
+                    Some(_) => &MANAGED_SERVER_RULES,
+                },
+                (left_out::SERVERS, region),
+                listed,
+                |server| {
+                    if stopped.contains(&normalize_token(&server.id)) {
+                        ""
+                    } else {
+                        &server.id
+                    }
+                },
+            )
+        });
         out.push((region.clone(), listing));
     }
     out
@@ -296,7 +370,19 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
         )
         .await
         {
-            Ok(items) => items,
+            Ok(items) => {
+                let left_out = source.left_out();
+                // A server's ID is unique across accounts and Regions.
+                let items = left_out.keep(
+                    &[rules::INSPECTOR_VULNERABILITY_SLA],
+                    (left_out::SERVERS, region),
+                    items,
+                    |finding| finding.resource_id.as_deref().unwrap_or_default(),
+                );
+                left_out.keep_mentions(rules::INSPECTOR_VULNERABILITY_SLA, items, |finding| {
+                    finding.resource_id.as_deref()
+                })
+            }
             Err(error) => {
                 gaps.push(Gap::call(INSPECTOR_FINDINGS_CALL, error));
                 verdicts.push((
@@ -673,7 +759,11 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         )
         .await
         {
-            Ok(items) => Some(items),
+            Ok(items) => Some(source.left_out().keep_mentions(
+                rules::INSPECTOR_SCANNING_COVERAGE,
+                items,
+                |row| Some(&row.resource_id),
+            )),
             Err(error) => {
                 gaps.push(Gap::call(INSPECTOR_COVERAGE_CALL, error));
                 None
@@ -2459,7 +2549,11 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
         )
         .await
         {
-            Ok(list) => Some(list),
+            Ok(list) => Some(source.left_out().keep_mentions(
+                rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+                list,
+                |finding| finding.resource_arn.as_deref(),
+            )),
             Err(error) => {
                 gaps.push(Gap::call(SECURITYHUB_FINDINGS_CALL, error));
                 None

@@ -15,19 +15,19 @@ use super::{
     PasswordStandard, collect,
     essential_eight_settings::EssentialEightSettings,
     identity_center_settings::IdentityCenterSettings,
-    left_out::LeftOut,
+    left_out::{self, LeftOut},
     rules::{self},
     source::{
-        AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
-        AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
-        AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary, AlarmMetricRef, Analyzer,
-        AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob, BackupPlan,
-        BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError, ClassicLoadBalancer,
-        CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch, CodeBuildEnvVar,
-        CodeBuildProject, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport,
-        CredentialRow, DaxCluster, DbInstance, DbResource, DmsReplicationInstance, Domain,
-        DomainDetails, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup,
-        EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary, EmrInstance,
+        self, AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails,
+        AgentBrowserSummary, AgentCodeInterpreterDetails, AgentCodeInterpreterSummary,
+        AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary,
+        AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
+        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
+        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch,
+        CodeBuildEnvVar, CodeBuildProject, ConfigRecorder, ConfigState, ConsolePasswords,
+        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
+        DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget, ElbV2LoadBalancer,
+        ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary, EmrInstance,
         EmrInstanceCollection, EmrPortRange, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
         GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
         IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
@@ -2160,6 +2160,228 @@ async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> co
     .1
 }
 
+/// A server, a function and a Kubernetes cluster that fail the tests that meet them change no result
+/// once they are left out, wherever another service mentions them. A resource of the same name in
+/// another account still fails.
+async fn a_server_a_function_and_a_cluster_left_out() {
+    const TRIAL: &str = "i-0aaa1111bbbb2222c";
+    fn add<K: std::hash::Hash + Eq, T>(pages: &mut HashMap<K, Answer<Page<T>>>, key: K, item: T) {
+        pages
+            .entry(key)
+            .or_insert_with(|| page(Vec::new()))
+            .as_mut()
+            .unwrap()
+            .items
+            .push(item);
+    }
+    async fn outcomes(fake: &Fake) -> BTreeMap<&'static str, Outcome> {
+        collect::run_all(
+            fake,
+            &regions(),
+            &PasswordStandard::default(),
+            &essential_eight::healthy_settings(),
+            &identity_center::healthy_settings(),
+            &identity_center::healthy_roster(),
+            fake.now_utc,
+            lease(),
+        )
+        .await
+        .0
+        .into_iter()
+        .map(|(rule, evaluation)| (rule.id, evaluation.outcome))
+        .collect()
+    }
+
+    let mut fake = healthy();
+    let before = outcomes(&fake).await;
+    let region = || EU.to_owned();
+    let key = || (region(), None);
+    let old = fake.now_utc - chrono::Duration::days(200);
+    let function = format!("arn:aws:lambda:{EU}:{ACCOUNT}:function:trial-fn:$LATEST");
+    add(
+        &mut fake.ec2_instances,
+        key(),
+        fixtures::ec2_instance(TRIAL, true, true, true),
+    );
+    add(
+        &mut fake.volumes,
+        key(),
+        Volume {
+            instances: vec![TRIAL.to_owned()],
+            ..volume("vol-0trial", true, Some(false))
+        },
+    );
+    add(
+        &mut fake.managed_instances,
+        key(),
+        ManagedInstance {
+            id: TRIAL.to_owned(),
+            platform_type: Some("Windows".to_owned()),
+            platform_name: None,
+            platform_version: None,
+            ping_status: Some("ConnectionLost".to_owned()),
+        },
+    );
+    for (kind, id) in [
+        ("AWS_EC2_INSTANCE", TRIAL),
+        ("AWS_LAMBDA_FUNCTION", function.as_str()),
+    ] {
+        add(
+            &mut fake.inspector_findings,
+            key(),
+            InspectorFinding {
+                id: format!("finding-{kind}"),
+                status: Some("ACTIVE".to_owned()),
+                finding_type: Some("PACKAGE_VULNERABILITY".to_owned()),
+                severity: Some("CRITICAL".to_owned()),
+                exploit_available: Some("YES".to_owned()),
+                fix_available: Some("YES".to_owned()),
+                first_observed_at: Some(old),
+                vendor_created_at: Some(old),
+                vendor_severity: None,
+                vulnerability_id: None,
+                resource_type: Some(kind.to_owned()),
+                resource_id: Some(id.to_owned()),
+            },
+        );
+        add(
+            &mut fake.inspector_coverage,
+            key(),
+            InspectorCoveredResource {
+                resource_type: Some(kind.to_owned()),
+                ..fixtures::inspector_ec2_coverage(id, "INACTIVE", None, None)
+            },
+        );
+    }
+    let detectors: Vec<_> = fake
+        .guardduty_coverage
+        .keys()
+        .filter(|(at, _, _)| at == EU)
+        .cloned()
+        .collect();
+    assert!(!detectors.is_empty());
+    for detector in detectors {
+        for (kind, id) in [("EC2", TRIAL), ("EKS", "trial-cluster")] {
+            add(
+                &mut fake.guardduty_coverage,
+                detector.clone(),
+                GuardDutyCoverageResource {
+                    resource_type: Some(kind.to_owned()),
+                    ..fixtures::gd_ec2_coverage(id, "UNHEALTHY", None, None, None)
+                },
+            );
+        }
+    }
+    let runtime = |control: &str, arn: String| SecurityHubRuntimeFinding {
+        control_id: control.to_owned(),
+        compliance_status: Some("FAILED".to_owned()),
+        workflow_status: Some("NEW".to_owned()),
+        record_state: Some("ACTIVE".to_owned()),
+        resource_id: arn.rsplit(['/', ':']).next().map(str::to_owned),
+        resource_arn: Some(arn),
+    };
+    for (control, service, resource) in [
+        ("Lambda.2", "lambda", "function:trial-fn"),
+        ("EKS.2", "eks", "cluster/trial-cluster"),
+        ("EKS.9", "eks", "nodegroup/trial-cluster/workers/0a1b2c3d"),
+    ] {
+        add(
+            &mut fake.security_hub_runtime_findings,
+            key(),
+            runtime(
+                control,
+                format!("arn:aws:{service}:{EU}:{ACCOUNT}:{resource}"),
+            ),
+        );
+    }
+    add(
+        &mut fake.resources,
+        (PolicyResource::Function, region(), None),
+        "trial-fn".to_owned(),
+    );
+    fake.policies.insert(
+        (PolicyResource::Function, region(), "trial-fn".to_owned()),
+        PolicyRead::Policy(
+            r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"*","Resource":"*"}]}"#
+                .to_owned(),
+        ),
+    );
+    fake.function_urls.insert(
+        (region(), "trial-fn".to_owned(), None),
+        page(vec![FunctionUrl {
+            name: "trial-fn".to_owned(),
+            auth: source::UrlAuth::Open,
+        }]),
+    );
+
+    let changed: BTreeSet<_> = outcomes(&fake)
+        .await
+        .into_iter()
+        .filter(|(rule, outcome)| before[rule] != *outcome)
+        .map(|(rule, _)| rule)
+        .collect();
+    assert_eq!(
+        changed,
+        BTreeSet::from([
+            rules::VOLUMES_ENCRYPTED.id,
+            rules::FUNCTION_POLICY.id,
+            rules::FUNCTION_URL_AUTH.id,
+            rules::INSPECTOR_VULNERABILITY_SLA.id,
+            rules::INSPECTOR_SCANNING_COVERAGE.id,
+            rules::SSM_WINDOWS_FEATURE_INVENTORY.id,
+            rules::SSM_APP_CONTROL_COMPLIANCE.id,
+            rules::SSM_OS_VERSION_AND_EOL.id,
+            rules::SSM_OS_RELEASE_CURRENCY.id,
+            rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE.id,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        ])
+    );
+
+    fake.left_out = Arc::new(LeftOut::new(
+        [
+            ("EC2", TRIAL),
+            ("Lambda", "trial-fn"),
+            ("EKS", "trial-cluster"),
+        ]
+        .into_iter()
+        .zip(1..)
+        .map(|((service, id), number)| left_out::Resource {
+            asset_id: number,
+            event_id: number,
+            account: ACCOUNT.to_owned(),
+            service: service.to_owned(),
+            region: EU.to_owned(),
+            id: id.to_owned(),
+            name: id.to_owned(),
+        })
+        .collect(),
+    ));
+    assert_eq!(outcomes(&fake).await, before);
+    // The server log test only counts servers, so this one changes no result there.
+    let counted = rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS.id;
+    for rule in changed.into_iter().chain([counted]) {
+        assert!(!fake.left_out.of(rule).is_empty(), "{rule}");
+    }
+
+    let elsewhere = "arn:aws:lambda:eu-west-1:444455556666:function:trial-fn".to_owned();
+    let mut overdue = fake.inspector_findings[&key()].as_ref().unwrap().items[1].clone();
+    overdue.resource_type = Some("AWS_LAMBDA_FUNCTION".to_owned());
+    overdue.resource_id = Some(elsewhere.clone());
+    add(&mut fake.inspector_findings, key(), overdue);
+    add(
+        &mut fake.security_hub_runtime_findings,
+        key(),
+        runtime("Lambda.2", elsewhere),
+    );
+    let after = outcomes(&fake).await;
+    for rule in [
+        rules::INSPECTOR_VULNERABILITY_SLA,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ] {
+        assert_eq!(after[rule.id], Outcome::Failed, "{}", rule.id);
+    }
+}
+
 fn details(evaluation: &collect::Evaluation) -> String {
     evaluation
         .facts
@@ -3735,6 +3957,7 @@ mod lease {
         assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
 
         a_resource_left_out_proves_nothing_fixed(&pool, &config, &workspace).await;
+        super::a_server_a_function_and_a_cluster_left_out().await;
     }
 
     /// A database fails, then a member leaves it out: the next run passes on the others, names it,
@@ -3887,8 +4110,8 @@ mod lease {
 
         // Another database that fails while the first is left out is a new failure, which the
         // exception accepted for the first does not cover and which is told after a pass although
-        // the task on the first is still open. That holds too once the first is deleted. A Region
-        // no longer read keeps the first over as well, a failed listing does not. Once the first is tested
+        // the task on the first is still open. That holds too while the first is left out but a run
+        // does not meet it, and once it is deleted, unless its listing failed. Once the first is tested
         // again, its own failure was never over.
         let trial = || db_instance("trial-db", Some(false), stored(None, Some(false)));
         let orders = || db_instance("orders-db", Some(false), stored(None, Some(false)));
@@ -3900,47 +4123,53 @@ mod lease {
             )
             .unwrap(),
         };
-        for (minutes, listed, inventory, tested_again, over, told) in [
+        for (minutes, listed, inventory, held, over, told) in [
             (
                 4,
                 vec![trial(), orders()],
-                Some(Some(vec![known()])),
-                false,
+                Some(vec![known()]),
+                true,
                 true,
                 true,
             ),
-            (6, vec![orders()], Some(Some(Vec::new())), false, true, true),
-            (7, vec![orders()], Some(None), false, false, false),
-            (8, vec![orders()], None, false, true, false),
+            (6, vec![orders()], Some(Vec::new()), true, true, true),
+            (7, vec![orders()], None, true, true, false),
+            (8, vec![orders()], None, false, false, false),
+            (9, vec![orders()], Some(Vec::new()), false, true, false),
             (
-                9,
+                10,
                 vec![trial(), orders()],
-                Some(Some(vec![known()])),
-                true,
+                Some(vec![known()]),
+                false,
                 false,
                 false,
             ),
         ] {
             if minutes == 6 {
+                // A pass that does not meet the first proves nothing about it.
                 fake.db_instances
-                    .insert((region.clone(), None), page(vec![trial()]));
+                    .insert((region.clone(), None), page(Vec::new()));
                 fake.left_out = Arc::new(LeftOut::new(left_out.clone()));
                 let passed = record_encryption(pool, config, &fake, 5).await;
+                assert_eq!(
+                    proof_of(pool, workspace, &failure.0, &passed.0).await,
+                    (None, true, 1)
+                );
                 assert_eq!(passed.1, "passed");
             }
             fake.db_instances
                 .insert((region.clone(), None), page(listed));
-            fake.left_out = if tested_again {
-                Arc::default()
-            } else {
+            fake.left_out = if held {
                 Arc::new(LeftOut::new(left_out.clone()))
+            } else {
+                Arc::default()
             };
-            let inventory = inventory.map(|rows| Listing {
+            let listing = Listing {
                 region: region.clone(),
                 service: "RDS",
-                rows,
-            });
-            let failed = record_encryption_with(pool, config, &fake, minutes, inventory).await;
+                rows: inventory,
+            };
+            let failed = record_encryption_with(pool, config, &fake, minutes, Some(listing)).await;
             assert_eq!(failed.1, "failed");
             let found: (bool, bool, bool) = sqlx::query_as(
                 "SELECT connector_check_fixed_before($1, $2, $3) AND connector_check_over($1, $2),
@@ -3964,7 +4193,7 @@ mod lease {
             assert_eq!(closable, over);
         }
 
-        let proof = record_encryption(pool, config, &healthy(), 10).await;
+        let proof = record_encryption(pool, config, &healthy(), 11).await;
         assert_eq!(
             proof_of(pool, workspace, &failure.0, &proof.0).await,
             (Some(proof.0), false, 0)

@@ -14,12 +14,44 @@ use std::{
 use sqlx::{FromRow, PgConnection};
 
 use super::collect::Evaluation;
-use crate::{asset_inventory, connector_contract::RuleIdentity};
+use crate::{
+    asset_inventory,
+    connector_contract::{RuleIdentity, store::LeftOutAsset},
+};
 
 /// The names of left-out resources the evidence of one test spells out; it counts the rest.
 const NAMED_RESOURCES: usize = 20;
 /// The kind of resource whose names are unique across Regions.
 const BUCKETS: &str = "S3";
+/// The service of the servers that tests also meet in what another service says about them, by an
+/// ID no other server has.
+pub(crate) const SERVERS: &str = "EC2";
+pub(crate) const KUBERNETES: &str = "EKS";
+const FUNCTIONS: &str = "Lambda";
+
+/// The Lambda function or Kubernetes cluster an ARN is about, as its service, Region, account and
+/// name. A function's ARN may end in a version, and a node group is part of its cluster.
+fn named_in(arn: &str) -> Option<(&'static str, &str, &str, &str)> {
+    let mut parts = arn.splitn(6, ':').skip(2);
+    let (service, region, account, resource) =
+        (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let (service, name) = match service {
+        "lambda" => (
+            FUNCTIONS,
+            resource.strip_prefix("function:")?.split(':').next()?,
+        ),
+        "eks" => (
+            KUBERNETES,
+            resource
+                .strip_prefix("cluster/")
+                .or_else(|| resource.strip_prefix("nodegroup/"))?
+                .split('/')
+                .next()?,
+        ),
+        _ => return None,
+    };
+    Some((service, region, account, name))
+}
 
 /// One resource left out, as the inventory knows it.
 #[derive(Clone, Debug, FromRow)]
@@ -35,6 +67,15 @@ pub(crate) struct Resource {
     pub(crate) id: String,
     /// The name a person reads.
     pub(crate) name: String,
+}
+
+impl From<&Resource> for LeftOutAsset {
+    fn from(resource: &Resource) -> Self {
+        Self {
+            asset_id: resource.asset_id,
+            event_id: resource.event_id,
+        }
+    }
 }
 
 impl Resource {
@@ -76,6 +117,18 @@ impl LeftOut {
         listed: Vec<T>,
         id: impl Fn(&T) -> &str,
     ) -> Vec<T> {
+        self.keep_each(|_| rules, (service, region), listed, id)
+    }
+
+    /// Like [`Self::keep`], where the tests that judge an item depend on it. An item whose `id` is
+    /// empty is about nothing that can be left out, and stays.
+    pub(crate) fn keep_each<'a, T>(
+        &self,
+        rules: impl Fn(&T) -> &'a [RuleIdentity],
+        (service, region): (&str, &str),
+        listed: Vec<T>,
+        id: impl Fn(&T) -> &str,
+    ) -> Vec<T> {
         if self.resources.is_empty() {
             return listed;
         }
@@ -88,11 +141,43 @@ impl LeftOut {
                     .iter()
                     .position(|resource| resource.is(service, region, id(item)));
                 if let Some(position) = found {
-                    met.extend(rules.iter().map(|rule| (rule.id, position)));
+                    met.extend(rules(item).iter().map(|rule| (rule.id, position)));
                 }
                 found.is_none()
             })
             .collect()
+    }
+
+    /// The items of another service's answer that `rule` judges: those not about a Lambda function
+    /// or Kubernetes cluster left out. The answer may cover other accounts and Regions, where a
+    /// resource of the same name is another one, so an item needs the full ARN to be left out.
+    pub(crate) fn keep_mentions<T>(
+        &self,
+        rule: RuleIdentity,
+        listed: Vec<T>,
+        arn: impl Fn(&T) -> Option<&str>,
+    ) -> Vec<T> {
+        let mut met = self.met.lock().unwrap_or_else(PoisonError::into_inner);
+        listed
+            .into_iter()
+            .filter(|item| {
+                let found =
+                    arn(item)
+                        .and_then(named_in)
+                        .and_then(|(service, region, account, name)| {
+                            self.resources.iter().position(|resource| {
+                                resource.account == account && resource.is(service, region, name)
+                            })
+                        });
+                met.extend(found.map(|position| (rule.id, position)));
+                found.is_none()
+            })
+            .collect()
+    }
+
+    /// Every resource the run leaves out wherever it meets it.
+    pub(crate) fn held(&self) -> Vec<LeftOutAsset> {
+        self.resources.iter().map(LeftOutAsset::from).collect()
     }
 
     /// Whether a resource is left out, for a test that judges another resource by it.

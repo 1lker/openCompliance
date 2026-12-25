@@ -782,6 +782,9 @@ pub(crate) struct SecurityHubRuntimeFinding {
     /// `ACTIVE` or `ARCHIVED`.
     pub(crate) record_state: Option<String>,
     pub(crate) resource_id: Option<String>,
+    /// The resource in full, only to tell resources apart. It names the account, so it stays out
+    /// of the evidence.
+    pub(crate) resource_arn: Option<String>,
 }
 
 /// Enablement status of one AWS Security Hub CSPM security control (`Lambda.2`, `EKS.2`,

@@ -1155,13 +1155,16 @@ async fn record_account(
             .left_out
             .of(rule.id)
             .into_iter()
-            .map(|resource| store::LeftOutAsset {
-                asset_id: resource.asset_id,
-                event_id: resource.event_id,
-            })
+            .map(store::LeftOutAsset::from)
             .collect();
-        let check_id =
-            store::record_leaving_out(connection, &config.workspace, &result, &left_out).await?;
+        let check_id = store::record_leaving_out(
+            connection,
+            &config.workspace,
+            &result,
+            &left_out,
+            &reading.left_out.held(),
+        )
+        .await?;
         left_out::follow(connection, &config.workspace, &check_id).await?;
         let coverage = &result.collection().coverage;
         complete &= coverage.complete_for_connection();

@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
-use crate::aws_connector::source::{
-    BlockPublicAccess, CallError, NetworkInterface, SecurityGroupRule, Source, Volume,
+use crate::aws_connector::{
+    left_out, rules,
+    source::{BlockPublicAccess, CallError, NetworkInterface, SecurityGroupRule, Source, Volume},
 };
 
 /// The remote administration ports of Security Hub CSPM EC2.53 (IPv4) and EC2.54 (IPv6), a
@@ -228,6 +229,24 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
         let verdict = match all_pages(|token| source.volumes(region, token)).await {
             Err(error) => RegionVerdict::Unread(error, VOLUMES_CALL.to_owned()),
             Ok(volumes) => {
+                // The volumes of a server left out go with it, but not one it shares.
+                let left_out = source.left_out();
+                let volumes = left_out.keep(
+                    &[rules::VOLUMES_ENCRYPTED],
+                    (left_out::SERVERS, region),
+                    volumes,
+                    |volume| match volume.instances.as_slice() {
+                        [first, others @ ..]
+                            if volume.in_use
+                                && others
+                                    .iter()
+                                    .all(|id| left_out.holds(left_out::SERVERS, region, id)) =>
+                        {
+                            first
+                        }
+                        _ => "",
+                    },
+                );
                 let attached: Vec<_> = volumes.iter().filter(|volume| volume.in_use).collect();
                 let describe = |volume: &&Volume| {
                     if volume.instances.is_empty() {

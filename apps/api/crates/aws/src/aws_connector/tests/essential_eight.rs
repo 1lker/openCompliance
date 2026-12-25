@@ -451,6 +451,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             workflow_status: Some("NEW".to_owned()),
             record_state: Some("ACTIVE".to_owned()),
             resource_id: Some("orders-handler".to_owned()),
+            resource_arn: None,
         }]),
     );
 }

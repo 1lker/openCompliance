@@ -590,7 +590,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reason. Their resources are not read, their last results stop counting, and every check of the other projects says
   what was left out and why. It needs no new permission. Migration `0665`
   ([Leave out projects or folders](docs/connectors/google-cloud-setup.md#leave-out-projects-or-folders)).
-- One AWS database, file system or storage bucket, such as a trial server, can be left out of the tests with a reason.
+- One AWS server, function, Kubernetes cluster, database, file system or storage bucket, such as a trial server, can be
+  left out of the tests with a reason.
   A member who manages the program and may approve does it on the asset's record. From the next run the AWS tests no
   longer judge it, and it never counts as passed: every test and check lists what it left out, with the reason, the
   person and the day, and an auditor reads the same ([Tests](docs/tests.md#leave-one-resource-out)). Upgrade applies
