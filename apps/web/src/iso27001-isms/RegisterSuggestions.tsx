@@ -1,11 +1,12 @@
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { FoldedRows, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
+import { FoldedRows, InlineFacts } from "../ui/layout";
+import { DecisionGroup } from "../ui/layout/DecisionRows";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { registers, registerSuggestions, setSuggestionDismissed, suggestionsKey, type Kind, type Suggestion } from "./registerApi";
 
 /** Suggestions shown before the rest fold behind "Show N more". */
@@ -52,6 +53,7 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   // adding a second failure banner beside the register's own.
   const suggestions = query.data ?? [];
   const open = suggestions.filter(s => !s.dismissed);
+  const more = open.slice(VISIBLE);
   const dismissed = suggestions.filter(s => s.dismissed);
   if (!open.length && !dismissed.length) return null;
   const labels = registers[kind];
@@ -60,37 +62,39 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   const source = (suggestion: Suggestion) => suggestion.vendor ? t("fromTheVendorRegister") : t("fromTheCompanyProfile");
   const busy = (suggestion: Suggestion) => mutation.isPending && mutation.variables?.suggestion.source === suggestion.source;
   const row = (suggestion: Suggestion, action: "dismiss" | "restore") => (
-    <ListRow
+    <ProofRow
       key={suggestion.source}
+      tone="idle"
       title={suggestion.title}
-      activateHint={t("addToTheRegister")}
-      onActivate={() => onAdd(suggestion)}
-      meta={<InlineFacts items={[[mixed ? source(suggestion) : "", suggestion.details].filter(Boolean).join(" · ")]} />}
-      wrapMeta
-      menu={(
-        <Button variant="ghost" label={action === "dismiss" ? t("dismiss", { title: suggestion.title }) : t("restore", { title: suggestion.title })} isLoading={busy(suggestion)}
-          onClick={() => mutation.mutate({ suggestion, dismissed: action === "dismiss" })}>
-          {action === "dismiss" ? t("dismissAction") : t("restoreAction")}
-        </Button>
-      )}
+      detail={<InlineFacts items={[mixed ? source(suggestion) : "", suggestion.details].filter(Boolean)} />}
+      openHint={t("addToTheRegister")}
+      onOpen={() => onAdd(suggestion)}
+      action={{
+        label: action === "dismiss" ? t("dismissAction") : t("restoreAction"),
+        isDisabled: busy(suggestion),
+        onClick: () => mutation.mutate({ suggestion, dismissed: action === "dismiss" }),
+      }}
     />
   );
-  const shown = open.slice(0, VISIBLE);
-  const more = open.slice(VISIBLE);
 
   return (
-    <Region level={3} title={t("suggested", { plural: labels.plural })} meta={mixed || !open[0] ? undefined : source(open[0])}>
-      {shown.length > 0 && <Rows aria-label={t("suggested", { plural: labels.plural })}>{shown.map(s => row(s, "dismiss"))}</Rows>}
+    <>
+      {open.length > 0 && (
+        <DecisionGroup title={t("suggested", { plural: labels.plural })} count={open.length}
+          note={mixed || !open[0] ? undefined : source(open[0])}>
+          {open.slice(0, VISIBLE).map(s => row(s, "dismiss"))}
+        </DecisionGroup>
+      )}
       {more.length > 0 && (
         <FoldedRows label={t("showMore", { length: formatCount(more.length) })}>
-          <Rows aria-label={t("moreSuggested", { plural: labels.plural })}>{more.map(s => row(s, "dismiss"))}</Rows>
+          <ProofList label={t("moreSuggested", { plural: labels.plural })}>{more.map(s => row(s, "dismiss"))}</ProofList>
         </FoldedRows>
       )}
       {dismissed.length > 0 && (
         <FoldedRows label={t("dismissed", { length: formatCount(dismissed.length) })}>
-          <Rows aria-label={t("dismissedSuggestions")}>{dismissed.map(s => row(s, "restore"))}</Rows>
+          <ProofList label={t("dismissedSuggestions")}>{dismissed.map(s => row(s, "restore"))}</ProofList>
         </FoldedRows>
       )}
-    </Region>
+    </>
   );
 }

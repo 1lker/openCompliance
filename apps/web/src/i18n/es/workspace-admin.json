@@ -3279,7 +3279,7 @@
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
     "loading": "Cargando qué pruebas cuentan",
     "unavailable": "No disponible",
-    "part": "Qué pruebas cuentan",
+    "part": "qué pruebas cuentan",
     "loadError": "No se pudo cargar qué pruebas cuentan",
     "refreshError": "No se pudo actualizar qué pruebas cuentan"
   },

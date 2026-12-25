@@ -9,7 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
 import { useRecordTitle } from "../ui/documentTitle";
-import { InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { InlineFact, InlineFacts, PageFailure, Rows, TightStack, Timeline, TimelineEntry } from "../ui/layout";
 import { PeekBand, PeekProperties } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -152,24 +152,22 @@ function Loaded({ access, onLink, state: { detail: { entry, periods, firstDayCor
       )}
       {revisions.length > 1 && (
         <PeekBand title={t("scope.history")}>
-          <Rows aria-label={t("scope.history")}>
+          <Timeline aria-label={t("scope.history")}>
             {revisions.map((revision) => (
-              <ListItem
+              <TimelineEntry
                 key={revision.revision}
-                label={revision.name}
-                description={(
-                  <TightStack>
-                    <InlineFacts>
-                      <InlineFact><bdi>{personInSentence(revision.revisedBy ?? revision.revisedByMemberId)}</bdi></InlineFact>
-                      <InlineFact><CheckTimestamp value={revision.revisedAt} /></InlineFact>
-                      <InlineFact>{t("scope.revisionNumber", { value: formatInlineCount(revision.revision) })}</InlineFact>
-                    </InlineFacts>
-                    <Text color="primary">{revision.description}</Text>
-                  </TightStack>
-                )}
-              />
+                title={revision.name}
+                icon={revision.revision === 1 ? "oc:add" : "oc:draft"}
+                at={<CheckTimestamp value={revision.revisedAt} />}
+                by={[
+                  <bdi key="by">{personInSentence(revision.revisedBy ?? revision.revisedByMemberId)}</bdi>,
+                  t("scope.revisionNumber", { value: formatInlineCount(revision.revision) }),
+                ]}
+              >
+                <Text as="p" color="primary">{revision.description}</Text>
+              </TimelineEntry>
             ))}
-          </Rows>
+          </Timeline>
         </PeekBand>
       )}
       <ScopeEntryControlEvidence access={access} scopeEntryId={entry.id} />

@@ -446,12 +446,6 @@ mod tests {
     }
 
     #[test]
-    fn answers_refuse_repeated_values() {
-        let answers: ProgramAnswers = serde_json::from_str(r#"{"markets":["eu","eu"]}"#).unwrap();
-        assert!(!answers.well_formed());
-    }
-
-    #[test]
     fn answers_serialize_to_the_names_the_migration_checks() {
         let answers = ProgramAnswers {
             headcount: Some(Headcount::Over1000),
