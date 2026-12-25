@@ -448,7 +448,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.common.disconnect2", { v0: details?.orgName || "MongoDB Atlas" })}
-          description={t("providers.mongodbAtlas.theStoredServiceAccountConnectionIsDeletedAnd")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnecting}
@@ -480,7 +480,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationUsingARead")}
           >
             {disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas")}
           </EmptyState>
@@ -489,7 +488,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.mongodbAtlas.openComplianceAuthenticatesThroughAStrictlyReadOnly")}
         actions={active ? (
           <Button
             label={t("providers.common.verifyConnection")}

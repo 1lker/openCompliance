@@ -460,9 +460,6 @@ export default function ControlFrameworkReferences({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint={canManage
-            ? t("mapRequirementsFromYourActiveFrameworks")
-            : t("noActiveFrameworkRequirementsAreMappedToThis")}
         >
           {t("noRequirementsMapped")}
         </EmptyState>

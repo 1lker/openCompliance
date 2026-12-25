@@ -39,9 +39,9 @@ export function ImportDetailFields({ value, problems, isDisabled, onChange }: {
   const status = (field: keyof ImportDetails) => problems[field] ? { type: "error" as const, message: t(problems[field]) } : undefined;
   return (
     <>
-      <TextInput label={t("questionnaires.import.givenTo")} labelTooltip={t("questionnaires.import.givenToHint")} value={value.givenTo}
+      <TextInput label={t("questionnaires.import.givenTo")} value={value.givenTo}
         onChange={(givenTo) => onChange({ givenTo })} status={status("givenTo")} isDisabled={isDisabled} />
-      <DateField label={t("questionnaires.import.answeredOn")} labelTooltip={t("questionnaires.import.answeredOnHint")} utcSuffix={false}
+      <DateField label={t("questionnaires.import.answeredOn")} utcSuffix={false}
         value={value.answeredOn} onChange={(answeredOn) => onChange({ answeredOn })} status={status("answeredOn")} isDisabled={isDisabled} />
     </>
   );

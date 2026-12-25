@@ -31,16 +31,17 @@ export function CheckExceptions({ evidence, level }: {
   return (
     <>
       {isCovered && <CoveredBy covering={coveredBy} linked={false} />}
-      {exception && <PinnedException exception={exception} level={level} />}
+      {exception && <PinnedException exception={exception} level={level} isRenewal={Boolean(isCovered) && exception.renewsExceptionId !== null} />}
     </>
   );
 }
 
 /**
  * The exception of a check an auditor reads in an engagement, read-only: its state, the facts it was
- * granted on, then the proposal and the decision, each with who made it, when, and why.
+ * granted on, then the proposal and the decision, each with who made it, when, and why. `isRenewal` when the
+ * exception it renews stands above it.
  */
-function PinnedException({ exception, level = 3 }: { exception: CheckException; level?: 2 | 3 }) {
+function PinnedException({ exception, level = 3, isRenewal }: { exception: CheckException; level?: 2 | 3; isRenewal: boolean }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const { decision } = exception;
   const expiry = exception.state === "expired" ? null : expiryLabel(exception.state);
@@ -48,7 +49,7 @@ function PinnedException({ exception, level = 3 }: { exception: CheckException; 
     <ContentStack as="section" aria-labelledby="pinned-check-exception-heading">
       <TightStack>
         <InlineRow>
-          <Heading level={level} id="pinned-check-exception-heading">{auditT("exception")}</Heading>
+          <Heading level={level} id="pinned-check-exception-heading">{auditT(isRenewal ? "renewal" : "exception")}</Heading>
           <ExceptionStateText state={exception.state} proposedAt={exception.proposedAt} expiresAt={exception.expiresAt} />
         </InlineRow>
         {decision?.singleOperator && <Text as="p" color="secondary">{singleOperatorText(exception)}</Text>}
