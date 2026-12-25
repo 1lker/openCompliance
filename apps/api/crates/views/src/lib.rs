@@ -40,7 +40,7 @@ pub mod workspace_activity;
 pub mod workspace_usage;
 
 use open_compliance_anthropic::anthropic;
-use open_compliance_audit::{access_reviews, audit_engagement, vendors};
+use open_compliance_audit::{access_reviews, audit_engagement, system_accounts, vendors};
 use open_compliance_auth0::auth0;
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
