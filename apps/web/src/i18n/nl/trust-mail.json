@@ -4,6 +4,14 @@
   "instructions": "Open de link hieronder om te bevestigen dat je updates per e-mail wilt ontvangen. De link verloopt over 24 uur.",
   "ignore": "Heb je je niet aangemeld? Dan kun je dit bericht negeren.",
   "unsubscribe": "Afmelden voor updates",
+  "request": {
+    "confirm": "Bevestig je documentaanvraag",
+    "instructions": "Open de onderstaande link en kies ‘Aanvraag bevestigen’ om je aanvraag voor documenten naar {{site}} te sturen. De link verloopt na 24 uur.",
+    "text": "Bevestig dat je documenten hebt aangevraagd bij {{site}}. Het team ziet je aanvraag zodra je deze bevestigt.",
+    "button": "Aanvraag bevestigen",
+    "note": "De link is 24 uur geldig.",
+    "ignore": "Heb je geen documenten aangevraagd, dan kun je dit bericht negeren. Zonder jouw bevestiging wordt er niets verstuurd."
+  },
   "access": {
     "subject": "Je toegang: {{site}}",
     "body": "De documenten die je op deze pagina hebt aangevraagd, staan klaar: {{site}}. Open ze met de onderstaande link. De link is geldig tot {{expires}}.",

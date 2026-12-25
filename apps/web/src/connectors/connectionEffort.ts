@@ -17,6 +17,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get digitalocean() { return connectorText("connectors.readOnlyToken"); },
   get fleet() { return connectorText("connectors.apiToken"); },
   get personio() { return connectorText("connectors.clientSecret"); },
+  get hibob() { return connectorText("connectors.fields.HIBOB_TOKEN_FILE.label"); },
   get auth0() { return connectorText("connectors.clientSecret"); },
   get tailscale() { return connectorText("connectors.oauthClientSecret"); },
   get sentinelone() { return connectorText("connectors.apiToken"); },

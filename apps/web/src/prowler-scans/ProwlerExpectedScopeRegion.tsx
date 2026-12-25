@@ -312,7 +312,6 @@ export function ProwlerExpectedScopeRegion({
 
           {visibleRows.length === 0 ? (
             <OcEmptyState variant="no-results"
-              hint={t("prowler.scope.clearHint")}
               action={(
                 <Button
                   label={t("prowler.clearFilters")}

@@ -41,7 +41,7 @@ pub struct AccessReviewSchedule {
     pub due_days: i32,
     /// Whether the review that was due did not start. The server tries again every hour.
     pub failed: bool,
-    /// The systems whose accounts could not be read when the review was due to start; empty when
+    /// The systems whose accounts could not be read when the review was due to start, or in which nobody holds a role; empty when
     /// nothing is wrong, or when it failed for another reason.
     pub failed_providers: Vec<String>,
 }
@@ -383,6 +383,9 @@ async fn start_locked(
         failed.sort();
         return record_failure(&mut *tx, due, &failed).await;
     }
+    if live::nobody_listed(&reads) {
+        return record_failure(&mut *tx, due, &due.providers).await;
+    }
 
     let today = today(&mut *tx)
         .await
@@ -453,7 +456,7 @@ async fn lock_due(connection: &mut PgConnection, due: &DueSchedule) -> Result<bo
     Ok(still_due.is_some())
 }
 
-/// Keeps the systems that could not be read on the schedule and tells program management, once
+/// Keeps the systems that could not be read, or that list nobody, on the schedule and tells program management, once
 /// for each review that should have started.
 async fn record_failure(
     connection: &mut PgConnection,

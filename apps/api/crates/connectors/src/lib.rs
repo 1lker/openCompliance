@@ -18,6 +18,7 @@ pub mod http_support;
 pub mod lifecycle_catalog;
 pub mod microsoft_graph;
 pub mod oauth_return_page;
+pub mod past_targets;
 pub mod people_list;
 pub mod people_source;
 pub mod repeated_completion;
@@ -60,4 +61,7 @@ pub struct ReviewIdentity {
     /// Whether the system says that the account cannot sign in. False also when it says nothing:
     /// an account is taken to work until the system states otherwise.
     pub blocked: bool,
+    /// Whether this is a group or domain whose members the system does not name. Anybody the list
+    /// lacks may still hold access through it, so nobody's access counts as ended.
+    pub members_unnamed: bool,
 }

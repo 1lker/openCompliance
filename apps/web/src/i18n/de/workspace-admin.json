@@ -840,6 +840,40 @@
     "personioDeniedHint": "Keine Daten gelesen. Eventuell wurden die Zugangsdaten gelöscht oder ihr Secret neu erzeugt. Prüfen Sie die Client-ID, aktualisieren Sie das Client-Secret und starten Sie den Lauf erneut.",
     "personioOffline": "Personio war nicht erreichbar",
     "personioOfflineHint": "Keine Daten gelesen. Prüfen Sie, ob api.personio.de von diesem Server aus erreichbar ist, und starten Sie den Lauf erneut.",
+    "hibobPeople": "Personen in HiBob",
+    "hibobTitle": "Personalliste",
+    "hibobPerson": "Person",
+    "hibobStatus": "Status in HiBob",
+    "hibobFailed": "Die Personen konnten beim letzten Lauf nicht gelesen werden.",
+    "hibobLatest": "Personen beim letzten Lauf",
+    "hibobComplete": "Geschäftliche E-Mail erfasst",
+    "hibobMissingEmail": "Keine geschäftliche E-Mail",
+    "hibobWithoutEmail_one": "{{count}} Person hat keine geschäftliche E-Mail",
+    "hibobWithoutEmail_other": "{{count}} Personen haben keine geschäftliche E-Mail",
+    "hibobPersonId": "HiBob-Personen-ID",
+    "hibobHowToFix": "So beheben Sie das",
+    "hibobUndecided": "Nicht entschieden",
+    "hibobNotStarted": "Noch nicht begonnen",
+    "hibobLeft": "Ausgeschieden",
+    "hibobNoPeople": "HiBob hat beim letzten Lauf keine Personen gemeldet.",
+    "hibobNoEmail": "Keine geschäftliche E-Mail",
+    "hibobRule": "HiBob-Personalliste ist vollständig",
+    "hibobServiceUser": "Dienstbenutzer-ID",
+    "hibobNoOneLeft": "Bisher ist niemand ausgeschieden",
+    "hibobSetup": "Erstellen Sie in HiBob einen Dienstbenutzer (Service user). Seine Berechtigungsgruppe darf nur Email, Lifecycle status, Start date und Termination date ansehen, auch bei ausgeschiedenen Personen. Geben Sie hier ID und Token ein. Erlauben Sie niemals Änderungen, Gehalts- oder Gesundheitsdaten.",
+    "hibobAccess": "Felder, die der Dienstbenutzer ansehen können muss, und ob der letzte Lauf sie sah.",
+    "hibobRefused": "Der Test der Personalliste meldet unzureichende Nachweise, bis der Dienstbenutzer diese Felder ansehen darf.",
+    "hibobRequired": "Die Prüfung der Personalliste kann erst laufen, wenn ein Administrator HiBob mit einem Dienstbenutzer verbindet.",
+    "hibobSecretHint": "Keine Daten gelesen. Prüfen Sie, ob die Token-Datei auf dem Server eine lesbare reguläre Datei mit dem Token des Dienstbenutzers ist, und starten Sie den Lauf erneut.",
+    "hibobDenied": "HiBob hat den Dienstbenutzer abgelehnt",
+    "hibobDeniedHint": "Keine Daten gelesen. Eventuell wurde der Dienstbenutzer gelöscht oder sein Token ersetzt. Prüfen Sie die Dienstbenutzer-ID, aktualisieren Sie das Token und starten Sie den Lauf erneut.",
+    "hibobOffline": "HiBob war nicht erreichbar",
+    "hibobOfflineHint": "Keine Daten gelesen. Prüfen Sie, ob api.hibob.com von diesem Server aus erreichbar ist, und starten Sie den Lauf erneut.",
+    "hibobNoLeavers": "HiBob hat keine ausgeschiedenen Personen gezeigt",
+    "hibobNoLeaversHint": "Es wurde keine Personalliste veröffentlicht. Tests, die nach Konten ausgeschiedener Personen suchen, und Tests zu Hintergrundprüfungen und Schulungen können daher nicht entscheiden.",
+    "hibobNoLongerShown": "HiBob zeigt Personen nicht mehr, die ein früherer Lauf gelesen hat",
+    "hibobNoLongerShownHint": "Sie sind möglicherweise ausgeschieden. Es wurde keine Personalliste veröffentlicht.",
+    "hibobStatusOpenHint": "Sie sind möglicherweise ausgeschieden. Die Personalliste führt sie mit unbekanntem Status, außer jemand anderes hat jetzt ihre geschäftliche E-Mail.",
     "members": "Mitglieder",
     "spaces": "Bereiche",
     "space": "Bereich",
@@ -1358,6 +1392,14 @@
       "status_unknown": "Status nicht erkannt",
       "out_of_scope": "Inaktiv, außerhalb des Umfangs"
     },
+    "hibob_roster": {
+      "complete": "Geschäftliche E-Mail erfasst",
+      "missing_email": "Keine geschäftliche E-Mail erfasst",
+      "email_hidden": "Geschäftliche E-Mail nicht sichtbar",
+      "status_unknown": "Status nicht erkannt",
+      "not_started": "Noch nicht begonnen, außerhalb des Umfangs",
+      "left": "Ausgeschieden, außerhalb des Umfangs"
+    },
     "connector_account": {
       "two_factor": "Zwei-Faktor aktiv",
       "sso": "SSO mit MFA",
@@ -1524,6 +1566,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "Personen über GET /v2/persons auflisten und von jeder Person ID, E-Mail-Adresse und Status behalten, sowie die jeweils letzte Beschäftigung (Status, Beginn, Ende und vorgesetzte Person) über GET /v2/persons/{id}/employments lesen."
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Prüfen, ob jede aktive Person eine geschäftliche E-Mail hat, und Personen ihren Konten zuordnen."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Erkennen, wer beschäftigt, abwesend, eingestellt, aber noch nicht gestartet oder ausgeschieden ist."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Wissen, wann jede Person begonnen hat."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Wissen, wann jede Person ausgeschieden ist, damit noch bestehende Konten gefunden werden."
     },
     "sophos": {
       "label": "Service Principal Read-Only",
@@ -1736,6 +1794,8 @@
       "remediation_task": "Behebung",
       "exception_decision": "Entscheidung über Ausnahme",
       "expired_exception": "Abgelaufene Ausnahme",
+      "policy_exception_decision": "Entscheidung über Richtlinienausnahme",
+      "policy_exception_ending": "Richtlinienausnahme endet bald",
       "policy_acknowledgement": "Richtlinienbestätigung",
       "finding": "Externe Feststellung",
       "engagement": "Auditauftrag",
@@ -2730,7 +2790,7 @@
       "applicability": "Anwendbarkeit",
       "review": "Nächste Überprüfung",
       "search": "Maßnahmen suchen",
-      "searchHint": "Sucht in Titel, Ziel oder Geltungsbereich der Maßnahme. Drücken Sie zum Suchen die Eingabetaste.",
+      "searchHint": "Sucht in Titel, Ziel oder Geltungsbereich der Maßnahme.",
       "noMatch": "Keine Maßnahmen entsprechen dieser Suche."
     },
     "form": {

@@ -54,6 +54,10 @@ const APP_ID = "OPEN_COMPLIANCE_GITHUB_APP_ID";
 const INSTALLATION_ID = "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID";
 const ADDRESS = "OPEN_COMPLIANCE_GITHUB_URL";
 
+/** Whether a saved address is github.com, which is also what an empty one means. */
+const isGitHubDotCom = (address: string | null | undefined) =>
+  address != null && URL.canParse(address) && new URL(address).origin === "https://github.com";
+
 /**
  * An App is saved and no usable installation is: none at all, or one typed here that the server refused (a
  * client ID pasted for the installation ID, say).
@@ -247,7 +251,7 @@ export function useCreateGitHubApp(
   const access = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
   const settings = useQuery(connectorSettingsQueryOptions(access, "github"));
   // The one-click App is created on github.com, so a connection to another GitHub is not offered it.
-  const readsAnotherGitHub = settings.data?.fields.some((field) => field.key === ADDRESS && field.source !== "unset") ?? false;
+  const readsAnotherGitHub = settings.data?.fields.some((field) => field.key === ADDRESS && field.source !== "unset" && !isGitHubDotCom(field.value)) ?? false;
   // The App is saved and no installation is: the page finds the installation itself, or asks for the install.
   const awaitsInstall = settings.data !== undefined && lacksInstallation(settings.data);
   const [foundInstallUrl, setFoundInstallUrl] = useState<string | null>(null);

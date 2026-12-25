@@ -247,9 +247,6 @@ export default function TreatmentControls({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={canManage
-              ? t("risks.linkHint")
-              : t("risks.noControlsHint")}
           >
             {t("risks.noControls")}
           </EmptyState>
@@ -257,7 +254,6 @@ export default function TreatmentControls({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={t("risks.findControlsHint")}
           >
             {t("risks.noActiveLinks")}
           </EmptyState>

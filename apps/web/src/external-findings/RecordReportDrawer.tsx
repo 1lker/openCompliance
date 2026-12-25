@@ -124,7 +124,6 @@ export function RecordReportDrawer({
           isDisabled={busy}
           rows={4}
           maxLength={TEXT_MAX}
-          labelTooltip={isRetest ? t("whatTheRetestShowed") : t("whatTheTestFound")}
           status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
         />
       </FormSection>
@@ -147,7 +146,6 @@ export function RecordReportDrawer({
           <RadioListItem
             value="custodian"
             label={t("referenceADocumentKeptElsewhere")}
-            description={t("giveItsReferenceAndFingerprint")}
           />
         </RadioList>
 

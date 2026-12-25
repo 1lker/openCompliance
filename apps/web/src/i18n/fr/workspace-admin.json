@@ -851,6 +851,41 @@
     "personioDeniedHint": "Aucune donnée lue. Les identifiants ont peut-être été supprimés ou leur secret régénéré. Vérifiez l’ID client, mettez à jour le secret client, puis relancez l’exécution.",
     "personioOffline": "Impossible de joindre Personio",
     "personioOfflineHint": "Aucune donnée lue. Vérifiez que api.personio.de est accessible depuis ce serveur, puis relancez l’exécution.",
+    "hibobPeople": "Personnes HiBob",
+    "hibobTitle": "Liste du personnel",
+    "hibobPerson": "Personne",
+    "hibobStatus": "Statut dans HiBob",
+    "hibobFailed": "Les personnes n’ont pas pu être lues lors de la dernière exécution.",
+    "hibobLatest": "Personnes lors de la dernière exécution",
+    "hibobComplete": "E-mail professionnel enregistré",
+    "hibobMissingEmail": "Aucun e-mail professionnel",
+    "hibobWithoutEmail_one": "{{count}} personne n’a pas d’e-mail professionnel",
+    "hibobWithoutEmail_many": "{{count}} personnes n’ont pas d’e-mail professionnel",
+    "hibobWithoutEmail_other": "{{count}} personnes n’ont pas d’e-mail professionnel",
+    "hibobPersonId": "identifiant de personne HiBob",
+    "hibobHowToFix": "Comment corriger",
+    "hibobUndecided": "Indéterminé",
+    "hibobNotStarted": "Pas encore arrivé",
+    "hibobLeft": "Parti",
+    "hibobNoPeople": "HiBob n’a signalé aucune personne lors de la dernière exécution.",
+    "hibobNoEmail": "Aucun e-mail professionnel",
+    "hibobRule": "La liste du personnel HiBob est complète",
+    "hibobServiceUser": "ID de l’utilisateur de service",
+    "hibobNoOneLeft": "Personne n’est encore parti",
+    "hibobSetup": "Dans HiBob, créez un utilisateur de service (service user) dont le groupe d’autorisations peut seulement consulter Email, Lifecycle status, Start date et Termination date, y compris pour les personnes parties. Saisissez ici son ID et son jeton. N’autorisez jamais les modifications ni les données de salaire ou de santé.",
+    "hibobAccess": "Champs que l’utilisateur de service doit pouvoir consulter, et résultat lors de la dernière exécution.",
+    "hibobRefused": "Le test de la liste du personnel indique des preuves insuffisantes tant que l’utilisateur de service ne peut pas consulter ces champs.",
+    "hibobRequired": "La vérification de la liste du personnel ne peut pas s’exécuter tant qu’un administrateur n’a pas connecté HiBob avec un utilisateur de service.",
+    "hibobSecretHint": "Aucune donnée lue. Vérifiez que le fichier du jeton sur le serveur est un fichier ordinaire lisible contenant le jeton de l’utilisateur de service, puis relancez l’exécution.",
+    "hibobDenied": "HiBob a refusé l’utilisateur de service",
+    "hibobDeniedHint": "Aucune donnée lue. L’utilisateur de service a peut-être été supprimé ou son jeton remplacé. Vérifiez l’ID de l’utilisateur de service, mettez à jour le jeton, puis relancez l’exécution.",
+    "hibobOffline": "Impossible de joindre HiBob",
+    "hibobOfflineHint": "Aucune donnée lue. Vérifiez que api.hibob.com est accessible depuis ce serveur, puis relancez l’exécution.",
+    "hibobNoLeavers": "HiBob n’a montré aucune personne partie",
+    "hibobNoLeaversHint": "Aucune liste du personnel n’a été publiée. Les tests qui cherchent les comptes des personnes parties, et ceux sur la vérification des antécédents et la formation, ne peuvent donc pas conclure.",
+    "hibobNoLongerShown": "HiBob ne montre plus des personnes lues lors d’une exécution précédente",
+    "hibobNoLongerShownHint": "Elles sont peut-être parties. Aucune liste du personnel n’a été publiée.",
+    "hibobStatusOpenHint": "Elles sont peut-être parties. La liste du personnel les indique avec un statut inconnu, sauf si quelqu’un d’autre a désormais leur e-mail professionnel.",
     "members": "Membres",
     "spaces": "Espaces",
     "space": "Espace",
@@ -1381,6 +1416,14 @@
       "status_unknown": "Statut non reconnu",
       "out_of_scope": "Inactif, hors périmètre"
     },
+    "hibob_roster": {
+      "complete": "E-mail professionnel enregistré",
+      "missing_email": "Aucun e-mail professionnel enregistré",
+      "email_hidden": "E-mail professionnel non visible",
+      "status_unknown": "Statut non reconnu",
+      "not_started": "Pas encore arrivé, hors périmètre",
+      "left": "Parti, hors périmètre"
+    },
     "connector_account": {
       "two_factor": "Deux facteurs activé",
       "sso": "SSO avec MFA",
@@ -1547,6 +1590,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "Lister les personnes via GET /v2/persons en conservant l’ID, l’adresse e-mail et le statut de chacune, et lire le dernier emploi de chaque personne (statut, date de début, date de fin et responsable) via GET /v2/persons/{id}/employments."
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Vérifier que chaque personne active a un e-mail professionnel et associer les personnes à leurs comptes."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Savoir qui est en poste, en congé, embauché mais pas encore arrivé, ou parti."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Savoir quand chaque personne est arrivée."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Savoir quand chaque personne est partie, afin de trouver les comptes qu’elle conserve."
     },
     "sophos": {
       "label": "Service Principal Read-Only",
@@ -1770,6 +1829,8 @@
       "remediation_task": "Remédiation",
       "exception_decision": "Décision de dérogation",
       "expired_exception": "Dérogation expirée",
+      "policy_exception_decision": "Décision sur une dérogation à une politique",
+      "policy_exception_ending": "Dérogation à une politique bientôt terminée",
       "policy_acknowledgement": "Accusé de lecture d’une politique",
       "finding": "Constat externe",
       "engagement": "Mission d’audit",
@@ -2807,7 +2868,7 @@
       "applicability": "Applicabilité",
       "review": "Prochain examen",
       "search": "Rechercher des mesures",
-      "searchHint": "Recherche dans le titre, l’objectif ou le périmètre de la mesure. Appuyez sur Entrée pour lancer la recherche.",
+      "searchHint": "Recherche dans le titre, l’objectif ou le périmètre de la mesure.",
       "noMatch": "Aucune mesure de sécurité ne correspond à cette recherche."
     },
     "form": {

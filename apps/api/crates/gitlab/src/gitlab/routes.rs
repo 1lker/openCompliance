@@ -43,6 +43,7 @@ use crate::{
     http_defaults::REQUEST_TIMEOUT,
     limits::FOLLOW_UP_TEXT_LIMIT,
     people::PersonRef,
+    validation,
 };
 
 type GitlabConfig = Option<Extension<Arc<Config>>>;
@@ -443,6 +444,9 @@ pub struct RetrospectiveApprovalRequest {
     #[schema(value_type = String, required = true)]
     pub approver_gitlab_username: Option<String>,
     pub reason: String,
+    /// The `https` address of the comment or ticket where the approver gave the approval.
+    #[serde(default)]
+    pub approval_url: Option<String>,
 }
 
 async fn view(
@@ -1169,7 +1173,7 @@ pub async fn decide_project(
     request_body = RetrospectiveApprovalRequest,
     responses(
         (status = 200, description = "Server-stamped retrospective approval recorded or replaced for emergency merge request", body = RetrospectiveApprovalReceipt),
-        (status = 400, description = "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username", body = RetrospectiveApprovalBadRequestResponse),
+        (status = 400, description = "Invalid project ID, merge request IID, reason, link, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username", body = RetrospectiveApprovalBadRequestResponse),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access required", body = ApiError),
         (status = 404, description = "GitLab is not connected", body = ApiError),
@@ -1196,6 +1200,8 @@ pub async fn record_retrospective_approval(
             ErrorCode::InvalidRetrospectiveApproval,
         ));
     }
+
+    let approval_url = validation::approval_link(request.approval_url.as_deref())?;
 
     // 325-48: Provider approver ID is required and must be a well-formed GitLab username.
     let raw_approver = request
@@ -1282,6 +1288,7 @@ pub async fn record_retrospective_approval(
         request.merge_request_iid,
         &canonical_username,
         trimmed_reason,
+        approval_url.as_deref(),
     )
     .await
     .map_err(errors::database_input)?;

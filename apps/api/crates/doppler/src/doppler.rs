@@ -138,7 +138,7 @@ impl Config {
             };
             return self
                 .doppler
-                .collect_service_accounts(&token, self.target(), deadline())
+                .collect_service_accounts(&token, self.target(), deadline(), &mut Vec::new())
                 .await
                 .is_ok();
         }
@@ -352,14 +352,17 @@ pub async fn observe(
     if let Some(token) = config.service_account_token().await {
         match token {
             None => inputs.tokens_error = Some(SourceError::SecretUnreadable),
-            Some(token) => match config
-                .doppler
-                .collect_service_accounts(&token, config.target(), deadline)
-                .await
-            {
-                Ok(accounts) => inputs.data.service_accounts = Some(accounts),
-                Err(error) => inputs.tokens_error = Some(error),
-            },
+            Some(token) => {
+                let mut accounts = Vec::new();
+                inputs.tokens_error = config
+                    .doppler
+                    .collect_service_accounts(&token, config.target(), deadline, &mut accounts)
+                    .await
+                    .err();
+                if inputs.tokens_error.is_none() || !accounts.is_empty() {
+                    inputs.data.service_accounts = Some(accounts);
+                }
+            }
         }
     }
 

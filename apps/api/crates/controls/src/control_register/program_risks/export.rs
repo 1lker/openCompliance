@@ -77,7 +77,11 @@ impl MatrixCell {
         }
     }
 
+    /// Whether the register draws the risk in this cell. Suggested ratings are unassessed.
     fn holds(self, risk: &ProgramRisk) -> bool {
+        if risk.suggested {
+            return self == Self::Unassessed;
+        }
         match self {
             Self::Unassessed => risk.inherent_scores().is_none(),
             Self::Inherent(likelihood, impact) => {

@@ -583,6 +583,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
             kandji: ConnectorSetup::Disabled,
             fleet: ConnectorSetup::Disabled,
             personio: ConnectorSetup::Disabled,
+            hibob: ConnectorSetup::Disabled,
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
@@ -618,6 +619,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
                 clock_skew_seconds: Threshold::Unset,
@@ -2395,6 +2397,7 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             kandji: ConnectorSetup::Disabled,
             fleet: ConnectorSetup::Disabled,
             personio: ConnectorSetup::Disabled,
+            hibob: ConnectorSetup::Disabled,
             auth0: ConnectorSetup::Disabled,
             tailscale: ConnectorSetup::Disabled,
             sentinelone: ConnectorSetup::Disabled,
@@ -2430,6 +2433,7 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
+            backup_status: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
                 clock_skew_seconds: Threshold::Unset,
@@ -2557,6 +2561,7 @@ async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_resto
                 kandji: ConnectorSetup::Disabled,
                 fleet: ConnectorSetup::Disabled,
                 personio: ConnectorSetup::Disabled,
+                hibob: ConnectorSetup::Disabled,
                 auth0: ConnectorSetup::Disabled,
                 tailscale: ConnectorSetup::Disabled,
                 sentinelone: ConnectorSetup::Disabled,
@@ -2592,6 +2597,7 @@ async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_resto
                 tenable_vm: ConnectorSetup::Disabled,
                 qualys_vmdr: ConnectorSetup::Disabled,
                 evidence_directory: None,
+                backup_status: None,
                 thresholds: Thresholds {
                     tls_warning_days: Threshold::Unset,
                     clock_skew_seconds: Threshold::Unset,

@@ -15,6 +15,7 @@ import {
 } from "../shared/decoders";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { VIEW } from "./route";
+import { csvSeparator } from "../shared/download";
 
 export type SafeguardFamily = "administrative" | "physical" | "technical" | "organizational" | "documentation";
 export type ThreatSource = "human-intentional" | "human-unintentional" | "environmental" | "technical";
@@ -372,7 +373,7 @@ export async function startVersion(
 
 /** Where the browser downloads one version as CSV. */
 export function versionExportHref(id: string, version: number): string {
-  return `${assessmentPath(id)}/versions/${version}/export`;
+  return `${assessmentPath(id)}/versions/${version}/export?separator=${csvSeparator()}`;
 }
 
 /**
