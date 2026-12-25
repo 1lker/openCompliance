@@ -128,6 +128,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   those controls as a ZIP without an audit engagement, as it stands now or for a period. It holds only what you may
   open, says what it left out and why, and is not signed: a signed package still belongs to an audit
   ([Export the evidence](docs/framework-packs.md#export-the-evidence)). Migration `0690_evidence_archive_activity`.
+- **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
+  does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
+  and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 
 ## 0.4.0 (2026-12-25)
 
