@@ -11,7 +11,6 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
-import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { observationDetail } from "../evidence/observationDetail";
@@ -30,7 +29,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { parsePinnedCheckEvidence, pinnedSelectionLabel, withdrawnByPerson } from "./helpers";
-import { PinnedException } from "./PinnedException";
+import { CheckExceptions } from "./PinnedException";
 import type {
   AuditCheckEvidence,
   AuditReportEvidence,
@@ -325,9 +324,7 @@ export function PinnedEvidencePanel({
           </ProseMeasure>
         </Region>
 
-        {checkEvidence.exception
-          ? <PinnedException exception={checkEvidence.exception} />
-          : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
+        <CheckExceptions evidence={checkEvidence} />
 
         <Region title={auditT("observations")} level={3}>
           {parsedCheck.observations.length > 0 ? (

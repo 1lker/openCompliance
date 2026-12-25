@@ -6,7 +6,8 @@ import { listControlRequirements, requirementKey, type ControlRequirement } from
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { packHref } from "../framework-packs/pack-display";
 import { sessionScopeKey } from "../shared/access";
-import { CommaList, PageFailure, Region, RequirementCode, TextLink, TightStack } from "../ui/layout";
+import { CommaList, InlineFacts, PageFailure, RequirementCode, TextLink } from "../ui/layout";
+import { RecordText } from "../ui/layout/RecordTexts";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { Named } from "./api";
 
@@ -23,9 +24,10 @@ export function FrameworkRequirements({ access, controls }: { access: WorkspaceA
   if (!reads.length) return null;
   const groups = new Map<string, { name: string; items: Map<string, ControlRequirement> }>();
   for (const read of reads) {
-    if (read.isError) return <PageFailure kind="load" title={t("couldNotLoadFrameworkRequirements")}
-      onRetry={() => void read.refetch()} />;
-    if (!read.data) return <RegionSkeleton label={t("loadingFrameworkRequirements")} rows={2} />;
+    if (read.isError) return <RecordText label={t("frameworkRequirements")}><PageFailure kind="load"
+      title={t("couldNotLoadFrameworkRequirements")} onRetry={() => void read.refetch()} /></RecordText>;
+    if (!read.data) return <RecordText label={t("frameworkRequirements")}>
+      <RegionSkeleton label={t("loadingFrameworkRequirements")} rows={1} /></RecordText>;
     for (const item of read.data) {
       if (!item.packActive || item.superseded) continue;
       const family = item.origin === "shipped" ? frameworkGroup(item.framework, item.packName)
@@ -36,19 +38,17 @@ export function FrameworkRequirements({ access, controls }: { access: WorkspaceA
       groups.set(key, group);
     }
   }
-  return <Region title={t("frameworkRequirements")}>
-    <TightStack>
-      {groups.size === 0 && <Text color="secondary">{t("noRequirementsMapped")}</Text>}
-      {[...groups].map(([key, group]) => <TightStack key={key}>
-        <Text>{group.name}</Text>
-        <Text color="secondary"><CommaList>{[...group.items]
-          .sort(([, a], [, b]) => a.requirementIdentifier.localeCompare(b.requirementIdentifier, undefined, { numeric: true }))
-          .map(([id, item]) => (
-            <TextLink key={id} href={packHref(item, item.requirementIdentifier)}>
-              <RequirementCode>{item.requirementIdentifier}</RequirementCode>
-            </TextLink>
-          ))}</CommaList></Text>
-      </TightStack>)}
-    </TightStack>
-  </Region>;
+  return <RecordText label={t("frameworkRequirements")}>
+    {groups.size === 0 && <Text color="secondary">{t("noRequirementsMapped")}</Text>}
+    {[...groups].map(([key, group]) => <InlineFacts key={key} tone="body" items={[
+      group.name,
+      <CommaList key="codes">{[...group.items]
+        .sort(([, a], [, b]) => a.requirementIdentifier.localeCompare(b.requirementIdentifier, undefined, { numeric: true }))
+        .map(([id, item]) => (
+          <TextLink key={id} href={packHref(item, item.requirementIdentifier)}>
+            <RequirementCode>{item.requirementIdentifier}</RequirementCode>
+          </TextLink>
+        ))}</CommaList>,
+    ]} />)}
+  </RecordText>;
 }

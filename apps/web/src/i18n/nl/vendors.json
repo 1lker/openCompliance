@@ -273,6 +273,7 @@
   "recordReview": "Beoordeling vastleggen",
   "startReview": "Beoordeling starten",
   "editDetails": "Gegevens bewerken",
+  "addDetails": "Gegevens aanvullen",
   "assessRisk": "Risico beoordelen",
   "reopenVendor": "Leverancier heropenen",
   "offboard": "Samenwerking beëindigen",
@@ -332,12 +333,9 @@
   "signalsLoadFailed": "Kan de openbare signalen niet laden.",
   "addDomain": "Domein toevoegen",
   "readAgain": "Opnieuw uitlezen",
-  "signalsHint": "Informatie die iedereen van buitenaf kan opvragen zonder de leverancier te benaderen. Je ziet feiten met het tijdstip van uitlezen. Ze geven geen oordeel over de beveiliging.",
+  "signalsHint": "Openbare feiten, geen beveiligingsoordeel",
   "noDomainsListed": "Geen domeinen vermeld",
   "endedWithoutDomain": "Er was geen domein vermeld toen de samenwerking met deze leverancier eindigde.",
-  "addDomainHint": "Voeg het domein van de leverancier toe om de e-mailbeveiliging, TLS-configuratie van de website en security.txt uit te lezen.",
-  "openTheVendorSTrustPage": "Vertrouwenspagina van de leverancier openen",
-  "trustPageHint": "Niets vastgelegd. Bewerk de leveranciersgegevens om een vertrouwens- of beveiligingspagina toe te voegen.",
   "addDomainFailed": "Kan het domein niet toevoegen. Probeer het opnieuw.",
   "addAndRead": "Toevoegen en uitlezen",
   "enterADomain": "Voer een domein in.",
@@ -422,6 +420,7 @@
   "vendor_not_proposed": "Er is al een goedkeuringsbesluit voor deze leverancier.",
   "approval_required": "Keur de leverancier goed voordat je deze als in gebruik markeert.",
   "tier_required": "Beantwoord de klassevragen voordat je een beoordeling vastlegt.",
+  "vendor_details_required": "Geef eerst aan welke gegevens deze leverancier ontvangt, wat de rol bij verwerking is en in welk land.",
   "role_not_allowed": "Met je rol kun je geen leveranciers wijzigen.",
   "review_date_in_future": "De beoordelingsdatum mag niet in de toekomst liggen.",
   "review_evidence_required": "De beoordeling moet omvatten wat de klasse van deze leverancier vereist.",
@@ -482,7 +481,6 @@
   "unknown": "Onbekend",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Vragenlijst voor leveranciersbeoordeling",
   "printAnswer": "Antwoordtype: {{type}}",
   "printChoices": "Antwoordtype: {{type}} · Opties: {{choices}}",
@@ -678,7 +676,9 @@
     "overdueFindings": "Bevindingen over de datum",
     "openFindings": "Open bevindingen",
     "closedFindings": "Gesloten bevindingen",
-    "late": "Over de datum"
+    "late": "Over de datum",
+    "noDetails": "De gegevens van deze leverancier zijn nog niet volledig.",
+    "detailsWhy": "Voor de klasse en de goedkeuring zijn de gedeelde gegevens, de rol bij verwerking en het land nodig."
   },
   "signalChanges": {
     "title": "Wat is er veranderd",
@@ -692,10 +692,9 @@
     "showAll": "Alle {{value}} tonen",
     "noneSince": "Geen bevestigde wijziging sinds",
     "lastRead": "Laatst uitgelezen op",
-    "someUnread": "Sommige signalen zijn niet uitgelezen.",
     "securityTxtNotCompared": "security.txt van {{domain}} is niet vergeleken.",
     "pageUnread": "Beveiligingspagina niet uitgelezen:",
-    "notCompared": "Nog niet elk signaal heeft een eerdere uitlezing om mee te vergelijken.",
+    "notCompared": "Sommige signalen hebben geen eerdere uitlezing om mee te vergelijken.",
     "breachOn": "Datalek op",
     "expiredOn": "Verlopen op",
     "found": "Gevonden",
@@ -747,5 +746,9 @@
       "failed": "De apps in {{provider}} konden bij de laatste uitvoering niet worden gelezen. De volgende uitvoering probeert het opnieuw.",
       "not_read_yet": "De volgende uitvoering van {{provider}} leest de lijst met apps."
     }
-  }
+  },
+  "signalsMetLead": "Aan {{met}} van {{total}} signalen is voldaan.",
+  "signalsNotMet": "Niet voldaan: {{names}}.",
+  "signalsPartlyUnread": "Sommige signalen niet uitgelezen",
+  "signalNotRead": "Niet uitgelezen"
 }

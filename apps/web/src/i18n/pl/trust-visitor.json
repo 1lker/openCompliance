@@ -60,6 +60,19 @@
     "done": "Zrezygnowano z aktualizacji.",
     "invalid": "Jeśli ten link został już użyty, subskrypcja jest anulowana. Jeśli nie, użyj linku rezygnacji z ostatniej wiadomości z aktualizacją."
   },
+  "request": {
+    "sentTitle": "Sprawdź skrzynkę odbiorczą",
+    "sent": "Otwórz link w naszej wiadomości, aby potwierdzić prośbę.",
+    "sentLimit": "Wysyłamy najwyżej trzy wiadomości dziennie.",
+    "title": "Potwierdź swoją prośbę",
+    "description": "Zespół zobaczy Twoją prośbę o dokumenty, gdy ją potwierdzisz.",
+    "asked": "Zespół zobaczy te dane, gdy potwierdzisz. Jeśli to nie Twoje dane, nie potwierdzaj.",
+    "submit": "Potwierdź prośbę",
+    "done": "Prośba wysłana. Po jej zatwierdzeniu otrzymasz prywatny link.",
+    "invalid": "Jeśli prośba została już potwierdzona, zespół ją otrzymał. W przeciwnym razie poproś o dokumenty ponownie, aby otrzymać nowy link.",
+    "failure": "Nie udało się potwierdzić prośby. Spróbuj ponownie.",
+    "purpose": "Cel"
+  },
   "privacy": {
     "title": "Wniosek dotyczący prywatności",
     "emailHint": "Możemy poprosić o potwierdzenie tożsamości.",

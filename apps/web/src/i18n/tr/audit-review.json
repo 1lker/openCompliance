@@ -18,7 +18,6 @@
   "pinnedReadOnly": "Sabitlenmiş {{revision}}. revizyonu salt okunur modda görüntülüyorsunuz.",
   "clauseNumber": "Madde {{ref}}",
   "correctiveActionId": "Düzeltici faaliyet NC-{{id}}",
-  "signedOff": "Onaylayan: {{name}}",
   "topicRatio": "{{covered}} / {{total}}",
   "ownerNote": "sorumlu",
   "youNote": "siz",
@@ -699,13 +698,9 @@
   "editDraft": "Taslağı düzenle",
   "managementReviewInputs": "Yönetimin gözden geçirme girdileri",
   "attendeesAndSignOff": "Katılımcılar ve onay",
-  "noAttendeesRecordedYet": "Henüz katılımcı kaydedilmedi.",
-  "meetingAttendees": "Toplantı katılımcıları",
   "operator": "Operatör",
   "linkedInternalAudits": "Bağlı iç denetimler",
-  "noInternalAuditsLinkedToThisReview": "Bu gözden geçirmeye iç denetim bağlanmamış.",
   "linkedCorrectiveActions": "Bağlı düzeltici faaliyetler",
-  "noCorrectiveActionsLinkedToThisReview": "Bu gözden geçirmeye düzeltici faaliyet bağlanmamış.",
   "recordedDecisions": "Kaydedilen kararlar",
   "noDecisionsRecorded": "Kayıtlı karar yok",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Sürekli iyileştirme, program değişiklikleri veya kaynak tahsisiyle ilgili yönetim kararlarını kaydedin.",
@@ -833,5 +828,6 @@
     "pinnedActions_other": "Bu revizyonda {{total}} faaliyet açık.",
     "auditToday": "Bu denetim bugün için planlandı.",
     "meetingToday": "Toplantı bugün."
-  }
+  },
+  "linkedRecords": "Bağlantılı kayıtlar"
 }

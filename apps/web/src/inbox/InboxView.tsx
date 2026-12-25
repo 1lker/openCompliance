@@ -9,7 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
 import { InboxPreview } from "./InboxPreview";
-import { checkCount, inboxConnector, inboxTitle, isUndecided, runCheckName, saysFailed } from "./inboxTitle";
+import { checkCount, inboxConnector, inboxConsequence, inboxTitle, isUndecided, runCheckName, saysFailed } from "./inboxTitle";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import type { WorkspaceRouteSession } from "../routes/workspaceRouteContext";
@@ -252,6 +252,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
         unreadLabel={t("inbox.new")}
         // The run a check is listed under names their kind once.
         kind={isNested ? undefined : itemKind(item)}
+        detail={compact ? inboxConsequence(item) : undefined}
         time={<RelativeTime value={item.createdAt} now={now} isCompact />}
         isNested={isNested}
         linkRef={linkRef}

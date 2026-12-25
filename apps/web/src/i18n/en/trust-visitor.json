@@ -60,6 +60,19 @@
     "done": "You’ve unsubscribed from updates.",
     "invalid": "If you already used this link, you are unsubscribed. If not, use the unsubscribe link in your most recent update email."
   },
+  "request": {
+    "sentTitle": "Check your inbox",
+    "sent": "Open the link in our email to confirm your request.",
+    "sentLimit": "We send at most three emails a day.",
+    "title": "Confirm your request",
+    "description": "The team sees your request for documents once you confirm it.",
+    "asked": "The team sees these details once you confirm. If you did not enter them, do not confirm.",
+    "submit": "Confirm request",
+    "done": "Request sent. You get a private link if it is approved.",
+    "invalid": "If you already confirmed, your request was sent. If not, request the documents again to get a new link.",
+    "failure": "Could not confirm your request. Try again.",
+    "purpose": "Purpose"
+  },
   "privacy": {
     "title": "Privacy request",
     "emailHint": "We may ask you to verify your identity.",

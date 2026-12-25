@@ -43,6 +43,19 @@
     "done": "Iscrizione agli aggiornamenti annullata.",
     "invalid": "Se questo link è già stato usato, l’iscrizione è annullata. Altrimenti usare il link di annullamento nell’ultima email di aggiornamento."
   },
+  "request": {
+    "sentTitle": "Controlla la posta in arrivo",
+    "sent": "Apri il link nella nostra email per confermare la richiesta.",
+    "sentLimit": "Inviamo al massimo tre email al giorno.",
+    "title": "Conferma la tua richiesta",
+    "description": "Il team vede la tua richiesta di documenti dopo la conferma.",
+    "asked": "Il team vedrà questi dati dopo la conferma. Se non li hai inseriti tu, non confermare.",
+    "submit": "Conferma richiesta",
+    "done": "Richiesta inviata. Se viene approvata, riceverai un link privato.",
+    "invalid": "Se hai già confermato, la richiesta è stata inviata. Altrimenti chiedi di nuovo i documenti per ricevere un nuovo link.",
+    "failure": "Impossibile confermare la richiesta. Riprova.",
+    "purpose": "Motivo"
+  },
   "privacy": {
     "title": "Richiesta sulla privacy",
     "emailHint": "Potrebbe essere richiesta una verifica dell’identità.",

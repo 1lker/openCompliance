@@ -41,6 +41,11 @@
       "reason": "Removes what has expired, in every workspace."
     },
     {
+      "file": "apps/api/crates/audit/src/trust_center/mail.rs",
+      "statement": "DELETE FROM trust_center_unconfirmed_requests u WHERE u.requested_at <= statement_timestamp() - interval '24 hours' AND (u.next_attempt IS NULL OR (u.requested_at <= statement_timestamp() - interval '5 days' AND NOT {}))",
+      "reason": "Removes what has expired, in every workspace."
+    },
+    {
       "file": "apps/api/crates/audit/src/trust_center/subscriptions.rs",
       "statement": "DELETE FROM trust_center_mail WHERE id = $1 AND token_digests @> ARRAY[$2::bytea]",
       "reason": "Finds the row by a digest of a secret only its holder has, and that row names the workspace."
