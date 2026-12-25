@@ -294,7 +294,6 @@ export function ProcessorVendorsPicker({
       toOption={vendorOption}
       label={t("processing.processors")}
       resource="vendors"
-      description={t("processing.processorsHint")}
       placeholder={t("processing.chooseVendors")}
       emptyPlaceholder={t("processing.noVendors")}
       searchPlaceholder={t("processing.searchVendors")}
@@ -341,7 +340,6 @@ export function SecurityMeasureControlsPicker({
       toOption={controlOption}
       label={t("processing.securityMeasures")}
       resource="controls"
-      description={t("processing.controlsHint")}
       placeholder={t("processing.chooseControls")}
       emptyPlaceholder={t("processing.noControls")}
       searchPlaceholder={t("processing.searchControls")}
@@ -385,7 +383,6 @@ export function SystemScopePicker({
       toOption={scopeOption}
       label={t("processing.systems")}
       resource="scope"
-      description={t("processing.systemsHint")}
       placeholder={t("processing.chooseSystems")}
       emptyPlaceholder={t("processing.noScopeEntries")}
       searchPlaceholder={t("processing.searchScope")}
@@ -433,7 +430,6 @@ export function DpiaRisksPicker({
       toOption={riskOption}
       label={t("processing.linkedRisks")}
       resource="risks"
-      description={t("processing.risksHint")}
       placeholder={t("processing.chooseRisks")}
       emptyPlaceholder={t("processing.noRisks")}
       searchPlaceholder={t("processing.searchRisks")}
