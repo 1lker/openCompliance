@@ -80,7 +80,7 @@
     "oversight": "Maatregelen voor menselijk toezicht",
     "riskReason": "Reden voor de classificatie",
     "riskCategory": "Risiconiveau in de werkruimte",
-    "riskHelp": "Je team stelt dit niveau in voor interne beoordeling. Het heeft geen juridische werking.",
+    "riskHelp": "Intern niveau, zonder juridische werking.",
     "unacceptable": "Onaanvaardbaar",
     "high": "Hoog",
     "limited": "Beperkt",
@@ -177,7 +177,8 @@
       "notMeasured": "Niets gemeten",
       "pick": "Processen zoeken",
       "pickEmpty": "Nog geen processen om te kiezen."
-    }
+    },
+    "linkedRecords": "Gekoppelde records"
   },
   "aiDraft": {
     "action": "Opstellen met AI",

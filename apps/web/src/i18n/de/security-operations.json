@@ -1615,7 +1615,6 @@
     "implementedBy": "Umgesetzt von",
     "actualTime": "Tatsächliche Uhrzeit",
     "recordedAt": "Erfasst am",
-    "implementationHelp": "Noch nicht umgesetzt. Erfassen Sie, wer die Änderung wann durchgeführt hat, das Ergebnis und etwaige Nachweise.",
     "notImplemented": "Noch nicht umgesetzt.",
     "linkedEvidence": "Verknüpfte Nachweise",
     "auditTimeline": "Auditverlauf",

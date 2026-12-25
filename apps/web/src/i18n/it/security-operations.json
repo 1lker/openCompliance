@@ -1645,7 +1645,6 @@
     "implementedBy": "Attuata da",
     "actualTime": "Ora effettiva",
     "recordedAt": "Registrato il",
-    "implementationHelp": "Non ancora attuata. Registrare chi ha eseguito la modifica, quando, con quale esito e con quali evidenze a supporto.",
     "notImplemented": "Non ancora attuata.",
     "linkedEvidence": "Evidenze collegate",
     "auditTimeline": "Cronologia di audit",

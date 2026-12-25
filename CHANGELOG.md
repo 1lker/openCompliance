@@ -97,6 +97,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
 - **Legal holds** name the document beside its number, for whoever may open that document.
+- Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
+  governance record, a management review, a personal data breach assessment and a change without an implementation record.
 
 ## 0.4.0 (2026-12-25)
 

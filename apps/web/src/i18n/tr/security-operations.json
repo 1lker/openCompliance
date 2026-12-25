@@ -1615,7 +1615,6 @@
     "implementedBy": "Uygulayan",
     "actualTime": "Gerçekleşme zamanı",
     "recordedAt": "Kayıt zamanı",
-    "implementationHelp": "Henüz uygulanmadı. Değişikliği kimin ne zaman uyguladığını, sonucunu ve varsa destekleyici kanıtları kaydedin.",
     "notImplemented": "Henüz uygulanmadı.",
     "linkedEvidence": "Bağlantılı kanıtlar",
     "auditTimeline": "Denetim zaman çizelgesi",

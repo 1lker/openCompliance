@@ -1615,7 +1615,6 @@
     "implementedBy": "Uitgevoerd door",
     "actualTime": "Werkelijke tijd",
     "recordedAt": "Vastgelegd op",
-    "implementationHelp": "Nog niet uitgevoerd. Leg vast wie de wijziging uitvoerde, wanneer dat gebeurde, wat het resultaat was en welk bewijs er is.",
     "notImplemented": "Nog niet uitgevoerd.",
     "linkedEvidence": "Gekoppeld bewijs",
     "auditTimeline": "Audittijdlijn",

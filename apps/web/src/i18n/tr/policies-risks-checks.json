@@ -80,7 +80,7 @@
     "oversight": "İnsan gözetimi önlemleri",
     "riskReason": "Sınıflandırma gerekçesi",
     "riskCategory": "Çalışma alanının belirlediği risk düzeyi",
-    "riskHelp": "Ekibiniz bu düzeyi kurum içi değerlendirme için belirler. Bu seçim hukuki bir değerlendirme anlamına gelmez.",
+    "riskHelp": "Kurum içi düzey, hukuki etkisi yok.",
     "unacceptable": "Kabul edilemez",
     "high": "Yüksek",
     "limited": "Sınırlı",
@@ -177,7 +177,8 @@
       "notMeasured": "Ölçüm yok",
       "pick": "Süreç ara",
       "pickEmpty": "Henüz seçilecek süreç yok."
-    }
+    },
+    "linkedRecords": "Bağlantılı kayıtlar"
   },
   "aiDraft": {
     "action": "Yapay zekâyla yaz",
