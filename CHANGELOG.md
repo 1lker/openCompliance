@@ -67,8 +67,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
-  sent it in. When that member has left, those who manage the program are told to assign it again. Webhooks send
-  these as `returned_for_changes` and `retest_ready`.
+  sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
+  again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   So do the AI notes on new evidence.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
