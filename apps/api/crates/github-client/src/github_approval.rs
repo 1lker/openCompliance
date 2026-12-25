@@ -70,7 +70,7 @@ pub struct RetrospectiveApproval {
     pub reason: String,
     /// The workspace member who recorded it.
     pub recorded_by_member_id: String,
-    /// What the recorder was called when the capture was judged. Like the three fields' absence in
+    /// The recorder's display name when the capture was judged, never their email address. Like the three fields' absence in
     /// older captures, it changes no result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recorded_by_name: Option<String>,
@@ -82,13 +82,20 @@ pub struct RetrospectiveApproval {
     pub approval_url: Option<String>,
 }
 
+/// How evidence names the member who recorded an approval: the member ID stays when an erasure
+/// removes the name from the profile.
+pub fn recorder_label(name: Option<&str>, member_id: &str) -> String {
+    match name {
+        Some(name) => format!("{name} (member {member_id})"),
+        None => format!("member {member_id}"),
+    }
+}
+
 impl RetrospectiveApproval {
     /// Who gave the approval, who recorded it, and what that rests on.
     fn explain(&self) -> String {
-        let recorder = self
-            .recorded_by_name
-            .as_deref()
-            .unwrap_or("a workspace member");
+        let recorder =
+            recorder_label(self.recorded_by_name.as_deref(), &self.recorded_by_member_id);
         let author = if self.recorded_by_author {
             ", whose linked GitHub account opened the pull request"
         } else {

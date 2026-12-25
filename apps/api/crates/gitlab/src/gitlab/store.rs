@@ -36,7 +36,7 @@ use crate::{
     },
     connector_inventory,
     http_defaults::REQUEST_TIMEOUT,
-    people::{PersonRef, person_sql, profile_display_name_sql},
+    people::{PersonRef, person_sql},
     test_settings,
 };
 
@@ -965,11 +965,10 @@ pub(crate) async fn record_retrospective_approval(
     let normalized_username = approver_gitlab_username.trim().to_owned();
     let trimmed_reason = reason.trim();
     let (approver_email, recorded_by_name): (Option<String>, Option<String>) =
-        sqlx::query_as(concat!(
-            "SELECT contact_email, ",
-            profile_display_name_sql!(),
-            " FROM workspace_member_profiles WHERE workspace_id = $1 AND member_id = $2"
-        ))
+        sqlx::query_as(
+            "SELECT contact_email, display_name FROM workspace_member_profiles
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .fetch_optional(&mut *conn)
@@ -1038,17 +1037,15 @@ async fn retrospective_approvals_for_project(
             Option<String>,
             Option<String>,
         ),
-    >(concat!(
+    >(
         "SELECT r.merge_request_iid, r.approver_member_id, r.approver_gitlab_username,
                 COALESCE(r.approver_email, p.contact_email) AS approver_email,
-                r.approved_at, r.reason, ",
-        profile_display_name_sql!("p"),
-        ", r.approval_url
+                r.approved_at, r.reason, p.display_name, r.approval_url
          FROM gitlab_retrospective_approvals r
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = r.workspace_id AND p.member_id = r.approver_member_id
-         WHERE r.workspace_id = $1 AND r.project_id = $2"
-    ))
+         WHERE r.workspace_id = $1 AND r.project_id = $2",
+    )
     .bind(workspace)
     .bind(project_id)
     .fetch_all(conn)

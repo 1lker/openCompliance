@@ -433,7 +433,7 @@ pub struct RetrospectiveApprovalReceipt {
     pub approver_email: Option<String>,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
-    /// What the member who recorded the approval was called when it was read.
+    /// The display name of the member who recorded the approval, never their email address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recorded_by_name: Option<String>,
     /// Where the approver gave the approval, as the recorder stated it.
@@ -442,10 +442,32 @@ pub struct RetrospectiveApprovalReceipt {
 }
 
 impl RetrospectiveApprovalReceipt {
-    fn recorder(&self) -> &str {
-        self.recorded_by_name
+    /// The member ID stays when an erasure removes the name from the profile.
+    fn recorder(&self) -> String {
+        match self.recorded_by_name.as_deref() {
+            Some(name) => format!("{name} (member {})", self.approver_member_id),
+            None => format!("member {}", self.approver_member_id),
+        }
+    }
+
+    /// Why the approval does not count when it is the author's own: they gave it, or they only
+    /// recorded it.
+    fn own_approval(&self, author: &GitLabActor) -> String {
+        if self
+            .approver_gitlab_username
             .as_deref()
-            .unwrap_or("a workspace member")
+            .is_some_and(|name| !name.trim().eq_ignore_ascii_case(&author.username))
+        {
+            format!(
+                "a retrospective approval that its author '{}' recorded",
+                author.username
+            )
+        } else {
+            format!(
+                "a self retrospective approval by its author '{}'",
+                author.username
+            )
+        }
     }
 }
 
@@ -1347,10 +1369,10 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::InsufficientEmergencyPending,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) only has self retrospective approval by author '{}' and awaits independent retrospective approval until {}",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) only has {} and awaits independent retrospective approval until {}",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
-                                mr.author.username,
+                                retro.own_approval(&mr.author),
                                 deadline.to_rfc3339(),
                             ),
                             approvers: all_approver_names,
@@ -1360,11 +1382,11 @@ fn evaluate_single_mr(
                         Some(EvaluatedMr {
                             bucket: MrBucket::FailedEmergencyPastDeadline,
                             detail: format!(
-                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} with only self retrospective approval by author '{}'",
+                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} with only {}",
                                 mr.mr_iid,
                                 mr.merged_at.to_rfc3339(),
                                 deadline.to_rfc3339(),
-                                mr.author.username,
+                                retro.own_approval(&mr.author),
                             ),
                             approvers: all_approver_names,
                             approved_commit_sha: latest_approved_sha,

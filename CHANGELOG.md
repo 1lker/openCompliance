@@ -9,8 +9,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - An approval of a GitHub or GitLab emergency change after its merge now reads "approval by X, recorded by Y" in the
   evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
-  link to the comment or ticket where the approval was given. No result changes. Migration
-  `0830_retrospective_approval_links` ([GitHub](docs/connectors/github-app-setup.md),
+  link to the comment or ticket where the approval was given. No result changes. ([GitHub](docs/connectors/github-app-setup.md),
   [GitLab](docs/connectors/gitlab-setup.md)).
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore

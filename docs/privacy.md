@@ -44,6 +44,7 @@ Some records name people and have no erasure of their own, because changing them
 
 - the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review;
 - signed documents and their signatures;
+- the name of the member who recorded the approval of a GitHub or GitLab emergency change, in the evidence that rests on it, until you erase that check result;
 - what an audit engagement froze when its scope was released, and exported packages;
 - text that people typed themselves, such as comments, notes, incident timelines and meeting attendees. Edit or delete these where the screen allows it.
 

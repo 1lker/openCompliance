@@ -2935,7 +2935,7 @@
       "approval": "Approvazione",
       "approvalLink": "Link all’approvazione",
       "approvalLinkHint": "Dove è stata approvata la modifica, ad esempio in un commento o in un ticket.",
-      "approvalLinkInvalid": "Inserisci un indirizzo https completo.",
+      "approvalLinkInvalid": "Inserire un indirizzo https completo.",
       "approved": "Approvato",
       "approvedBy": "Approvato da",
       "approvedBy2": "Approvato da {{v0}}",

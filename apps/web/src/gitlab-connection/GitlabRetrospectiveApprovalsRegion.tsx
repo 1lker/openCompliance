@@ -92,9 +92,6 @@ export function GitlabRetrospectiveApprovalsRegion({
               ? <BreakAtSeparators value={`@${item.receipt.approverGitlabUsername}`} />
               : t("providers.gitlab.approverNotNamed")}
           </MachineText>
-          {item.receipt.approverEmail && (
-            <Text type="supporting" color="secondary"><BreakAtSeparators value={item.receipt.approverEmail} /></Text>
-          )}
           {recorded(item)}
         </TightStack>
       ),

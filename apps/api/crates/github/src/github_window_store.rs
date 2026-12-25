@@ -618,7 +618,7 @@ mod tests {
         .unwrap();
         assert!(
             explained.ends_with(
-                "approval by reviewer, recorded by a workspace member, whose linked GitHub account \
+                "approval by reviewer, recorded by member operator, whose linked GitHub account \
                  opened the pull request. Approval given at \
                  https://tracker.example/CHG-1#comment-2."
             ),

@@ -22,7 +22,7 @@ use crate::{
         emergency_state,
     },
     github_transport::GitHubAccount,
-    people::{PersonRef, person_sql, profile_display_name_sql},
+    people::{PersonRef, person_sql},
     test_settings,
 };
 
@@ -114,13 +114,11 @@ async fn approval(
         recorded_by_author: bool,
         approval_url: Option<String>,
     }
-    let row: Option<Row> = sqlx::query_as(concat!(
+    let row: Option<Row> = sqlx::query_as(
         "SELECT item.approver_github_id::text AS approver_id,
                 item.approver_github_login AS approver_login, item.approved_at, item.reason,
                 item.approver_member_id AS recorded_by_member_id,
-                (SELECT ",
-        profile_display_name_sql!("profile"),
-        " FROM workspace_member_profiles profile
+                (SELECT profile.display_name FROM workspace_member_profiles profile
                  WHERE (profile.workspace_id, profile.member_id)
                        = (item.workspace_id, item.approver_member_id)) AS recorded_by_name,
                 EXISTS (SELECT 1 FROM system_accounts account
@@ -132,8 +130,8 @@ async fn approval(
                 item.approval_url
          FROM github_retrospective_approvals item
          WHERE item.workspace_id = $1 AND item.repository_id = $2::text::numeric
-           AND item.pull_request = $3::text::numeric"
-    ))
+           AND item.pull_request = $3::text::numeric",
+    )
     .bind(workspace)
     .bind(repository_id.to_string())
     .bind(number.to_string())
