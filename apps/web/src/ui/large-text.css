@@ -329,6 +329,16 @@
     padding-inline-end: var(--spacing-3);
   }
 
+  /* A row with no state has no such line: the arrow stands at the end of the name's last line. */
+  .oc-proof-row:has(> .oc-proof-end > .oc-proof-go:only-child):has(> .oc-proof-state:empty) > .oc-proof-name {
+    grid-area: 1 / 2;
+    padding-inline-end: var(--spacing-3);
+  }
+
+  .oc-proof-row:has(> .oc-proof-state:empty) > .oc-proof-end:has(> .oc-proof-go:only-child) {
+    grid-row: 1;
+  }
+
   /* A framework's mark stands over its name. */
   .oc-readiness-row {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -372,6 +382,86 @@
   .oc-readiness-add button span {
     white-space: normal;
     text-align: start;
+  }
+
+  /* Two tiles to a row leave about four letters to a line, so each takes the whole line. */
+  .oc-tile-grid.oc-tile-grid:not(:has(> :not(.oc-stat-tile, .oc-wide-tile))) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A row's end that says something in words ("None active") goes under the title; a figure stays beside it. */
+  .oc-list-row-summary > .oc-list-row-head.oc-list-row-head > .oc-list-row-status:has(> .oc-row-go-end[data-words]) {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  /* A responsibility's name takes the line; its help and its "⋯" stand under it. */
+  .oc-holder-row > .oc-inline-row {
+    display: contents;
+  }
+
+  .oc-holder-row > .oc-inline-row > :first-child {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  .oc-holder-row > .oc-inline-row > :not(:first-child) {
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .oc-holder-row > .oc-inline-row > .oc-help-trigger {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    margin-inline-start: -12px;
+    padding-inline: 0;
+  }
+
+  /* A setup's steps are read down, each number beside its whole name. */
+  .oc-setup-steps .astryx-stepper {
+    grid-auto-flow: row;
+  }
+
+  .oc-setup-steps .astryx-step button > div {
+    flex-direction: row;
+  }
+
+  .oc-setup-steps .astryx-step-label {
+    text-align: start;
+    overflow-wrap: normal;
+  }
+
+  /* A count that no longer fits beside its name goes under it. */
+  .oc-home-meter .oc-home-meter-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .oc-home-meter .oc-home-meter-name {
+    min-inline-size: min-content;
+    overflow-wrap: normal;
+  }
+
+  /* A card's link reads whole, on two lines where one is too short. */
+  .oc-home-card-foot > .oc-action-link {
+    max-inline-size: 100%;
+  }
+
+  .oc-home-card-foot > .oc-action-link > a {
+    block-size: auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-home-card-foot > .oc-action-link > a * {
+    white-space: normal;
+  }
+
+  .oc-start-card {
+    padding: var(--spacing-3);
+  }
+
+  .oc-start-card-title > h2 {
+    hyphens: auto;
   }
 
   .oc-setting-row,
