@@ -36,7 +36,8 @@
     "pages": "Seiten der SOC-2-Dokumente",
     "pageFailed": "Weitere Dokumente konnten nicht geladen werden",
     "loading": "SOC-2-Dokumente werden geladen",
-    "failed": "SOC-2-Dokumente konnten nicht geladen werden"
+    "failed": "SOC-2-Dokumente konnten nicht geladen werden",
+    "status": "Status"
   },
   "create": {
     "title": "Neues Dokument",

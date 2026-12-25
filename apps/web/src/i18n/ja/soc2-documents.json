@@ -36,7 +36,8 @@
     "pages": "SOC 2 文書のページ",
     "pageFailed": "続きの文書を読み込めませんでした",
     "loading": "SOC 2 文書を読み込み中",
-    "failed": "SOC 2 文書を読み込めませんでした"
+    "failed": "SOC 2 文書を読み込めませんでした",
+    "status": "ステータス"
   },
   "create": {
     "title": "新しい文書",

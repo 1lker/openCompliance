@@ -36,7 +36,8 @@
     "pages": "SOC 2 belgesi sayfaları",
     "pageFailed": "Diğer belgeler yüklenemedi",
     "loading": "SOC 2 belgeleri yükleniyor",
-    "failed": "SOC 2 belgeleri yüklenemedi"
+    "failed": "SOC 2 belgeleri yüklenemedi",
+    "status": "Durum"
   },
   "create": {
     "title": "Yeni belge",

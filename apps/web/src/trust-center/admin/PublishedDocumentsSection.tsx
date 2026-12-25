@@ -83,6 +83,7 @@ export default function PublishedDocumentsSection({
     { key: "version", label: t("document.version") },
     { key: "published", label: t("document.column.published") },
     ...(showDownloads ? [{ key: "downloads", label: t("document.column.downloads") }] : []),
+    { key: "status", label: t("vendors.status") },
   ];
   const documentColumn: TableColumn<TrustCenterDocument> = {
     key: "document",

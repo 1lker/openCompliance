@@ -285,13 +285,14 @@ export default function PinnedGovernanceRecords({
 
   return (
     <Region
-      title={auditT("internalAuditsManagementReviewsAndCorrectiveActionsTotal", { total: inlineCount(total) })}
+      title={auditT("governanceRecordsHeading")}
+      meta={inlineCount(total)}
       headingId="pinned-governance-heading"
       level={2}
     >
       <ContentStack>
         {internalAudits.length > 0 && (
-          <Region title={auditT("internalAuditsValue", { value: inlineCount(internalAudits.length) })} level={3}>
+          <Region title={auditT("internalAuditsHeading")} meta={inlineCount(internalAudits.length)} level={3}>
             <PinnedPages items={internalAudits} label={auditT("selectedInternalAudits")}>
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedInternalAudits")}>
@@ -305,7 +306,7 @@ export default function PinnedGovernanceRecords({
         )}
 
         {managementReviews.length > 0 && (
-          <Region title={auditT("managementReviewsValue", { value: inlineCount(managementReviews.length) })} level={3}>
+          <Region title={auditT("managementReviewsHeading")} meta={inlineCount(managementReviews.length)} level={3}>
             <PinnedPages items={managementReviews} label={auditT("selectedManagementReviews")}>
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedManagementReviews")}>
@@ -319,7 +320,7 @@ export default function PinnedGovernanceRecords({
         )}
 
         {nonconformities.length > 0 && (
-          <Region title={auditT("correctiveActionsValue", { value: inlineCount(nonconformities.length) })} level={3}>
+          <Region title={auditT("correctiveActionsHeading")} meta={inlineCount(nonconformities.length)} level={3}>
             <PinnedPages items={nonconformities} label={auditT("selectedCorrectiveActions")}>
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedCorrectiveActions")}>

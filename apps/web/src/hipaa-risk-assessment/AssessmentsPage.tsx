@@ -93,6 +93,11 @@ function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
             data={assessments}
             idKey="id"
             columns={columns}
+            factHeaders={[
+              { key: "version", label: t("hipaa.version") },
+              { key: "progress", label: t("questionnaires.progress") },
+              { key: "status", label: t("processing.statusLabel") },
+            ]}
             isOneColumnList
           />
         ) : list.data && (
