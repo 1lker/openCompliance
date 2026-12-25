@@ -60,7 +60,7 @@ Policy downloads, signed copies and the audit package hold both texts, the preva
 
 ## Review and assign
 
-Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it.
+Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it. For someone without an account, **Copy personal link** gives a link that acknowledges as that person. Send it to nobody else; Activity says who copied it and for whom.
 
 ## Record an exception
 
@@ -80,6 +80,11 @@ same person or subject with a later last day, which is decided again. An excepti
 renewed. The proposer can withdraw a proposal that waits, and so can an administrator who manages the program. A member
 who manages the program can end an approved exception early. Nothing is deleted: every exception stays on the tab with
 its decision.
+
+An auditor sees the approved exceptions that were in force during the audit's period beside each policy shared with
+them, and the audit package lists the same ones. Where the exception was ended early or the policy retired, the auditor
+sees that day as its end, and the last day that was agreed. An audit that shares redacted copies only shows that there
+is an exception, its dates and who approved it, without who is exempt or why.
 
 An exception to a policy changes no test or control result. To accept a failed test, record an
 [exception to that test](tests.md) instead.

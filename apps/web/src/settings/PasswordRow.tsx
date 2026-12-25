@@ -33,9 +33,11 @@ function refusalText(t: TFunction, failure: unknown, wrong: string): string {
       case "credentials_invalid": return wrong;
       case "authenticator_unreadable": return t("account.authenticatorUnreadable");
       case "password_too_short": return t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH });
+      case "password_guessable": return t("account.passwordGuessable");
       case "member_email_missing": return t("account.passwordNeedsEmail");
       case "member_email_shared": return t("account.passwordEmailShared");
       case "password_already_set": return t("account.passwordAlreadySet");
+      case "sign_in_again_required": return t("account.passwordSignInAgain");
       case "sign_in_method_unavailable": return t("account.passwordUnavailable");
     }
   }

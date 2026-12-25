@@ -468,6 +468,27 @@ pub async fn receipt(
         .ok_or(Error::NotFound)
 }
 
+/// How many bytes the evidence of several `(check, digest)` pairs has as the database writes it, to
+/// refuse too much of it before [`receipts`] loads any.
+pub async fn receipt_text_bytes(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    wanted: &[(&str, &str)],
+) -> Result<i64, sqlx::Error> {
+    let (checks, digests): (Vec<&str>, Vec<&str>) = wanted.iter().copied().unzip();
+    sqlx::query_scalar(
+        "SELECT COALESCE(sum(octet_length(evidence::text)), 0)
+         FROM review_evidence_receipts
+         WHERE workspace_id = $1
+           AND (check_id, evidence_revision_digest) IN (SELECT * FROM unnest($2::text[], $3::text[]))",
+    )
+    .bind(&member.workspace_id)
+    .bind(&checks)
+    .bind(&digests)
+    .fetch_one(&mut **tx)
+    .await
+}
+
 /// The stored receipts of several `(check, digest)` pairs in one read, each verified against its
 /// digest; an error when one is missing, deleted or altered.
 pub async fn receipts(

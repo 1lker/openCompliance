@@ -44,8 +44,13 @@ export function deleteSaml(access: WorkspaceAccess, input: components["schemas"]
   });
 }
 
-/** The fragment a connection test comes back with when it did not finish. */
-export const SAML_TEST_NOT_FINISHED = "#saml-test=not_finished";
+/** Why a connection test came back without finishing. */
+const SAML_TEST_RETURNS = ["not_finished", "too_many_attempts", "server_busy"] as const;
+
+/** The reason in the fragment a connection test comes back with when it did not finish. */
+export function samlTestReturn(hash: string): typeof SAML_TEST_RETURNS[number] | undefined {
+  return SAML_TEST_RETURNS.find((reason) => hash === `#saml-test=${reason}`);
+}
 
 export async function testSaml(access: WorkspaceAccess) {
   const { location } = await requestControlPayload("/api/workspace/saml/test", access, {

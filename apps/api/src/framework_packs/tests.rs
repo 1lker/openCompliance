@@ -29,6 +29,17 @@ fn requirement<'a>(view: &'a Value, identifier: &str) -> &'a Value {
         .unwrap()
 }
 
+fn decide(workspace: &str, request: &str, accept: bool, pairs: &[(&str, &str)]) -> Value {
+    let suggestions: Vec<Value> = pairs
+        .iter()
+        .map(|(requirement, control)| {
+            json!({"requirementIdentifier":requirement,"controlId":control})
+        })
+        .collect();
+    json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
+        "accept":accept,"suggestions":suggestions})
+}
+
 fn activation(workspace: &str, request: &str, active: bool) -> Value {
     json!({"workspaceId":workspace,"memberId":"operator","requestId":request,"active":active})
 }
@@ -105,6 +116,16 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
                 json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
                 "requirementIdentifier":"A.5.15","controlId":control}),
             ),
+        ),
+        (format!("{ISO}/control-suggestions"), None),
+        (
+            format!("{ISO}/control-suggestions"),
+            Some(decide(
+                &workspace,
+                "denied",
+                true,
+                &[("A.5.18", control.as_str())],
+            )),
         ),
         (
             format!("{PACKS}/imports"),
@@ -443,7 +464,130 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         [("ART-32", &Value::Null), ("A.5.15", &json!("iso27001"))]
     );
 
-    // Free-text citations are unchanged by packs and mappings.
+    // SOC 2 CC6.2 and CC6.3 are answered by starter controls that all answer A.5.18 too, so the
+    // control mapped to them is suggested there. It counts for nothing until a person accepts it.
+    const SOC2: &str = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+    let suggestions = format!("{ISO}/control-suggestions");
+    let post =
+        async |path: String, body: Value| call(&app, &path, Some(&operator), Some(body)).await;
+    let (status, _) = post(
+        format!("{SOC2}/activation"),
+        activation(&workspace, "activate-soc2", true),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for (index, code) in ["CC6.2", "CC6.3"].iter().enumerate() {
+        let (status, _) = post(
+            format!("{SOC2}/mappings"),
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":format!("map-soc2-{index}"),
+                "requirementIdentifier":code,"controlId":control}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let (status, offered) = call(&app, &suggestions, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{offered}");
+    let pairs: Vec<(&str, &str)> = offered["suggestions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            assert_eq!(item["reason"]["basis"], "shared_starter_controls");
+            assert_eq!(item["reason"]["identifiers"], json!(["CC6.2", "CC6.3"]));
+            (
+                item["requirementIdentifier"].as_str().unwrap(),
+                item["controlId"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(pairs, [("A.5.18", control.as_str())]);
+    assert_eq!(offered["withoutControl"], 117);
+    assert_eq!(offered["withoutSuggestion"], 116);
+    let (_, view) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;
+    assert_eq!(requirement(&view, "A.5.18")["state"], "no_control");
+    // One pair that is not suggested refuses the whole request, and nothing is mapped.
+    let conflict = (
+        StatusCode::CONFLICT,
+        json!({"error":"suggestion_already_decided"}),
+    );
+    let both = [("A.5.18", control.as_str()), ("A.5.19", control.as_str())];
+    assert_eq!(
+        post(
+            suggestions.clone(),
+            decide(&workspace, "accept-both", true, &both)
+        )
+        .await,
+        conflict
+    );
+    let accept = decide(&workspace, "accept", true, &both[..1]);
+    for expected in [StatusCode::CREATED, StatusCode::OK] {
+        let (status, decided) = post(suggestions.clone(), accept.clone()).await;
+        assert_eq!(status, expected, "{decided}");
+        assert_eq!(decided["decided"], 1);
+    }
+    assert_eq!(
+        post(
+            suggestions.clone(),
+            decide(&workspace, "accept", false, &both[..1])
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    let (_, view) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;
+    let accepted = &requirement(&view, "A.5.18")["controls"][0];
+    assert_eq!(accepted["controlId"], control);
+    assert_eq!(accepted["mappedByMemberId"], "operator");
+    // A mapping somebody removed is not suggested again.
+    let request = axum::http::Request::delete(format!("{ISO}/mappings/A.5.18/{control}"))
+        .header("cookie", &operator)
+        .header("origin", ORIGIN)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let removed = tower::ServiceExt::oneshot(app.clone(), request)
+        .await
+        .unwrap();
+    assert_eq!(removed.status(), StatusCode::OK);
+    let (_, offered) = call(&app, &suggestions, Some(&operator), None).await;
+    assert_eq!(offered["suggestions"], json!([]));
+
+    // A dismissed suggestion is not offered again and maps nothing.
+    let second = second["control"]["id"].as_str().unwrap();
+    for (index, code) in ["CC6.2", "CC6.3"].iter().enumerate() {
+        let (status, _) = post(
+            format!("{SOC2}/mappings"),
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":format!("map-second-{index}"),
+                "requirementIdentifier":code,"controlId":second}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let dismiss = decide(&workspace, "dismiss", false, &[("A.5.18", second)]);
+    assert_eq!(
+        post(suggestions.clone(), dismiss).await.0,
+        StatusCode::CREATED
+    );
+    let (_, activity) = call(
+        &app,
+        "/api/workspace/activity?kind=control_suggestion_dismissed",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(activity["events"].as_array().unwrap().len(), 1);
+    assert_eq!(activity["events"][0]["controlId"], second);
+    let (_, offered) = call(&app, &suggestions, Some(&operator), None).await;
+    assert_eq!(offered["suggestions"], json!([]));
+    let (_, view) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;
+    assert_eq!(requirement(&view, "A.5.18")["state"], "no_control");
+    assert_eq!(
+        post(
+            suggestions.clone(),
+            decide(&workspace, "accept-late", true, &[("A.5.18", second)])
+        )
+        .await,
+        conflict
+    );
+
     assert_eq!(
         call(&app, &citations, Some(&operator), None).await.1,
         before

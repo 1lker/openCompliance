@@ -97,6 +97,7 @@ pub(super) fn ec2_instance(
         private_ips: Vec::new(),
         is_windows,
         left_out: false,
+        metadata: super::MetadataService::TokensRequired,
     }
 }
 

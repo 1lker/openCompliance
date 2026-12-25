@@ -466,6 +466,7 @@
     "saveDeadline": "Termijn opslaan",
     "daysAfterTheEndDate": "Dagen na de einddatum",
     "zeroDaysHint": "0 betekent uiterlijk aan het einde van de einddatum zelf. Meestal schrijft het toegangsbeleid 1 dag voor.",
+    "deadlineEffect": "De nieuwe termijn geldt ook voor wie al eerder vertrok.",
     "addASystem": "Een systeem toevoegen",
     "checklistItemAdded": "Checklistpunt toegevoegd.",
     "systemAdded": "Systeem toegevoegd.",
@@ -1140,14 +1141,14 @@
       "late": "Te laat verwijderd",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "offboarding_checklist": {
       "on_time": "Op tijd",
       "late": "Na de termijn",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "new_hire": {
       "in_progress": "Bezig",

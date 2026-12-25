@@ -176,9 +176,17 @@ fn minus(day: NaiveDate, days: u64) -> NaiveDate {
     day.checked_sub_days(Days::new(days)).unwrap_or(EARLIEST)
 }
 
+/// The days after `earlier` up to and including `later`; none when `later` is not after it.
+fn days_between(earlier: NaiveDate, later: NaiveDate) -> u64 {
+    u64::try_from((later - earlier).num_days()).unwrap_or(0)
+}
+
 /// The phases of the template, with their dates, for an engagement with these dates.
-/// `period_until` is the first excluded day, as stored. Fieldwork takes the access window where
-/// that lies after the as-of date or the period; the phases after it follow it.
+/// `period_until` is the first excluded day, as stored. Fieldwork starts with the access window
+/// where that lies after the as-of date or the period. Where the access has an end, follow-ups
+/// close on its last day, since the audit team resolves them; a window too short for the
+/// template's lengths is shared between the phases. An access that ends with the period or before
+/// it leaves no day for either, so they keep the template's lengths after it. The report follows.
 fn planned(
     assurance: AssuranceType,
     as_of_on: Option<NaiveDate>,
@@ -211,11 +219,18 @@ fn planned(
             (last, plus(last, 1))
         }
     };
+    let access_until = access_ends_on.filter(|ends| *ends < OPEN_ENDED && *ends > anchor);
     let mut evidence_until = match as_of_on {
         Some(as_of) => as_of,
-        None => plus(evidence_from, days.evidence - 1),
+        None => {
+            // Evidence collection leaves room for the two phases that need the audit team's access.
+            let length = access_until.map_or(days.evidence, |ends| {
+                days.evidence.min(days_between(anchor, ends) / 3)
+            });
+            plus(evidence_from, length.max(1) - 1)
+        }
     };
-    let mut fieldwork_from = plus(evidence_until, 1);
+    let mut fieldwork_from = plus(evidence_until, 1).min(access_until.unwrap_or(LATEST));
     if let Some(starts) = access_starts_on.filter(|starts| *starts > plus(anchor, 1)) {
         fieldwork_from = starts;
         if as_of_on.is_none() {
@@ -225,17 +240,26 @@ fn planned(
                 .min(evidence_until);
         }
     }
-    let fieldwork_until = access_ends_on
-        .filter(|ends| *ends < OPEN_ENDED && *ends >= fieldwork_from)
-        .unwrap_or_else(|| plus(fieldwork_from, days.fieldwork - 1));
-    let follow_ups_until = plus(fieldwork_until, days.follow_ups);
+    let (fieldwork_until, follow_ups_from, follow_ups_until) =
+        match access_until.filter(|ends| *ends >= fieldwork_from) {
+            Some(ends) => {
+                // Both phases stand on the one day of a window that has no second.
+                let last_days = days_between(minus(fieldwork_from, 1), ends) / 2;
+                let follow_ups = days.follow_ups.min(last_days);
+                (
+                    minus(ends, follow_ups),
+                    minus(ends, follow_ups.max(1) - 1),
+                    ends,
+                )
+            }
+            None => {
+                let until = plus(fieldwork_from, days.fieldwork - 1);
+                (until, plus(until, 1), plus(until, days.follow_ups))
+            }
+        };
     phases.push((PhaseKind::Evidence, evidence_from, evidence_until));
     phases.push((PhaseKind::Fieldwork, fieldwork_from, fieldwork_until));
-    phases.push((
-        PhaseKind::FollowUps,
-        plus(fieldwork_until, 1),
-        follow_ups_until,
-    ));
+    phases.push((PhaseKind::FollowUps, follow_ups_from, follow_ups_until));
     phases.push((
         PhaseKind::Report,
         plus(follow_ups_until, 1),
@@ -262,8 +286,14 @@ fn planned_for(engagement: &AuditEngagement) -> Vec<(PhaseKind, NaiveDate, Naive
 /// Moves the phases of a new plan that would already be over to `today`, so a plan laid over a
 /// running or past period starts no work late. The observation period keeps its dates, which are
 /// the engagement's own. A moved phase keeps its length, cut at the day before fieldwork where
-/// that is still ahead, and never starts after a later phase.
-fn moved_to_come(phases: &mut [(PhaseKind, NaiveDate, NaiveDate)], today: NaiveDate) {
+/// that is still ahead, and never starts after a later phase. Otherwise the phases up to fieldwork
+/// are cut at the last day of the audit team's access.
+fn moved_to_come(
+    phases: &mut [(PhaseKind, NaiveDate, NaiveDate)],
+    today: NaiveDate,
+    access_ends_on: Option<NaiveDate>,
+) {
+    let access_until = access_ends_on.filter(|day| *day >= today);
     let before_fieldwork = phases
         .iter()
         .find(|(kind, ..)| *kind == PhaseKind::Fieldwork)
@@ -277,10 +307,12 @@ fn moved_to_come(phases: &mut [(PhaseKind, NaiveDate, NaiveDate)], today: NaiveD
         if *ends_on < today {
             let last = (today + (*ends_on - *starts_on)).min(LATEST);
             *starts_on = today.min(next_starts_on);
-            *ends_on = match (kind, before_fieldwork) {
-                (PhaseKind::Planning | PhaseKind::Evidence, Some(day)) => last.min(day),
-                _ => last,
+            let cut = match kind {
+                PhaseKind::Planning | PhaseKind::Evidence => before_fieldwork.or(access_until),
+                PhaseKind::Fieldwork => access_until,
+                _ => None,
             };
+            *ends_on = cut.map_or(last, |day| last.min(day));
         }
         next_starts_on = *starts_on;
     }
@@ -337,7 +369,7 @@ pub(super) async fn plan_new(
         .await
         .map_err(errors::database_unavailable)?;
     let mut phases = planned_for(engagement);
-    moved_to_come(&mut phases, today);
+    moved_to_come(&mut phases, today, engagement.access_ends_on);
     insert(connection, engagement, &phases, None).await
 }
 

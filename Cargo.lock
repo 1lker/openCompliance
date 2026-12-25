@@ -3995,7 +3995,6 @@ dependencies = [
  "futures-util",
  "harfrust",
  "icu_segmenter",
- "image",
  "lopdf",
  "open-compliance-anthropic",
  "open-compliance-auth0",
@@ -4082,7 +4081,6 @@ dependencies = [
  "url",
  "utoipa",
  "whatlang",
- "yaml-rust2",
  "zip",
 ]
 
@@ -4096,6 +4094,7 @@ dependencies = [
  "chrono",
  "ctor-lite",
  "getrandom 0.4.4",
+ "idna",
  "image",
  "open-compliance-migrations",
  "openidconnect",
@@ -4828,9 +4827,11 @@ name = "open-compliance-parsers"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "chrono",
  "csv",
  "flate2",
+ "image",
  "open-compliance-core",
  "quick-xml",
  "serde",
@@ -4841,6 +4842,7 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "yaml-rust2",
  "zip",
 ]
 

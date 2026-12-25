@@ -434,6 +434,25 @@ pub(super) async fn manual_roles_and_token_owners_survive_membership_changes() {
             );
         }
     }
+    // Both addresses of an administrator are told, once.
+    let outbox = Arc::new(crate::members::tests::Outbox::default());
+    let mailing = app.clone().layer(Extension(
+        outbox.clone() as open_compliance_core::outbound_mail::Mailer
+    ));
+    let moved = json!({"Operations":[
+        {"op":"replace","path":"emails","value":[{"value":"moved@example.org"}]}
+    ]});
+    for _ in 0..2 {
+        let path = format!("Users/{id}");
+        let answer = dir
+            .call(&mailing, Method::PATCH, &path, Some(moved.clone()))
+            .await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    }
+    assert_eq!(
+        outbox.receivers(2).await,
+        ["person@example.org", "moved@example.org"]
+    );
     let cookie = sign_in(&pool, &app, w, &member).await;
     let (_, owner) = directory_token(&app, &cookie, "owned").await;
     let path = format!("/api/v1/scim/v2/{w}/Users/{id}");

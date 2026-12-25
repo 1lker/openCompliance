@@ -108,10 +108,12 @@
     "passwordEmailShared": "Ein anderes Mitglied hat dieselbe E-Mail-Adresse. Bitten Sie einen Administrator, sie unter Mitglieder zu korrigieren.",
     "authenticatorUnreadable": "Der Server kann Codes aus der Authenticator-App gerade nicht prüfen. Bitten Sie die Person, die den Server betreibt, das Verschlüsselungsgeheimnis wiederherzustellen.",
     "passwordAlreadySet": "Ein Passwort ist bereits festgelegt. Ändern Sie es oder melden Sie sich mit einem neuen Link von einem Administrator an, um ein vergessenes Passwort zu ersetzen.",
+    "passwordSignInAgain": "Um ein Passwort festzulegen, melden Sie sich ab und mit Ihrem Passkey wieder an und legen Sie es dann gleich fest. Eine Anmeldung über einen Anbieter wie Google zählt nicht.",
     "passwordUnavailable": "Dieser Arbeitsbereich nutzt eine andere Anmeldemethode.",
     "passwordFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
     "passwordTooShort_one": "Verwenden Sie mindestens {{count}} Zeichen.",
     "passwordTooShort_other": "Verwenden Sie mindestens {{count}} Zeichen.",
+    "passwordGuessable": "Dieses Passwort ist zu leicht zu erraten. Ziffern oder Zeichen an ein gängiges Passwort anzuhängen hilft nicht. Verwenden Sie mehrere Wörter.",
     "passwordState_one": "Geändert <date/> · {{count}} Wiederherstellungscode übrig",
     "passwordState_other": "Geändert <date/> · {{count}} Wiederherstellungscodes übrig",
     "passwordLoadError": "Ihre Anmeldemethoden konnten nicht geladen werden.",
@@ -177,8 +179,8 @@
     "removePasskeyEffect": "„{{name}}“ meldet Sie nicht mehr an, und Ihre anderen Sitzungen werden abgemeldet.",
     "passkeyAddedToast": "Passkey hinzugefügt",
     "passkeyRemovedToast": "Passkey entfernt",
-    "passkeySignInAgain_one": "Um einen Passkey hinzuzufügen, melden Sie sich ab und wieder an. Ein Passkey kann in der ersten Minute nach der Anmeldung hinzugefügt werden.",
-    "passkeySignInAgain_other": "Um einen Passkey hinzuzufügen, melden Sie sich ab und wieder an. Ein Passkey kann in den ersten {{count}} Minuten nach der Anmeldung hinzugefügt werden.",
+    "passkeySignInAgain_one": "Um einen Passkey hinzuzufügen oder zu entfernen, melden Sie sich ab und mit einem Passwort, einem Passkey oder einem Anmeldelink wieder an. In der ersten Minute danach ist es möglich. Eine Anmeldung über einen Anbieter wie Google zählt nicht.",
+    "passkeySignInAgain_other": "Um einen Passkey hinzuzufügen oder zu entfernen, melden Sie sich ab und mit einem Passwort, einem Passkey oder einem Anmeldelink wieder an. In den ersten {{count}} Minuten danach ist es möglich. Eine Anmeldung über einen Anbieter wie Google zählt nicht.",
     "passkeyLimit_one": "Sie haben {{count}} Passkey, das Maximum für ein Konto. Entfernen Sie ihn, um einen anderen hinzuzufügen.",
     "passkeyLimit_other": "Sie haben {{count}} Passkeys, das Maximum für ein Konto. Entfernen Sie einen, um einen anderen hinzuzufügen.",
     "passkeyAlreadyAdded": "Dieser Passkey gehört bereits zu einem Konto.",
@@ -348,6 +350,7 @@
     "testRetry": "Prüfen Sie die Einstellungen des Identitätsanbieters und versuchen Sie es erneut.",
     "testNotFinished": "Der Test wurde nicht abgeschlossen",
     "testNotFinishedHint": "Die Verbindung ist unverändert. Prüfen Sie die Einstellungen des Identitätsanbieters und versuchen Sie es erneut.",
+    "testServerBusyHint": "Die Verbindung ist unverändert. Der Server war ausgelastet oder ist unterwegs auf einen Fehler gestoßen. Versuchen Sie es gleich noch einmal.",
     "delete": "Verbindung löschen",
     "deleteTitle": "SAML-Verbindung löschen?",
     "deleteWarning": "Damit enden alle SAML-Sitzungen. Ausstehende Anmeldungen werden abgebrochen und die SAML-Pflicht für Domains entfällt. Mitglieder können das bestehende Anmeldeverfahren des Servers nutzen.",
@@ -528,6 +531,14 @@
     "provider_no_member": {
       "title": "Dieses Konto gehört hier zu keinem Mitglied",
       "description": "Bitten Sie einen Administrator, Sie mit der E-Mail-Adresse dieses Kontos hinzuzufügen, oder melden Sie sich auf anderem Weg an."
+    },
+    "too_many_attempts": {
+      "title": "Zu viele Anmeldeversuche",
+      "description": "Warten Sie bis zu einer halben Stunde und versuchen Sie es dann erneut."
+    },
+    "server_busy": {
+      "title": "Der Server konnte diese Anmeldung nicht abschließen",
+      "description": "Es wurde nichts geändert. Versuchen Sie es gleich noch einmal. Wenn es weiterhin passiert, wenden Sie sich an einen Administrator."
     }
   },
   "session": {

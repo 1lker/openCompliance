@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Write};
 
-use open_compliance_parsers::evidence_documents::file_type::{XLSX, content_matches};
+use crate::evidence_documents::file_type::{XLSX, content_matches};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,7 @@ const CHOICE_TEXT_MAX: usize = TITLE_MAX;
 /// The same in bytes, with room for spaces around it; a character takes four at most.
 const CHOICE_BYTES_MAX: usize = 8 * CHOICE_TEXT_MAX;
 /// Most bytes of choices kept for one questionnaire; each question holds its own copy.
-pub(super) const CHOICES_BYTES_MAX: usize = 1024 * 1024;
+pub const CHOICES_BYTES_MAX: usize = 1024 * 1024;
 /// Most cells looked at for the choices of one questionnaire's dropdowns.
 const LIST_CELLS_MAX: usize = 1_000_000;
 /// Most memory the sheets read for dropdown choices may take together. A list on a sheet past it is
@@ -151,7 +151,7 @@ pub fn can_fill(bytes: Vec<u8>, asked: &[Asked]) -> bool {
 }
 
 /// An answer for every place found.
-pub(super) fn trial(asked: &[Asked]) -> Vec<Filling> {
+pub fn trial(asked: &[Asked]) -> Vec<Filling> {
     asked
         .iter()
         .filter_map(|asked| {
@@ -550,7 +550,7 @@ fn listed_choices(listed: &str) -> Option<Vec<String>> {
 }
 
 /// The choices without blanks and repeats, or `None` when there are none or too many.
-pub(super) fn usable<T: AsRef<str>>(choices: impl Iterator<Item = T>) -> Option<Vec<String>> {
+pub fn usable<T: AsRef<str>>(choices: impl Iterator<Item = T>) -> Option<Vec<String>> {
     let mut found: Vec<String> = Vec::new();
     let mut known = HashSet::new();
     for choice in choices {
@@ -781,7 +781,7 @@ fn ask(lists: &mut Lists<'_>, page: &Page<'_>, spot: &Spot) -> Option<Asked> {
 }
 
 /// The start of a text, with a mark where it goes on.
-pub(super) fn shortened(text: &str) -> String {
+pub fn shortened(text: &str) -> String {
     match text.char_indices().nth(REPLACED_TEXT_MAX) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
@@ -789,7 +789,7 @@ pub(super) fn shortened(text: &str) -> String {
 }
 
 /// The text with line breaks as `\n` and without the characters XML cannot hold.
-pub(super) fn storable(text: &str) -> String {
+pub fn storable(text: &str) -> String {
     text.replace("\r\n", "\n")
         .replace('\r', "\n")
         .chars()
@@ -951,7 +951,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
 }
 
 /// The package with `parts` replaced and every other entry copied as it is stored.
-pub(super) fn repack(bytes: &[u8], parts: &HashMap<String, String>) -> Option<Vec<u8>> {
+pub fn repack(bytes: &[u8], parts: &HashMap<String, String>) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::with_capacity(bytes.len())));
     let mut written = 0;

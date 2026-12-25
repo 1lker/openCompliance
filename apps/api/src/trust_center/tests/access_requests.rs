@@ -31,10 +31,11 @@ async fn ask(fx: &Fixture, slug: &str, email: &str, documents: &[&str]) -> (Stat
         Method::POST,
         &format!("/api/public/trust-center/{slug}/access-requests"),
         None,
+        // The team reads both names without the characters that are not shown.
         Some(json!({
-            "name": "Ana Lopez",
+            "name": "Ana\u{200b} Lopez\u{202e}",
             "email": email,
-            "organisation": "Example Buyer Ltd",
+            "organisation": "\u{202e}Example Buyer Ltd",
             "purpose": "Vendor security review",
             "documentIds": documents,
         })),
@@ -445,7 +446,7 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
 }
 
 /// Erasing the requester of the accepted request `accepted` reaches their other requests, whatever
-/// the case of the address: open access ends, a waiting request is declined, and only the
+/// the case of the address and in either spelling of its domain: open access ends, a waiting request is declined, and only the
 /// acceptance, its version and its time stay. A legal hold on every people record stops it.
 async fn the_requester_is_erased_from_every_request(
     fx: &Fixture,
@@ -482,6 +483,21 @@ async fn the_requester_is_erased_from_every_request(
     )
     .bind(&fx.workspace)
     .bind(&open)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    // Older requests keep a domain in its own letters, newer ones in ASCII. The database and Rust
+    // disagree on the lower case of the first letter.
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET requester_email = CASE id WHEN $2 THEN '\u{130}lker@xn--mller-kva.example'
+             ELSE '\u{130}LKER@m\u{fc}ller.example' END
+         WHERE workspace_id = $1 AND id = ANY($3)",
+    )
+    .bind(&fx.workspace)
+    .bind(&open)
+    .bind([accepted, &open, &waiting])
     .execute(&fx.pool)
     .await
     .unwrap();
@@ -1005,13 +1021,12 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
             (StatusCode::ACCEPTED, Value::Null)
         );
     }
+    // Other content under the same ID is a questionnaire of its own.
     let mut changed = form.clone();
     changed["email"] = json!("elsewhere@example.org");
     assert_eq!(
-        call_json(&fx.app, Method::POST, &upload, None, Some(changed))
-            .await
-            .0,
-        StatusCode::BAD_REQUEST
+        call_json(&fx.app, Method::POST, &upload, None, Some(changed)).await,
+        (StatusCode::ACCEPTED, Value::Null)
     );
     let (_, list) = call_json(
         &fx.app,
@@ -1022,10 +1037,10 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     )
     .await;
     let records = list["questionnaires"].as_array().unwrap();
-    assert_eq!(records.len(), 1);
-    let record = &records[0];
+    assert_eq!(records.len(), 2);
+    let sent = |record: &&Value| record["requesterEmail"] == "ana@example.org";
+    let record = records.iter().find(sent).unwrap();
     assert_eq!(record["requester"], "Ana");
-    assert_eq!(record["requesterEmail"], "ana@example.org");
     assert_eq!(record["questionCount"], 2);
     let id = record["id"].as_str().unwrap();
     let path = format!("/api/security-questionnaires/{id}");
@@ -1074,11 +1089,11 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     }
     assert_eq!(refused[0], refused[1]);
 
-    // One genuine submission plus 199 filler records closes intake until the manager declines one.
+    // Two genuine submissions plus 198 filler records closes intake until the manager declines one.
     sqlx::query("INSERT INTO security_questionnaires
         (workspace_id,request_id,title,requester,requester_email,file_digest,created_by_member_id)
         SELECT $1, 'extra-' || n, 'Q', 'Sender', 'x@example.org', repeat('a',64), 'system:trust-center'
-        FROM generate_series(1,199) n")
+        FROM generate_series(1,198) n")
         .bind(slug).execute(&fx.pool).await.unwrap();
     let mut next = form.clone();
     next["requestId"] = json!("second");
@@ -1120,13 +1135,12 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
         StatusCode::ACCEPTED
     );
 
-    let second: i64 = sqlx::query_scalar(
-        "SELECT id FROM security_questionnaires WHERE workspace_id=$1 AND request_id='second'",
-    )
-    .bind(slug)
-    .fetch_one(&fx.pool)
-    .await
-    .unwrap();
+    let second: i64 =
+        sqlx::query_scalar("SELECT max(id) FROM security_questionnaires WHERE workspace_id=$1")
+            .bind(slug)
+            .fetch_one(&fx.pool)
+            .await
+            .unwrap();
     let path = format!("/api/security-questionnaires/{second}");
     let actor = json!({"workspaceId":slug,"memberId":"manager"});
     let mut answer = actor.clone();
@@ -1791,14 +1805,76 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
             .await
             .unwrap()
     };
+    let give_up = async |email: &'static str| {
+        sqlx::query(
+            "UPDATE trust_center_unconfirmed_requests SET attempts = 7
+             WHERE workspace_id = $1 AND requester_email = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(email)
+        .execute(&fx.pool)
+        .await
+        .unwrap()
+    };
     hand_over().await;
     assert!(!listed(unsent).await);
+    give_up(unsent).await;
+    // As many unconfirmed ones as may wait neither lose it nor refuse a visitor who confirms.
     sqlx::query(
-        "UPDATE trust_center_unconfirmed_requests SET attempts = 7
-         WHERE workspace_id = $1 AND requester_email = $2",
+        "INSERT INTO trust_center_access_requests
+             (workspace_id, id, requester_name, requester_email, organisation)
+         SELECT $1, md5('full' || n), 'Filler', n || '@full.example', 'Filler'
+         FROM generate_series(1, 200) n",
     )
     .bind(&fx.workspace)
-    .bind(unsent)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    assert_eq!(kept(unsent).await, 1);
+    assert_eq!(requests(fx).await["keptCount"], 1);
+    // They are kept up to a limit, the newest ones.
+    sqlx::query(
+        "INSERT INTO trust_center_unconfirmed_requests
+             (workspace_id, requester_email, request, attempts)
+         SELECT $1, n || '@flood.example', '{}', 7 FROM generate_series(1, 1000) n",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    hand_over().await;
+    assert_eq!(kept(unsent).await, 0);
+    assert_eq!(requests(fx).await["keptCount"], 1000);
+    sqlx::query(
+        "DELETE FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $1 AND requester_email LIKE '%@flood.example'",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    ask(fx, &fx.workspace, unsent, &[shared]).await;
+    give_up(unsent).await;
+    ask(fx, &fx.workspace, "flo@elsewhere.example", &[shared]).await;
+    let confirmed = confirm(fx, &fx.workspace, "flo@elsewhere.example").await;
+    assert_eq!(confirmed, StatusCode::NO_CONTENT);
+    assert!(listed("flo@elsewhere.example").await);
+    // Someone else typing a confirmed address changes nothing in its request.
+    let confirmed_one = async || {
+        let list = requests(fx).await;
+        let mut items = list["requests"].as_array().unwrap().iter();
+        let found = items.find(|item| item["requesterEmail"] == "flo@elsewhere.example");
+        found.unwrap().clone()
+    };
+    let before = confirmed_one().await;
+    ask(fx, &fx.workspace, "flo@elsewhere.example", &[shared]).await;
+    give_up("flo@elsewhere.example").await;
+    sqlx::query(
+        "DELETE FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND requester_email LIKE '%@full.example'",
+    )
+    .bind(&fx.workspace)
     .execute(&fx.pool)
     .await
     .unwrap();
@@ -1812,6 +1888,8 @@ async fn an_unconfirmed_request_reaches_nobody(fx: &Fixture, outbox: &Outbox, sh
     assert_eq!(handed[0]["status"], "pending");
     assert_eq!(handed[0]["emailConfirmedAt"], Value::Null);
     assert_eq!(kept(unsent).await, 0);
+    assert_eq!(confirmed_one().await, before);
+    assert_eq!(list["keptCount"], 1);
 }
 
 /// The requester alone gets the working link, in their language; a mail server that is down undoes

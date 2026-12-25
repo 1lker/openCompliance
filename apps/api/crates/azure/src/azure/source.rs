@@ -83,7 +83,10 @@ impl SourceError {
 
     pub(crate) fn from_graph(error: microsoft_graph::SourceError) -> Self {
         match error {
-            microsoft_graph::SourceError::Refused => Self::PermissionDenied,
+            microsoft_graph::SourceError::Refused
+            | microsoft_graph::SourceError::NoPrivilegedIdentityManagement => {
+                Self::PermissionDenied
+            }
             microsoft_graph::SourceError::Unauthorized | microsoft_graph::SourceError::NoToken => {
                 Self::CredentialExpired
             }

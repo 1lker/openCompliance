@@ -93,6 +93,7 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
   return (
     <FormDialog
       title={t("exportEvidence")}
+      subtitle={subject.name}
       isOpen={isOpen}
       isDirty={false}
       onClose={() => {
@@ -130,9 +131,7 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
           )}
         />
       )}
-      <Text color="secondary">
-        {t(subject.kind === "framework" ? "exportFrameworkEvidenceIntro" : "exportControlEvidenceIntro", { name: subject.name })}
-      </Text>
+      <Text color="secondary">{t("exportEvidenceNote")}</Text>
       <DateFieldPair>
         <DateField
           label={t("exportFirstDay")}

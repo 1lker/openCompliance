@@ -480,6 +480,7 @@
     "saveDeadline": "Salvar o prazo",
     "daysAfterTheEndDate": "Dias após o desligamento",
     "zeroDaysHint": "0 significa até o fim do dia do desligamento. A maioria das políticas de acesso define 1.",
+    "deadlineEffect": "O novo prazo também vale para saídas anteriores.",
     "addASystem": "Adicionar um sistema",
     "checklistItemAdded": "O item da lista de verificação foi adicionado.",
     "systemAdded": "Sistema adicionado.",
@@ -1172,14 +1173,14 @@
       "late": "Removido com atraso",
       "open": "Em aberto",
       "overdue": "Em atraso",
-      "nothing_to_check": "Nada para verificar"
+      "nothing_to_check": "Nada acompanhado"
     },
     "offboarding_checklist": {
       "on_time": "No prazo",
       "late": "Fora do prazo",
       "open": "Em aberto",
       "overdue": "Em atraso",
-      "nothing_to_check": "Nada para verificar"
+      "nothing_to_check": "Nada acompanhado"
     },
     "new_hire": {
       "in_progress": "Em andamento",

@@ -108,10 +108,12 @@
     "passwordEmailShared": "Another member has the same email. Ask an administrator to correct it under Members.",
     "authenticatorUnreadable": "The server cannot check authenticator codes right now. Ask the person who runs the server to restore its encryption secret.",
     "passwordAlreadySet": "A password is already set. Change it, or sign in with a new link from an administrator to replace one you forgot.",
+    "passwordSignInAgain": "To set a password, sign out, sign in again with your passkey and set it right away. Signing in through a provider such as Google does not count.",
     "passwordUnavailable": "This workspace signs in another way.",
     "passwordFailed": "Could not save. Try again.",
     "passwordTooShort_one": "Use at least {{count}} character.",
     "passwordTooShort_other": "Use at least {{count}} characters.",
+    "passwordGuessable": "This password is too easy to guess. Adding digits or signs to a common password does not help. Use several words.",
     "passwordState_one": "Changed <date/> · {{count}} recovery code left",
     "passwordState_other": "Changed <date/> · {{count}} recovery codes left",
     "passwordLoadError": "Could not load your sign-in methods.",
@@ -177,8 +179,8 @@
     "removePasskeyEffect": "“{{name}}” stops signing you in, and your other sessions are signed out.",
     "passkeyAddedToast": "Passkey added",
     "passkeyRemovedToast": "Passkey removed",
-    "passkeySignInAgain_one": "To add a passkey, sign out and sign in again. One can be added in the first minute after you sign in.",
-    "passkeySignInAgain_other": "To add a passkey, sign out and sign in again. One can be added in the first {{count}} minutes after you sign in.",
+    "passkeySignInAgain_one": "To add or remove a passkey, sign out and sign in again with a password, a passkey or a sign-in link. You can do it in the first minute after that. Signing in through a provider such as Google does not count.",
+    "passkeySignInAgain_other": "To add or remove a passkey, sign out and sign in again with a password, a passkey or a sign-in link. You can do it in the first {{count}} minutes after that. Signing in through a provider such as Google does not count.",
     "passkeyLimit_one": "You have {{count}} passkey, the most an account keeps. Remove it to add another.",
     "passkeyLimit_other": "You have {{count}} passkeys, the most an account keeps. Remove one to add another.",
     "passkeyAlreadyAdded": "That passkey is already on an account.",
@@ -348,6 +350,7 @@
     "testRetry": "Check the identity provider settings and try again.",
     "testNotFinished": "The test did not finish",
     "testNotFinishedHint": "The connection is unchanged. Check the identity provider settings and try again.",
+    "testServerBusyHint": "The connection is unchanged. The server was busy or failed on the way. Try again in a moment.",
     "delete": "Delete connection",
     "deleteTitle": "Delete SAML connection?",
     "deleteWarning": "This ends all SAML sessions, cancels pending sign-ins and removes domain enforcement. Members can use the server’s existing sign-in method.",
@@ -528,6 +531,14 @@
     "provider_no_member": {
       "title": "That account does not belong to a member here",
       "description": "Ask an administrator to add you with the email address of that account, or sign in another way."
+    },
+    "too_many_attempts": {
+      "title": "Too many sign-in attempts",
+      "description": "Wait up to half an hour, then try again."
+    },
+    "server_busy": {
+      "title": "The server could not finish that sign-in",
+      "description": "Nothing was changed. Try again in a moment. If it keeps happening, ask an administrator."
     }
   },
   "session": {

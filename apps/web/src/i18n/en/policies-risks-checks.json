@@ -1094,6 +1094,7 @@
     "noMatchingGroups": "No matching groups",
     "loadMoreGroups": "Load more groups",
     "selectAllActive": "Select all active people",
+    "selectAllLeavesOut": "Leaves out external auditors and testers.",
     "selectedAudience": "Selected audience",
     "initialDistribution": "Initial distribution",
     "materialRevision": "Material revision",

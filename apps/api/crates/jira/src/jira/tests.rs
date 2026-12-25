@@ -10,8 +10,8 @@ use super::{
     observe,
     rules::{self, ACCESS_JUDGE, ACCESS_RULE, JUDGE, Outcome, RULE, TicketStanding},
     test_support::{
-        ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, SITE_URL, default_settings,
-        settings_with, token_file, token_file_with,
+        ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, REQUESTER_ID, SITE_URL,
+        default_settings, settings_with, token_file, token_file_with,
     },
 };
 use crate::connector_contract::{health::HealthState, portable};
@@ -147,15 +147,46 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
         )]
     );
 
-    // A type or status Jira does not have leaves tickets out without an error. The failure stays,
-    // without a complete list; nothing passes.
-    for (types, statuses, missing) in [
-        (vec!["Change", "Chnage"], vec!["Implemented"], "chnage"),
-        (vec!["Change"], vec!["Implemented", "Closd"], "closd"),
+    // A type or status Jira does not have leaves tickets out, or misses an approval, without an
+    // error. The failure stays, without a complete list; nothing passes.
+    for (types, statuses, approved, missing) in [
+        (
+            vec!["Change", "Chnage"],
+            vec!["Implemented"],
+            vec!["Approved"],
+            "chnage",
+        ),
+        (
+            vec!["Change"],
+            vec!["Implemented", "Closd"],
+            vec!["Approved"],
+            "closd",
+        ),
+        (
+            vec!["Change"],
+            vec!["Implemented"],
+            vec!["Approved", "Aproved"],
+            "aproved",
+        ),
     ] {
-        let misspelled = settings_with(Some(vec!["CHG"]), Some(types), Some(statuses), Some(30));
+        let misspelled = settings_with(Some(vec!["CHG"]), Some(types), Some(statuses), Some(30))
+            .with_for(
+                rules::PARAMETERS.parameters,
+                rules::APPROVED_STATUSES.key,
+                crate::test_settings::Value::Names {
+                    names: approved.into_iter().map(str::to_owned).collect(),
+                },
+            );
         for expected in [Outcome::Failed, Outcome::InsufficientEvidence] {
-            if expected == Outcome::Failed {
+            // The approved statuses count for projects outside Service Management only.
+            let approver = if expected == Outcome::Failed {
+                REQUESTER_ID
+            } else {
+                APPROVER_ID
+            };
+            if missing == "aproved" {
+                fake.serve_software_change(Utc::now(), approver);
+            } else if expected == Outcome::Failed {
                 fake.serve_self_approved(Utc::now());
             } else {
                 fake.serve_approved(Utc::now());
@@ -180,6 +211,12 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
                     .iter()
                     .any(|fact| { fact.key == "names-not-found" && fact.detail.contains(missing) })
             );
+        }
+        if missing == "aproved" {
+            fake.serve_approved(Utc::now());
+            let collected = observe(&config, &misspelled, super::deadline()).await;
+            assert!(collected.receipt.inputs.unknown_names.is_empty());
+            assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
         }
     }
 

@@ -1,6 +1,7 @@
 name: Parser fuzzing
 # Runs the fuzz targets for files and answers that people outside can send (scripts/security-scan/fuzz)
-# for a fixed time: evidence and scanner files, CSV, migration archives.
+# for a fixed time: evidence and scanner files, CSV, migration archives, customer questionnaires, Word
+# policies, publishers' framework files and SAML answers.
 # security-daily.yml runs this every night. A crash fails the run; the crashing input goes to code
 # scanning, where only maintainers see it, because this repository's logs and artifacts are public.
 # Nothing here runs for pull requests.

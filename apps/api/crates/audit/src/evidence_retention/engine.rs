@@ -2616,6 +2616,19 @@ pub async fn delete_record_to_tombstone(
                 if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
                     return Ok(DeleteRecordOutcome::NoLongerDue);
                 }
+                // Locked before the holds are read, so that nobody puts one on an approval in between.
+                sqlx::query(
+                    "SELECT 1 FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL
+                     ORDER BY project_id, merge_request_iid
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
                 if params.check_blockers {
                     let blockers = evaluate_blockers(
                         tx,
@@ -2676,6 +2689,18 @@ pub async fn delete_record_to_tombstone(
                 if let Some(person_id) = entry {
                     erase_person_details(tx, params.workspace_id, person_id).await?;
                 }
+
+                // An approval of a GitLab emergency change from before the email was left out holds it.
+                sqlx::query(
+                    "UPDATE gitlab_retrospective_approvals SET approver_email = NULL
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
 
                 // Their name-change events keep the names they had: the event stays, the names go.
                 sqlx::query(

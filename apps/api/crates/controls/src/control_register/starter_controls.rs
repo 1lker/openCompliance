@@ -43,8 +43,8 @@ pub(crate) struct PackRef {
 
 /// An active pack in the workspace that controls can be mapped to.
 #[derive(Clone, FromRow)]
-struct ActivePack {
-    id: i64,
+pub(crate) struct ActivePack {
+    pub(crate) id: i64,
     origin: crate::framework_packs::Origin,
     framework: String,
     edition: String,
@@ -53,7 +53,7 @@ struct ActivePack {
 }
 
 /// Every pack currently active in the workspace, shipped and custom.
-async fn active_packs(
+pub(crate) async fn active_packs(
     connection: &mut PgConnection,
     member: &Member,
 ) -> Result<Vec<ActivePack>, AppError> {
@@ -156,9 +156,8 @@ async fn create_control(
     Ok(id)
 }
 
-/// Maps a control revision to requirements of an active pack, and records the matching
-/// framework citations where the pack resolves free-text citations.
-async fn map_requirements(
+/// Maps a control revision to requirements of an active pack.
+pub(crate) async fn map_requirements(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
@@ -206,7 +205,31 @@ async fn map_requirements(
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
-    if pack.legacy_framework.is_some() {
+    Ok(())
+}
+
+/// Maps a control revision to requirements of an active pack, and records the matching
+/// framework citations where the pack resolves free-text citations.
+async fn map_and_cite_requirements(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    revision: i32,
+    pack: &ActivePack,
+    codes: &[String],
+    request_prefix: &str,
+) -> Result<(), AppError> {
+    map_requirements(
+        connection,
+        member,
+        control_id,
+        revision,
+        pack,
+        codes,
+        request_prefix,
+    )
+    .await?;
+    if !codes.is_empty() && pack.legacy_framework.is_some() {
         sqlx::query(
             "INSERT INTO control_framework_references
                 (workspace_id, control_id, control_revision, framework, edition, reference_code, mapped_by_member_id)
