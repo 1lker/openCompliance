@@ -373,6 +373,8 @@
       "aws-acm-certificates-not-expiring@1": "An expired certificate stops visitors from connecting safely, often without warning.",
       "aws-cloudfront-https-only@1": "Over plain HTTP, anyone on the way can read or change what a visitor sees.",
       "aws-cloudfront-waf-enabled@1": "Attacks on a web application reach it directly when nothing filters requests first.",
+      "aws-ec2-imdsv2-required@1": "Without IMDSv2, a flaw in a web application can hand out the server's AWS credentials.",
+      "aws-s3-buckets-https-only@1": "Over plain HTTP, others on the network can read or change files on their way.",
       "aws-rds-snapshots-not-public@1": "Anyone can copy a public database snapshot and inspect its records.",
       "aws-rds-snapshots-encrypted@1": "An unencrypted snapshot can expose an entire database if the backup falls into the wrong hands.",
       "aws-documentdb-cluster-encrypted-at-rest@1": "Someone who obtains the underlying storage could read private documents without a key.",
