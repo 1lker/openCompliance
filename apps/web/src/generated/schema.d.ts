@@ -42801,7 +42801,8 @@ export interface components {
             profile: components["schemas"]["ProgramProfile"] | null;
         };
         /**
-         * @description The framework an event is about, named as it was then, or the person or asset, by the name they have now.
+         * @description The framework an event is about, named as it was then, or the person or asset, by the name they have now;
+         *     or a setting, with no name of its own and its values before and after as the other two names.
          *     The three names can be people's names, which AI assistants never receive. A person has none for a
          *     reader who may not open People, or once they were erased; an asset has none for a reader who may not
          *     open Assets, or once it was deleted.
