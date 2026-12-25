@@ -1386,7 +1386,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "読み取り専用ロールのARN",
-        "hint": "空欄の場合はキー自体で読み取ります"
+        "hint": "SecurityAuditが必要。空欄の場合はキー自体で読み取ります"
       },
       "AWS_EXTERNAL_ID": {
         "label": "外部ID",
@@ -1494,7 +1494,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "チームID",
-        "hint": "Fleet 4のみ。空欄ならすべてのホストを読み取ります"
+        "hint": "Fleet 4のみ。空欄ならユーザーに見えるものをすべて読み取ります"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "APIトークン",
@@ -1514,7 +1514,7 @@
       },
       "SENTRY_URL": {
         "label": "Sentry のアドレス",
-        "hint": "sentry.ioの場合は空欄"
+        "hint": "sentry.ioの場合は空欄、それ以外は自社サーバーのアドレス"
       },
       "SENTRY_ORGANIZATION": {
         "label": "組織スラッグ",
@@ -1526,7 +1526,7 @@
       },
       "TERRAFORM_URL": {
         "label": "Terraformのアドレス",
-        "hint": "app.terraform.ioは空欄、欧州はhttps://app.eu.terraform.io"
+        "hint": "app.terraform.ioの場合は空欄、それ以外はそのhttpsアドレス"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "組織名",
@@ -1594,7 +1594,7 @@
       },
       "GITHUB_URL": {
         "label": "GitHub のアドレス",
-        "hint": "「https://github.example.com」など"
+        "hint": "github.comの場合は空欄、それ以外はhttps://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "認証局",
@@ -1618,7 +1618,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "顧客ID",
-        "hint": "「C01234567」など"
+        "hint": "「C01234567」など。my_customerは使えません"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuthクライアントID",
@@ -1934,7 +1934,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHogのアドレス",
-        "hint": "US Cloudは空欄、欧州はhttps://eu.posthog.com"
+        "hint": "US Cloudの場合は空欄、それ以外はhttps://eu.posthog.comまたは自社サーバー"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "組織のUUID",

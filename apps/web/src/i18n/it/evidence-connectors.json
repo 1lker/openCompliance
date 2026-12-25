@@ -1420,7 +1420,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN del ruolo in sola lettura",
-        "hint": "Vuoto legge con la chiave stessa"
+        "hint": "Con SecurityAudit; vuoto legge con la chiave stessa"
       },
       "AWS_EXTERNAL_ID": {
         "label": "ID esterno",
@@ -1528,7 +1528,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "ID team",
-        "hint": "Solo Fleet 4; vuoto legge tutti gli host"
+        "hint": "Solo Fleet 4; vuoto legge tutto ciò che vede l’utente"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "Token API",
@@ -1548,7 +1548,7 @@
       },
       "SENTRY_URL": {
         "label": "Indirizzo di Sentry",
-        "hint": "Lascia vuoto per sentry.io"
+        "hint": "Vuoto per sentry.io, altrimenti il tuo server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug dell'organizzazione",
@@ -1560,7 +1560,7 @@
       },
       "TERRAFORM_URL": {
         "label": "Indirizzo di Terraform",
-        "hint": "Vuoto per app.terraform.io; https://app.eu.terraform.io per l’Europa"
+        "hint": "Vuoto per app.terraform.io, altrimenti il suo indirizzo https"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Nome dell’organizzazione",
@@ -1628,7 +1628,7 @@
       },
       "GITHUB_URL": {
         "label": "Indirizzo di GitHub",
-        "hint": "Ad esempio https://github.example.com"
+        "hint": "Vuoto per github.com, altrimenti https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Autorità di certificazione",
@@ -1652,7 +1652,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID cliente",
-        "hint": "Ad esempio C01234567"
+        "hint": "Ad esempio C01234567, non my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "ID client OAuth",
@@ -1968,7 +1968,7 @@
       },
       "POSTHOG_URL": {
         "label": "Indirizzo PostHog",
-        "hint": "Vuoto per US Cloud; https://eu.posthog.com per l’Europa"
+        "hint": "Vuoto per US Cloud, altrimenti https://eu.posthog.com o il tuo server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "UUID dell’organizzazione",

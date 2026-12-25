@@ -1386,7 +1386,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "Salt okunur rolün ARN değeri",
-        "hint": "Boşsa doğrudan anahtarla okunur"
+        "hint": "SecurityAudit ile; boşsa doğrudan anahtarla okunur"
       },
       "AWS_EXTERNAL_ID": {
         "label": "Harici kimlik",
@@ -1494,7 +1494,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Ekip kimliği",
-        "hint": "Yalnızca Fleet 4; boşsa tüm cihazlar okunur"
+        "hint": "Yalnızca Fleet 4; boşsa kullanıcının gördüğü her şey okunur"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API belirteci",
@@ -1542,7 +1542,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHog adresi",
-        "hint": "US Cloud için boş; Avrupa için https://eu.posthog.com"
+        "hint": "US Cloud için boş, aksi halde https://eu.posthog.com veya sunucunuz"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Kuruluş UUID’si",
@@ -1662,7 +1662,7 @@
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",
-        "hint": "sentry.io için boş bırakın"
+        "hint": "sentry.io için boş, aksi halde kendi sunucunuz"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Kuruluş kısa adı",
@@ -1674,7 +1674,7 @@
       },
       "TERRAFORM_URL": {
         "label": "Terraform adresi",
-        "hint": "app.terraform.io için boş; Avrupa için https://app.eu.terraform.io"
+        "hint": "app.terraform.io için boş, aksi halde https adresi"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Kuruluş adı",
@@ -1742,7 +1742,7 @@
       },
       "GITHUB_URL": {
         "label": "GitHub adresi",
-        "hint": "Örneğin https://github.example.com"
+        "hint": "github.com için boş, aksi halde https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Sertifika yetkilisi",
@@ -1766,7 +1766,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Müşteri kimliği",
-        "hint": "Örneğin C01234567"
+        "hint": "Örneğin C01234567, my_customer değil"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth istemci kimliği",

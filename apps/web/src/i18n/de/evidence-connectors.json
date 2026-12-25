@@ -1386,7 +1386,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN der Rolle mit reinem Lesezugriff",
-        "hint": "Leer liest mit dem Schlüssel selbst"
+        "hint": "Mit SecurityAudit; leer liest mit dem Schlüssel selbst"
       },
       "AWS_EXTERNAL_ID": {
         "label": "Externe ID",
@@ -1494,7 +1494,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Nur Fleet 4; leer liest jeden Host"
+        "hint": "Nur Fleet 4; leer liest alles, was der Benutzer sieht"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-Token",
@@ -1514,7 +1514,7 @@
       },
       "SENTRY_URL": {
         "label": "Sentry-Adresse",
-        "hint": "Für sentry.io leer lassen"
+        "hint": "Leer für sentry.io, sonst Ihr eigener Server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organisations-Slug",
@@ -1526,7 +1526,7 @@
       },
       "TERRAFORM_URL": {
         "label": "Terraform-Adresse",
-        "hint": "Leer für app.terraform.io; für Europa https://app.eu.terraform.io"
+        "hint": "Leer für app.terraform.io, sonst die https-Adresse"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Name der Organisation",
@@ -1594,7 +1594,7 @@
       },
       "GITHUB_URL": {
         "label": "GitHub-Adresse",
-        "hint": "Zum Beispiel https://github.example.com"
+        "hint": "Leer für github.com, sonst https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Zertifizierungsstelle",
@@ -1618,7 +1618,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Kunden-ID",
-        "hint": "Zum Beispiel C01234567"
+        "hint": "Zum Beispiel C01234567, nicht my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth-Client-ID",
@@ -1934,7 +1934,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHog-Adresse",
-        "hint": "Leer für US Cloud; für Europa https://eu.posthog.com"
+        "hint": "Leer für US Cloud, sonst https://eu.posthog.com oder Ihr Server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Organisations-UUID",

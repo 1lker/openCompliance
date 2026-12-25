@@ -1420,7 +1420,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN da função somente para leitura",
-        "hint": "Vazio lê com a própria chave"
+        "hint": "Com SecurityAudit; vazio lê com a própria chave"
       },
       "AWS_EXTERNAL_ID": {
         "label": "ID externo",
@@ -1528,7 +1528,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "ID da equipe",
-        "hint": "Só Fleet 4; vazio lê todos os hosts"
+        "hint": "Só Fleet 4; vazio lê tudo o que o usuário vê"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "Token de API",
@@ -1548,7 +1548,7 @@
       },
       "SENTRY_URL": {
         "label": "Endereço do Sentry",
-        "hint": "Deixe vazio para sentry.io"
+        "hint": "Vazio para sentry.io; senão, seu próprio servidor"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug da organização",
@@ -1560,7 +1560,7 @@
       },
       "TERRAFORM_URL": {
         "label": "Endereço do Terraform",
-        "hint": "Vazio para app.terraform.io; https://app.eu.terraform.io para a Europa"
+        "hint": "Vazio para app.terraform.io; senão, o endereço https"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Nome da organização",
@@ -1628,7 +1628,7 @@
       },
       "GITHUB_URL": {
         "label": "Endereço do GitHub",
-        "hint": "Por exemplo, https://github.example.com"
+        "hint": "Vazio para github.com; senão, https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Autoridade certificadora",
@@ -1652,7 +1652,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID do cliente",
-        "hint": "Por exemplo, C01234567"
+        "hint": "Por exemplo, C01234567, não my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "ID do cliente OAuth",
@@ -1968,7 +1968,7 @@
       },
       "POSTHOG_URL": {
         "label": "Endereço do PostHog",
-        "hint": "Vazio para US Cloud; https://eu.posthog.com para a Europa"
+        "hint": "Vazio para US Cloud; senão, https://eu.posthog.com ou seu servidor"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "UUID da organização",

@@ -1386,7 +1386,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "Read-only role ARN",
-        "hint": "Empty reads with the key itself"
+        "hint": "With SecurityAudit; empty reads with the key itself"
       },
       "AWS_EXTERNAL_ID": {
         "label": "External ID",
@@ -1494,7 +1494,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team ID",
-        "hint": "Fleet 4 only; empty reads every host"
+        "hint": "Fleet 4 only; empty reads all the user sees"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API token",
@@ -1542,7 +1542,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHog address",
-        "hint": "Empty for US Cloud; https://eu.posthog.com for Europe"
+        "hint": "Empty for US Cloud, else https://eu.posthog.com or your server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Organization UUID",
@@ -1662,7 +1662,7 @@
       },
       "SENTRY_URL": {
         "label": "Sentry address",
-        "hint": "Leave empty for sentry.io"
+        "hint": "Empty for sentry.io, else your own server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organization slug",
@@ -1674,7 +1674,7 @@
       },
       "TERRAFORM_URL": {
         "label": "Terraform address",
-        "hint": "Empty for app.terraform.io; https://app.eu.terraform.io for Europe"
+        "hint": "Empty for app.terraform.io, else its https address"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Organization name",
@@ -1742,7 +1742,7 @@
       },
       "GITHUB_URL": {
         "label": "GitHub address",
-        "hint": "Such as https://github.example.com"
+        "hint": "Empty for github.com, else https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Certificate authority",
@@ -1766,7 +1766,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Customer ID",
-        "hint": "Such as C01234567"
+        "hint": "Such as C01234567, not my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth client ID",

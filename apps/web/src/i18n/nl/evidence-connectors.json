@@ -1386,7 +1386,7 @@
       },
       "AWS_ROLE_ARN": {
         "label": "ARN van rol met alleen leesrechten",
-        "hint": "Leeg leest met de sleutel zelf"
+        "hint": "Met SecurityAudit; leeg leest met de sleutel zelf"
       },
       "AWS_EXTERNAL_ID": {
         "label": "Externe ID",
@@ -1494,7 +1494,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Alleen Fleet 4; leeg leest elke host"
+        "hint": "Alleen Fleet 4; leeg leest alles wat de gebruiker ziet"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1514,7 +1514,7 @@
       },
       "SENTRY_URL": {
         "label": "Sentry-adres",
-        "hint": "Laat leeg voor sentry.io"
+        "hint": "Leeg voor sentry.io, anders je eigen server"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Organisatie-slug",
@@ -1526,7 +1526,7 @@
       },
       "TERRAFORM_URL": {
         "label": "Terraform-adres",
-        "hint": "Leeg voor app.terraform.io; https://app.eu.terraform.io voor Europa"
+        "hint": "Leeg voor app.terraform.io, anders het https-adres"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Naam van de organisatie",
@@ -1594,7 +1594,7 @@
       },
       "GITHUB_URL": {
         "label": "GitHub-adres",
-        "hint": "Bijvoorbeeld https://github.example.com"
+        "hint": "Leeg voor github.com, anders https://github.example.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Certificeringsinstantie",
@@ -1618,7 +1618,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
-        "hint": "Bijvoorbeeld C01234567"
+        "hint": "Bijvoorbeeld C01234567, niet my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth-client-ID",
@@ -1934,7 +1934,7 @@
       },
       "POSTHOG_URL": {
         "label": "PostHog-adres",
-        "hint": "Leeg voor US Cloud; https://eu.posthog.com voor Europa"
+        "hint": "Leeg voor US Cloud, anders https://eu.posthog.com of je server"
       },
       "POSTHOG_ORGANIZATION": {
         "label": "Organisatie-UUID",
