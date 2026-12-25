@@ -3018,10 +3018,10 @@
       "emptyPage": "Geen juridische bewaarplichten op deze pagina",
       "noReleased": "Geen opgeheven juridische bewaarplichten",
       "empty": "Geen juridische bewaarplichten",
-      "emptyHint": "Een juridische bewaarplicht voorkomt dat records worden verwijderd.",
+      "emptyHint": "Een juridische bewaarplicht voorkomt dat records worden verwijderd of gewist.",
       "releaseQuestion": "Juridische bewaarplicht ‘{{title}}’ opheffen?",
       "releaseTitle": "Juridische bewaarplicht opheffen",
-      "consequence": "De records kunnen weer volgens schema worden verwijderd, tenzij een andere bewaarplicht geldt.",
+      "consequence": "De records kunnen weer worden verwijderd of gewist, tenzij een andere bewaarplicht geldt.",
       "reason": "Reden voor opheffing",
       "reasonPlaceholder": "Leg uit waarom deze juridische bewaarplicht niet meer nodig is"
     },

@@ -3018,10 +3018,10 @@
       "emptyPage": "Keine Aufbewahrungssperren auf dieser Seite",
       "noReleased": "Keine aufgehobenen Aufbewahrungssperren",
       "empty": "Keine Aufbewahrungssperren",
-      "emptyHint": "Eine rechtliche Sperre verhindert das Löschen von Einträgen.",
+      "emptyHint": "Eine rechtliche Sperre verhindert, dass Einträge gelöscht oder auf Antrag entfernt werden.",
       "releaseQuestion": "Aufbewahrungssperre „{{title}}“ aufheben?",
       "releaseTitle": "Aufbewahrungssperre aufheben",
-      "consequence": "Die Einträge können wieder planmäßig gelöscht werden, sofern keine andere Sperre gilt.",
+      "consequence": "Die Einträge können wieder gelöscht oder auf Antrag entfernt werden, sofern keine andere Sperre gilt.",
       "reason": "Grund für die Aufhebung",
       "reasonPlaceholder": "Begründen Sie, warum diese Aufbewahrungssperre nicht mehr erforderlich ist"
     },

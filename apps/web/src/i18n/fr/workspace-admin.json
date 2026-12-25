@@ -3102,10 +3102,10 @@
       "emptyPage": "Aucun gel juridique sur cette page",
       "noReleased": "Aucun gel juridique levé",
       "empty": "Aucun gel juridique",
-      "emptyHint": "Une conservation légale empêche la suppression des enregistrements.",
+      "emptyHint": "Une conservation légale empêche la suppression et l’effacement des enregistrements.",
       "releaseQuestion": "Lever le gel juridique « {{title}} » ?",
       "releaseTitle": "Lever le gel juridique",
-      "consequence": "Ses enregistrements pourront être supprimés comme prévu, sauf autre conservation.",
+      "consequence": "Ses enregistrements pourront à nouveau être supprimés ou effacés, sauf autre conservation.",
       "reason": "Motif de levée",
       "reasonPlaceholder": "Expliquez pourquoi ce gel juridique n’est plus nécessaire"
     },
