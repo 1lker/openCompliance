@@ -2038,6 +2038,7 @@
   "latestEvidence": "Última evidencia",
   "evidenceDue": "Vencimiento de la evidencia",
   "suggestedEvidence": "Evidencia sugerida",
+  "suggestedNotAdded": "No añadido",
   "evidenceListedBelow": "Ningún elemento de evidencia está cubierto y ninguna prueba se ha superado. La evidencia registrada para este control aparece más abajo.",
   "testsWithoutResult_one": "{{formattedCount}} prueba no tiene un resultado actual.",
   "testsWithoutResult_other": "{{formattedCount}} pruebas no tienen un resultado actual.",

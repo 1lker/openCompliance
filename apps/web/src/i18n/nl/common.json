@@ -473,7 +473,7 @@
       "late": "Te laat",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "new_hire": {
       "in_progress": "Bezig",
@@ -496,7 +496,7 @@
       "late": "Te laat verwijderd",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "training": {
       "complete": "Voltooid",

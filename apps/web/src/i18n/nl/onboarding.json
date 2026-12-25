@@ -123,6 +123,7 @@
     "role": "Ze krijgen de rol",
     "contributor": "Bijdrager",
     "administrator": "Beheerder",
+    "administratorAlone": "Voor maatregelen en beleid hebben ze ook Compliancemanager nodig onder Leden.",
     "emailed": "Zodra je klaar bent, krijgt iedereen per e-mail een aanmeldlink.",
     "links": "Zodra je klaar bent, krijg je voor iedereen een aanmeldlink om door te sturen.",
     "localLinks": "Zodra je klaar bent, krijg je voor iedereen een aanmeldlink. De links openen alleen op deze computer totdat de server een adres heeft dat anderen kunnen bereiken.",

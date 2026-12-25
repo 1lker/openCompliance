@@ -439,6 +439,78 @@ pub(crate) enum StandardStatus {
     NotReady,
 }
 
+/// A KMS key as DescribeKey reports it, each value as KMS spells it; None for one it left out.
+/// https://docs.aws.amazon.com/kms/latest/APIReference/API_KeyMetadata.html
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct KmsKey {
+    pub(crate) manager: Option<String>,
+    pub(crate) spec: Option<String>,
+    pub(crate) origin: Option<String>,
+    pub(crate) state: Option<String>,
+}
+
+/// A VPC and the account that owns it: DescribeVpcs also lists the VPCs other accounts share.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Vpc {
+    pub(crate) id: String,
+    pub(crate) owner: Option<String>,
+}
+
+/// A flow log of a VPC, a subnet or a network interface, each value as EC2 spells it.
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_FlowLog.html
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FlowLog {
+    pub(crate) id: String,
+    /// What it records: the VPC, subnet or network interface.
+    pub(crate) resource: Option<String>,
+    pub(crate) status: Option<String>,
+    pub(crate) traffic: Option<String>,
+    pub(crate) delivery: Option<String>,
+    pub(crate) delivery_error: Option<String>,
+}
+
+/// Which certificates one ListCertificates listing asks for: ACM lists those that chain to an
+/// Amazon N2 root only when they are asked for, and then no others.
+/// https://docs.aws.amazon.com/acm/latest/APIReference/API_ListCertificates.html
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum CertificateRoots {
+    Default,
+    AmazonN2,
+}
+
+/// An ACM certificate as ListCertificates reports it.
+/// https://docs.aws.amazon.com/acm/latest/APIReference/API_CertificateSummary.html
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Certificate {
+    pub(crate) arn: String,
+    pub(crate) domain: Option<String>,
+    pub(crate) status: Option<String>,
+    /// Whether an AWS resource uses it.
+    pub(crate) in_use: Option<bool>,
+    /// Whether it was, or may be, taken out of AWS, where ACM cannot see its use.
+    pub(crate) exportable: bool,
+    pub(crate) not_after: Option<DateTime<Utc>>,
+}
+
+/// A CloudFront distribution as ListDistributions reports it.
+/// https://docs.aws.amazon.com/cloudfront/latest/APIReference/API_DistributionSummary.html
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Distribution {
+    pub(crate) id: String,
+    /// Its own domain name, such as `d111111abcdef8.cloudfront.net`.
+    pub(crate) domain: String,
+    /// The first name of its own it answers to, such as `www.example.com`.
+    pub(crate) alias: Option<String>,
+    pub(crate) enabled: Option<bool>,
+    /// Whether it serves tenants, each of which may turn the web ACL off.
+    pub(crate) multi_tenant: bool,
+    /// The web ACL, empty for none; None when CloudFront did not say.
+    pub(crate) web_acl: Option<String>,
+    /// The viewer protocol policy of every cache behavior, by its path pattern: the default
+    /// behavior is `*`.
+    pub(crate) viewer_policies: Vec<(String, Option<String>)>,
+}
+
 /// A kind of resource whose resource policy a test reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum PolicyResource {
@@ -2078,6 +2150,49 @@ pub(crate) trait Source: Sync {
         region: &str,
         names: &[String],
     ) -> impl Future<Output = Result<CodeBuildBatch, CallError>> + Send;
+    /// What KMS says about one listed key (`kms:DescribeKey`).
+    fn kms_key(
+        &self,
+        region: &str,
+        key: &str,
+    ) -> impl Future<Output = Result<KmsKey, CallError>> + Send;
+    /// Whether KMS replaces the material of a key automatically (`kms:GetKeyRotationStatus`).
+    fn kms_key_rotation(
+        &self,
+        region: &str,
+        key: &str,
+    ) -> impl Future<Output = Result<bool, CallError>> + Send;
+    /// One page of the VPCs of a Region (`ec2:DescribeVpcs`).
+    fn vpcs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Vpc>, CallError>> + Send;
+    /// One page of the flow logs of a Region (`ec2:DescribeFlowLogs`).
+    fn flow_logs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<FlowLog>, CallError>> + Send;
+    /// One page of the IDs of the network interfaces in a VPC (`ec2:DescribeNetworkInterfaces`).
+    fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of the ACM certificates of a Region, of every key type (`acm:ListCertificates`).
+    fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Certificate>, CallError>> + Send;
+    /// One page of the account's CloudFront distributions (`cloudfront:ListDistributions`).
+    fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<RegionalService<Page<Distribution>>, CallError>> + Send;
     /// One page of DMS replication instances (`dms:DescribeReplicationInstances`).
     fn dms_replication_instances(
         &self,

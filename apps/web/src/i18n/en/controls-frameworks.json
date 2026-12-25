@@ -1989,6 +1989,7 @@
   "latestEvidence": "Latest evidence",
   "evidenceDue": "Evidence due",
   "suggestedEvidence": "Suggested evidence",
+  "suggestedNotAdded": "Not added",
   "evidenceListedBelow": "No evidence item is covered and no test passes. The evidence recorded for this control is listed below.",
   "testsWithoutResult_one": "{{formattedCount}} test has no current result.",
   "testsWithoutResult_other": "{{formattedCount}} tests have no current result.",

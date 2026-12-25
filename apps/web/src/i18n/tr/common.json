@@ -473,7 +473,7 @@
       "late": "Geç",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "new_hire": {
       "in_progress": "Sürüyor",
@@ -496,7 +496,7 @@
       "late": "Geç kaldırıldı",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "training": {
       "complete": "Tamamlandı",
