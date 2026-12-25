@@ -7,7 +7,6 @@
     "filesCount": "File {{countText}}",
     "requiredCount": "Richiesti {{countText}}",
     "uploadNamedItem": "Carica {{name}}",
-    "versionUploadedAt": "Caricato il",
     "versionRetention": "Conservazione",
     "uploadForItem": "Carica",
     "finding": {
@@ -190,7 +189,6 @@
     "rBACAccessReviewMatrix": "Matrice RBAC / riesame degli accessi",
     "heldBy": "Conservazione richiesta da",
     "version": "Versione {{version}}",
-    "uploadedBy": "Caricato da",
     "deletedUnderRetention": "Eliminato in base alle regole di conservazione",
     "downloadNotAvailable": "Download non disponibile",
     "retentionDue": "Scadenza della conservazione",

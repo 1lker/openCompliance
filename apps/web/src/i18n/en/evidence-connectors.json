@@ -7,7 +7,6 @@
     "filesCount": "Files {{countText}}",
     "requiredCount": "Required {{countText}}",
     "uploadNamedItem": "Upload {{name}}",
-    "versionUploadedAt": "Uploaded at",
     "versionRetention": "Retention",
     "uploadForItem": "Upload",
     "finding": {
@@ -180,7 +179,6 @@
     "rBACAccessReviewMatrix": "RBAC / access review matrix",
     "heldBy": "Held by",
     "version": "Version {{version}}",
-    "uploadedBy": "Uploaded by",
     "deletedUnderRetention": "Deleted under retention",
     "downloadNotAvailable": "Download not available",
     "retentionDue": "Retention due",

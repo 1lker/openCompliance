@@ -7,7 +7,6 @@
     "filesCount": "Fichiers {{countText}}",
     "requiredCount": "Requis {{countText}}",
     "uploadNamedItem": "Importer {{name}}",
-    "versionUploadedAt": "Importé le",
     "versionRetention": "Conservation",
     "uploadForItem": "Importer",
     "finding": {
@@ -190,7 +189,6 @@
     "rBACAccessReviewMatrix": "Matrice RBAC / revue des accès",
     "heldBy": "Conservation imposée par",
     "version": "Version {{version}}",
-    "uploadedBy": "Déposée par",
     "deletedUnderRetention": "Supprimée en application de la politique de conservation",
     "downloadNotAvailable": "Téléchargement indisponible",
     "retentionDue": "Fin de conservation",

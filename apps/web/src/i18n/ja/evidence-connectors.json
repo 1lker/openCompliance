@@ -7,7 +7,6 @@
     "filesCount": "ファイル {{countText}}",
     "requiredCount": "必要書類 {{countText}}",
     "uploadNamedItem": "{{name}}をアップロード",
-    "versionUploadedAt": "アップロード日時",
     "versionRetention": "保存期間",
     "uploadForItem": "アップロード",
     "finding": {
@@ -180,7 +179,6 @@
     "rBACAccessReviewMatrix": "RBAC／アクセス権レビューマトリクス",
     "heldBy": "削除を保留する記録：",
     "version": "バージョン{{version}}",
-    "uploadedBy": "アップロードした人",
     "deletedUnderRetention": "保存期間の規定により削除済み",
     "downloadNotAvailable": "ダウンロード不可",
     "retentionDue": "保存期限",
