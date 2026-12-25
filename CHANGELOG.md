@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Undo import** and **Edit import details** in the answer library put a wrong import right. Undoing takes out the answers
+  the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
+  `0901_questionnaire_import_undo`
+  ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library

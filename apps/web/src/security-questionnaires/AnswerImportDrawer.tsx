@@ -1,22 +1,19 @@
-import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { ControlScopeError, isControlDate } from "../controls/transport";
+import { ControlScopeError } from "../controls/transport";
 import { formatInlineCount, translate } from "../i18n/privacy";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { base64Of } from "../shared/base64";
-import { isValidText, trimProgramText } from "../shared/decoders";
-import { IMPORTED_ANSWERS_MAX, TITLE_MAX } from "../shared/limits";
+import { trimProgramText } from "../shared/decoders";
+import { IMPORTED_ANSWERS_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
-import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { CheckLines, KeptLines } from "../ui/forms/CheckLines";
 import { FormSection } from "../ui/forms/FormSection";
@@ -25,28 +22,22 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { Notice } from "../ui/states/Notice";
 import { OriginText } from "./AnswerSource";
+import { ImportDetailFields, importDetailProblems, type ImportDetails } from "./ImportDetailFields";
 import { asFound, choiceOf, fileProblem, SheetSection, type Sheet } from "./QuestionnaireSheets";
 import {
   importAnswers, previewAnswers, previewQuestionnaire, tableNumber, type AnsweredFile, type AnswersPreview, type LeftOutQuestion, type QuestionnaireAnswer,
   type ReadAnswer,
 } from "./transport";
 
-type Field = "file" | "givenTo" | "answeredOn";
+type Field = "file" | keyof ImportDetails;
 /** An answer that is one of several to the same question, with the answer picked: a position, or none of the file's. */
 type Picks = Readonly<Record<number, number | null>>;
 
 /** Longest reading a file and comparing it with the library may take: a long questionnaire has some 2,000 answers. */
 const IMPORT_TIMEOUT_MS = ENGAGEMENT_RECORDS_TIMEOUT_MS;
-/** The first day an answer may be from, as the server checks it. */
-const FIRST_DAY = "2000-01-01";
 /** The value of the choice that takes none of the file's answers. */
 const NONE = "none";
 const ACCEPTED_FILES = ".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-/** The latest day that has begun anywhere (UTC+14). */
-function latestDay(): string {
-  return new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
 
 /** The answers of a preview in the groups a person decides on. */
 type Review = {
@@ -249,8 +240,7 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
   const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const [file, setFile] = useState<File | null>(null);
-  const [givenTo, setGivenTo] = useState("");
-  const [answeredOn, setAnsweredOn] = useState<ISODateString>();
+  const [details, setDetails] = useState<ImportDetails>({ givenTo: "", answeredOn: undefined });
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
@@ -330,7 +320,7 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
 
   const add = useMutation({
     mutationFn: ({ input, preview, accepted }: { input: AnsweredFile; preview: AnswersPreview; accepted: number[] }) => {
-      const given = { givenTo: trimProgramText(givenTo), answeredOn: answeredOn ?? "", previewDigest: preview.digest, accepted };
+      const given = { givenTo: trimProgramText(details.givenTo), answeredOn: details.answeredOn ?? "", previewDigest: preview.digest, accepted };
       // One ID for the same choices, so a retry after a lost reply adds nothing twice.
       const key = JSON.stringify(given);
       if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
@@ -362,14 +352,10 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
       add.mutate({ ...review, accepted });
       return;
     }
-    const next: Partial<Record<Field, string>> = {};
-    const name = trimProgramText(givenTo);
+    const next: Partial<Record<Field, string>> = importDetailProblems(details);
     if (!file) next.file = "questionnaires.chooseFile";
     // The file was refused, or could not be read at all: there is nothing to check yet.
     else if (!sheets) next.file = problems.file ?? "questionnaires.import.readAgain";
-    if (!isValidText(name, TITLE_MAX) || name.includes("\n")) next.givenTo = "questionnaires.import.nameCustomer";
-    if (!answeredOn || !isControlDate(answeredOn)) next.answeredOn = "questionnaires.import.chooseDate";
-    else if (answeredOn < FIRST_DAY || answeredOn > latestDay()) next.answeredOn = "questionnaires.import.pastDate";
     const chosen = sheets?.filter((sheet) => sheet.read) ?? [];
     if (sheets && !chosen.length) next.file = "questionnaires.chooseSheet";
     const missing: Record<number, "question" | "answer"> = {};
@@ -415,7 +401,7 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
       disabledReason={review && accepted.length === 0
         ? t(hasChoice ? "questionnaires.import.chooseAnswer"
           : review.preview.answers.length === 0 ? "questionnaires.import.noAnswers" : "questionnaires.import.nothingNew") : undefined}
-      isDirty={Boolean(file || givenTo || answeredOn)}
+      isDirty={Boolean(file || details.givenTo || details.answeredOn)}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
       onBack={review ? () => {
@@ -439,10 +425,8 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
               isDisabled={busy}
               onChange={chooseFile}
             />
-            <TextInput label={t("questionnaires.import.givenTo")} labelTooltip={t("questionnaires.import.givenToHint")} value={givenTo}
-              onChange={setGivenTo} status={status("givenTo")} isDisabled={busy} />
-            <DateField label={t("questionnaires.import.answeredOn")} labelTooltip={t("questionnaires.import.answeredOnHint")} utcSuffix={false}
-              value={answeredOn} onChange={setAnsweredOn} status={status("answeredOn")} isDisabled={busy} />
+            <ImportDetailFields value={details} problems={problems} isDisabled={busy}
+              onChange={(change) => setDetails((current) => ({ ...current, ...change }))} />
           </FormSection>
           {sheets?.map((sheet, index) => (
             <SheetSection

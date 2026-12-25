@@ -2660,7 +2660,23 @@
         "theirs": "Remplie par le client"
       },
       "numberUnsure": "La cellule affiche peut-être ce nombre autrement, par exemple avec une unité. Comparez-le avec votre fichier.",
-      "tooMany": "Un import contient au maximum {{limit}} réponses et {{limit}} questions sans réponse. Excluez une feuille ou divisez le fichier."
+      "tooMany": "Un import contient au maximum {{limit}} réponses et {{limit}} questions sans réponse. Excluez une feuille ou divisez le fichier.",
+      "editDetails": "Modifier les détails de l’import",
+      "corrected": "Détails de l’import enregistrés.",
+      "correctedElsewhere": "Quelqu’un d’autre a modifié ces détails. Vérifiez-les et enregistrez à nouveau.",
+      "correctFailed": "Impossible d’enregistrer les détails de l’import. Réessayez.",
+      "readFailed": "Impossible de charger cet import. Fermez et réessayez.",
+      "undo": "Annuler l’import",
+      "undoConfirm": "Annuler cet import ?",
+      "undone": "Import annulé. Les questionnaires conservent leurs réponses.",
+      "undoFailed": "Impossible d’annuler l’import. Réessayez.",
+      "effect": {
+        "removed": "Réponses retirées de la bibliothèque",
+        "restored": "Réponses qui retrouvent leur texte précédent",
+        "kept": "Réponses modifiées depuis, conservées",
+        "inUse_one": "{{value}} question de questionnaires ouverts conserve une réponse de cet import. Vérifiez-la avant l’envoi.",
+        "inUse_other": "{{value}} questions de questionnaires ouverts conservent des réponses de cet import. Vérifiez-les avant l’envoi."
+      }
     },
     "updated": "Mise à jour",
     "answeredAt": "Répondu le <date/>",
