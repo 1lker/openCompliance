@@ -28,10 +28,14 @@ A later pass proves a failure fixed only when its run tested again what had fail
 - **DigitalOcean**: a Droplet that is switched off
 - **MongoDB Atlas**: a cluster that is paused, and a project whose clusters are all paused
 - **Render**: a service or database that is suspended, with its disks and custom domains
+- **Cloudflare**: a zone that is paused, or that the account holds only as a secondary or internal zone
+- **Netlify**: a site that is disabled
+- **PagerDuty**: a service that is disabled
+- **Snyk**: a project that is deactivated, with its open issues
 
 The failure then counts as over, so a new failure gets its own alert and task, but the task is not verified and an accepted exception stays in force. You can close the task without proof, or wait for a run that tests the resource again. A resource the source no longer lists is gone, and a later pass is the proof. In the record of a failure that does not name everything that failed, no single resource can be compared: a pass proves it fixed only when its run skipped nothing that is stopped and read every Region the failed run did.
 
-Runs from before this was recorded still count a later complete pass as the fix. So do the other connectors, whose tests skip nothing that is stopped. A resource that your settings exclude from a test, for example by a tag, is not tested again either: check it yourself before you rely on the fix in an audit.
+Runs from before this was recorded still count a later complete pass as the fix. So do the other connectors. A user account that is suspended or disabled is different: its access has ended, so a later pass does prove that failure fixed. A resource that your settings exclude from a test, for example by a tag, is not tested again either: check it yourself before you rely on the fix in an audit.
 
 ## Leave one resource out
 

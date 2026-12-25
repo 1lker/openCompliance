@@ -18,7 +18,7 @@ use super::{
     test_support::{API_TOKEN, FakeSnyk, UNKNOWN_SECRET_SENTINEL, token_file},
 };
 use crate::{
-    connector_contract::portable::{self},
+    connector_contract::{portable, untested::passes_once_stopped},
     test_settings::{Settings, Value},
 };
 
@@ -175,6 +175,44 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
             "High open redirect past remediation deadline",
             "Ignored critical issue recorded in triage trail"
         ]
+    );
+    // Deactivating every project with an overdue issue is no proof that the issues were fixed.
+    let failed = issues(&inputs);
+    let mut deactivated = inputs.clone();
+    let overdue: Vec<_> = failed
+        .failing_resources()
+        .iter()
+        .map(|item| item.id.clone())
+        .collect();
+    for issue in &mut deactivated.issues {
+        if overdue.contains(&format!("issue/{}", issue.id)) {
+            issue.project_status = Some("inactive".to_owned());
+        }
+    }
+    let stopped = passes_once_stopped(&[failed], &[issues(&deactivated)]);
+    assert_eq!(stopped.len(), 1);
+    // Neither is deactivating one of a repository's projects proof that its scans were current.
+    let active = deactivated
+        .projects
+        .iter()
+        .position(|project| project.status == "active")
+        .unwrap();
+    let mut extra = deactivated.projects[active].clone();
+    extra.id = "extra".to_owned();
+    extra.status = "inactive".to_owned();
+    deactivated.projects.push(extra);
+    let monitored = monitored_result(
+        "northwind",
+        &deactivated,
+        &collected.receipt.monitored,
+        &collected.monitored_settings,
+        collected.started_at,
+    );
+    assert!(
+        monitored
+            .passed_over()
+            .unwrap()
+            .contains(&"deactivated-project/extra".to_owned())
     );
     inputs
         .missing_permissions

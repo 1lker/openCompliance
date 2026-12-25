@@ -765,6 +765,7 @@ async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_dete
     let mut droplet = in_use.droplets[0].clone();
     droplet.id = 202;
     droplet.features.clear();
+    droplet.tags.clear();
     droplet.latest_backup_at = None;
     in_use.droplets.push(droplet);
     let mut off = in_use.clone();
@@ -774,7 +775,7 @@ async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_dete
         all.collect::<Vec<_>>()
     };
     let stopped = passes_once_stopped(&results(&in_use), &results(&off));
-    assert_eq!(stopped.len(), 2, "{stopped:?}");
+    assert_eq!(stopped.len(), 3, "{stopped:?}");
 
     // 319-42: offline replay tamper detection
     let sha256_digest = |bytes: &[u8]| -> String {

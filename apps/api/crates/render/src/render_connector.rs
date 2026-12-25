@@ -961,8 +961,9 @@ async fn observe_with_tokens_latest(
     inputs.services_error = services.error;
 
     // The domains of a suspended service are read only to tell which ones a pass passed over, so a
-    // read that fails is no gap in the run.
-    let web_or_static: Vec<(String, bool, bool)> = inputs
+    // read that fails is no gap in the run. They come last, so that they never use up the rate limit
+    // an active service needs.
+    let mut web_or_static: Vec<(String, bool, bool)> = inputs
         .services
         .iter()
         .filter(|svc| svc.has_custom_domains())
@@ -974,6 +975,7 @@ async fn observe_with_tokens_latest(
             )
         })
         .collect();
+    web_or_static.sort_by_key(|(_, is_active, _)| !is_active);
     for (service_id, is_active, is_static) in web_or_static {
         let domains = render.custom_domains(token, &service_id, deadline).await;
         if !is_active && domains.error.is_some() {

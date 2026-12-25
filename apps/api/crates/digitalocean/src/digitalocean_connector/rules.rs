@@ -1823,7 +1823,8 @@ impl Droplet {
 }
 
 /// The tests that judge Droplets only while they are on.
-const DROPLET_TESTS: [RuleIdentity; 2] = [
+const DROPLET_TESTS: [RuleIdentity; 3] = [
+    catalog::DROPLETS_HAVE_FIREWALL,
     catalog::DROPLET_BACKUPS_ENABLED,
     catalog::MONITORING_ALERT_POLICIES_ACTIVE,
 ];
