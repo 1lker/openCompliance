@@ -15,6 +15,9 @@ pub const DRAFT_MATCHES_PER_COLLECTION: usize = 3;
 /// Records in one page of a workspace list (cursor paged, newest or first by the list's order).
 pub const PAGE_SIZE: usize = 30;
 
+/// The most records a register's CSV file holds. A workspace with more filters the list first.
+pub const EXPORT_ROWS_MAX: usize = 50_000;
+
 /// Longest identifier accepted by [`crate::valid_id`] (workspace, member, or request ID), in bytes.
 pub const ID_MAX: usize = 64;
 /// Longest short record title or display name, in characters.

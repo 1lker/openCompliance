@@ -331,11 +331,8 @@ function decodeControlPage(payload: unknown, access: WorkspaceAccess): ControlPa
   };
 }
 
-export async function listControlsPage(
-  access: WorkspaceAccess,
-  filters: ControlListFilters,
-  signal: AbortSignal,
-): Promise<ControlPage> {
+/** The register's filters and order, as its address and the CSV download name them. */
+export function controlListParams(filters: ControlListFilters): URLSearchParams {
   const query = new URLSearchParams();
   const needle = filters.q?.trim();
   if (needle) query.set("q", needle);
@@ -347,6 +344,15 @@ export async function listControlsPage(
   if (filters.owner) query.set("owner", filters.owner);
   if (filters.review) query.set("review", filters.review);
   if (filters.sort && filters.sort !== "newest") query.set("sort", filters.sort);
+  return query;
+}
+
+export async function listControlsPage(
+  access: WorkspaceAccess,
+  filters: ControlListFilters,
+  signal: AbortSignal,
+): Promise<ControlPage> {
+  const query = controlListParams(filters);
   if (filters.page !== undefined && filters.page > 1) query.set("page", String(filters.page));
   if (filters.pageSize !== undefined) query.set("pageSize", String(filters.pageSize));
   const path = query.size ? `${controlsPath}?${query}` : controlsPath;

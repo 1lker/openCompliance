@@ -1355,6 +1355,7 @@ export default function IncidentDetailPage({
       tabs={tabs}
       facts={facts}
       plainFacts
+      leadFacts={[t("owner"), t("severity")]}
       overlays={overlays}
     >
       {activeTab === "timeline" && (

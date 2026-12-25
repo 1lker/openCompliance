@@ -313,6 +313,10 @@ Every member opens **My work** from the navigation to see only the work assigned
 
 An administrator chooses how many days ahead count as **Due soon** under **Reminders** on **Settings > Notifications**. The choice applies to every page and to the daily digest. `OPEN_COMPLIANCE_DUE_SOON_DAYS`, a whole number of days greater than zero, is the starting value of a workspace that has not saved these settings. Saving it empty turns **Due soon** off. Without either, dated work that is not overdue is listed as upcoming. Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: when the days are saved empty or not set at all, they still count as due soon that many days ahead. An invalid value stops the server at startup and fails `check-deployment`.
 
+### Periods
+
+Under **Periods** on **Settings > Workspace**, an administrator chooses how many days a failed check, a review finding or a nonconformity may stay open for each severity (30 for critical and high, 90 for medium and 180 for low until changed), how early the end of a document published on the Trust Center is announced, and the longest auditor access and API token life. A new choice applies from then on: dates already set stay.
+
 ### Optional areas
 
 A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off the menu for every member under **Settings → Workspace → Optional areas**. The pages still open from a link, their records stay, and an administrator can turn an area on again at any time. A published Trust Center stays public.

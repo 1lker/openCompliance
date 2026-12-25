@@ -1056,8 +1056,6 @@
     "permissionsItNeeds": "Benodigde machtigingen",
     "adminConnect": "Een beheerder maakt hier verbinding. De server versleutelt de sleutels en toont ze daarna nooit meer.",
     "setItUpOnTheServerInstead": "Op de server instellen",
-    "degradedRateLimitedOrPartial": "Beperkt door aanvraaglimiet of gedeeltelijke uitlezing",
-    "failingAccessRefusedOrUnreachable": "Mislukt door geweigerde toegang of onbereikbare bron",
     "noRepositorySelected": "Geen repository geselecteerd",
     "validatedOnly": "{{repositories}}, alleen gevalideerd",
     "collectedValidatedOnly": "{{repository}} uitgelezen, {{others}} alleen gevalideerd",
