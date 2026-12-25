@@ -538,6 +538,14 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO external_finding_assignments (workspace_id, finding_id, member_id)
+         VALUES ($1, 'finding-cara', 'tara')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let first = stored_document(&pool, &workspace, "first-fix", "cara").await;
     let second = stored_document(&pool, &workspace, "second-fix", "cara").await;
 
@@ -713,6 +721,34 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
                 json!(["tara"]),
             ),
         ]
+    );
+
+    // The retest's result reaches who assigned the finding and who answers for its fix, not its tester.
+    let report = json!({
+        "workspaceId": workspace, "memberId": "tara", "requestId": "retest", "assessedOn": "2026-03-01",
+        "documentReference": "retest.pdf", "documentDigest": format!("sha256:{}", "e".repeat(64)),
+        "summary": "Synthetic retest", "outcome": "still_open",
+    });
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/external-findings/finding-cara/reports",
+        &refused_cookies[5].1,
+        Some(report),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let reported: (Value, Value) = sqlx::query_as(
+        "SELECT payload, recipient_scope->'ids' FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'finding_reported'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        reported,
+        (json!({ "outcome": "still_open" }), json!(["cara", "priya"]))
     );
 
     // A verified task cannot be sent back.

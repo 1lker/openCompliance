@@ -809,6 +809,7 @@
     "requestedTaskFinished": "Tarefa solicitada concluída",
     "returnedForChanges": "Devolvido para alterações",
     "retestReady": "Pronto para um novo teste",
+    "findingReported": "Relatório de teste registrado",
     "oneAttempt": "1 tentativa, sem repetição"
   },
   "inbox": {

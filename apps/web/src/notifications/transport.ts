@@ -74,6 +74,7 @@ export const deliveryEvents = [
   "requested_task_finished",
   "returned_for_changes",
   "retest_ready",
+  "finding_reported",
   "backup_overdue",
   "test",
 ] as const;

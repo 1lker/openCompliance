@@ -17,6 +17,9 @@ use crate::{
     route_guard::Admits,
 };
 
+/// The payload field that says what a tester's report came to.
+pub const REPORT_OUTCOME: &str = "outcome";
+
 /// The payload field of work that came back while nobody is there to change it.
 pub const UNASSIGNED: &str = "unassigned";
 
@@ -278,6 +281,31 @@ pub async fn retest_ready(
     let occurrence = format!("retest:{occurrence}");
     let kind = NotificationEventKind::RetestReady;
     tell_one(connection, change, kind, &occurrence, tester).await
+}
+
+/// Report `revision` of the finding was recorded and came to `outcome`; `members` assigned the finding or
+/// answer for its fix.
+pub async fn finding_reported(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    revision: i32,
+    outcome: &str,
+    mut members: Vec<String>,
+) -> Result<(), sqlx::Error> {
+    members.retain(|member| change.actor != Some(member.as_str()));
+    members.sort_unstable();
+    members.dedup();
+    if change.workspace == DEMO_WORKSPACE || members.is_empty() {
+        return Ok(());
+    }
+    let mut payload = Map::new();
+    payload.insert(REPORT_OUTCOME.to_owned(), Value::from(outcome));
+    let kind = NotificationEventKind::FindingReported;
+    let event = change
+        .event(kind, &format!("report:{revision}"), members)
+        .with_payload(payload);
+    emit_in_connection(connection, event).await?;
+    Ok(())
 }
 
 /// Tells one member, unless the change is their own.

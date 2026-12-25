@@ -195,6 +195,17 @@ pub enum ReportOutcome {
     Inconclusive,
 }
 
+impl ReportOutcome {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::FindingConfirmed => "finding_confirmed",
+            Self::Resolved => "resolved",
+            Self::StillOpen => "still_open",
+            Self::Inconclusive => "inconclusive",
+        }
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordReport {
@@ -972,7 +983,7 @@ pub async fn record_report(
         return Err(invalid());
     }
     // Serialize retries and appends to the same finding before inspecting its report history.
-    scoped_finding(&mut tx, &member, &id, true).await?;
+    let finding = scoped_finding(&mut tx, &member, &id, true).await?;
     let replay = sqlx::query_as::<_, Report>(sqlx::AssertSqlSafe(format!(
         "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM external_finding_reports r
          WHERE r.workspace_id = $1 AND r.finding_id = $2 AND r.recorded_by_member_id = $3
@@ -1050,6 +1061,7 @@ pub async fn record_report(
     .await
     .map_err(database_input)?
     .ok_or_else(|| invalid_code(ErrorCode::ReportFileUnavailable))?;
+    tell_reported(&mut tx, &member, &finding, revision, input.outcome).await?;
     event(&mut tx, &member, "external_report_recorded", Some(&id)).await?;
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut report]);
@@ -1146,6 +1158,48 @@ async fn tell_tester(
             link: &format!("/audits/findings?finding={}", finding.id),
         },
         &finding.tester_member_id,
+    )
+    .await
+    .map_err(database_unavailable)
+}
+
+/// Tells the member who gave the finding to its tester, and the one who answers for its fix, what the
+/// tester's report came to.
+async fn tell_reported(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &Finding,
+    revision: i32,
+    outcome: ReportOutcome,
+) -> Result<(), AppError> {
+    let assigner: String = sqlx::query_scalar(
+        "SELECT COALESCE(
+             (SELECT edited_by_member_id FROM external_finding_edits
+              WHERE (workspace_id, finding_id) = ($1, $2) AND tester_before <> tester_after
+                AND tester_after = $3
+              ORDER BY edited_at DESC LIMIT 1),
+             $4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&finding.id)
+    .bind(&finding.tester_member_id)
+    .bind(&finding.created_by_member_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    notices::finding_reported(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "external_finding",
+            id: &finding.id,
+            title: &finding.title,
+            link: &format!("/audits/findings?finding={}", finding.id),
+        },
+        revision,
+        outcome.as_str(),
+        vec![assigner, finding.remediation_owner_member_id.clone()],
     )
     .await
     .map_err(database_unavailable)

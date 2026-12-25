@@ -8,7 +8,11 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 
-use open_compliance_core::{email_page::RowIcon, notices::UNASSIGNED, outcome::Outcome};
+use open_compliance_core::{
+    email_page::RowIcon,
+    notices::{REPORT_OUTCOME, UNASSIGNED},
+    outcome::Outcome,
+};
 
 use super::{
     choices,
@@ -453,6 +457,12 @@ fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
         K::ConnectorAttention if payload_text(event, "state") == Some("revoked") => {
             about("revoked")
         }
+        K::FindingReported => about(match payload_text(event, REPORT_OUTCOME) {
+            Some("resolved") => "finding_resolved",
+            Some("still_open") => "finding_still_open",
+            Some("inconclusive") => "finding_inconclusive",
+            _ => "finding_confirmed",
+        }),
         K::ReturnedForChanges if is_unassigned(event) => about("returned_unassigned"),
         K::EngagementAccess if payload_text(event, "opensOn").is_some() => Said {
             date: day("opensOn"),
@@ -673,6 +683,12 @@ fn message_for(
             }
             K::ReturnedForChanges => format!("{title} was sent back to you for changes"),
             K::RetestReady => format!("The fix is verified and ready for your retest: {title}"),
+            K::FindingReported => match payload_text(first, REPORT_OUTCOME) {
+                Some("resolved") => format!("The tester reports it resolved: {title}"),
+                Some("still_open") => format!("The tester reports it still open: {title}"),
+                Some("inconclusive") => format!("The retest was inconclusive: {title}"),
+                _ => format!("The tester confirmed the finding: {title}"),
+            },
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         let said = event_said(kind, first);
