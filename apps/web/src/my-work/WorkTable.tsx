@@ -19,7 +19,6 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { WorkGlyph, WorkList, WorkListRow } from "../ui/MyWorkLayout";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import {
-  FINDING_PARENT,
   isBulkSelectable,
   isGroupedRow,
   workItemKey,
@@ -29,6 +28,7 @@ import {
   type WorkItem,
   type WorkKind,
   opensOwnAction,
+  taskRecordView,
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useConnectionReasons } from "../connectors/useConnectionReasons";
@@ -87,14 +87,6 @@ export function rowTitle(item: WorkItem): string {
   }
   if (item.kind === "setup_step") return setupTitle(item);
   return item.checkId ? testTitle(item.title) : item.title;
-}
-
-/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
-function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
-  if (item.checkId) return "evidence";
-  if (!item.parentId || item.parentId.startsWith(FINDING_PARENT)) return "findings";
-  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
-  return item.revision !== null ? "controls" : "vendors";
 }
 
 /**

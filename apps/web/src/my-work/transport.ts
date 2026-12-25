@@ -33,7 +33,7 @@ import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decod
 import { vendorHref } from "../vendors/route";
 import { vulnerabilityFullRecordHref } from "../vulnerabilities/route";
 import { views } from "../workspace-nav";
-import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
 type Schemas = components["schemas"];
@@ -679,9 +679,21 @@ export function opensOwnAction(item: WorkItem, access: WorkspaceAccess): boolean
   return item.kind === "risk_treatment_item" && !reachesSection(access, "manageRisks");
 }
 
+/** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
+export function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" | "data-subject-requests" {
+  if (item.checkId) return "evidence";
+  if (!item.parentId || item.parentId.startsWith(FINDING_PARENT)) return "findings";
+  if (item.parentId.startsWith("dsr:")) return "data-subject-requests";
+  return item.revision !== null ? "controls" : "vendors";
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
   if (access && opensOwnAction(item, access)) return views["my-work"].href;
+  // The owner of a fix who cannot open the record it belongs to does it over My work, narrowed to that task.
+  if (access && item.kind === "remediation_task" && lacksViewCapability(access, taskRecordView(item))) {
+    return workspaceHref("my-work", { q: item.title });
+  }
   switch (item.kind) {
     case "control_review":
       return scopedControlHref(item.id, item.revision ?? 1);

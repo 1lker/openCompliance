@@ -274,6 +274,17 @@ async fn check_response(response: Response, token: &str, scope: &str) -> Result<
     Ok(response)
 }
 
+/// Prints `text` to standard output. A reader such as `head` that has enough closes the pipe: nothing failed then.
+fn print_out(text: &str) -> ExitCode {
+    match writeln!(io::stdout(), "{text}") {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+        _ => ExitCode::SUCCESS,
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     rustls::crypto::aws_lc_rs::default_provider()
@@ -298,8 +309,7 @@ async fn main() -> ExitCode {
         _ => "",
     };
     if matches!(args.as_slice(), [] | ["--help" | "-h" | "help"]) {
-        println!("{}", messages["usage"].as_str().unwrap_or_default());
-        return ExitCode::SUCCESS;
+        return print_out(messages["usage"].as_str().unwrap_or_default());
     }
     let token = env::var("OPEN_COMPLIANCE_API_TOKEN").unwrap_or_default();
     if token.trim().is_empty() {
@@ -318,14 +328,7 @@ async fn main() -> ExitCode {
                 ["list", kind, ..] => table::list(kind, &value, &messages),
                 _ => table::detail(&value, &messages),
             };
-            match writeln!(io::stdout(), "{}", text.replace(&token, "[REDACTED]")) {
-                // A reader such as `head` that has enough closes the pipe: nothing failed.
-                Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
-                    eprintln!("{error}");
-                    ExitCode::FAILURE
-                }
-                _ => ExitCode::SUCCESS,
-            }
+            print_out(&text.replace(&token, "[REDACTED]"))
         }
         Err(key) => {
             if key == "usage" {

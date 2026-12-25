@@ -428,7 +428,7 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
              (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
               severity, default_due_on, due_on, fix_document_id, fix_document_version,
               fixed_by, fixed_at)
-         VALUES ($1, 'external_finding', 'rem-check-verify', 'dan-contrib', 'priya-shah',
+         VALUES ($1, 'review_disposition', 'rem-check-verify', 'dan-contrib', 'priya-shah',
                  'priya-shah', 'high', $2, $2, $3, 1, 'dan-contrib', statement_timestamp())
          RETURNING id",
     )
@@ -786,13 +786,43 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
         .map(|(_, i)| i)
         .expect("verification task present in everyone");
     assert_eq!(verify_item["primaryAction"], "verify_fix");
-    assert_eq!(verify_item["parentId"], "finding:rem-check-verify");
+    assert!(verify_item["parentId"].is_null());
     assert!(verify_item.get("canAssignOwner").is_none());
     assert!(verify_item.get("owner").is_none());
     assert!(all_ev.iter().any(|(_, i)| {
         i["kind"] == "remediation_task"
             && i["id"].as_str() == Some(rem_active_id.as_str())
             && i["canAssignOwner"] == true
+    }));
+
+    // The fix of an external finding names its finding, so that it opens there.
+    let finding_fix: i64 = sqlx::query_scalar(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
+              severity, default_due_on, due_on, fix_document_id, fix_document_version,
+              fixed_by, fixed_at)
+         SELECT workspace_id, 'external_finding', 'finding-verify', owner_member_id, opened_by,
+                assigned_by, severity, default_due_on, due_on, fix_document_id,
+                fix_document_version, fixed_by, fixed_at
+         FROM remediation_tasks WHERE id = $1
+         RETURNING id",
+    )
+    .bind(rem_verify)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, fixes) = call(
+        &app,
+        &format!("{MY_WORK}?scope=everyone&kind=remediation_task"),
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fixes}");
+    let finding_fix_id = finding_fix.to_string();
+    assert!(all_items(&fixes).iter().any(|(_, item)| {
+        item["id"].as_str() == Some(finding_fix_id.as_str())
+            && item["parentId"] == "finding:finding-verify"
     }));
 
     // Comma-separated kind filter works cleanly.

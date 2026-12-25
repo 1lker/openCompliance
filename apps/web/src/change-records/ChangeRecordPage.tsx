@@ -494,7 +494,7 @@ export default function ChangeRecordPage({
   }, [change?.id]);
   // An action takes its own button away once the new state is read: go on from the title.
   useEffect(() => {
-    if (document.activeElement === document.body) headingRef.current?.focus();
+    if (document.activeElement === document.body) headingRef.current?.focus({ preventScroll: true });
   }, [change?.state]);
 
   function handleTabChange(nextTab: string) {

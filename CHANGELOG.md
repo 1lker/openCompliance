@@ -213,8 +213,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   results, where a task owner waited ten seconds or more. For members who read every result, its connector,
   repository and latest result filters are faster, and so is its search on a server with several processors.
 - With the keyboard, approving a change or sending in evidence no longer loses your place when the button disappears: the
-  page's title takes the focus. The fix of an external finding, picked in the search or opened from My work in a new tab,
-  opens that finding instead of the list. `oc … | head` ends quietly.
+  focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
+  finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
+  owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
 - In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
   does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
   Controls find the later failure that replaces an attached pass with fewer reads.
