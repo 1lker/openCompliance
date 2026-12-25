@@ -27,6 +27,7 @@ import {
   RecordPages,
   RegisterTable,
   RowSummary,
+  TightStack,
 } from "../ui/layout";
 import { FactLines, PersonTitle } from "../ui/layout/RowFacts";
 import { TextLink } from "../ui/layout/TextLink";
@@ -74,17 +75,18 @@ function unknownLines(page: PastAccountsPage, month: string): string[] {
     if (known) known.providers.push(provider);
     else lines.set(key, { providers: [provider], line });
   };
-  for (const { provider, since } of page.systems) {
-    if (since <= `${month}-01T00:00:00Z`) continue;
-    const date = formatDate(since);
-    add(`since ${date}`, provider, (systems) => translate("accountHistory.knownFrom", { date, systems }));
-  }
   for (const { provider, from, until } of page.gaps) {
     const start = formatDate(from);
     const end = until && formatDate(until);
     add(`gap ${start} ${end ?? ""}`, provider, (systems) => (end
       ? translate("accountHistory.notRead", { from: start, until: end, systems })
       : translate("accountHistory.notReadSince", { from: start, systems })));
+  }
+  // The latest first read last: about those systems the month says the least.
+  for (const { provider, since } of [...page.systems].sort((one, other) => one.since.localeCompare(other.since))) {
+    if (since <= `${month}-01T00:00:00Z`) continue;
+    const date = formatDate(since);
+    add(`since ${date}`, provider, (systems) => translate("accountHistory.knownFrom", { date, systems }));
   }
   return [...lines.values()].map(({ providers, line }) => line(listText([...new Set(providers)].map(systemName))));
 }
@@ -200,7 +202,7 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
       ) : unknown.length > 0 && (
         <Notice status="info" title={t("accountHistory.partlyKnown", { month: monthText(month) })}>
-          <ContentStack>{unknown.map((line) => <Text key={line}>{line}</Text>)}</ContentStack>
+          <TightStack>{unknown.map((line) => <Text key={line}>{line}</Text>)}</TightStack>
         </Notice>
       )}
       {query.isPending ? (
