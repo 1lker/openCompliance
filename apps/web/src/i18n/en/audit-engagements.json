@@ -4,6 +4,7 @@
   "onlyProgramManagersOwnRequests": "Only people who manage the program can own an audit request.",
   "anotherPersonSendsYourAnswer": "Someone else who manages the program sends the answer you prepared.",
   "registerRecords": "Obligations and AI systems",
+  "pinTitle": "Obligations, AI systems and processes",
   "pinObligation": "Select obligations",
   "pinSystem": "Select AI systems",
   "pinProcess": "Select business processes",

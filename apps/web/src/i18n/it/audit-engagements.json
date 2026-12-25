@@ -4,6 +4,7 @@
   "onlyProgramManagersOwnRequests": "Solo chi gestisce il programma può essere responsabile di una richiesta di audit.",
   "anotherPersonSendsYourAnswer": "La risposta preparata viene inviata da un’altra persona che gestisce il programma.",
   "registerRecords": "Obblighi e sistemi di IA",
+  "pinTitle": "Obblighi, sistemi di IA e processi",
   "pinObligation": "Seleziona obblighi",
   "pinSystem": "Seleziona sistemi di IA",
   "pinProcess": "Seleziona processi aziendali",

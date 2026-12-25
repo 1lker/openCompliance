@@ -4,6 +4,7 @@
   "onlyProgramManagersOwnRequests": "Denetim taleplerinin sorumlusu yalnızca programı yöneten kişiler olabilir.",
   "anotherPersonSendsYourAnswer": "Hazırladığınız yanıtı, programı yöneten başka biri gönderir.",
   "registerRecords": "Yükümlülükler ve yapay zekâ sistemleri",
+  "pinTitle": "Yükümlülükler, yapay zekâ sistemleri ve süreçler",
   "pinObligation": "Yükümlülük seçin",
   "pinSystem": "Yapay zekâ sistemi seçin",
   "pinProcess": "İş süreci seçin",
