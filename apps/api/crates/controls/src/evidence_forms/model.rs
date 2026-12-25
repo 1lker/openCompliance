@@ -142,10 +142,17 @@ impl FormEvidence {
             self.evidence_on.format("%d %b %Y")
         );
         for (control, control_title) in self.controls.iter().zip(control_titles) {
-            text += &format!("Control: {control_title}, revision {}\n", control.revision);
+            text += &format!(
+                "Control: {control_title} (ID {}), revision {}\n",
+                control.id, control.revision
+            );
         }
         let mut answer = |question: &str, given: &str| {
-            text += &format!("\n{question}\n{given}\n");
+            text += &format!("\n{question}\n");
+            // Indented, so that no line of an answer can read as a heading of the form.
+            for line in given.replace("\r\n", "\n").split(['\n', '\r']) {
+                text += &format!("  {line}\n");
+            }
         };
         match &self.answers {
             BoardMinutes {

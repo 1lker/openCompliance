@@ -916,7 +916,8 @@ async fn member_event(
     Ok(())
 }
 
-/// Records in Activity what a member did to each of these assets, by the name it has now.
+/// Records in Activity what a member did to each of these assets. The event keeps only the asset's ID: an account is
+/// named by a person's email, which must go when retention or an erasure deletes the account.
 async fn activity(
     connection: &mut PgConnection,
     member: &Member,
@@ -925,7 +926,7 @@ async fn activity(
 ) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, program_record)
-         SELECT workspace_id, $2, $3, jsonb_build_object('id', id::text, 'displayName', name)
+         SELECT workspace_id, $2, $3, jsonb_build_object('id', id::text)
          FROM assets WHERE workspace_id = $1 AND id = ANY($4) ORDER BY id",
     )
     .bind(&member.workspace_id)

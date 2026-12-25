@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The gaps of ISO/IEC 27001 say why something is a gap in the reader's language. The activity log names the asset that was
+  added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
+  for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
+  `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0960_asset_activity_names`.
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or

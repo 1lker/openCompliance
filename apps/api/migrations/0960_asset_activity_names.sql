@@ -1,5 +1,5 @@
--- Activity names the asset an event is about: program_record is {"id": text, "displayName": text}, by the name
--- the asset had then, as for a framework. Events recorded before this have none and keep reading as they did.
+-- Activity names the asset an event is about: program_record is {"id": text}, and the name is read from the asset
+-- when Activity is read, so a deleted account leaves no email behind. Events recorded before this have none and keep reading as they did.
 DO $$
 DECLARE
     installed text;

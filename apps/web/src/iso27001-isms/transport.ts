@@ -981,6 +981,7 @@ function decodeGap(value: unknown): IsmsGap {
     severity: value.severity,
     referenceCode: decodeOptionalString(value.referenceCode, "gap.referenceCode"),
     title: asString(value.title, "gap.title"),
+    parentTitle: decodeOptionalString(value.parentTitle, "gap.parentTitle"),
     reason: value.reason,
     requirements: value.requirements.map((code) => asString(code, "gap.requirements")),
     dueOn: decodeOptionalString(value.dueOn, "gap.dueOn"),

@@ -1153,7 +1153,11 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     if (event.kind.startsWith("framework_")) {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
     } else if (event.kind.startsWith("asset_")) {
-      named.push({ label: translate("asset"), value: name ?? `#${id}`, link: { href: assetRecordHref(id) } });
+      named.push({
+        label: translate("asset"),
+        value: name ?? `#${id}`,
+        link: name === null ? null : { href: assetRecordHref(id) },
+      });
     } else {
       named.push(personTarget(id, name));
     }

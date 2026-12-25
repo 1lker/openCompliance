@@ -282,7 +282,11 @@ pub struct IsmsGap {
     pub severity: IsmsGapSeverity,
     #[schema(required = true)]
     pub reference_code: Option<String>,
+    /// The evidence item, check, control, policy, risk or treatment item the gap is about.
     pub title: String,
+    /// The control an evidence item or a check belongs to, or the risk of a treatment item; null on every other gap.
+    #[schema(required = true)]
+    pub parent_title: Option<String>,
     pub reason: IsmsGapReason,
     /// Every requirement the gap holds back, in pack order; empty for a risk or a treatment item.
     pub requirements: Vec<String>,
