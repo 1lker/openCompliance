@@ -36,6 +36,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
   finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
   owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
+- A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
+  the next read is due within the hour.
 
 ## 0.4.0 (2026-12-25)
 

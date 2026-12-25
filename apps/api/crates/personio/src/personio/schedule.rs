@@ -89,7 +89,7 @@ pub async fn run_logged(
         Ok(_) | Err(RunError::Disconnected) => {}
         Err(RunError::Superseded) => {
             tracing::warn!(
-                "Personio run outlived its lease and a later run took it; it recorded nothing"
+                "Personio run recorded nothing: a later run took its lease, or its people roster was erased while it read"
             );
         }
         Err(RunError::Store) => tracing::error!("Personio run could not be recorded"),
