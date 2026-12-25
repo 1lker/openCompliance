@@ -3,7 +3,7 @@
 -- nothing out.
 ALTER TABLE connector_check_left_out ADD COLUMN gone boolean NOT NULL DEFAULT false;
 
--- As in 0663. A resource that is gone was not left out of the run `later`, so a pass without it
+-- As in 0666. A resource that is gone was not left out of the run `later`, so a pass without it
 -- still proves a fix, and the run `earlier` did not test it.
 CREATE OR REPLACE FUNCTION connector_check_leaves_out_more(p_workspace text, p_later text, p_earlier text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
