@@ -42,7 +42,7 @@
     },
     {
       "file": "apps/api/crates/audit/src/trust_center/mail.rs",
-      "statement": "DELETE FROM trust_center_unconfirmed_requests u WHERE u.requested_at <= statement_timestamp() - interval '24 hours' AND (u.next_attempt IS NULL OR (u.requested_at <= statement_timestamp() - interval '5 days' AND NOT {}))",
+      "statement": "DELETE FROM trust_center_unconfirmed_requests u WHERE u.requested_at <= statement_timestamp() - interval '24 hours' AND (u.next_attempt IS NULL OR u.requested_at <= statement_timestamp() - make_interval(days => $1) OR (u.requested_at <= statement_timestamp() - interval '5 days' AND NOT {}))",
       "reason": "Removes what has expired, in every workspace."
     },
     {

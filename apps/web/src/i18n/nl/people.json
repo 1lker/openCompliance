@@ -861,7 +861,7 @@
     "notStarted": "Niet gestart",
     "peopleRoster": "Personeelslijst",
     "read": "Gelezen",
-    "firstRead": "Geen enkele uitvoering heeft de personeelslijst al uitgelezen. Kies {{run}} om {{provider}} {{noun}} uit te lezen.",
+    "firstRead": "Geen enkele uitvoering heeft de personeelslijst al uitgelezen",
     "failedRead": "Bij de laatste uitvoering kon {{noun}} niet worden uitgelezen uit {{provider}}. Er is geen personeelslijst vastgelegd.",
     "emptyRead": "{{provider}} gaf bij de laatste uitvoering nul {{noun}} terug. De personeelslijst is daardoor onvolledig en toont niemand.",
     "partialRead": "Bij de laatste uitvoering is de lijst {{provider}} {{noun}} niet volledig uitgelezen. Daarom toont de personeelslijst niemand.",

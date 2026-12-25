@@ -3111,6 +3111,26 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     let (_, past) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
     let holder = &past["accounts"][0]["person"]["displayName"];
     assert_eq!(holder, "Tomas Berg", "{past}");
+    // Who starts on the 1st was not here in the month before, though the account was still listed then.
+    let first_of_month = chrono::Datelike::with_day(&chrono::Utc::now().date_naive(), 1).unwrap();
+    for statement in [
+        "UPDATE policy_directory_people SET joined_on = $2
+         WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
+        "UPDATE system_account_history SET first_read_at = $2::date - 40
+         WHERE workspace_id = $1 AND account = 'tomas-berg'",
+    ] {
+        sqlx::query(statement)
+            .bind(&fixture.workspace)
+            .bind(first_of_month)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
+    let month_before = (first_of_month - chrono::Days::new(1)).format("%Y-%m");
+    let path = format!("{history}?month={month_before}&q=tomas-berg");
+    let (_, past) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let holder = &past["accounts"][0]["person"]["displayName"];
+    assert_eq!(holder, "Tomas Berg", "{past}");
     sqlx::query(
         "UPDATE policy_directory_people SET email = NULL
          WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",

@@ -129,7 +129,6 @@ export function ConnectWorkspaceDrawer({
       <FormSection title={t("providers.common.schedule")}>
       <CheckboxInput
         label={t("providers.common.enableScheduledCollection")}
-        description={t("providers.bitbucket.automaticallyCollectBitbucketCloudEvidenceOnAFixed")}
         value={scheduleEnabled}
         onChange={setScheduleEnabled}
         isDisabled={busy}

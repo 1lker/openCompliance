@@ -1156,7 +1156,6 @@ export default function ControlRegister({
   const noMatch = (
     <OcEmptyState variant="no-results"
       headingLevel={2}
-      hint={t("changeOrClearTheSearchAndFiltersTo")}
       action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
       {t("noControlsMatch")}
     </OcEmptyState>

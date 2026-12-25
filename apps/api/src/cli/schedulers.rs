@@ -25,7 +25,7 @@ use crate::{
     offboarding, okta_connector, onepassword, ops_metrics, pagerduty_connector, people_source,
     personio, platform_migration, qualys_vmdr, render_connector, rippling, sentinelone,
     signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tailscale,
-    tenable_vm, test_owners, vercel,
+    tenable_vm, test_owners, vercel, vulnerabilities,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
@@ -183,6 +183,9 @@ pub(super) async fn start_and_layer(
     open_compliance_views::release_update::enabled(
         crate::config::environment(open_compliance_views::release_update::SETTING).as_deref(),
     )?;
+    let reads_exploited_list = vulnerabilities::exploited::enabled(
+        crate::config::environment(vulnerabilities::exploited::SETTING).as_deref(),
+    )?;
     open_compliance_views::feedback::configured(
         crate::config::environment(open_compliance_views::feedback::SETTING).as_deref(),
     )?;
@@ -203,6 +206,11 @@ pub(super) async fn start_and_layer(
     let background = !state.access.read_only;
     let evidence_schedule = background
         .then(|| tokio::spawn(control_register::evidence_schedule::job::run(state.clone())));
+    if let Err(error) = vulnerabilities::exploited::store_shipped(&state.pool).await {
+        tracing::warn!(%error, "The shipped list of known exploited vulnerabilities was not stored");
+    }
+    let exploited_list = (background && reads_exploited_list && !state.access.approval_example)
+        .then(|| tokio::spawn(vulnerabilities::exploited::run(state.pool.clone())));
     let custom_tests = background.then(|| {
         tokio::spawn(
             open_compliance_controls::custom_tests::evaluate::run_schedule(state.pool.clone()),
@@ -944,6 +952,7 @@ pub(super) async fn start_and_layer(
         signup_worker,
         audit_phases,
         vendor_signals,
+        exploited_list,
         task_sync,
         scheduler,
         evidence_schedule,

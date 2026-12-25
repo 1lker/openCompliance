@@ -15,7 +15,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ConnectionFact } from "../test-catalog/ConnectionFact";
 import { testHref } from "../test-catalog/display";
-import { TestOwnerFact } from "../test-catalog/TestOwnerFact";
+import { hasTestOwnership, TestOwnerFact, TestOwnership } from "../test-catalog/TestOwnerFact";
 import { TestTicketLine, useHasTicket, useOpenTicket } from "../test-tickets/TestTicket";
 import { DateText } from "../ui/DateText";
 import { DescriptionTip } from "../ui/DescriptionTip";
@@ -288,7 +288,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         />
       ) : undefined}
       plainFacts
-      leadFacts={[t("rules.latest"), test ? t("customTests.owner") : t("rules.state")]}
+      leadFacts={[t("rules.latest"), t("customTests.connection"), test ? t("customTests.owner") : t("rules.state")]}
       facts={(
         <Facts placement="page">
           {loaded.sourceDisconnectedAt && !rule.retirement && (
@@ -321,6 +321,11 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
                 <MetadataListItem label={t("customTests.owner")}>
                   <TestOwnerFact access={access} ruleId={rule.id} owner={loaded.owner} onChanged={detail.retry}
                     onReload={detail.retry} onAccessChange={onAccessChange} />
+                </MetadataListItem>
+              )}
+              {access.role === "operator" && !rule.retirement && hasTestOwnership(access, loaded.owner) && (
+                <MetadataListItem label={t("security-operations:remediation.ownership")}>
+                  <TestOwnership access={access} ruleId={rule.id} owner={loaded.owner} onChanged={detail.retry} onAccessChange={onAccessChange} />
                 </MetadataListItem>
               )}
             </>

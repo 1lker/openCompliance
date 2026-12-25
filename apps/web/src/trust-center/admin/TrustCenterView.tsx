@@ -773,6 +773,7 @@ export default function TrustCenterView({
   const accessRequests = (
     <AccessRequestsSection
       requests={requestsVm.requests}
+      keptCount={requestsVm.keptCount}
       status={requestsVm.status}
       refreshFailed={requestsVm.refreshFailed}
       loadedAt={requestsVm.loadedAt}
@@ -1283,11 +1284,10 @@ export default function TrustCenterView({
             </ToggleRows>
           </Region>
 
-          <Region title={tc("visibility.sectionsTitle")}>
+          <Region title={tc("visibility.sectionsTitle")} description={tc("visibility.sectionHint")}>
             <ToggleRows aria-label={tc("visibility.sectionsTitle")}>
               <ToggleRow
                 title={tc("visibility.frameworks")}
-                description={tc("visibility.frameworksHint")}
                 checked={overview.settings.frameworksEnabled}
                 disabled={vm.isUpdatingSettings}
                 onChange={(next) => void handleFrameworks(next)}
@@ -1296,7 +1296,6 @@ export default function TrustCenterView({
                 <ToggleRow
                   key={section}
                   title={tc(`visibility.sections.${section}`)}
-                  description={tc("visibility.sectionHint")}
                   checked={!overview.settings.hiddenSections.includes(section)}
                   disabled={vm.isUpdatingSettings}
                   onChange={(next) => void handleSection(section, next)}
@@ -1663,7 +1662,7 @@ export default function TrustCenterView({
                   />
                 ))}
               </Rows>
-            ) : <EmptyState variant="first-use" hint={tc("faq.emptyHint")}>{tc("faq.empty")}</EmptyState>}
+            ) : <EmptyState variant="first-use">{tc("faq.empty")}</EmptyState>}
           </Region>
         </>
       )}

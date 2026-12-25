@@ -9,6 +9,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 
 use super::{
     constants::PAGE_SIZE,
+    exploited::{self, KnownExploited, LISTED_SQL},
     types::{
         ClosedTimeliness, FalsePositiveProposal, SeverityScale, Vulnerability,
         VulnerabilityAcceptance, VulnerabilityDetail, VulnerabilityHistoryEntry,
@@ -329,6 +330,8 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
                 AND {closure_document_visible}) AS closure_evidence_document_title,
              v.closure_scan_batch_id::text AS closure_scan_batch_id,
              v.references_json,
+             v.cve_ids,
+             {listed} AS known_exploited,
              v.scanner_name,
              v.external_key,
              v.import_batch_id::text AS import_batch_id,
@@ -357,6 +360,7 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
         acceptance_obj = ACCEPTANCE_OBJECT_SQL,
         acceptance_expired = ACCEPTANCE_EXPIRED_SQL,
         fp_obj = FALSE_POSITIVE_OBJECT_SQL,
+        listed = LISTED_SQL,
     )
 }
 
@@ -397,6 +401,9 @@ pub struct VulnerabilityRow {
     closure_scan_batch_id: Option<String>,
     #[sqlx(json)]
     references_json: Vec<String>,
+    cve_ids: Vec<String>,
+    #[sqlx(json)]
+    known_exploited: Vec<KnownExploited>,
     scanner_name: Option<String>,
     external_key: Option<String>,
     import_batch_id: Option<String>,
@@ -506,6 +513,8 @@ impl VulnerabilityRow {
             closure_evidence_document_title: self.closure_evidence_document_title,
             closure_scan_batch_id: self.closure_scan_batch_id,
             references: self.references_json,
+            cve_ids: self.cve_ids,
+            known_exploited: self.known_exploited,
             scanner_name: self.scanner_name,
             external_key: self.external_key,
             import_batch_id: self.import_batch_id,
@@ -857,6 +866,7 @@ pub async fn load_detail(
         history,
         history_next_before,
         reviewer_selections,
+        exploited_list: exploited::read_list(connection).await?,
     })
 }
 

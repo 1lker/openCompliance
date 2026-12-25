@@ -15,6 +15,6 @@ The filters show what is not answered, the gaps and the high risks.
 
 ## Complete a version
 
-**Complete version** fixes the answers and ratings. If some are missing, it says how many before you confirm. **Start new version** copies the last one, so a yearly review starts from what you had. Earlier versions stay under **Versions**, and **Export CSV** downloads the one you are reading.
+**Complete version** fixes the answers and ratings. If some are missing, it says how many before you confirm. **Start new version** copies the last one, so a yearly review starts from what you had. Earlier versions stay under **Versions**, and **Download CSV** downloads the one you are reading.
 
 This assessment is your own record. It does not decide whether your organization complies with HIPAA.

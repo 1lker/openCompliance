@@ -982,6 +982,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "severity",
       "source",
       "timeliness",
+      "exploited",
       "scopeId",
       "ownerMemberId",
       "foundFrom",

@@ -77,7 +77,11 @@
     "columnDocuments": "Documenti",
     "columnActions": "Azioni",
     "columnAccess": "Accesso",
-    "unconfirmed": "Indirizzo non confermato"
+    "kept_one": "Un’altra richiesta non confermata attende che si decida sulle altre.",
+    "kept_many": "Altre {{number}} richieste non confermate attendono che si decida sulle altre.",
+    "kept_other": "Altre {{number}} richieste non confermate attendono che si decida sulle altre.",
+    "unconfirmed": "Indirizzo non confermato",
+    "declineNote": "Nota del team: {{note}}"
   },
   "access": {
     "daysError": "Inserire un numero intero di giorni da 1 a {{max}}.",
@@ -97,14 +101,14 @@
     "before": "Prima di scaricare documenti privati i visitatori devono accettare l’accordo.",
     "nda": "Accordo di riservatezza",
     "exempt": "Esenzione dall’accordo per",
-    "exemptHint": "Indirizzi o domini aziendali che possono aprire i documenti senza accettare l’accordo, ad esempio quello dell’auditor. Uno per riga.",
+    "exemptHint": "Aprono i documenti senza accettarlo. Un indirizzo o dominio per riga.",
     "duration": "Giorni di validità del link",
     "default": "Valore predefinito per l’approvazione delle richieste.",
     "auto": "Approvazione automatica",
-    "domains": "Le richieste da indirizzi di questi domini aziendali vengono approvate subito e il link viene inviato via email. Un dominio per riga.",
-    "noMail": "Le richieste da questi domini aziendali saranno approvate automaticamente quando il server potrà inviare email. Fino ad allora richiedono un’approvazione manuale. Un dominio per riga.",
+    "domains": "Questi domini ricevono subito il link via email. Uno per riga.",
+    "noMail": "Le richieste attendono l’approvazione finché il server non invia email. Un dominio per riga.",
     "blocked": "Mittenti bloccati",
-    "blockedHint": "Le richieste di accesso, i questionari e le iscrizioni da questi indirizzi o domini (sottodomini compresi) vengono scartati senza avvisare il mittente. Le richieste sulla privacy continuano ad arrivare. Uno per riga.",
+    "blockedHint": "Scartati senza avvisare il mittente, salvo le richieste sulla privacy. Sottodomini compresi. Uno per riga.",
     "noneBlocked": "Nessuno",
     "title": "Accesso ai documenti privati",
     "unset": "Non impostato",
@@ -116,8 +120,8 @@
     "exemptions_many": "{{number}} indirizzi e domini",
     "exemptions_other": "{{number}} indirizzi e domini",
     "everyone": "Accettazione obbligatoria per tutti",
-    "download": "È possibile scaricare {{titles}} tramite un link privato. Vengono condivise le versioni correnti.",
-    "downloadNda": "Dopo aver accettato l’accordo di riservatezza è possibile scaricare {{titles}} tramite un link privato. Vengono condivise le versioni correnti.",
+    "download": "È possibile scaricare le versioni correnti di {{titles}}.",
+    "downloadNda": "Dopo aver accettato l’accordo è possibile scaricare le versioni correnti di {{titles}}.",
     "termsVersion": "Versione {{version}}, da accettare prima del primo download di ciascun documento",
     "defaultDays_one": "{{number}} giorno per impostazione predefinita",
     "defaultDays_many": "{{number}} giorni per impostazione predefinita",
@@ -160,7 +164,7 @@
     "edit": "Modifica dominio personalizzato",
     "add": "Aggiungi dominio personalizzato",
     "clear": "Lasciare vuoto per rimuoverlo.",
-    "hint": "Se il server non gestisce da sé i certificati HTTPS, configurare l’indirizzo e il suo certificato sul proxy.",
+    "hint": "Se il server non gestisce i certificati HTTPS, configurare indirizzo e certificato sul proxy.",
     "save": "Salva dominio",
     "name": "Dominio",
     "title": "Dominio personalizzato",
@@ -201,7 +205,6 @@
     "up": "Sposta su",
     "down": "Sposta giù",
     "empty": "Nessuna domanda",
-    "emptyHint": "Rispondere alle domande più frequenti degli acquirenti per aiutarli a trovare le risposte prima di scrivere.",
     "full": "La pagina può contenere fino a {{max}} domande. Rimuoverne una per aggiungerne un’altra."
   },
   "framework": {
@@ -335,17 +338,17 @@
     "loadingDocument": "Caricamento delle versioni del documento",
     "noOther": "Nessun’altra versione caricata",
     "openEvidence": "Apri in Evidenze",
-    "renamed": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}} e sarà pubblicato come «{{publicTitle}}». Chiunque disponga del link al Trust Center potrà scaricarlo. Sarà possibile ritirarlo in seguito.",
-    "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Chiunque disponga del link al Trust Center potrà scaricarlo. Sarà possibile ritirarlo in seguito.",
+    "renamed": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}} e sarà pubblicato come «{{publicTitle}}». Chiunque disponga del link al Trust Center potrà scaricarlo.",
+    "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Chiunque disponga del link al Trust Center potrà scaricarlo.",
     "onRequest": {
       "confirm": "Pubblicare su richiesta il documento {{classification}}?",
       "action": "Pubblica su richiesta",
-      "renamed": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}} e sarà pubblicato come «{{publicTitle}}». Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo. Sarà possibile ritirarlo in seguito.",
-      "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo. Sarà possibile ritirarlo in seguito."
+      "renamed": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}} e sarà pubblicato come «{{publicTitle}}». Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo.",
+      "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo."
     },
     "unstamped": {
       "confirm": "Condividere questo PDF senza il nome del richiedente?",
-      "description": "Il PDF è cifrato, quindi i download non possono contenere la riga con il nome di ogni richiedente. Le persone con accesso approvato ricevono il file esattamente come è stato caricato. I loro download restano visibili nella richiesta di accesso.",
+      "description": "È cifrato, quindi i download non riportano il richiedente. Ogni download viene comunque registrato.",
       "action": "Condividi senza modifiche"
     }
   },
@@ -495,19 +498,19 @@
   "loadHint": "Impossibile recuperare le impostazioni del Trust Center e i documenti pubblicati. Riprovare.",
   "confirm": {
     "decline": "Rifiutare la richiesta di {{name}}?",
-    "declineHint": "Non verrà creato alcun link. La richiesta resterà nell’elenco come rifiutata. Il visitatore non riceverà alcuna notifica automatica.",
+    "declineHint": "Il visitatore non viene avvisato. La richiesta resta nell’elenco come rifiutata.",
     "note": "Nota per il team",
     "declineAction": "Rifiuta richiesta",
     "declineWaiting_one": "Rifiutare {{number}} richiesta in attesa?",
     "declineWaiting_many": "Rifiutare {{number}} richieste in attesa?",
     "declineWaiting_other": "Rifiutare {{number}} richieste in attesa?",
-    "declineWaitingHint": "Non viene creato alcun link. Le richieste restano nell’elenco come rifiutate; i visitatori non vengono avvisati automaticamente.",
-    "declineMatchingHint": "Vengono rifiutate solo le richieste in attesa che corrispondono alla ricerca. Non viene creato alcun link. Le richieste restano nell’elenco come rifiutate; i visitatori non vengono avvisati automaticamente.",
+    "declineWaitingHint": "I visitatori non vengono avvisati. Le richieste restano nell’elenco come rifiutate.",
+    "declineMatchingHint": "Vengono rifiutate solo le richieste in attesa che corrispondono alla ricerca. I visitatori non vengono avvisati.",
     "declineWaitingAction": "Rifiuta richieste",
     "revoke": "Revocare l’accesso a {{name}}?",
-    "revokeHint": "Il link smetterà subito di funzionare. La richiesta, l’accordo accettato e i download resteranno registrati.",
+    "revokeHint": "Il link smette subito di funzionare. Accordo e download restano registrati.",
     "erase": "Cancellare i dati di contatto di {{name}}?",
-    "eraseHint": "Nome, email, motivo indicato, nota del team su un rifiuto e accordo firmato verranno rimossi definitivamente da tutte le richieste di questo indirizzo. L’accesso aperto terminerà e le richieste in attesa saranno rifiutate. Resteranno l’organizzazione, i documenti e quale accordo è stato accettato e quando.",
+    "eraseHint": "Rimuove definitivamente nome, email, motivo, nota di rifiuto e accordo firmato da tutte le richieste di questo indirizzo. L’accesso termina e le richieste in attesa vengono rifiutate. Restano l’organizzazione, i documenti, la versione dell’accordo e la data di accettazione.",
     "remove": "Rimuovere questa domanda?",
     "removeHint": "«{{question}}» verrà rimossa dalla pagina pubblica.",
     "removeAction": "Rimuovi domanda",
@@ -520,8 +523,8 @@
     "proof_keep": "Ancora «Conforme», senza documento",
     "proofChoose": "Scelga prima che cosa leggono i visitatori.",
     "vendors": "Disattivare l’elenco pubblico dei sub-responsabili?",
-    "vendorsHint": "I visitatori anonimi non vedranno più l’elenco dei sub-responsabili del trattamento sul Trust Center pubblico. Il registro dei fornitori resterà invariato.",
-    "vendorsEmpty": "Il Trust Center pubblico non mostra alcun sub-responsabile del trattamento. Disattivando l’elenco, i nuovi sub-responsabili in uso resteranno nascosti fino alla riattivazione.",
+    "vendorsHint": "I visitatori non vedono più l’elenco dei sub-responsabili. Il registro dei fornitori resta invariato.",
+    "vendorsEmpty": "Al momento non ne viene mostrato nessuno. I nuovi restano nascosti fino alla riattivazione.",
     "disable": "Disattiva"
   },
   "retry": "Riprova",
@@ -532,15 +535,14 @@
     "public": "Trust Center pubblico",
     "hidden": "Se nascosto, i link privati restano validi fino alla scadenza o alla revoca.",
     "index": "Indicizzazione nei motori di ricerca",
-    "indexHint": "Consenti ai motori di ricerca di indicizzare la pagina visibile quando contiene contenuti pubblici.",
-    "frameworks": "Mostra framework",
-    "frameworksHint": "Elenca i framework attivi e il relativo stato sulla pagina pubblica.",
+    "indexHint": "Vale finché la pagina è visibile e ha contenuti pubblici.",
+    "frameworks": "Mostra framework e relativo stato",
     "sections": {
       "commitments": "Mostra impegni di sicurezza",
       "faqs": "Mostra domande e risposte",
       "links": "Mostra link"
     },
-    "sectionHint": "Disattivare per non mostrare questa sezione nella pagina pubblica. Quanto scritto viene conservato."
+    "sectionHint": "Una sezione disattivata conserva quanto scritto."
   },
   "edit": "Modifica",
   "icon": {

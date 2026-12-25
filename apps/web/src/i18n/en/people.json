@@ -861,7 +861,7 @@
     "notStarted": "Not started",
     "peopleRoster": "People roster",
     "read": "Read",
-    "firstRead": "No run has read the roster yet. Choose {{run}} to read {{provider}} {{noun}}.",
+    "firstRead": "No run has read the roster yet",
     "failedRead": "The latest run could not read {{noun}} from {{provider}}, so no roster is recorded.",
     "emptyRead": "{{provider}} returned zero {{noun}} in the latest run, so the roster is incomplete and lists nobody.",
     "partialRead": "The latest run did not read the {{provider}} {{noun}} listing in full, so the roster lists nobody.",

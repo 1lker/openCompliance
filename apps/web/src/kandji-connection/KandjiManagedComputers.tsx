@@ -163,12 +163,10 @@ export default function KandjiManagedComputers({
   parameters,
   filevault,
   hasRun,
-  disconnected,
 }: {
   parameters: KandjiFileVaultParameters;
   filevault: KandjiFileVaultAssessment | null;
   hasRun: boolean;
-  disconnected: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const inScope = filevault?.computers.filter((computer) => computer.standing !== "out_of_scope") ?? [];
@@ -183,9 +181,7 @@ export default function KandjiManagedComputers({
     >
       {!hasRun && (
         <Text as="p" color="secondary">
-          {disconnected
-            ? t("providers.kandji.noRunYetReconnectKandjiIruToRead")
-            : t("providers.kandji.noRunYetChooseRunNowToRead2")}
+          {t("providers.common.notRunYet")}
         </Text>
       )}
 

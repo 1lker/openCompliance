@@ -3265,7 +3265,13 @@ async fn load_dsr_kept_accounts(
          SELECT * FROM (
              SELECT DISTINCT ON (account.provider, account.account_key)
                     'past:' || account.id, account.provider, account.account,
-                    CASE WHEN account.closed_at IS NOT NULL THEN 'closed' ELSE 'unlisted' END
+                    -- A read that closed the account at once leaves no date on the entry before it.
+                    CASE WHEN account.closed_at IS NOT NULL
+                              OR (COALESCE(account.unlisted_since, account.unread_since) IS NULL AND EXISTS (
+                                  SELECT 1 FROM system_account_reads later
+                                  WHERE (later.workspace_id, later.provider) = ($1, account.provider)
+                                    AND later.read_at > account.last_read_at))
+                         THEN 'closed' ELSE 'unlisted' END
              FROM system_account_history account
              WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
                AND account.account IS NOT NULL

@@ -48,9 +48,12 @@ function AskedDocuments({ request, isLabelled }: {
   );
 }
 
-/** What became of an approved request: how it was approved, the agreement and the downloads. */
+/** What became of a request: the team's note on a decline, or how it was approved, the agreement and the downloads. */
 function GrantFacts({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
+  if (request.status === "declined" && request.declineReason) {
+    return <WrittenText color="secondary">{t("requests.declineNote", { note: request.declineReason })}</WrittenText>;
+  }
   if (request.status !== "approved" && request.status !== "expired" && request.status !== "revoked") return null;
   return (
     <InlineFacts>
@@ -99,6 +102,7 @@ function GrantFacts({ request }: { request: TrustCenterAccessRequest }) {
  */
 export default function AccessRequestsSection({
   requests,
+  keptCount,
   status,
   refreshFailed,
   hasOnRequestDocuments,
@@ -114,6 +118,8 @@ export default function AccessRequestsSection({
   onDeclineWaiting,
 }: {
   requests: readonly TrustCenterAccessRequest[] | undefined;
+  /** Unconfirmed requests that join the list once the team has decided on others. */
+  keptCount: number;
   status: "loading" | "ready" | "error";
   /** The list on screen is older than the last attempt to read it. */
   refreshFailed: boolean;
@@ -267,6 +273,7 @@ export default function AccessRequestsSection({
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
       )}
       {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
+      {keptCount > 0 && <Text color="secondary">{t("requests.kept", { count: keptCount, number: formatCount(keptCount) })}</Text>}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : status === "loading" && !requests ? (

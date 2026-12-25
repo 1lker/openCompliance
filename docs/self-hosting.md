@@ -339,9 +339,13 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **Help → About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
+
+### What's new
+
+**Help** in the account menu names the newest features and opens the changelog of the version that is running. The server serves both itself, so they also show without internet access. Outside auditors, testers and participants do not see them. **Documentation** opens the guides on secoa.ai.
 
 ### Vendors' public signals
 
@@ -357,9 +361,15 @@ The server reads the public signals of vendors' domains on its own, every day by
 
 The server does not start with any other value. `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES=off` stops only the requests to the breach catalogue. [Reads on a schedule](vendor-register.md#reads-on-a-schedule) explains what is read and when a change is announced.
 
+### Known exploited vulnerabilities
+
+Once a day the server reads the whole [CISA catalogue of known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) from CISA's repository on GitHub (`raw.githubusercontent.com/cisagov/kev-data`) and compares it with the register in its own database. The request names no vulnerability and carries nothing about the installation.
+
+Set `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` on a closed network. The server then uses the list that came with its release, so each update brings a newer one. The server does not start with a value other than on or off.
+
 ### Send feedback
 
-**Send feedback** in the account menu opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
+**Send feedback**, under **Help** in the account menu, opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
 
 `OPEN_COMPLIANCE_FEEDBACK` changes where it leads:
 

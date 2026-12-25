@@ -81,11 +81,12 @@ function unknownTimes(page: PastAccountsPage, month: string): { systems: number;
   const first: Lines = new Map();
   const providers = new Set<string>();
   const add = (lines: Lines, key: string, provider: string, line: (systems: string) => string, name = systemName(provider)) => {
-    providers.add(provider);
     const known = lines.get(key);
     if (known) known.names.add(name);
     else lines.set(key, { names: new Set([name]), line });
   };
+  // A system whose reads no longer listed an account was read all the same.
+  for (const { provider } of [...page.gaps, ...page.unread]) providers.add(provider);
   for (const { provider, from, until } of page.gaps) {
     const start = formatDate(from);
     const end = until && formatDate(until);
@@ -108,6 +109,7 @@ function unknownTimes(page: PastAccountsPage, month: string): { systems: number;
   for (const { provider, since, name } of starts.sort((one, other) => one.since.localeCompare(other.since))) {
     if (since <= `${month}-01T00:00:00Z`) continue;
     const date = formatDate(since);
+    providers.add(provider);
     add(first, date, provider, (systems) => translate("accountHistory.knownFrom", { date, systems }), name);
   }
   const texts = (lines: Lines) => [...lines.values()].map(({ names, line }) => line(listText([...names])));
@@ -141,6 +143,10 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
   const countText = data ? t("accountHistory.entries", { count: data.total, value: inlineCount(data.total) }) : undefined;
   const unknown = data ? unknownTimes(data, month) : { systems: 0, gaps: [], since: [] };
+  // When every system was read, the first thing that is not known is the title.
+  const [unknownTitle, ...unknownLines] = unknown.systems > 0
+    ? [t("accountHistory.partlyKnown", { count: unknown.systems, value: inlineCount(unknown.systems), month: monthText(month) }), ...unknown.gaps]
+    : unknown.gaps;
   const hasBlocked = accounts.some((account) => account.blocked);
   const since = systems.map((system) => system.since).sort()[0] ?? null;
 
@@ -225,10 +231,10 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
       {query.isError && data ? (
         <PageFailure kind="refresh" title={t("accountHistory.couldNotRefresh")} loadedAt={query.dataUpdatedAt || undefined}
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
-      ) : unknown.systems > 0 && (
-        <Notice status="info" title={t("accountHistory.partlyKnown", { count: unknown.systems, value: inlineCount(unknown.systems), month: monthText(month) })}>
+      ) : unknownTitle && (
+        <Notice status="info" title={unknownTitle}>
           <TightStack>
-            {unknown.gaps.map((line) => <Text key={line}>{line}</Text>)}
+            {unknownLines.map((line) => <Text key={line}>{line}</Text>)}
             {unknown.since.length > 0 && (
               <FoldedRows label={t("accountHistory.showDetails")}>
                 <TightStack>{unknown.since.map((line) => <Text key={line}>{line}</Text>)}</TightStack>

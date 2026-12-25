@@ -112,7 +112,6 @@ export const fleetScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.fleetSetup"); },
-    get connectedDescription() { return translate("connections.fleetAccess"); },
     get refusedAdvice() { return translate("connections.fleetRefused"); },
   },
   runResult: (run, ruleId) => {

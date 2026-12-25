@@ -260,9 +260,10 @@ fn selected() -> String {
 }
 
 /// SQL: what reads said about the accounts in a month, from `$2` until before `$3`. The month starts
-/// with what the last read before it said, since no read says when in between that ended.
+/// with what the last read before it said, since no read says when in between that ended. It ends just
+/// before `$3`, so that nobody whose first day that is counts as here already.
 const IN_MONTH: &str = "SELECT account.*, GREATEST(account.first_read_at, $2) AS seen_from,
-            LEAST(account.last_read_at, $3) AS seen_until
+            LEAST(account.last_read_at, $3 - interval '1 microsecond') AS seen_until
      FROM system_account_history account
      WHERE account.workspace_id = $1 AND account.first_read_at < $3
        AND account.last_read_at >= COALESCE(

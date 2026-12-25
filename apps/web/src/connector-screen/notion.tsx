@@ -135,7 +135,6 @@ export const notionScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.notionSetup"); },
-    get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.notionRefused"); },
   },
   runResult: (run, ruleId) => {

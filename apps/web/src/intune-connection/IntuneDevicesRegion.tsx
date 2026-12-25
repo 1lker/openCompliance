@@ -255,11 +255,9 @@ function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefen
  * Per-rule resolved parameters (kept strictly separate per rule so divergent values are never flattened)
  * and compact local per-device standings from the latest run.
  */
-export default function IntuneDevicesRegion({ parameters, run, runLabel, disconnected }: {
+export default function IntuneDevicesRegion({ parameters, run }: {
   parameters: IntuneAllParameters;
   run: IntuneRun | null;
-  runLabel: string;
-  disconnected: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
@@ -351,9 +349,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
 
       {!run ? (
         <Text color="secondary">
-          {disconnected
-            ? t("providers.intune.noRunYetReconnectMicrosoftIntuneToRead")
-            : t("providers.intune.noRunYetChooseToReadManagedDevices", { v0: runLabel })}
+          {t("providers.common.notRunYet")}
         </Text>
       ) : run.failure ? (
         <Text color="secondary">{t("providers.intune.theLatestRunCouldNotReadManagedDevices")}</Text>
