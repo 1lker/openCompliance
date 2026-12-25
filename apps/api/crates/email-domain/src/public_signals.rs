@@ -167,20 +167,26 @@ impl DomainSignals {
     }
 }
 
-/// Text without control characters and those that hide or reorder the text around them, at most
-/// [`MAX_STORED_TEXT`] characters long.
-fn clean(text: &str) -> String {
+/// Whether text holds neither a control character nor one that hides or reorders what is around it.
+fn is_plain(text: &str) -> bool {
+    !text.chars().any(char::is_control) && !hides_or_reorders(text)
+}
+
+/// The text made [plain](is_plain), at most `maximum` characters long.
+fn plain(text: &str, maximum: usize) -> String {
     seen_label(text)
         .chars()
         .filter(|character| !character.is_control())
-        .take(MAX_STORED_TEXT)
+        .take(maximum)
         .collect()
 }
 
+fn clean(text: &str) -> String {
+    plain(text, MAX_STORED_TEXT)
+}
+
 fn address_fits(address: &str) -> bool {
-    address.len() <= MAX_STORED_ADDRESS
-        && !address.chars().any(char::is_control)
-        && !hides_or_reorders(address)
+    address.len() <= MAX_STORED_ADDRESS && is_plain(address)
 }
 
 /// Reads a domain's public signals. Behind a trait so route tests answer from recorded results
