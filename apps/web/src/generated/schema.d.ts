@@ -6435,6 +6435,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportControls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/reassign-owner": {
         parameters: {
             query?: never;
@@ -8559,6 +8575,22 @@ export interface paths {
         get: operations["listIncidents"];
         put?: never;
         post: operations["createIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/incidents/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportIncidents"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12124,6 +12156,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportProgramRisks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/import/apply": {
         parameters: {
             query?: never;
@@ -15612,6 +15660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportVendors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/import/apply": {
         parameters: {
             query?: never;
@@ -16070,6 +16134,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["changeVulnerabilityStatuses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportVulnerabilities"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -57083,6 +57163,8 @@ export interface operations {
                 attention?: "unowned" | "unscoped" | "review_due";
                 /** @description Part of the name, any case. */
                 q?: string;
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
             };
             header?: never;
             path?: never;
@@ -83998,6 +84080,94 @@ export interface operations {
             };
         };
     };
+    exportControls: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                q?: string;
+                /** @description As on the list */
+                applicability?: "applicable" | "excluded";
+                /** @description As on the list */
+                evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
+                /** @description As on the list */
+                freshness?: "current" | "due_soon" | "stale" | "never_provided";
+                /** @description As on the list */
+                framework?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description As on the list */
+                review?: "overdue" | "due_today" | "due_soon" | "upcoming";
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
+                /** @description As on the list */
+                includeRetired?: boolean;
+                /** @description Only controls the register shows in this group */
+                health?: "check_failed" | "needs_attention" | "review_overdue" | "no_evidence" | "current" | "excluded";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every control the list holds under these filters, one row each, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 controls match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Controls could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reassignControlOwners: {
         parameters: {
             query?: never;
@@ -96497,6 +96667,92 @@ export interface operations {
                 };
             };
             /** @description Incident could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportIncidents: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                search?: string;
+                /** @description As on the list */
+                kind?: string;
+                /** @description As on the list */
+                severity?: string;
+                /** @description As on the list */
+                state?: string;
+                /** @description As on the list */
+                exercises?: components["schemas"]["ExerciseFilter"];
+                /** @description As on the list */
+                breachStatus?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description As on the list */
+                engagementId?: string;
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "deadline_asc";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every incident the list holds under these filters, one row each, as CSV; reviewers get only incidents pinned to their open engagements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 incidents match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incidents could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -116055,6 +116311,88 @@ export interface operations {
             };
         };
     };
+    exportProgramRisks: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                q?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description As on the list */
+                treatment?: "mitigate" | "accept" | "avoid" | "transfer" | "not_set";
+                /** @description As on the list */
+                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance" | "draft";
+                /** @description As on the list */
+                rating?: "high" | "medium" | "low" | "not_assessed";
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "title_asc" | "title_desc" | "rating_desc" | "rating_asc";
+                /** @description Only risks in this cell of the matrix: `unassessed`, or `inherent` or `residual` with a likelihood and an impact from 1 to 5, such as `inherent-4-3` */
+                matrix?: string;
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every risk the list holds for this member under these filters, one row each, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 risks match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risks could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     applyRiskImport: {
         parameters: {
             query?: never;
@@ -134630,6 +134968,88 @@ export interface operations {
             };
         };
     };
+    exportVendors: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                search?: string;
+                /** @description As on the list */
+                view?: components["schemas"]["VendorView"];
+                /** @description As on the list */
+                catalogVendorId?: string;
+                /** @description As on the list */
+                status?: string;
+                /** @description As on the list */
+                tier?: string;
+                /** @description As on the list */
+                owner?: string;
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "name_asc" | "name_desc" | "next_review_asc" | "next_review_desc";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every vendor the list holds under these filters, one row each, as CSV; a reviewer gets only vendors selected in their open engagements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read the vendor register; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 vendors match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendors could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     applyVendorImport: {
         parameters: {
             query?: never;
@@ -137703,6 +138123,94 @@ export interface operations {
                 };
             };
             /** @description The status change could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportVulnerabilities: {
+        parameters: {
+            query?: {
+                /** @description As on the list */
+                q?: string;
+                /** @description As on the list */
+                status?: "open" | "in_progress" | "fixed" | "accepted" | "false_positive";
+                /** @description As on the list */
+                severity?: "critical" | "high" | "medium" | "low";
+                /** @description As on the list */
+                source?: "scanner_import" | "penetration_test" | "manual";
+                /** @description As on the list */
+                timeliness?: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
+                /** @description As on the list */
+                scopeId?: string;
+                /** @description As on the list */
+                ownerMemberId?: string;
+                /** @description As on the list */
+                foundFrom?: string;
+                /** @description As on the list */
+                foundTo?: string;
+                /** @description Order of the rows, as on the list */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency";
+                /** @description What stands between the cells: comma (default) or semicolon */
+                separator?: "comma" | "semicolon";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every vulnerability the list holds for this member under these filters, one row each, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter the list refuses, or a page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 vulnerabilities match (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vulnerabilities could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

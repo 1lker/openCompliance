@@ -2316,8 +2316,6 @@
   "assetsNoun": "activos",
   "bulkAssetActions": "Acciones en lote para activos",
   "setScope": "Definir alcance",
-  "tooManyAssetsToDownload": "Hay demasiados activos para un solo archivo. Filtre la lista y vuelva a descargarla.",
-  "assetsNotDownloaded": "No se pudieron descargar los activos. Inténtelo de nuevo.",
   "chooseAScopeEntry": "Seleccione una entrada de alcance.",
   "scopeEntryPlaceholder": "Seleccione una entrada de alcance",
   "assetsOrScopeUnavailable": "La entrada de alcance o uno de los activos ya no está disponible. Vuelva a cargar la página e inténtelo de nuevo.",
@@ -2331,9 +2329,6 @@
   "scopeSetFor_one": "Alcance definido para {{number}} activo.",
   "scopeSetFor_many": "Alcance definido para {{number}} activos.",
   "scopeSetFor_other": "Alcance definido para {{number}} activos.",
-  "assetsDownloaded_one": "{{number}} activo descargado.",
-  "assetsDownloaded_many": "{{number}} activos descargados.",
-  "assetsDownloaded_other": "{{number}} activos descargados.",
   "assetTests": {
     "leaveOut": "Excluir de las pruebas",
     "title": "Pruebas",

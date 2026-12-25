@@ -314,6 +314,26 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     assert_eq!(laptop["impactScore"], 4);
     assert_eq!(laptop["treatment"]["strategy"], "mitigate");
 
+    // A downloaded file holds the filtered list, down to a cell of the matrix, and is a file the
+    // import reads.
+    let exported = format!("{RISKS}/export?separator=semicolon");
+    let cell = |cell: &str| format!("{exported}&q=laptop&matrix={cell}");
+    let some = export_csv(&app, &cell("inherent-3-4"), &recorder).await;
+    assert!(
+        some.contains("\r\nLost laptop;\"A laptop;\nwith data"),
+        "{some}"
+    );
+    let none = export_csv(&app, &cell("unassessed"), &recorder).await;
+    assert_eq!(none.lines().count(), 1, "{none}");
+    let none = export_csv(&app, &exported, &foreign).await;
+    assert_eq!(none.lines().count(), 1, "{none}");
+    let mut file = file;
+    file["csv"] = json!(export_csv(&app, &exported, &recorder).await);
+    let import = format!("{RISKS}/import/preview");
+    let (status, reread) = call(&app, &import, Some(&recorder), Some(file)).await;
+    assert_eq!(status, StatusCode::OK, "{reread}");
+    assert_eq!(outcomes(&reread), ["existing"; 3], "{reread}");
+
     // A review moves the date without a new revision; a reassessment that read the older date does not replace it.
     let mut dated = creation.clone();
     dated["requestId"] = json!("dated-risk");
@@ -450,6 +470,9 @@ async fn risks_search_covers_older_pages_matches_statement_and_respects_read_sco
     let (status, hidden) = call(&app, &format!("{RISKS}?q=hsm"), Some(&control_owner), None).await;
     assert_eq!(status, StatusCode::OK, "{hidden}");
     assert_eq!(hidden["risks"], json!([]));
+    let file = export_csv(&app, &format!("{RISKS}/export?status=open"), &control_owner).await;
+    assert!(!file.to_lowercase().contains("hsm"), "{file}");
+    assert!(file.contains("Owner Scoped Risk"), "{file}");
 
     let (status, own) = call(
         &app,
