@@ -414,7 +414,6 @@ export function VendorList({
         ) : page && hasFilters ? (
           <OcEmptyState variant="no-results"
             headingLevel={2}
-            hint={tVendor("changeFilters")}
             action={(
               <Button
                 label={tVendor("clearFilters")}
@@ -428,13 +427,7 @@ export function VendorList({
           <EmptyState
             headingLevel={2}
             title={route.view === "subprocessors" ? tVendor("noSubprocessorsInUse") : tVendor("noVendorsYet")}
-            description={route.view === "subprocessors"
-              ? tVendor("subprocessorsHint")
-              : canManage
-                ? tVendor("starterHint")
-                : isReviewer
-                  ? tVendor("auditHint")
-                  : tVendor("registerHint")}
+            description={route.view !== "subprocessors" && !canManage && isReviewer ? tVendor("auditHint") : undefined}
           />
         )}
       </ContentStack>

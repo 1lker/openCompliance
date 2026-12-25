@@ -536,7 +536,7 @@
     "sheetPicker": "Sayfa",
     "sheetOf": "{{name}} sayfası, 1 / {{total}}",
     "noText": "Metin yok",
-    "textOnlyWord": "Yalnızca metin. Üst ve alt bilgiler, dipnotlar, yorumlar, düzen ve görseller indirilen dosyada.",
+    "textOnlyWord": "Yalnızca metin. Üst ve alt bilgi, dipnot, yorum, düzen ve görseller için indirin.",
     "textOnlySlides": "Yalnızca metin. Konuşmacı notları, düzen ve görseller indirilen dosyada.",
     "startOnly": "Bu dosyanın yalnızca başı gösteriliyor. Kalanı için dosyayı indirin.",
     "tooLarge": "Bu dosya burada önizlenemeyecek kadar büyük. Açmak için indirin.",

@@ -537,7 +537,7 @@
     "sheetPicker": "Foglio",
     "sheetOf": "Foglio {{name}}, 1 di {{total}}",
     "noText": "Nessun testo",
-    "textOnlyWord": "Solo testo. Intestazioni, piè di pagina, note a piè di pagina, commenti, layout e immagini sono nel file scaricato.",
+    "textOnlyWord": "Solo testo. Intestazioni, piè di pagina, note, commenti, layout e immagini: scaricare.",
     "textOnlySlides": "Solo testo. Note del relatore, layout e immagini sono nel file scaricato.",
     "startOnly": "Viene mostrato solo l’inizio di questo file. Scaricalo per leggere il resto.",
     "tooLarge": "Questo file è troppo grande per l’anteprima. Scaricalo per aprirlo.",
