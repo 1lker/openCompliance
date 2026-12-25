@@ -181,7 +181,7 @@
     "privacy": "Datenschutz",
     "program": "Programm",
     "sections": "Datenschutzbereiche",
-    "data-subject-requests": "Anfragen betroffener Personen",
+    "data-subject-requests": "Betroffenenanfragen",
     "dpias": "DSFAs",
     "transfer-assessments": "Übermittlungsbewertungen",
     "processing-activities": "Verarbeitungstätigkeiten"
@@ -746,7 +746,6 @@
     "revisionTitle": "{{name}} · Version {{number}}",
     "revisionNumber": "Version {{number}}",
     "revisionEvent": "Version {{number}} · {{change}}",
-    "fullRevisionHint": "Vollständige Version {{number}} anzeigen",
     "versionNumber": "Version {{number}}",
     "screeningEvent": "DSFA-Vorprüfung · {{outcome}}",
     "dpiaEvent": "DSFA-Version {{number}} · {{decision}}",
@@ -1602,6 +1601,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Angezeigt",
     "assessment": "Bewertung",
     "riskAssessment": "Risikobeurteilung",
     "navigation": "Navigation der Bewertung",

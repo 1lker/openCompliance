@@ -14,8 +14,10 @@ export type PublishablePolicy = TrustCenterPolicy & { inForceRevision: number };
  * Publishes one policy, or changes how it is published. What happens to later revisions is asked and never chosen in
  * advance: a text nobody has written yet goes public only because somebody said so here.
  */
-export function PublishPolicyDialog({ policy, error, isBusy, onClose, onSubmit }: {
+export function PublishPolicyDialog({ policy, isPageHidden, error, isBusy, onClose, onSubmit }: {
   policy: PublishablePolicy;
+  /** Nobody can open the Trust Center now, so publishing shows the policy only once the page is visible. */
+  isPageHidden: boolean;
   error?: string;
   isBusy: boolean;
   onClose: () => void;
@@ -35,7 +37,7 @@ export function PublishPolicyDialog({ policy, error, isBusy, onClose, onSubmit }
   );
   // A revision approved for a later day goes public with this answer too, and its text is already settled.
   const scheduled = policy.scheduledRevision !== null && policy.scheduledOn !== null
-    ? t("policies.scheduledHint", { value: formatCount(policy.scheduledRevision), date: formatDate(policy.scheduledOn) })
+    ? t(isPageHidden ? "policies.scheduledHidden" : "policies.scheduledHint", { value: formatCount(policy.scheduledRevision), date: formatDate(policy.scheduledOn) })
     : undefined;
   const isEdit = policy.status === "public";
   return (
@@ -50,7 +52,7 @@ export function PublishPolicyDialog({ policy, error, isBusy, onClose, onSubmit }
       onMissing={showMissing}
       onSubmit={() => { if (!isBusy && automatic !== null) onSubmit({ publicSummary, automaticUpdates: automatic }); }}
     >
-      <Text>{t("policies.publishHint", { value: formatCount(policy.inForceRevision) })}</Text>
+      <Text>{t(isPageHidden ? "policies.publishHintHidden" : "policies.publishHint", { value: formatCount(policy.inForceRevision) })}</Text>
       <TextArea
         label={t("document.summary")}
         isOptional

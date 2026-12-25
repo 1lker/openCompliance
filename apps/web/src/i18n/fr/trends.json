@@ -13,7 +13,7 @@
   "changeOf": "{{change}} depuis {{period}}",
   "chart": "Graphique",
   "table": "Tableau",
-  "viewOf": "Affichage : {{name}}",
+  "viewOf": "Affichage : {{name}}",
   "showAll": "Tout afficher ({{value}})",
   "showFewer": "Afficher moins",
   "result": {
@@ -23,9 +23,9 @@
     "noResult": "Aucun résultat"
   },
   "outcome": {
-    "lead_one": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
-    "lead_many": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
-    "lead_other": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
+    "lead_one": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
+    "lead_many": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
+    "lead_other": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
     "fewer": "C’est {{value}} de moins qu’au {{date}}.",
     "more": "C’est {{value}} de plus qu’au {{date}}.",
     "same": "C’est autant qu’au {{date}}.",
@@ -36,17 +36,17 @@
   "tests": {
     "title": "Résultats des tests",
     "help": "Chaque test compte une fois par intervalle affiché, selon le pire de ses derniers résultats à la fin de celui-ci. Un échec ou une preuve insuffisante compte jusqu’à ce qu’une exécution ultérieure le remplace. Une réussite ne compte plus dès que sa source est déconnectée ou désactivée, ou si elle date de plus de 8 jours, ou de plus que l’intervalle de signalement d’un test personnalisé. Le test n’a alors aucun résultat. Un intervalle sans aucune exécution est vide. Si des résultats qui comptaient ont été supprimés selon vos règles de conservation, l’intervalle l’indique.",
-    "recordedSince": "Premier résultat enregistré : {{date}}",
+    "recordedSince": "Premier résultat enregistré : {{date}}",
     "none": "Aucun test exécuté pendant cette période",
     "noneHint": "Les résultats apparaissent ici dès qu’un connecteur ou un test personnalisé les a enregistrés.",
     "openTests": "Ouvrir les tests"
   },
   "requirements": {
     "title": "Exigences satisfaites",
-    "of": "Exigences satisfaites : {{name}}",
+    "of": "Exigences satisfaites : {{name}}",
     "unit": "sur {{total}} satisfaites",
     "metOf": "{{met}} sur {{total}}",
-    "help": "Exigences satisfaites à la fin de chaque intervalle affiché, d’après les preuves et les revues enregistrées à cette date. La ligne supérieure représente toutes les exigences applicables. Limites du passé : un intervalle apparaît comme non enregistré lorsqu’un résultat qu’il comptait a été supprimé par vos règles de conservation. Les documents de preuve et les résultats joints supprimés ne comptent dans aucun intervalle ; les chiffres passés peuvent donc être plus bas qu’à l’époque. Si une ancienne déconnexion n’a pas été enregistrée, ses jours comptent comme si le connecteur était resté connecté. Seuls les tests que vous suivez aujourd’hui comptent.",
+    "help": "Exigences satisfaites à la fin de chaque intervalle affiché, d’après les preuves et les revues enregistrées à cette date. La ligne supérieure représente toutes les exigences applicables. Limites du passé : un intervalle apparaît comme non enregistré lorsqu’un résultat qu’il comptait a été supprimé par vos règles de conservation. Les documents de preuve et les résultats joints supprimés ne comptent dans aucun intervalle ; les chiffres passés peuvent donc être plus bas qu’à l’époque. Si une ancienne déconnexion n’a pas été enregistrée, ses jours comptent comme si le connecteur était resté connecté. Seuls les tests que vous suivez aujourd’hui comptent.",
     "none": "Aucun référentiel actif",
     "noneHint": "Activez un référentiel pour suivre les exigences satisfaites.",
     "openFrameworks": "Ouvrir les référentiels"

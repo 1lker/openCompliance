@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { i18n } from "../../i18n";
 import { missingCharactersRefusal } from "../../pdf-characters/missingCharacters";
+import { policyKeys } from "../../policies/queries";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
@@ -335,6 +336,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
       );
       void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
       void queryClient.invalidateQueries({ queryKey: publicTrustCenterKeys.bySlug(settings.slug), exact: true });
+      // The policy register says whether visitors see each published policy.
+      void queryClient.invalidateQueries({ queryKey: policyKeys.lists(access) });
     },
   });
 

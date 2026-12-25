@@ -293,7 +293,9 @@ test("operators assign the exact published revision and retain active and revoke
   expect(legacyReads).toBe(1);
 
   await page.getByRole("tab", { name: "History", exact: true }).click();
-  await page.getByRole("region", { name: "Revision history", exact: true }).getByRole("button", { name: /^Revision 1\b/ }).press("Enter");
+  await page.getByRole("region", { name: "Revision history", exact: true }).getByRole("listitem")
+    .filter({ has: page.getByText("Revision 1", { exact: true }) })
+    .getByRole("button", { name: "Show full revision" }).press("Enter");
   const historic = page.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(historic).toBeVisible();
   await expect(historic.getByRole("link")).toHaveCount(0);

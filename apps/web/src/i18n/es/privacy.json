@@ -183,7 +183,7 @@
     "privacy": "Privacidad",
     "program": "Programa",
     "sections": "Secciones de privacidad",
-    "data-subject-requests": "Solicitudes de ejercicio de derechos",
+    "data-subject-requests": "Solicitudes de derechos",
     "dpias": "EIPD",
     "transfer-assessments": "Evaluaciones de transferencias",
     "processing-activities": "Actividades de tratamiento"
@@ -752,7 +752,6 @@
     "revisionTitle": "{{name}} · Revisión {{number}}",
     "revisionNumber": "Revisión {{number}}",
     "revisionEvent": "Revisión {{number}} · {{change}}",
-    "fullRevisionHint": "Mostrar revisión {{number}} completa",
     "versionNumber": "Versión {{number}}",
     "screeningEvent": "Análisis previo de la EIPD · {{outcome}}",
     "dpiaEvent": "EIPD versión {{number}} · {{decision}}",
@@ -1643,6 +1642,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Mostrada",
     "assessment": "Evaluación",
     "riskAssessment": "Apreciación del riesgo",
     "navigation": "Navegación de evaluaciones",

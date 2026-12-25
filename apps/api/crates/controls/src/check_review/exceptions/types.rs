@@ -400,6 +400,11 @@ pub struct ExceptionResponse {
     /// The resources this run failed on, which a proposal may accept one by one; empty when the
     /// run names none and an exception can only accept its whole rule and target.
     pub(super) failing_resources: Vec<FailingResource>,
+    /// Whether what `exception` names covers everything this run failed on. False when a failing
+    /// resource is not named, and also when the run did not read everything, because named
+    /// resources never accept incomplete evidence. Null without an exception.
+    #[schema(required = true)]
+    pub(super) names_every_failure: Option<bool>,
     /// For a failed run no exception covers: the approved exception, decided before it on another
     /// run of its rule and target, that accepts some of the resources it failed on. Operators and
     /// approvers only.
