@@ -79,7 +79,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     access, checkId: check.id, onAccessChange, enabled: controller === undefined && access.role === "operator",
   });
   const {
-    state, reload, assign, readOpenTask, changeOwner, dueDates, verify, verifying, sendBack, sendingBack, closeByDecision, closing,
+    state, takesTask, reload, assign, readOpenTask, changeOwner, dueDates, verify, verifying, sendBack, sendingBack, closeByDecision, closing,
   } = controller ?? internalController;
   const toast = useActionToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -202,7 +202,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           : outOfScope ? (task.connectorDisconnected ? "security-operations:remediation.decisionClosure" : undefined)
             : task.connectorDisconnected ? "security-operations:remediation.disconnectedClosure"
               : "security-operations:remediation.passingClosure";
-  const showAssign = Boolean(mayAssign && !outOfScope && tasks !== undefined && (task === null || failedAgain));
+  const showAssign = Boolean(mayAssign && !outOfScope && takesTask && tasks !== undefined && (task === null || failedAgain));
   const openRetrospectiveActions = [
     ...(canRecordFix ? [{ id: "record-fix", label: t("connectors.recordFix"), onClick: () => setFixDrawerOpen(true) }] : []),
     ...(canCloseByDecision ? [{
@@ -287,7 +287,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
         <Text as="p" color="secondary">
           {outOfScope
             ? t(isScopeDecision(check) ? "controls-frameworks:outOfScopeNoFix" : "controls-frameworks:sourceLeftNoFix")
-            : t(mayAssign ? "connectors.noOneOwnsTheFixYetAssign" : "connectors.noOneOwnsTheFixYetOperators")}
+            : mayAssign && takesTask === false ? t("connectors.takesNoTaskReason")
+              : t(mayAssign ? "connectors.noOneOwnsTheFixYetAssign" : "connectors.noOneOwnsTheFixYetOperators")}
         </Text>
       )}
 

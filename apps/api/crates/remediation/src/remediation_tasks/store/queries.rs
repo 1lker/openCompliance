@@ -347,6 +347,29 @@ pub(super) async fn source(
     }
 }
 
+/// Whether the failed connector check `check` can take a new task now, by the rule that opens one.
+/// A check that is missing here takes none.
+pub(crate) async fn takes_task(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    check: &str,
+    github_installation: Option<NonZeroU64>,
+) -> Result<bool, Error> {
+    match source(
+        tx,
+        workspace,
+        SourceKind::ConnectorCheck,
+        check,
+        github_installation,
+    )
+    .await
+    {
+        Ok(found) => Ok(!found.left_behind),
+        Err(Error::NotEligible | Error::NotFound) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// The default due date of every severity for a source that can take a task now.
 pub(crate) async fn due_date_defaults(
     tx: &mut Transaction<'_, Postgres>,

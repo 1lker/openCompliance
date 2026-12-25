@@ -433,6 +433,17 @@ async fn a_failure_over_without_proof_hides_no_later_one(f: &DisconnectedFixture
         .await;
     assert_eq!(status, StatusCode::OK, "{due}");
     assert_eq!(of_check(second.clone()).await.len(), 1);
+    let (status, listed) = f
+        .call(
+            &format!("/api/remediations?checkId={second}"),
+            operator,
+            None,
+        )
+        .await;
+    assert_eq!(
+        (status, &listed["takesTask"]),
+        (StatusCode::OK, &json!(true))
+    );
 
     let mut tx = f.pool.begin().await.unwrap();
     for (check, closures) in [(&first, 1), (&second, 0)] {
@@ -510,6 +521,13 @@ async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplica
     assert_eq!(
         (status, due_refused["error"].as_str()),
         (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+    let (status, listed) = f
+        .call(&format!("/api/remediations?checkId={c1}"), &operator, None)
+        .await;
+    assert_eq!(
+        (status, &listed["takesTask"]),
+        (StatusCode::OK, &json!(false))
     );
     let (status, dup_refused) = f
         .call(

@@ -138,7 +138,7 @@ export default function CheckPeek({
   // The result card already shows a one-sentence description word for word, so the description only follows when it says more.
   const repeatsResult = check?.status === "failed" && !check.finding && !!check.description
     && summarySentence(check)?.trim() === check.description.trim();
-  const canAssignNow = Boolean(mayAssignRemediation && !check?.outOfScope && tasks !== undefined && (activeTask === null || failedAgain));
+  const canAssignNow = Boolean(mayAssignRemediation && !check?.outOfScope && remediation.takesTask && tasks !== undefined && (activeTask === null || failedAgain));
 
   async function handleAssign(choice: Assignment) {
     const failure = await remediation.assign(choice);
