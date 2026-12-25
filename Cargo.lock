@@ -3992,6 +3992,7 @@ dependencies = [
  "flate2",
  "harfrust",
  "icu_segmenter",
+ "image",
  "lopdf",
  "open-compliance-anthropic",
  "open-compliance-auth0",

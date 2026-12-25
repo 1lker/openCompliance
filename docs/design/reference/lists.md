@@ -23,7 +23,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
   it is one line with each fact in its own aligned place: pass the same facts as `RowSummary columns`
   (`{ key, size, content }`, sizes `short`, `person`, `owner`, `level`, `reference`, `text`, `phrase`, `date`, `due`, `deadline`, `time`,
   `long-time`; `statusSize="long"` where the longest chip is a phrase).
-  Name every column once per page with `factHeaders` (keys in the columns' order; on a grouped list the first open group's table),
+  Name every column once per page with `factHeaders` (keys in the columns' order; on a grouped list the first open group's table, which draws them above that group's heading),
   never one for a column no row fills, and word each fact to read alone in the two-line row (`Review 17 Jan 2027`); add a place only
   while a row of the list can fill it; never pass a width.
 - No line between rows (product owner, 17 Dec 2026), in a list, a log, a checkbox list and a table with column

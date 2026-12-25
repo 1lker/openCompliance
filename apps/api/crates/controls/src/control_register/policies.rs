@@ -34,6 +34,7 @@ pub mod governance;
 pub mod import;
 pub mod links;
 pub mod pdf;
+pub mod pictures;
 pub mod requests;
 pub mod roster;
 pub mod second_text;
