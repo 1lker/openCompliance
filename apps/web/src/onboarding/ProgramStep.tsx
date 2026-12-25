@@ -25,8 +25,9 @@ import type { MarkRef } from "../ui/marks/manifest";
 type Choice = { id: string; label: string; mark?: MarkRef | null };
 
 /**
- * The drafts the flow offers and which of them are picked: the rules' picks until the person changes a group. They are
- * read once the flow reaches the step before, so the step opens filled in.
+ * The drafts the flow offers and which of them are picked: the rules' picks until the person changes a group. What they
+ * changed by hand stays when an earlier answer changes, less what is then no longer offered. The drafts are read once
+ * the flow reaches the step before, so the step opens filled in.
  */
 export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
   access: WorkspaceAccess;
@@ -43,7 +44,10 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
   const risks = useQuery({ ...starterRisksQuery(access, language === "tr" ? "tr" : "en"), enabled: isEnabled });
   const catalog = useQuery({ ...catalogQuery(access), enabled: isEnabled });
   const records = useQuery({ ...programRecordsQuery(access), enabled: isEnabled });
+  // A group that is off keeps its own picks aside, so that ticking it again brings those back.
   const [changed, setChanged] = useState<Partial<ProgramPicks>>({});
+  const [off, setOff] = useState<readonly ProgramGroup[]>([]);
+  const [kept, setKept] = useState<ProgramPicks>();
 
   const read = [controls, templates, risks, catalog, records];
   const isReady = read.every(({ data }) => data !== undefined);
@@ -75,7 +79,17 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
     };
   }, [controls.data, templates.data, risks.data, catalog.data, records.data, packs, answers, tools, language]);
 
-  const picks: ProgramPicks = { ...suggested, ...changed };
+  const offered = (group: ProgramGroup, ids: readonly string[]) => ids.filter((id) => choices[group].some((choice) => choice.id === id));
+  const picksOf = (group: ProgramGroup) => (off.includes(group) ? [] : offered(group, changed[group] ?? suggested[group]));
+  const picks: ProgramPicks = kept
+    ?? { controls: picksOf("controls"), policies: picksOf("policies"), risks: picksOf("risks"), vendors: picksOf("vendors") };
+
+  function pick(group: ProgramGroup, ids: readonly string[]) {
+    setKept(undefined);
+    setOff(off.filter((other) => other !== group));
+    setChanged({ ...changed, [group]: ids });
+  }
+
   return {
     language,
     templates: templates.data ?? [],
@@ -85,13 +99,32 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
     picks,
     isReady,
     isFailed: failed.length > 0,
+    hasChoices: PROGRAM_GROUPS.some((group) => choices[group].length > 0),
     retry: () => { for (const query of failed) void query.refetch(); },
-    pick: (group: ProgramGroup, ids: readonly string[]) => setChanged((current) => ({ ...current, [group]: ids })),
-    clear: () => setChanged(NO_PICKS),
-    /** Keeps the picks as they are while they are created: the rules would drop each one the registers then hold. */
-    keep: () => setChanged(picks),
-    /** An earlier answer changed: the rules pick again. */
-    reset: () => setChanged({}),
+    pick,
+    /** Leaves a whole group out. */
+    turnOff: (group: ProgramGroup) => {
+      setKept(undefined);
+      setOff([...off, group]);
+    },
+    /** Takes a group in again with the person's own picks, or the rules' where there are none. False when both are empty. */
+    turnOn: (group: ProgramGroup) => {
+      const own = offered(group, changed[group] ?? []);
+      const ids = own.length ? own : suggested[group];
+      if (!ids.length) return false;
+      setKept(undefined);
+      setOff(off.filter((other) => other !== group));
+      if (!own.length) setChanged({ ...changed, [group]: undefined });
+      return true;
+    },
+    clear: () => {
+      setKept(undefined);
+      setOff(PROGRAM_GROUPS);
+    },
+    /** Keeps the picks as they are while they are created: the registers then hold them, so they are no longer offered. */
+    keep: () => setKept(picks),
+    /** An earlier answer changed: the rules pick again for the groups the person left alone. */
+    release: () => setKept(undefined),
   };
 }
 
@@ -109,19 +142,19 @@ export function ProgramStep({ start }: { start: ProgramStart }) {
   }
   if (!start.isReady) return <OnboardingNote>{t("start.loading")}</OnboardingNote>;
   const groups = PROGRAM_GROUPS.filter((group) => choices[group].length > 0);
-  if (!groups.length) return <OnboardingNote>{t("start.nothingLeft")}</OnboardingNote>;
+  if (!start.hasChoices) return <OnboardingNote>{t("start.nothingLeft")}</OnboardingNote>;
 
   return groups.map((group) => {
     const all = choices[group];
+    // Picks kept from a creation that failed halfway can name drafts the registers already hold.
     const picked = picks[group].filter((id) => all.some((choice) => choice.id === id));
     // The suggested ones come first and vendors are few: the rest of a long library waits behind "Show all".
     const isShort = group === "vendors" || suggested[group].length === 0 || showsAll.includes(group);
     const listed = isShort ? all : all.filter(({ id }) => suggested[group].includes(id) || picked.includes(id));
-    // Ticking a group the rules left empty opens its list: there is nothing to pick for the person.
+    // Ticking a group with nothing to bring back opens its list: there is nothing to pick for the person.
     const toggle = () => {
-      if (picked.length) start.pick(group, []);
-      else if (suggested[group].length) start.pick(group, suggested[group]);
-      else setOpen(group);
+      if (picked.length) start.turnOff(group);
+      else if (!start.turnOn(group)) setOpen(group);
     };
     return (
       <OptionFold key={group} title={t(`start.${group}`)} supporting={t(`start.${group}Detail`)}

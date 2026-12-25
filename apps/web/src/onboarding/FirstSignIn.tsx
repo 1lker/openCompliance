@@ -159,7 +159,10 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   }, [step]);
 
   const answers = draftAnswers ?? profile.data?.answers ?? EMPTY_ANSWERS;
-  const change = (patch: Partial<ProgramAnswers>) => setDraftAnswers({ ...answers, ...patch });
+  const change = (patch: Partial<ProgramAnswers>) => {
+    setDraftAnswers({ ...answers, ...patch });
+    start.release();
+  };
   const shownAddress = address ?? websiteHost(brand.data?.website ?? "");
   const shownName = name ?? names.workspaceName ?? "";
   const savedLogo = brand.data ? logoSource(brand.data) : undefined;
@@ -362,6 +365,12 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     setStep(step + 1);
   }
 
+  /** Also after a failed read, so that drafts that load later are not created unseen. */
+  function withoutDrafts() {
+    start.clear();
+    next();
+  }
+
   function submitCompany(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const company = Boolean(workspaceNameProblem(shownName));
@@ -434,15 +443,15 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           <PillQuestion label={t("company.markets")} tag={found.markets ? <FoundTag>{t("fromWebsite")}</FoundTag> : undefined}
             options={(Object.keys(MARKET_LABELS) as ProgramAnswers["markets"]).map((key) => ({ key, label: t(`company.market.${key}`) }))}
             value={answers.markets}
-            onToggle={(key) => { change({ markets: toggled(answers.markets, key) }); setChosen(undefined); start.reset(); }} />
+            onToggle={(key) => { change({ markets: toggled(answers.markets, key) }); setChosen(undefined); }} />
           <PillQuestion label={t("company.headcount")}
             options={(Object.keys(HEADCOUNT_LABELS) as NonNullable<ProgramAnswers["headcount"]>[]).map((key) => ({ key, label: t(`company.size.${key}`) }))}
             value={answers.headcount ? [answers.headcount] : []}
-            onToggle={(key) => { change({ headcount: answers.headcount === key ? null : key }); setChosen(undefined); start.reset(); }} />
+            onToggle={(key) => { change({ headcount: answers.headcount === key ? null : key }); setChosen(undefined); }} />
           <PillQuestion label={t("company.dataKinds")}
             options={(Object.keys(DATA_KIND_LABELS) as ProgramAnswers["dataKinds"]).map((key) => ({ key, label: t(`company.data.${key}`) }))}
             value={answers.dataKinds}
-            onToggle={(key) => { change({ dataKinds: toggled(answers.dataKinds, key) }); setChosen(undefined); start.reset(); }} />
+            onToggle={(key) => { change({ dataKinds: toggled(answers.dataKinds, key) }); setChosen(undefined); }} />
         </OnboardingStep>
         <OnboardingFooter start={back}><Button type="submit" label={t("continue")} variant="primary" /></OnboardingFooter>
       </form>
@@ -467,7 +476,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
                     <OptionCard key={entry.key} isSelected={active || selected.includes(entry.key)} isDisabled={active}
                       mark={<Mark kind="framework" id={entryPack(entry)?.framework ?? ""} inline>{entryName(entry)}</Mark>}
                       supporting={active ? t("frameworks.active") : isSuggested(entry) && i18n.exists(reason, { ns: "onboarding" }) ? t(reason) : undefined}
-                      onToggle={() => { setChosen(toggled(selected, entry.key)); start.reset(); }} />
+                      onToggle={() => { setChosen(toggled(selected, entry.key)); start.release(); }} />
                   );
                 })}
               </OptionGrid>
@@ -491,7 +500,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
                 {Object.entries(labels).filter(([key]) => key !== "other").map(([key, label]) => (
                   <OptionCard key={key} isCompact isSelected={value.includes(key)}
                     mark={<Mark kind="connector" id={key} inline>{label}</Mark>}
-                    onToggle={() => { change({ [group]: toggled(value, key) } as Pick<ProgramAnswers, ToolGroup>); start.reset(); }} />
+                    onToggle={() => change({ [group]: toggled(value, key) } as Pick<ProgramAnswers, ToolGroup>)} />
                 ))}
               </OptionGroup>
             );
@@ -501,14 +510,19 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       </>
     );
   } else if (step === PROGRAM_STEP) {
+    const offersDrafts = !start.isFailed && (!start.isReady || start.hasChoices);
     content = (
       <>
-        <OnboardingStep title={t("start.title")} titleRef={titleRef} lede={t("start.lede")}>
+        <OnboardingStep title={t("start.title")} titleRef={titleRef} lede={offersDrafts ? t("start.lede") : undefined}>
           <ProgramStep start={start} />
-          <Actions><Button label={t("start.without")} variant="ghost" onClick={() => { start.clear(); next(); }} /></Actions>
+          {offersDrafts && (
+            <Actions><Button label={t("start.without")} variant="ghost" onClick={withoutDrafts} /></Actions>
+          )}
         </OnboardingStep>
         <OnboardingFooter start={back}>
-          <Button label={t("continue")} variant="primary" isDisabled={!start.isReady} onClick={next} />
+          {start.isFailed
+            ? <Button label={t("start.without")} variant="primary" onClick={withoutDrafts} />
+            : <Button label={t("continue")} variant="primary" isDisabled={!start.isReady} onClick={next} />}
         </OnboardingFooter>
       </>
     );
